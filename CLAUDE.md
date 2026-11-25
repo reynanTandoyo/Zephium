@@ -64,6 +64,11 @@ Rule precedence, highest first:
   `upstream/main` into the target branch, after the user approves. Resolve
   conflicts by keeping both upstream behaviour and the fork's additions, and
   report every conflicted file.
+- Before each upstream merge, analyse the new upstream commits and conflicts
+  read-only (`git merge-tree --write-tree --name-only --messages main
+  upstream/main`) and write the result into `upstream-merge-report.md` at the
+  repository root (replace its content; git history keeps older reports).
+  Plan the merge steps in `TODO.md` through `todo`.
 - Keep fork-only changes in **separate fork-owned files** where possible, so
   upstream merges do not conflict. Edit an upstream file only when the
   change cannot live elsewhere, and keep that edit minimal.
@@ -75,6 +80,7 @@ Rule precedence, highest first:
 | `CLAUDE.md` | these rules |
 | `TODO.md` | shared task list in the `todo` tool format (edited only through `todo`; IDs up to `T-0048` keep their 4-digit form, new ones continue as `T-049`…) |
 | `PROJECT_STRUCTURE.md` | repository map and summary |
+| `upstream-merge-report.md` | analysis of the latest upstream merge: commits by area, conflicted files and their resolution, risks and the user's decisions (rewritten before each upstream merge, see section 4) |
 | `desktop/tauri.custom.conf.json` | "Zephium Custom" identity (`app.zephium.custom`), updater pointed at this fork, NSIS-only bundle |
 | `NativeApplication::Custom` (`zephium-private-fs` native_storage.rs) and its mapping in `zephium-store` `windows_work_storage.rs` | Windows storage only admits listed identities. Without this entry "Zephium Custom" fails at startup with "private filesystem path or node is unsafe". A new identity must be added here too |
 | `build:custom` script in `package.json` and `desktop/package.json` | builds the custom installer |

@@ -1,4 +1,5 @@
-<!-- todo-format: 1 -->
+<!-- todo-format: 3 -->
+<!-- todo-tool: 1.0.0 -->
 # TODO
 
 Shared task list for this fork (`reynanTandoyo/Zephium`). People and agents
@@ -8,17 +9,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 <!-- todo:begin -->
 # Working with TODO.md
 
-- Never edit `TODO.md` (or `TODO-archive.md`) directly; always use `todo`.
-- Use one unique agent name per agent via `--agent <name>` or `TODO_AGENT`.
-- Start by running `todo summary` or `todo next`.
-- Claim a task before working on it (`todo claim <id>`, or `todo next --claim` to pick and claim in one step).
-- Exit code `1` means someone else claimed it or the rule refused the change — pick another task.
-- Exit code `3` means the lock or lease is busy — try the command again.
-- Add notes as you learn things (`todo note <id> "..."`).
-- Finish a task after committing: `todo done <id> --note "..." --commit HEAD`.
-- Use `todo add --title "..." --priority P2` to record problems you find instead of fixing them silently.
-- Use `todo ask "..."` for questions only a person can decide.
-- Start every git commit message with the task ID (for example `T-012: short summary`).
+- Never edit `TODO.md` or `TODO-archive.md` directly; always use `todo`.
+- Use one unique agent name per agent: `--agent <name>` or `TODO_AGENT`.
+- Exit code `1`: someone else has the task, or a rule refused the change; pick another task.
+- Exit code `3`: the lock or lease is busy; run the same command again.
+- Before you start a task, read the goals of the milestones above it (`todo show <id>` prints them).
+- Start every commit message with the task ID, such as `T-012: short summary`.
+- Workers: run `todo help worker`.
+- Planner: run `todo help planner`.
 <!-- todo:end -->
 
 ## Tasks
@@ -26,37 +24,203 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-0002 · Launch `pnpm dev` and confirm "Zephium Dev" starts
 - status: open
 - owner: —
-- priority: P2 · area: desktop, frame
+- priority: P2 · difficulty: 2 · area: desktop, frame
 - note (2026-11-13, migrated): Must not touch the installed Zephium or its profile.
 
 ### T-0004 · Decide on fork releases for colleague updates
-- status: open
+- status: dropped
 - owner: —
-- priority: P2 · area: .github, desktop
+- priority: P2 · difficulty: 5 · area: .github, desktop
+- final: Needs the user to decide whether the fork publishes releases (signing key, latest.json); skipped by the user for now.
 - note (2026-11-13, migrated): Today the custom updater endpoint points at this fork's releases, and none exist, so no automatic updates happen.
 - note (2026-11-13, migrated): Automatic updates would need a minisign key pair, a `pubkey` in `tauri.custom.conf.json` and published `latest.json` and installers.
 - note (2026-11-13, migrated): skipped by user for this batch.
+- note (2026-11-25, claude-main): dropped — User decided on 2026-11-25: no fork releases or automatic updates; colleagues get the new setup .exe by hand. The updater stays pointed at the empty fork releases (harmless).
 
 ### T-0047 · Fix the AI apps mock in settings component tests
 - status: open
 - owner: —
-- priority: P3 · area: frame/src/features/settings/tests, frame/src/domain/ai
+- priority: P3 · difficulty: 2 · area: frame/src/features/settings/tests, frame/src/domain/ai
 - note (2026-11-14, migrated): `FeaturesLook.component.test.ts` passes but logs an unhandled rejection: `AiApps.scan` reads `response.value.apps` from a null mock (`apps.svelte.ts:47`). Comes from T-0008, not this batch.
 
 ### T-049 · Review the round 2 review fixes before the release build
 - status: open
 - owner: —
-- priority: P1 · type: chore · area: crates/zephium-calendar, crates/zephium-oauth, crates/zephium-mail, desktop, frame/src/features/calendar
-- files: crates/zephium-calendar/src/ical/patch.rs, ical.rs, tz.rs, caldav.rs, vtimezone.rs, crates/zephium-oauth/src/vault.rs, crates/zephium-mail/src/metered.rs, desktop/src/mail.rs, frame/src/features/calendar/lib/keys.ts
+- priority: P1 · type: milestone · area: crates/zephium-calendar, crates/zephium-oauth, crates/zephium-mail, desktop, frame/src/features/calendar
+- goal: The round 2 fixes are reviewed, every finding has a task or a fix, and fmt, clippy and the frame check pass before the release build.
 - problem: Review round 2 (C:\Project\zephium-orca\review\review-2-report.md) found R2-B2 (CalDAV edits dropped unmodelled properties) plus smaller items; the fixes (c9d2c245b..74942cd53 calendar/oauth, 567803f4b mail) were merged during the pause without a reviewer looking at them.
 - fix: One focused review (claude-fable-5-2 or similar) of `git diff 955d496fd..3e466b0ca` limited to those commits: raw-line patching in ical/patch.rs (master, overrides, invitation respond), floating/unknown TZID handling, sibling-host CalDAV discovery and its redirect guard, VTIMEZONE span, OAuth vault generations (ZCH2 header, failure at each step), IMAP literal-announcement cap and watcher backoff/sign_in_failed. Fix small bugs directly, file new tasks for the rest.
 - accept: Written review report with no blocking finding left; any fix commits pass cargo fmt, cargo clippy -p <crates> --all-targets --locked -D warnings and the crates' tests on Windows.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): Review reports deleted 2026-11-25; findings summarised in T-0048. Also cover what rounds 1 and 2 did not read line by line: AgendaList, MiniMonth, CalendarList, ScopeChoice, RecurrenceFields, recurrence.rs, service/oauth.rs, provider write paths, vtimezone.rs DST cases. main already contains 3e466b0ca (pushed 2026-11-17), so review on a branch from main.
+- note (2026-11-25, claude-main): split into T-076, T-077, T-078, T-079, T-080, T-081, T-082, T-083, T-084
+
+### T-076 · Review the CalDAV edit patching (raw-line writer)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-calendar
+- milestone: T-049
+- why: The fix for the biggest round 2 finding was merged without a reviewer.
+- summary: Check the fix that makes calendar edits keep every detail the server stored, instead of rewriting the event from scratch.
+- read: crates/zephium-calendar/src/ical/patch.rs, crates/zephium-calendar/src/ical.rs, crates/zephium-calendar/src/api.rs, crates/zephium-calendar/src/service.rs, crates/zephium-calendar/src/service/invite.rs, crates/zephium-calendar/src/invite.rs, crates/zephium-calendar/src/tests/patch.rs
+- steps:
+  1. Read git show c9d2c245b (patch.rs, ical.rs, api.rs, service.rs, service/invite.rs, invite.rs).
+  2. Check: only properties the draft changed are replaced; every other line, X- property, attendee parameter, VALARM kind and VTIMEZONE passes through unchanged; line folding and CRLF are kept; a resource with several VEVENTs (master plus overrides) patches the right one; an invitation answer changes only the own ATTENDEE PARTSTAT.
+  3. Check for panics on hostile input (slicing, unwrap, index) - release builds abort on panic.
+  4. Check tests/patch.rs covers master edit, override edit, occurrence move and invitation respond; list missing cases.
+  5. For each real finding run todo add --section Tasks with priority by severity and the text found in review of round 2 fixes; small, clear bugs may be fixed in their own commit with a test.
+  6. Finish with todo done and a note listing the findings and new task IDs.
+- accept: A note on this task lists what was checked and every finding, each finding has its own task or fix commit, and the patch tests pass.
+- verify: cargo test -p zephium-calendar --locked patch
+- note (2026-11-25, claude-main): added
+
+### T-077 · Review floating times, unknown zones and the VTIMEZONE year span
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-calendar
+- milestone: T-049
+- why: Wrong zone handling makes reminders fire early or late.
+- summary: Check the fix that shows events without a time zone at the right local time and writes correct time zone rules for older events.
+- read: crates/zephium-calendar/src/tz.rs, crates/zephium-calendar/src/model.rs, crates/zephium-calendar/src/recur.rs, crates/zephium-calendar/src/vtimezone.rs, crates/zephium-calendar/src/ical.rs, crates/zephium-calendar/src/tests/ical.rs
+- steps:
+  1. Read git show 805ec3adc and the vtimezone.rs part of git show c9d2c245b.
+  2. Check: floating and unknown-TZID times use the machine local wall-clock time for overlap, expansion and reminders; Windows zone names and UTC+hh:mm map correctly; a DST gap or overlap time never panics.
+  3. Check vtimezone::component_span covers every year in use up to the present and stays bounded for a series from 1900.
+  4. File findings with todo add --section Tasks (found in review of round 2 fixes) or fix small ones with a test.
+  5. Finish with todo done and a note listing the findings.
+- accept: A note lists what was checked and every finding with its task or fix commit; the ical tests pass.
+- verify: cargo test -p zephium-calendar --locked ical
+- note (2026-11-25, claude-main): added
+
+### T-078 · Review CalDAV discovery on a sibling host and its redirect guard
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-calendar
+- milestone: T-049
+- why: Following a server to another host is a security-sensitive change.
+- summary: Check the fix that lets calendars like iCloud work when the server moves to another host of the same provider, without allowing a jump into the local network.
+- read: crates/zephium-calendar/src/caldav.rs, crates/zephium-calendar/src/http.rs, crates/zephium-calendar/src/tests/caldav.rs
+- steps:
+  1. Read git show ea418d82a.
+  2. Check: the calendar home may move only to an https host of the same registrable domain (no public-suffix trick such as co.uk siblings), credentials are only sent to that host, and a redirect from a public host to a private, loopback or link-local one is still refused.
+  3. Check the tests cover a foreign domain, a public suffix and a private target.
+  4. File findings with todo add --section Tasks (found in review of round 2 fixes) or fix small ones with a test.
+  5. Finish with todo done and a note listing the findings.
+- accept: A note lists what was checked and every finding with its task or fix commit; the caldav tests pass.
+- verify: cargo test -p zephium-calendar --locked caldav
+- note (2026-11-25, claude-main): added
+
+### T-079 · Review the OAuth vault record generations
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-oauth
+- milestone: T-049
+- why: A broken token record forces a new sign-in; a wrong one could leak or mix accounts.
+- summary: Check the fix that stores long sign-in tokens in Windows Credential Manager so that a failed save never leaves a broken record.
+- read: crates/zephium-oauth/src/vault.rs
+- steps:
+  1. Read git show 08b3dba35.
+  2. Check failure at every step: writing the new generation, switching the ZCH2 header, removing the old generation; a failed write must leave the old record whole and readable.
+  3. Check old ZCH1 and single-entry JSON records still read, sign-out removes every chunk of both generations, and the total size stays bounded.
+  4. File findings with todo add --section Tasks (found in review of round 2 fixes) or fix small ones with a test.
+  5. Finish with todo done and a note listing the findings.
+- accept: A note lists what was checked and every finding with its task or fix commit; the oauth tests pass.
+- verify: cargo test -p zephium-oauth --locked
+- note (2026-11-25, claude-main): added
+
+### T-080 · Review the IMAP literal cap, watcher back-off and Sign-in failed state
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-mail, desktop/src/mail.rs, frame/src/features/mail
+- milestone: T-049
+- why: These fixes protect memory and the mail account from lockouts.
+- summary: Check the mail fixes that stop a hostile server from forcing a huge memory allocation and stop retrying a wrong password forever.
+- read: crates/zephium-mail/src/metered.rs, crates/zephium-mail/tests/engine_flows.rs, desktop/src/mail.rs, frame/src/features/mail/components/AccountEditor.svelte, frame/src/features/mail/components/FolderTree.svelte
+- steps:
+  1. Read git show 567803f4b.
+  2. Check metered.rs refuses a literal announcement larger than the command budget before async-imap allocates, and the connection is dropped afterwards.
+  3. Check the watcher backs off up to 1 h, stops on AuthFailed or Credentials, sets sign_in_failed, and clears it on account update or manual refresh; check the UI text exists in all 13 locales.
+  4. File findings with todo add --section Tasks (found in review of round 2 fixes) or fix small ones with a test.
+  5. Finish with todo done and a note listing the findings.
+- accept: A note lists what was checked and every finding with its task or fix commit; the mail tests pass.
+- verify: cargo test -p zephium-mail --locked
+- note (2026-11-25, claude-main): added
+
+### T-081 · Review the calendar list keys for repeated UIDs
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: frame/src/features/calendar
+- milestone: T-049
+- why: Duplicate keys break rendering of the calendar views.
+- summary: Check the fix that stops the calendar views from breaking when a feed contains the same event twice.
+- read: frame/src/features/calendar/lib/keys.ts, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/tests/keys.test.ts
+- steps:
+  1. Read git show fa49ae371.
+  2. Check every each-block in TimeGrid, MonthGrid and the agenda uses the new keys and that keys stay stable across a refresh.
+  3. File findings with todo add --section Tasks (found in review of round 2 fixes) or fix small ones with a test.
+  4. Finish with todo done and a note listing the findings.
+- accept: A note lists what was checked and every finding; the keys tests pass.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/calendar/tests/keys.test.ts
+- note (2026-11-25, claude-main): added
+
+### T-082 · Review the calendar components no earlier review read line by line
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: frame/src/features/calendar
+- milestone: T-049
+- why: These parts were never read in full by a reviewer.
+- summary: Read the calendar screens that earlier reviews only sampled and record any problem found.
+- read: frame/src/features/calendar/components/AgendaList.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/CalendarList.svelte, frame/src/features/calendar/components/ScopeChoice.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte
+- steps:
+  1. Read each listed component in full (script, template, styles).
+  2. Check keyboard and focus behaviour, reduced motion, semantic tokens, no raw HTML sink, correct async settlement, all text from frame/messages.
+  3. File findings with todo add --section Tasks (found in review of round 2 fixes).
+  4. Finish with todo done and a note listing the findings.
+- accept: A note lists what was checked and every finding with its task; the calendar unit tests pass.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/calendar
+- note (2026-11-25, claude-main): added
+
+### T-083 · Review recurrence editing, calendar OAuth service and provider write paths
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-calendar
+- milestone: T-049
+- why: These parts were never read in full by a reviewer.
+- summary: Read the calendar backend parts that earlier reviews only sampled: repeat-rule editing, Google and Microsoft sign-in, and how edits are sent to them.
+- read: crates/zephium-calendar/src/recurrence.rs, crates/zephium-calendar/src/service/oauth.rs, crates/zephium-calendar/src/provider/google.rs, crates/zephium-calendar/src/provider/graph.rs
+- steps:
+  1. Read each listed file in full, focusing on write paths (create, patch, delete) and token use.
+  2. Check bounded inputs, no panic on server data, bearer tokens only to the provider hosts, partial PATCH bodies keep other fields.
+  3. File findings with todo add --section Tasks (found in review of round 2 fixes).
+  4. Finish with todo done and a note listing the findings.
+- accept: A note lists what was checked and every finding with its task; the provider tests pass.
+- verify: cargo test -p zephium-calendar --locked oauth
+- note (2026-11-25, claude-main): added
+
+### T-084 · Run the full checks after the round 2 review
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: repo
+- milestone: T-049
+- why: The release build should only start from passing checks.
+- summary: Run all automatic checks once after the review so the release build starts from a green state.
+- depends: T-076, T-077, T-078, T-079, T-080, T-081, T-082, T-083
+- files: TODO.md
+- read: AGENTS.md, CLAUDE.md
+- steps:
+  1. In C:\Project\Zephium on an up-to-date branch from main, run cmd /c cargo fmt --all -- --check.
+  2. Run cmd /c cargo clippy --workspace --all-targets --locked -- -D warnings.
+  3. Run cmd /c pnpm --dir frame run check.
+  4. Note each command and its result on this task with todo note; file a task for each failure.
+  5. Finish with todo done.
+- accept: fmt, workspace clippy and the frame check pass on Windows, with the exact commands and results noted.
+- verify: cargo fmt --all -- --check
+- note (2026-11-25, claude-main): added
 
 ### T-050 · Build the Zephium Custom installer and check that the release app starts
 - status: open
 - owner: —
-- priority: P1 · type: chore · area: desktop, frame
+- priority: P1 · difficulty: 2 · type: chore · area: desktop, frame
 - depends: T-049
 - problem: The whole mail/calendar batch (main 3e466b0ca) has only been compiled and unit-tested. No release build was made and the app was never launched, so packaging, the new store migrations (META v29 to v32) on a real profile and the start-up of the mail/calendar background tasks are unverified.
 - fix: With CARGO_TARGET_DIR=C:\Project\Zephium\target run `pnpm build:custom` in the background (never plain `pnpm build`). Launch target\release\zephium-desktop.exe briefly, read %APPDATA%\app.zephium.custom\zephium.log, confirm the window is shown and no migration or mail/calendar error is logged, then close only that process (path under C:\Project\Zephium). Never touch the installed Zephium in %LOCALAPPDATA%\Zephium.
@@ -66,83 +230,725 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-051 · Test mail, calendar and invitations with the real company account
 - status: open
 - owner: —
-- priority: P1 · type: chore · area: (user) mail, calendar
+- priority: P1 · type: milestone · area: (user) mail, calendar
+- goal: Mail, calendar and invitations are checked with the real company account, and every failure has its own task.
 - depends: T-050
 - problem: All mail/calendar code was tested only against fakes (fake IMAP server, fixture HTTP). Real server behaviour (IMAP of bub-agema.de, SMTP STARTTLS/SSL, CalDAV discovery, Windows Credential Manager, toasts) is unknown.
 - fix: In the installed Zephium Custom: add the IMAP account via automatic lookup (check servers shown), read, search, move, flag, delete (Trash), send and reply, save a draft, load images in an HTML mail, click a mailto: link on a web page; add the work calendar (CalDAV or ICS link), create/edit/move/delete an event incl. one occurrence of a repeating event, check a reminder toast, open a Teams link with Join, accept an invitation e-mail and confirm the organizer receives the reply; restart the app and check new-mail toast and unread badge still work. Note every failure as a new task.
 - accept: Each step above is noted as working or filed as a bug task with the exact message/behaviour.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): split into T-085, T-086, T-087, T-088, T-089, T-090, T-091
+
+### T-085 · Real account: add the company mail account and read mail
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: (user) mail
+- milestone: T-051
+- why: Mail was only tested against a fake server.
+- summary: In the installed app, add the company mail account with the automatic server lookup and check that mail can be read and searched.
+- depends: T-050
+- steps:
+  1. Install the new Zephium Custom build and open Mail.
+  2. Add the company address with automatic lookup; write down the IMAP and SMTP servers, ports and security it shows.
+  3. Open the Inbox, open three mails (one plain, one HTML, one with an attachment), save the attachment.
+  4. Search for a word from a known mail.
+  5. Note each step as working with todo note, or file a task with the exact message for each failure.
+- accept: Each step is noted as working or has a bug task with the exact message.
+- note (2026-11-25, claude-main): added
+
+### T-086 · Real account: move, flag, delete and save a draft
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: (user) mail
+- milestone: T-051
+- why: Folder roles and Trash detection differ between servers.
+- summary: Check the everyday mail actions against the real company server.
+- depends: T-085
+- steps:
+  1. Flag a mail and unflag it; mark one unread and read again.
+  2. Move a mail to another folder by dragging and back.
+  3. Delete a test mail and check it lands in Trash (not deleted for good).
+  4. Write a draft, close it, and check it is in Drafts on the server (for example in webmail).
+  5. Note each step as working, or file a task with the exact behaviour for each failure.
+- accept: Each step is noted as working or has a bug task.
+- note (2026-11-25, claude-main): added
+
+### T-087 · Real account: send, reply, load images and open a mailto link
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: (user) mail
+- milestone: T-051
+- why: Sending (SMTP) was never tested against a real server.
+- summary: Check sending through the company server, images in HTML mail and mail links on web pages.
+- depends: T-085
+- steps:
+  1. Send a mail to yourself; check it arrives and a copy is in Sent.
+  2. Reply and reply all to it.
+  3. Open an HTML newsletter, check images are blocked, click Load images and check they appear.
+  4. On a web page click a mailto: link and check Mail opens a new message with the address filled in.
+  5. Note each step as working, or file a task for each failure.
+- accept: Each step is noted as working or has a bug task.
+- note (2026-11-25, claude-main): added
+
+### T-088 · Real account: add the work calendar and edit events
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: (user) calendar
+- milestone: T-051
+- why: Calendar sync was only tested against fakes.
+- summary: Add the work calendar and check creating, changing, moving and deleting events, including one occurrence of a repeating event.
+- depends: T-050
+- steps:
+  1. In Calendar add the work calendar (CalDAV address, or the ICS link if only that exists).
+  2. Create an event, edit its title, drag it to another time, delete it; check each change in the other calendar app.
+  3. Create a weekly event, move only one occurrence (This event), then delete one occurrence.
+  4. Note each step as working, or file a task for each failure.
+- accept: Each step is noted as working or has a bug task.
+- note (2026-11-25, claude-main): added
+
+### T-089 · Real account: reminder toast and Teams Join link
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: (user) calendar
+- milestone: T-051
+- why: Windows notifications were never seen in the real app.
+- summary: Check that an event reminder shows a Windows notification and that a Teams meeting can be joined from the calendar.
+- depends: T-088
+- steps:
+  1. Create an event 10 minutes ahead with a 5-minute reminder; wait and check the Windows notification shows the title and start time.
+  2. Open an event with a Teams link within 10 minutes of its start and click Join; check it opens in a tab.
+  3. Note each step as working, or file a task for each failure.
+- accept: Each step is noted as working or has a bug task.
+- note (2026-11-25, claude-main): added
+
+### T-090 · Real account: accept a meeting invitation from Mail
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: (user) mail, calendar
+- milestone: T-051
+- why: Invitation replies were only tested with fakes.
+- summary: Accept a real meeting invitation in Mail and check the organizer gets the answer and the event appears in the calendar.
+- depends: T-085, T-088
+- steps:
+  1. Ask a colleague to send a meeting invitation from Outlook.
+  2. Open it in Mail, check the card shows the organizer and attendees, click Accept.
+  3. Check the event is in the CalDAV calendar and the colleague received the acceptance.
+  4. Note each step as working, or file a task for each failure.
+- accept: Each step is noted as working or has a bug task.
+- note (2026-11-25, claude-main): added
+
+### T-091 · Real account: new-mail toast and unread badge after a restart
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: (user) mail
+- milestone: T-051
+- why: Background mail watching after a restart was a major review finding.
+- summary: Restart the app and check new mail still produces a notification and the unread count updates without opening Mail.
+- depends: T-085
+- steps:
+  1. Close Zephium Custom completely and start it again; stay in Browse.
+  2. Send yourself a mail from another account or webmail.
+  3. Check a Windows notification shows a count (no sender or subject) and the Mail badge increases.
+  4. Note the result, or file a task for each failure.
+- accept: Each step is noted as working or has a bug task.
+- note (2026-11-25, claude-main): added
 
 ### T-052 · Confirm the mail reading pane renders HTML in the native WebView2 window
 - status: open
 - owner: —
-- priority: P1 · type: chore · area: frame/src/features/mail, desktop (CSP)
+- priority: P1 · difficulty: 2 · type: chore · area: frame/src/features/mail, desktop (CSP)
+- why: HTML mail must render in the real WebView2 window without loosening the app CSP.
+- summary: Open an HTML mail in the installed app and confirm it shows correctly while scripts and remote images stay blocked.
 - depends: T-050
 - files: frame/src/features/mail/components/ReadingPane.svelte, desktop/tauri*.conf.json (CSP)
 - problem: HTML mail is shown in a sandbox="" srcdoc iframe. The app CSP sets frame-src/child-src 'none'; by spec about:srcdoc is not governed by frame-src, but this was only reasoned, never seen in WebView2.
 - fix: In the release build open an HTML mail and check the body renders, no script runs, remote images stay blocked until 'Load images', and links are listed below the message. If WebView2 blocks the iframe, fix it with the narrowest change that keeps raw-page/privileged-frame separation (no general CSP loosening).
+- steps:
+  1. In the release build from T-050 open Mail and an HTML mail with images and links.
+  2. Check the body renders, remote images stay blocked until Load images, and the links are listed below the message.
+  3. Open the developer console of the app window if available and check no CSP error for about:srcdoc is logged.
+  4. Take a screenshot and note the result on this task.
+  5. If WebView2 blocks the iframe, file a task with the exact console message instead of changing the CSP.
 - accept: Screenshot or log evidence that an HTML mail renders in the native window with the CSP unchanged (or a reviewed minimal change).
 - note (2026-11-17, coordinator): added
 
 ### T-053 · Check the licences of the batch's new dependencies with cargo-deny
 - status: open
 - owner: —
-- priority: P1 · type: chore · area: Cargo.toml, Cargo.lock, deny.toml
+- priority: P1 · difficulty: 2 · type: chore · area: Cargo.toml, Cargo.lock, deny.toml
 - problem: cargo-deny was not installed on this machine, so the new crates (async-imap, mail-parser, mail-builder, lettre, rrule, chrono-tz, phf and their dependencies) were checked by hand only. One licence problem was already found that way (quoted_printable, 0BSD, avoided by not enabling lettre's builder).
 - fix: Install cargo-deny for the pinned toolchain (ask the user first: it is a global tool) and run `cargo deny --locked check` as CI does; resolve any licence, source or advisory finding without weakening deny.toml.
 - accept: `cargo deny --locked check` passes on main, or each finding has its own task.
 - note (2026-11-17, coordinator): added
 
-### T-054 · Plan the fork's META migration numbers before the next upstream merge
+### T-054 · Give the fork Mail and Calendar tables their own database track
 - status: open
 - owner: —
-- priority: P2 · type: chore · area: crates/zephium-store/src/migrations.rs
+- priority: P1 · type: milestone · area: crates/zephium-store/src/migrations.rs
+- goal: The fork Mail and Calendar tables have their own database file and step list, existing profiles convert once without losing data, and the official META list stays identical to upstream.
+- summary: Move the fork Mail and Calendar database steps into their own list and file, so official updates can never clash with them.
 - problem: The fork added META v29 (mail cache), v30 (calendar cache), v31 (calendar OAuth kind) and v32 (calendar indexes) in the upstream-owned migrations.rs. When upstream adds its own v29 the numbers collide, and existing fork databases already recorded v29 to v32 with fork fingerprints (review round 1, N11, C:\Project\zephium-orca\review\review-1-report.md).
 - fix: Before merging upstream/main: decide on a scheme, e.g. move the fork tables into a separate fork-owned migration track or database with its own version counter, or renumber with an explicit one-time upgrade that recognises the fork fingerprints. Write the decision into CLAUDE.md and test an upgrade from a profile at fork v32.
 - accept: Documented scheme plus a test that upgrades a v32 fork database after an upstream migration was added.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): The review-1-report.md path in the problem no longer exists (deleted 2026-11-25); see T-0048 notes.
+- note (2026-11-25, claude-main): User decided on 2026-11-25: separate fork migration track (own version counter for the fork mail/calendar tables, one-time move for existing profiles at fork v29-v32, with an upgrade test). Upstream main (9997ed745) already added its own META v29, so this must land before or within the upstream merge. To be split with the upstream merge plan.
+- note (2026-11-25, claude-main): split into T-137, T-138, T-139, T-140
+
+### T-137 · Add a fork-owned migration list for the mail and calendar tables
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-store
+- milestone: T-054
+- why: The official project now uses step 29 itself; the fork's steps 29 to 32 must move to their own list (user decision 2026-11-25).
+- summary: Give the fork's own Mail and Calendar tables their own numbered list of database steps, separate from the official list, so official updates can never clash with them.
+- files: crates/zephium-store/src/fork_migrations.rs, crates/zephium-store/src/lib.rs
+- read: crates/zephium-store/src/migrations.rs, crates/zephium-store/src/mail_schema_v1.sql, crates/zephium-store/src/calendar_schema_v1.sql, crates/zephium-store/src/calendar_oauth_v31.sql, crates/zephium-store/src/calendar_indexes_v32.sql
+- problem: META versions 29 to 32 in the upstream-owned migrations.rs hold the fork's mail and calendar tables and collide with upstream META v29 (1606e7987, work_composer_drafts).
+- fix: New fork-owned module fork_migrations.rs with pub static FORK_META: &[Migration] = version 1 mail_schema_v1.sql, 2 calendar_schema_v1.sql, 3 calendar_oauth_v31.sql, 4 calendar_indexes_v32.sql (same SQL files, unchanged), applied with the existing migrations::apply and validated like META (pinned fingerprints for 1 to 4 in a FORK_SCHEMA_FINGERPRINTS list, computed the way META_SCHEMA_FINGERPRINTS are). Expose only what the store needs (pub(crate) where possible).
+- steps:
+  1. Read how META is applied and validated in migrations.rs (apply, validate_current, validate_manifest, expected_manifest, the fingerprint test).
+  2. Create fork_migrations.rs with FORK_META (versions 1 to 4 pointing at the four existing .sql files) and a module doc that explains why the fork has its own list.
+  3. If expected_manifest or the fingerprint check is tied to META, make the smallest pub(crate) change in migrations.rs so it accepts any migration list; keep that edit minimal (upstream-owned file).
+  4. Add tests: a fresh database migrated with FORK_META has the mail and calendar tables and indexes; pinned fingerprints for fork versions 1 to 4; FORK_META versions are 1..=4 in order.
+  5. Do not remove META v29 to v32 yet (a later task does that together with the conversion).
+- accept: FORK_META exists with versions 1 to 4, its tests and pinned fingerprints pass, and META is unchanged.
+- verify: cargo test -p zephium-store --locked fork_migrations
+- note (2026-11-25, claude-main): added
+
+### T-138 · Open the fork database file next to the meta database and route mail and calendar to it
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-store
+- milestone: T-054
+- why: A separate file keeps the official database exactly as upstream expects it, so its strict schema check keeps passing.
+- summary: Store the Mail and Calendar data in their own database file next to the main one, opened with the same safety checks.
+- depends: T-137
+- files: crates/zephium-store/src/hub/mod.rs, crates/zephium-store/src/hub/mail.rs, crates/zephium-store/src/hub/calendar.rs, crates/zephium-store/src/hub/filesystem.rs
+- read: crates/zephium-store/src/actor.rs, crates/zephium-store/src/actor/mail.rs, crates/zephium-store/src/actor/calendar.rs, crates/zephium-store/src/mail_cache.rs, crates/zephium-store/src/calendar_cache.rs
+- problem: mail_cache and calendar_cache run on the app-wide meta connection, so their tables live in the official META schema.
+- fix: Open a second app-wide database file (for example fork.sqlite beside the meta database) through the same secure open path and pragmas as meta (secure_delete, WAL, private-fs checks), apply FORK_META to it, and give MailCache and CalendarCache that connection instead of the meta one. Keep the public store API unchanged.
+- steps:
+  1. Find where the hub opens the meta database (hub/mod.rs, hub/filesystem.rs) and copy that path for a fork database file with the same protections.
+  2. Apply fork_migrations::FORK_META on open.
+  3. Route hub/mail.rs and hub/calendar.rs (and their actor commands) to the fork connection.
+  4. Update the store mail and calendar tests to the new connection; no behaviour change.
+- accept: Mail and calendar cache tests pass against the fork database file; the meta database of a fresh profile has no mail or calendar tables.
+- verify: cargo test -p zephium-store --locked mail
+- note (2026-11-25, claude-main): added
+
+### T-139 · Convert existing profiles once: move mail and calendar tables out of the meta database
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-store
+- milestone: T-054
+- why: The user's Zephium Custom and Dev profiles are already at fork META v32; without a conversion the merged app would refuse them.
+- summary: Profiles that already ran the old fork steps 29 to 32 get their Mail and Calendar data moved to the new file once, without losing anything, so the official step 29 can run afterwards.
+- depends: T-138
+- files: crates/zephium-store/src/fork_migrations.rs, crates/zephium-store/src/migrations.rs, crates/zephium-store/src/hub/mod.rs
+- read: crates/zephium-store/src/migrations.rs, crates/zephium-store/src/hub/filesystem.rs
+- problem: A meta database at user_version 29 to 32 that holds the fork tables must end at user_version 28 with the exact upstream v28 schema, and its mail and calendar rows must be in the fork database at the matching fork version (29 to 1, 30 to 2, 31 to 3, 32 to 4).
+- fix: Before META is validated, detect the old fork lineage by its pinned fingerprints 29 to 32 (keep these four values as constants in fork_migrations.rs). In one transaction: ATTACH the fork database, create its schema up to the matching fork version, copy every row of the fork tables, DROP the fork tables and indexes from meta, set meta user_version 28, commit, then validate both. A meta database at 29 to 32 that does not match a fork fingerprint is left to the normal validation (refused as before). Remove META v29 to v32 and their fingerprints only in this task, together with the conversion.
+- steps:
+  1. Add the old fork fingerprints for META 29 to 32 as constants.
+  2. Add the conversion function and call it at the start of opening the meta database (before validate_current), in a fork-owned function with a one-line call from the upstream file.
+  3. Remove META v29 to v32 and their META fingerprints; move the old upgrade tests (v29 to v30, v30 to v31, v31 to v32) to the fork track.
+  4. Test fork_profile_at_meta_v32_converts_without_losing_rows: build a meta database at old fork v32 with rows in mail and calendar tables, open it, check meta is at the latest META with no fork tables, the fork database is at fork v4 with every row, and a second open changes nothing.
+  5. Test the same from old fork v29 (mail only) and v30.
+  6. Test that a meta database at 29 that is upstream-shaped is not touched by the conversion.
+- accept: Old fork profiles at META 29 to 32 convert once with all rows kept; META no longer contains fork steps; all store tests pass.
+- verify: cargo test -p zephium-store --locked converts_without_losing_rows
+- note (2026-11-25, claude-main): added
+
+### T-140 · Record the separate fork database track in CLAUDE.md
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: CLAUDE.md
+- milestone: T-054
+- why: Later fork tables and the next upstream merge must follow the new scheme.
+- summary: Write down in the fork rules that the fork's Mail and Calendar tables have their own database file and step list, so future changes follow it.
+- depends: T-139
+- files: CLAUDE.md
+- steps:
+  1. In CLAUDE.md Fork-owned files, update the Mail cache and Calendar cache rows: tables live in the fork database file with FORK_META (fork versions 1 to 4), not META v29 to v32.
+  2. Add a row for fork_migrations.rs and the one-time conversion, and the rule: new fork tables get a new FORK_META version, never a META version.
+  3. Run the verify command.
+- accept: CLAUDE.md describes the fork database track and the rule for new fork tables.
+- verify: cargo fmt --all -- --check
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-store/src/fork_migrations.rs
 
 ### T-055 · Protect cached mail: encryption at rest and no sharing with private windows
 - status: open
 - owner: —
-- priority: P2 · type: feature · area: crates/zephium-store (mail cache), desktop/src/mail.rs
+- priority: P2 · type: milestone · area: crates/zephium-store (mail cache), desktop/src/mail.rs
+- goal: Mail stored on disk is never readable as plain text, the person can wipe it from Mail settings, and Mail does not answer while a private window is in front.
 - problem: Mail headers and bodies (up to 256 MiB) are cached unencrypted in the app-wide meta database, shared by every profile including incognito windows (review round 1, N12, C:\Project\zephium-orca\review\review-1-report.md).
 - fix: Decide the policy (e.g. no Mail in incognito windows, or a per-profile cache) and encrypt cached bodies with a key kept in the OS vault; bound and allow clearing the cache from Mail settings.
 - accept: Incognito windows cannot read cached mail; bodies on disk are not readable as plain text; tests cover both.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): The review-1-report.md path in the problem no longer exists (deleted 2026-11-25); see T-0048 notes.
+- note (2026-11-25, claude-main): split into T-101, T-102, T-103, T-104, T-105, T-106, T-107
+
+### T-101 · Seal cached mail bodies with a key kept in the OS vault
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: crates/zephium-mail
+- milestone: T-055
+- why: Mail kept on disk for speed and offline reading must not be readable by anyone who copies the database file.
+- summary: Adds the lock that encrypts stored mail on this computer; its key is kept in the system's password store, not next to the mail.
+- files: crates/zephium-mail/src/cache_seal.rs,crates/zephium-mail/src/lib.rs,crates/zephium-mail/Cargo.toml,Cargo.lock
+- read: crates/zephium-mail/src/vault.rs, crates/zephium-credentials/src/lib.rs, crates/zephium-mail/src/error.rs, Cargo.toml, deny.toml
+- problem: Mail bodies are cached in plain text in the app-wide meta database; there is no encryption helper or cache key.
+- fix: New module cache_seal: AES-256-GCM with ring (already in the dependency graph through rustls), a fresh random 96-bit nonce per seal, format = version byte 1, 12-byte nonce, ciphertext with tag. The associated data binds a sealed body to account id, folder and uid, so rows cannot be swapped. A 32-byte key is created on first use and kept in the OS vault under its own service app.zephium.mail-cache|key (an account id can never produce that target). MemoryKeyVault for tests. Any open failure is MailError::InvalidInput; vault failures are MailError::Credentials.
+- steps:
+  1. crates/zephium-mail/Cargo.toml: add `ring.workspace = true` under [dependencies]. Run `cargo check -p zephium-mail --offline` once without --locked so Cargo.lock records it; `git diff Cargo.lock` must show only one added `ring` line in the zephium-mail dependency list (stop and report if any version changes).
+  2. lib.rs: add `pub mod cache_seal;` in alphabetical order.
+  3. New cache_seal.rs with a module doc (what is sealed, where the key lives, the byte format) and full docs (the crate has #![deny(missing_docs)]): `pub const KEY_TARGET: &str` = app.zephium.mail-cache|key; `pub const VERSION: u8 = 1;` `pub const OVERHEAD: usize = 1 + 12 + 16;` `#[derive(Clone)] pub struct CacheKey(Zeroizing<[u8; 32]>)` with a manual Debug that prints no bytes; `CacheKey::generate() -> Result<Self>` (ring::rand::SystemRandom fill, failure MailError::Internal) and `CacheKey::from_bytes(&[u8]) -> Result<Self>` (exactly 32 bytes else Credentials).
+  4. `pub fn context(account_id: &str, folder: &str, uid: u32) -> Vec<u8>`: account id, a 0 byte, folder, a 0 byte, uid in decimal.
+  5. `pub fn seal(key: &CacheKey, context: &[u8], plain: &[u8]) -> Result<Vec<u8>>`: random nonce from SystemRandom, LessSafeKey::new(UnboundKey::new(&AES_256_GCM, key bytes)), seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(context), &mut buffer), output VERSION + nonce + buffer; errors MailError::Internal.
+  6. `pub fn open(key: &CacheKey, context: &[u8], sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>>`: InvalidInput when shorter than OVERHEAD or the first byte is not VERSION; copy the rest after the nonce into a Zeroizing buffer, open_in_place, truncate to the plain length; any failure InvalidInput.
+  7. `pub trait KeyVault: Send + Sync { fn load(&self) -> Result<Option<CacheKey>>; fn save(&self, key: &CacheKey) -> Result<()>; fn remove(&self) -> Result<()>; }`; `pub struct OsKeyVault;` implemented for cfg(any(windows, target_os = macos)) with zephium_credentials::turn() then read/write/delete on KEY_TARGET (read: Missing gives Ok(None), bytes go through from_bytes; remove: Missing is Ok) and an Unsupported implementation for other targets, exactly like vault.rs; `pub struct MemoryKeyVault` (Mutex<Option<Zeroizing<[u8; 32]>>>, poison recovered with into_inner).
+  8. `pub fn load_or_create(vault: &dyn KeyVault) -> Result<CacheKey>`: return the stored key, else generate, save and return it.
+  9. Tests in the module: a_sealed_body_opens_only_with_its_key_and_context (round trip; another key, another context, one flipped byte, a truncated, an empty and a version-2 input all give Err(InvalidInput)); sealing_twice_gives_different_bytes_without_the_plain_text (two seals of the same text differ and neither contains the plain bytes T055 secret body); the_key_is_created_once_and_kept (MemoryKeyVault: a body sealed with the first load_or_create key opens with the second; after remove a new key cannot open it); a_key_must_be_32_bytes (31 and 33 bytes give Err); the_key_target_is_its_own_service (KEY_TARGET does not start with crate::vault::SERVICE followed by a bar, and crate::vault::target of any valid id never equals it).
+  10. Run the verify command, then `cargo clippy -p zephium-mail --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`.
+- accept: The five cache_seal tests pass; Cargo.lock changed by one line; clippy and fmt clean.
+- verify: cargo test -p zephium-mail --locked --lib cache_seal
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-mail/src/vault.rs (OsVault cfg pattern zephium_credentials::turn/read/write/delete MemoryVault) crates/zephium-credentials/src/lib.rs (VaultError::Missing) crates/zephium-mail/src/error.rs (MailError From<VaultError>) root Cargo.toml line 60 (workspace ring = 0.17.14) deny.toml (ring entry)
+
+### T-102 · Store mail bodies only in sealed form and allow clearing the mail cache
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: crates/zephium-store
+- milestone: T-055
+- why: The database must never hold readable message text, including what an earlier version already stored.
+- summary: The mail database stops keeping message text in readable form: old readable copies are wiped, new copies can only be stored encrypted, and the whole mail cache can be emptied.
+- depends: T-054
+- files: crates/zephium-store/src/mail_seal_v33.sql,crates/zephium-store/src/migrations.rs,crates/zephium-store/src/mail_cache.rs
+- read: crates/zephium-store/src/mail_schema_v1.sql, crates/zephium-store/src/calendar_indexes_v32.sql, crates/zephium-store/src/migrations.rs, crates/zephium-store/src/mail_cache.rs, crates/zephium-store/src/hub/filesystem.rs
+- problem: mail_messages holds body_text, body_html and body_attachments_json in plain text and a 240-byte snippet of the body; the cache API takes plain records.
+- fix: META v33 (mail_seal_v33.sql): blank every snippet and cached body, drop body_text, body_html, body_attachments_json and body_truncated, add body_sealed BLOB (29 to 8388608 bytes). The cache API takes and returns sealed bytes only; store_headers always writes an empty snippet; clear_messages() deletes every cached message and checkpoints the WAL. Decisions: subjects, addresses, dates and flags stay plain (the offline list and address suggestions query them); bodies, attachment lists and snippets are never stored readable; the snippet is lost only for the offline list (live lists still get it from the server).
+- steps:
+  1. Create mail_seal_v33.sql with a comment header (Fork T-055: cached bodies are sealed; plain bodies and snippets are dropped; the connection's secure_delete overwrites freed cells) and: UPDATE mail_messages SET snippet = empty string, body_text = NULL, body_html = NULL, body_attachments_json = NULL, body_truncated = 0, body_bytes = 0, body_cached_at = NULL; then ALTER TABLE mail_messages DROP COLUMN body_text; DROP COLUMN body_html; DROP COLUMN body_attachments_json; DROP COLUMN body_truncated; then ALTER TABLE mail_messages ADD COLUMN body_sealed BLOB CHECK (body_sealed IS NULL OR length(body_sealed) BETWEEN 29 AND 8388608).
+  2. migrations.rs: append a `Migration { version: 33, up: ... }` whose up runs tx.execute_batch over include_str! of mail_seal_v33.sql with the comment Fork (T-055): sealed mail bodies, like v32. Append (33, 0) to META_SCHEMA_FINGERPRINTS, run `cargo test -p zephium-store --locked --lib released_migrations_keep_the_exact_schema_text_they_shipped_with`, take the produced value from the failure message, write it in hex like the others and rerun until it passes. Never change an older fingerprint or older SQL file.
+  3. migrations.rs tests: mail_seal_migration_upgrades_a_v32_database_and_drops_plain_bodies: apply META[..32]; insert the account row used by the v29 test and one mail_messages row (folder INBOX, uid 1, all NOT NULL columns, from_json/to_json/cc_json/references_json [], snippet secret snippet, body_text secret body, body_bytes 11, body_cached_at 1); apply META twice; validate_current gives 33; the row still exists with snippet empty and body_bytes 0; pragma_table_info(mail_messages) has body_sealed and none of body_text, body_html, body_attachments_json, body_truncated.
+  4. Add mail_seal_migration_leaves_no_plain_body_in_the_file: tempfile::tempdir(); Connection::open(dir/meta.sqlite); execute PRAGMA journal_mode=WAL and PRAGMA secure_delete=ON; apply META[..32]; insert the account and a message whose body_text repeats the marker T055PLAINMARK to about 4 KiB and whose snippet holds it once; apply META; execute PRAGMA wal_checkpoint(TRUNCATE); drop the connection; read meta.sqlite and meta.sqlite-wal (if present) and assert the marker bytes occur in neither. If this test fails, stop and report; do not weaken it.
+  5. mail_cache.rs: delete MailBodyRecord, store_body and cached_body. Add `pub const MAX_SEALED_BODY_BYTES: usize = MAX_CACHED_BODY_BYTES_PER_MESSAGE + 64;`, `pub fn store_sealed_body(&mut self, account_id: &str, folder: &str, uid: u32, sealed: &[u8], now: i64) -> rusqlite::Result<bool>` (false when sealed.len() < 29 or > MAX_SEALED_BODY_BYTES; UPDATE body_sealed, body_bytes = sealed.len(), body_cached_at; the same eviction loop as store_body but clearing body_sealed, body_bytes and body_cached_at), `pub fn cached_sealed_body(&self, account_id: &str, folder: &str, uid: u32) -> rusqlite::Result<Option<Vec<u8>>>` (Some only when body_bytes > 0) and `pub fn clear_messages(&mut self) -> rusqlite::Result<usize>` (DELETE FROM mail_messages, then `let _ = self.conn.execute_batch(PRAGMA wal_checkpoint(TRUNCATE))` as in hub/compatibility.rs, return the deleted count). Each with a doc comment.
+  6. store_headers: bind an empty string for snippet in the insert and the upsert regardless of the record, with a comment (a snippet is the start of the body). Update the module doc at the top of mail_cache.rs.
+  7. Update the tests in mail_cache.rs: bodies_cache_on_demand_survive_header_refresh_and_evict_oldest_first, the_body_budget_evicts_the_least_recently_cached and removing_an_account_removes_everything_cached_for_it now store sealed byte vectors (for example vec![1u8; n]) with the same expectations. Add clearing_removes_every_cached_message_and_keeps_accounts_and_folders, a_snippet_is_never_stored (store_headers with snippet hello, cached_headers returns an empty snippet) and sealed_bodies_out_of_bounds_are_refused (28 bytes and MAX_SEALED_BODY_BYTES + 1 give false).
+  8. Run the verify command, `cargo clippy -p zephium-store --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`. Note: zephium-desktop does not compile again until the desktop child that uses the new API lands; land both together.
+- accept: All store mail tests, the two new migration tests and the fingerprint test pass; no older migration or fingerprint changed.
+- verify: cargo test -p zephium-store --locked --lib -- mail released_migrations
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Adds META v33: wait until the fork migration numbering (T-054) is settled, so it does not collide with upstream migrations.
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-store/src/mail_schema_v1.sql crates/zephium-store/src/calendar_indexes_v32.sql crates/zephium-store/src/migrations.rs (META list lines 1826-1847 META_SCHEMA_FINGERPRINTS lines 2836-2869 schema_fingerprint line 3385 tests released_migrations_keep_the_exact_schema_text_they_shipped_with calendar_cache_migration_upgrades_a_v29_meta_database_without_losing_data calendar_index_migration_restores_the_event_indexes_on_a_v31_database) crates/zephium-store/src/mail_cache.rs (MailBodyRecord line 112 store_headers line 393 store_body line 676 cached_body line 736 tests) crates/zephium-store/src/hub/filesystem.rs lines 267-290 (secure_delete=ON on every connection applied before migrations)
+- note (2026-11-25, claude-main): With the separate fork database track (T-054), the sealed mail body schema change becomes FORK_META version 5 in fork_migrations.rs, not META v33; adjust steps 1-4 accordingly.
+
+### T-103 · Encrypt mail bodies before caching and add a command to clear cached mail
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: desktop
+- milestone: T-055
+- why: Connects the encryption and the new storage, and gives Mail settings a way to wipe stored mail.
+- summary: Opened messages are encrypted before they are kept on disk, and a new action removes all mail kept on this computer together with its key.
+- depends: T-101, T-102
+- files: desktop/src/mail.rs,desktop/src/lib.rs,frame/src/shared/ipc/bindings.ts
+- read: crates/zephium-mail/src/cache_seal.rs (@a), crates/zephium-store/src/mail_cache.rs store_sealed_body, cached_sealed_body, clear_messages (@b), desktop/src/mail.rs (imports lines 26-28, CachedExtras/body_record/body_from_cache lines 875-943, read_body lines 2202-2228, mail_remove_account line 1987, test a_cached_body_stands_in_unless_the_message_has_inline_images line 2852, header() test helper), desktop/src/lib.rs lines 1810-1835 (command list)
+- problem: read_body caches and reads plain MailBodyRecord values, which the store no longer accepts, and there is no way to clear the cache.
+- fix: Keep one process-wide CacheKey (loaded or created on the blocking pool from cache_seal::OsKeyVault on first use). Bodies are serialized to a local CachedBody struct, sealed with context(account, folder, uid) and stored with store_sealed_body; reads open and deserialize, keeping the rule that a message with inline images is fetched again. When the key cannot be loaded, bodies are simply not cached (never stored plain). New command mail_clear_cache forgets the key (memory and vault) first, then deletes every cached message, so anything left behind cannot be opened. Accounts, folders and passwords stay.
+- steps:
+  1. Replace MailBodyRecord in the zephium_store import; import zephium_mail::cache_seal::{self, CacheKey, KeyVault, OsKeyVault}.
+  2. Add `static CACHE_KEY: Mutex<Option<CacheKey>>` and `async fn cache_key() -> Option<CacheKey>`: return a clone when set; otherwise spawn_blocking(|| cache_seal::load_or_create(&OsKeyVault)), store and return it on Ok, None on any error (no logging of key material).
+  3. Replace body_record/body_from_cache with `#[derive(Serialize, Deserialize)] struct CachedBody { text: Option<String>, html: Option<String>, extras: CachedExtras, truncated: bool }`, `fn seal_body(key: &CacheKey, account: &str, folder: &str, uid: u32, body: &MessageBody) -> Option<Vec<u8>>` (serde_json::to_vec into a Zeroizing buffer, cache_seal::seal with cache_seal::context(account, folder, uid)) and `fn open_body(key: &CacheKey, account: &str, folder: &str, uid: u32, header: &MessageHeader, sealed: &[u8]) -> Option<MessageBody>` (cache_seal::open, serde_json::from_slice::<CachedBody>, None when an attachment has a content_id, as before).
+  4. read_body: `let key = cache_key().await;` when Some, read cached_sealed_body plus the header row in one db call (as today) and return open_body when it gives Some; after a server fetch seal_body and store_sealed_body (failures ignored, as today). When None skip both.
+  5. New command after mail_invitation_bytes: `#[tauri::command] #[specta::specta] pub(crate) async fn mail_clear_cache(caller: WebviewWindow) -> Reply<()>` with a doc comment: gate; clear CACHE_KEY; spawn_blocking(|| OsKeyVault.remove()) mapping errors with ?; then db(|cache| cache.clear_messages()); log(clear_cache, ok). Register mail::mail_clear_cache in the command list in desktop/src/lib.rs right after mail::mail_invitation_bytes.
+  6. Update the mail_message doc comment (bodies are cached sealed after the first read).
+  7. Tests: a_sealed_body_round_trips_and_holds_no_plain_text (a MessageBody built from header() with text T055 secret text and an attachment without content_id; CacheKey::generate(); seal_body bytes do not contain the text; open_body returns equal text, html, attachments, reply_to and truncated); a_body_sealed_for_another_message_does_not_open (open_body with uid + 1 or another folder gives None); rewrite a_cached_body_stands_in_unless_the_message_has_inline_images over seal_body/open_body keeping its assertions (garbage sealed bytes give None).
+  8. Regenerate bindings with `cargo test -p zephium-desktop --locked export_typescript_bindings`; bindings.ts must only gain mailClearCache.
+  9. Run the verify command, `cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings`, `cargo fmt --all -- --check` and `pnpm --dir frame run typecheck`.
+- accept: Mail tests pass including the two new sealing tests; bindings gain only mailClearCache; nothing in desktop writes a plain body to the store.
+- verify: cargo test -p zephium-desktop --locked --lib mail::tests
+- note (2026-11-25, claude-main): added
+
+### T-104 · Decide how Mail behaves while a private window is in front
+- status: done
+- owner: claude-main
+- priority: P2 · difficulty: 5 · type: chore · area: desktop
+- milestone: T-055
+- why: This is a product rule that the task leaves open; the next children assume the recommended answer.
+- summary: The person decides what Mail does during private browsing: be unavailable there (recommended), or get its own temporary storage.
+- final: Needs the user to choose how Mail behaves in private windows (A refuse, recommended; B separate cache; C no change). T-105 and T-106 assume A.
+- read: crates/zephium-app/src/shell/private.rs (private browsing is the main window switched to an incognito profile; entering it leaves full-window pages), frame/src/app/browser/Shell.svelte line 372 (mode switcher hidden while incognito), desktop/src/private_window.rs (Standing), desktop/src/mail.rs gate (line 1155) and open_mailto (line 2631)
+- problem: Needs the user's decision. Private browsing shares the one main window. The mode switcher is hidden there and entering private leaves Mail, but no mail command checks it, so cached mail stays readable, and a mailto link clicked in a private tab opens Mail compose with the person's accounts.
+- fix: Recommended option A: while the private window is in front every mail command answers a new error private, and a mailto click there gets the usual open-in-another-app card instead of Mail; inbox watchers and count-only notifications keep running in the background. Option B: a separate in-memory mail cache per private session (a second cache path through desktop and store; much larger). Option C: no restriction. The children that follow implement A.
+- steps:
+  1. Ask the person to choose A, B or C (or another rule).
+  2. Record the answer with `todo note T-055 --agent <name> --note ...`.
+  3. If A, continue with the next children; otherwise drop them and add new tasks for the chosen rule.
+- accept: The chosen policy is recorded on the parent task.
+- verify: cmd /c todo show T-055
+- verified: 2026-11-25
+- by: Reynan Henry Tandoyo
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): done — User decided on 2026-11-25: option A, block Mail in private windows (Mail commands refuse while a private window is in front; mailto links there use the normal open-in-another-app card; background notifications keep running).
+
+### T-105 · Refuse Mail while the private window is in front
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: desktop
+- milestone: T-055
+- why: Private browsing must not be able to read the person's stored mail.
+- summary: During private browsing Mail does not answer at all, and mail links clicked in a private tab are not opened in Mail.
+- depends: T-103, T-104
+- files: desktop/src/private_window.rs,desktop/src/mail.rs,frame/src/shared/ipc/bindings.ts
+- read: desktop/src/private_window.rs, desktop/src/mail.rs, desktop/src/lib.rs
+- problem: gate() checks caller, shutdown and mail.enabled only; open_mailto opens Mail compose even from a private tab.
+- fix: Expose private_window::private_in_front() (a one-function edit to an upstream file), add MailErrorV1::Private and refuse every gated command while it is true; open_mailto declines so the link falls back to the shell. The check order is private first, then disabled.
+- steps:
+  1. private_window.rs after standing(): add `/// The private window is in front: what the window shows belongs to an incognito profile.` and `pub(crate) fn private_in_front() -> bool { standing() == Standing::Private }`.
+  2. mail.rs MailErrorV1: add at the end `/// The private window is in front: Mail is not available there.` `Private,`.
+  3. Add `fn admission(private: bool, enabled: bool) -> Result<(), MailErrorV1>`: private gives Err(MailErrorV1::Private), else not enabled gives Err(MailErrorV1::Disabled), else Ok(()). In gate() replace the `if !enabled()` block with `admission(crate::private_window::private_in_front(), enabled())?;` (after the authorize/shutdown check, before the permit).
+  4. open_mailto: return false at the start when crate::private_window::private_in_front() is true, with a comment.
+  5. Test mail_is_refused_while_the_private_window_is_in_front: admission(true, true) and admission(true, false) give Err(Private); admission(false, false) gives Err(Disabled); admission(false, true) gives Ok(()); serde_json::to_string(&MailErrorV1::Private) is the JSON string private.
+  6. Regenerate bindings with `cargo test -p zephium-desktop --locked export_typescript_bindings`; MailErrorV1 gains private and nothing else changes.
+  7. Run the verify command, `cargo test -p zephium-desktop --locked --lib private_window::tests`, `cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`.
+- accept: Mail tests pass including the new admission test; bindings gain the private error; a manual check in pnpm dev (open a private window, press a mailto link) is noted as not run unless a person does it.
+- verify: cargo test -p zephium-desktop --locked --lib mail::tests
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): desktop/src/private_window.rs (Standing FOLLOWED standing() follow tests) desktop/src/mail.rs (MailErrorV1 line 54 gate line 1155 open_mailto line 2631) desktop/src/lib.rs line 7651 (follow runs on every profiles projection)
+
+### T-106 · Clear stored mail from Mail settings and explain Mail in private windows
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/mail
+- milestone: T-055
+- why: People need a visible way to wipe stored mail, and a clear message instead of a generic error during private browsing.
+- summary: Mail settings get a button that removes all mail stored on this computer after a confirmation, and Mail says plainly that it is not available in a private window.
+- depends: T-103, T-105
+- files: frame/src/domain/mail/mail.svelte.ts,frame/src/features/mail/components/MailSettings.svelte,frame/src/features/mail/lib/text.ts,frame/src/features/mail/tests/MailSettings.component.test.ts,frame/messages/de.json,frame/messages/en.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
+- read: frame/src/domain/mail/call.ts, frame/src/domain/mail/mail.svelte.ts, frame/src/features/mail/components/MailSettings.svelte, frame/src/features/mail/components/AccountEditor.svelte, frame/src/features/mail/lib/text.ts, frame/src/features/mail/tests/MailSettings.component.test.ts, frame/messages/en.json
+- problem: There is no way to clear the mail cache from the interface, and the new private error would show as a generic internal error.
+- fix: MailStore.clearCache() over mailClearCache; a Mail on this device section in MailSettings with a confirmation; reasonText maps private. Decision: no size display (no extra command on open), the cache bound stays at 256 MiB.
+- steps:
+  1. In each of the 13 locale files (de, en, es, fr, it, ja, ko, pt-BR, ru, tr, uk, zh-CN, zh-TW) add: mail_error_private = Mail is not available in a private window. (after mail_error_disabled); mail_settings_cache_title = Mail on this device; mail_settings_cache_explain = Messages you open are kept encrypted on this device so they open faster and while offline. Your mail stays on the server.; mail_settings_cache_clear = Clear stored mail; mail_settings_cache_confirm = Remove all mail stored on this device? Messages are downloaded again when you open them.; mail_settings_cache_cleared = Stored mail removed. (after mail_settings_saved). Translate naturally per locale; keep valid JSON.
+  2. text.ts reasonText: add case private returning m.mail_error_private().
+  3. mail.svelte.ts: add `async clearCache(): Promise<MailOutcome<null>>` with a doc comment: callMail(() => commands.mailClearCache(), WRITE_TIMEOUT, this.lifetime.signal); an aborted call gives { ok: false, error: unavailable }.
+  4. MailSettings.svelte: after the account list and before the RuleEditor block add a section with an h3 (mail_settings_cache_title), a paragraph (mail_settings_cache_explain) and a Button (mail_settings_cache_clear) that opens a role alertdialog with the confirm text, a danger Button (mail_settings_cache_clear, pending while running) and a cancel Button (mail_settings_cancel); on success show a role status line mail_settings_cache_cleared, on failure a role alert line mail_notice_failed({ reason: reasonText(error) }). Component-owned styles with semantic tokens only; update the header comment.
+  5. MailSettings.component.test.ts: add clear (mailClearCache) to the hoisted mocks, mockBindings and afterEach. Test stored mail is cleared only after confirming: click Clear stored mail, native.clear not called; click the confirm button inside the alertdialog, native.clear called once and Stored mail removed. is visible. Test a refused clear says why: failed(busy) shows the busy reason. Test the private reason is named: store.notice = { action: account, error: private } shows Mail is not available in a private window.
+  6. Run `pnpm --dir frame run i18n`, then the verify command, `pnpm --dir frame run typecheck`, `pnpm --dir frame exec eslint src/features/mail src/domain/mail`, `pnpm --dir frame exec prettier --check src/features/mail src/domain/mail messages` and `pnpm --dir frame run check:styles`.
+- accept: MailSettings component tests pass including the three new ones; all 13 locale files have the six keys; typecheck, lint and style checks clean.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettings.component.test.ts
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/domain/mail/call.ts (callMail MailOutcome WRITE_TIMEOUT) frame/src/domain/mail/mail.svelte.ts (updateAccount line 744 as a pattern) frame/src/features/mail/components/MailSettings.svelte frame/src/features/mail/components/AccountEditor.svelte (confirm alertdialog pattern) frame/src/features/mail/lib/text.ts reasonText frame/src/features/mail/tests/MailSettings.component.test.ts frame/messages/en.json (mail_error_disabled line 3940 mail_settings_saved)
+
+### T-107 · Record sealed mail cache and the private-window rule in the fork rules
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: CLAUDE.md
+- milestone: T-055
+- why: The fork table must list new fork files, the vault entry and the edits to upstream files.
+- summary: Updates the fork's notes to describe the encrypted mail storage, its key, the clear action and the private-window rule.
+- depends: T-103, T-105, T-106
+- files: CLAUDE.md
+- read: CLAUDE.md
+- problem: cache_seal.rs, mail_seal_v33.sql, the vault entry app.zephium.mail-cache|key, mail_clear_cache, the private error and the edit to desktop/src/private_window.rs are not listed.
+- fix: Append one sentence to each of the four rows.
+- steps:
+  1. Row 'Mail engine': append `Cache sealing (T-055): src/cache_seal.rs (AES-256-GCM via ring, version byte and random nonce, account/folder/uid as associated data; a 32-byte key in the OS vault as app.zephium.mail-cache|key, created on first use, removed by mail_clear_cache); ring dependency line.` in the row's backtick style.
+  2. Row 'Mail cache': append `META v33 mail_seal_v33.sql (plain body columns dropped, body_sealed BLOB, snippets blanked and never stored; pinned fingerprint, a v32 upgrade test and a file-level no-plaintext test); store_sealed_body, cached_sealed_body, clear_messages.`
+  3. Row 'Mail IPC': append `mail_clear_cache (forgets the key, then deletes every cached message); every mail_* command answers private while the private window is in front (private_window::private_in_front, a one-function edit to the upstream desktop/src/private_window.rs), and a mailto click there is not taken over.`
+  4. Row 'Mail UI': append `Mail settings: Clear stored mail with a confirmation (MailStore.clearCache).`
+  5. Run the verify command.
+- accept: Only CLAUDE.md is listed and the four rows describe the new pieces.
+- verify: git diff --name-only
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md (fork table rows 'Mail engine' 'Mail cache' 'Mail IPC' 'Mail UI')
 
 ### T-056 · Make expanding very long repeating events cheap
 - status: open
 - owner: —
-- priority: P2 · type: bug · area: crates/zephium-calendar/src/recur.rs
+- priority: P2 · type: milestone · area: crates/zephium-calendar/src/recur.rs
+- goal: No repeating event can hold the calendar lock for long, and common old series expand exactly and fast.
 - problem: Expansion walks every instance from DTSTART up to the query window while the service lock is held. A rule like FREQ=DAILY;COUNT=4294967295 or a series from 1900, queried far ahead, takes seconds per event (review round 2 item 3 and round 1 B2 leftover, C:\Project\zephium-orca\review\review-2-report.md). Sub-hourly rules are already refused.
 - fix: Skip ahead arithmetically for simple FREQ/INTERVAL rules without BY* parts, cache expansions per resource and ETag, and/or expand outside the service lock with a time budget.
 - accept: A test with a 1900 DAILY series and COUNT=4294967295 queried in 2030 finishes in well under 100 ms in a debug build.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): The review-2-report.md path in the problem no longer exists (deleted 2026-11-25). Measured in round 1: FREQ=MINUTELY from 2016 took about 10 s in a debug build before sub-hourly rules were refused (15fcb4a30); 20,000 daily events from 1900 in a hostile feed are still slow.
+- note (2026-11-25, claude-main): split into T-118, T-119, T-120, T-121
+
+### T-118 · Skip ahead in plain daily, weekly, hourly, monthly and yearly repeats
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: crates/zephium-calendar
+- milestone: T-056
+- why: Expansion walks every instance from DTSTART to the window while the calendar service lock is held; one old or hostile series stalls every query.
+- summary: A repeating event that started long ago (for example every day since 1900) is jumped forward to the shown dates by arithmetic instead of being counted day by day, so opening the calendar stays fast.
+- files: crates/zephium-calendar/src/recur.rs, crates/zephium-calendar/src/tests/recur.rs
+- read: crates/zephium-calendar/src/recur.rs, crates/zephium-calendar/src/model.rs, crates/zephium-calendar/src/tests/recur.rs, crates/zephium-calendar/src/tests/mod.rs
+- problem: recur::expand (recur.rs line 216) builds the RRuleSet from the event's own DTSTART and calls set.after(..).before(..).all(limit). rrule walks every instance from DTSTART up to the window, so FREQ=DAILY;COUNT=4294967295 from 1900 queried in 2030 walks about 47,000 instances per event on every query, under the service Mutex.
+- fix: Decision: rewrite DTSTART (and COUNT) arithmetically before building the generator, only for rules whose result is provably the same: parts limited to FREQ, INTERVAL, COUNT, UNTIL, WKST; FREQ DAILY or WEEKLY (any start kind), HOURLY (Utc or Floating start only), MONTHLY (start day 28 or lower), YEARLY (start not on 29 February). Such rules make exactly one instance per period, so skipping k periods means COUNT minus k. Keep two periods of margin before the window, require that a zoned DTSTART and the shifted one are unambiguous local times, and fall back to today's path whenever anything does not fit. A series that ended before the window yields no rule instances (it must not degrade to the first instance). No caching and no change of the lock in this child.
+- steps:
+  1. In recur.rs add `Datelike` and `Months` to the chrono import.
+  2. Add a private `enum Skip { Ended, To(RRuleSet) }` and `fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Skip>` above `expand`, with a doc comment that states the decision from `fix` (one instance per period; the only known exception is a whole local day removed from a zone, such as Pacific/Apia 2011-12-30, which can move the end of a COUNT series by one).
+  3. skip_ahead body, every step returning None when it does not fit: (a) `let rule = normalize_rule(rule, start)?;` then collect `(key, value)` pairs from `rule.split(';')` with `split_once('=')`, skipping empty parts. (b) Return None if any key is not FREQ, INTERVAL, COUNT, UNTIL or WKST. (c) `interval: i64` from INTERVAL parsed as u32, default 1; None when 0 or unparsable. (d) Unit by FREQ (value upper-cased): DAILY = 1 day, WEEKLY = 7 days, HOURLY = 1 hour only when start.kind is Utc or Floating, MONTHLY = 1 month only when start.local.day() <= 28, YEARLY = 12 months only when not (month 2 and day 29); anything else None. (e) For TimeKind::Zoned(tz) return None unless `tz.from_local_datetime(&start.local).single().is_some()`.
+  4. (f) `after_local` = for Zoned(tz) `after.with_timezone(&tz).naive_local()`, otherwise `after.naive_utc()` (build_set writes Utc, Date and Floating starts as UTC). (g) Whole periods n: for day and hour units `(after_local - start.local).num_seconds() / step_seconds` where step_seconds = unit seconds times interval via checked_mul; for month units `(year*12 + month0 of after_local) - (year*12 + month0 of start.local)` as i64, divided by unit months times interval. Return None if n < 3.
+  5. (h) `let mut k = n - 2;` then try at most 3 times: new_local = start.local plus k*interval units (days and hours via checked_add_signed(Duration::days/hours(..)) with checked_mul; months via `checked_add_months(Months::new(u32::try_from(..).ok()?))`). For Zoned require `tz.from_local_datetime(&new_local).single().is_some()`, else `k -= 1` and retry; return None if k <= 0 or no try succeeded. `let new_start = EventTime { kind: start.kind.clone(), local: new_local };`
+  6. (i) COUNT: parse the value as u64 (None on failure); if count <= k as u64 return Some(Skip::Ended); otherwise the new COUNT is count - k. (j) UNTIL: normalize_rule already wrote it as %Y%m%dT%H%M%SZ; parse it with NaiveDateTime::parse_from_str on the value without the Z and `.and_utc()`; if it is earlier than `new_start.to_utc()` return Some(Skip::Ended). (k) Rebuild the rule from the pairs in their order with COUNT replaced and return `build_set(&rebuilt, &new_start).ok().map(Skip::To)`. Use only checked arithmetic, no unwrap/expect/indexing that can panic (release profile is panic=abort).
+  7. In `expand` (line 241 onward) keep `if let Ok(set) = build_set(rule, &event.start)` so an unusable rule still degrades to the first instance. Inside it compute `after` and `before` exactly as now, then `let set = match skip_ahead(rule, &event.start, after) { Some(Skip::Ended) => None, Some(Skip::To(skipped)) => Some(skipped), None => Some(set) };` and run the existing `.after(..).before(..).all(limit)` block only for `Some(set)`. RDATEs, EXDATEs and overrides are handled after this as before.
+  8. Add tests to src/tests/recur.rs: `a_daily_series_from_1900_is_expanded_quickly_in_2030`: event with DTSTART:19000101T090000Z, DTEND:19000101T093000Z, RRULE:FREQ=DAILY;COUNT=4294967295; time `starts(&event, "2030-01-01T00:00:00Z", "2030-01-08T00:00:00Z")` with std::time::Instant; assert the result is the seven instants 2030-01-01T09:00:00Z to 2030-01-07T09:00:00Z and the elapsed time is below Duration::from_millis(100).
+  9. Add test `skipping_ahead_keeps_count_until_and_the_wall_clock` with four cases: (1) DTSTART:20000101T090000Z RRULE:FREQ=DAILY;COUNT=10000 -> starts(2027-05-16, 2027-05-25) == [2027-05-16T09:00Z, 2027-05-17T09:00Z, 2027-05-18T09:00Z] (2000-01-01 plus 9,999 days is 2027-05-18). (2) DTSTART:19000101T090000Z RRULE:FREQ=DAILY;UNTIL=19500101T000000Z -> starts in 2030-01-01..2030-01-08 is empty. (3) DTSTART;TZID=Europe/Berlin:19500102T090000 DTEND;TZID=Europe/Berlin:19500102T100000 RRULE:FREQ=WEEKLY;INTERVAL=2 -> starts(2026-03-16, 2026-04-20) equals the list the test computes: every NaiveDate d from 2026-03-16 to 2026-04-19 with (d - 1950-01-02).num_days() % 14 == 0, mapped through `chrono_tz::Europe::Berlin.from_local_datetime(&d.and_hms_opt(9, 0, 0)?).single()` to UTC; also assert one expected instant is after 2026-03-29 (summer time, 07:00Z). (4) DTSTART:19900315T120000Z RRULE:FREQ=MONTHLY;INTERVAL=5;COUNT=200 -> starts(2026-01-01, 2027-01-01) equals the test-computed list of 1990-03-15 12:00Z plus 5*i months (i < 200, NaiveDate::checked_add_months) that fall in the window.
+  10. All existing tests in tests::recur must stay green unchanged (monthly_rules with BYMONTHDAY=31 is not skipped; the sub-hourly refusal test is untouched).
+  11. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: All tests in tests::recur pass, including the two new ones; the 1900 daily series in 2030 expands in under 100 ms in a debug build; fmt and clippy are clean.
+- verify: cmd /c "cargo test -p zephium-calendar --locked tests::recur"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/recur.rs crates/zephium-calendar/src/model.rs (EventTime TimeKind resolve_local) crates/zephium-calendar/src/tests/recur.rs crates/zephium-calendar/src/tests/mod.rs (utc helper) ~/.cargo/registry/src/*/rrule-0.14.0/src/iter/rrule_iter.rs (try_add_datetime: COUNT counts only generated instances) and src/iter/utils.rs (add_time_to_date: a DST-gap time falls back to midnight plus the duration)
+
+### T-119 · Skip ahead in weekly repeats that name their weekdays
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: crates/zephium-calendar
+- milestone: T-056
+- why: Google and Outlook always write BYDAY for weekly rules, so the plain-rule skip alone misses the most common old series.
+- summary: Weekly meetings that name their days (for example Monday, Wednesday and Friday), as Outlook and Google write them, also jump forward quickly instead of being counted from their first week.
+- depends: T-118
+- files: crates/zephium-calendar/src/recur.rs, crates/zephium-calendar/src/tests/recur.rs
+- read: crates/zephium-calendar/src/recur.rs, crates/zephium-calendar/src/tests/recur.rs
+- problem: skip_ahead only accepts FREQ, INTERVAL, COUNT, UNTIL and WKST, so FREQ=WEEKLY;BYDAY=MO,WE,FR from 1950 is still walked instance by instance.
+- fix: Decision: accept BYDAY for FREQ=WEEKLY when every value is a plain weekday code (MO..SU, no number). The shift is a whole number of 7*INTERVAL day periods, so the weekdays and the week grid (WKST) stay. Without COUNT any such list is skipped. With COUNT skip only when BYDAY is exactly the start's own weekday (one instance per week); a multi-day list with COUNT keeps today's walk, because the first week may hold fewer instances.
+- steps:
+  1. In skip_ahead allow the key BYDAY only when FREQ is WEEKLY and every comma-separated value, trimmed and upper-cased, is one of MO TU WE TH FR SA SU; any other BYDAY form or BYDAY with another FREQ returns None.
+  2. If COUNT is present together with BYDAY, continue only when the BYDAY list is exactly one code equal to the start's weekday (map `start.local.weekday()` Mon..Sun to MO..SU); otherwise return None.
+  3. Keep BYDAY unchanged in the rebuilt rule; nothing else in skip_ahead changes.
+  4. Add test `a_weekday_series_from_1950_is_expanded_quickly` to src/tests/recur.rs: (1) DTSTART:19500102T090000Z DTEND:19500102T093000Z RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR -> starts(2030-01-07, 2030-01-14) == [2030-01-07T09:00Z, 2030-01-09T09:00Z, 2030-01-11T09:00Z] (1950-01-02 and 2030-01-07 are Mondays) in under Duration::from_millis(100). (2) DTSTART:19500102T090000Z RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=4000 -> with `last = utc("1950-01-02T09:00:00Z") + Duration::weeks(3999)`, starts from last minus 8 days to last plus 15 days (format with to_rfc3339) == [last minus 7 days, last].
+  5. Existing weekly tests (weekly_rule_with_exdate, daylight_saving_keeps_the_wall_clock_time) stay green unchanged.
+  6. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: All tests in tests::recur pass; the 1950 weekday series in 2030 expands in under 100 ms in a debug build; the COUNT case ends on its last week exactly.
+- verify: cmd /c "cargo test -p zephium-calendar --locked tests::recur"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/recur.rs (skip_ahead from the previous child) crates/zephium-calendar/src/tests/recur.rs
+
+### T-120 · Stop expanding a series after a fixed number of generated instances
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: crates/zephium-calendar
+- milestone: T-056
+- why: A hostile feed can still use rule parts the skip does not cover; expansion needs a hard bound that does not depend on the rule.
+- summary: Repeat rules that cannot be jumped forward (for example ones that name hours) stop being expanded after a fixed amount of work, and the calendar marks the result as incomplete instead of freezing.
+- depends: T-119
+- files: crates/zephium-calendar/src/recur.rs, crates/zephium-calendar/src/tests/recur.rs
+- read: crates/zephium-calendar/src/recur.rs
+- problem: After the skip, rules with BYHOUR, BYMONTHDAY lists, BYSETPOS and so on are still walked from DTSTART without any bound on the number of generated instances.
+- fix: Decision: count generated instances. New `pub const MAX_WALKED_PER_EVENT: usize = 50_000;` (about 130 years of a daily rule) and `pub const MAX_WALKED_PER_QUERY: usize = 250_000;` (used by the service in the next child). `expand_within(.., walk: &mut usize)` iterates the set itself instead of `all()`, stops when the per-event cap or the remaining shared budget is used, and marks the expansion truncated. `expand` keeps its signature and uses a fresh per-event budget. rrule's own empty-period guard (`limit()`) stays on; when it ends the walk no truncation flag is available (the crate keeps that flag private), which is acceptable and documented.
+- steps:
+  1. In recur.rs add the two constants from `fix` with doc comments.
+  2. Rename the body of `expand` to `pub fn expand_within<'a>(event: &'a Event, from: DateTime<Utc>, to: DateTime<Utc>, max: usize, walk: &mut usize) -> Expansion<'a>` with a doc comment (walk is the remaining shared budget and is decreased by the instances generated). `expand` becomes `let mut walk = MAX_WALKED_PER_EVENT; expand_within(event, from, to, max, &mut walk)`.
+  3. In expand_within replace `set.after(..).before(..).all(limit)` (and the `limit` local) with: `let set = set.limit(); let budget = (*walk).min(MAX_WALKED_PER_EVENT); let (low, high) = (after.with_timezone(&Tz::UTC), before.with_timezone(&Tz::UTC)); let mut walked = 0_usize; let mut found = Vec::new(); for generated in &set { walked += 1; if walked > budget { out.truncated = true; break; } if generated < low { continue; } if generated > high { break; } if found.len() > max { out.truncated = true; break; } found.push(generated); } *walk = walk.saturating_sub(walked.min(budget));` then `instances.extend(found.iter().map(|generated| instance_from(&event.start, generated)));`. The rest of the function is unchanged.
+  4. Add test `an_unskippable_series_stops_at_the_walk_budget`: DTSTART:19000101T090000Z DTEND:19000101T093000Z RRULE:FREQ=DAILY;BYHOUR=9,10 (BYHOUR is never skipped); `expand(&event, utc("2030-01-01T00:00:00Z"), utc("2030-01-08T00:00:00Z"), 1_000)` has no occurrences and `truncated` is true.
+  5. Add test `a_shared_walk_budget_is_spent_across_events`: DTSTART:20260101T100000Z DTEND:20260101T103000Z RRULE:FREQ=DAILY; with `let mut walk = 3;` `expand_within(&event, utc("2026-01-01T00:00:00Z"), utc("2026-01-31T00:00:00Z"), 1_000, &mut walk)` gives 3 occurrences, truncated true and walk == 0; a second call with the same `walk` gives 0 occurrences and truncated true; plain `expand` over the same range gives 30 occurrences and truncated false.
+  6. All existing tests stay green (expansion_is_bounded still sees 50 occurrences and truncated).
+  7. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: All tests in tests::recur pass; an hourly-named rule from 1900 returns truncated with no occurrences instead of walking 95,000 instances.
+- verify: cmd /c "cargo test -p zephium-calendar --locked tests::recur"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/recur.rs ~/.cargo/registry/src/*/rrule-0.14.0/src/core/rruleset.rs (limit all IntoIterator for &RRuleSet) ~/.cargo/registry/src/*/rrule-0.14.0/src/core/utils.rs (collect_with_error: after/before are inclusive)
+
+### T-121 · Share one expansion budget across all events of a calendar query
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: crates/zephium-calendar
+- milestone: T-056
+- why: The per-event bound alone still allows 20,000 hostile events times 50,000 instances per query.
+- summary: A calendar feed with thousands of very long repeating events can no longer hold the calendar for minutes: one view or reminder check does a bounded amount of repeat work in total and marks the view as incomplete when it runs out.
+- depends: T-120
+- files: crates/zephium-calendar/src/service.rs, crates/zephium-calendar/src/tests/service.rs
+- read: crates/zephium-calendar/src/service.rs, crates/zephium-calendar/src/recur.rs, crates/zephium-calendar/src/tests/service.rs
+- problem: CalendarService::events and CalendarService::reminders call recur::expand per event with a fresh budget each time, so the total work per query grows with the number of events.
+- fix: Decision: each call of events() and reminders() starts with `recur::MAX_WALKED_PER_QUERY` and passes it to `recur::expand_within` for every event. Non-repeating events and skipped series cost (almost) nothing, so they still show after the budget is spent. Moving expansion outside the lock or caching per ETag is not done: the bounds make the lock hold time bounded.
+- steps:
+  1. In CalendarService::events (service.rs line 506): before the `'calendars` loop add `let mut walk = recur::MAX_WALKED_PER_QUERY;` and replace `recur::expand(event, from, to, budget.min(MAX_OCCURRENCES_PER_EVENT))` with `recur::expand_within(event, from, to, budget.min(MAX_OCCURRENCES_PER_EVENT), &mut walk)`. `out.truncated |= expansion.truncated;` already reports it.
+  2. In CalendarService::reminders (line 549): add `let mut walk = recur::MAX_WALKED_PER_QUERY;` before its loop and use `recur::expand_within(event, from, to, MAX_OCCURRENCES_PER_EVENT, &mut walk)`.
+  3. Add `#[tokio::test] async fn a_feed_of_unskippable_series_is_cut_off_by_the_walk_budget()` to src/tests/service.rs: `let h = harness();` route `Method::Get, "/hostile.ics"` to a 200 feed (CRLF lines, VERSION:2.0) with eight VEVENTs UID:h0@x..h7@x, each DTSTART:19000101T090000Z DTEND:19000101T093000Z RRULE:FREQ=DAILY;BYHOUR=9,10, plus one VEVENT UID:one@x SUMMARY:Single DTSTART:20300102T120000Z DTEND:20300102T130000Z; `h.service.add_subscription("https://example.org/hostile.ics", "Feed").await.expect("subscription")`; `let events = h.service.events(utc("2030-01-01T00:00:00Z"), utc("2030-01-08T00:00:00Z")).expect("events");` assert `events.truncated` and that the occurrences are exactly one with summary "Single"; then call `h.service.reminders(utc("2030-01-02T11:00:00Z"), Some(10))` and assert it returns (any length, no panic).
+  4. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: The new test passes; the whole crate test suite (cargo test -p zephium-calendar --locked) stays green.
+- verify: cmd /c "cargo test -p zephium-calendar --locked a_feed_of_unskippable_series_is_cut_off_by_the_walk_budget"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/service.rs (events at line 506 reminders at line 549) crates/zephium-calendar/src/recur.rs (expand_within MAX_WALKED_PER_QUERY) crates/zephium-calendar/src/tests/service.rs (harness subscription_from_a_webcal_address_is_read_only_and_refreshes)
 
 ### T-057 · Bound years in Google and Microsoft calendar dates
 - status: open
 - owner: —
-- priority: P2 · type: bug · area: crates/zephium-calendar/src/provider
+- priority: P2 · difficulty: 2 · type: bug · area: crates/zephium-calendar/src/provider
 - files: crates/zephium-calendar/src/provider/graph.rs:160,405, crates/zephium-calendar/src/provider/google.rs:88
 - problem: Dates from Google Calendar and Microsoft Graph are parsed without a year bound and then shifted; an absurd year would panic, and the release profile uses panic=abort, so the whole browser would close (review round 2 item 6, C:\Project\zephium-orca\review\review-2-report.md).
 - fix: Reject or clamp years outside 1..=9999 like the ICS parser does in effect; use checked date arithmetic.
 - accept: Tests feeding year 0, 10000 and i32::MAX from both providers return an error instead of panicking.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): The review-2-report.md path in the problem no longer exists (deleted 2026-11-25); see T-0048 notes. Release profile: panic=abort and overflow-checks=true (Cargo.toml), so any panic closes the browser.
 
 ### T-058 · Clicking a mail or reminder notification should open Zephium on it
 - status: open
 - owner: —
-- priority: P2 · type: feature · area: desktop/src/focus_alerts.rs, frame/src/domain/mail, frame/src/domain/calendar
+- priority: P2 · type: milestone · area: desktop/src/focus_alerts.rs, frame/src/domain/mail, frame/src/domain/calendar
+- goal: On Windows, clicking a new-mail or calendar-reminder notification brings Zephium forward on the inboxes or on that event.
 - problem: New-mail and calendar-reminder toasts appear, but clicking them does nothing: focus_alerts has no activation handler (T-0033, T-0044).
 - fix: Add toast activation (Windows notification activation arguments) that focuses the Zephium window and opens Mail (inbox) or Calendar (on the event); keep the toast text free of sender/subject/body.
 - accept: Clicking a new-mail toast opens Mail; clicking a reminder opens the event; tested natively on Windows.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): split into T-092, T-093, T-094, T-095, T-096, T-097
+
+### T-092 · Calendar reminders carry the event they belong to
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: crates/zephium-calendar
+- milestone: T-058
+- why: The desktop side needs the calendar, event and instance of a reminder to open Calendar on it when its toast is clicked; today a reminder only has an opaque key.
+- summary: Each calendar reminder now remembers which calendar event it is for, so a click on its notification can later open exactly that event.
+- files: crates/zephium-calendar/src/reminders.rs, crates/zephium-calendar/src/service.rs, crates/zephium-calendar/src/tests/reminders.rs, crates/zephium-calendar/src/tests/service.rs
+- read: crates/zephium-calendar/src/api.rs, crates/zephium-calendar/src/service.rs, crates/zephium-calendar/src/tests/service.rs, frame/src/domain/calendar-link/link.ts
+- problem: reminders::Reminder (reminders.rs line 31) has key, title, start, all_day, location and trigger only. The key packs calendar id, uid and recurrence id with | separators, which cannot be split safely, and its recurrence part is RFC 3339 UTC while the frame identifies an occurrence by the calendar_events format (api::format_time).
+- fix: Add three public String fields to Reminder: calendar_id, uid and at. at is the occurrence's link instant in exactly the format calendar_events lists it: api::format_time of the instance (recurrence id) when there is one, else of the start. This matches linkOf in the frame (recurrence_id ?? start). The key and every other field stay unchanged.
+- steps:
+  1. In crates/zephium-calendar/src/reminders.rs, struct Reminder (line 31): add after key, with doc comments: `pub calendar_id: String` (Calendar id), `pub uid: String` (Event UID), `pub at: String` (the occurrence as calendar_events names it: its recurrence id, or its start for a single event, formatted like CalendarOccurrenceV1::start).
+  2. In crates/zephium-calendar/src/service.rs, CalendarService::reminders, in the `out.push(Reminder { ... })` at line 582 set `calendar_id: calendar.id.clone()`, `uid: occurrence.event.uid.clone()`, `at: crate::api::format_time(occurrence.instance.as_ref().unwrap_or(&occurrence.start))`.
+  3. Fix the other constructions so they compile: the test in crates/zephium-calendar/src/reminders.rs at line 334 and crates/zephium-calendar/src/tests/reminders.rs at line 45 (fn reminder) and line 391: add `calendar_id: String::new(), uid: String::new(), at: String::new()`.
+  4. In crates/zephium-calendar/src/tests/service.rs, after reminders_come_from_visible_calendars_with_the_default_offset, add `#[tokio::test] async fn a_reminder_names_the_occurrence_it_opens()`: let h = signed_in().await; h.service.sync_all().await; let found = h.service.reminders(utc(`2026-01-12T07:00:00Z`), Some(15)); let listed = week(&h); let planning = listed.iter().find(|o| o.summary == `Planning`).expect(`listed`); assert_eq!(found.len(), 1); assert_eq!(found[0].calendar_id, planning.calendar_id); assert_eq!(found[0].uid, planning.uid); assert_eq!(found[0].at, planning.recurrence_id.clone().unwrap_or_else(|| planning.start.clone())). (Backticks here stand for Rust string literals.)
+  5. Run cargo fmt --all, then cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings, then the verify command.
+- accept: The new test passes, the whole zephium-calendar test suite still passes (cargo test -p zephium-calendar --locked), clippy is clean, and the reminder key format is unchanged.
+- verify: cargo test -p zephium-calendar --locked a_reminder_names_the_occurrence_it_opens
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/api.rs (format_time at line 283 occurrence conversion at lines 310-320) crates/zephium-calendar/src/service.rs (CalendarService::reminders at line 551) crates/zephium-calendar/src/tests/service.rs (week helper at line 633 test reminders_come_from_visible_calendars_with_the_default_offset at line 1138) frame/src/domain/calendar-link/link.ts (linkOf: at = recurrence_id or start)
+
+### T-093 · Clicking a mail or reminder toast on Windows brings Zephium forward on Mail or the event
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: desktop
+- milestone: T-058
+- why: Toasts are shown today but a click does nothing; this adds the native half: the click handler, the Mail and Calendar open requests and the IPC the frame needs.
+- summary: On Windows, clicking a Zephium notification now brings the Zephium window to the front; a new-mail notification opens Mail on the inboxes and a calendar reminder opens Calendar on that event.
+- depends: T-092
+- files: desktop/src/focus_alerts.rs, desktop/src/mail.rs, desktop/src/calendar.rs, desktop/src/work_alerts.rs, desktop/src/lib.rs, desktop/Cargo.toml, frame/src/shared/ipc/bindings.ts (regenerated only)
+- read: desktop/src/focus_alerts.rs, desktop/src/mail.rs, desktop/src/calendar.rs, desktop/src/external_links.rs, desktop/src/lib.rs
+- problem: focus_alerts posts toasts through windows::UI::Notifications::ToastNotification but registers no Activated handler, so a click does nothing. Nothing tells Mail or Calendar what a click should open.
+- fix: Mechanism: the in-process ToastNotification.Activated event (windows crate 0.61, feature Foundation for TypedEventHandler). It fires while Zephium runs, which is when its toasts exist; no COM activator, protocol or installer change. The toast XML is unchanged (still text only, no launch attribute). Each toast is kept alive in a bounded map (32, replaced by tag) so its handler stays registered, and CoIncrementMTAUsage keeps the process MTA alive after the short-lived toast thread leaves it. A click runs, on the async runtime: shutdown check, external_links::bring_forward, then the toast's optional OnClick (Arc<dyn Fn(&AppHandle) + Send + Sync>). Mail: new event zephium:mail-show-inbox (MailShowInbox { version }) then execute_command mode.mail. Calendar: a single pending slot (60 s lifetime, fields at most 1024 chars) holds CalendarOpenRequestV1 { calendar_id, uid, at }; event zephium:calendar-open-requested (CalendarOpenRequested { version }) then execute_command mode.calendar; the frame takes the request with the new command calendar_take_open_request (CallerPolicy::Main, answers Unsupported while Calendar is off). Focus and Work toasts only bring the window forward. macOS keeps posting as before and ignores the click action (no macOS click routing in this change). Events go only to MAIN_LABEL through emit_to_privileged.
+- steps:
+  1. desktop/Cargo.toml line 176 (windows target dependency `windows` 0.61): add the feature Foundation to the features list. Do not run cargo update; Cargo.lock does not change for a feature.
+  2. desktop/src/mail.rs: next to EVENT_COMPOSE (line 45) add const EVENT_SHOW_INBOX = zephium:mail-show-inbox. After MailComposeRequested (line 488) add `#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)] #[tauri_specta(event_name = zephium:mail-show-inbox)] pub(crate) struct MailShowInbox { pub(crate) version: u32 }` with a doc comment saying it carries no mail content. After open_mailto add `pub(crate) fn show_inbox_from_toast(app: &tauri::AppHandle)`: return when shutdown_started(app) or !enabled(); emit_to_privileged(app, MAIN_LABEL, EVENT_SHOW_INBOX, &MailShowInbox { version: 1 }); let _ = execute_command(app, mode.mail).
+  3. desktop/src/calendar.rs: add `#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, PartialEq, Eq)] pub(crate) struct CalendarOpenRequestV1 { pub(crate) calendar_id: String, pub(crate) uid: String, pub(crate) at: String }` (doc: the occurrence a clicked reminder names, in calendar_events format) and the event struct `CalendarOpenRequested { pub(crate) version: u32 }` with tauri_specta event_name zephium:calendar-open-requested (same derives as CalendarChanged). Add const OPEN_REQUEST_TTL: Duration = 60 s, const OPEN_FIELD_MAX: usize = 1024, `static OPEN_REQUEST: std::sync::Mutex<Option<(CalendarOpenRequestV1, std::time::Instant)>> = Mutex::new(None)`, and pure helpers `fn put_open(slot: &Mutex<Option<(CalendarOpenRequestV1, Instant)>>, request: CalendarOpenRequestV1, now: Instant)` (stores only when all three fields are non-empty and at most OPEN_FIELD_MAX chars, otherwise clears the slot) and `fn take_open(slot: &Mutex<...>, now: Instant) -> Option<CalendarOpenRequestV1>` (takes the slot, returns it only when now - stored <= OPEN_REQUEST_TTL; a poisoned lock yields None).
+  4. desktop/src/calendar.rs: add `pub(crate) fn open_from_toast(app: &tauri::AppHandle, request: Option<CalendarOpenRequestV1>)`: return when shutdown_started(app) or !enabled(); when Some, put_open(&OPEN_REQUEST, request, Instant::now()); emit_to_privileged(app, MAIN_LABEL, zephium:calendar-open-requested, &CalendarOpenRequested { version: 1 }); let _ = execute_command(app, mode.calendar). Add the command `#[tauri::command] #[specta::specta] pub(crate) fn calendar_take_open_request(caller: WebviewWindow) -> Result<Option<CalendarOpenRequestV1>, CalendarError>`: Err(Forbidden) unless authorize(&caller, CallerPolicy::Main, calendar_take_open_request); Err(Unsupported) when !enabled(); else Ok(take_open(&OPEN_REQUEST, Instant::now())).
+  5. desktop/src/focus_alerts.rs: add `pub(crate) type OnClick = std::sync::Arc<dyn Fn(&tauri::AppHandle) + Send + Sync>;` Change notify to `notify(identifier: &str, title: &str, body: &str, on_click: Option<OnClick>)`; the macOS branch passes nothing new (on_click is dropped there; the non-windows non-macos branch adds on_click to its `let _ =` tuple); the windows branch calls windows::post(identifier, title, body, on_click). Change calendar_reminder to `calendar_reminder(key: &str, title: &str, body: &str, on_click: OnClick)` passing Some(on_click). mail_notify_new passes `Some(std::sync::Arc::new(crate::mail::show_inbox_from_toast) as OnClick)`. phase_ended passes None.
+  6. desktop/src/focus_alerts.rs: add `pub(crate) fn install(app: &tauri::AppHandle)` that calls windows::install(app) on Windows and does `let _ = app;` elsewhere. In mod windows: add `static APP: OnceLock<tauri::AppHandle>` and `pub fn install(app: &tauri::AppHandle)` that sets APP and calls `unsafe { CoIncrementMTAUsage() }` once (import from windows::Win32::System::Com; ignore the returned cookie, never decrement; SAFETY comment: keeps the process MTA alive so toasts kept for their click handler stay valid after the toast thread uninitializes COM).
+  7. desktop/src/focus_alerts.rs, at module level next to toast_tag: add `#[cfg(any(test, target_os = windows))] const RETAINED_TOASTS: usize = 32;` and `#[cfg(any(test, target_os = windows))] struct Retained<T> { items: std::collections::VecDeque<(String, T)> }` with `const fn new() -> Self` and `fn keep(&mut self, tag: String, item: T)` (drops any entry with the same tag, pushes to the back, pops from the front while longer than RETAINED_TOASTS).
+  8. desktop/src/focus_alerts.rs mod windows: `static SHOWN: std::sync::Mutex<super::Retained<ToastNotification>> = Mutex::new(super::Retained::new());`. Change post to take `on_click: Option<super::OnClick>` and move it into the show closure. In show, after SetTag: register `toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| { clicked(click.clone()); Ok(()) }))?;` (imports windows::Foundation::TypedEventHandler and windows::core::IInspectable; the 0.61 closure takes two windows::core::Ref arguments, both ignored), then `if let Ok(mut kept) = SHOWN.lock() { kept.keep(tag.clone(), toast.clone()); }` before Show. Add `fn clicked(click: Option<super::OnClick>)`: if let Some(app) = APP.get().cloned(), `tauri::async_runtime::spawn(async move { super::activate(&app, click) });`.
+  9. desktop/src/focus_alerts.rs: add `#[cfg(target_os = windows)] fn activate(app: &tauri::AppHandle, click: Option<OnClick>)`: return when crate::shutdown_started(app); crate::external_links::bring_forward(app); if let Some(click) = click { click(app) }.
+  10. desktop/src/calendar.rs: show_reminder builds `let request = CalendarOpenRequestV1 { calendar_id: reminder.calendar_id.clone(), uid: reminder.uid.clone(), at: reminder.at.clone() };` and calls calendar_reminder(&reminder.key, &title, &body, Arc::new(move |app: &tauri::AppHandle| open_from_toast(app, Some(request.clone())))). The missed toast in reminder_pass passes Arc::new(|app: &tauri::AppHandle| open_from_toast(app, None)).
+  11. desktop/src/work_alerts.rs line 49: add the argument None to crate::focus_alerts::notify.
+  12. desktop/src/lib.rs: add calendar::calendar_take_open_request to the command list after calendar::calendar_invitation_apply_reply (line 1809); add calendar::CalendarOpenRequested after calendar::CalendarChanged and mail::MailShowInbox after mail::MailComposeRequested in collect_events (line 2058); in setup call focus_alerts::install(app.handle()); on the line before calendar::install(app.handle(), &data_dir) (line 7091).
+  13. Tests in desktop/src/focus_alerts.rs mod tests: `retained_toasts_replace_by_tag_and_stay_bounded` (keep a then a again: one entry holding the second value; keep 40 distinct tags: 32 entries, the first 8 tags gone). Add `#[cfg(test)] mod tests` at the end of desktop/src/calendar.rs with `an_open_request_is_taken_once_and_expires` (a fresh local Mutex slot: put then take gives the request, a second take gives None; put then take 61 s later gives None; a field of 1025 chars or an empty uid is not stored).
+  14. Regenerate IPC: cargo test -p zephium-desktop --locked export_typescript_bindings. Review frame/src/shared/ipc/bindings.ts: it must gain calendarTakeOpenRequest, CalendarOpenRequestV1, CalendarOpenRequested and MailShowInbox and nothing unrelated; also check work-constants.ts and theme-presets.json are unchanged. Never edit bindings.ts by hand.
+  15. Run cargo fmt --all -- --check and cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings (Windows). macOS clippy cannot run here: say so in the done note.
+- accept: focus_alerts tests (including retained_toasts_replace_by_tag_and_stay_bounded) and an_open_request_is_taken_once_and_expires pass, clippy is clean on Windows, bindings.ts gains exactly the new command and three types, and toast XML tests are unchanged (no sender, subject or body, no launch attribute).
+- verify: cargo test -p zephium-desktop --locked --lib focus_alerts
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): desktop/src/focus_alerts.rs (whole file: windows::post at line 125 shows toasts with the windows crate WinRT API ToastNotificationManager::CreateToastNotifierWithId and the AUMID set by claim at line 105) desktop/src/mail.rs (MailComposeRequested at line 485 open_mailto at line 2632 which emits then calls execute_command mode.mail) desktop/src/calendar.rs (changed at line 78 show_reminder at line 211 reminder_pass at line 175) desktop/src/external_links.rs (bring_forward at line 58) desktop/src/lib.rs (command list around line 1791 collect_events at line 2050 setup install calls at line 7091 execute_command at line 3967 shutdown_started at line 2502)
+
+### T-094 · Calendar opens on the event a clicked reminder names
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/domain/calendar
+- milestone: T-058
+- why: The desktop side switches to Calendar and holds the event to open; the Calendar store must pick it up and hand it to the existing open-on-event path.
+- summary: When a reminder notification is clicked, Calendar now jumps to that event's day and shows its details, whether Calendar was already open or still loading.
+- depends: T-093
+- files: frame/src/shared/ipc/native-events.ts, frame/src/domain/calendar-link/open-event.svelte.ts, frame/src/domain/calendar/calendar.svelte.ts, frame/src/domain/calendar/tests/calendar.svelte.test.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts
+- read: frame/src/domain/calendar-link/open-event.svelte.ts, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/shared/testing/bindings.ts
+- problem: Nothing in the frame listens for zephium:calendar-open-requested or asks for the waiting open request, so a reminder click would only switch to Calendar.
+- fix: Pull model: the Calendar store takes the request once when it starts and again whenever zephium:calendar-open-requested arrives, through commands.calendarTakeOpenRequest. A request becomes eventOpen.request({ calendarId, uid, at }), a new setter that stores the link without navigating (native already switched to Calendar). CalendarPage itself needs no change: its existing effects show the event. Both new native event names (calendar and mail) are added here so the mail child only consumes them.
+- steps:
+  1. frame/src/shared/ipc/native-events.ts: add CalendarOpenRequested and MailShowInbox to the type import from ./bindings; in nativeEventNames add calendarOpenRequested: zephium:calendar-open-requested (after calendarChanged) and mailShowInbox: zephium:mail-show-inbox (after mailCompose); in events add calendarOpenRequested: scopedEvent<CalendarOpenRequested>(nativeEventNames.calendarOpenRequested) and mailShowInbox: scopedEvent<MailShowInbox>(nativeEventNames.mailShowInbox) at the same places.
+  2. frame/src/domain/calendar-link/open-event.svelte.ts: add `/** Native already opened Calendar (a clicked reminder): only remember the event. */ export function request(link: EventLink): void { wanted = link; }`.
+  3. frame/src/domain/calendar/calendar.svelte.ts: import { eventOpen } from $domain/calendar-link. Add `async function takeOpenRequest(generation: number)`: const result = await call(() => commands.calendarTakeOpenRequest()); return if generation !== lifecycle, !result.ok or result.value === null; else eventOpen.request({ calendarId: result.value.calendar_id, uid: result.value.uid, at: result.value.at }).
+  4. In initialize(generation): after the calendarChanged listen, also `const stopOpen = await events.calendarOpenRequested.listen(() => { if (generation === lifecycle) void takeOpenRequest(generation); });`; if generation !== lifecycle stop both and return; set unlisten = () => { stop(); stopOpen(); }; after initialized = true call void takeOpenRequest(generation); before await loadLists(). Keep the comment that listening comes before the first read.
+  5. frame/src/domain/calendar/tests/calendar.svelte.test.ts: add takeOpen: vi.fn() and openRequested: null as null | (() => void) to host; add calendarTakeOpenRequest: host.takeOpen to mockBindings; add calendarOpenRequested to the events mock, capturing the listener in host.openRequested and clearing it on stop; in beforeEach host.takeOpen.mockResolvedValue(ok(null)); in afterEach call eventOpen.clear() (import { eventOpen } from $domain/calendar-link; if importing it pulls $domain/surface into trouble, add vi.mock of $domain/surface returning { surface: { open: vi.fn() } }). New tests: `a clicked reminder's event is taken when Calendar starts` (takeOpen resolves ok({ calendar_id: work, uid: u1, at: 2026-01-12T08:00:00Z }); await init(); vi.waitFor until eventOpen.pending() equals { calendarId: work, uid: u1, at: 2026-01-12T08:00:00Z }) and `a reminder clicked while Calendar shows is taken once` (init with null; then mockResolvedValueOnce the link; host.openRequested!(); waitFor pending equals the link; takeOpen called twice; after dispose() host.openRequested is null).
+  6. frame/src/features/calendar/tests/CalendarPage.component.test.ts: add takeOpen: vi.fn() to native, calendarTakeOpenRequest: native.takeOpen to mockBindings, native.takeOpen.mockResolvedValue(ok(null)) in the beforeEach next to native.createTask.mockResolvedValue (line 235). New test `opens on the event a clicked reminder named` next to the test at line 657: same far event, but native.takeOpen.mockResolvedValueOnce(ok({ calendar_id: work, uid: far, at: start })) instead of eventOpen.open; expect the heading Offsite dinner visible and eventOpen.pending() null.
+  7. Run pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarPage.component.test.ts and pnpm --dir frame run check (also regenerates i18n and checks types against the regenerated bindings).
+- accept: Both new unit tests and the new CalendarPage component test pass, existing calendar tests still pass, and pnpm --dir frame run check is clean.
+- verify: pnpm --dir frame exec vitest run --project unit src/domain/calendar/tests/calendar.svelte.test.ts
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/domain/calendar-link/open-event.svelte.ts (pending/clear/open) frame/src/features/calendar/components/CalendarPage.svelte (effects at lines 253-270 that move to the event's day and show it once eventOpen.pending() is set) frame/src/features/calendar/tests/CalendarPage.component.test.ts (test opens on the event another surface asked for line 657) frame/src/shared/testing/bindings.ts (unmocked commands throw)
+
+### T-095 · Mail shows the inboxes when a new-mail toast is clicked
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/domain/mail
+- milestone: T-058
+- why: Native opens Mail on a click; a freshly opened Mail starts on all inboxes, but an already open Mail must also go there.
+- summary: When a new-mail notification is clicked while Mail is already open on another folder or in its settings, Mail switches back to all inboxes.
+- depends: T-094
+- files: frame/src/domain/mail/mail.svelte.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/domain/mail/tests/mail.svelte.test.ts, frame/src/features/mail/tests/MailPage.component.test.ts
+- read: frame/src/domain/mail/mail.svelte.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/domain/mail/tests/mail.svelte.test.ts, frame/src/features/mail/tests/MailPage.component.test.ts
+- problem: MailStore does not listen for zephium:mail-show-inbox, so an open Mail stays on Sent, a search or its settings after a toast click.
+- fix: MailStore listens to events.mailShowInbox while started. showInbox() increments a public inboxRequests counter and, when accounts are ready and exist, calls select(ALL_INBOXES, INBOX) (compose stays open; the open message closes as select already does). MailPage switches view back to mail whenever inboxRequests grows.
+- steps:
+  1. frame/src/domain/mail/mail.svelte.ts: add public field `inboxRequests = $state(0);` with a doc comment (clicks on a new-mail toast seen by this store). Add method `showInbox()`: this.inboxRequests++; return when this.accountsState !== ready or no accounts; void this.select(ALL_INBOXES, INBOX).
+  2. In start(): after the mailChanged listen add `const stopInbox = await events.mailShowInbox.listen(() => this.showInbox());`; when the generation check fails stop both and return; set this.stop = () => { stop(); stopInbox(); }.
+  3. frame/src/features/mail/components/MailPage.svelte: after the mailto effect add `// A clicked new-mail toast: back from settings to the inboxes. $effect(() => { if (store.inboxRequests > 0) view = mail; });`.
+  4. frame/src/domain/mail/tests/mail.svelte.test.ts: add showInbox: null as null | (() => void) to host and a mailShowInbox entry to the events mock capturing it (cleared on stop). New test `a clicked new-mail toast goes back to every inbox`: twoAccounts(); const store = new MailStore(); await store.start(); await store.select(a1, Sent); expect store.current.combined false; host.showInbox!(); await vi.waitFor(() => expect(store.current.combined).toBe(true)); expect store.inboxRequests 1; store.dispose(); expect host.showInbox null.
+  5. frame/src/features/mail/tests/MailPage.component.test.ts: import { emitNativeEvent } from $shared/testing/native-events. New test `a clicked new-mail toast leaves Mail settings for the inboxes`: withAccount(message(1)); render(MailPage); click the button named Mail settings; expect heading Mail settings visible; emitNativeEvent(mailShowInbox, { version: 1 }); expect heading Mail settings not in the document and Subject 1 visible.
+  6. Run pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailPage.component.test.ts and pnpm --dir frame run check.
+- accept: The new unit and component tests pass with all existing mail tests, and pnpm --dir frame run check is clean.
+- verify: pnpm --dir frame exec vitest run --project unit src/domain/mail/tests/mail.svelte.test.ts
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/domain/mail/mail.svelte.ts (start at line 147 select at line 272 ALL_INBOXES at line 20) frame/src/features/mail/components/MailPage.svelte (view state at line 42 mailto effect at line 58) frame/src/domain/mail/tests/mail.svelte.test.ts (events mock at line 41 twoAccounts at line 68) frame/src/features/mail/tests/MailPage.component.test.ts (withAccount at line 44 test at line 99)
+
+### T-096 · Record toast clicks in the fork rules table
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: CLAUDE.md
+- milestone: T-058
+- why: CLAUDE.md requires every fork-only file and every edit to an upstream file to be listed so upstream merges keep them.
+- summary: The fork's list of its own changes is updated to mention that notifications can now be clicked.
+- depends: T-095
+- files: CLAUDE.md
+- read: CLAUDE.md
+- problem: The toast click work edits upstream files (desktop/src/focus_alerts.rs, work_alerts.rs, lib.rs, Cargo.toml, native-events.ts) that the table does not list for this purpose.
+- fix: Add one row after Calendar reminders (T-0044).
+- steps:
+  1. In CLAUDE.md, table Fork-owned files, add a row after the Calendar reminders (T-0044) row: first cell `Toast clicks (T-058)`; second cell: Windows only: ToastNotification.Activated in desktop/src/focus_alerts.rs (bounded Retained map of live toasts, CoIncrementMTAUsage, OnClick actions; windows feature Foundation in desktop/Cargo.toml); a click brings the window forward, a mail toast then emits zephium:mail-show-inbox and runs mode.mail (mail::show_inbox_from_toast), a reminder puts its CalendarOpenRequestV1 in a 60 s slot, emits zephium:calendar-open-requested and runs mode.calendar (calendar::open_from_toast, command calendar_take_open_request); Reminder gains calendar_id/uid/at in zephium-calendar; frame: two names in native-events.ts, eventOpen.request in calendar-link, listeners in the Calendar store and MailStore. Edits to upstream files: notify gains an on_click argument (work_alerts.rs passes None), lib.rs command/event lists and focus_alerts::install. macOS ignores the click action.
+  2. Check the table still renders: every row has exactly two cells.
+- accept: CLAUDE.md shows one new table row and no other change.
+- verify: git diff --stat -- CLAUDE.md
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md (section Fork-owned files rows Mail notifications and unread badge (T-0033) and Calendar reminders (T-0044))
+
+### T-097 · Check toast clicks natively on Windows with the custom installer
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: desktop
+- milestone: T-058
+- why: Toasts are only posted for an installed identity and their click needs the real Windows notification system, which automated tests cannot reach.
+- summary: A person installs the fork's own build on Windows and checks by hand that clicking a mail or reminder notification opens the right place.
+- depends: T-096
+- read: CLAUDE.md section 5 (Building and running), desktop/src/focus_alerts.rs (installed: development builds post no toast)
+- problem: Compiling and unit tests do not prove that Windows delivers the click to Zephium and that the window comes to the front.
+- fix: Manual check on Windows 11 with the Zephium Custom installer only (never plain pnpm build, never the installed official Zephium or its profile). Needs a test mail account and a calendar account the person controls; an automated agent must not sign in, so a person runs this.
+- steps:
+  1. From the repo root on the branch with all code children merged: run pnpm build:custom in the background; when done install target\release\bundle\nsis\Zephium Custom_<version>_x64-setup.exe.
+  2. Start Zephium Custom from the Start menu (the Start shortcut gives the toast identity). In Windows Settings, Notifications, make sure Zephium Custom may show notifications.
+  3. Mail: in Zephium Custom add a test mail account, open Mail, open the Sent folder, then bring another app to the front. Send a mail to the test account from elsewhere. When the new-mail toast appears, click it: Zephium must come to the front on Mail showing All inboxes with the new message. Repeat once with the toast clicked from the Windows notification center after it hid.
+  4. Calendar: add an event starting in 7 minutes with a 5 minute reminder (or set the default reminder to 5 minutes), switch Zephium to Browse and bring another app to the front. When the reminder toast appears, click it: Zephium must come to the front on Calendar with that event's details open. Also check a repeating event's instance opens the right day.
+  5. Check that clicking a Focus toast (end a focus round with another app in front) only brings Zephium forward.
+  6. Check the toast text: mail shows only the count sentence; reminder shows only title and time (and short location).
+  7. Record results (pass or fail per step, Windows version) with todo note on the parent task; macOS is not covered by this check.
+- accept: Each click brings Zephium Custom to the front on the expected place (Mail all inboxes, Calendar on the event, nothing more for Focus), with toast text unchanged; results are recorded on the task.
+- verify: manual: follow the steps on Windows 11 with Zephium Custom installed
+- note (2026-11-25, claude-main): added
 
 ### T-059 · Keep the mail 'Sign-in failed' state across restarts
 - status: open
 - owner: —
-- priority: P3 · type: bug · area: desktop/src/mail.rs
+- priority: P3 · difficulty: 2 · type: bug · area: desktop/src/mail.rs
 - problem: After a refused sign-in the watcher stops and the account shows 'Sign-in failed', but the flag is in memory only. After a restart the watcher tries once more against the server and flags it again, which can count towards server lockouts.
 - fix: Persist the flag per account (app setting or mail cache, no migration needed if possible) and clear it on account update or manual refresh.
 - accept: Restart with a wrong password does not contact the server until the account is updated or refreshed; test.
@@ -151,52 +957,529 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-060 · Refuse redirects to private addresses by DNS, not only by literal IP
 - status: open
 - owner: —
-- priority: P2 · type: bug · area: crates/zephium-calendar/src/http.rs
+- priority: P2 · type: milestone · area: crates/zephium-calendar/src/http.rs
+- goal: A public calendar server can never redirect the app into the local network, while internal servers the person typed keep working.
 - problem: ICS subscription and CalDAV redirects from a public host to a private one are refused only when the target is a literal private IP or a local-looking name; a public host name that resolves to a private address is not caught (fix-calendar note, review round 1 N12).
 - fix: Reuse the public-address-only resolver from the mail image fetcher (desktop/src/mail.rs) for redirect targets after a public origin, while still allowing a private server the person typed.
 - accept: Test: a redirect to a name resolving to 10.x/127.x/fe80:: is refused; a typed internal CalDAV URL still works.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): split into T-122, T-123
+
+### T-122 · Add the public-address check to the calendar network layer
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: crates/zephium-calendar
+- milestone: T-060
+- why: The calendar crate cannot depend on zephium-mail or desktop; the redirect fix in the next step needs the address rules inside the calendar crate.
+- summary: The calendar gets the same list of private and reserved network addresses that the mail image loader already uses, ready for checking where a calendar server redirects to.
+- files: crates/zephium-calendar/src/http.rs, crates/zephium-calendar/src/tests/mod.rs, crates/zephium-calendar/src/tests/http.rs
+- read: crates/zephium-mail/src/remote_images.rs, desktop/src/mail.rs, crates/zephium-calendar/src/http.rs
+- problem: http.rs only judges literal hosts (is_private_host); it has no rule set for resolved socket addresses.
+- fix: Decision: copy is_public_ip with its helpers verbatim from zephium-mail into http.rs (crate boundaries forbid a dependency; moving it to a shared crate is out of scope), add a filter over socket addresses, and pin both with a table test. A doc line names the mail original so both stay in step.
+- steps:
+  1. In http.rs add `pub fn is_public_ip(ip: std::net::IpAddr) -> bool` and the private helpers `public_v4`, `public_v6`, `embedded_v4`, copied verbatim from crates/zephium-mail/src/remote_images.rs lines 84-145; doc: same rules as `zephium_mail::remote_images::is_public_ip`, keep both in step.
+  2. Add `pub fn public_addresses(addresses: Vec<std::net::SocketAddr>) -> Vec<std::net::SocketAddr>` that keeps only addresses whose ip passes is_public_ip (same as desktop/src/mail.rs public_only).
+  3. Create src/tests/http.rs (module doc: the calendar's network policy) and add `mod http;` to src/tests/mod.rs after `mod caldav;`.
+  4. Test `public_addresses_follow_the_mail_image_policy`: each of 127.0.0.1, 10.1.2.3, 172.16.0.1, 192.168.0.9, 169.254.1.1, 100.64.0.1, 0.1.2.3, 224.0.0.1, 255.255.255.255, 192.0.2.1, 198.18.0.1, 240.0.0.1, ::1, ::, fe80::1, fc00::1, fd12::1, fec0::1, 2001:db8::1, ff02::1, ::ffff:10.0.0.1, 64:ff9b::a00:1, 2002:a00:1::1 is not public; each of 93.184.216.34, 8.8.8.8, 2606:4700:4700::1111, ::ffff:8.8.8.8 is public (parse with `.parse::<std::net::IpAddr>().expect(..)`, assert with the address in the message).
+  5. Test `the_resolver_filter_drops_every_non_public_address`: public_addresses over 127.0.0.1:0, 10.1.2.3:0, 192.168.0.9:0, 169.254.1.1:0, [::1]:0, [fe80::1]:0, 93.184.216.34:0 keeps exactly 93.184.216.34; over [10.0.0.1:0] it is empty.
+  6. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: Both new tests pass; fmt and clippy are clean.
+- verify: cmd /c "cargo test -p zephium-calendar --locked tests::http"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-mail/src/remote_images.rs (is_public_ip public_v4 public_v6 embedded_v4 lines 84-145) desktop/src/mail.rs (public_only at line 1609 and its test the_image_resolver_drops_every_non_public_address near line 3076) crates/zephium-calendar/src/http.rs
+
+### T-123 · Send cross-site redirect hops from public servers through a public-only connection
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: crates/zephium-calendar
+- milestone: T-060
+- why: send() refuses only literal private IPs and local-looking names; a public name that resolves to 10.x, 127.x or fe80:: is followed (review round 1 N12).
+- summary: When an internet calendar server redirects to another site, Zephium now connects there only if that name points to a public internet address, so a server cannot send the app into the home or office network. Calendar servers the person typed in, including internal ones, keep working.
+- depends: T-122
+- files: crates/zephium-calendar/src/http.rs, crates/zephium-calendar/src/tests/http.rs, CLAUDE.md
+- read: crates/zephium-calendar/src/http.rs, desktop/src/mail.rs, crates/zephium-calendar/src/tests/caldav.rs, crates/zephium-calendar/src/tests/mod.rs
+- problem: ReqwestClient resolves every name with the system resolver and the system proxy, and send() (http.rs line 292) only checks the literal host of a redirect target.
+- fix: Decisions: (1) `HttpRequest` gets `pub public_only: bool` (false by default). (2) send() sets it when a hop leaves a host that is not private (is_private_host) for another site (a different host whose registrable domain differs, or either has none); the flag is never cleared on later hops. A typed private server and same-site redirects (cal.example.com to dav.example.com, needed for split-horizon company DNS) keep the normal client. (3) ReqwestClient holds a second client for flagged requests: same timeouts and user agent, no redirects, `.no_proxy()` (a proxy would resolve the name where the check cannot see it, same policy as the mail image fetcher) and `.dns_resolver(PublicOnlyResolver)` that drops non-public addresses at connect time, which also covers DNS rebinding. Consequence to report: on networks that reach the internet only through a proxy, a cross-site redirect from a public calendar server now fails with a network error.
+- steps:
+  1. HttpRequest: add `pub public_only: bool` with a doc comment, set to false in HttpRequest::new (the only constructor in use).
+  2. Add a private `struct PublicOnlyResolver;` implementing `reqwest::dns::Resolve` like desktop/src/mail.rs lines 1607-1634, filtering with `public_addresses` and failing with "no public address" when none is left (tokio::task::spawn_blocking is available: the workspace tokio has rt-multi-thread; no Cargo.toml change).
+  3. ReqwestClient: add field `public: reqwest::Client` built in `new()` like `client` plus `.no_proxy()` and `.dns_resolver(std::sync::Arc::new(PublicOnlyResolver))`; in `execute` pick `if request.public_only { &self.public } else { &self.client }` before `.request(method, request.url)`.
+  4. send(): add private `fn other_site(a: &Url, b: &Url) -> bool` = `a.host_str() != b.host_str() && match (a.host_str().and_then(registrable_domain), b.host_str().and_then(registrable_domain)) { (Some(x), Some(y)) => x != y, _ => true }`. After the existing `is_private_host(&next) && !is_private_host(&request.url)` refusal add `if !is_private_host(&request.url) && other_site(&request.url, &next) { request.public_only = true; }`. Extend the doc comment of send() with this rule.
+  5. Tests in src/tests/http.rs (use super::{response, Fake}): `a_cross_site_redirect_from_a_public_host_is_sent_public_only` (GET https://cal.example.com/a -> 302 https://files.other.net/b -> 200; requests()[0].public_only false, [1] true); `a_public_only_hop_stays_public_only` (/a -> https://files.other.net/b, /b -> 302 https://cal.example.com/c, /c -> 200; [2].public_only true); `same_site_and_typed_private_redirects_keep_the_normal_connection` (https://cal.example.com/a -> https://dav.example.com/b gives [1].public_only false; https://192.168.1.10/a -> https://nas.lan/b gives [1].public_only false; the first request of every send is false).
+  6. `#[tokio::test] async fn a_public_only_request_never_connects_to_a_loopback_name()`: bind `std::net::TcpListener::bind("127.0.0.1:0")`, take its port, `let client = ReqwestClient::new().expect("client");` build `HttpRequest::new(Method::Get, Url::parse(&format!("http://localhost:{port}/x"))...)` with `public_only = true`; `client.execute(request).await` (bring HttpClient into scope) is `Err(CalendarError::Network)`; then `listener.set_nonblocking(true)` and `listener.accept()` is an error of kind WouldBlock (no connection was made). This covers the accept case 'name resolving to 127.x'; 10.x and fe80:: are covered by the resolver filter test of the previous child.
+  7. Existing redirect tests in src/tests/caldav.rs (a_private_server_the_person_typed_may_redirect_within_the_local_network, a_redirect_from_a_public_host_never_enters_the_local_network) stay green unchanged.
+  8. CLAUDE.md, row 'Calendar backend': after 'while a private server the person typed stays allowed' add '; a hop from a public host to another site is sent with `HttpRequest::public_only` through a second client without proxy whose resolver keeps only public addresses (`http::PublicOnlyResolver`, same rules as the mail image fetcher)'.
+  9. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: A cross-site redirect from a public calendar server can only connect to public addresses (a loopback name fails with a network error before any connection); same-site redirects and servers the person typed keep the normal client; cargo test -p zephium-calendar --locked passes.
+- verify: cmd /c "cargo test -p zephium-calendar --locked tests::http"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Trade-off: cross-site redirect hops from a public calendar server skip the system proxy (same policy as the mail image fetcher), so on proxy-only networks such a redirect fails with a network error.
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/http.rs (HttpRequest send ReqwestClient) desktop/src/mail.rs (PublicOnlyResolver lines 1604-1634 ReqwestImages::new) crates/zephium-calendar/src/tests/caldav.rs (redirect tests near lines 413-520) crates/zephium-calendar/src/tests/mod.rs (Fake)
 
 ### T-061 · Let Google and Microsoft calendars store accepted invitations
 - status: open
 - owner: —
-- priority: P3 · type: feature · area: crates/zephium-calendar/src/service/invite.rs, provider/
+- priority: P3 · type: milestone · area: crates/zephium-calendar/src/service/invite.rs, provider/
+- goal: Accepting an invitation into a Google or Microsoft calendar stores it there, and the reply still goes by mail.
 - problem: Accepting an invitation only works into CalDAV calendars; Google Calendar and Microsoft Graph answer 'unsupported' because they keep their own event IDs (T-0045).
 - fix: Use the providers' import/respond APIs (Google events.import with iCalUID, Graph event accept/tentativelyAccept/decline) or create the event with the original UID where supported.
 - accept: Accepting an invitation into a Google or Microsoft calendar creates the event and sends the reply; tested with fakes.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): split into T-132, T-133, T-134, T-135
+
+### T-132 · Add Google calls to find, import and answer an invited event
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-calendar
+- milestone: T-061
+- why: Accepting an invitation into a Google calendar needs these API calls; Google keeps its own event ids, so the CalDAV path cannot be used.
+- summary: The Google Calendar connection learns three things: find an event by its invitation id, add an invited event as a private copy without emailing anyone, and record the person's answer on an event Google already has.
+- depends: T-127
+- files: crates/zephium-calendar/src/provider/google.rs, crates/zephium-calendar/src/tests/oauth.rs
+- read: crates/zephium-calendar/src/provider/google.rs, crates/zephium-calendar/src/provider/mod.rs, crates/zephium-calendar/src/model.rs, crates/zephium-calendar/src/tests/oauth.rs
+- problem: google.rs has no way to look an event up by iCalUID, import an event under the organizer's UID, or set only the person's own response.
+- fix: Decisions: (1) `pub async fn find_by_ical_uid(api, calendar_url, uid) -> Result<Option<String>>`: InvalidInput unless id_ok(uid); GET {calendar}/events?iCalUID=<uid>&showDeleted=false&maxResults=5; first item id that passes id_ok. (2) `pub async fn import(api, calendar_url, event: &Event) -> Result<Vec<Item>>`: POST {calendar}/events/import with event_body(event, true) plus iCalUID, sequence, status (tentative when the event status is Tentative, else confirmed), organizer {email, displayName} when known and attendees [{email, displayName, responseStatus}]; Google sends no notification for an import. (3) `pub async fn respond(api, calendar_url, id, own_email, partstat) -> Result<Vec<Item>>`: PATCH events/{id}?sendUpdates=none with {attendeesOmitted: true, attendees: [{email: own_email, responseStatus}]}; InvalidInput when own_email is empty, longer than 320 bytes or has control characters. responseStatus mapping: Accepted accepted, Declined declined, Tentative tentative, others needsAction (private fn response_status).
+- steps:
+  1. google.rs: add response_status and the three functions as decided, with doc comments; build the import URL with `calendar_events_url(calendar_url)?` and `path_segments_mut()` push "import" (map Err to InvalidInput); add the sendUpdates query with `query_pairs_mut()` on `event_url(..)?`; reuse json_request and single_item; no unwrap.
+  2. tests/oauth.rs: add `#[tokio::test] async fn google_invitation_calls_find_import_and_respond()`: `let rig = rig();` build `let tokens: Arc<dyn TokenSessions> = rig.tokens.clone();` and `ClientConfig { provider: Provider::Google, client_id: "client-1".into(), tenant: None }` and `crate::provider::Api { http: rig.http.as_ref(), tokens: &tokens, account_id: "a1", config: &config }`; cal = "https://www.googleapis.com/calendar/v3/calendars/ann%40example.com".
+  3. In that test: push 200 {"items": []} -> find_by_ical_uid(&api, cal, "gcal123@google.com") is Ok(None) and the request's query pair iCalUID equals gcal123@google.com; push 200 {"items": [{"id": "g1"}]} -> Ok(Some("g1")); a uid containing a newline is InvalidInput with no new request.
+  4. Import: parse a Google-style REQUEST like `google("REQUEST")` in src/tests/invite.rs (UID:gcal123@google.com, ORGANIZER dana@gmail.example, ATTENDEE ann@example.com NEEDS-ACTION RSVP=TRUE, DTSTART:20260121T090000Z, DTEND:20260121T093000Z, SUMMARY:Sync), copied as a const into tests/oauth.rs with crate::invite::parse, event = crate::invite::event_to_store(&inv, None, &["ann@example.com".to_owned()], crate::invite::Response::Accept); push 200 {"id": "g2", "summary": "Sync", "start": {"dateTime": "2026-01-21T09:00:00Z"}, "end": {"dateTime": "2026-01-21T09:30:00Z"}} -> import returns one Item::Event with href g2; the request is POST, its URL ends with /ann%40example.com/events/import, body iCalUID == gcal123@google.com, organizer.email == dana@gmail.example, and attendees contains {email ann@example.com, responseStatus accepted}.
+  5. Respond: push the same event JSON -> respond(&api, cal, "g1", "ann@example.com", PartStat::Tentative) is Ok; the request is PATCH to .../events/g1?sendUpdates=none and its body equals {"attendeesOmitted": true, "attendees": [{"email": "ann@example.com", "responseStatus": "tentative"}]}.
+  6. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: The new test passes; cargo test -p zephium-calendar --locked stays green.
+- verify: cmd /c "cargo test -p zephium-calendar --locked google_invitation_calls_find_import_and_respond"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Runs after the Microsoft occurrence work (T-124..T-127): both change graph.rs, service/oauth.rs and tests/oauth.rs, and T-125 changes the signature of graph::update.
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/provider/google.rs (calendar_events_url line 341 event_body line 528 json_request line 558 single_item line 569 event_url line 584 instance_id line 606 EventsPage) crates/zephium-calendar/src/provider/mod.rs (Api id_ok parse_json) crates/zephium-calendar/src/model.rs (PartStat EventStatus) crates/zephium-calendar/src/tests/oauth.rs (Script FakeTokens rig) Google Calendar API docs for events.list iCalUID events.import attendeesOmitted sendUpdates
+
+### T-133 · Add Microsoft Graph calls to find and answer an invited event
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-calendar
+- milestone: T-061
+- why: Exchange usually already holds the invited meeting; answering it there is the reliable way to store the answer in a Microsoft calendar.
+- summary: The Microsoft 365 connection learns to find a meeting by its invitation id and to accept, tentatively accept or decline it without Exchange mailing its own reply (Zephium's reply goes by mail).
+- depends: T-132,T-127
+- files: crates/zephium-calendar/src/provider/graph.rs, crates/zephium-calendar/src/tests/oauth.rs
+- read: crates/zephium-calendar/src/provider/graph.rs, crates/zephium-calendar/src/provider/mod.rs, crates/zephium-calendar/src/tests/oauth.rs
+- problem: graph.rs cannot look an event up by iCalUId or answer an invitation.
+- fix: Decisions: (1) `pub async fn find_by_ical_uid(api, calendar_url, uid) -> Result<Option<String>>`: owned_calendar(calendar_url)?; InvalidInput unless id_ok(uid); GET {calendar_url}/events with query pairs $filter = iCalUId eq '<uid with each single quote doubled>', $select = id, $top = 1; first value id that passes id_ok. (2) `pub async fn respond(api, id, partstat) -> Result<()>`: Accepted -> accept, Tentative -> tentativelyAccept, Declined -> decline, anything else InvalidInput before any request; POST {API_ROOT}/me/events/{encoded id}/{action} with body {"sendResponse": false} (one reply only: the REPLY Zephium sends by mail); status through check_status (202 is success).
+- steps:
+  1. graph.rs: add both functions as decided with doc comments; build the action URL from `event_url(id)?` (`format!("{}/{action}", url)` then Url::parse, error InvalidInput); use `get(url)` for the lookup and `json_request(Method::Post, url, &json!({"sendResponse": false}))` for the answer.
+  2. tests/oauth.rs: add `#[tokio::test] async fn graph_invitation_calls_find_and_respond()`: `let rig = rig();` Api with ClientConfig { provider: Provider::Microsoft, client_id: "client-1".into(), tenant: None }; push 200 {"value": []} -> find_by_ical_uid(&api, GRAPH_CAL, "o'brien@x") is Ok(None) and the request URL's query pair $filter decodes to iCalUId eq 'o''brien@x'; push 200 {"value": [{"id": "AAMk1"}]} -> Ok(Some("AAMk1")); a calendar URL outside /me/calendars/ is InvalidInput with no request.
+  3. Same test: push 202 with Value::Null -> respond(&api, "AAMk1", PartStat::Tentative) is Ok; the request is POST to https://graph.microsoft.com/v1.0/me/events/AAMk1/tentativelyAccept with body {"sendResponse": false}; respond with PartStat::NeedsAction is InvalidInput and sends nothing.
+  4. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: The new test passes; cargo test -p zephium-calendar --locked stays green.
+- verify: cmd /c "cargo test -p zephium-calendar --locked graph_invitation_calls_find_and_respond"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/provider/graph.rs (owned_calendar line 571 get line 560 Page line 551 json_request line 772 event_url line 785) crates/zephium-calendar/src/provider/mod.rs (Api id_ok encode_segment) crates/zephium-calendar/src/tests/oauth.rs (Script rig GRAPH_CAL) Microsoft Graph docs for event iCalUId filter and event accept/tentativelyAccept/decline
+
+### T-134 · Answer invitations into Google and Microsoft calendars
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: crates/zephium-calendar
+- milestone: T-061
+- why: Today respond_invitation answers Unsupported for Google and Microsoft calendars (T-0045), so people without a CalDAV account cannot store invitations.
+- summary: Accepting, tentatively accepting or declining a meeting invitation works with a Google or Microsoft 365 calendar as the target: the meeting is added or its answer is recorded there, and the reply email is prepared as before.
+- depends: T-133,T-131
+- files: crates/zephium-calendar/src/service/oauth.rs, crates/zephium-calendar/src/service/invite.rs, crates/zephium-calendar/src/tests/oauth.rs, frame/src/shared/ipc/bindings.ts, CLAUDE.md
+- read: crates/zephium-calendar/src/service/invite.rs (module doc, writable_kind, describe_invitation, first_invitation_calendar, respond_invitation), crates/zephium-calendar/src/service/oauth.rs (Session, apply_written, refresh_after_write, oauth_create), crates/zephium-calendar/src/invite.rs (event_to_store, own_attendee, Response::partstat), crates/zephium-calendar/src/provider/google.rs and graph.rs (functions from the previous children, instance_id, create), crates/zephium-calendar/src/tests/oauth.rs (google_rig, graph_rig, Script)
+- problem: respond_invitation calls writable_kind, which refuses every Google or Microsoft calendar; suggested_calendar never names one.
+- fix: Decisions: (1) New `pub(super) async fn oauth_respond_invitation(&self, calendar, account, invitation, own, response) -> Result<CalendarInvitationActionV1>` in service/oauth.rs (make apply_written and refresh_after_write callable from it). Google: own address = the invitation attendee matching own (NotFound otherwise); id = google::find_by_ical_uid. Found and whole event: google::respond on id; found and instance-only: google::respond on google::instance_id(id, rid.is_date(), rid); both Updated with apply_written. Not found, whole event, accept or tentative: google::import(event_to_store(invitation, None, own, response)) and apply_written, Created. Not found and decline: None. Not found and instance-only: Unsupported. Microsoft: instance-only is Unsupported (Graph gives each occurrence its own iCalUId); found: graph::respond then refresh_after_write, Updated; not found and decline: None; not found otherwise: create a copy with graph::create from event_to_store with attendees cleared and organizer None (an event created with attendees would make Exchange invite them all), then refresh_after_write for a series or apply_written, Created. The copy is not linked to the organizer's UID, so later updates of that invitation are not matched; report this. (2) respond_invitation: right after build_reply, when calendar_id names a writable calendar of a Google or Microsoft account, return CalendarItipReplyV1::from_reply(reply, oauth_respond_invitation(..)). The REPLY is still returned for the mail side; nothing is sent here. (3) first_invitation_calendar: first visible writable CalDAV calendar, else the first visible writable Google or Microsoft calendar; update the doc comment of CalendarInvitationV1.suggested_calendar accordingly and regenerate the IPC bindings. apply_cancel and apply_reply stay CalDAV only (their stored-copy lookup reads CalDAV UIDs).
+- steps:
+  1. Implement decisions 1 to 3; update the module doc of service/invite.rs (Google/Microsoft are no longer Unsupported for answers).
+  2. tests/oauth.rs: `accepting_an_invitation_into_google_imports_it_or_answers_the_stored_copy` (google_rig; not found -> GET with iCalUID then POST events/import, action Created, the reply ics contains METHOD:REPLY; found -> PATCH with attendeesOmitted, action Updated; instance-only without a stored series -> Unsupported) and `accepting_an_invitation_into_microsoft_answers_the_stored_copy_or_creates_one` (graph_rig; found -> POST .../accept with sendResponse false then one delta GET, Updated; not found -> POST {calendar}/events whose body has no attendees, Created; instance-only -> Unsupported with no request).
+  3. Regenerate bindings: cmd /c "cargo test -p zephium-desktop --locked export_typescript_bindings"; review that frame/src/shared/ipc/bindings.ts changes only in the suggested_calendar doc comment (never hand-edit it).
+  4. CLAUDE.md, row 'Calendar invitations, calendar side': replace 'CalDAV calendars only, Google/Microsoft answer `unsupported` because they keep their own event ids' with 'answers are written to CalDAV under the organizer UID; on Google they import the event under its iCalUID or set the own response on the stored copy (`attendeesOmitted`, `sendUpdates=none`); on Microsoft they answer the stored copy (`accept`/`tentativelyAccept`/`decline`, `sendResponse: false`) or create a copy without attendees; instance-only answers need a stored series on Google and are `unsupported` on Microsoft; cancel and reply stay CalDAV only'.
+  5. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression). Also run cmd /c "cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings".
+- accept: Accepting an invitation into a Google or Microsoft calendar creates the event or records the answer there and returns the REPLY for mail, tested with scripted fakes; bindings regenerated with only the doc change; cargo test -p zephium-calendar --locked passes.
+- verify: cmd /c "cargo test -p zephium-calendar --locked tests::oauth"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Also waits for T-131: both change service/invite.rs.
+- note (2026-11-25, claude-main): Trade-off: if Exchange does not already hold the meeting, Zephium creates a copy without attendees; it is not linked to the organizer invitation, so later updates will not match it.
+
+### T-135 · Offer Google and Microsoft calendars on the invitation card
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: frame/src/domain/mail-invitation
+- milestone: T-061
+- why: The card only lists CalDAV calendars and shows a note that Google and Microsoft calendars cannot store invited events.
+- summary: The invitation card in Mail lets the person pick a Google or Microsoft 365 calendar to store an accepted meeting, and no longer says those calendars cannot store invitations.
+- depends: T-134
+- files: frame/src/domain/mail-invitation/store.svelte.ts, frame/src/features/mail/components/InvitationCard.svelte, frame/src/domain/mail-invitation/tests/invitation.svelte.test.ts, frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json
+- read: frame/src/domain/mail-invitation/store.svelte.ts (providerCalendars line 84, loadCalendars line 155), frame/src/features/mail/components/InvitationCard.svelte (line 186), frame/src/domain/mail-invitation/tests/invitation.svelte.test.ts (line 125), frame/messages/en.json (mail_invitation_no_calendar line 4104, mail_invitation_provider_note line 4105), docs/frontend.md
+- problem: loadCalendars keeps only calendars whose account kind is caldav and sets providerCalendars to show mail_invitation_provider_note.
+- fix: Decisions: writable calendars are those not read_only whose account kind is caldav, google or microsoft, CalDAV ones first, each group in list order; the providerCalendars state, its use in InvitationCard and the key mail_invitation_provider_note are removed from code and all 13 catalogs; mail_invitation_no_calendar becomes 'No calendar can store this event. Add a calendar in Calendar to accept it.' (translated).
+- steps:
+  1. store.svelte.ts: change the writable filter and ordering as decided; remove providerCalendars.
+  2. InvitationCard.svelte: remove the provider note.
+  3. Catalogs: remove mail_invitation_provider_note and update mail_invitation_no_calendar in all 13 files.
+  4. invitation.svelte.test.ts: replace the providerCalendars expectation (line 125) with expectations that a Google and a Microsoft calendar are listed after the CalDAV one and can be chosen.
+  5. Run cmd /c "pnpm --dir frame run i18n" (generated output, never edit it by hand) and cmd /c "pnpm --dir frame run check"; both must pass.
+- accept: pnpm --dir frame run check passes (unit tests included); knip reports no unused export or message.
+- verify: cmd /c "pnpm --dir frame run check"
+- note (2026-11-25, claude-main): added
 
 ### T-062 · Edit single occurrences and keep all reminders on Microsoft calendars
 - status: open
 - owner: —
-- priority: P3 · type: feature · area: crates/zephium-calendar/src/provider/graph.rs
+- priority: P3 · type: milestone · area: crates/zephium-calendar/src/provider/graph.rs
+- goal: This event and All events work on Microsoft calendars, and the one-reminder limit is shown in the editor.
 - problem: On Microsoft Graph accounts editing one occurrence of a repeating event and some repeat-rule edits are refused (the UI says so), and Graph keeps only one reminder per event.
 - fix: Map occurrence edits to Graph instance PATCH (seriesMaster/instances) and document the single-reminder limit in the UI.
 - accept: Editing 'This event' on a Microsoft account works; tests with Graph fixtures.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): split into T-124, T-125, T-126, T-127
+
+### T-124 · List an occurrence stored without its series as one occurrence of a repeat
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-calendar
+- milestone: T-062
+- why: Groundwork for Microsoft occurrences: the frame offers This event / All events only for occurrences marked recurring with a recurrence_id.
+- summary: An occurrence of a repeating event that is stored on its own (as Microsoft calendars will deliver them) is shown as part of a repeat, so the app asks whether a change is for this event or all events.
+- depends: T-121
+- files: crates/zephium-calendar/src/api.rs, crates/zephium-calendar/src/tests/service.rs
+- read: crates/zephium-calendar/src/api.rs, crates/zephium-calendar/src/recur.rs, crates/zephium-calendar/src/ical.rs, frame/src/features/calendar/components/CalendarPage.svelte
+- problem: occurrence_wire sets recurring from master.is_recurring() and recurrence_id from occurrence.instance, so an override stored without its master (RECURRENCE-ID but no RRULE) is listed as a plain single event.
+- fix: Decision: change only the wire projection, not recur::expand (reminder keys and expansion stay as they are). A lone instance (`!master.is_recurring() && event.recurrence_id.is_some()`) is reported with recurring = true and recurrence_id = its RECURRENCE-ID; the series_* fields, rrule and recurrence stay empty because no master is known. CalDAV orphans (for example an instance-only invitation) also show the scope choice; their edits answered NotFound before and still do, so nothing regresses. The doc comments of CalendarOccurrenceV1 stay unchanged (no IPC bindings change).
+- steps:
+  1. In occurrence_wire (api.rs line 301) add `let lone_instance = !master.is_recurring() && event.recurrence_id.is_some();`, set `let recurring = master.is_recurring() || lone_instance;` and keep `let series = master.is_recurring().then_some(master);` (not `recurring`).
+  2. Set `recurrence_id: occurrence.instance.as_ref().or_else(|| event.recurrence_id.as_ref().filter(|_| lone_instance)).map(format_time)`.
+  3. Extend the doc comment of occurrence_wire: an override stored without its master is reported as one occurrence of a series, without series fields.
+  4. Add `#[test] fn a_lone_instance_is_listed_as_one_occurrence_of_a_series()` at the end of src/tests/service.rs: parse "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:solo@x\r\nSUMMARY:Moved\r\nRECURRENCE-ID:20260114T090000Z\r\nDTSTART:20260114T100000Z\r\nDTEND:20260114T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n" with crate::ical::parse_calendar, expand it with crate::recur::expand over utc("2026-01-14T00:00:00Z")..utc("2026-01-15T00:00:00Z") (max 10), build `crate::api::occurrence_wire(&expansion.occurrences[0], "cal", None, false, &event)`; assert recurring, `recurrence_id.as_deref() == Some("2026-01-14T09:00:00Z")`, series_start, rrule and recurrence are None. The same text without the RECURRENCE-ID line gives recurring false and recurrence_id None.
+  5. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: The new test passes and cargo test -p zephium-calendar --locked stays green.
+- verify: cmd /c "cargo test -p zephium-calendar --locked a_lone_instance_is_listed_as_one_occurrence_of_a_series"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Waits for T-121: both add tests to tests/service.rs.
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/api.rs (format_time line 283 occurrence_wire line 301) crates/zephium-calendar/src/recur.rs (expand: a non-repeating event yields instance None) crates/zephium-calendar/src/ical.rs (parse_calendar keeps an override without master as a plain event line 413) frame/src/features/calendar/components/CalendarPage.svelte (repeats write remove)
+
+### T-125 · Edit and delete Microsoft occurrences one by one or as their series
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: crates/zephium-calendar
+- milestone: T-062
+- why: Microsoft occurrences are cached as unrelated single events: the person cannot choose This event or All events, the occurrence commands answer Unsupported for Microsoft, and a repeat rule set on an occurrence is silently dropped.
+- summary: On Microsoft 365 calendars a repeating meeting can be changed or deleted for one day only or for all days, like on other calendars. For all days the title, place, notes and reminder change; the times and repeat rule of a Microsoft series stay as they are.
+- depends: T-124
+- files: crates/zephium-calendar/src/provider/graph.rs, crates/zephium-calendar/src/service/oauth.rs, crates/zephium-calendar/src/tests/oauth.rs, CLAUDE.md
+- read: crates/zephium-calendar/src/provider/graph.rs (GEvent line 123, convert line 394, event_body line 747, update line 804, delete line 814, event_url line 785), crates/zephium-calendar/src/service/oauth.rs (apply_items, apply_written, refresh_after_write, oauth_update line 403, oauth_update_occurrence line 435, oauth_delete_occurrence line 473, oauth_delete line 506), crates/zephium-calendar/src/service.rs (locate line 847, master_of line 914, update_event/update_occurrence/delete_occurrence/delete_event dispatch lines 955-1130), crates/zephium-calendar/src/api.rs (apply_draft, parse_draft_time), crates/zephium-calendar/src/tests/oauth.rs (graph_rig, graph_event, delta_link, graph_writes_create_update_and_delete_events lines 926-1040), Microsoft Graph event resource docs for seriesMasterId, originalStart, type
+- problem: graph::convert gives every expanded instance UID = its own Graph id and no RECURRENCE-ID; oauth_update_occurrence and oauth_delete_occurrence return Unsupported for Microsoft; event_body(event, false) drops a repeat rule without saying so.
+- fix: Decisions: (1) graph.rs reads `seriesMasterId` and `originalStart`. For `type` occurrence or exception with an id_ok series id, the cached event gets uid = series id and recurrence_id = the original start (EventTime::utc of the RFC 3339 instant; for all-day events EventTime::date of its date); an occurrence without originalStart uses its own start; an exception without it stays a plain event. The cache key (href) stays the instance id, so delta removals keep working. With the previous child these list as recurring with a recurrence_id. (2) `graph::update(api, id: &str, event)` takes the Graph id explicitly. (3) New `graph::series_body(event)` (subject, body, location, isReminderOn, reminderMinutesBeforeStart only) and `graph::update_series(api, series_id, event) -> Result<()>` (PATCH /me/events/{series id}). (4) Microsoft in service/oauth.rs: a helper lists the cached instances of a series (resources whose event has uid == series id and a recurrence_id). This event edit: find the instance whose recurrence_id matches (parse with parse_draft_time(text, instance start is_date, None) and recur::same_time), NotFound otherwise; clear draft rrule/recurrence; apply_draft(uid, &draft, Some(&instance)) keeps the recurrence_id; graph::update(api, href, ..); apply_written. This event delete: graph::delete(api, href) and apply_written Gone{href}. All events edit (oauth_update with a series uid): Unsupported if the draft carries an rrule or recurrence, or if no cached instance has the draft's start and end instants (times and rule of a Microsoft series are not changed here); else update_series and refresh_after_write. All events delete (oauth_delete with a series uid): graph::delete(api, series id), then apply_written Gone for every instance href. A plain Microsoft event keeps today's behaviour, except that a draft with a repeat rule is now Unsupported instead of silently dropped. (5) Graph keeps one reminder per event; unchanged here, shown in the UI by the next child.
+- steps:
+  1. graph.rs: add the two GEvent fields with serde renames, link occurrences in convert as decided, change update to take the id, add series_body and update_series, update the module doc (instances of a series carry the series id as UID and the original start as RECURRENCE-ID).
+  2. service/oauth.rs: implement the Microsoft branches of oauth_update, oauth_update_occurrence, oauth_delete_occurrence and oauth_delete as decided; Google branches unchanged; update their doc comments (they say Microsoft has no occurrence API).
+  3. tests/oauth.rs: add `graph_occurrences_are_changed_one_by_one_or_as_their_series`: graph_rig; first delta has two fixtures from graph_event plus "type": "occurrence", "seriesMasterId": "s1" and "originalStart" (i1 at 2026-01-20T09:00:00Z, i2 at 2026-01-27T09:00:00Z); events() lists both with uid s1, recurring true and those recurrence_ids; update_occurrence(cal, "s1", "2026-01-20T09:00:00Z", draft with UTC times of i1 and tzid None) sends PATCH https://graph.microsoft.com/v1.0/me/events/i1 without recurrence (answer an exception fixture with a new subject) and only that occurrence changes; delete_occurrence(cal, "s1", "2026-01-27T09:00:00Z") sends DELETE /me/events/i2; update_event(cal, "s1", draft at i1's instants) sends PATCH /me/events/s1 whose body has subject and no start, end or recurrence, followed by one delta request (push its answer); update_event with other times is Unsupported with no new request; delete_event(cal, "s1") sends DELETE /me/events/s1 and nothing is listed afterwards.
+  4. tests/oauth.rs: add a parse case to a new test `graph_exceptions_without_original_start_stay_single_events`; change the last assertion of graph_writes_create_update_and_delete_events (delete_occurrence on the single event i1) from Unsupported to NotFound.
+  5. CLAUDE.md, row 'Calendar backend': after 'Microsoft Graph (`calendarView/delta`, expanded instances)' add '; Microsoft occurrences are cached with the series id as UID and the original start as RECURRENCE-ID, This event changes the instance and All events only the series title, notes, place and reminder'.
+  6. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: Editing or deleting 'This event' on a Microsoft account changes only that occurrence and 'All events' changes the series fields, all shown by tests against Graph fixtures; times or rule changes of a Microsoft series and repeat rules on single Microsoft events are refused visibly; cargo test -p zephium-calendar --locked passes.
+- verify: cmd /c "cargo test -p zephium-calendar --locked tests::oauth"
+- note (2026-11-25, claude-main): added
+
+### T-126 · Say in the editor that Microsoft calendars keep one reminder
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/calendar
+- milestone: T-062
+- why: Microsoft Graph stores a single reminder per event; extra reminders are dropped without notice, and the current sign-in note describes the old refusal.
+- summary: When an event is in a Microsoft calendar, the event editor says that only one reminder is kept, and the Microsoft sign-in note now describes what changing a repeating Microsoft meeting does.
+- depends: T-125
+- files: frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json
+- read: frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/CalendarPage.svelte (where the editor and its calendars list are built), frame/src/domain/calendar/calendar.svelte.ts (accounts and calendars), frame/messages/en.json (calendar_oauth_microsoft_note line 4066), frame/src/features/calendar/tests/CalendarPage.component.test.ts (Microsoft test near line 718), docs/frontend.md
+- problem: Nothing in the editor tells the person that a Microsoft event keeps only its first reminder, and calendar_oauth_microsoft_note says Microsoft may refuse single-occurrence changes, which is no longer true.
+- fix: Decisions: new key calendar_microsoft_one_reminder = 'Microsoft calendars keep one reminder per event.' shown as a hint under the reminder field when the selected calendar belongs to a Microsoft account; calendar_oauth_microsoft_note becomes 'Microsoft keeps one reminder per event. Changing all events of a repeating series changes its title, place, notes and reminder; its times and repeat rule stay as they are.' Both translated in all 13 catalogs. EventEditor's calendars entries get an optional `oneReminder?: boolean` that CalendarPage sets for calendars whose account kind is microsoft.
+- steps:
+  1. Add calendar_microsoft_one_reminder and the new calendar_oauth_microsoft_note text to all 13 catalogs (translate; keep key order next to the other calendar_* keys).
+  2. EventEditor.svelte: extend the calendars prop entries with `oneReminder?: boolean`; render `<p class="hint">{m.calendar_microsoft_one_reminder()}</p>` under the reminder Select when the entry for form.calendarId has oneReminder. CalendarPage.svelte: fill oneReminder from the account kind of each calendar.
+  3. CalendarPage.component.test.ts: change the expectation /single occurrence of a repeating event/u in the Microsoft test to /one reminder per event/u; add a test that the editor for a Microsoft calendar shows the hint and for a CalDAV calendar does not.
+  4. Run cmd /c "pnpm --dir frame run i18n" (generated output, never edit it by hand) and cmd /c "pnpm --dir frame run check"; both must pass.
+- accept: Calendar component tests pass (Chromium on Windows; macOS WebKit not run here and must be named as not run); pnpm --dir frame run check passes.
+- verify: cmd /c "pnpm --dir frame run test:component -- src/features/calendar"
+- note (2026-11-25, claude-main): added
+
+### T-127 · Keep times and repeat rule fixed when editing all events of a Microsoft series
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/calendar
+- milestone: T-062
+- why: For a series without a known master (Microsoft occurrences have no series_start) the editor shows a 'custom' repeat and editable times that the backend refuses.
+- summary: When all events of a repeating Microsoft meeting are edited, the date, time and repeat fields are locked with a short explanation, so the person is not offered changes the calendar refuses.
+- depends: T-126
+- files: frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json
+- read: frame/src/domain/calendar/draft.ts (recurrenceFormOf line 111, formFromEvent line 137, formToDraft), frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/CalendarPage.svelte (openEditor, write, performMove), frame/src/features/calendar/components/RecurrenceFields.svelte
+- problem: formFromEvent(scope 'all') for an occurrence with recurring true and no series_start builds a 'custom' repeat form with rrule null and leaves the times editable.
+- fix: Decisions: a 'series without master' is `occurrence.recurring && !occurrence.series_start`. For scope 'all' on such an occurrence: formFromEvent uses noRecurrence() (the draft carries no rule); EventEditor gets a prop `fixedTimes: boolean` from CalendarPage that disables the all-day switch and the date/time fields and hides RecurrenceFields, with the hint key calendar_series_times_fixed = 'The times and repeat rule of this series cannot be changed here.' (13 catalogs). Moving such an occurrence with scope 'all' is left to the backend refusal (its fault text shows).
+- steps:
+  1. draft.ts: in formFromEvent use noRecurrence() when scope is 'all' and the occurrence has recurring true but no series_start; add a unit test in tests/draft.test.ts.
+  2. EventEditor.svelte: add the fixedTimes prop and behaviour; CalendarPage.svelte: pass fixedTimes for an editing scope 'all' on a series without master.
+  3. Add calendar_series_times_fixed to all 13 catalogs.
+  4. Component test: a Microsoft occurrence (recurring true, recurrence_id set, no series_start), choose All events: date/time fields are disabled, no repeat control, saving calls updateEvent with the occurrence's own times and rrule null and recurrence null.
+  5. Run cmd /c "pnpm --dir frame run i18n" (generated output, never edit it by hand) and cmd /c "pnpm --dir frame run check"; both must pass.
+- accept: Calendar component and unit tests pass (Chromium on Windows; macOS WebKit named as not run); pnpm --dir frame run check passes.
+- verify: cmd /c "pnpm --dir frame run test:component -- src/features/calendar"
+- note (2026-11-25, claude-main): added
 
 ### T-063 · Invitations: alias addresses and several events in one mail
 - status: open
 - owner: —
-- priority: P3 · type: feature · area: crates/zephium-mail, frame/src/domain/mail-invitation
+- priority: P3 · type: milestone · area: crates/zephium-mail, frame/src/domain/mail-invitation
+- goal: An invitation sent to an alias address can be answered, and a mail with two events shows two invitation cards.
 - problem: The own address for invitations is only the account address (accounts have no alias field), and a message with several calendar parts for different events shows only the first.
 - fix: Add optional alias addresses to the mail account settings and pass them as own addresses; show one card per distinct UID.
 - accept: An invitation addressed to an alias can be answered; a mail with two events shows two cards; tests.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): split into T-108, T-109, T-110, T-111, T-112, T-113
+
+### T-108 · Validate alias addresses for a mail account
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-mail
+- milestone: T-063
+- why: Alias addresses will be stored and used to recognise invitations sent to them, so they must be clean and bounded.
+- summary: Adds the rule that checks a mail account's other addresses: each must be a real-looking address, duplicates are dropped, and there can be at most ten.
+- files: crates/zephium-mail/src/model.rs,crates/zephium-mail/src/limits.rs
+- read: crates/zephium-mail/src/model.rs, crates/zephium-mail/src/limits.rs
+- problem: Accounts have no alias field and there is no validation for extra addresses.
+- fix: Add MAX_ALIASES = 10 and a pure clean_aliases(email, aliases) that trims, drops blanks, refuses malformed addresses, drops duplicates and the account's own address (ignoring ASCII case) and keeps order. More than MAX_ALIASES non-blank entries, or more than MAX_ALIASES * 4 raw entries, is TooLarge.
+- steps:
+  1. limits.rs: after MAX_ACCOUNTS add `/// Other addresses (aliases) of one account.` and `pub const MAX_ALIASES: usize = 10;`.
+  2. model.rs after email_ok add `pub fn clean_aliases(email: &str, aliases: &[String]) -> Result<Vec<String>>` with a doc comment and # Errors section: if aliases.len() > limits::MAX_ALIASES * 4 return Err(MailError::TooLarge); collect trimmed non-empty entries; if more than limits::MAX_ALIASES return Err(TooLarge); any entry failing email_ok returns Err(MailError::InvalidInput); skip an entry equal (eq_ignore_ascii_case) to email or to one already kept; return the kept list in input order.
+  3. In model.rs mod tests add aliases_are_trimmed_deduplicated_and_keep_their_order: with email me@example.com the input [space Team@Example.com space, empty, team@example.com, ME@example.com, sales@example.org] gives [Team@Example.com, sales@example.org]; an empty input gives an empty list.
+  4. Add bad_or_too_many_aliases_are_refused: [not an address] gives InvalidInput; an entry containing CR LF followed by Bcc: x@y.example gives InvalidInput; eleven distinct valid addresses give TooLarge; 41 empty strings give TooLarge.
+  5. Run the verify command, then `cargo clippy -p zephium-mail --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`.
+- accept: model tests pass including the two new ones; clippy and fmt clean.
+- verify: cargo test -p zephium-mail --locked --lib model::tests
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-mail/src/model.rs (email_ok line 72 Account::validate line 118 mod tests line 439) crates/zephium-mail/src/limits.rs (MAX_ACCOUNTS line 78)
+
+### T-109 · Store alias addresses per mail account and send them to the frame
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: feature · area: desktop
+- milestone: T-063
+- why: Without stored aliases an invitation sent to an alias is not seen as addressed to the person and cannot be answered.
+- summary: The app remembers the other addresses a person gives for each mail account and shows them with the account, so invitations to those addresses can be recognised.
+- depends: T-108
+- files: desktop/src/mail.rs,frame/src/shared/ipc/bindings.ts
+- read: desktop/src/mail.rs, crates/zephium-mail/src/model.rs
+- problem: The invitation card can only pass the account address as the person's own address; there is nowhere to keep aliases.
+- fix: Keep aliases in a new app setting mail.aliases (JSON map of account id to cleaned list), like mail.rules: no store migration. MailAccountV1 gains aliases (empty list when none; optional in TypeScript); MailAccountUpdateV1 gains optional aliases (absent or null keeps them, a list replaces them). Decisions: aliases are edited only for an existing account (MailNewAccountV1 unchanged); they are used only as own addresses for invitations, never as a From address; they are re-cleaned against the account address on every read.
+- steps:
+  1. Add `const SETTING_ALIASES: &str = 'mail.aliases';` written with normal string quotes, with a doc comment (JSON map of account id to that account's cleaned aliases, at most MAX_ALIASES each, never an address of another account).
+  2. Add `static ALIASES_LOCK: Mutex<()> = Mutex::new(());`, `fn alias_map() -> HashMap<String, Vec<String>>` (read the app setting like auth_map, serde_json::from_str, unwrap_or_default, drop keys failing mail::id_ok), `fn aliases_of(account: &Account) -> Vec<String>` (alias_map().remove(&account.id) then mail::clean_aliases(&account.email, &list).unwrap_or_default()) and `fn store_aliases(account: &Account, aliases: &[String]) -> Result<Vec<String>, MailError>`: clean first with mail::clean_aliases (errors return before the lock), then under ALIASES_LOCK read the map, remove the entry when empty or insert it, serialize and write with set_app_setting; Ok(cleaned) on success, Err(MailError::Busy) when the store is missing or refuses.
+  3. MailAccountV1: add after sign_in_failed `#[serde(default)] #[specta(optional)] pub(crate) aliases: Vec<String>,` with a doc comment; account_out sets `aliases: aliases_of(account)`.
+  4. MailAccountUpdateV1: add `#[serde(default)] #[specta(optional)] pub(crate) aliases: Option<Vec<String>>,` with a doc comment (absent or null keeps the current aliases).
+  5. mail_update_account: right after `account.validate()?;` add `if let Some(list) = &update.aliases { mail::clean_aliases(&account.email, list)?; }` so a bad list is refused before the vault or cache is touched; after the cache save succeeded add `if let Some(list) = &update.aliases { store_aliases(&account, list)?; }`.
+  6. mail_remove_account: after `set_auth(&account, None);` remove the account's entry from the alias map under ALIASES_LOCK, best effort, like the order list block.
+  7. Search desktop/src for other `MailAccountV1 {` and `MailAccountUpdateV1 {` literals (tests included) and add the new field.
+  8. Add test aliases_are_validated_before_storing: build a valid Account (reuse the helper the existing tests use, or construct one); store_aliases with [bad] gives Err(MailError::InvalidInput); with eleven valid addresses gives Err(MailError::TooLarge); with one valid address gives Err(MailError::Busy) (no store in unit tests); serde_json::from_str::<MailAccountUpdateV1> of an update without an aliases key gives aliases None.
+  9. Regenerate bindings: `cargo test -p zephium-desktop --locked export_typescript_bindings`. Check frame/src/shared/ipc/bindings.ts: MailAccountV1 gains `aliases?: string[]`, MailAccountUpdateV1 gains `aliases?: string[] | null`, nothing else changes (never edit it by hand).
+  10. Run the verify command, `cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings`, `cargo fmt --all -- --check` and `pnpm --dir frame run typecheck`.
+- accept: Mail tests pass including aliases_are_validated_before_storing; bindings show the two optional alias fields; frame typecheck passes.
+- verify: cargo test -p zephium-desktop --locked --lib mail::tests
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): desktop/src/mail.rs (SETTING_RULES line 44 MailAccountV1 and MailAccountUpdateV1 structs account_out line 541 rule_set/store_rules lines 1073-1110 mail_update_account line 1905 mail_remove_account line 1987 test rules_cross_the_boundary_both_ways_and_are_validated_before_storing line 3124) crates/zephium-mail/src/model.rs clean_aliases (@a)
+
+### T-110 · Load every invitation in a message and keep one per event
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: frame/src/domain/mail-invitation
+- milestone: T-063
+- why: Today only the first calendar part of a message is read, so a second event in the same mail is never shown.
+- summary: When one mail carries several calendar invitations, all of them are read; the same event sent twice in one mail is counted once.
+- files: frame/src/domain/mail-invitation/checks.ts,frame/src/domain/mail-invitation/store.svelte.ts,frame/src/domain/mail-invitation/set.svelte.ts,frame/src/domain/mail-invitation/index.ts,frame/src/domain/mail-invitation/tests/invitation.test.ts,frame/src/domain/mail-invitation/tests/invitation.svelte.test.ts
+- read: frame/src/domain/mail-invitation/store.svelte.ts, frame/src/domain/mail-invitation/tests/fixtures.ts, frame/src/domain/mail-invitation/tests/invitation.svelte.test.ts, crates/zephium-mail/src/limits.rs
+- problem: MailInvitation handles one part; nothing combines several parts or removes duplicates (a request often comes both as a calendar alternative and as an .ics attachment of the same event).
+- fix: Add a pure distinctByEvent in checks.ts (ready cards only, first per UID plus RECURRENCE-ID, in part order) and a MailInvitationSet class that owns one MailInvitation per part (at most 4), loads them together and exposes visible cards: the distinct ready ones, or when none is ready a single loading card, or else the first card (so one loading or unreadable state shows once). Decision: the event key is uid plus recurrence_id, so two instances of one series stay two cards.
+- steps:
+  1. checks.ts: add `export function distinctByEvent<T extends { state: string; invitation: Pick<CalendarInvitationV1, 'uid' | 'recurrence_id'> | null }>(cards: readonly T[]): T[]` (write the type with the repo's normal double-quoted string literals) with a doc comment; keep cards whose state is ready and invitation is not null, the first per key uid + NUL + (recurrence_id or empty), in input order.
+  2. store.svelte.ts: change the InvitationSource.own doc to say the account's own addresses: its address and its aliases; add `get from() { return this.source.from; }` with a doc comment (the card names the sender in its warning).
+  3. New set.svelte.ts with a header doc comment: `export class MailInvitationSet` with `readonly cards: readonly MailInvitation[]` built from `sources.slice(0, 4)` in the given order (callers put parts that name a method first), `async load()` awaiting Promise.all of each card's load(), getter `shown` = distinctByEvent(this.cards), getter `visible` = shown when not empty, otherwise [the first card whose state is loading] when there is one, otherwise this.cards.slice(0, 1); `dispose()` calls dispose on every card.
+  4. index.ts: add `export { MailInvitationSet } from './set.svelte';` in the file's quote style.
+  5. tests/invitation.test.ts: test one card per event, in part order, ready ones only: plain objects {state, invitation} with ready u1, ready u1 again, loading u3, failed null, ready u2 and ready u1 with recurrence_id 20261120T090000Z give [first u1, u2, u1 instance].
+  6. tests/invitation.svelte.test.ts (import MailInvitationSet from ../set.svelte): test a message with two events loads both parts and shows two cards (host.bytes resolves for both, host.parse resolves invitation with id inv-1 uid u1 then id inv-2 uid u2 via mockResolvedValueOnce, calendars(); new MailInvitationSet([source({ part: 1 }), source({ part: 2 })]); await load(); visible has 2 cards; host.bytes called with part 1 and with part 2); test the same event in two parts shows one card (both parse to uid u1: visible has 1 card, the part 1 card); test when every part fails one unreadable card is shown (bytes fails for both: visible has 1 card with state failed).
+  7. Run the verify command, then `pnpm --dir frame run typecheck` and `pnpm --dir frame exec eslint src/domain/mail-invitation`.
+- accept: All mail-invitation unit tests pass, including the four new ones; typecheck and lint clean.
+- verify: pnpm --dir frame exec vitest run --project unit src/domain/mail-invitation
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/domain/mail-invitation/store.svelte.ts (InvitationSource MailInvitation.load/dispose/state) frame/src/domain/mail-invitation/tests/fixtures.ts frame/src/domain/mail-invitation/tests/invitation.svelte.test.ts (mock setup source() calendars()) crates/zephium-mail/src/limits.rs MAX_INVITATION_PARTS = 4
+
+### T-111 · Show one invitation card per event, with aliases as own addresses
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/mail
+- milestone: T-063
+- why: This is the visible half of the change: several events per mail and alias addresses.
+- summary: An opened mail now shows a card for every event it invites to, and invitations sent to one of the person's other addresses can be answered.
+- depends: T-109, T-110
+- files: frame/src/features/mail/components/InvitationList.svelte,frame/src/features/mail/components/InvitationCard.svelte,frame/src/features/mail/components/ReadingPane.svelte,frame/src/features/mail/tests/Invitation.component.test.ts
+- read: frame/src/features/mail/components/ReadingPane.svelte, frame/src/features/mail/components/InvitationCard.svelte, frame/src/features/mail/tests/Invitation.component.test.ts, frame/src/features/mail/tests/fixtures.ts
+- problem: ReadingPane picks one invitation part and passes only the account address as own; the card creates and loads its own MailInvitation.
+- fix: New lazy InvitationList owns a MailInvitationSet and renders an InvitationCard for each visible card; InvitationCard takes the card instead of a source; ReadingPane builds a source for every invitation part (parts that name a method first) with own = account address plus aliases.
+- steps:
+  1. InvitationCard.svelte: props become `{ card }: { card: MailInvitation }` (import type MailInvitation and timeText from $domain/mail-invitation); remove `new MailInvitation(source)`, onMount/onDestroy and their imports; in the warning use card.from instead of source.from; update the header comment (one card per event; the list loads and disposes).
+  2. New InvitationList.svelte with a header comment: props `{ sources }: { sources: readonly InvitationSource[] }`; `// svelte-ignore state_referenced_locally` then `const set = new MailInvitationSet(sources);`; `onMount(() => void set.load());` `onDestroy(() => set.dispose());` markup `{#each set.visible as card (card)}<InvitationCard {card} />{/each}`; no styles.
+  3. ReadingPane.svelte: replace invitationPart and invitationSource by `invitationSources = $derived.by(...)`: null unless open, account, body and body.invitations.length; sort a copy of body.invitations with parts that have a method first (stable); map each to the same object as today with part: p.part and own: [account.email, ...(account.aliases ?? [])]. Replace the block at lines 172-178 with a key on open.row.key that lazily imports ./InvitationList.svelte and renders it with sources={invitationSources}; update the comment above it.
+  4. Invitation.component.test.ts: import InvitationList instead of InvitationCard; every `render(InvitationCard, { source: source() })` becomes `render(InvitationList, { sources: [source()] })` with unchanged assertions.
+  5. Add test a message with two events shows two cards: like the existing MailPage test, invitations parts 1 and 2 both with method REQUEST; native.parse resolves (mockResolvedValueOnce) invitation({ id: inv-1, uid: u1, summary: Quarterly planning }) then invitation({ id: inv-2, uid: u2, summary: Budget review }); both headings visible; native.bytes called for parts 1 and 2.
+  6. Add test the same event as a calendar part and an attachment shows one card: parts 1 (method REQUEST) and 2 (method null), both parse to uid u1: exactly one heading Quarterly planning.
+  7. Add test an alias is passed as an own address: mailAccounts returns [{ ...account, aliases: [team@example.com] }]; native.parse called with (QkVHSU4=, [me@example.com, team@example.com], [boss@example.com]).
+  8. Run the verify command, then `pnpm --dir frame run typecheck`, `pnpm --dir frame exec eslint src/features/mail` and `pnpm --dir frame exec prettier --check src/features/mail`.
+- accept: All invitation component tests pass, including the three new ones; typecheck, lint and prettier clean.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/Invitation.component.test.ts
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/mail/components/ReadingPane.svelte (invitationPart/invitationSource lines 73-89 lazy card block lines 172-178) frame/src/features/mail/components/InvitationCard.svelte (script lines 8-30 warning) frame/src/domain/mail-invitation/set.svelte.ts (@c) frame/src/features/mail/tests/Invitation.component.test.ts frame/src/features/mail/tests/fixtures.ts
+
+### T-112 · Let people list other addresses (aliases) in mail account settings
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/mail
+- milestone: T-063
+- why: People need a way to enter their aliases before invitations to them can be answered.
+- summary: Mail settings get a field where a person lists the other addresses they receive mail at, one per line.
+- depends: T-109
+- files: frame/src/features/mail/components/AccountEditor.svelte,frame/src/features/mail/tests/MailSettings.component.test.ts,frame/messages/de.json,frame/messages/en.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
+- read: frame/src/features/mail/components/AccountEditor.svelte, frame/src/shared/ui/TextArea/TextArea.svelte, frame/src/features/mail/tests/MailSettings.component.test.ts, frame/messages/en.json
+- problem: The account editor only edits name, colour and signature.
+- fix: Add a TextArea with a hint, one address per line (commas and semicolons also split), saved through store.updateAccount with aliases; the Save button counts alias changes as dirty. Server-side cleaning decides the final list.
+- steps:
+  1. In each of the 13 locale files (de, en, es, fr, it, ja, ko, pt-BR, ru, tr, uk, zh-CN, zh-TW) add after mail_settings_signature: mail_settings_aliases = Other addresses, and mail_settings_aliases_hint = One per line. Calendar invitations sent to these addresses can be answered from this account. Translate naturally for each locale; keep valid JSON.
+  2. AccountEditor.svelte: `// svelte-ignore state_referenced_locally` then `let aliases = $state((account.aliases ?? []).join(newline));`; `const aliasList = $derived(aliases.split(/[\n,;]/u).map((a) => a.trim()).filter(Boolean));`; dirty also true when aliasList.join(newline) differs from (account.aliases ?? []).join(newline); save() passes `aliases: aliasList`.
+  3. Add `<TextArea label={m.mail_settings_aliases()} hint={m.mail_settings_aliases_hint()} rows={2} bind:value={aliases} />` right after the signature TextArea; update the header comment.
+  4. MailSettings.component.test.ts: add an update mock (mailUpdateAccount) to the hoisted native object, mockBindings and afterEach; test aliases are saved one per line: store.accounts = [{ ...account, aliases: [team@example.com] }]; the textbox named Other addresses holds team@example.com; fill it with team@example.com, newline, sales@example.org; click Save; native.update called with objectContaining({ id: acc-1, aliases: [team@example.com, sales@example.org] }).
+  5. Run `pnpm --dir frame run i18n`, then the verify command, `pnpm --dir frame run typecheck`, `pnpm --dir frame exec eslint src/features/mail` and `pnpm --dir frame exec prettier --check src/features/mail messages`.
+- accept: MailSettings component tests pass including the new one; all 13 locale files have both keys; typecheck clean.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettings.component.test.ts
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/mail/components/AccountEditor.svelte frame/src/shared/ui/TextArea/TextArea.svelte (hint prop) frame/src/features/mail/tests/MailSettings.component.test.ts frame/messages/en.json (mail_settings_signature line 3834)
+
+### T-113 · Record aliases and multi-event invitations in the fork rules
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore · area: CLAUDE.md
+- milestone: T-063
+- why: The fork table must list fork-only files and settings so upstream merges keep them.
+- summary: Updates the fork's notes to describe alias addresses and one card per invited event.
+- depends: T-111, T-112
+- files: CLAUDE.md
+- read: CLAUDE.md
+- problem: The new app setting, DTO fields, set.svelte.ts and InvitationList.svelte are not listed.
+- fix: Append one sentence to each of the two rows.
+- steps:
+  1. Row 'Mail IPC': append `Aliases (T-063): app setting mail.aliases (JSON map account id to at most 10 addresses cleaned by zephium_mail::model::clean_aliases), aliases on MailAccountV1 and MailAccountUpdateV1; used only as own addresses for invitations.` in the row's backtick style.
+  2. Row 'Mail UI': append `Several invitations per message (T-063): MailInvitationSet in frame/src/domain/mail-invitation/set.svelte.ts and the lazy features/mail/components/InvitationList.svelte show one card per event (UID and RECURRENCE-ID) over at most 4 parts; AccountEditor has the aliases field.`
+  3. Run the verify command.
+- accept: Only CLAUDE.md is listed and both rows mention the new pieces.
+- verify: git diff --name-only
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md (fork table rows 'Mail IPC' and 'Mail UI')
 
 ### T-064 · Keep unmodelled lines when an instance-only invitation updates a stored series
 - status: open
 - owner: —
-- priority: P3 · type: bug · area: crates/zephium-calendar/src/invite.rs, ical/patch.rs
+- priority: P3 · type: milestone · area: crates/zephium-calendar/src/invite.rs, ical/patch.rs
+- goal: An answered instance-only invitation update keeps every line the organizer sent, and long notes are no longer cut.
 - problem: When an invitation REQUEST for a single instance (RECURRENCE-ID) is merged into a stored series, the new override is written from the reduced model, so its unmodelled properties are lost. A DESCRIPTION longer than 100,000 characters is truncated when edited.
 - fix: Write the override from the iTIP text through the raw-line patcher like other edits; raise or remove the description cap on write-back if safe.
 - accept: Round-trip test of an Outlook instance-only update keeps every line of the override.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): split into T-128, T-129, T-130, T-131
+
+### T-128 · Keep long descriptions when another field of an event is edited
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: crates/zephium-calendar
+- milestone: T-064
+- why: The text reader can stop up to 3 bytes past its 100,000-byte limit; the editor then sends that text back and the draft check (at most 100,000 bytes) refuses the whole edit.
+- summary: An event with very long notes (over about 100,000 characters) can be edited again: changing the title or place keeps the full notes on the server instead of failing or cutting them.
+- files: crates/zephium-calendar/src/ical.rs, crates/zephium-calendar/src/tests/patch.rs
+- read: crates/zephium-calendar/src/ical.rs, crates/zephium-calendar/src/api.rs, crates/zephium-calendar/src/ical/patch.rs, crates/zephium-calendar/src/tests/patch.rs
+- problem: unescape checks `out.len() >= limit` before pushing a character, so a multi-byte character or an escape at the boundary makes the model text up to limit + 3 bytes; apply_draft refuses descriptions over 100,000 bytes with InvalidInput.
+- fix: Decision: keep the 100,000-byte model and draft cap (the frame only ever has the capped text) and make unescape never exceed its limit. Unchanged long descriptions already pass through byte for byte, because the patcher only rewrites DESCRIPTION when the modelled value changed; a description the person changes is written as sent. The test pins both.
+- steps:
+  1. In ical.rs unescape: remove the `if out.len() >= limit { break; }` check at the top of the loop and instead, before every push of a character c (including the decoded escape), `if out.len() + c.len_utf8() > limit { break; }`.
+  2. Add `#[tokio::test] async fn editing_another_field_keeps_a_description_longer_than_the_model_cap()` to src/tests/patch.rs: description = "x".repeat(99_999) + "é" + &"y".repeat(50_000); a resource text with UID:long@x, DTSTART;TZID=Europe/Berlin:20260112T090000, DTEND;TZID=Europe/Berlin:20260112T100000, SUMMARY:Long and DESCRIPTION:<that text> (one logical line); `signed_in_on(harness(), report(&text))`, sync_all, route PUT 204 with an etag; `update_event(&work, "long@x", &restate(&text, "Long (renamed)"))` succeeds; `lines(&last_put(&h))` contains `format!("DESCRIPTION:{description}")` and a SUMMARY:Long (renamed) line.
+  3. Add a unit assertion in the same test (or a separate #[test] `the_text_reader_never_exceeds_its_limit`) that parse_calendar of that text gives a description of at most 100_000 bytes.
+  4. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: The new test passes (it failed with InvalidInput before the change); cargo test -p zephium-calendar --locked stays green.
+- verify: cmd /c "cargo test -p zephium-calendar --locked editing_another_field_keeps_a_description_longer_than_the_model_cap"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/ical.rs (unescape line 114 build_event text caps line 333 MAX_TEXT line 23) crates/zephium-calendar/src/api.rs (MAX_DRAFT_TEXT and the length check in apply_draft) crates/zephium-calendar/src/ical/patch.rs (patch_comp: DESCRIPTION is only replaced when the modelled value differs) crates/zephium-calendar/src/tests/patch.rs (report last_put restate lines update_event_over_a_server_copy_keeps_its_lines)
+
+### T-129 · Cap an invitation's description only on the card, not when it is stored
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: crates/zephium-calendar
+- milestone: T-064
+- why: invite::parse cuts the description to 4,000 characters, so the stored event (and any stored copy it updates) loses the rest of the organizer's notes.
+- summary: Accepting a meeting invitation stores its full notes; only the invitation card in Mail shows a shortened version.
+- depends: T-128
+- files: crates/zephium-calendar/src/invite.rs, crates/zephium-calendar/src/service/invite.rs, crates/zephium-calendar/src/tests/invite.rs
+- read: crates/zephium-calendar/src/invite.rs, crates/zephium-calendar/src/service/invite.rs, crates/zephium-calendar/src/tests/invite.rs, crates/zephium-calendar/src/tests/service.rs
+- problem: parse() calls cap_text(.., MAX_DESCRIPTION_CHARS) on the event and every override, and event_to_store/put_invited write that capped text.
+- fix: Decision: Invitation.event keeps the description as the iCalendar reader bounds it (100,000 bytes); the 4,000-character cap moves to describe_invitation, the only place the card text is built. The wire doc of CalendarInvitationV1.description already says 'at most 4000 characters', so IPC bindings do not change. Memory stays bounded (the desktop keeps at most 64 parsed invitations, each already holding its source text of at most 1 MiB).
+- steps:
+  1. invite.rs: remove the two cap_text calls in parse (lines 153-156); make `cap_text` `pub(crate)`; update the docs of Invitation.event ('the description is bounded by the iCalendar reader') and MAX_DESCRIPTION_CHARS ('longest description shown on an invitation card').
+  2. service/invite.rs describe_invitation: build `description` as a clone of event.description passed through `invite::cap_text(&mut text, invite::MAX_DESCRIPTION_CHARS)`.
+  3. tests/invite.rs oversized_and_hostile_input_is_bounded: replace the capped-description assertion with `inv.event.description.len() == 100_000` (ASCII x, reader limit) and add `super::service::harness().service.describe_invitation(&inv, &own()).description.chars().count() == invite::MAX_DESCRIPTION_CHARS`.
+  4. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: tests::invite passes; a stored invitation keeps its full description while the card text stays at most 4,000 characters.
+- verify: cmd /c "cargo test -p zephium-calendar --locked tests::invite"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/invite.rs (MAX_DESCRIPTION_CHARS line 17 cap_text line 106 parse lines 153-156 Invitation docs) crates/zephium-calendar/src/service/invite.rs (describe_invitation line 220) crates/zephium-calendar/src/tests/invite.rs (oversized_and_hostile_input_is_bounded line 155) crates/zephium-calendar/src/tests/service.rs (harness)
+
+### T-130 · Write an instance-only invitation's override from the message lines
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-calendar
+- milestone: T-064
+- why: The line patcher only takes lines from the stored text; an override that the stored series does not have is written from the reduced model, and an existing one keeps the old stored lines instead of the organizer's new ones.
+- summary: When the organizer updates one meeting of a series and the person answers, the changed meeting is stored with everything the organizer sent (meeting link, categories, vendor fields), not only the fields Zephium understands.
+- depends: T-129
+- files: crates/zephium-calendar/src/ical/patch.rs, crates/zephium-calendar/src/ical.rs, crates/zephium-calendar/src/tests/patch.rs
+- read: crates/zephium-calendar/src/ical/patch.rs (read, parse_comp, patch_comp, patch, emit_raw, zones_for_event), crates/zephium-calendar/src/ical.rs (serialize_event_over line 776, serialize_event_from_itip line 784, zone_component, zones_in), crates/zephium-calendar/src/invite.rs (event_to_store), crates/zephium-calendar/src/tests/patch.rs (OUTLOOK, lines, assert_kept, itip, stamp)
+- problem: patch() adds an override missing from the original with write_event(model); for an instance-only message without a stored master (event itself has a RECURRENCE-ID) serialize_event_from_itip finds no master, returns None and falls back to the model too.
+- fix: Decisions: (1) patch() gets an optional source `Option<(&str, &EventTime)>` (iTIP message text and instance). When given, the VEVENT of the message with the event's UID and that RECURRENCE-ID (same_instant) is the base of that override: it is written as BEGIN:VEVENT + patch_comp(message comp, parse of it, the model override, stamp, zones) + END:VEVENT, and a stored override of the same instance is dropped (the message is the organizer's newer state; event_to_store builds the override from the message too). (2) VTIMEZONE blocks of the message whose TZID the stored text does not define and that the message override names are copied before the first VEVENT (Outlook uses Windows zone names that zone_component cannot reproduce). (3) In patch(), when the event itself has a recurrence_id (a lone instance), the component with the same UID and same RECURRENCE-ID counts as the master target, so serialize_event_from_itip keeps every line of an instance-only invitation stored on its own. (4) New `pub fn serialize_event_over_itip_instance(event: &Event, stamp: DateTime<Utc>, original: &str, message: &str, instance: &EventTime) -> String` in ical.rs, falling back to serialize_event like the others; existing callers pass None.
+- steps:
+  1. patch.rs: implement decisions 1 to 3; keep every bound (MAX_ICS_BYTES via read, no panics, no unbounded copies: only VTIMEZONE blocks named by the override are copied).
+  2. ical.rs: add serialize_event_over_itip_instance with a doc comment; existing serialize_event_over and serialize_event_from_itip pass None.
+  3. tests/patch.rs: add `const OUTLOOK_INSTANCE: &str` = BEGIN:VCALENDAR / PRODID:Microsoft Exchange Server 2010 / VERSION:2.0 / the same W. Europe Standard Time VTIMEZONE block as OUTLOOK / BEGIN:VEVENT / UID:out@x / RECURRENCE-ID;TZID=W. Europe Standard Time:20260119T090000 / DTSTAMP:20260115T000000Z / SUMMARY:Planning (moved) / DTSTART;TZID=W. Europe Standard Time:20260119T110000 / DTEND;TZID=W. Europe Standard Time:20260119T120000 / CLASS:PUBLIC / X-MICROSOFT-CDO-BUSYSTATUS:BUSY / X-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.example/l/meetup/1 / ORGANIZER;CN=Bob Boss:MAILTO:bob@corp.example / ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=Ann Smith:MAILTO:ann@example.com / SEQUENCE:1 / END:VEVENT / END:VCALENDAR (LF lines like the other constants; itip() adds METHOD and CRLF) and `fn outlook_series() -> String` = OUTLOOK with "RRULE:FREQ=WEEKLY;COUNT=4\n" inserted after "SEQUENCE:0\n" (the next child reuses both).
+  4. Test `an_outlook_instance_update_keeps_every_line_of_the_override`: inv = itip(OUTLOOK_INSTANCE, "REQUEST"); stored master = parse_calendar(&outlook_series())[0]; event = invite::event_to_store(&inv, Some(&master), &["ann@example.com".into()], Response::Accept); out = serialize_event_over_itip_instance(&event, stamp(), &outlook_series(), &inv.source, inv.recurrence_id.as_ref().expect("instance")); assert_kept(OUTLOOK_INSTANCE, &out, &["DTSTAMP", "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION"]), assert_kept(&outlook_series(), &out, &["DTSTAMP"]), the override has PARTSTAT=ACCEPTED and parse_calendar(&out) gives one master with one override.
+  5. Test `an_instance_update_replaces_a_stored_override_with_the_message_component`: stored text = outlook_series() plus an older override of 20260119T090000 with X-OLD:1; result has no X-OLD:1 and keeps every OUTLOOK_INSTANCE line as above. Test `a_message_time_zone_is_copied_when_the_stored_text_lacks_it`: stored series using TZID=Europe/Berlin without the Windows zone; result contains exactly one TZID:W. Europe Standard Time block.
+  6. Test `a_lone_instance_invitation_is_stored_with_every_line`: serialize_event_from_itip(&invite::event_to_store(&inv, None, ..)?, stamp(), &inv.source) keeps every OUTLOOK_INSTANCE line except DTSTAMP, METHOD and the user's NEEDS-ACTION attendee line.
+  7. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: tests::patch passes including the four new tests; existing patch tests are unchanged and green.
+- verify: cmd /c "cargo test -p zephium-calendar --locked tests::patch"
+- note (2026-11-25, claude-main): added
+
+### T-131 · Store instance-only invitation answers through the message-based writer
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: crates/zephium-calendar
+- milestone: T-064
+- why: put_invited writes over a stored copy with serialize_event_over, which never looks at the invitation text, so the new override loses its unmodelled lines.
+- summary: Answering an update for one meeting of a series now saves that meeting on the calendar server with every line the organizer sent, while the rest of the series stays as stored.
+- depends: T-130
+- files: crates/zephium-calendar/src/service/invite.rs, crates/zephium-calendar/src/tests/patch.rs
+- read: crates/zephium-calendar/src/service/invite.rs, crates/zephium-calendar/src/ical.rs, crates/zephium-calendar/src/tests/patch.rs
+- problem: respond_invitation passes the invitation text to put_invited, but put_invited uses it only when no stored copy exists.
+- fix: Decision: put_invited gets `instance: Option<&EventTime>`; with a stored copy, a message and an instance it writes with serialize_event_over_itip_instance. respond_invitation and the KeepDeclined branch of apply_decline (same merge into a stored series) pass the message and `invitation.recurrence_id.as_ref()`; apply_cancel and apply_reply pass None.
+- steps:
+  1. service/invite.rs put_invited: add the parameter `instance: Option<&crate::model::EventTime>` after `message` and replace the ics match with: (Some((_, resource)), Some(message), Some(instance)) with Some(raw) = resource.raw -> ical::serialize_event_over_itip_instance(event, stamp, raw, message, instance); (Some((_, resource)), _, _) -> ical::serialize_event_over(event, stamp, resource.raw.as_deref()); (None, Some(message), _) -> ical::serialize_event_from_itip(event, stamp, message); (None, None, _) -> ical::serialize_event(event, stamp). Update its doc comment.
+  2. respond_invitation: `self.put_invited(target, &event, stamp, Some(&*invitation.source), invitation.recurrence_id.as_ref())`. apply_decline KeepDeclined: `self.put_invited(&item.calendar_id, &event, stamp, Some(&*invitation.source), invitation.recurrence_id.as_ref())`. apply_cancel Store and apply_reply: add `None`.
+  3. Add `#[tokio::test] async fn answering_an_instance_only_update_keeps_the_organizers_override_lines()` to src/tests/patch.rs: h = signed_in_on(harness(), report(&outlook_series())).await; sync_all; work = calendars()[0].id; route PUT 204 with etag; respond_invitation(&itip(OUTLOOK_INSTANCE, "REQUEST"), &["ann@example.com".to_owned()], Response::Accept, Some(&work), DeclineMode::Remove) succeeds; body = last_put(&h); assert_kept(OUTLOOK_INSTANCE, &body, &["DTSTAMP", "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION"]); assert_kept(&outlook_series(), &body, &["DTSTAMP"]); body contains PARTSTAT=ACCEPTED and no METHOD: line.
+  4. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
+- accept: The round-trip test of an Outlook instance-only update keeps every line of the override and of the stored series; cargo test -p zephium-calendar --locked stays green.
+- verify: cmd /c "cargo test -p zephium-calendar --locked answering_an_instance_only_update_keeps_the_organizers_override_lines"
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/service/invite.rs (put_invited line 310 respond_invitation line 377 apply_decline apply_cancel apply_reply) crates/zephium-calendar/src/ical.rs (serialize_event_over_itip_instance from the previous child) crates/zephium-calendar/src/tests/patch.rs (OUTLOOK_INSTANCE outlook_series answering_an_invitation_stores_every_line_the_organizer_sent)
 
 ### T-065 · Calendar UI: refresh 'today' after midnight and edit monthly/yearly days
 - status: open
 - owner: —
-- priority: P3 · type: bug · area: frame/src/features/calendar
+- priority: P3 · difficulty: 2 · type: bug · area: frame/src/features/calendar
 - files: frame/src/features/calendar/components/MonthGrid.svelte:52, RecurrenceFields.svelte
 - problem: MonthGrid computes `now` once, so the today mark is stale after midnight (TimeGrid refreshes every minute). Monthly and yearly day selectors of a repeat rule are shown read-only; only weekly weekdays are editable.
 - fix: Refresh `now` on a minute timer like TimeGrid; add editable by-month-day / by-month fields for monthly and yearly rules.
@@ -206,16 +1489,85 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-066 · Time panel and tasks from calendar events: small gaps
 - status: open
 - owner: —
-- priority: P3 · type: bug · area: frame/src/features/time, frame/src/features/tasks, frame/src/domain/calendar-link
+- priority: P3 · type: milestone · area: frame/src/features/time, frame/src/features/tasks, frame/src/domain/calendar-link
+- goal: The Time panel shows todays events even with time tracking off (never in private windows), and Calendar never makes a second task for an event that already has one.
 - problem: Today's events in the Time panel are hidden when time tracking is off and in private windows; after a reload a second task can be created for the same event (T-0046).
 - fix: Show the upcoming-events list independently of time tracking (still not in private windows if that is the privacy rule); detect an existing task for the event via its calendar link before creating another.
 - accept: Component tests for both cases.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): split into T-098, T-099, T-100
+
+### T-098 · Find an existing task that links to a calendar event
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame/src/domain/resources
+- milestone: T-066
+- why: Calendar only remembers in memory that it made a task for an event; after a reload it forgets and makes another one. The task data owner must offer the lookup.
+- summary: Adds a way for the app to ask whether a task for a given calendar event already exists, so a second copy is not made.
+- files: frame/src/domain/resources/tasks.svelte.ts, frame/src/domain/resources/index.ts, frame/src/domain/resources/tests/find-linked-task.test.ts
+- read: frame/src/domain/resources/tasks.svelte.ts, frame/src/domain/resources/transport.ts, frame/src/domain/resources/tests/task-session.svelte.test.ts, crates/zephium-store/src/hub/resources/task_query.rs
+- problem: There is no call that answers whether a task already carries a given link; native search does not index the link field, only title, description and steps.
+- fix: New exported function findLinkedTask(profile, url, title): Promise<{ ok: true; id: string | null } | { ok: false }>. It sends list_tasks with { list: null, view: all, today: localDay(), search: title trimmed and cut to 256, limit: PAGE_SIZE, after } and returns the id of the first item whose context?.url === url, reading at most 5 pages; any non task_page answer is { ok: false }. A task the person renamed is not found (accepted limit: the search is by title). Trashed tasks do not count; completed ones do.
+- steps:
+  1. frame/src/domain/resources/tasks.svelte.ts: after taskLists add const LINK_PAGES = 5 and `export async function findLinkedTask(profile: string, url: string, title: string): Promise<{ ok: true; id: string | null } | { ok: false }>` with a doc comment stating the rules above. Empty title or url returns { ok: true, id: null } without a call. Loop up to LINK_PAGES: response = await resourceCall(profile, { kind: list_tasks, query: { list: null, view: all, today: localDay(), search, limit: PAGE_SIZE, after } }); if response.kind !== task_page return { ok: false }; found = response.items.find((item) => item.context?.url === url); if found return { ok: true, id: found.id }; if !response.next return { ok: true, id: null }; after = response.next. After the loop return { ok: true, id: null }.
+  2. frame/src/domain/resources/index.ts line 1: add findLinkedTask to the export list.
+  3. Create frame/src/domain/resources/tests/find-linked-task.test.ts with the same bindings and native-events mocks as task-session.svelte.test.ts (resourceCall: host.call) and a row(id, url) helper whose context is url ? { url, title: Standup } : null. Tests: `finds the task whose link names the event` (one task_page with rows linked to another url and to the target url: returns { ok: true, id } of the target row; the call had kind list_tasks, query.view all, query.search Standup, query.list null); `answers none when no task links the event` (rows without the url and next null: { ok: true, id: null }); `a failed lookup is not an answer` (response { kind: error, error: unavailable }: { ok: false }); `reads at most five pages` (every page has next set: host.call called 5 times, { ok: true, id: null }).
+  4. Run pnpm --dir frame exec eslint src/domain/resources and the verify command.
+- accept: The four tests pass and existing resources tests still pass (pnpm --dir frame exec vitest run --project unit src/domain/resources).
+- verify: pnpm --dir frame exec vitest run --project unit src/domain/resources/tests/find-linked-task.test.ts
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/domain/resources/tasks.svelte.ts (reload at line 559 for the list_tasks query shape taskCounts at line 1185 for a module-level helper over resourceCall PAGE_SIZE at line 25 localDay at line 125) frame/src/domain/resources/transport.ts frame/src/domain/resources/tests/task-session.svelte.test.ts (mocks and row helper) crates/zephium-store/src/hub/resources/task_query.rs (view all = not trashed completed included; search matches the task's title text)
+
+### T-099 · Calendar does not make a second task for an event that already has one
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: frame/src/features/calendar
+- milestone: T-066
+- why: The made-task state lives only in the page, so after a reload the same event becomes a second task.
+- summary: Pressing Create task on a calendar event that already has a task (for example after restarting the app) now says it is already a task instead of making a duplicate.
+- depends: T-098,T-094
+- files: frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventDetails.svelte, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json
+- read: frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventDetails.svelte, frame/src/domain/calendar/task.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts
+- problem: makeTask checks only taskStates, an in-memory record that a reload clears, so taskSession.create runs again for the same event.
+- fix: Before creating, makeTask calls findLinkedTask(profile.id, input.context.url, input.title) from the same lazy import of $domain/resources. Found: new state exists (button disabled, status Already a task). Lookup failed: state failed, nothing created, the person may try again. Not found: create as today. New message calendar_task_exists in all 13 locales.
+- steps:
+  1. CalendarPage.svelte: widen taskStates to Record<string, pending | done | exists | failed>. In makeTask return early also for exists. Build const input = taskInputOf(event) before the import. Replace the import chain with: await import($domain/resources).then(async ({ findLinkedTask, taskSession }) => { const found = await findLinkedTask(profile.id, input.context?.url ?? empty string, input.title); if (!found.ok) return failed; if (found.id !== null) return exists; const id = await taskSession(profile.id, calendar).create(input); return id ? done : failed; }).catch(() => failed), and store the outcome in taskStates[event.id]. Update the comment: tasks are only loaded when one is made, and a task already linked to the event (made before a reload) is not made again.
+  2. EventDetails.svelte: task prop type becomes idle | pending | done | exists | failed; the button is disabled for done or exists; the status text shows m.calendar_task_exists() for exists.
+  3. frame/messages/*.json: add key calendar_task_exists directly after calendar_task_failed in each file: en Already a task; de Bereits eine Aufgabe; es Ya es una tarea; fr Déjà une tâche; it Attività già creata; ja すでにタスクがあります; ko 이미 할 일이 있습니다; pt-BR Já é uma tarefa; ru Задача уже есть; tr Zaten bir görev var; uk Завдання вже є; zh-CN 已有任务; zh-TW 已有待辦事項. Then run pnpm --dir frame run i18n (never edit src/shared/i18n by hand).
+  4. CalendarPage.component.test.ts: add findTask: vi.fn() to native; the $domain/resources mock becomes { taskSession: () => ({ create: native.createTask }), findLinkedTask: native.findTask }; in the beforeEach next to native.createTask.mockResolvedValue add native.findTask.mockResolvedValue({ ok: true, id: null }). Keep any calendarTakeOpenRequest mock another change added.
+  5. New tests: `an event that already has a task is not made into a second one` (findTask resolves { ok: true, id: task-0 }; open Standup; click Create task; expect text Already a task visible, Create task disabled, native.createTask not called; findTask called with 00000000000000000000000701, a url for which parseEventUrl gives { calendarId: work, uid: standup, at: at(10:00:00) }, and Standup) and `a failed lookup makes no task and can be tried again` (findTask resolves { ok: false } once; click Create task; The task could not be created. visible and createTask not called; click again; Task created visible; createTask called once).
+  6. Run pnpm --dir frame run check.
+- accept: The two new component tests and all existing CalendarPage tests pass; check is clean; all 13 locales have calendar_task_exists.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarPage.component.test.ts
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Runs after T-094: both edit CalendarPage.component.test.ts; keep the mock T-094 adds.
+- note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/calendar/components/CalendarPage.svelte (makeTask at lines 240-251 EventDetails use at line 431) frame/src/features/calendar/components/EventDetails.svelte (task prop at line 36 button and status at lines 73-87) frame/src/domain/calendar/task.ts (taskInputOf: context url is eventUrl(linkOf(occurrence))) frame/src/features/calendar/tests/CalendarPage.component.test.ts (resources mock at line 71 task tests at lines 623-655)
+
+### T-100 · Time panel lists today's events even when time tracking is off
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/time
+- milestone: T-066
+- why: Today's events are calendar information, not tracked time, so switching tracking off should not hide them.
+- summary: The sidebar Time panel now shows today's upcoming calendar events even when time tracking is switched off; private windows still show none.
+- files: frame/src/features/time/components/TimePanel.svelte, frame/src/features/time/tests/TimePanel.component.test.ts
+- read: frame/src/features/time/components/TimePanel.svelte, frame/src/features/time/components/TodayEvents.svelte, frame/src/features/time/tests/TodayEvents.component.test.ts, frame/src/features/time/tests/TimeLook.component.test.ts, frame/src/features/newtab/components/NewTab.svelte
+- problem: TodayEvents is rendered only inside the tracking-on branch, so the time tracking switch also hides calendar events.
+- fix: In the !tracking branch render TodayEvents (when preferences.enabled(calendar)) above the Time is off empty state. Private windows keep showing only the private empty state, matching the New Tab rule that hides events in private windows. The tracking-on branch is unchanged.
+- steps:
+  1. TimePanel.svelte: change the !tracking branch to `{:else if !tracking} {#if preferences.enabled(calendar)}<div class=events-only><TodayEvents /></div>{/if} <EmptyState ...unchanged... />`. Add style `.events-only { padding: 6px 12px 0; }`. Extend the top comment: today's events show whether or not time is tracked, never in a private window.
+  2. Create frame/src/features/time/tests/TimePanel.component.test.ts. Mock $shared/ipc/bindings with mockBindings({ settingGet: async (key) => native.settings[key] ?? null, timeCall: async () => ({ kind: report, buckets: 24 entries of { browse: 0, work: 0 }, previous: { browse: 0, work: 0 }, sites: [] }), calendarAccounts: async () => ok([{ id: acc }]), calendarEvents: async () => ok({ occurrences: [review], truncated: false }), runCommand: vi.fn(async () => ({ accepted: true, operation_id: null })), browserOpenUrl: vi.fn() }) and $domain/tabs as in TimeLook.component.test.ts. Copy the local() helper and event fixture from TodayEvents.component.test.ts; review = event({ uid: review, summary: Design review, start: local(5), end: local(35) }). Before each render await preferences.init(); afterEach preferences.dispose().
+  3. Tests: `today's events show while time tracking is off` (settings { time.track: false }; render TimePanel with profile 00000000000000000000000901, span day, onopen noop; expect text Time is off visible and button Open Design review in Calendar visible); `a private window shows no events` (settings {}; privateWindow true; expect Private windows keep no time visible and text matching /Today.s events/u not in the document); `no events when Calendar is switched off` (settings { time.track: false, calendar.enabled: false }; Time is off visible, no /Today.s events/u).
+  4. Run pnpm --dir frame exec vitest run --project component src/features/time and pnpm --dir frame run check.
+- accept: The three tests pass, TodayEvents and TimeLook tests still pass, and check is clean.
+- verify: pnpm --dir frame exec vitest run --project component src/features/time/tests/TimePanel.component.test.ts
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/time/components/TimePanel.svelte (branches at lines 96-111) frame/src/features/time/components/TodayEvents.svelte frame/src/features/time/tests/TodayEvents.component.test.ts (mocks local() helper and event fixture) frame/src/features/time/tests/TimeLook.component.test.ts (settingGet and timeCall mocks preferences.init and dispose) frame/src/features/newtab/components/NewTab.svelte line 92 (events are never shown in a private window)
 
 ### T-067 · Fix the pre-existing failing frame component tests
 - status: open
 - owner: —
-- priority: P2 · type: bug · area: frame/src/app/browser/tests, frame/src/features/tasks/tests
+- priority: P2 · difficulty: 2 · type: bug · area: frame/src/app/browser/tests, frame/src/features/tasks/tests
 - files: NewTabLook.component.test.ts, NewTabCustomization.component.test.ts, Tasks.component.test.ts
 - problem: NewTabLook and NewTabCustomization component tests fail because captionReplay is not mocked; Tasks.component 'typing in a task says nothing about saving' fails on MutationObserver. They failed on the branch before the mail/calendar batch touched those files.
 - fix: Add the missing mocks / fix the observer setup; confirm on Windows Chromium (and note that hosted component CI runs on macOS WebKit).
@@ -225,7 +1577,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-068 · Stop frame unit tests timing out when the machine is busy
 - status: open
 - owner: —
-- priority: P3 · type: bug · area: frame (vitest config, architecture.config.test.ts)
+- priority: P3 · difficulty: 2 · type: bug · area: frame (vitest config, architecture.config.test.ts)
 - problem: Under load (parallel cargo builds) the full `pnpm --dir frame run check` fails with 5 s timeouts in architecture.config.test.ts (cold ESLint load) and sometimes settings-model, operations, close, theme or frame-thumbs tests; each passes when run alone.
 - fix: Give the ESLint-backed architecture test an explicit longer timeout or warm the linter once in beforeAll; look for real slowness in the others before touching timeouts (do not raise timeouts globally).
 - accept: Full frame check passes while a cargo build runs in parallel.
@@ -234,7 +1586,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-069 · Fix the zephium-store clippy warning without the work-execution feature
 - status: open
 - owner: —
-- priority: P3 · type: bug · area: crates/zephium-store/src/hub/work_document.rs
+- priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-store/src/hub/work_document.rs
 - problem: `cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings` alone fails on an unused `media` variable at work_document.rs:235 when zephium-store is built without the `work-execution` feature. The workspace clippy passes because another crate enables the feature. Baseline upstream code.
 - fix: Gate the variable with the same cfg as its use (or report upstream).
 - accept: Per-crate clippy for zephium-calendar passes.
@@ -243,20 +1595,563 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-070 · Load remote mail images through the system proxy
 - status: open
 - owner: —
-- priority: P3 · type: feature · area: desktop/src/mail.rs (mail_fetch_remote_images), autoconfig fetch
+- priority: P3 · type: milestone · area: desktop/src/mail.rs (mail_fetch_remote_images), autoconfig fetch
+- goal: Load images and the automatic server lookup work through the system proxy while private-network targets are still refused.
 - problem: The remote-image fetcher and the autoconfig lookup ignore system proxies (on purpose, to keep the public-address check exact), so on proxy-only networks 'Load images' and automatic server lookup fail.
 - fix: Support the system proxy while keeping the public-address and redirect checks meaningful (e.g. check the target host before sending to the proxy).
 - accept: Images load behind an HTTP proxy in a test setup; the private-address refusal tests still pass.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): split into T-114, T-115, T-116, T-117
 
-### T-071 · Optional: POP3 accounts and Zephium as the Windows default mail app
+### T-114 · Mail URL policy: check every resolved address and each redirect hop
 - status: open
 - owner: —
-- priority: P3 · type: feature · area: crates/zephium-mail, desktop
+- priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-mail
+- milestone: T-070
+- why: With a proxy, the proxy looks up the name, so the app must check the target itself before handing the request over.
+- summary: Adds the checks that let picture and server-settings downloads go through a proxy safely: a web address is looked up first and refused if any of its addresses is inside the home or office network, and every redirect is checked the same way.
+- files: crates/zephium-mail/src/remote_images.rs
+- read: crates/zephium-mail/src/remote_images.rs, desktop/src/mail.rs
+- problem: Only the connecting DNS resolver in desktop (PublicOnlyResolver) checks addresses. When a proxy is used the proxy resolves the name, so that check never runs; redirects are checked only through the reqwest redirect policy.
+- fix: Add two pure functions in remote_images.rs. checked_addresses(url, lookup) runs check_url, returns an IP literal's own address without a lookup, and for a name returns all looked-up addresses only when every one is public. next_hop(followed, current, location) joins a Location value to the current URL and returns it only when redirect_allowed passes. Decisions: a name with ANY non-public address is refused (stricter than the old filter, because a proxy may pick any of them); a failed or empty lookup is MailError::Offline; ports are reset to 0; at most MAX_PINNED_ADDRESSES = 16 addresses are returned.
+- steps:
+  1. In remote_images.rs change the std::net import to `use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};`.
+  2. After redirect_allowed add `/// Most addresses kept for one host.` and `pub const MAX_PINNED_ADDRESSES: usize = 16;`.
+  3. Add `pub fn checked_addresses(url: &Url, lookup: impl FnOnce(&str) -> std::io::Result<Vec<SocketAddr>>) -> Result<Vec<SocketAddr>, MailError>` with a doc comment (the caller connects only to these addresses when direct, and checks them before handing the name to a proxy) and an # Errors section. Body: `check_url(url.as_str())?;` then match `url.host()`: Host::Ipv4(ip) gives `Ok(vec![SocketAddr::new(IpAddr::V4(ip), 0)])`, Host::Ipv6(ip) the same with V6, Host::Domain(name): `let found = lookup(name).map_err(|_| MailError::Offline)?;` empty gives Err(Offline); `if found.iter().any(|a| !is_public_ip(a.ip()))` gives Err(MailError::InvalidInput); else `Ok(found.into_iter().take(MAX_PINNED_ADDRESSES).map(|a| SocketAddr::new(a.ip(), 0)).collect())`. A None host gives Err(InvalidInput).
+  4. Add `#[must_use] pub fn next_hop(followed: usize, current: &Url, location: &str) -> Option<Url>` with a doc comment: None when location is empty, longer than MAX_REMOTE_URL_BYTES or contains a control character; `let next = current.join(location).ok()?;` then `redirect_allowed(followed, &next).then_some(next)`.
+  5. In mod tests add plain #[test] functions: a_name_with_any_private_address_is_refused (for each of 127.0.0.1, 10.1.2.3, 192.168.0.9, 169.254.1.1, ::1, fe80::1 a lookup returning that address plus 93.184.216.34 gives Err(MailError::InvalidInput); a lookup returning only 93.184.216.34:443 gives Ok(vec![93.184.216.34:0])); an_address_literal_needs_no_lookup (https://93.184.216.34/a.png returns that address and a lookup that sets a std::cell::Cell<bool> flag is never called); a_failed_or_empty_lookup_is_offline (Err(io::ErrorKind::NotFound) and Ok(vec![]) both give Err(MailError::Offline)); unsafe_urls_are_refused_before_any_lookup (http://example.com/a.png, https://localhost/a.png, https://10.0.0.1/a.png give Err(InvalidInput) and the flag stays false); redirect_locations_are_joined_counted_and_rechecked (from https://img.example.com/a/x.png the location /b.png gives https://img.example.com/b.png; https://10.0.0.1/x, http://img.example.com/x, an empty location and a 2049-byte location give None; followed = MAX_REMOTE_REDIRECTS with a good location gives None).
+  6. Run the verify command, then `cargo clippy -p zephium-mail --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`.
+- accept: All remote_images tests pass, including the five new ones; clippy and fmt are clean; no other file changed.
+- verify: cargo test -p zephium-mail --locked --lib remote_images
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-mail/src/remote_images.rs (is_public_ip line 84 private_name line 148 check_url line 171 redirect_allowed line 199 mod tests) desktop/src/mail.rs (PublicOnlyResolver and public_only lines 1604-1633 test the_image_resolver_drops_every_non_public_address line 3076)
+
+### T-115 · Send remote mail images and server lookups through the system proxy
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: feature · area: desktop
+- milestone: T-070
+- why: On proxy-only networks both features fail today because they deliberately bypass the proxy.
+- summary: Load images and the automatic mail server lookup now work on networks that only allow web access through a proxy, while still refusing to reach addresses inside the local network.
+- depends: T-114
+- files: desktop/src/mail.rs
+- read: desktop/src/mail.rs, crates/zephium-mail/src/remote_images.rs, crates/zephium-agentic/src/public_asset.rs, crates/zephium-calendar/src/http.rs
+- problem: HttpsFetcher and ReqwestImages call .no_proxy() and rely on PublicOnlyResolver at connect time, so on a proxy-only network Load images and automatic server lookup fail.
+- fix: Replace both clients with one PublicHttps helper. For each hop it checks the URL, resolves the host locally with remote_images::checked_addresses on the blocking pool (5 s limit), and builds a client with redirects off, retries off, no idle pool, the system proxy left on (no .no_proxy()) and resolve_to_addrs(host, checked) so a direct connection uses only the checked addresses. A 3xx is followed by hand with remote_images::next_hop, at most MAX_REMOTE_REDIRECTS times. The proxy host itself resolves normally (a company proxy on a 10.x address must work). Decisions: only the system proxy as reqwest's system-proxy feature reads it (environment variables, Windows Internet Settings, macOS System Configuration), like the calendar client; the app's network.proxy page setting is not used. A target that cannot be resolved locally is refused (Offline) and never handed to the proxy unchecked; proxy schemes that reqwest cannot speak (NTLM, PAC-only) stay unsupported. desktop/Cargo.toml already enables reqwest system-proxy, so no dependency change.
+- steps:
+  1. Delete struct PublicOnlyResolver, fn public_only and the reqwest::dns::Resolve impl.
+  2. At the top of the Autoconfig over HTTPS section add `type Lookup = fn(&str) -> std::io::Result<Vec<std::net::SocketAddr>>;`, `fn system_lookup(host: &str) -> std::io::Result<Vec<std::net::SocketAddr>> { std::net::ToSocketAddrs::to_socket_addrs(&(host, 0)).map(Iterator::collect) }` and `const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);`.
+  3. Add `struct PublicHttps { timeout: Duration, connect_timeout: Duration, lookup: Lookup, proxy: Option<String> }` with a doc comment stating the policy (each hop resolved and checked here, direct connections pinned to the checked addresses, the system proxy used when set, no cookies, no referrer, https only). Add `fn new(timeout: Duration, connect_timeout: Duration) -> Self` (lookup: system_lookup, proxy: None meaning the system proxy) and `#[cfg(test)] fn with(lookup: Lookup, proxy: String) -> Self` (8 s timeouts, proxy Some).
+  4. Add `fn client(&self, url: &reqwest::Url, pinned: &[std::net::SocketAddr]) -> Result<reqwest::Client, MailError>`: `reqwest::Client::builder()` with the same user_agent literal as today, then `.https_only(true).referer(false).redirect(reqwest::redirect::Policy::none()).retry(reqwest::retry::never()).pool_max_idle_per_host(0).connect_timeout(self.connect_timeout).timeout(self.timeout)`; `if let Some(domain) = url.domain() { builder = builder.resolve_to_addrs(domain, pinned); }`; `if let Some(proxy) = &self.proxy { builder = builder.proxy(reqwest::Proxy::all(proxy.as_str()).map_err(|_| MailError::Internal)?); }`; `builder.build().map_err(|_| MailError::Internal)`.
+  5. Add `async fn get(&self, raw: &str, accept: Option<&'static str>) -> Result<reqwest::Response, MailError>`: `let mut url = remote_images::check_url(raw)?;` then `for followed in 0..=remote_images::MAX_REMOTE_REDIRECTS` { clone url and copy self.lookup; `let pinned = tokio::time::timeout(LOOKUP_TIMEOUT, tokio::task::spawn_blocking(move || remote_images::checked_addresses(&target, lookup))).await.map_err(|_| MailError::Timeout)?.map_err(|_| MailError::Internal)??;` build the client; GET url with the ACCEPT header when given; send, mapping is_timeout() to MailError::Timeout and every other error to MailError::Offline; if !response.status().is_redirection() return Ok(response); `url = response.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok()).and_then(|location| remote_images::next_hop(followed, &url, location)).ok_or(MailError::NotFound)?;` } and after the loop Err(MailError::NotFound).
+  6. Make `struct HttpsFetcher(PublicHttps)` with `fn new() -> Self { Self(PublicHttps::new(Duration::from_secs(8), Duration::from_secs(8))) }`; in fetch replace the send with `let mut response = self.0.get(url, None).await?;` and keep the success-status, content_length and chunk bounds (the response.url() re-check may stay; it is harmless).
+  7. Make `struct ReqwestImages(PublicHttps)` with `fn new() -> Self { Self(PublicHttps::new(remote_images::REMOTE_IMAGE_TIMEOUT, Duration::from_secs(6))) }`; in fetch call `self.0.get(url.as_str(), Some(ACCEPT))` where ACCEPT is the same image accept literal as today (png, jpeg, gif, webp), keeping the rest.
+  8. In mail_autoconfig use `let fetcher = HttpsFetcher::new();` and in mail_fetch_remote_images `let fetcher = ReqwestImages::new();`. Rewrite the doc comments that say no proxy.
+  9. Tests: in the_autoconfig_client_refuses_private_targets_and_redirects_to_them and the_image_client_builds_and_refuses_unsafe_urls_before_any_request replace `::new().expect(..)` with `::new()`, assertions unchanged. Remove the_image_resolver_drops_every_non_public_address (its address list now lives in zephium-mail a_name_with_any_private_address_is_refused, which is stricter). Add a_checked_target_goes_to_the_proxy_by_name: bind std::net::TcpListener on 127.0.0.1:0; a std thread accepts one connection, sets a 5 s read timeout, reads up to 1024 bytes and sends the text over std::sync::mpsc, then drops the socket; `PublicHttps::with(|_| Ok(vec![std::net::SocketAddr::from(([93, 184, 216, 34], 0))]), format!(...http://{addr}))`; run get(https://images.example.com/a.png, None) on a current-thread runtime with enable_all; assert the received text starts with `CONNECT images.example.com:443 ` (recv_timeout 5 s) and the result is Err. Add a_target_with_a_private_address_never_reaches_the_proxy: nonblocking listener; lookup returns 10.0.0.7:0; get returns Err(MailError::InvalidInput); `listener.accept()` fails with std::io::ErrorKind::WouldBlock.
+  10. Run the verify command, then `cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`. No IPC type changed: `git diff --name-only frame` must be empty.
+- accept: All mail tests pass, including the two new proxy tests and the unchanged refusal tests; neither client calls no_proxy; clippy and fmt are clean.
+- verify: cargo test -p zephium-desktop --locked --lib mail::tests
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): desktop/src/mail.rs (HttpsFetcher lines 1535-1600 PublicOnlyResolver 1604-1633 ReqwestImages 1638-1720 mail_autoconfig 1726 mail_fetch_remote_images 2237 tests the_autoconfig_client_refuses_private_targets_and_redirects_to_them 3040 the_image_resolver_drops_every_non_public_address 3076 the_image_client_builds_and_refuses_unsafe_urls_before_any_request 3096) crates/zephium-mail/src/remote_images.rs (checked_addresses next_hop from @a) crates/zephium-agentic/src/public_asset.rs lines 330-360 and 664-690 (client options and the proxy test pattern) crates/zephium-calendar/src/http.rs lines 290-360 (hand-made redirect loop)
+
+### T-116 · Record the proxy-aware mail fetcher in the fork rules
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore · area: CLAUDE.md
+- milestone: T-070
+- why: The fork table must match the code so later upstream merges keep the behaviour.
+- summary: Updates the fork's notes so they describe how mail pictures and server lookups now use the proxy.
+- depends: T-115
+- files: CLAUDE.md
+- read: CLAUDE.md, desktop/src/mail.rs
+- problem: The Mail IPC row says the image fetcher uses a public-address-only resolver and that autoconfig uses the public-address resolver; both are no longer true.
+- fix: Rewrite those two phrases in the Mail IPC row; touch nothing else.
+- steps:
+  1. In CLAUDE.md row 'Mail IPC' replace `reqwest fetcher with a public-address-only resolver in mail.rs` with `one PublicHttps client in mail.rs (each hop resolved here and refused unless every address is public, a direct connection pinned to those addresses, then sent through the system proxy when one is set; redirects followed by hand with remote_images::next_hop)` keeping the existing backtick style.
+  2. In the same row replace `the autoconfig fetch uses the public-address resolver and re-checks every redirect` with `the autoconfig fetch uses the same client`.
+  3. Run the verify command.
+- accept: Only CLAUDE.md is listed and the Mail IPC row describes the system proxy and the per-hop address check.
+- verify: git diff --name-only
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md (fork table row 'Mail IPC') desktop/src/mail.rs (PublicHttps from @b)
+
+### T-117 · Live check: Load images and server lookup behind a real HTTP proxy
+- status: open
+- owner: —
+- priority: P3 · difficulty: 5 · type: chore · area: desktop
+- milestone: T-070
+- why: The automated tests only prove the request reaches a fake proxy; a real proxy, a real mail and network access are needed for the full check.
+- summary: A person checks in the running development app that pictures in mail and the automatic server lookup work behind a real proxy.
+- final: Needs a real HTTP proxy and a signed-in mail account provided by the user.
+- depends: T-115
+- read: CLAUDE.md section 5 (pnpm dev identity), desktop/src/mail.rs (PublicHttps)
+- problem: Needs the user: a reachable HTTP proxy (an existing company proxy, or a proxy tool the user installs; agents may not install global tools) and a signed-in mail account in the development app.
+- fix: The user runs the development app with the proxy set and confirms the result; nothing is changed in code.
+- steps:
+  1. The user provides an HTTP proxy address (host:port).
+  2. Start the dev app with the proxy only for that process: in PowerShell `$env:HTTPS_PROXY = 'http://host:port'; pnpm dev` (never the installed Zephium, never plain pnpm build).
+  3. Open a message with remote https images and press Load images: the images appear and the proxy log shows CONNECT lines for their hosts.
+  4. Start adding an account for a provider domain: server settings are found; the proxy log shows CONNECT for the autoconfig host.
+  5. Optional: a message with an image on a private address (for example https://192.168.1.1/x.png) still shows no image and the proxy log has no CONNECT for it.
+  6. Record the result with todo note on the parent task.
+- accept: Images load and autoconfig succeeds through the proxy; private targets are still refused; the result is recorded on the task.
+- verify: manual (steps 3-5 in the running dev app)
+- note (2026-11-25, claude-main): added
+
+### T-071 · Optional: POP3 accounts and Zephium as the Windows default mail app
+- status: dropped
+- owner: —
+- priority: P3 · difficulty: 5 · type: feature · area: crates/zephium-mail, desktop
+- final: Optional; only if the user asks for POP3 or for Zephium as the Windows default mail app (system setting).
 - problem: POP3 is not implemented (the engine is IMAP-only), and Zephium cannot be registered as the system mailto: handler; only mailto: links inside Zephium open its compose (T-0036).
 - fix: POP3 only if a real need appears; default-app registration needs an installer/registry change and the user's consent (system setting).
 - accept: Decision recorded; if done, mailto: from other apps opens Zephium's compose.
 - note (2026-11-17, coordinator): added
+- note (2026-11-25, claude-main): dropped — User decided on 2026-11-25: neither POP3 nor Windows default mail app is wanted (company mail is IMAP; mailto links inside Zephium already open Mail).
+
+### T-072 · Make the mail link check return the same text it checked
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: frame/src/domain/mail
+- summary: A link in a mail is checked for a safe scheme on a decoded copy, but the original text is shown and opened. Harmless today, but the check and the result should be the same text.
+- files: frame/src/domain/mail/sanitize.ts
+- problem: sanitize.ts schemeOf decodes entities a second time, so &amp;#104;ttps://... passes as https and is returned undecoded (review round 2, leftover 5; round 1 N10 asked safeLinkTarget to return the cleaned form). The result is only shown and given to browser_open_url, so it is not exploitable.
+- fix: Decode once, check the scheme on that text and return exactly that text from safeLinkTarget; keep the image URL parity fixture (tests/image-url-parity.json) in step.
+- accept: Unit tests: a doubly encoded scheme is either refused or returned in the decoded form that was checked; existing sanitize tests pass.
+- note (2026-11-25, claude-main): added
+
+### T-073 · Parse each calendar resource once when saving it to the store
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: crates/zephium-calendar
+- summary: When calendar events are saved to the local cache, each one is parsed a second time just to compute its start and end. This wastes time on large calendars.
+- files: crates/zephium-calendar/src/persist.rs
+- problem: persist.rs to_row calls ical::parse_calendar on record.raw again to compute bounds and the UID, although the caller already parsed it (review round 2, finding 8).
+- fix: Pass the already parsed events (or their bounds and UID) into to_row instead of parsing the raw text again.
+- accept: cargo test -p zephium-calendar --locked passes; to_row no longer calls parse_calendar.
+- note (2026-11-25, claude-main): added
+
+### T-074 · Clean up old worktrees and branches after the batch
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: repo (git worktrees, branches)
+- summary: Several leftover checkouts and branches from the November batch are no longer needed. Remove them once the user agrees, to free disk space and avoid confusion.
+- problem: C:\Project\Zephium-baseline is a worktree at 0564fa74a (first fork commit, before the batch) with its own target folder; two locked Orca worktrees sit in C:\Users\tandoyo\orca\workspaces\.orca-preparing (detached at dc16ebd50); branches cli-models, custom and remove-account (2026-11-13) are probably merged into main.
+- fix: Ask the user, then: git worktree remove C:\Project\Zephium-baseline; let Orca remove or unlock the .orca-preparing entries (then git worktree prune); check git branch --merged main and delete only merged branches the user created, never on upstream.
+- accept: git worktree list shows only worktrees in use; every removed branch was merged into main; the user approved each removal.
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Zephium-baseline worktree removed on 2026-11-25 at the user's request (git worktree remove, then the empty leftover folders with rmdir; about 10.2 GB freed; 0564fa74a is in main, nothing lost; recreate with git worktree add C:\Project\Zephium-baseline 0564fa74a). The two .orca-preparing entries are also gone from git worktree list. Still open: check and delete merged branches cli-models, custom, remove-account.
+
+### T-075 · Run the November mail/calendar batch with Orca workers (waves 1 to 4)
+- status: done
+- owner: claude-main
+- priority: P2 · difficulty: 4 · type: chore · area: process (Orca coordinator)
+- summary: Record of how the big mail, calendar and modes batch was run in November 2026: who did what, in which order, and under which rules. The planning notes it came from were deleted on 2026-11-25.
+- problem: The batch plan, worker specs and review reports lived in C:\Project\zephium-orca (not in git). This task keeps their content after that folder was deleted.
+- by: Reynan Henry Tandoyo
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Setup: coordinator in Orca worktree zephium-batch (branched from default-essentials) as the integration branch; each worker in its own child worktree and branch from the integration tip, merged back with git merge --no-ff after each wave; bindings.ts regenerated after merges instead of hand-merged.
+- note (2026-11-25, claude-main): Waves (planned agent/model): W1 modes T-0010..T-0018 (Sonnet 5.5), mail-core T-0020/21/22 backend/23/25/29/32 backend (Sonnet 5.5), calendar-core T-0037..T-0039 + T-0041 in-memory (Antigravity Hydrogen), stale T-0005 (Haiku 5.5). W2 mail-ui (Sonnet), calendar-ui T-0042/43 (Hydrogen), calendar-store T-0041 tables (Haiku/Sonnet), oauth T-0034/T-0040 (Sonnet). W3 mail-notify T-0033 and reminders T-0044 (Haiku), invites T-0045 (Sonnet), time-modes T-0015 rest, calendar-oauth T-0040 backend, mail-followups, mail-extras T-0036 and Time/Tasks links T-0046 (Hydrogen). W4 T-0006 macOS removal: dropped by the user. Review: Fable 5.2.
+- note (2026-11-25, claude-main): Worker rules: never edit TODO.md (coordinator only); no release builds, pnpm dev or installers (one build at the end); shared CARGO_TARGET_DIR=C:\Project\Zephium\target (limited disk, never a per-worktree target); cmd /c for CLI tools; pnpm install --frozen-lockfile before frame checks; targeted fmt/clippy/test per changed crate; no real network, mail, calendars or credentials (fakes only); no push, merge, rebase or attribution lines; report commits, checks and gaps with worker_done.
+- note (2026-11-25, claude-main): User decisions: T-0019 company mail is IMAP, so T-0035 Exchange not needed; T-0004 fork releases skipped; T-0006 macOS removal skipped (keep macOS code to avoid upstream conflicts); OAuth (T-0034/T-0040) uses a user-supplied client ID, none committed, setup guide docs/fork-oauth.md.
+- note (2026-11-25, claude-main): Timeline: waves 1-3 on 2026-11-13/14; review round 1 and fixes, round 2 and fixes on 2026-11-16 (see T-0048); batch paused by the user on 2026-11-16 before review round 3 and the final build; on 2026-11-17 the branch tip 3e466b0ca (fmt, clippy, frame check and frame build green) was pushed to origin/main as a fast-forward, origin/custom is contained in it. Remaining steps: T-049 then T-050, T-051, T-052.
+- note (2026-11-25, claude-main): Baseline: C:\Project\Zephium-baseline is a worktree pinned at 0564fa74a (before the batch), used to tell pre-existing failures from batch failures (e.g. 10 zephium-app Windows tests and the frame component tests in T-067 fail there too). Cleanup in T-074.
+- note (2026-11-25, claude-main): The folder C:\Project\zephium-orca (coordinator.md, rules.md, spec-*.md, w2/, w3/, review/) was deleted on 2026-11-25 after its content was moved into this task, T-0048 and the open tasks.
+- note (2026-11-25, claude-main): done — Batch history recorded from the deleted orca notes; outcomes per task are in the done tasks T-0005 to T-0048.
+
+### T-136 · Do not cut long event notes when editing Google or Microsoft events
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-calendar/src/provider
+- summary: Editing an event in a Google or Microsoft calendar sends back its notes cut to about 100,000 characters, so very long notes stored there can be shortened.
+- problem: Google and Microsoft edits always send the description, truncated to the 100,000-byte model limit, even when the description did not change (found while planning T-064).
+- fix: Send the description in the partial PATCH body only when the draft changed it, like the CalDAV patch writer keeps unchanged lines.
+- accept: Test: editing only the title of a provider event with a 150,000-byte description sends no description field.
+- note (2026-11-25, claude-main): added
+
+### T-141 · Merge the official Zephium changes (upstream/main at 9997ed745)
+- status: open
+- owner: —
+- priority: P1 · type: milestone · area: repo (upstream merge)
+- goal: The fork main contains upstream/main 9997ed745 with fork additions kept, the account still removed, saved Mail/Calendar secrets carried over, checks green on Windows, and a PR on the fork only with user approval.
+- summary: Bring in the 190 official changes since 13 November (Windows, security and browser fixes, mini window, custom new tab page) while keeping the fork additions and the removed account.
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): split into T-142, T-143, T-144, T-145, T-146, T-147, T-148, T-149, T-150, T-151, T-152, T-153, T-154, T-155, T-156, T-157
+- note (2026-11-25, claude-main): Analysis 2026-11-25 (read-only, git merge-tree): 246 upstream commits = 190 changes + 56 merge commits. Groups: Work/assistant 63, browser core 30, frame UI 26, security/deps 20 (RUSTSEC url 2.5.9 and cookie 0.18.3), Windows 19, macOS-only 19 (kept, unverifiable here), CI/docs 13, account/Cloud 0 own (7 commits touch deleted account files: hunks dropped), Linux 0. New features: mini window, custom website for new tabs; map engine groundwork. Recommendation: one full git merge in worktree C:\Project\Zephium-merge on branch merge/upstream-2026-11-23, not cherry-picks.
+- note (2026-11-25, claude-main): 25 conflicted files: crates/zephium-account/Cargo.toml and 5 account component tests (keep deleted), 13 frame/messages/*.json (keep both blocks), crates/zephium-store/src/migrations.rs (fork track, T-054), desktop/src/lib.rs (take upstream, re-apply the ~145-line fork diff), crates/zephium-work-composition/src/page_assist/agent.rs (upstream timeouts without the hosted flag), frame/bundle-budgets.json, Sidebar.svelte, native-events.ts. Clean merges that still need fixes: 3 upstream tests import AccountDialog.svelte (fork renamed it SettingsDialog.svelte), SettingsSearchScroll.component.test.ts mocks the account, bindings.ts must be regenerated.
+- note (2026-11-25, claude-main): User decisions 2026-11-25: (1) database steps: separate fork list (T-054 split into T-137..T-140), not renumbering upstream steps; (2) move saved Mail, Calendar and sign-in secrets once into the new per-identity vault area (T-151), AI keys and MCP secrets are re-entered instead; (3) upstream switches the updater off for app.zephium.custom (17079585a): accepted, matches the T-0004 decision of no fork releases.
+
+### T-142 · Start the upstream merge in its own worktree
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: git
+- milestone: T-141
+- why: CLAUDE.md requires merging upstream/main into a task branch, never into main, and parallel work in its own worktree.
+- summary: Create a separate working copy and branch, start merging the official changes without committing, and install the frontend packages. Nothing is committed yet.
+- depends: T-054
+- files: C:\Project\Zephium-merge (new worktree), branch merge/upstream-2026-11-23
+- read: CLAUDE.md, AGENTS.md
+- problem: main (dc16ebd50) is 246 commits behind upstream/main (9997ed745).
+- fix: git worktree add plus git merge --no-ff --no-commit, then pnpm install --frozen-lockfile.
+- steps:
+  1. git -C C:\Project\Zephium worktree add C:\Project\Zephium-merge -b merge/upstream-2026-11-23 main
+  2. git -C C:\Project\Zephium-merge merge --no-ff --no-commit 9997ed745
+  3. git -C C:\Project\Zephium-merge diff --name-only --diff-filter=U and compare with the 25 files in the merge report section 2; report any difference.
+  4. cmd /c pnpm --dir C:\Project\Zephium-merge install --frozen-lockfile (must not change pnpm-lock.yaml).
+  5. Do not fetch, push, stash or commit.
+- accept: The worktree exists on branch merge/upstream-2026-11-23, MERGE_HEAD is 9997ed745, exactly the 25 expected files are unmerged, node_modules is installed and pnpm-lock.yaml is unchanged.
+- verify: git -C C:\Project\Zephium-merge diff --name-only --diff-filter=U
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md section 4 AGENTS.md Working and delivery rules
+
+### T-143 · Keep the removed account deleted during the merge
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-account, frame/src/features/settings/tests, frame/src/app/browser/tests
+- milestone: T-141
+- why: A leftover crates/zephium-account/Cargo.toml becomes a workspace member and breaks every cargo command; new upstream tests import account files that no longer exist.
+- summary: Keep the Zephium account files that the fork removed deleted, and point the official tests for the settings dialog at the dialog the fork renamed. Tests that only cover the account are removed.
+- depends: T-142
+- files: crates/zephium-account/Cargo.toml, frame/src/app/browser/tests/NewTabAccountLook.component.test.ts, frame/src/features/settings/tests/AccountAvatar.component.test.ts, frame/src/features/settings/tests/AccountBilling.component.test.ts, frame/src/features/settings/tests/AccountPage.component.test.ts, frame/src/features/settings/tests/AccountPageLook.component.test.ts, frame/src/features/settings/tests/DialogHost.svelte, frame/src/features/settings/tests/AccountDialog.component.test.ts, frame/src/features/settings/tests/SettingsDialog.component.test.ts, frame/src/features/settings/tests/dialog-cancel.test.ts, frame/src/app/browser/tests/SettingsSearchScroll.component.test.ts
+- read: frame/src/features/settings/components/SettingsDialog.svelte, CLAUDE.md
+- problem: Six files are modify/delete conflicts; upstream also added DialogHost.svelte, AccountDialog.component.test.ts and dialog-cancel.test.ts that import components/account/AccountDialog.svelte (renamed to SettingsDialog.svelte in the fork), and SettingsSearchScroll.component.test.ts that imports $shared/testing/account.
+- fix: git rm the six deleted files; retarget the dialog tests to SettingsDialog.svelte; remove the account fixture and accountGet mock from SettingsSearchScroll.
+- steps:
+  1. In C:\Project\Zephium-merge: git rm crates/zephium-account/Cargo.toml and the five account test files listed in files.
+  2. In tests/DialogHost.svelte import SettingsDialog from ../components/SettingsDialog.svelte and use it in place of AccountDialog (same props: open, pending, failed).
+  3. git mv tests/AccountDialog.component.test.ts tests/SettingsDialog.component.test.ts (content unchanged apart from names).
+  4. In tests/dialog-cancel.test.ts change the URL to ../components/SettingsDialog.svelte.
+  5. In SettingsSearchScroll.component.test.ts delete the $shared/testing/account import and the accountGet mock entry.
+  6. git add the changed files.
+  7. git grep -n -e testing/account -e components/account/AccountDialog -- frame/src must print nothing.
+- accept: No account crate or account test is in the tree, the dialog tests target SettingsDialog.svelte, and dialog-cancel.test.ts passes.
+- verify: pnpm --dir C:\Project\Zephium-merge\frame exec vitest run --project unit src/features/settings/tests/dialog-cancel.test.ts
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/settings/components/SettingsDialog.svelte CLAUDE.md fork table row Removal of the Zephium account (T-0007)
+
+### T-144 · Take the official database steps unchanged on top of the fork database track
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: crates/zephium-store
+- milestone: T-141
+- why: With the fork tables on their own track (user decision 2026-11-25), the official META list must stay identical to upstream.
+- summary: Accept the official database steps exactly as they are, because the fork Mail and Calendar steps now live in their own list.
+- depends: T-143
+- files: crates/zephium-store/src/migrations.rs
+- read: crates/zephium-store/src/migrations.rs
+- problem: migrations.rs conflicts: the fork side has META up to 28 plus the one-time conversion call; upstream adds META v29 work_composer_drafts and its fingerprint.
+- fix: Keep upstream META v29 (and any later upstream step) and its fingerprint exactly as upstream wrote them, and keep the fork one-line conversion call before META validation. No renumbering.
+- steps:
+  1. Open crates/zephium-store/src/migrations.rs in C:\Project\Zephium-merge and resolve each conflict hunk: take upstream's Migration entries and META_SCHEMA_FINGERPRINTS lines; keep the fork conversion call added by the separate-track work.
+  2. Check that META versions run 1..=29 with no gap and no fork entry.
+  3. Run the verify command; also run the fork conversion test converts_without_losing_rows.
+  4. git add the file (do not commit).
+- accept: META equals upstream (version 29 = work_composer_drafts), the conversion of an old fork v32 profile still passes, and store migration tests pass.
+- verify: cargo test -p zephium-store --locked migrations
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-store/src/migrations.rs (apply validate_current META META_SCHEMA_FINGERPRINTS print_schema_fingerprints calendar_* upgrade tests) git show 1606e7987 -- crates/zephium-store/src/migrations.rs T-054
+
+### T-145 · Keep both sets of interface texts in the language files
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: frame/messages
+- milestone: T-141
+- why: All 13 language files conflict only at their end; the frame build and i18n generation fail until they are valid JSON again.
+- summary: Both the fork and the official app added new interface texts at the end of each language file. Keep both sets so Mail, Calendar and the new official features all have their texts.
+- depends: T-143
+- files: frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json
+- read: frame/messages/en.json
+- problem: Fork appended 492 keys (mail, calendar, AI app and mode keys) and upstream appended 28 keys (mini window, new tab URL, hiding bar, timed-out fault); the only shared line is tab_switcher_all, which gained a trailing comma.
+- fix: In each file keep tab_switcher_all with a comma, then the fork block, then the upstream block; remove the markers; no key appears twice.
+- steps:
+  1. For each of the 13 files remove the conflict markers keeping both sides: fork keys first, upstream keys after.
+  2. Make sure every entry but the last ends with a comma and the file ends with a closing brace.
+  3. Check that no key name appears twice in a file.
+  4. git add the 13 files.
+  5. Run the verify command; it regenerates frame/src/shared/i18n and fails on invalid JSON.
+- accept: All 13 files parse, contain the fork keys and the 28 upstream keys, and i18n generation succeeds.
+- verify: pnpm --dir C:\Project\Zephium-merge\frame run i18n
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): frame/project.inlang git diff 0a53d5c4e upstream/main -- frame/messages/en.json
+
+### T-146 · Resolve the sidebar, native event and bundle budget conflicts
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: frame/src/features/sidebar, frame/src/shared/ipc, frame
+- milestone: T-141
+- why: These three frame files hold conflict markers that stop the frame build.
+- summary: Combine the fork and official versions of the sidebar layout rule and the list of native events, and drop the official size limits for account screens the fork does not have.
+- depends: T-143
+- files: frame/src/features/sidebar/components/Sidebar.svelte, frame/src/shared/ipc/native-events.ts, frame/bundle-budgets.json
+- read: frame/src/features/sidebar/components/Sidebar.svelte, frame/bootstrap-report.ts, docs/frontend.md
+- problem: Sidebar: fork uses inMode for every mode, upstream adds !fullColumnShown(). native-events.ts: fork imports MailChanged and MailComposeRequested, upstream imports MiniView. bundle-budgets.json: upstream changed entries for account chunks and sizes.
+- fix: railed = !fullColumnShown() && (inMode || (browserPage.toolPage() && !isHidden())); compact = !fullColumnShown() && (railed || tool !== null || isCompact()); import all three event types; delete the account budget entries and take the upstream numbers for now (they are re-recorded in the regenerate task).
+- steps:
+  1. Sidebar.svelte: write the two derived lines from fix; keep the inWork declaration only if still used elsewhere in the file.
+  2. native-events.ts: keep MailChanged, MailComposeRequested and MiniView in the import list.
+  3. bundle-budgets.json: delete the entries for lazy:features/account/components/AccountButton.svelte, lazy:features/account/index.ts, every lazy:features/settings/components/account/* entry, lazy:features/settings/components/sections/AccountPage.svelte and lazy:features/settings/components/SettingsIdentity.svelte; in the two numeric hunks take the upstream values for now and keep the fork onboarding entry.
+  4. git add the three files.
+- accept: No markers remain, the files are formatted, the sidebar uses inMode with fullColumnShown, and no account entry remains in the budgets.
+- verify: pnpm --dir C:\Project\Zephium-merge\frame exec prettier --check bundle-budgets.json src/features/sidebar/components/Sidebar.svelte src/shared/ipc/native-events.ts
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/sidebar/components/Sidebar.svelte (inMode inWork fullColumnShown) frame/bootstrap-report.ts docs/frontend.md (bundle budgets)
+
+### T-147 · Merge the assistant timeout fix without the hosted model flag
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: crates/zephium-work-composition
+- milestone: T-141
+- why: page_assist/agent.rs conflicts: upstream passes a hosted flag that only existed for the deleted Cloud provider.
+- summary: Take the official fix that stops the page assistant from timing out while a model is still answering, without the hosted Zephium AI flag the fork removed.
+- depends: T-143
+- files: crates/zephium-work-composition/src/page_assist/agent.rs, crates/zephium-work-composition/src/page_assist/tests.rs
+- read: crates/zephium-work-composition/src/page_assist/fault.rs, crates/zephium-ipc/src/page_assist.rs
+- problem: Fork: call() maps errors with fault::model_fault(error) and a timeout to ProviderDown. Upstream: call() delegates to call_limited(model, request, text, hosted, idle, overall), maps a timeout to PageAssistFaultV1::TimedOut and adds call_for_test.
+- fix: Take the upstream block, remove the hosted parameter from call, call_limited and call_for_test and every call site, keep fault::model_fault(error) with one argument.
+- steps:
+  1. Take the upstream side of the conflict.
+  2. Remove hosted from the signatures of call and call_limited and from the call_limited argument lists (including call_for_test, which passed false).
+  3. Use fault::model_fault(error) in the Some(Ok(Err(error))) arm.
+  4. git grep -n -w hosted -- crates/zephium-work-composition/src/page_assist must print nothing.
+  5. If tests.rs passes a hosted argument, remove it.
+  6. git add the files.
+- accept: No hosted flag remains, a stalled model yields TimedOut, and the page_assist tests pass on Windows.
+- verify: cargo test --manifest-path C:\Project\Zephium-merge\Cargo.toml --target-dir C:\Project\Zephium\target -p zephium-work-composition --features durable-runtime --locked page_assist
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): git show d420c5ce6 crates/zephium-work-composition/src/page_assist/fault.rs crates/zephium-ipc/src/page_assist.rs (PageAssistFaultV1::TimedOut)
+
+### T-148 · Rebuild the desktop startup file from upstream with the fork additions
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: desktop
+- milestone: T-141
+- why: desktop/src/lib.rs has two very large conflict hunks; hand-merging them hunk by hunk would likely lose a fork command or reintroduce the account.
+- summary: The official app rewrote its startup code heavily. Start from the official version and add the fork parts again: Mail, Calendar, sign-in, AI apps, modes and default essentials, with the account still removed.
+- depends: T-144, T-145, T-146, T-147
+- files: desktop/src/lib.rs
+- read: git diff 0a53d5c4e main -- desktop/src/lib.rs (the full fork diff, about 145 lines), git show upstream/main:desktop/src/lib.rs, merge report section 2
+- problem: Upstream changed lib.rs by +2258/-1244 lines (setup split into stages, mini window, window frame restore, extension menu, set_windows_identity); the fork diff adds modules, commands, events, menu entries, installs and the mailto hook and removes the account.
+- fix: git checkout --theirs desktop/src/lib.rs, then re-apply each fork change from the fork diff in the matching place of the new structure.
+- steps:
+  1. git checkout --theirs desktop/src/lib.rs.
+  2. Remove mod account, every account:: command, account::AccountChanged, the settings.account command case and the Account menu item in build_profile_menu.
+  3. Add mod legacy_vault, ai_apps, calendar, mail, oauth as in the fork diff.
+  4. Add every ai_apps::, calendar::, mail::, oauth:: and focus_alerts::mail_notify_new command and the calendar::CalendarChanged, mail::MailChanged, mail::MailComposeRequested events to specta_builder.
+  5. Add shell.dispatch(Command::SeedDefaultEssentials) in tabs_bootstrap.
+  6. Re-apply the mode.mail and mode.calendar handling, the per-feature mode menu and the mail and calendar BrowserPage cases.
+  7. Where upstream calls account::install, call calendar::install(app, data dir), mail::install(app) and legacy_vault::drop_account_items() as the fork did, after upstream set_windows_identity has run.
+  8. Re-add the mailto hook in the engine event sink before the shell dispatch.
+  9. Compare: git diff upstream/main -- desktop/src/lib.rs should show only the fork changes.
+  10. cmd /c pnpm --dir C:\Project\Zephium-merge\frame run build so frame/dist exists, then run the verify command.
+  11. git add desktop/src/lib.rs.
+- accept: lib.rs equals upstream plus the fork diff, no account reference remains, and zephium-desktop compiles on Windows.
+- verify: cargo check --manifest-path C:\Project\Zephium-merge\Cargo.toml --target-dir C:\Project\Zephium\target -p zephium-desktop --locked
+- note (2026-11-25, claude-main): added
+
+### T-149 · Regenerate the IPC bindings, translations and bundle budgets
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: frame/src/shared/ipc, frame/src/shared/i18n, frame
+- milestone: T-141
+- why: AGENTS.md forbids hand-editing generated contracts; bindings.ts was merged as plain text and the budget numbers changed on both sides.
+- summary: Rebuild the generated files that connect the interface to the native code, and measure the interface bundle sizes again, instead of merging them by hand.
+- depends: T-148
+- files: frame/src/shared/ipc/bindings.ts, frame/src/shared/ipc/work-constants.ts, frame/src/shared/ipc/theme-presets.json, frame/bundle-budgets.json
+- read: AGENTS.md, frame/bootstrap-report.ts, docs/frontend.md
+- problem: bindings.ts was auto-merged as text; upstream CI (6cbefedfa) now checks all three generated IPC files; bundle sizes changed.
+- fix: Run the bindings export test, i18n, frame build and the budgets recording, then review every change.
+- steps:
+  1. cargo test --manifest-path C:\Project\Zephium-merge\Cargo.toml --target-dir C:\Project\Zephium\target -p zephium-desktop --locked export_typescript_bindings
+  2. Review the diff of bindings.ts, work-constants.ts and theme-presets.json against upstream/main: only fork commands and types may differ, no account command may appear.
+  3. cmd /c pnpm --dir C:\Project\Zephium-merge\frame run i18n
+  4. cmd /c pnpm --dir C:\Project\Zephium-merge\frame run budgets
+  5. Review the bundle-budgets.json diff against upstream/main; write a one-line reason for every entry that grew (for the merge commit message).
+  6. git add the files.
+- accept: The generated files come from the generators, contain the fork IPC and no account IPC, budgets are re-recorded with reasons, and typecheck passes.
+- verify: pnpm --dir C:\Project\Zephium-merge\frame run typecheck
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): AGENTS.md Generated files and forks frame/bootstrap-report.ts docs/frontend.md
+
+### T-150 · Commit the upstream merge
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: git
+- milestone: T-141
+- why: CLAUDE.md section 4 asks to report every conflicted file; later fixes build on this commit.
+- summary: Record the merge of the official changes as one merge commit on the task branch, with a message that names every conflicted file and how it was resolved.
+- depends: T-149
+- files: git index of C:\Project\Zephium-merge
+- read: CLAUDE.md
+- problem: The merge is resolved but not committed.
+- fix: git commit with a scoped conventional message, no push.
+- steps:
+  1. git -C C:\Project\Zephium-merge diff --name-only --diff-filter=U must print nothing.
+  2. git -C C:\Project\Zephium-merge grep -n -e ^<<<<<<< -e ^>>>>>>> must print nothing.
+  3. Commit with subject merge: upstream/main at 9997ed745 into the fork, a body listing the 25 conflicted files and each resolution, the META v33 decision and the budget reasons, ending with the attribution line from the session.
+  4. Do not push.
+- accept: HEAD is a merge commit with parents main and 9997ed745 and a message listing every conflicted file.
+- verify: git -C C:\Project\Zephium-merge log -1 --format=%P
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): merge report section 2 CLAUDE.md section 4
+
+### T-151 · Carry the saved Mail, Calendar and sign-in secrets into the new vault area
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: crates/zephium-credentials, desktop
+- milestone: T-141
+- why: Without it every mail and calendar account of Zephium Custom asks to sign in again after the update.
+- summary: The official app now gives Zephium Custom its own private area in Windows Credential Manager, so saved mail passwords, calendar passwords and Microsoft or Google sign-ins would seem lost. Move only those fork entries into the new area once.
+- depends: T-150
+- files: crates/zephium-credentials/src/fork_adopt.rs (new, fork-owned), crates/zephium-credentials/src/lib.rs, desktop/src/lib.rs
+- read: crates/zephium-credentials/src/windows.rs, crates/zephium-credentials/src/windows_target.rs, git show 0d2bf70d1, crates/zephium-mail/src/vault.rs, crates/zephium-calendar/src/store.rs, crates/zephium-oauth/src/vault.rs (ZCH2 chunk entries)
+- problem: For identities other than app.zephium and app.zephium.dev, targets become app.zephium-build/<hex id>/app.zephium.... Existing plain entries app.zephium.mail|id, app.zephium.calendar|id and app.zephium.oauth|id (with their chunk entries) are no longer read.
+- fix: A fork-owned Windows-only function that, for identity app.zephium.custom only, enumerates the plain targets with exactly those three prefixes, writes each blob into the namespaced target if absent, and deletes the plain entry after a successful write; run once at startup after set_windows_identity and before mail and calendar install, guarded by an app setting. Never touch AI key, MCP or account entries.
+- steps:
+  1. Add fork_adopt.rs with the enumeration, copy and delete over the raw names, using the same turn() locking as the other vault calls.
+  2. Add one mod line in lib.rs (Windows only).
+  3. Call it from desktop/src/lib.rs after set_windows_identity, before calendar::install and mail::install; skip it when app setting vault.adopted is 1 and set it afterwards.
+  4. Unit-test the prefix filter and the target mapping without touching the real vault (pure functions).
+  5. Run clippy for zephium-credentials and zephium-desktop with -D warnings.
+- accept: Only the three fork prefixes are moved, once, only for app.zephium.custom; tests cover the filter and mapping; clippy passes for zephium-credentials and zephium-desktop.
+- verify: cargo test --manifest-path C:\Project\Zephium-merge\Cargo.toml --target-dir C:\Project\Zephium\target -p zephium-credentials --locked
+- note (2026-11-25, claude-main): added
+
+### T-152 · Remove the old account token cleanup
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: desktop
+- milestone: T-141
+- why: Under the new vault namespace the cleanup is dead code for Zephium Custom and harmful for Zephium Dev, which shares plain names with the official app.
+- summary: The one-time cleanup of the old Zephium account token no longer finds anything for Zephium Custom, and in the developer build it could delete the installed official app sign-in. Remove it.
+- depends: T-151
+- files: desktop/src/legacy_vault.rs, desktop/src/lib.rs
+- read: desktop/src/legacy_vault.rs, crates/zephium-credentials/src/lib.rs
+- problem: legacy_vault::drop_account_items deletes app.zephium.account entries; for app.zephium.dev these belong to the installed official Zephium.
+- fix: Delete legacy_vault.rs, its mod line and both calls in lib.rs.
+- steps:
+  1. git rm desktop/src/legacy_vault.rs.
+  2. Remove mod legacy_vault and both legacy_vault::drop_account_items() calls (normal and adblock-qa branches) from desktop/src/lib.rs.
+  3. Run the verify command.
+- accept: No legacy_vault reference remains and clippy passes.
+- verify: cargo clippy --manifest-path C:\Project\Zephium-merge\Cargo.toml --target-dir C:\Project\Zephium\target -p zephium-desktop --all-targets --locked -- -D warnings
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): desktop/src/legacy_vault.rs crates/zephium-credentials/src/lib.rs (isolated_identity)
+
+### T-153 · Update the fork table in CLAUDE.md for the upstream merge
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: docs · area: CLAUDE.md
+- milestone: T-141
+- why: CLAUDE.md section 4 requires the table to list every fork file and every edit to an upstream file.
+- summary: Write down in the fork rules which official changes the fork adjusted during the merge, the database numbering rule and the new vault step, so the next merge knows them.
+- depends: T-152
+- files: CLAUDE.md
+- read: CLAUDE.md
+- problem: The table still says META v29-v32 without the numbering rule and does not mention the retargeted dialog tests, the vault carry-over, the updater limit or the removed legacy_vault.
+- fix: Edit the affected rows and add new ones.
+- steps:
+  1. Mail cache and Calendar cache rows: add the rule never renumber shipped fork steps; append each new upstream META step after the last fork step; mapping: fork v33 = upstream v29 work_composer_drafts (1606e7987).
+  2. Account removal row: note DialogHost.svelte, SettingsDialog.component.test.ts and dialog-cancel.test.ts retargeted to SettingsDialog.svelte and the account mock removed from SettingsSearchScroll.component.test.ts.
+  3. tauri.custom.conf.json row: upstream (17079585a) runs the updater only for app.zephium, so Zephium Custom shows updates as unsupported.
+  4. Add a row for crates/zephium-credentials/src/fork_adopt.rs and its call in desktop/src/lib.rs; remove the legacy_vault row.
+  5. Commit as docs(fork): record the upstream merge adjustments.
+- accept: Every fork adjustment from this merge is listed in the table.
+- verify: git -C C:\Project\Zephium-merge grep -n -e work_composer_drafts -- CLAUDE.md
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md section 4 table merge report sections 2 and 3
+
+### T-154 · Run the quality gates on Windows after the merge
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: test · area: workspace, frame
+- milestone: T-141
+- why: CLAUDE.md section 6 and AGENTS.md require these checks before calling the merge done; known baseline failures must be told apart from new ones.
+- summary: Run formatting, lint, the Rust tests and the frontend checks on the merged branch and write down what passed, what failed and which failures already existed before.
+- depends: T-153
+- files: none (checks only; fixes become new tasks)
+- read: CONTRIBUTING.md, .github/workflows/ci.yml
+- problem: The merged branch has not been checked.
+- fix: Run the listed commands from C:\Project\Zephium-merge and record results with todo note.
+- steps:
+  1. cargo fmt --all -- --check
+  2. cargo clippy --workspace --all-targets --locked -- -D warnings (with --target-dir C:\Project\Zephium\target)
+  3. cargo nextest run with the Windows selection from CONTRIBUTING.md (or cargo test --workspace --locked if nextest is missing); compare failures with the known 10 zephium-app Windows tests.
+  4. cmd /c pnpm --dir frame run check, then run build and check:styles.
+  5. pnpm --dir frame exec vitest run --project component; compare with T-067.
+  6. cargo xtask check-security-fork-locks, check-advisory-exceptions and cargo deny --locked check if installed.
+  7. Re-run the bindings export and check git status is clean.
+  8. Record every command, host Windows 11 and result; name macOS as not run. Add a task for each new failure.
+- accept: fmt and clippy pass; every test failure is either a known baseline failure or has its own task; the results are recorded in a note.
+- verify: cargo clippy --manifest-path C:\Project\Zephium-merge\Cargo.toml --target-dir C:\Project\Zephium\target --workspace --all-targets --locked -- -D warnings
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): CONTRIBUTING.md native Rust and shared policy sections .github/workflows/ci.yml T-067 T-068
+
+### T-155 · Check the merged app by hand on Windows
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: test · area: desktop, frame
+- milestone: T-141
+- why: Compiling is not a behaviour test; the profile upgrade to step 33 and the new official features must be seen working.
+- summary: Start the developer build of the merged app on a backed-up profile and check that Mail, Calendar and the modes still work and that the most useful official changes work on Windows.
+- depends: T-154
+- files: none (manual checks; fixes become new tasks)
+- read: merge report sections 1 and 3, CLAUDE.md section 5
+- problem: Nothing has run the merged app yet.
+- fix: Back up the dev profile, run pnpm dev from the worktree and walk through the checks.
+- steps:
+  1. Copy %APPDATA%\app.zephium.dev to a dated backup folder (never touch %LOCALAPPDATA%\Zephium or the official profile).
+  2. cmd /c pnpm --dir C:\Project\Zephium-merge dev
+  3. Check: the app opens the existing profile; Mail and Calendar accounts and events are still listed; the Browse/Work/Mail/Calendar switch works; the sidebar rail in Mail and Calendar.
+  4. Check upstream features: a Work draft survives a restart; a mini window opens and moves into the main window; Settings > New Tab URL; the window keeps its size and position; Escape on a pending settings dialog; an extension toolbar button menu.
+  5. The vault carry-over can only be seen in a Zephium Custom build: ask the user before building or installing it (pnpm build:custom, never pnpm build) and back up %APPDATA%\app.zephium.custom first.
+  6. Record results with todo note; add a task for every failure.
+- accept: Every check in steps 3 and 4 has a recorded result on Windows; failures have tasks; macOS is named as not checked.
+- verify: git -C C:\Project\Zephium-merge log -1 --oneline
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Before the first run of the merged build, back up %APPDATA%\app.zephium.custom and %APPDATA%\app.zephium.dev: database steps only go forward, and the old build cannot open an upgraded profile.
+
+### T-156 · Push the merge branch and open a pull request with approval
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: git
+- milestone: T-141
+- why: CLAUDE.md allows pushing only to origin and only when the user asks.
+- summary: After the user approves, publish the merge branch to the fork on GitHub and open a pull request into the fork main branch. Nothing goes to the official repository.
+- depends: T-155
+- files: remote branch origin/merge/upstream-2026-11-23
+- read: CLAUDE.md, AGENTS.md
+- problem: The merge exists only locally.
+- fix: Ask, then push and open the PR against reynanTandoyo/Zephium main.
+- steps:
+  1. Ask the user for approval to push and open the PR; stop if not given.
+  2. git -C C:\Project\Zephium-merge push -u origin merge/upstream-2026-11-23
+  3. gh pr create --repo reynanTandoyo/Zephium --base main --head merge/upstream-2026-11-23 with a body that lists the problem, the conflict resolutions, the checks run on Windows and macOS as not run, ending with the session attribution line.
+  4. Never push to upstream or open a PR there.
+- accept: A PR into the fork main exists with the merge, after explicit user approval.
+- verify: gh pr view merge/upstream-2026-11-23 --repo reynanTandoyo/Zephium
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md section 4 AGENTS.md Working and delivery rules
+
+### T-157 · Move the calendar off the unmaintained date library
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: crates/zephium-calendar
+- milestone: T-141
+- why: deny.toml tolerates RUSTSEC-2026-0543 (chrono unmaintained) only until 2026-12-31; upstream moved zephium-app to jiff (c8c2bc485).
+- summary: The official app replaced an unmaintained date library because of a security advisory; the fork calendar still uses it directly. Move the calendar to the maintained one before the advisory exception runs out at the end of December.
+- depends: T-150
+- files: crates/zephium-calendar/Cargo.toml, crates/zephium-calendar/src (chrono and chrono-tz uses), desktop/src/calendar.rs, Cargo.lock
+- read: git show c8c2bc485, deny.toml, crates/zephium-calendar/src/tz.rs, crates/zephium-calendar/src/lib.rs (pub use chrono)
+- problem: zephium-calendar depends on chrono and chrono-tz directly and re-exports chrono.
+- fix: Replace chrono and chrono-tz with jiff (already in the graph, same version as zephium-app) and update callers in desktop/src/calendar.rs.
+- steps:
+  1. List every chrono and chrono-tz use in crates/zephium-calendar and desktop/src/calendar.rs.
+  2. Port them to jiff, keeping floating time and Windows zone name behaviour (tz.rs) identical.
+  3. Run the calendar tests and clippy.
+- accept: zephium-calendar no longer depends on chrono or chrono-tz directly and its tests pass on Windows.
+- verify: cargo test --manifest-path C:\Project\Zephium-merge\Cargo.toml --target-dir C:\Project\Zephium\target -p zephium-calendar --locked
+- note (2026-11-25, claude-main): added
+- note (2026-11-25, claude-main): Deadline: the cargo-deny exception for chrono (RUSTSEC-2026-0543) that upstream added expires on 2026-12-31; after that cargo deny fails until the calendar moves off chrono.
 
 ## Done
 
@@ -279,6 +2174,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-16, orca review-1 + fix-mail + fix-calendar): Open: mail cache unencrypted in the shared meta database (incl. incognito); META v29–v32 numbering will collide with upstream (plan before the next upstream merge).
 - note (2026-11-16, orca review-1 + fix-mail + fix-calendar): Round 2 (report review-2-report.md in the orca review folder): R2-B1 hostile DURATION/TRIGGER panic fixed (`955d496fd`); R2-B2 CalDAV edits dropped unmodelled properties, fixed by patching the stored resource (`c9d2c245b`..`74942cd53`, also floating/unknown TZIDs as local time, split-host CalDAV, VTIMEZONE range, unique calendar keys, vault chunk generations; calendar 151, oauth 47 tests); mail watcher backoff + "Sign-in failed" state and IMAP literal cap (`567803f4b`; mail 108 tests). clippy clean (Windows).
 - note (2026-11-16, orca review-1 + fix-mail + fix-calendar): Open (batch paused 2026-11-16 by the user): short review of the round 2 fixes, final fmt/clippy/frame check, `pnpm build:custom`, launch check, T-0002. Known limits: instance-only REQUEST into a stored series rebuilds that override from the model; "Sign-in failed" is in-memory.
+- note (2026-11-25, claude-main): Round 1 (review of git diff default-essentials...HEAD at 017851b73, 245 files, +55,566; Windows 11, no macOS, no real network/accounts/vault): B3 Tasks.svelte JS budget 279630 to 279803 (+173: +110 approved in abc36b826, +63 in 022c21d34 for the shared IPC bindings chunk) was approved by the coordinator. N11 stale CLAUDE.md row fixed; META numbering hazard is T-054. N12 unencrypted mail cache is T-055; the per-crate clippy failure is T-069.
+- note (2026-11-25, claude-main): Round 1 found sound: mail HTML sanitiser (allow-list rebuild, sandbox srcdoc, CSP, no href, cid/data raster only 2 MiB, no SVG); mail_fetch_remote_images (server HTML, https default port, public-address resolver at connect, redirects rechecked max 3, no proxy/cookies/referrer, bounded, magic-byte types); credentials only in the OS vault, zeroized; OAuth PKCE S256, random state, 127.0.0.1 loopback with Host check, no token-endpoint redirects, credentials dropped on cross-origin redirects; every new IPC command checks CallerPolicy::Main; migrations v29-v31 pinned with upgrade tests; bindings no drift; 444 new message keys in all 13 locales.
+- note (2026-11-25, claude-main): Round 1 not reviewed in depth: calendar UI components (TimeGrid, MonthGrid, editor), caldav.rs/xml.rs/ical.rs line by line, vtimezone.rs DST cases, persist.rs, calendar_cache.rs, sidebar mode components, test files.
+- note (2026-11-25, claude-main): Round 2 (at ead5f9029 + 955d496fd): all round 1 fixes N1-N10, N12 verified. Leftovers: 1 async-imap literal allocation and 2 watcher login retry and 3 non-atomic vault chunk write were fixed in 567803f4b / c9d2c245b..74942cd53; 4 is_private_host by spelling is T-060; 5 sanitize.ts schemeOf double decode is T-072. New findings: 1 floating/unknown TZID, 2 split-host CalDAV (iCloud), 4 VTIMEZONE anchor, 5 duplicate UID keys: fixed in the round 2 fixes; 3 long series cost is T-056; 6 provider year bounds T-057; 7 MonthGrid today after midnight T-065; 8 persist.rs double parse T-073.
+- note (2026-11-25, claude-main): Round 2 found sound: XML reader caps, CalDAV hrefs kept on the server origin, ETag guards on PUT/DELETE, sync-token fallback, store limits, legacy calendar.json import, frame DST handling, drag hit-testing, colour validation, mode switch, no raw HTML sink in calendar UI, no panic path in zephium-mail slicing. Not read line by line: calendar component templates/CSS, AgendaList, MiniMonth, CalendarList, ScopeChoice, RecurrenceFields, recurrence.rs, service/oauth.rs, provider write paths.
+- note (2026-11-25, claude-main): The report files review-1-report.md and review-2-report.md were deleted with C:\Project\zephium-orca on 2026-11-25; their content is in the notes above and in the linked tasks.
 
 ### T-0045 · Calendar: meeting invites from Mail
 - status: done
