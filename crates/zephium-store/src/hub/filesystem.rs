@@ -72,7 +72,7 @@ pub(super) fn open_meta_database(path: &Path) -> rusqlite::Result<Connection> {
     open_validated_database(path, migrations::META)
 }
 
-pub(super) fn open_fork_database(path: &Path) -> rusqlite::Result<Connection> {
+pub(crate) fn open_fork_database(path: &Path) -> rusqlite::Result<Connection> {
     open_validated_database(path, crate::fork_migrations::FORK_META)
 }
 
@@ -149,7 +149,7 @@ fn open_validated_database(
 /// Opens an already-existing regular, single-link database and returns the
 /// verified filesystem identity captured after SQLite acquired its handle.
 /// This never creates a replacement when the path disappears.
-fn open_existing_database(
+pub(crate) fn open_existing_database(
     path: &Path,
     flags: OpenFlags,
 ) -> rusqlite::Result<(Connection, FileIdentity)> {
@@ -185,7 +185,7 @@ fn canonical_child_path(path: &Path) -> rusqlite::Result<PathBuf> {
     Ok(parent.join(file_name))
 }
 
-pub(super) fn regular_file_exists(path: &Path) -> rusqlite::Result<bool> {
+pub(crate) fn regular_file_exists(path: &Path) -> rusqlite::Result<bool> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) => verified_file_identity(path, &metadata)
             .map(|_| true)
@@ -240,7 +240,7 @@ fn verified_file_identity(_path: &Path, metadata: &std::fs::Metadata) -> Option<
     metadata.file_type().is_file().then_some(FileIdentity)
 }
 
-fn same_file_identity(before: &FileIdentity, after: &FileIdentity) -> bool {
+pub(crate) fn same_file_identity(before: &FileIdentity, after: &FileIdentity) -> bool {
     before == after
 }
 
@@ -275,7 +275,7 @@ pub(super) fn profile_artifacts_absent(dir: &Path, profile: ProfileId) -> rusqli
     Ok(!profile_artifacts_exist(dir, profile)?)
 }
 
-pub(super) fn configure(conn: &Connection) -> rusqlite::Result<()> {
+pub(crate) fn configure(conn: &Connection) -> rusqlite::Result<()> {
     use rusqlite::config::DbConfig;
 
     // Treat an on-disk schema as untrusted input. Zephium never needs the
@@ -309,7 +309,7 @@ pub(super) fn configure_profile(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch("PRAGMA synchronous=NORMAL;")
 }
 
-pub(super) fn configure_validation(conn: &Connection) -> rusqlite::Result<()> {
+pub(crate) fn configure_validation(conn: &Connection) -> rusqlite::Result<()> {
     use rusqlite::config::DbConfig;
 
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;

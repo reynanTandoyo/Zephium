@@ -362,6 +362,28 @@ fn schema_manifest(conn: &Connection) -> rusqlite::Result<Vec<SchemaObject>> {
     Ok(manifest)
 }
 
+pub(crate) fn conn_schema_fingerprint(conn: &Connection) -> rusqlite::Result<u64> {
+    Ok(manifest_fingerprint(&schema_manifest(conn)?))
+}
+
+fn manifest_fingerprint(manifest: &[SchemaObject]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for object in manifest {
+        for part in [
+            object.kind.as_str(),
+            object.name.as_str(),
+            object.table.as_str(),
+            object.sql.as_deref().unwrap_or("\u{0}"),
+        ] {
+            for byte in part.as_bytes().iter().chain(std::iter::once(&0x1f)) {
+                hash ^= u64::from(*byte);
+                hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        }
+    }
+    hash
+}
+
 /// SQLite preserves much of the original DDL formatting. Compare semantics
 /// across harmless keyword whitespace/case changes while preserving quoted
 /// identifier and string-literal bytes exactly.
@@ -1828,27 +1850,6 @@ pub static META: &[Migration] = &[
             )
         },
     },
-    // Fork (T-0025): the local mail cache.
-    Migration {
-        version: 29,
-        up: |tx| tx.execute_batch(include_str!("mail_schema_v1.sql")),
-    },
-    // Fork (T-0041): the local calendar cache.
-    Migration {
-        version: 30,
-        up: |tx| tx.execute_batch(include_str!("calendar_schema_v1.sql")),
-    },
-    // Fork (T-0040): the account kind `oauth` with its own provider, client ID
-    // and tenant columns; the calendar tables are rebuilt with their rows.
-    Migration {
-        version: 31,
-        up: |tx| tx.execute_batch(include_str!("calendar_oauth_v31.sql")),
-    },
-    // Fork (review N4): v31 dropped the two calendar event indexes of v30.
-    Migration {
-        version: 32,
-        up: |tx| tx.execute_batch(include_str!("calendar_indexes_v32.sql")),
-    },
 ];
 
 fn record_media(tx: &Transaction) -> rusqlite::Result<()> {
@@ -2867,10 +2868,6 @@ pub(crate) mod tests {
         (26, 0x8cf0e4639f17eb73),
         (27, 0x6c555aa33142ef81),
         (28, 0xdce79131820ba8c9),
-        (29, 0xa0b8957836963987),
-        (30, 0x0156_c991_8a12_eed3),
-        (31, 0xe8fcfdcd10c7be72),
-        (32, 0xdfd07dcc1b5333b1),
     ];
     const PROFILE_SCHEMA_FINGERPRINTS: &[(i64, u64)] = &[
         (1, 0x10b8_b7a3_094f_23d7),
@@ -3389,21 +3386,7 @@ pub(crate) mod tests {
 
     pub(crate) fn schema_fingerprint(migrations: &[Migration], version: i64) -> u64 {
         let manifest = expected_manifest(migrations, version).expect("shipped migrations apply");
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        for object in &manifest {
-            for part in [
-                object.kind.as_str(),
-                object.name.as_str(),
-                object.table.as_str(),
-                object.sql.as_deref().unwrap_or("\u{0}"),
-            ] {
-                for byte in part.as_bytes().iter().chain(std::iter::once(&0x1f)) {
-                    hash ^= u64::from(*byte);
-                    hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-                }
-            }
-        }
-        hash
+        manifest_fingerprint(&manifest)
     }
 
     #[test]
@@ -3686,147 +3669,6 @@ pub(crate) mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn calendar_cache_migration_upgrades_a_v29_meta_database_without_losing_data() {
-        let mut conn = Connection::open_in_memory().unwrap();
-        apply(&mut conn, &META[..29]).unwrap();
-        assert_eq!(validate_current(&conn, META).unwrap(), 29);
-        conn.execute(
-            "INSERT INTO mail_accounts(id, position, display_name, email, imap_host, imap_port,              imap_security, smtp_host, smtp_port, smtp_security, username, colour, signature,              save_sent_copy) VALUES ('keep', 0, 'Ann', 'ann@example.com', 'imap.example.com',              993, 'tls', 'smtp.example.com', 465, 'tls', 'ann', '#336699', '', 1)",
-            [],
-        )
-        .unwrap();
-        apply(&mut conn, META).unwrap();
-        apply(&mut conn, META).unwrap();
-        assert!(validate_current(&conn, META).unwrap() >= 30);
-        for table in ["calendar_accounts", "calendars", "calendar_events"] {
-            assert_eq!(
-                conn.query_row(
-                    "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name=?1",
-                    [table],
-                    |r| r.get::<_, i64>(0)
-                )
-                .unwrap(),
-                1,
-                "{table}"
-            );
-        }
-        assert_eq!(
-            conn.query_row("SELECT email FROM mail_accounts WHERE id='keep'", [], |r| {
-                r.get::<_, String>(0)
-            })
-            .unwrap(),
-            "ann@example.com"
-        );
-        // No column can hold a secret by name.
-        let secrets: i64 = conn
-            .query_row(
-                "SELECT count(*) FROM pragma_table_info('calendar_accounts') \
-                 WHERE name LIKE '%password%' OR name LIKE '%secret%' OR name LIKE '%token%'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(secrets, 0);
-    }
-
-    #[test]
-    fn calendar_index_migration_restores_the_event_indexes_on_a_v31_database() {
-        let mut conn = Connection::open_in_memory().unwrap();
-        apply(&mut conn, &META[..31]).unwrap();
-        let indexes = |conn: &Connection| -> Vec<String> {
-            conn.prepare(
-                "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'calendar_events'
-                   AND name LIKE 'idx_calendar_events_%' ORDER BY name",
-            )
-            .unwrap()
-            .query_map([], |r| r.get(0))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap()
-        };
-        assert!(indexes(&conn).is_empty(), "v31 drops both indexes");
-        apply(&mut conn, META).unwrap();
-        apply(&mut conn, META).unwrap();
-        assert_eq!(validate_current(&conn, META).unwrap(), 32);
-        assert_eq!(
-            indexes(&conn),
-            ["idx_calendar_events_range", "idx_calendar_events_uid"]
-        );
-    }
-
-    #[test]
-    fn calendar_oauth_migration_upgrades_a_v30_meta_database_without_losing_data() {
-        let mut conn = Connection::open_in_memory().unwrap();
-        // Foreign keys on, as in production: the rebuild must not cascade.
-        conn.pragma_update(None, "foreign_keys", true).unwrap();
-        apply(&mut conn, &META[..30]).unwrap();
-        assert_eq!(validate_current(&conn, META).unwrap(), 30);
-        conn.execute_batch(
-            "INSERT INTO calendar_accounts(id, position, kind, name, server_url, username)
-                 VALUES ('A1', 0, 'caldav', 'Work', 'https://dav.example.com/', 'ann');
-             INSERT INTO calendars(id, account_id, position, href, display_name, colour,
-                                   read_only, visible, ctag, sync_token, synced_at)
-                 VALUES ('C1', 'A1', 0, 'https://dav.example.com/work/', 'Work', '#336699',
-                         0, 1, 'ct', 'tok', 1700000000);
-             INSERT INTO calendar_events(calendar_id, href, etag, uid, ical, start_utc,
-                                         end_utc, last_seen)
-                 VALUES ('C1', 'a.ics', 'e1', 'u1', 'BEGIN:VCALENDAR', 10, 20, 30);",
-        )
-        .unwrap();
-        apply(&mut conn, META).unwrap();
-        apply(&mut conn, META).unwrap();
-        assert_eq!(validate_current(&conn, META).unwrap(), 32);
-        let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
-        assert_eq!(count("SELECT count(*) FROM calendar_accounts"), 1);
-        assert_eq!(count("SELECT count(*) FROM calendars"), 1);
-        assert_eq!(count("SELECT count(*) FROM calendar_events"), 1);
-        assert_eq!(
-            conn.query_row(
-                "SELECT sync_token || ctag || synced_at FROM calendars WHERE id='C1'",
-                [],
-                |r| r.get::<_, String>(0)
-            )
-            .unwrap(),
-            "tokct1700000000"
-        );
-        assert_eq!(
-            count("SELECT count(*) FROM calendar_accounts WHERE oauth_provider IS NULL"),
-            1
-        );
-        let violations: Vec<i64> = conn
-            .prepare("PRAGMA foreign_key_check")
-            .unwrap()
-            .query_map([], |r| r.get(1))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
-        assert!(violations.is_empty());
-        // The new kind needs its provider and client ID, and only it may have them.
-        let insert = |kind: &str, provider: Option<&str>, client: Option<&str>| {
-            conn.execute(
-                "INSERT INTO calendar_accounts(id, position, kind, name, server_url,
-                     oauth_provider, oauth_client_id, oauth_tenant)
-                 VALUES (?1, 5, ?2, 'n', 'https://example.org/', ?3, ?4, NULL)",
-                rusqlite::params![format!("N{}", kind.len()), kind, provider, client],
-            )
-        };
-        assert!(insert("oauth", Some("google"), Some("client-1")).is_ok());
-        assert!(insert("oauth", None, None).is_err());
-        assert!(insert("oauth", Some("evil"), Some("client-1")).is_err());
-        assert!(insert("caldav", Some("google"), Some("client-1")).is_err());
-        assert!(insert("other", None, None).is_err());
-        let secrets: i64 = conn
-            .query_row(
-                "SELECT count(*) FROM pragma_table_info('calendar_accounts')
-                 WHERE name LIKE '%password%' OR name LIKE '%secret%' OR name LIKE '%token%'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(secrets, 0);
     }
 
     fn insert_native_ownership_test_row(

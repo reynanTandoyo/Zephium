@@ -17,7 +17,7 @@ mod deletion;
 mod download_sites;
 mod downloads;
 mod favicons;
-mod filesystem;
+pub(crate) mod filesystem;
 mod history;
 mod mail;
 pub mod media;
@@ -191,6 +191,7 @@ impl Hub {
         {
             return Err(rusqlite::Error::InvalidPath(dir));
         }
+        fork_migrations::convert_legacy_meta_if_needed(&dir)?;
         let mut meta = open_meta_database(&dir.join("meta.sqlite"))?;
         configure(&meta)?;
         migrations::apply(&mut meta, migrations::META)?;
