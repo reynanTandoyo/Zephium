@@ -216,6 +216,11 @@ fn expected_manifest(
         2
     } else if std::ptr::eq(migrations.as_ptr(), WORK.as_ptr()) {
         4
+    } else if std::ptr::eq(
+        migrations.as_ptr(),
+        crate::fork_migrations::FORK_META.as_ptr(),
+    ) {
+        5
     } else {
         return Err(invalid_schema("unknown migration family"));
     };
@@ -2809,7 +2814,7 @@ pub static PROFILE: &[Migration] = &[
 ];
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Beta authority bytes as the previous extension stack derived them, so
@@ -3382,7 +3387,7 @@ mod tests {
         );
     }
 
-    fn schema_fingerprint(migrations: &[Migration], version: i64) -> u64 {
+    pub(crate) fn schema_fingerprint(migrations: &[Migration], version: i64) -> u64 {
         let manifest = expected_manifest(migrations, version).expect("shipped migrations apply");
         let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
         for object in &manifest {
