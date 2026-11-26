@@ -1,0 +1,115 @@
+{"time":"2026-11-26T23:31:37+01:00","name":"reynan - claude opus 5.5","person":"reynan - claude opus 5.5","llm":false,"command":"init","id":"DOSSIER","event":"created","detail":"code ZEPH"}
+{"time":"2026-11-26T23:31:40+01:00","name":"reynan-claude-opus-5.5","person":"reynan-claude-opus-5.5","llm":false,"command":"people","id":"SETTINGS","event":"changed","detail":"person reynan with reynan-claude-opus-5.5"}
+{"time":"2026-11-26T23:31:47+01:00","name":"reynan-claude-opus-5.5","person":"reynan-claude-opus-5.5","llm":false,"command":"hooks","id":"HOOKS","event":"changed","detail":"hooks installed; DOSSIER_AGENT set"}
+{"time":"2026-11-26T23:31:47+01:00","name":"reyna","person":"reyna","llm":false,"command":"skill","id":"SKILL","event":"changed","detail":"skill written"}
+{"time":"2026-11-26T23:31:56+01:00","name":"reynan - claude","person":"reynan - claude","llm":false,"command":"people","id":"SETTINGS","event":"changed","detail":"person reynan with reynan-claude"}
+{"time":"2026-11-26T23:32:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: mail (said by reynan)"}
+{"time":"2026-11-26T23:32:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: calendar (said by reynan)"}
+{"time":"2026-11-26T23:32:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: oauth (said by reynan)"}
+{"time":"2026-11-26T23:32:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: modes (said by reynan)"}
+{"time":"2026-11-26T23:32:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: ai-apps (said by reynan)"}
+{"time":"2026-11-26T23:32:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: database (said by reynan)"}
+{"time":"2026-11-26T23:32:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: vault (said by reynan)"}
+{"time":"2026-11-26T23:32:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: upstream-sync (said by reynan)"}
+{"time":"2026-11-26T23:32:57+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: build-release (said by reynan)"}
+{"time":"2026-11-26T23:32:57+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: security (said by reynan)"}
+{"time":"2026-11-26T23:32:57+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: testing (said by reynan)"}
+{"time":"2026-11-26T23:32:57+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: process (said by reynan)"}
+{"time":"2026-11-26T23:32:57+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"topics","id":"SETTINGS","event":"changed","detail":"topic added: account-removal (said by reynan)"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"desktop"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"crates/zephium-core"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"crates/zephium-app"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"crates/zephium-engine"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"crates/zephium-store"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"crates/zephium-mail"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"crates/zephium-calendar"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"crates/zephium-oauth"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"crates/zephium-cli-models"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"crates/zephium-private-fs"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"crates/zephium-credentials"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"frame"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"frame/src/features/mail"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"frame/src/features/calendar"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"frame/src/domain/mail"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"frame/src/domain/calendar"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"frame/src/domain/mail-invitation"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"xtask"}
+{"time":"2026-11-26T23:33:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"set","detail":"vendor"}
+{"time":"2026-11-26T23:33:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"changed","detail":"crates/zephium-private-fs"}
+{"time":"2026-11-26T23:33:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"map","id":"MAP","event":"changed","detail":"frame/src/features/calendar"}
+{"time":"2026-11-26T23:34:13+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-001","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:13+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-002","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:13+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-003","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:13+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-004","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:13+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-005","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:14+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-006","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:14+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-007","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:14+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-008","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:14+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-009","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:14+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-010","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:14+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-011","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:14+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-012","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:14+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-013","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:34:14+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-014","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:24+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-001","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:24+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-002","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:24+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-003","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:24+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-004","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:24+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-005","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:25+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-006","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:25+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-007","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:25+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-008","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:25+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-009","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:26+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-010","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:26+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-011","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:26+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-012","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:26+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-013","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:26+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-014","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:26+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-015","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:27+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-016","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:27+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-017","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:27+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-018","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:27+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-001","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:35:27+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-002","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:35:27+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-003","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:35:28+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-004","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:35:28+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-005","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:35:28+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-006","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:35:28+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-007","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:35:28+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-008","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:35:29+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-009","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:35:29+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"assume","id":"ASM-001","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:29+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"assume","id":"ASM-002","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:29+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"assume","id":"ASM-003","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:29+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"assume","id":"ASM-004","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:30+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"assume","id":"ASM-005","event":"created","detail":"approved"}
+{"time":"2026-11-26T23:35:40+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"value","id":"VALUES","event":"set","detail":"deny.chrono-exception-expiry: 2026-12-31"}
+{"time":"2026-11-26T23:35:40+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"value","id":"VALUES","event":"set","detail":"vault.windows-entry-max: 2560 bytes"}
+{"time":"2026-11-26T23:35:40+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"value","id":"VALUES","event":"set","detail":"frame.startup-request-budget: 24 requests"}
+{"time":"2026-11-26T23:35:40+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"value","id":"VALUES","event":"set","detail":"calendar.raw-ics-max: 8 MiB"}
+{"time":"2026-11-26T23:35:41+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"value","id":"VALUES","event":"set","detail":"upstream.analysed-merge-target: 9997ed745"}
+{"time":"2026-11-26T23:35:41+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"value","id":"VALUES","event":"set","detail":"fork.profile-meta-version: 32"}
+{"time":"2026-11-26T23:36:09+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"META"}
+{"time":"2026-11-26T23:36:09+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"IMAP"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"SMTP"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"AI"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"CLAUDE"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"CLI"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"PC"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"TODO"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"upstream"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"origin"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"Zephium Custom"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"Zephium Dev"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"mode"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"iTIP"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"CalDAV"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"vault"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"frame"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"Work"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"tool","id":"TOOL-001","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:36:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"tool","id":"TOOL-002","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:36:12+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"howto","id":"HOW-001","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:36:12+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"howto","id":"HOW-002","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:36:13+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"howto","id":"HOW-003","event":"created","detail":"draft"}
+{"time":"2026-11-26T23:36:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"IPC"}

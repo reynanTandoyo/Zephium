@@ -1,0 +1,20 @@
+format = 1
+code = "ZEPH"
+code_project = true
+topics = ["mail", "calendar", "oauth", "modes", "ai-apps", "database", "vault", "upstream-sync", "build-release", "security", "testing", "process", "account-removal"]
+
+[tags]
+machine = []
+analysis = []
+software = []
+
+[limits]
+brief_lines = 60
+status_lines = 60
+draft_days = 14
+lock_wait_seconds = 30
+ssh_timeout_seconds = 10
+
+[[people]]
+name = "reynan"
+llms = ["reynan-claude-opus-5.5", "reynan-claude"]

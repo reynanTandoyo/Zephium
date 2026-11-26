@@ -1,0 +1,24 @@
+<!-- dossier-format: 1 -->
+# LES-004 · Run Claude Code as a model with the prompt on stdin, --setting-sources "", --str
+
+- kind: lesson
+- status: draft
+- created: 2026-11-26T23:35:28+01:00
+- author: reynan
+- via: reynan-claude
+- confidence: measured
+- topic: ai-apps
+- code: crates/zephium-cli-models
+- history: 2026-11-26T23:35:28+01:00 reynan via reynan-claude: created
+
+## Statement
+
+Run Claude Code as a model with the prompt on stdin, --setting-sources "", --strict-mcp-config, every built-in tool disallowed and --json-schema; do not use --bare, because it ignores the subscription login.
+
+## Valid for
+
+Claude Code CLI 2.1.x used as a WorkModelClient on Windows
+
+## Evidence
+
+docs/fork-cli-models.md; T-0008 live call returned the right tool call in 1.9 s

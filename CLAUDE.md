@@ -39,6 +39,28 @@ Rule precedence, highest first:
   (`todo done <id> --note "..." --commit HEAD`). Add new tasks for follow-ups
   you find but do not fix.
 
+### Project knowledge: `DOSSIER/`
+
+- Decisions, findings, lessons, assumptions, key values, the glossary and the
+  code map live in `DOSSIER/`, managed by the `dossier` command (project code
+  `ZEPH`, person `reynan`). **Never edit files there by hand.**
+- Start a session with `dossier brief`; before a task run
+  `dossier brief --task <id>`. Decisions in force bind you: if a task
+  contradicts one, stop and say so.
+- Write as agent `reynan-claude` (set as `DOSSIER_AGENT` in
+  `.claude/settings.local.json`). Record the person's decisions at once with
+  `dossier decide ... --said-by reynan`; record observations with
+  `dossier found`, assumptions with `dossier assume`, lessons with
+  `dossier learn`. Approving, rejecting or retiring an entry needs the
+  person's yes in the session. Workers write nothing to the dossier
+  (`dossier help worker`, `dossier help planner`).
+- Hooks in `.claude/settings.json` (local, git-ignored) run `dossier brief`
+  at session start, `dossier guard` before edits (a first edit may be refused
+  with the entries in force for that file: read them, then edit again) and
+  `dossier after` after shell commands. The dossier rules block is kept here
+  instead of in upstream `AGENTS.md`, so `dossier agents check` reports it as
+  missing on purpose.
+
 ## 3. Running several agents at once
 
 - Exactly one agent writes a given file or set of files at a time. Split work
@@ -103,6 +125,7 @@ Rule precedence, highest first:
 | Calendar reminders (T-0044) | `crates/zephium-calendar/src/reminders.rs` (pure plan: times from `DISPLAY`/`AUDIO` alarms and the default reminder, declined events skipped, missed batching, `Ledger` of fired keys saved as JSON in the app setting `calendar.reminder-ledger`), `CalendarService::reminders` in `service.rs`, tests in `tests/reminders.rs`; `desktop/src/calendar.rs` (`spawn_reminders` scheduler, re-planned by a bump of `REPLAN` in `changed()`, sleeps at most 60 s, stopped on shutdown) and `focus_alerts::calendar_reminder` (toast with the title and start time only). Settings `calendar.reminders` and `calendar.default_reminder`: allow-list in `preferences.rs`, defaults and catalog rows in frame, `calendar_*` strings in `frame/messages/*.json`. Edits to upstream files: `pub mod reminders` and `pub use chrono` in `crates/zephium-calendar/src/lib.rs` |
 | Calendar invitations, calendar side (T-0045 part 1) | `crates/zephium-calendar/src/invite.rs` (pure iTIP: `parse` of a bounded REQUEST/CANCEL/REPLY/COUNTER into `Invitation`, own-address matching, SEQUENCE+DTSTAMP `compare`, `build_reply` for a `METHOD:REPLY` with only the user's ATTENDEE, `event_to_store`, `plan_cancel`, `apply_reply`), `parse_itip` in `ical.rs` (METHOD, ROLE, RSVP, DTSTAMP), `service/invite.rs` (`find_by_uid`, `describe_invitation`, `respond_invitation`, `apply_cancel`, `apply_reply`; CalDAV calendars only, Google/Microsoft answer `unsupported` because they keep their own event ids; a stored copy from another organizer is `forbidden`, an outdated message `conflict`), tests in `tests/invite.rs`; `desktop/src/calendar.rs` (`calendar_invitation_parse`/`_respond`/`_apply_cancel`/`_apply_reply`, bounded table of the last 64 parsed invitations keyed by an opaque id; settings `calendar.invitation_decline=keep` and `calendar.invitation_cancel=mark` are in the `preferences.rs` allow-list; unset keeps the event, only `remove` deletes). `calendar_invitation_parse` also takes the message From addresses: `Invitation::sender_matches` (From = ORGANIZER for request/cancel, = the replying attendee for reply) is computed in Rust and stored with the invitation, and `_respond`/`_apply_cancel`/`_apply_reply` answer `forbidden` when it failed; the frame check in `frame/src/domain/mail-invitation/` is display only. The REPLY is returned for the mail side to send, never sent here. Edits to upstream files: the four commands in the list in `desktop/src/lib.rs`, `pub(crate)` on helpers in `ical.rs`/`api.rs`, `pub(super)` on test helpers in `tests/service.rs` |
 | `frame/vite.frame.ts` groups `browser-controls`, `browser-downloads` | keep the browser startup within the 24-request budget after the account chunks were removed |
+| `DOSSIER/` | project knowledge managed by the `dossier` command (decisions, findings, lessons, assumptions, values, glossary, code map); `DOSSIER/.state` holds its history and journal (tracked) and ignores only its lock files through its own `.gitignore` |
 
 Update this table whenever you add a fork-only file or an edit to an
 upstream file.
