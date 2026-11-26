@@ -158,3 +158,11 @@ fn malformed_descriptions_are_refused() {
     monthly.by_day = vec!["6FR".to_owned()];
     assert_eq!(build(&monthly, &zoned()), Err(CalendarError::InvalidInput));
 }
+
+#[test]
+fn non_ascii_byday_is_rejected_without_panicking() {
+    assert_eq!(describe("FREQ=WEEKLY;BYDAY=éa", &zoned()), None);
+    let mut rule = simple("weekly");
+    rule.by_day = vec!["éa".to_owned()];
+    assert_eq!(build(&rule, &zoned()), Err(CalendarError::InvalidInput));
+}
