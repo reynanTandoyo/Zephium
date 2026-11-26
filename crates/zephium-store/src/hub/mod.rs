@@ -57,7 +57,7 @@ use zephium_core::session::{
     MAX_SESSION_NAME_CHARS, MAX_SESSION_PROFILES, MAX_SESSION_SPACES,
 };
 
-use crate::{bounded_json, essentials, migrations};
+use crate::{bounded_json, essentials, fork_migrations, migrations};
 
 pub(crate) use agent_audit::{AgentAuditAppendOutcome, MAX_DURABLE_AGENT_AUDIT_EVENTS};
 #[cfg(all(
@@ -84,8 +84,8 @@ pub(crate) use history::{
 pub(crate) use settings::{MAX_APP_SETTINGS, MAX_SETTING_KEY_BYTES, MAX_SETTING_VALUE_BYTES};
 
 use filesystem::{
-    configure, harden_registered_profile_files, open_database, open_meta_database,
-    profile_artifacts_exist, regular_file_exists,
+    configure, harden_registered_profile_files, open_database, open_fork_database,
+    open_meta_database, profile_artifacts_exist, regular_file_exists,
 };
 
 /// 2 gave every space its own Essentials. A session saved as 1 holds one set
@@ -108,6 +108,7 @@ pub struct Hub {
     dir: Option<PathBuf>,
     media: Option<media::MediaStore>,
     meta: Connection,
+    fork: Connection,
     profiles: HashMap<ProfileId, Connection>,
     registry: HashSet<ProfileId>,
     /// Registered profiles whose exact ancillary SQLite file was securely
@@ -193,6 +194,9 @@ impl Hub {
         let mut meta = open_meta_database(&dir.join("meta.sqlite"))?;
         configure(&meta)?;
         migrations::apply(&mut meta, migrations::META)?;
+        let mut fork = open_fork_database(&dir.join("fork.sqlite"))?;
+        configure(&fork)?;
+        migrations::apply(&mut fork, fork_migrations::FORK_META)?;
         let recovery_required = recovery_reason(&meta)?;
         let authoritative = meta.query_row(
             "SELECT EXISTS(SELECT 1 FROM session_snapshot WHERE id = 1)",
@@ -211,6 +215,7 @@ impl Hub {
             dir: Some(dir.clone()),
             media: Some(media::MediaStore::new(dir.join("media"))),
             meta,
+            fork,
             profiles: HashMap::new(),
             registry: HashSet::new(),
             degraded_profiles: HashSet::new(),
@@ -321,6 +326,9 @@ impl Hub {
         let mut meta = Connection::open_in_memory()?;
         configure(&meta)?;
         migrations::apply(&mut meta, migrations::META)?;
+        let mut fork = Connection::open_in_memory()?;
+        configure(&fork)?;
+        migrations::apply(&mut fork, fork_migrations::FORK_META)?;
         Ok(Self {
             work_runtime_session: zephium_core::work::WorkRuntimeSessionId::generate(),
             work_runtime_epoch: std::time::Instant::now(),
@@ -333,6 +341,7 @@ impl Hub {
             dir: None,
             media: None,
             meta,
+            fork,
             profiles: HashMap::new(),
             registry: HashSet::new(),
             degraded_profiles: HashSet::new(),

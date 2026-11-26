@@ -433,11 +433,12 @@ impl<'a> CalendarCache<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::migrations::{apply, META};
+    use crate::fork_migrations::FORK_META;
+    use crate::migrations::apply;
 
     fn conn() -> Connection {
         let mut conn = Connection::open_in_memory().unwrap();
-        apply(&mut conn, META).unwrap();
+        apply(&mut conn, FORK_META).unwrap();
         conn
     }
 

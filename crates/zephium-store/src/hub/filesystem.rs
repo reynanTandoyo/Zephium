@@ -69,6 +69,17 @@ pub(super) fn open_database(path: &Path) -> rusqlite::Result<Connection> {
 /// configured and fingerprinted through a verified read-only handle; only an
 /// exact shipped migration boundary may then be reopened for migration.
 pub(super) fn open_meta_database(path: &Path) -> rusqlite::Result<Connection> {
+    open_validated_database(path, migrations::META)
+}
+
+pub(super) fn open_fork_database(path: &Path) -> rusqlite::Result<Connection> {
+    open_validated_database(path, crate::fork_migrations::FORK_META)
+}
+
+fn open_validated_database(
+    path: &Path,
+    expected: &[migrations::Migration],
+) -> rusqlite::Result<Connection> {
     let path = canonical_child_path(path)?;
     for _ in 0..4 {
         match std::fs::symlink_metadata(&path) {
@@ -83,7 +94,7 @@ pub(super) fn open_meta_database(path: &Path) -> rusqlite::Result<Connection> {
                         | OpenFlags::SQLITE_OPEN_NOFOLLOW,
                 )?;
                 configure_validation(&validation)?;
-                migrations::validate_current(&validation, migrations::META)?;
+                migrations::validate_current(&validation, expected)?;
 
                 let (writable, writable_metadata) = open_existing_database(
                     &path,

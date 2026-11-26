@@ -774,11 +774,11 @@ impl<'a> MailCache<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::migrations;
+    use crate::{fork_migrations, migrations};
 
     fn meta() -> Connection {
         let mut conn = Connection::open_in_memory().unwrap();
-        migrations::apply(&mut conn, migrations::META).unwrap();
+        migrations::apply(&mut conn, fork_migrations::FORK_META).unwrap();
         conn
     }
 
@@ -1307,14 +1307,14 @@ mod tests {
     #[test]
     fn the_new_migration_is_forward_only_and_validates_its_manifest() {
         let mut conn = meta();
-        let latest = migrations::META.last().unwrap().version;
-        assert!(latest >= 29);
+        let latest = fork_migrations::FORK_META.last().unwrap().version;
+        assert!(latest >= 4);
         // Re-applying is a no-op and the schema still matches its version.
-        migrations::apply(&mut conn, migrations::META).unwrap();
+        migrations::apply(&mut conn, fork_migrations::FORK_META).unwrap();
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
         assert_eq!(version, latest);
-        migrations::validate_current(&conn, migrations::META).unwrap();
+        migrations::validate_current(&conn, fork_migrations::FORK_META).unwrap();
     }
 }
