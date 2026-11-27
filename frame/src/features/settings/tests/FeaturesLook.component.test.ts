@@ -14,7 +14,7 @@ vi.mock("$domain/tabs", () => ({
 }));
 // A look bench: what the shots depend on answers for real, the rest nothing.
 vi.mock("$shared/ipc/bindings", async () => {
-  const { entry, models } = await import("$shared/testing/work-models");
+  const { aiApp, entry, models } = await import("$shared/testing/work-models");
   const known: Record<string, (...args: never[]) => Promise<unknown>> = {
     settingGet: async (key: string) => native.settings[key] ?? null,
     keymapEntries: async () => [],
@@ -47,6 +47,13 @@ vi.mock("$shared/ipc/bindings", async () => {
         base: "http://localhost:11434/v1",
         lead: "claude-code/opus",
       }),
+    workAiApps: async () => ({
+      apps: [
+        aiApp("claude_code", "ready"),
+        aiApp("antigravity", "sign_in_needed"),
+        aiApp("open_code", "missing"),
+      ],
+    }),
   };
   return {
     commands: new Proxy(known, {

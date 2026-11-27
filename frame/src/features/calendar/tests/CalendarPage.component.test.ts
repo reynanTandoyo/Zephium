@@ -740,3 +740,103 @@ test("Microsoft asks for a tenant, warns about single occurrences, and a cancell
   await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
   expect(native.addOauth).not.toHaveBeenCalled();
 });
+
+test("today highlight in MiniMonth, MonthGrid and AgendaList updates after midnight", async () => {
+  const before = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 30);
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 0, 0, 30);
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.setSystemTime(before);
+  try {
+    native.server.events = [
+      occurrence({
+        uid: "today-ev",
+        summary: "Today event",
+        start: at("10:00:00"),
+        end: at("11:00:00"),
+      }),
+      occurrence({
+        uid: "tomorrow-ev",
+        summary: "Tomorrow event",
+        start: `${dayKey(tomorrow)}T10:00:00`,
+        end: `${dayKey(tomorrow)}T11:00:00`,
+      }),
+    ];
+    const screen = await setup();
+    await expect.element(screen.getByText("Today event")).toBeVisible();
+
+    const miniCurrent = () =>
+      screen.container.querySelector('.mini .day[aria-current="date"]')?.textContent?.trim();
+    expect(miniCurrent()).toBe(String(today.getDate()));
+
+    await screen.getByRole("radio", { name: "Month" }).click();
+    const monthToday = () =>
+      screen.container.querySelector(".month .cell[data-today] .number")?.textContent?.trim();
+    expect(monthToday()).toBe(String(today.getDate()));
+
+    vi.setSystemTime(tomorrow);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect.poll(miniCurrent).toBe(String(tomorrow.getDate()));
+    await expect.poll(monthToday).toBe(String(tomorrow.getDate()));
+
+    await screen.getByRole("radio", { name: "Agenda" }).click();
+    await expect
+      .poll(() => screen.container.querySelector(".agenda .day[data-today]")?.textContent)
+      .toContain("Tomorrow event");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("arrow keys inside the calendar sidebar do not step the main view", async () => {
+  const screen = await setup();
+  const heading = screen.container.querySelector(".toolbar h1")!;
+  const before = heading.textContent;
+
+  const miniDay = screen.container.querySelector<HTMLButtonElement>(".mini .day")!;
+  miniDay.focus();
+  await userEvent.keyboard("{ArrowLeft}{ArrowRight}{ArrowUp}{ArrowDown}");
+  expect(heading.textContent).toBe(before);
+
+  const calendarCheck = screen.container.querySelector<HTMLInputElement>(
+    ".sidebar input[type='checkbox']",
+  )!;
+  calendarCheck.focus();
+  await userEvent.keyboard("{ArrowLeft}{ArrowRight}");
+  expect(heading.textContent).toBe(before);
+});
+
+test("opening a side panel moves focus into .panel and restores it on close", async () => {
+  const screen = await setup();
+
+  const newBtn = screen.getByRole("button", { name: "New event" });
+  await newBtn.click();
+  await vi.waitFor(() => {
+    const panel = screen.container.querySelector(".panel");
+    expect(panel && panel.contains(document.activeElement)).toBe(true);
+  });
+  await userEvent.keyboard("{Escape}");
+  await expect.element(newBtn).toHaveFocus();
+
+  const recurringBtn = eventButton(screen, /Weekly sync/u);
+  await recurringBtn.click();
+  await vi.waitFor(() => {
+    const panel = screen.container.querySelector(".panel");
+    expect(panel && panel.contains(document.activeElement)).toBe(true);
+  });
+  await screen.getByRole("button", { name: "Edit" }).click();
+  await vi.waitFor(() => {
+    const panel = screen.container.querySelector(".panel .scope");
+    expect(panel && panel.contains(document.activeElement)).toBe(true);
+  });
+  await userEvent.keyboard("{Escape}");
+  await expect.element(recurringBtn).toHaveFocus();
+
+  const accountsBtn = screen.getByRole("button", { name: "Accounts" });
+  await accountsBtn.click();
+  await vi.waitFor(() => {
+    const panel = screen.container.querySelector(".panel");
+    expect(panel && panel.contains(document.activeElement)).toBe(true);
+  });
+  await userEvent.keyboard("{Escape}");
+  await expect.element(accountsBtn).toHaveFocus();
+});

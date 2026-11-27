@@ -52,6 +52,7 @@ vi.mock("$shared/ipc/bindings", async () => {
       emitNativeEvent("uiCommand", `preference.${key}=${value}`);
       return { accepted: true, operation_id: null };
     },
+    captionReplay: async () => undefined,
     mediaImport: native.import,
     blockerStats: native.blocked,
     timeCall: native.time,

@@ -1194,6 +1194,35 @@ export async function taskLists(profile: string, today: string): Promise<TaskLis
   return response.kind === "task_overview" ? response.lists : [];
 }
 
+const LINK_PAGES = 5;
+
+/**
+ * Finds an existing non-trashed task whose `context.url` equals `url`, searching
+ * by `title` across at most `LINK_PAGES` pages of `view: "all"` (completed tasks
+ * included; tasks renamed after creation are not matched).
+ */
+export async function findLinkedTask(
+  profile: string,
+  url: string,
+  title: string,
+): Promise<{ ok: true; id: string | null } | { ok: false }> {
+  const search = title.trim().slice(0, 256);
+  if (!url || !search) return { ok: true, id: null };
+  let after: string | null = null;
+  for (let page = 0; page < LINK_PAGES; page += 1) {
+    const response = await resourceCall(profile, {
+      kind: "list_tasks",
+      query: { list: null, view: "all", today: localDay(), search, limit: PAGE_SIZE, after },
+    });
+    if (response.kind !== "task_page") return { ok: false };
+    const found = response.items.find((item) => item.context?.url === url);
+    if (found) return { ok: true, id: found.id };
+    if (!response.next) return { ok: true, id: null };
+    after = response.next;
+  }
+  return { ok: true, id: null };
+}
+
 /** Sessions kept for hosts to come back to, beyond which the one used least
  *  recently is let go. One that is showing, or that holds anything unsaved,
  *  is never let go to make room. */

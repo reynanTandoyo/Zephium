@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { searchSections } from "../lib/settings-model";
 
 describe("settings discovery", () => {
@@ -129,49 +129,56 @@ it("offers SmartScreen search results only on Windows", async () => {
   vi.doUnmock("$shared/platform");
 });
 
-it.each([true, false])(
-  "About localizes update reasons and install timing (mac=%s)",
-  async (mac) => {
-    vi.resetModules();
-    vi.doMock("$shared/platform", () => ({ IS_MAC: mac, IS_WINDOWS: !mac }));
-    let reason: "previousInstallIncomplete" | "workNotSaved" | "activityCheckFailed" =
-      "previousInstallIncomplete";
-    vi.doMock("$domain/updates", () => ({
-      updates: {
-        status: () => ({ state: "ready", version: "1.0.5", retry_reason: reason }),
-        pendingRelaunch: () => false,
-      },
-      releaseNotesUrl: () => "",
-      systemUpdateTarget: () => null,
-    }));
-    try {
-      const { render } = await import("svelte/server");
-      const { default: AboutPage } = await import("../components/sections/AboutPage.svelte");
-      for (const [value, message] of [
-        [
-          "previousInstallIncomplete",
-          "The previous update did not finish. Your downloaded update is still ready to install.",
-        ],
-        ["activityCheckFailed", "Couldn’t check for active downloads. Try again."],
-        [
-          "workNotSaved",
-          "Your work could not be saved. The update is still ready; try again after saving.",
-        ],
-      ] as const) {
-        reason = value;
-        const html = render(AboutPage).body;
-        expect(html).toContain(message);
-        expect(html).toContain(
-          "New versions download in the background and install when you relaunch.",
-        );
-      }
-    } finally {
-      vi.doUnmock("$shared/platform");
-      vi.doUnmock("$domain/updates");
+describe("About localization", () => {
+  beforeAll(async () => {
+    await import("svelte/server");
+    await import("../components/sections/AboutPage.svelte");
+  }, 30_000);
+
+  it.each([true, false])(
+    "About localizes update reasons and install timing (mac=%s)",
+    async (mac) => {
       vi.resetModules();
-    }
-  },
-);
+      vi.doMock("$shared/platform", () => ({ IS_MAC: mac, IS_WINDOWS: !mac }));
+      let reason: "previousInstallIncomplete" | "workNotSaved" | "activityCheckFailed" =
+        "previousInstallIncomplete";
+      vi.doMock("$domain/updates", () => ({
+        updates: {
+          status: () => ({ state: "ready", version: "1.0.5", retry_reason: reason }),
+          pendingRelaunch: () => false,
+        },
+        releaseNotesUrl: () => "",
+        systemUpdateTarget: () => null,
+      }));
+      try {
+        const { render } = await import("svelte/server");
+        const { default: AboutPage } = await import("../components/sections/AboutPage.svelte");
+        for (const [value, message] of [
+          [
+            "previousInstallIncomplete",
+            "The previous update did not finish. Your downloaded update is still ready to install.",
+          ],
+          ["activityCheckFailed", "Couldn’t check for active downloads. Try again."],
+          [
+            "workNotSaved",
+            "Your work could not be saved. The update is still ready; try again after saving.",
+          ],
+        ] as const) {
+          reason = value;
+          const html = render(AboutPage).body;
+          expect(html).toContain(message);
+          expect(html).toContain(
+            "New versions download in the background and install when you relaunch.",
+          );
+        }
+      } finally {
+        vi.doUnmock("$shared/platform");
+        vi.doUnmock("$domain/updates");
+        vi.resetModules();
+      }
+    },
+  );
+});
 
 it.each([
   ["macOS 26.1.0", true],

@@ -30,6 +30,8 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
+          // Cap unit workers so parallel CI/cargo builds do not starve per-test module imports.
+          maxWorkers: 4,
           setupFiles: ["./vitest.setup.ts"],
           include: ["src/**/*.test.ts", "*.test.ts"],
           exclude: ["**/*.component.test.ts"],

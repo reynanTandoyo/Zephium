@@ -3,6 +3,7 @@
   month, so browsing it does not move the view until a day is chosen.
 -->
 <script lang="ts">
+  import { onMount } from "svelte";
   import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import IconButton from "$shared/ui/IconButton";
@@ -38,7 +39,11 @@
 
   const grid = $derived(monthGrid(shown, firstDay));
   const covered = $derived(new Set(visibleDays(view, anchor, firstDay).map(dayKey)));
-  const today = new Date();
+  let today = $state(new Date());
+  onMount(() => {
+    const timer = setInterval(() => (today = new Date()), 60_000);
+    return () => clearInterval(timer);
+  });
 </script>
 
 <section class="mini" aria-label={m.calendar_mini_label()}>

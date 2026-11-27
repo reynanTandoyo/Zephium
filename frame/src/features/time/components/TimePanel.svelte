@@ -1,6 +1,7 @@
 <!--
   Time in the sidebar: the day or week at a glance, focus, and where the time
-  went. Everything deeper lives on the Time page.
+  went. Everything deeper lives on the Time page. Today's events show whether
+  or not time is tracked, never in a private window.
 -->
 <script lang="ts">
   import { untrack } from "svelte";
@@ -98,6 +99,7 @@
     {#snippet icon()}<Icon icon={LockIcon} size={22} />{/snippet}
   </EmptyState>
 {:else if !tracking}
+  {#if preferences.enabled("calendar")}<div class="events-only"><TodayEvents /></div>{/if}
   <EmptyState title={m.time_off_title()} description={m.time_off_help()}>
     {#snippet icon()}<Icon icon={LockIcon} size={22} />{/snippet}
     {#snippet action()}<Button
@@ -270,5 +272,9 @@
     margin: 0;
     color: var(--color-faint);
     font-size: var(--text-caption);
+  }
+
+  .events-only {
+    padding: 6px 12px 0;
   }
 </style>
