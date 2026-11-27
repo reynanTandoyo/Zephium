@@ -38,10 +38,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): dropped — User decided on 2026-11-25: no fork releases or automatic updates; colleagues get the new setup .exe by hand. The updater stays pointed at the empty fork releases (harmless).
 
 ### T-0047 · Fix the AI apps mock in settings component tests
-- status: open
-- owner: —
+- status: done
+- owner: w8-frame
 - priority: P3 · difficulty: 2 · area: frame/src/features/settings/tests, frame/src/domain/ai
+- commit: 3ebea25f2
+- by: Reynan Henry Tandoyo
 - note (2026-11-14, migrated): `FeaturesLook.component.test.ts` passes but logs an unhandled rejection: `AiApps.scan` reads `response.value.apps` from a null mock (`apps.svelte.ts:47`). Comes from T-0008, not this batch.
+- note (2026-11-27, w8-frame): done — Added workAiApps mock returning WorkAiAppsV1 to FeaturesLook.component.test.ts so AiApps.scan no longer reads apps from null. Verified FeaturesLook.component.test.ts passes on Windows Chromium without unhandled rejections.
 
 ### T-049 · Review the round 2 review fixes before the release build
 - status: open
@@ -506,6 +509,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w1-db-track): done — Removed META v29-v32 and their fingerprints from migrations.rs, added convert_legacy_meta_if_needed with pinned v29-v32 fingerprints in fork_migrations.rs called from hub/mod.rs before open_meta_database, moved upgrade tests to FORK_META, and added v29/v30/v32 conversion and upstream-v29 non-touch tests. Verified cargo fmt, cargo test -p zephium-store --locked (457 passed, 1 ignored), and clippy --features work-execution -D warnings.
 - note (2026-11-27, w1-db-track): Review fixes (e19bc114a, 7937c247e): replaced ATTACH with two-phase two-connection conversion (B1/S3: Phase 1 clears+copies into fork.sqlite in BEGIN IMMEDIATE with per-table row count checks; Phase 2 re-checks version+fingerprint in meta BEGIN IMMEDIATE, drops legacy objects, sets user_version=28, and runs PRAGMA wal_checkpoint(TRUNCATE) per S2/S4); documented pre-existing fork.sqlite replacement policy (S1); kept migrations::tests private (NIT); added v31 conversion, fault-injection, pre-existing fork.sqlite, altered v30/v31, and Hub::open upstream-v29 refusal tests (S5); updated docs/security-model.md and CLAUDE.md (S6). Verified cargo fmt --all -- --check, cargo test -p zephium-store --locked (461 passed, 1 ignored), and clippy --features work-execution -D warnings (without work-execution only pre-existing T-069 warning in hub/work_document.rs:235).
 - note (2026-11-27, w1-db-track): Second review fixes: N1 (PRAGMA application_id marker in fork.sqlite; downgrade with empty legacy tables skips Phase 1 and drops empty tables, non-empty legacy tables refuse without modifying either file), S2b (Phase 1 reads meta inside one read transaction and Phase 2 re-verifies per-table counts inside BEGIN IMMEDIATE), F1/F2 (Phase 1 fault rollback, Phase 2 before-commit fault, partial fork prefix convergence, full-row EXCEPT + pragma_table_info fidelity test), D1 (honest wal_checkpoint(TRUNCATE) doc + busy check), NITs (cfg(test) FaultPoint hook, InvalidData error instead of InvalidParameterName, migrations.rs reduced to pub(crate) SchemaObject + schema_manifest). Verified cargo fmt --all -- --check, cargo test -p zephium-store --locked (467 passed, 1 ignored), conversations_round_trip alone (1 passed), clippy --features work-execution -D warnings (pass), clippy without feature (only pre-existing T-069 warning).
+- note (2026-11-27, w1-db-track): Coordinator gap fix: added fork_migrations::mark_authoritative(&fork) and called it in both Hub::open_prepared and Hub::in_memory after FORK_META applies (and at end of conversion), closing the fresh-profile downgrade and post-Phase-2 crash window gaps; added fresh_profile_downgrade_with_empty_legacy_tables_keeps_fork_rows and crash_between_phase_2_and_marker_recovers_on_next_normal_open tests; updated CLAUDE.md. Verified cargo fmt --all -- --check, cargo test -p zephium-store --locked (469 passed, 1 ignored), clippy --features work-execution -D warnings (pass), clippy without feature (only pre-existing T-069 warning in hub/work_document.rs:235).
 
 ### T-140 · Record the separate fork database track in CLAUDE.md
 - status: done
@@ -1352,9 +1356,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w7-mail): done — Added MAX_ALIASES=10 in limits.rs and clean_aliases in model.rs with unit tests. model::tests (6 passed), clippy -p zephium-mail -D warnings, and cargo fmt --check passed.
 
 ### T-109 · Store alias addresses per mail account and send them to the frame
-- status: claimed
+- status: done
 - owner: w7-mail
-- claimed: 2026-11-27T06:39+01:00
 - priority: P3 · difficulty: 1 · type: feature · area: desktop
 - milestone: T-063
 - why: Without stored aliases an invitation sent to an alias is not seen as addressed to the person and cannot be answered.
@@ -1377,12 +1380,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. Run the verify command, `cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings`, `cargo fmt --all -- --check` and `pnpm --dir frame run typecheck`.
 - accept: Mail tests pass including aliases_are_validated_before_storing; bindings show the two optional alias fields; frame typecheck passes.
 - verify: cargo test -p zephium-desktop --locked --lib mail::tests
+- verified: 2026-11-27
+- commit: d07ae7621
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): desktop/src/mail.rs (SETTING_RULES line 44 MailAccountV1 and MailAccountUpdateV1 structs account_out line 541 rule_set/store_rules lines 1073-1110 mail_update_account line 1905 mail_remove_account line 1987 test rules_cross_the_boundary_both_ways_and_are_validated_before_storing line 3124) crates/zephium-mail/src/model.rs clean_aliases (@a)
+- note (2026-11-27, w7-mail): done — Added mail.aliases setting, MailAccountV1.aliases, MailAccountUpdateV1.aliases, validation in mail_update_account, cleanup in mail_remove_account, unit test aliases_are_validated_before_storing, and regenerated bindings.ts. desktop mail::tests, clippy -p zephium-desktop -D warnings, cargo fmt --check, and frame typecheck (i18n, svelte-check, tsc6) all passed.
 
 ### T-110 · Load every invitation in a message and keep one per event
-- status: open
-- owner: —
+- status: claimed
+- owner: w7-mail
+- claimed: 2026-11-27T06:56+01:00
 - priority: P3 · difficulty: 2 · type: feature · area: frame/src/domain/mail-invitation
 - milestone: T-063
 - why: Today only the first calendar part of a message is read, so a second event in the same mail is never shown.
@@ -1593,8 +1601,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w6-cal-invite): done — Updated service/invite::put_invited to take instance: Option<&EventTime> and use serialize_event_over_itip_instance for instance-only invitations over a stored series; updated respond_invitation and apply_decline(KeepDeclined) to pass it; added answering_an_instance_only_update_keeps_the_organizers_override_lines in tests/patch.rs. Ran fmt, clippy --no-deps (pass), and T-131 test (pass).
 
 ### T-065 · Calendar UI: refresh 'today' after midnight and edit monthly/yearly days
-- status: open
-- owner: —
+- status: claimed
+- owner: w8-frame
+- claimed: 2026-11-27T06:57+01:00
 - priority: P3 · difficulty: 2 · type: bug · area: frame/src/features/calendar
 - files: frame/src/features/calendar/components/MonthGrid.svelte:52, RecurrenceFields.svelte
 - problem: MonthGrid computes `now` once, so the today mark is stale after midnight (TimeGrid refreshes every minute). Monthly and yearly day selectors of a repeat rule are shown read-only; only weekly weekdays are editable.
@@ -1681,15 +1690,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/time/components/TimePanel.svelte (branches at lines 96-111) frame/src/features/time/components/TodayEvents.svelte frame/src/features/time/tests/TodayEvents.component.test.ts (mocks local() helper and event fixture) frame/src/features/time/tests/TimeLook.component.test.ts (settingGet and timeCall mocks preferences.init and dispose) frame/src/features/newtab/components/NewTab.svelte line 92 (events are never shown in a private window)
 
 ### T-067 · Fix the pre-existing failing frame component tests
-- status: claimed
+- status: done
 - owner: w8-frame
-- claimed: 2026-11-27T06:48+01:00
 - priority: P2 · difficulty: 2 · type: bug · area: frame/src/app/browser/tests, frame/src/features/tasks/tests
 - files: NewTabLook.component.test.ts, NewTabCustomization.component.test.ts, Tasks.component.test.ts
 - problem: NewTabLook and NewTabCustomization component tests fail because captionReplay is not mocked; Tasks.component 'typing in a task says nothing about saving' fails on MutationObserver. They failed on the branch before the mail/calendar batch touched those files.
 - fix: Add the missing mocks / fix the observer setup; confirm on Windows Chromium (and note that hosted component CI runs on macOS WebKit).
 - accept: `pnpm --dir frame exec vitest run --project component` passes for these files.
+- commit: c3e48ca70
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
+- note (2026-11-27, w8-frame): forced done outside files: frame/src/app/browser/tests/NewTabCustomization.component.test.ts, frame/src/app/browser/tests/NewTabLook.component.test.ts, frame/src/features/tasks/tests/Tasks.component.test.ts, frame/vitest.component.setup.ts
+- note (2026-11-27, w8-frame): done — Added captionReplay mock to NewTabLook and NewTabCustomization component tests, awaited title visibility before querying .detail-save in Tasks.component.test.ts, and added the en-US Intl proxy to vitest.component.setup.ts. Verified all 3 files (37 tests) pass on Windows Chromium; macOS WebKit not run on this host.
 
 ### T-068 · Stop frame unit tests timing out when the machine is busy
 - status: done
@@ -1704,8 +1716,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w8-frame): done — Warmed ESLint in beforeAll (60s hook timeout) in architecture.config.test.ts, warmed svelte/server + AboutPage.svelte in beforeAll in settings-model.test.ts, and capped unit maxWorkers to 4 in vitest.config.ts to prevent worker contention. Verified full pnpm --dir frame run check (206 unit files, 1577 tests) passing alongside cargo check -p zephium-core.
 
 ### T-069 · Fix the zephium-store clippy warning without the work-execution feature
-- status: open
-- owner: —
+- status: claimed
+- owner: w9-misc
+- claimed: 2026-11-27T06:56+01:00
 - priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-store/src/hub/work_document.rs
 - problem: `cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings` alone fails on an unused `media` variable at work_document.rs:235 when zephium-store is built without the `work-execution` feature. The workspace clippy passes because another crate enables the feature. Baseline upstream code.
 - fix: Gate the variable with the same cfg as its use (or report upstream).
@@ -2294,8 +2307,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w6-cal-invite): done — Added 4 regression tests in tests/patch.rs covering occurrence moves, master edits on series with overrides, long folded lines, and override deletion. Ran fmt, clippy --no-deps (pass), and tests::patch (20 passed).
 
 ### T-159 · Refresh today highlight across midnight in calendar views
-- status: open
-- owner: —
+- status: claimed
+- owner: w8-frame
+- claimed: 2026-11-27T06:57+01:00
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/calendar
 - summary: Update today/now across midnight in AgendaList, MiniMonth and MonthGrid.
 - files: frame/src/features/calendar/components/AgendaList.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte
