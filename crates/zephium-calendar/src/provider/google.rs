@@ -696,3 +696,109 @@ pub async fn delete_occurrence(
     let url = event_url(calendar_url, &instance_id(series, all_day, instance))?;
     delete_at(api, url, None).await
 }
+
+fn response_status(partstat: PartStat) -> &'static str {
+    match partstat {
+        PartStat::Accepted => "accepted",
+        PartStat::Declined => "declined",
+        PartStat::Tentative => "tentative",
+        PartStat::NeedsAction | PartStat::Delegated => "needsAction",
+    }
+}
+
+fn person_json(person: &Person, include_response: bool) -> Value {
+    let mut obj = json!({ "email": person.email });
+    if let Some(name) = &person.name {
+        obj["displayName"] = json!(name);
+    }
+    if include_response {
+        obj["responseStatus"] = json!(response_status(person.partstat));
+    }
+    obj
+}
+
+/// Finds the provider id of an active event with `uid` (`iCalUID`), if any.
+pub async fn find_by_ical_uid(
+    api: &Api<'_>,
+    calendar_url: &str,
+    uid: &str,
+) -> Result<Option<String>> {
+    if !id_ok(uid) {
+        return Err(CalendarError::InvalidInput);
+    }
+    let mut url = calendar_events_url(calendar_url)?;
+    {
+        let mut query = url.query_pairs_mut();
+        query.append_pair("iCalUID", uid);
+        query.append_pair("showDeleted", "false");
+        query.append_pair("maxResults", "5");
+    }
+    let response = api
+        .call(HttpRequest::new(Method::Get, url).header("accept", "application/json"))
+        .await?;
+    check_status(response.status)?;
+    let page: EventsPage = parse_json(&response)?;
+    Ok(page
+        .items
+        .iter()
+        .filter_map(|value| value.get("id").and_then(Value::as_str))
+        .find(|id| id_ok(id))
+        .map(str::to_owned))
+}
+
+/// Imports an invited event under its organizer `iCalUID` without sending
+/// Google notifications. Returns the item to cache.
+pub async fn import(api: &Api<'_>, calendar_url: &str, event: &Event) -> Result<Vec<Item>> {
+    if !id_ok(&event.uid) {
+        return Err(CalendarError::InvalidInput);
+    }
+    let mut url = calendar_events_url(calendar_url)?;
+    url.path_segments_mut()
+        .map_err(|_| CalendarError::InvalidInput)?
+        .push("import");
+    let mut body = event_body(event, true);
+    body["iCalUID"] = json!(event.uid);
+    body["sequence"] = json!(event.sequence);
+    body["status"] = json!(if event.status == EventStatus::Tentative {
+        "tentative"
+    } else {
+        "confirmed"
+    });
+    if let Some(organizer) = &event.organizer {
+        body["organizer"] = person_json(organizer, false);
+    }
+    if !event.attendees.is_empty() {
+        body["attendees"] = json!(event
+            .attendees
+            .iter()
+            .map(|person| person_json(person, true))
+            .collect::<Vec<_>>());
+    }
+    let request = json_request(Method::Post, url, &body, None)?;
+    single_item(&api.call(request).await?)
+}
+
+/// Records the signed-in person's response on an event Google already holds,
+/// without sending Google notifications (`sendUpdates=none`).
+pub async fn respond(
+    api: &Api<'_>,
+    calendar_url: &str,
+    id: &str,
+    own_email: &str,
+    partstat: PartStat,
+) -> Result<Vec<Item>> {
+    if own_email.is_empty() || own_email.len() > 320 || own_email.chars().any(char::is_control) {
+        return Err(CalendarError::InvalidInput);
+    }
+    let mut url = event_url(calendar_url, id)?;
+    url.query_pairs_mut().append_pair("sendUpdates", "none");
+    let body = json!({
+        "attendeesOmitted": true,
+        "attendees": [{
+            "email": own_email,
+            "responseStatus": response_status(partstat),
+        }],
+    });
+    let request = json_request(Method::Patch, url, &body, None)?;
+    single_item(&api.call(request).await?)
+}
