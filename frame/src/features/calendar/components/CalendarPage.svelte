@@ -446,6 +446,10 @@
             initial={panel.form}
             editing={panel.editing !== null}
             scope={panel.scope}
+            fixedTimes={panel.editing !== null &&
+              panel.scope === "all" &&
+              panel.editing.occurrence.recurring &&
+              !panel.editing.occurrence.series_start}
             calendars={editorCalendars}
             pending={calendar.busy() === "save"}
             fault={panelFault}

@@ -793,3 +793,65 @@ test("the editor shows the one-reminder hint for Microsoft calendars and omits i
     .element(screen.getByText("Microsoft calendars keep one reminder per event."))
     .not.toBeInTheDocument();
 });
+
+test("editing all events of a Microsoft series locks times and repeat rule", async () => {
+  native.update.mockResolvedValue(ok({ calendar_id: "c-ms", uid: "s1" }));
+  native.server.accounts = [
+    {
+      id: "a-ms",
+      kind: "microsoft",
+      name: "Work 365",
+      server_url: "https://graph.microsoft.com/v1.0",
+      username: "me@contoso.com",
+      oauth: { client_id: "ms-client", tenant: "common" },
+    },
+  ];
+  native.server.calendars = [
+    {
+      id: "c-ms",
+      account_id: "a-ms",
+      url: "https://graph.microsoft.com/v1.0/me/calendars/c-ms",
+      name: "Work 365",
+      color: "#2255aa",
+      read_only: false,
+      visible: true,
+    },
+  ];
+  native.server.events = [
+    occurrence({
+      calendar_id: "c-ms",
+      uid: "s1",
+      summary: "Weekly Sync",
+      recurring: true,
+      recurrence_id: at("10:00:00"),
+      series_start: null,
+      series_end: null,
+      rrule: null,
+      recurrence: null,
+    }),
+  ];
+  const screen = await setup();
+
+  await screen.getByRole("button", { name: /Weekly Sync/u }).click();
+  await screen.getByRole("button", { name: "Edit" }).click();
+  await screen.getByRole("button", { name: "All events" }).click();
+
+  await expect.element(screen.getByLabelText("All day")).toBeDisabled();
+  await expect.element(screen.getByLabelText("Start date")).toBeDisabled();
+  await expect.element(screen.getByLabelText("Start time")).toBeDisabled();
+  await expect.element(screen.getByLabelText("End date")).toBeDisabled();
+  await expect.element(screen.getByLabelText("End time")).toBeDisabled();
+  await expect.element(screen.getByLabelText("Repeat")).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByText("The times and repeat rule of this series cannot be changed here."))
+    .toBeVisible();
+
+  await screen.getByLabelText("Title").fill("Weekly Sync Updated");
+  await screen.getByRole("button", { name: "Save" }).click();
+
+  await vi.waitFor(() => expect(native.update).toHaveBeenCalledTimes(1));
+  const [, , sentDraft] = native.update.mock.calls[0] as [string, string, CalendarEventDraftV1];
+  expect(sentDraft.summary).toBe("Weekly Sync Updated");
+  expect(sentDraft.rrule).toBeNull();
+  expect(sentDraft.recurrence).toBeNull();
+});

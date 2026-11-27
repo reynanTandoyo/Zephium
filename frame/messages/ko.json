@@ -3986,6 +3986,7 @@
   "calendar_oauth_help": "Zephium에는 로그인용 등록 정보가 포함되어 있지 않습니다. 본인의 Microsoft 또는 Google 계정에 작은 앱을 한 번 등록하고 그 클라이언트 ID를 여기에 붙여 넣으세요. Microsoft에는 Graph 권한 Calendars.ReadWrite가, Google에는 Google Calendar API와 캘린더 범위가 필요합니다. 단계는 Zephium 소스의 docs/fork-oauth.md D 섹션에 있습니다.",
   "calendar_oauth_microsoft_note": "Microsoft는 일정당 알림을 하나만 유지합니다. 반복 일정의 모든 일정을 변경하면 제목, 장소, 메모 및 알림만 변경되며 시간과 반복 규칙은 그대로 유지됩니다.",
   "calendar_microsoft_one_reminder": "Microsoft 캘린더는 일정당 알림을 하나만 유지합니다.",
+  "calendar_series_times_fixed": "이 시리즈의 시간과 반복 규칙은 여기에서 변경할 수 없습니다.",
   "calendar_fault_unsupported": "이 캘린더 서비스는 해당 변경을 지원하지 않습니다.",
   "calendar_account_google": "Google Calendar",
   "calendar_account_microsoft": "Microsoft 365",

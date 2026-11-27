@@ -23,6 +23,7 @@
     initial,
     editing,
     scope,
+    fixedTimes = false,
     calendars,
     pending,
     fault,
@@ -34,6 +35,8 @@
     editing: boolean;
     /** Which events a repeating event's change applies to; null when it does not repeat. */
     scope: Scope | null;
+    /** True when the series's times and repeat rule cannot be changed here. */
+    fixedTimes?: boolean;
     calendars: readonly { id: string; name: string; oneReminder?: boolean }[];
     pending: boolean;
     fault: CalendarFault | null;
@@ -101,16 +104,24 @@
   <Switch
     label={m.calendar_all_day()}
     checked={form.allDay}
+    disabled={fixedTimes}
     onchange={(checked) => (form.allDay = checked)}
   />
 
   <div class="pair">
-    <Field label={m.calendar_field_start_date()} type="date" bind:value={form.startDate} required />
+    <Field
+      label={m.calendar_field_start_date()}
+      type="date"
+      bind:value={form.startDate}
+      disabled={fixedTimes}
+      required
+    />
     {#if !form.allDay}
       <Field
         label={m.calendar_field_start_time()}
         type="time"
         bind:value={form.startTime}
+        disabled={fixedTimes}
         required
       />
     {/if}
@@ -120,11 +131,18 @@
       label={m.calendar_field_end_date()}
       type="date"
       bind:value={form.endDate}
+      disabled={fixedTimes}
       required
       error={invalid === "range" ? m.calendar_error_range() : undefined}
     />
     {#if !form.allDay}
-      <Field label={m.calendar_field_end_time()} type="time" bind:value={form.endTime} required />
+      <Field
+        label={m.calendar_field_end_time()}
+        type="time"
+        bind:value={form.endTime}
+        disabled={fixedTimes}
+        required
+      />
     {/if}
   </div>
 
@@ -133,6 +151,8 @@
 
   {#if scope === "this"}
     <p class="hint">{m.calendar_scope_this_hint()}</p>
+  {:else if fixedTimes}
+    <p class="hint">{m.calendar_series_times_fixed()}</p>
   {:else}
     <RecurrenceFields
       bind:recurrence={form.recurrence}

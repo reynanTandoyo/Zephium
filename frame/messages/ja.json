@@ -3986,6 +3986,7 @@
   "calendar_oauth_help": "Zephium にはサインイン用の登録情報は含まれていません。ご自身の Microsoft または Google アカウントで小さなアプリを一度登録し、そのクライアント ID をここに貼り付けてください。Microsoft には Graph の権限 Calendars.ReadWrite、Google には Google Calendar API とそのカレンダースコープが必要です。手順は Zephium ソース内の docs/fork-oauth.md のセクション D にあります。",
   "calendar_oauth_microsoft_note": "Microsoft は予定ごとに 1 つのリマインダーのみを保持します。定期的な予定をすべて変更すると、件名、場所、メモ、リマインダーのみが変更され、日時と繰り返しのルールは維持されます。",
   "calendar_microsoft_one_reminder": "Microsoft カレンダーでは予定ごとに 1 つのリマインダーのみ保持されます。",
+  "calendar_series_times_fixed": "このシリーズの日時と繰り返しのルールはここでは変更できません。",
   "calendar_fault_unsupported": "このカレンダーサービスはその変更に対応していません。",
   "calendar_account_google": "Google Calendar",
   "calendar_account_microsoft": "Microsoft 365",

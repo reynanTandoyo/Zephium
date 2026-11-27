@@ -3986,6 +3986,7 @@
   "calendar_oauth_help": "Zephium no incluye ningún registro de inicio de sesión. Registra una app pequeña una sola vez en tu propia cuenta de Microsoft o Google y pega aquí su ID de cliente. Microsoft necesita el permiso de Graph Calendars.ReadWrite; Google necesita la API de Google Calendar y su ámbito de calendario. Los pasos están en docs/fork-oauth.md, sección D, en el código fuente de Zephium.",
   "calendar_oauth_microsoft_note": "Microsoft conserva un recordatorio por evento. Al cambiar todos los eventos de una serie solo se actualizan el título, el lugar, las notas y el recordatorio; las horas y la regla de repetición no cambian.",
   "calendar_microsoft_one_reminder": "Los calendarios de Microsoft conservan un recordatorio por evento.",
+  "calendar_series_times_fixed": "Las horas y la regla de repetición de esta serie no se pueden cambiar aquí.",
   "calendar_fault_unsupported": "Este servicio de calendario no admite ese cambio.",
   "calendar_account_google": "Google Calendar",
   "calendar_account_microsoft": "Microsoft 365",
