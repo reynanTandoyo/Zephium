@@ -11,8 +11,10 @@
 - task: T-141
 - topic: upstream-sync
 - code: desktop/src/lib.rs, crates/zephium-store/src/migrations.rs, upstream-merge-report.md
+- rests-on: ASM-004
 - history: 2026-11-26T23:35:27+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:27+01:00 reynan via reynan-claude: approved
+- history: 2026-11-27T06:43:00+01:00 reynan via reynan-claude: changed — rests on ASM-004
 
 ## Observation
 

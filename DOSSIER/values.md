@@ -57,3 +57,13 @@
 - note: META user_version of the installed Zephium Custom and Dev profiles (assumed, ASM-001)
 - history: 2026-11-26T23:35:41+01:00 reynan via reynan-claude: set — 32
 
+## upstream.latest-checked
+
+- value: a99a6411a
+- dimensionless: yes
+- valid-from: 2026-11-27T06:43:01+01:00
+- source: git fetch upstream 2026-11-26; merge-tree check 2026-11-27
+- note: upstream/main checked for conflicts; 26 conflicted files (25 from the report plus frame/src/domain/voice/settings.svelte.ts)
+- key: yes
+- history: 2026-11-27T06:43:01+01:00 reynan via reynan-claude: set — a99a6411a
+

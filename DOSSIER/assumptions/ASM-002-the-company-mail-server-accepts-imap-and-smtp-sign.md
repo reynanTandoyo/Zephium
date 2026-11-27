@@ -8,11 +8,13 @@
 - via: reynan-claude
 - approved: 2026-11-26T23:35:29+01:00 by reynan
 - valid-from: 2026-11-26T23:35:29+01:00
-- state: open
+- state: confirmed
 - task: T-085
 - topic: mail,oauth
+- confirmed: 2026-11-27T06:43:01+01:00 by reynan
 - history: 2026-11-26T23:35:29+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:29+01:00 reynan via reynan-claude: approved
+- history: 2026-11-27T06:43:01+01:00 reynan via reynan-claude: confirmed — reynan: the company mail account is set up with email address, password and server (IMAP), no Microsoft or Google sign-in
 
 ## Assumption
 
@@ -25,3 +27,7 @@ T-0019 confirmed IMAP; password sign-in was not tried against the real server ye
 ## Affects
 
 T-051, T-085
+
+## Confirmation
+
+reynan: the company mail account is set up with email address, password and server (IMAP), no Microsoft or Google sign-in

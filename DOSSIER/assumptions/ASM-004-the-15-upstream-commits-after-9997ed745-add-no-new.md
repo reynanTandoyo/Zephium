@@ -8,11 +8,14 @@
 - via: reynan-claude
 - approved: 2026-11-26T23:35:29+01:00 by reynan
 - valid-from: 2026-11-26T23:35:29+01:00
-- state: open
+- state: wrong
 - task: T-141
 - topic: upstream-sync
+- refuted: 2026-11-27T06:43:00+01:00 by reynan
+- valid-until: 2026-11-27T06:43:00+01:00
 - history: 2026-11-26T23:35:29+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:29+01:00 reynan via reynan-claude: approved
+- history: 2026-11-27T06:43:00+01:00 reynan via reynan-claude: refuted
 
 ## Assumption
 
@@ -25,3 +28,7 @@ Only 9997ed745 was analysed with git merge-tree; the newer commits were fetched 
 ## Affects
 
 T-141, T-142, upstream-merge-report.md
+
+## Confirmation
+
+git merge-tree on 2026-11-27 against upstream/main a99a6411a: one new conflicted file, frame/src/domain/voice/settings.svelte.ts (FND-019); the analysis of 9997ed745 is out of date

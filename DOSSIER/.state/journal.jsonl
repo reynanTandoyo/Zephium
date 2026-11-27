@@ -113,3 +113,12 @@
 {"time":"2026-11-26T23:36:12+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"howto","id":"HOW-002","event":"created","detail":"draft"}
 {"time":"2026-11-26T23:36:13+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"howto","id":"HOW-003","event":"created","detail":"draft"}
 {"time":"2026-11-26T23:36:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"term","id":"GLOSSARY","event":"added","detail":"IPC"}
+{"time":"2026-11-27T06:25:00+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-019","event":"created","detail":"approved"}
+{"time":"2026-11-27T06:36:16+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-020","event":"created","detail":"approved"}
+{"time":"2026-11-27T06:43:00+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"refute","id":"ASM-004","event":"refuted","detail":""}
+{"time":"2026-11-27T06:43:00+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"refute","id":"FND-008","event":"changed","detail":"rests on ASM-004"}
+{"time":"2026-11-27T06:43:00+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"refute","id":"FND-017","event":"changed","detail":"rests on ASM-004"}
+{"time":"2026-11-27T06:43:00+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"refute","id":"FND-019","event":"changed","detail":"rests on ASM-004"}
+{"time":"2026-11-27T06:43:01+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"confirm","id":"ASM-002","event":"confirmed","detail":"reynan: the company mail account is set up with email address, password and server (IMAP), no Microsoft or Google sign-in"}
+{"time":"2026-11-27T06:43:01+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"value","id":"VALUES","event":"set","detail":"upstream.latest-checked: a99a6411a"}
+{"time":"2026-11-27T06:49:15+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-021","event":"created","detail":"approved"}
