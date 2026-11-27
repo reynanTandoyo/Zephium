@@ -45,6 +45,9 @@ const SETTING_RULES: &str = "mail.rules";
 /// JSON map of account id to that account's cleaned aliases, at most
 /// [`zephium_mail::limits::MAX_ALIASES`] each, never an address of another account.
 const SETTING_ALIASES: &str = "mail.aliases";
+/// JSON array of account ids whose sign-in was refused, kept across restarts
+/// so watchers do not retry until the account is updated or manually synced.
+const SETTING_SIGN_IN_FAILED: &str = "mail.sign_in_failed";
 const EVENT_COMPOSE: &str = "zephium:mail-compose";
 const MAX_IN_FLIGHT: usize = 8;
 const MAX_DRAFT_BYTES: usize = 48 * 1024 * 1024;
@@ -1185,7 +1188,7 @@ fn runtime() -> std::sync::Arc<Runtime> {
                 )
                 .with_tokens(oauth::token_manager()),
                 watchers: Mutex::new(HashMap::new()),
-                sign_in_failed: Mutex::new(std::collections::HashSet::new()),
+                sign_in_failed: Mutex::new(load_sign_in_failed()),
             })
         })
         .clone()
@@ -1473,6 +1476,36 @@ fn watch_failure(error: MailError, backoff: u64) -> WatchStep {
     }
 }
 
+fn parse_sign_in_failed(json: &str) -> std::collections::HashSet<String> {
+    serde_json::from_str::<Vec<String>>(json)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|id| mail::id_ok(id))
+        .collect()
+}
+
+fn serialize_sign_in_failed(set: &std::collections::HashSet<String>) -> Option<String> {
+    let mut ids: Vec<&str> = set.iter().map(String::as_str).collect();
+    ids.sort_unstable();
+    serde_json::to_string(&ids).ok()
+}
+
+fn load_sign_in_failed() -> std::collections::HashSet<String> {
+    use zephium_core::ports::store::Store;
+    APP_STORE
+        .get()
+        .and_then(|store| store.app_setting(SETTING_SIGN_IN_FAILED))
+        .map(|json| parse_sign_in_failed(&json))
+        .unwrap_or_default()
+}
+
+fn save_sign_in_failed(set: &std::collections::HashSet<String>) {
+    use zephium_core::ports::store::Store;
+    if let (Some(json), Some(store)) = (serialize_sign_in_failed(set), APP_STORE.get()) {
+        let _ = store.set_app_setting(SETTING_SIGN_IN_FAILED.to_owned(), json);
+    }
+}
+
 fn is_sign_in_failed(account_id: &str) -> bool {
     runtime()
         .sign_in_failed
@@ -1483,11 +1516,15 @@ fn is_sign_in_failed(account_id: &str) -> bool {
 /// Records or clears the sign-in state and tells the frame when it changed.
 fn set_sign_in_failed(app: &tauri::AppHandle, runtime: &Runtime, account_id: &str, failed: bool) {
     let changed = runtime.sign_in_failed.lock().is_ok_and(|mut set| {
-        if failed {
+        let changed = if failed {
             set.insert(account_id.to_owned())
         } else {
             set.remove(account_id)
+        };
+        if changed {
+            save_sign_in_failed(&set);
         }
+        changed
     });
     if changed {
         emit(
@@ -2086,7 +2123,9 @@ pub(crate) async fn mail_remove_account(caller: WebviewWindow, account: String) 
             stop.notify_one();
         }
         if let Ok(mut failed) = runtime.sign_in_failed.lock() {
-            failed.remove(&account);
+            if failed.remove(&account) {
+                save_sign_in_failed(&failed);
+            }
         }
         runtime.engine.forget(&account).await;
         OsVault.remove(&account)?;
@@ -3426,5 +3465,21 @@ Bcc: x"
         }"##;
         let update: MailAccountUpdateV1 = serde_json::from_str(json).expect("update");
         assert!(update.aliases.is_none());
+    }
+
+    #[test]
+    fn sign_in_failed_round_trips_and_blocks_watcher_on_restart() {
+        let mut failed = std::collections::HashSet::new();
+        failed.insert("acc-1".to_owned());
+        let json = serialize_sign_in_failed(&failed).expect("json");
+        let restored = parse_sign_in_failed(&json);
+        assert!(restored.contains("acc-1"));
+        assert!(parse_sign_in_failed(r#"["../bad","acc-2"]"#) == ["acc-2".to_owned()].into());
+
+        let running = std::collections::HashSet::new();
+        let accounts = vec!["acc-1".to_owned(), "acc-2".to_owned()];
+        let (start, stop) = watcher_plan(true, &running, &accounts, &restored);
+        assert_eq!(start, vec!["acc-2".to_owned()]);
+        assert!(stop.is_empty());
     }
 }
