@@ -1587,48 +1587,128 @@ pub(crate) fn install(app: &tauri::AppHandle) {
 // Autoconfig over HTTPS
 // ---------------------------------------------------------------------------
 
-struct HttpsFetcher(reqwest::Client);
+type Lookup = fn(&str) -> std::io::Result<Vec<std::net::SocketAddr>>;
 
-impl HttpsFetcher {
-    fn new() -> Option<Self> {
-        // The same policy as the image fetcher: no proxy (it would resolve
-        // names where the address check cannot see), public addresses only
-        // at connect time, and every redirect passes `check_url` again, so a
-        // redirect cannot lead to a private, loopback or link-local host.
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(8))
+fn system_lookup(host: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+    std::net::ToSocketAddrs::to_socket_addrs(&(host, 0)).map(Iterator::collect)
+}
+
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// HTTPS fetcher for public targets: each hop is resolved and checked locally
+/// before connecting, direct connections are pinned to the checked addresses,
+/// the system proxy is used when set, and requests carry no cookies or referrer
+/// over `https:` only.
+struct PublicHttps {
+    timeout: Duration,
+    connect_timeout: Duration,
+    lookup: Lookup,
+    proxy: Option<String>,
+}
+
+impl PublicHttps {
+    fn new(timeout: Duration, connect_timeout: Duration) -> Self {
+        Self {
+            timeout,
+            connect_timeout,
+            lookup: system_lookup,
+            proxy: None,
+        }
+    }
+
+    #[cfg(test)]
+    fn with(lookup: Lookup, proxy: String) -> Self {
+        Self {
+            timeout: Duration::from_secs(8),
+            connect_timeout: Duration::from_secs(8),
+            lookup,
+            proxy: Some(proxy),
+        }
+    }
+
+    fn client(
+        &self,
+        url: &reqwest::Url,
+        pinned: &[std::net::SocketAddr],
+    ) -> Result<reqwest::Client, MailError> {
+        let mut builder = reqwest::Client::builder()
             .user_agent("Zephium")
-            .no_proxy()
             .https_only(true)
             .referer(false)
-            .dns_resolver(std::sync::Arc::new(PublicOnlyResolver))
-            .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                // `previous` includes the first request.
-                let followed = attempt.previous().len().saturating_sub(1);
-                if remote_images::redirect_allowed(followed, attempt.url()) {
-                    attempt.follow()
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .pool_max_idle_per_host(0)
+            .connect_timeout(self.connect_timeout)
+            .timeout(self.timeout);
+        if let Some(domain) = url.domain() {
+            builder = builder.resolve_to_addrs(domain, pinned);
+        }
+        if let Some(proxy) = &self.proxy {
+            builder = builder
+                .proxy(reqwest::Proxy::all(proxy.as_str()).map_err(|_| MailError::Internal)?);
+        }
+        builder.build().map_err(|_| MailError::Internal)
+    }
+
+    async fn get(
+        &self,
+        raw: &str,
+        accept: Option<&'static str>,
+    ) -> Result<reqwest::Response, MailError> {
+        let mut url = remote_images::check_url(raw)?;
+        for followed in 0..=remote_images::MAX_REMOTE_REDIRECTS {
+            let target = url.clone();
+            let lookup = self.lookup;
+            let pinned = tokio::time::timeout(
+                LOOKUP_TIMEOUT,
+                tokio::task::spawn_blocking(move || {
+                    remote_images::checked_addresses(&target, lookup)
+                }),
+            )
+            .await
+            .map_err(|_| MailError::Timeout)?
+            .map_err(|_| MailError::Internal)??;
+            let client = self.client(&url, &pinned)?;
+            let mut req = client.get(url.clone());
+            if let Some(accept) = accept {
+                req = req.header("accept", accept);
+            }
+            let response = req.send().await.map_err(|error| {
+                if error.is_timeout() {
+                    MailError::Timeout
                 } else {
-                    attempt.stop()
+                    MailError::Offline
                 }
-            }))
-            .build()
-            .ok()?;
-        Some(Self(client))
+            })?;
+            if !response.status().is_redirection() {
+                return Ok(response);
+            }
+            url = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|location| remote_images::next_hop(followed, &url, location))
+                .ok_or(MailError::NotFound)?;
+        }
+        Err(MailError::NotFound)
+    }
+}
+
+struct HttpsFetcher(PublicHttps);
+
+impl HttpsFetcher {
+    fn new() -> Self {
+        Self(PublicHttps::new(
+            Duration::from_secs(8),
+            Duration::from_secs(8),
+        ))
     }
 }
 
 impl ConfigFetcher for HttpsFetcher {
     fn fetch<'a>(&'a self, url: &'a str) -> BoxFuture<'a, Result<Vec<u8>, MailError>> {
         Box::pin(async move {
-            // Plain `https:` to a public host; the resolver checks the addresses.
-            let url = remote_images::check_url(url)?;
-            let mut response = self
-                .0
-                .get(url)
-                .send()
-                .await
-                .map_err(|_| MailError::Offline)?;
-            // A redirect the policy stopped arrives as a 3xx: not a config.
+            let mut response = self.0.get(url, None).await?;
             if !response.status().is_success()
                 || remote_images::check_url(response.url().as_str()).is_err()
             {
@@ -1656,64 +1736,17 @@ impl ConfigFetcher for HttpsFetcher {
 // Remote images over HTTPS
 // ---------------------------------------------------------------------------
 
-/// Resolves a host name and keeps only public addresses, so a name that
-/// points inside the person's network (or changes its answer between a check
-/// and the connection) cannot be used to reach it.
-struct PublicOnlyResolver;
-
-fn public_only(addresses: Vec<std::net::SocketAddr>) -> Vec<std::net::SocketAddr> {
-    addresses
-        .into_iter()
-        .filter(|address| remote_images::is_public_ip(address.ip()))
-        .collect()
-}
-
-impl reqwest::dns::Resolve for PublicOnlyResolver {
-    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
-        let host = name.as_str().to_owned();
-        Box::pin(async move {
-            let found = tokio::task::spawn_blocking(move || {
-                std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), 0))
-                    .map(|addresses| addresses.collect::<Vec<_>>())
-            })
-            .await
-            .map_err(|error| Box::new(error) as Box<dyn std::error::Error + Send + Sync>)??;
-            let public = public_only(found);
-            if public.is_empty() {
-                return Err("no public address".into());
-            }
-            Ok(Box::new(public.into_iter()) as reqwest::dns::Addrs)
-        })
-    }
-}
-
-/// Fetches remote images: no cookies, no referrer, no proxy (a proxy would
-/// resolve names where the address check cannot see), `https` only, a bounded
-/// number of redirects that each pass the same URL policy.
-struct ReqwestImages(reqwest::Client);
+/// Fetches remote images: no cookies, no referrer, `https` only, every hop
+/// checked against public addresses before connecting directly or through the
+/// system proxy, with a bounded number of redirects.
+struct ReqwestImages(PublicHttps);
 
 impl ReqwestImages {
-    fn new() -> Option<Self> {
-        let client = reqwest::Client::builder()
-            .user_agent("Zephium")
-            .no_proxy()
-            .https_only(true)
-            .referer(false)
-            .connect_timeout(Duration::from_secs(6))
-            .timeout(remote_images::REMOTE_IMAGE_TIMEOUT)
-            .dns_resolver(std::sync::Arc::new(PublicOnlyResolver))
-            .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                // `previous` includes the first request.
-                let followed = attempt.previous().len().saturating_sub(1);
-                if remote_images::redirect_allowed(followed, attempt.url()) {
-                    attempt.follow()
-                } else {
-                    attempt.stop()
-                }
-            }))
-            .build()
-            .ok()?;
-        Some(Self(client))
+    fn new() -> Self {
+        Self(PublicHttps::new(
+            remote_images::REMOTE_IMAGE_TIMEOUT,
+            Duration::from_secs(6),
+        ))
     }
 }
 
@@ -1724,22 +1757,13 @@ impl ImageFetcher for ReqwestImages {
         max_bytes: usize,
     ) -> BoxFuture<'a, Result<FetchedImage, MailError>> {
         Box::pin(async move {
-            // The policy again, in case a caller skipped it.
-            remote_images::check_url(url.as_str())?;
             let mut response = self
                 .0
-                .get(url.clone())
-                .header("accept", "image/png,image/jpeg,image/gif,image/webp")
-                .send()
-                .await
-                .map_err(|error| {
-                    if error.is_timeout() {
-                        MailError::Timeout
-                    } else {
-                        MailError::Offline
-                    }
-                })?;
-            // A redirect that the policy stopped arrives as a 3xx: not an image.
+                .get(
+                    url.as_str(),
+                    Some("image/png,image/jpeg,image/gif,image/webp"),
+                )
+                .await?;
             if !response.status().is_success()
                 || remote_images::check_url(response.url().as_str()).is_err()
             {
@@ -1783,7 +1807,7 @@ pub(crate) async fn mail_autoconfig(
     email: String,
 ) -> Reply<MailAutoconfigV1> {
     let _permit = gate(&caller, "mail_autoconfig")?;
-    let fetcher = HttpsFetcher::new().ok_or(MailErrorV1::Internal)?;
+    let fetcher = HttpsFetcher::new();
     let found = autoconfig::discover(email.trim(), &fetcher).await;
     log("autoconfig", found.is_ok());
     Ok(match found? {
@@ -2318,7 +2342,7 @@ pub(crate) async fn mail_fetch_remote_images(
         let account = load_account(&account).await?;
         let body = read_body(&account, &folder, uid).await?;
         let html = body.html.as_deref().ok_or(MailError::InvalidInput)?;
-        let fetcher = ReqwestImages::new().ok_or(MailError::Internal)?;
+        let fetcher = ReqwestImages::new();
         remote_images::fetch_remote_images(html, &urls, &fetcher).await
     }
     .await;
@@ -3110,7 +3134,7 @@ mod tests {
 
     #[test]
     fn the_autoconfig_client_refuses_private_targets_and_redirects_to_them() {
-        let fetcher = HttpsFetcher::new().expect("client");
+        let fetcher = HttpsFetcher::new();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -3145,28 +3169,8 @@ mod tests {
     }
 
     #[test]
-    fn the_image_resolver_drops_every_non_public_address() {
-        let addresses = [
-            "127.0.0.1",
-            "10.1.2.3",
-            "192.168.0.9",
-            "169.254.1.1",
-            "::1",
-            "fe80::1",
-            "93.184.216.34",
-        ]
-        .iter()
-        .map(|ip| std::net::SocketAddr::new(ip.parse().expect("ip"), 0))
-        .collect();
-        let kept = public_only(addresses);
-        assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].ip().to_string(), "93.184.216.34");
-        assert!(public_only(vec!["10.0.0.1:0".parse().expect("addr")]).is_empty());
-    }
-
-    #[test]
     fn the_image_client_builds_and_refuses_unsafe_urls_before_any_request() {
-        let fetcher = ReqwestImages::new().expect("client");
+        let fetcher = ReqwestImages::new();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -3180,6 +3184,56 @@ mod tests {
             let result = runtime.block_on(fetcher.fetch(&parsed, 1024));
             assert_eq!(result, Err(MailError::InvalidInput), "{url}");
         }
+    }
+
+    #[test]
+    fn a_checked_target_goes_to_the_proxy_by_name() {
+        use std::io::Read;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut buf = [0u8; 1024];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let _ = tx.send(String::from_utf8_lossy(&buf[..n]).into_owned());
+            }
+        });
+        let client = PublicHttps::with(
+            |_| Ok(vec![std::net::SocketAddr::from(([93, 184, 216, 34], 0))]),
+            format!("http://{addr}"),
+        );
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let result = runtime.block_on(client.get("https://images.example.com/a.png", None));
+        assert!(result.is_err());
+        let received = rx.recv_timeout(Duration::from_secs(5)).expect("connect");
+        assert!(
+            received.starts_with("CONNECT images.example.com:443 "),
+            "{received:?}"
+        );
+    }
+
+    #[test]
+    fn a_target_with_a_private_address_never_reaches_the_proxy() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        listener.set_nonblocking(true).expect("nonblocking");
+        let client = PublicHttps::with(
+            |_| Ok(vec![std::net::SocketAddr::from(([10, 0, 0, 7], 0))]),
+            format!("http://{addr}"),
+        );
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let result = runtime.block_on(client.get("https://images.example.com/a.png", None));
+        assert_eq!(result.unwrap_err(), MailError::InvalidInput);
+        let err = listener.accept().unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::WouldBlock);
     }
 
     #[test]
