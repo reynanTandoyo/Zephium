@@ -92,6 +92,9 @@ pub struct HttpRequest {
     pub credentials: Option<Credentials>,
     /// OAuth bearer token, sent only to the origin it was given for.
     pub bearer: Option<Secret>,
+    /// When true, the client bypasses any proxy and refuses non-public DNS
+    /// answers (used for cross-site redirect hops from a public host).
+    pub public_only: bool,
 }
 
 impl HttpRequest {
@@ -104,6 +107,7 @@ impl HttpRequest {
             body: Vec::new(),
             credentials: None,
             bearer: None,
+            public_only: false,
         }
     }
 
@@ -357,13 +361,27 @@ fn same_origin(a: &Url, b: &Url) -> bool {
         && a.port_or_known_default() == b.port_or_known_default()
 }
 
+fn other_site(a: &Url, b: &Url) -> bool {
+    a.host_str() != b.host_str()
+        && match (
+            a.host_str().and_then(registrable_domain),
+            b.host_str().and_then(registrable_domain),
+        ) {
+            (Some(x), Some(y)) => x != y,
+            _ => true,
+        }
+}
+
 /// Sends `request`, following up to [`MAX_REDIRECTS`] redirects. Credentials
 /// are dropped when a redirect leaves the origin; a downgrade to plain HTTP
 /// is refused. A redirect from a public host to a private, loopback or
 /// link-local one is refused ([`is_private_host`]): the address the person
 /// typed may be internal, but a server on the internet cannot send the client
-/// into the local network. A request that already targets a private host may
-/// be redirected to another private host.
+/// into the local network. A cross-site redirect from a public host is also
+/// marked `public_only` (and stays `public_only` on subsequent hops) so the
+/// connection bypasses any proxy and refuses non-public DNS answers. A request
+/// that already targets a private host may be redirected to another private
+/// host.
 pub async fn send(client: &dyn HttpClient, mut request: HttpRequest) -> Result<HttpResponse> {
     for _ in 0..=MAX_REDIRECTS {
         check_url(&request.url)?;
@@ -383,6 +401,9 @@ pub async fn send(client: &dyn HttpClient, mut request: HttpRequest) -> Result<H
         check_url(&next)?;
         if is_private_host(&next) && !is_private_host(&request.url) {
             return Err(CalendarError::Forbidden);
+        }
+        if !is_private_host(&request.url) && other_site(&request.url, &next) {
+            request.public_only = true;
         }
         if !same_origin(&request.url, &next) {
             request.credentials = None;
@@ -414,22 +435,54 @@ pub fn check_status(status: u16) -> Result<()> {
     }
 }
 
-/// Production client over `reqwest` with rustls and the system proxy.
+/// Resolves a host name and keeps only public addresses, so a cross-site
+/// redirect from a public calendar server cannot reach a private network
+/// (or use DNS rebinding).
+struct PublicOnlyResolver;
+
+impl reqwest::dns::Resolve for PublicOnlyResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_owned();
+        Box::pin(async move {
+            let found = tokio::task::spawn_blocking(move || {
+                std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), 0))
+                    .map(|addresses| addresses.collect::<Vec<_>>())
+            })
+            .await
+            .map_err(|error| Box::new(error) as Box<dyn std::error::Error + Send + Sync>)??;
+            let public = public_addresses(found);
+            if public.is_empty() {
+                return Err("no public address".into());
+            }
+            Ok(Box::new(public.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
+/// Production client over `reqwest` with rustls and the system proxy, plus a
+/// public-only client without proxy for cross-site redirect hops.
 pub struct ReqwestClient {
     client: reqwest::Client,
+    public: reqwest::Client,
 }
 
 impl ReqwestClient {
     /// Builds the client: no redirects (handled by [`send`]), bounded time.
     pub fn new() -> Result<Self> {
-        let client = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(std::time::Duration::from_secs(10))
-            .timeout(std::time::Duration::from_secs(45))
-            .user_agent("Zephium-Calendar")
+        let builder = || {
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(std::time::Duration::from_secs(10))
+                .timeout(std::time::Duration::from_secs(45))
+                .user_agent("Zephium-Calendar")
+        };
+        let client = builder().build().map_err(|_| CalendarError::Network)?;
+        let public = builder()
+            .no_proxy()
+            .dns_resolver(std::sync::Arc::new(PublicOnlyResolver))
             .build()
             .map_err(|_| CalendarError::Network)?;
-        Ok(Self { client })
+        Ok(Self { client, public })
     }
 }
 
@@ -446,7 +499,12 @@ impl HttpClient for ReqwestClient {
     async fn execute(&self, request: HttpRequest) -> Result<HttpResponse> {
         let method = reqwest::Method::from_bytes(request.method.as_str().as_bytes())
             .map_err(|_| CalendarError::InvalidInput)?;
-        let mut builder = self.client.request(method, request.url);
+        let client = if request.public_only {
+            &self.public
+        } else {
+            &self.client
+        };
+        let mut builder = client.request(method, request.url);
         for (name, value) in request.headers {
             builder = builder.header(name, value);
         }
