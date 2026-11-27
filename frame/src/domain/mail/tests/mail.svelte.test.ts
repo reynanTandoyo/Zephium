@@ -4,6 +4,7 @@ import { account, folder, message } from "./fixtures";
 
 const host = vi.hoisted(() => ({
   changed: null as null | ((event: { payload: unknown }) => void),
+  showInbox: null as null | (() => void),
   accounts: vi.fn(),
   folders: vi.fn(),
   sync: vi.fn(),
@@ -48,6 +49,14 @@ vi.mock("$shared/ipc/native-events", () => ({
         });
       },
     },
+    mailShowInbox: {
+      listen: (listener: () => void) => {
+        host.showInbox = listener;
+        return Promise.resolve(() => {
+          host.showInbox = null;
+        });
+      },
+    },
   },
 }));
 
@@ -63,6 +72,7 @@ afterEach(() => {
     if (typeof mock === "function") (mock as ReturnType<typeof vi.fn>).mockReset();
   }
   host.changed = null;
+  host.showInbox = null;
 });
 
 function twoAccounts() {
@@ -650,4 +660,17 @@ test("a link inside a message is parsed by Rust; a refused link starts nothing",
   expect(store.compose).toBeNull();
   expect(store.notice).toEqual({ action: "open", error: "invalid_input" });
   store.dispose();
+});
+
+test("a clicked new-mail toast goes back to every inbox", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "Sent");
+  expect(store.current.combined).toBe(false);
+  host.showInbox!();
+  await vi.waitFor(() => expect(store.current.combined).toBe(true));
+  expect(store.inboxRequests).toBe(1);
+  store.dispose();
+  expect(host.showInbox).toBeNull();
 });

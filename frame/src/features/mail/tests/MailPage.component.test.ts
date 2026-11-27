@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
+import { emitNativeEvent } from "$shared/testing/native-events";
 import MailPage from "../components/MailPage.svelte";
 import { account, body, failed, folders, message, ok, pageOf } from "./fixtures";
 
@@ -204,4 +205,16 @@ test("shortcut keys act on the open message and tooltips name them", async () =>
   await vi.waitFor(() =>
     expect(native.setFlags).toHaveBeenCalledWith("acc-1", "INBOX", [1], "flagged", true),
   );
+});
+
+test("a clicked new-mail toast leaves Mail settings for the inboxes", async () => {
+  withAccount(message(1));
+  render(MailPage);
+  await page.getByRole("button", { name: "Mail settings" }).click();
+  await expect.element(page.getByRole("heading", { name: "Mail settings" })).toBeVisible();
+  emitNativeEvent("mailShowInbox", { version: 1 });
+  await expect
+    .element(page.getByRole("heading", { name: "Mail settings" }))
+    .not.toBeInTheDocument();
+  await expect.element(page.getByText("Subject 1")).toBeVisible();
 });

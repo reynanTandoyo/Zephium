@@ -141,6 +141,8 @@ export class MailStore {
   hasMore = $derived(Object.values(this.cursors).some((cursor) => cursor !== null));
   /** Search is active for the current list. */
   searching = $derived(this.query.trim().length > 0);
+  /** Clicks on a new-mail toast seen by this store. */
+  inboxRequests = $state(0);
 
   private stop: (() => void) | null = null;
   private active = false;
@@ -157,12 +159,24 @@ export class MailStore {
     const generation = ++this.generation;
     this.lifetime = new AbortController();
     const stop = await events.mailChanged.listen((event) => this.changed(event.payload));
+    const stopInbox = await events.mailShowInbox.listen(() => this.showInbox());
     if (!this.active || generation !== this.generation) {
       stop();
+      stopInbox();
       return;
     }
-    this.stop = stop;
+    this.stop = () => {
+      stop();
+      stopInbox();
+    };
     await this.loadAccounts();
+  }
+
+  /** A new-mail toast was clicked: return to the combined inbox. */
+  showInbox() {
+    this.inboxRequests++;
+    if (this.accountsState !== "ready" || this.accounts.length === 0) return;
+    void this.select(ALL_INBOXES, "INBOX");
   }
 
   dispose() {
