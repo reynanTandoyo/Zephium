@@ -26,6 +26,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 });
 
 const { MailInvitation, replyWords } = await import("../store.svelte");
+const { MailInvitationSet } = await import("../set.svelte");
 
 const ok = <T>(data: T) => Promise.resolve({ status: "ok" as const, data });
 const err = (error: string) => Promise.resolve({ status: "error" as const, error });
@@ -276,4 +277,41 @@ test("the reply's words are one bounded line each and carry the title", () => {
       replyWords("decline", "T", "N").subject,
     ]).size,
   ).toBe(3);
+});
+
+test("a message with two events loads both parts and shows two cards", async () => {
+  host.bytes.mockResolvedValue(ok("QkVHSU4="));
+  host.parse
+    .mockResolvedValueOnce(ok(invitation({ id: "inv-1", uid: "u1" })))
+    .mockResolvedValueOnce(ok(invitation({ id: "inv-2", uid: "u2" })));
+  calendars();
+  const set = new MailInvitationSet([source({ part: 1 }), source({ part: 2 })]);
+  await set.load();
+  expect(set.visible).toHaveLength(2);
+  expect(set.visible.map((c) => c.invitation?.uid)).toEqual(["u1", "u2"]);
+  expect(host.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 7, 1);
+  expect(host.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 7, 2);
+  set.dispose();
+});
+
+test("the same event in two parts shows one card", async () => {
+  host.bytes.mockResolvedValue(ok("QkVHSU4="));
+  host.parse
+    .mockResolvedValueOnce(ok(invitation({ id: "inv-1", uid: "u1" })))
+    .mockResolvedValueOnce(ok(invitation({ id: "inv-2", uid: "u1" })));
+  calendars();
+  const set = new MailInvitationSet([source({ part: 1 }), source({ part: 2 })]);
+  await set.load();
+  expect(set.visible).toHaveLength(1);
+  expect(set.visible[0]).toBe(set.cards[0]);
+  set.dispose();
+});
+
+test("when every part fails one unreadable card is shown", async () => {
+  host.bytes.mockResolvedValue(err("invalid_input"));
+  const set = new MailInvitationSet([source({ part: 1 }), source({ part: 2 })]);
+  await set.load();
+  expect(set.visible).toHaveLength(1);
+  expect(set.visible[0]!.state).toBe("failed");
+  set.dispose();
 });

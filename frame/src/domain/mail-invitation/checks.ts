@@ -110,3 +110,25 @@ export function timeText(
     ? `${full.format(start.date)} – ${time.format(end.date)}`
     : `${full.format(start.date)} – ${full.format(end.date)}`;
 }
+
+/**
+ * Keeps at most one ready card per distinct event (`uid` plus `recurrence_id`),
+ * preserving input order.
+ */
+export function distinctByEvent<
+  T extends {
+    state: string;
+    invitation: Pick<CalendarInvitationV1, "uid" | "recurrence_id"> | null;
+  },
+>(cards: readonly T[]): T[] {
+  const seen = new Set<string>();
+  const kept: T[] = [];
+  for (const card of cards) {
+    if (card.state !== "ready" || card.invitation === null) continue;
+    const key = `${card.invitation.uid}\0${card.invitation.recurrence_id ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    kept.push(card);
+  }
+  return kept;
+}
