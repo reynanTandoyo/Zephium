@@ -35,6 +35,8 @@ export function reasonText(error: MailFailure | "no_folder"): string {
       return m.mail_error_busy();
     case "disabled":
       return m.mail_error_disabled();
+    case "private":
+      return m.mail_error_private();
     case "no_folder":
       return m.mail_error_no_folder();
     case "unavailable":

@@ -10,7 +10,14 @@ import type {
   MailtoV1,
 } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
-import { callMail, IMAGES_TIMEOUT, READ_TIMEOUT, WRITE_TIMEOUT, type MailFailure } from "./call";
+import {
+  callMail,
+  IMAGES_TIMEOUT,
+  READ_TIMEOUT,
+  WRITE_TIMEOUT,
+  type MailFailure,
+  type MailOutcome,
+} from "./call";
 import { composeFor, withSignature, type ComposeMode } from "./compose";
 import { ComposeSession } from "./compose.svelte";
 import { buildThreads, rowKey, type MailRow } from "./thread";
@@ -783,6 +790,20 @@ export class MailStore {
       return account ? [account] : [];
     });
     return true;
+  }
+
+  /**
+   * Forgets the cache encryption key and removes all cached messages on this
+   * device. Accounts, folders and passwords stay.
+   */
+  async clearCache(): Promise<MailOutcome<null>> {
+    const outcome = await callMail(
+      () => commands.mailClearCache(),
+      WRITE_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return { ok: false, error: "unavailable" };
+    return outcome;
   }
 
   /** Removes the account and its cache; the list follows the answer. */

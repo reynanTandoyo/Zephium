@@ -1,17 +1,30 @@
 <!--
   Mail settings: the accounts with their display name, colour and signature,
-  their order, and removing one after a confirmation. The server and password are not
-  edited here; removing and adding the account again changes them.
+  their order, removing one after a confirmation, and clearing stored mail on
+  this device. The server and password are not edited here; removing and adding
+  the account again changes them.
 -->
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
-  import type { MailStore } from "$domain/mail";
+  import type { MailFailure, MailStore } from "$domain/mail";
   import Button from "$shared/ui/Button";
   import { reasonText } from "../lib/text";
   import AccountEditor from "./AccountEditor.svelte";
 
   let { store, onadd, onback }: { store: MailStore; onadd: () => void; onback: () => void } =
     $props();
+
+  let confirmingClear = $state(false);
+  let clearing = $state(false);
+  let clearState = $state<"idle" | "done" | MailFailure>("idle");
+
+  async function clearCache() {
+    clearing = true;
+    const outcome = await store.clearCache();
+    clearing = false;
+    confirmingClear = false;
+    clearState = outcome.ok ? "done" : outcome.error;
+  }
 </script>
 
 <section class="settings" aria-labelledby="mail-settings-title">
@@ -34,6 +47,43 @@
       <AccountEditor {store} {account} {index} count={store.accounts.length} />
     {/each}
   </ul>
+
+  <section class="cache" aria-labelledby="mail-cache-title">
+    <h3 id="mail-cache-title">{m.mail_settings_cache_title()}</h3>
+    <p class="explain">{m.mail_settings_cache_explain()}</p>
+    <div class="bar">
+      <Button
+        disabled={confirmingClear || clearing}
+        onclick={() => {
+          clearState = "idle";
+          confirmingClear = true;
+        }}
+      >
+        {m.mail_settings_cache_clear()}
+      </Button>
+      {#if clearState === "done"}
+        <span class="muted" role="status">{m.mail_settings_cache_cleared()}</span>
+      {/if}
+    </div>
+    {#if clearState !== "idle" && clearState !== "done"}
+      <p class="bad" role="alert">
+        {m.mail_notice_failed({ reason: reasonText(clearState) })}
+      </p>
+    {/if}
+    {#if confirmingClear}
+      <div class="confirm" role="alertdialog" aria-label={m.mail_settings_cache_clear()}>
+        <p>{m.mail_settings_cache_confirm()}</p>
+        <div class="bar">
+          <Button variant="danger" pending={clearing} onclick={() => void clearCache()}>
+            {m.mail_settings_cache_clear()}
+          </Button>
+          <Button disabled={clearing} onclick={() => (confirmingClear = false)}>
+            {m.mail_settings_cancel()}
+          </Button>
+        </div>
+      </div>
+    {/if}
+  </section>
 
   <!-- Loaded when settings open: most people never edit rules, and it keeps Mail's first load small. -->
   {#if store.accounts.length}
@@ -87,5 +137,38 @@
     margin: 0;
     color: var(--color-danger);
     font-size: var(--text-body);
+  }
+
+  .cache {
+    display: grid;
+    gap: 10px;
+    padding: 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+  }
+
+  .cache h3 {
+    margin: 0;
+    font-size: var(--text-page-title);
+    font-weight: 600;
+  }
+
+  .explain,
+  .confirm p {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-body);
+  }
+
+  .muted {
+    color: var(--color-text-muted);
+    font-size: var(--text-label);
+  }
+
+  .confirm {
+    display: grid;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-border);
   }
 </style>

@@ -6,13 +6,19 @@ import { MailStore } from "$domain/mail";
 import MailSettings from "../components/MailSettings.svelte";
 import { account, failed, ok } from "./fixtures";
 
-const native = vi.hoisted(() => ({ order: vi.fn(), rules: vi.fn(), update: vi.fn() }));
+const native = vi.hoisted(() => ({
+  order: vi.fn(),
+  rules: vi.fn(),
+  update: vi.fn(),
+  clear: vi.fn(),
+}));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
     mailSetAccountOrder: native.order,
     mailRules: native.rules,
     mailUpdateAccount: native.update,
+    mailClearCache: native.clear,
   });
 });
 
@@ -20,6 +26,7 @@ afterEach(() => {
   native.order.mockReset();
   native.rules.mockReset();
   native.update.mockReset();
+  native.clear.mockReset();
 });
 
 const three = [
@@ -77,6 +84,35 @@ test("an account whose sign-in was refused says so, and the others do not", asyn
   await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
 
+test("stored mail is cleared only after confirming", async () => {
+  native.clear.mockResolvedValue(ok(null));
+  shown();
+  await page.getByRole("button", { name: "Clear stored mail" }).click();
+  expect(native.clear).not.toHaveBeenCalled();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Clear stored mail" }).click();
+  expect(native.clear).toHaveBeenCalledOnce();
+  await expect.element(page.getByText("Stored mail removed.")).toBeVisible();
+  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
+});
+
+test("a refused clear says why", async () => {
+  native.clear.mockResolvedValue(failed("busy"));
+  shown();
+  await page.getByRole("button", { name: "Clear stored mail" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Clear stored mail" }).click();
+  await expect.element(page.getByRole("alert")).toHaveTextContent(/busy/iu);
+  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
+});
+
+test("the private reason is named", async () => {
+  const store = shown();
+  store.notice = { action: "account", error: "private" };
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent("Mail is not available in a private window.");
+  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
+});
+
 test("aliases are saved one per line", async () => {
   native.rules.mockResolvedValue(ok([]));
   const updated = { ...account, aliases: ["team@example.com", "sales@example.org"] };
@@ -94,5 +130,34 @@ test("aliases are saved one per line", async () => {
       aliases: ["team@example.com", "sales@example.org"],
     }),
   );
+  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
+});
+
+test("stored mail is cleared only after confirming", async () => {
+  native.clear.mockResolvedValue(ok(null));
+  shown();
+  await page.getByRole("button", { name: "Clear stored mail" }).click();
+  expect(native.clear).not.toHaveBeenCalled();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Clear stored mail" }).click();
+  expect(native.clear).toHaveBeenCalledOnce();
+  await expect.element(page.getByText("Stored mail removed.")).toBeVisible();
+  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
+});
+
+test("a refused clear says why", async () => {
+  native.clear.mockResolvedValue(failed("busy"));
+  shown();
+  await page.getByRole("button", { name: "Clear stored mail" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Clear stored mail" }).click();
+  await expect.element(page.getByRole("alert")).toHaveTextContent(/busy/iu);
+  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
+});
+
+test("the private reason is named", async () => {
+  const store = shown();
+  store.notice = { action: "account", error: "private" };
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent("Mail is not available in a private window.");
   await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
