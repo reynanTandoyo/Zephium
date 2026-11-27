@@ -781,3 +781,19 @@ test("today highlight in MiniMonth, MonthGrid and AgendaList updates after midni
     vi.useRealTimers();
   }
 });
+
+test("arrow keys inside the calendar sidebar do not step the main view", async () => {
+  const screen = await setup();
+  const heading = screen.container.querySelector(".toolbar h1")!;
+  const before = heading.textContent;
+
+  const miniDay = screen.container.querySelector<HTMLButtonElement>(".mini .day")!;
+  miniDay.focus();
+  await userEvent.keyboard("{ArrowLeft}{ArrowRight}{ArrowUp}{ArrowDown}");
+  expect(heading.textContent).toBe(before);
+
+  const calendarCheck = screen.container.querySelector<HTMLInputElement>(".sidebar input[type='checkbox']")!;
+  calendarCheck.focus();
+  await userEvent.keyboard("{ArrowLeft}{ArrowRight}");
+  expect(heading.textContent).toBe(before);
+});

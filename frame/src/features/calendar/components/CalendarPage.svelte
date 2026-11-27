@@ -292,7 +292,7 @@
     const arrow = event.key.startsWith("Arrow");
     if (
       arrow &&
-      target?.closest("[role='radiogroup'], [role='listbox'], [role='combobox'], .panel")
+      target?.closest("[role='radiogroup'], [role='listbox'], [role='combobox'], .panel, .sidebar")
     )
       return;
     const key = event.key.toLowerCase();
