@@ -2249,7 +2249,9 @@ export type MailErrorV1 = "invalid_input" | "not_found" | "offline" | "timeout" 
 /**  No Trash folder: a delete needs a confirmed `permanent` flag. */
 "no_trash" |
 /**  Mail is switched off in Settings. */
-"disabled";
+"disabled" |
+/**  The private window is in front: Mail is not available there. */
+"private";
 
 export type MailFlagV1 = "seen" | "flagged" | "deleted";
 

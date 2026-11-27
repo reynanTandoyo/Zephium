@@ -38,6 +38,11 @@ fn standing() -> Standing {
     *FOLLOWED.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The private window is in front: what the window shows belongs to an incognito profile.
+pub(crate) fn private_in_front() -> bool {
+    standing() == Standing::Private
+}
+
 /// Follows each roster projection. The menu bar is rebuilt only when the
 /// private window appears or goes, since setting it makes every title flash;
 /// moving between the sides only moves the check.

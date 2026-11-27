@@ -80,6 +80,8 @@ pub(crate) enum MailErrorV1 {
     NoTrash,
     /// Mail is switched off in Settings.
     Disabled,
+    /// The private window is in front: Mail is not available there.
+    Private,
 }
 
 impl From<MailError> for MailErrorV1 {
@@ -1253,6 +1255,16 @@ fn enabled() -> bool {
     )
 }
 
+fn admission(private: bool, enabled: bool) -> Result<(), MailErrorV1> {
+    if private {
+        return Err(MailErrorV1::Private);
+    }
+    if !enabled {
+        return Err(MailErrorV1::Disabled);
+    }
+    Ok(())
+}
+
 fn gate(
     caller: &WebviewWindow,
     command: &'static str,
@@ -1260,9 +1272,7 @@ fn gate(
     if !authorize(caller, CallerPolicy::Main, command) || shutdown_started(caller.app_handle()) {
         return Err(MailErrorV1::Internal);
     }
-    if !enabled() {
-        return Err(MailErrorV1::Disabled);
-    }
+    admission(crate::private_window::private_in_front(), enabled())?;
     ADMISSION.try_acquire().map_err(|_| MailErrorV1::Busy)
 }
 
@@ -2838,7 +2848,8 @@ pub(crate) fn route_mailto(
 }
 
 async fn open_mailto(app: &tauri::AppHandle, url: &str) -> bool {
-    if shutdown_started(app) || !enabled() {
+    // Private windows never open Mail compose; let the shell handle the link.
+    if crate::private_window::private_in_front() || shutdown_started(app) || !enabled() {
         return false;
     }
     let Ok(parsed) = zephium_mail::mailto::parse(url) else {
@@ -3144,6 +3155,18 @@ mod tests {
         let with_inline = seal_body(&key, "m00", "INBOX", 7, &body).expect("sealed");
         assert!(open_body(&key, "m00", "INBOX", 7, &header(), &with_inline).is_none());
         assert!(open_body(&key, "m00", "INBOX", 7, &header(), b"nope").is_none());
+    }
+
+    #[test]
+    fn mail_is_refused_while_the_private_window_is_in_front() {
+        assert_eq!(admission(true, true), Err(MailErrorV1::Private));
+        assert_eq!(admission(true, false), Err(MailErrorV1::Private));
+        assert_eq!(admission(false, false), Err(MailErrorV1::Disabled));
+        assert_eq!(admission(false, true), Ok(()));
+        assert_eq!(
+            serde_json::to_string(&MailErrorV1::Private).unwrap(),
+            r#""private""#
+        );
     }
 
     #[test]
