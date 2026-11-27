@@ -724,9 +724,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w10-mail-seal): done — Added mail_error_private and mail_settings_cache_* keys to all 13 locales, mapped private in reasonText, added MailStore.clearCache(), added Mail on this device section with confirmation alertdialog in MailSettings.svelte, and added 3 component tests. Verified on Windows: pnpm --dir frame run check (typecheck, lint, stylelint, format:check, knip, 1586 unit tests) and all 7 mail component test files (67 tests in Chromium) passed.
 
 ### T-107 · Record sealed mail cache and the private-window rule in the fork rules
-- status: claimed
+- status: done
 - owner: w10-mail-seal
-- claimed: 2026-11-27T08:21+01:00
 - priority: P2 · difficulty: 1 · type: chore · area: CLAUDE.md
 - milestone: T-055
 - why: The fork table must list new fork files, the vault entry and the edits to upstream files.
@@ -744,8 +743,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run the verify command.
 - accept: Only CLAUDE.md is listed and the four rows describe the new pieces.
 - verify: git diff --name-only
+- verified: 2026-11-27
+- commit: 6733a39f9
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md (fork table rows 'Mail engine' 'Mail cache' 'Mail IPC' 'Mail UI')
+- note (2026-11-27, w10-mail-seal): done — Appended T-055 sealed mail cache, FORK_META v5 (mail_seal_v5.sql), mail_clear_cache, private-window refusal, and MailSettings clear-cache UI details to the four Mail rows of CLAUDE.md. Verified git diff --name-only (CLAUDE.md only) and cargo test/clippy -p zephium-mail --locked (92 unit + 28 integration passed).
 
 ### T-056 · Make expanding very long repeating events cheap
 - status: done
