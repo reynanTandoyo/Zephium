@@ -207,7 +207,7 @@ export const commands = {
 	mailSync: (account: string) => typedError<MailFolderV1[], MailErrorV1>(__TAURI_INVOKE("mail_sync", { account })),
 	/**  A page of headers, newest first. Falls back to the cache while offline. */
 	mailMessages: (account: string, folder: string, page: MailPageRequestV1) => typedError<MailPageV1, MailErrorV1>(__TAURI_INVOKE("mail_messages", { account, folder, page })),
-	/**  One message with its body. Bodies are cached after the first read. */
+	/**  One message with its body. Bodies are cached sealed after the first read. */
 	mailMessage: (account: string, folder: string, uid: number) => typedError<MailBodyV1, MailErrorV1>(__TAURI_INVOKE("mail_message", { account, folder, uid })),
 	/**
 	 *  Fetches the remote images ("Load images") of one message as `data:` URLs.
@@ -266,6 +266,11 @@ export const commands = {
 	 *  at most 1 MiB; nothing is written to disk and nothing is sent.
 	 */
 	mailInvitationBytes: (account: string, folder: string, uid: number, part: number) => typedError<string, MailErrorV1>(__TAURI_INVOKE("mail_invitation_bytes", { account, folder, uid, part })),
+	/**
+	 *  Forgets the mail cache encryption key and deletes every cached message
+	 *  across all accounts. Accounts, folders and passwords stay.
+	 */
+	mailClearCache: () => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_clear_cache")),
 	/**
 	 *  A toast for a batch of new mail. The frame counts the batch and words it
 	 *  in the person's language; this only checks the text is a short line. No
@@ -2244,7 +2249,9 @@ export type MailErrorV1 = "invalid_input" | "not_found" | "offline" | "timeout" 
 /**  No Trash folder: a delete needs a confirmed `permanent` flag. */
 "no_trash" |
 /**  Mail is switched off in Settings. */
-"disabled";
+"disabled" |
+/**  The private window is in front: Mail is not available there. */
+"private";
 
 export type MailFlagV1 = "seen" | "flagged" | "deleted";
 

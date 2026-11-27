@@ -64,6 +64,10 @@ pub(crate) static FORK_META: &[Migration] = &[
         version: 4,
         up: |tx| tx.execute_batch(include_str!("calendar_indexes_v32.sql")),
     },
+    Migration {
+        version: 5,
+        up: |tx| tx.execute_batch(include_str!("mail_seal_v5.sql")),
+    },
 ];
 
 /// Pinned schema fingerprints of the historical fork `META` versions 29..=32
@@ -499,6 +503,7 @@ mod tests {
         (2, 0x4487_cab6_9ea1_01fd),
         (3, 0xcc11_c815_7776_34b6),
         (4, 0x18f9_269e_4caa_1c11),
+        (5, 0xc3fc_628d_01b8_e521),
     ];
 
     struct FaultGuard;
@@ -581,9 +586,9 @@ mod tests {
     }
 
     #[test]
-    fn fork_meta_versions_are_1_through_4_in_order() {
+    fn fork_meta_versions_are_1_through_5_in_order() {
         let versions: Vec<i64> = FORK_META.iter().map(|m| m.version).collect();
-        assert_eq!(versions, vec![1, 2, 3, 4]);
+        assert_eq!(versions, vec![1, 2, 3, 4, 5]);
     }
 
     #[test]
@@ -591,7 +596,7 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         conn.pragma_update(None, "foreign_keys", true).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 4);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 5);
 
         let tables: Vec<String> = conn
             .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
@@ -716,7 +721,7 @@ mod tests {
         assert!(indexes(&conn).is_empty(), "v3 drops both indexes");
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 4);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 5);
         assert_eq!(
             indexes(&conn),
             ["idx_calendar_events_range", "idx_calendar_events_uid"]
@@ -732,7 +737,7 @@ mod tests {
         insert_calendar_sample(&conn, false);
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 4);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 5);
         let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
         assert_eq!(count("SELECT count(*) FROM calendar_accounts"), 1);
         assert_eq!(count("SELECT count(*) FROM calendars"), 1);
@@ -843,7 +848,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 4);
+        assert_eq!(fork_ver, 5);
         let app_id: i32 = fork
             .query_row("PRAGMA application_id", [], |r| r.get(0))
             .unwrap();
@@ -922,7 +927,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 4);
+        assert_eq!(fork_ver, 5);
     }
 
     #[test]
@@ -959,7 +964,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 4);
+        assert_eq!(fork_ver, 5);
     }
 
     #[test]
@@ -1198,7 +1203,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 4);
+        assert_eq!(fork_ver, 5);
     }
 
     #[test]
@@ -1213,7 +1218,7 @@ mod tests {
             // Simulate an unconverted fork.sqlite (application_id == 0) with stale PKs.
             let mut fork = Connection::open(dir.path().join("fork.sqlite")).unwrap();
             configure(&fork).unwrap();
-            apply(&mut fork, FORK_META).unwrap();
+            apply(&mut fork, &FORK_META[..4]).unwrap();
             fork.execute(
                 "INSERT INTO mail_accounts(id, position, display_name, email, imap_host, imap_port,
                      imap_security, smtp_host, smtp_port, smtp_security, username, colour, signature,
@@ -1273,7 +1278,7 @@ mod tests {
         {
             let mut meta = Connection::open(dir.path().join("meta.sqlite")).unwrap();
             configure(&meta).unwrap();
-            for (idx, migration) in FORK_META.iter().enumerate() {
+            for (idx, migration) in FORK_META[..4].iter().enumerate() {
                 let tx = meta.transaction().unwrap();
                 (migration.up)(&tx).unwrap();
                 tx.pragma_update(None, "user_version", 29 + idx as i64)
@@ -1329,7 +1334,7 @@ mod tests {
         {
             let mut meta = Connection::open(dir.path().join("meta.sqlite")).unwrap();
             configure(&meta).unwrap();
-            for (idx, migration) in FORK_META.iter().enumerate() {
+            for (idx, migration) in FORK_META[..4].iter().enumerate() {
                 let tx = meta.transaction().unwrap();
                 (migration.up)(&tx).unwrap();
                 tx.pragma_update(None, "user_version", 29 + idx as i64)
@@ -1367,7 +1372,7 @@ mod tests {
         {
             let mut meta = Connection::open(dir.path().join("meta.sqlite")).unwrap();
             configure(&meta).unwrap();
-            for (idx, migration) in FORK_META.iter().enumerate() {
+            for (idx, migration) in FORK_META[..4].iter().enumerate() {
                 let tx = meta.transaction().unwrap();
                 (migration.up)(&tx).unwrap();
                 tx.pragma_update(None, "user_version", 29 + idx as i64)
@@ -1412,7 +1417,7 @@ mod tests {
         {
             let mut meta = Connection::open(dir.path().join("meta.sqlite")).unwrap();
             configure(&meta).unwrap();
-            for (idx, migration) in FORK_META.iter().enumerate() {
+            for (idx, migration) in FORK_META[..4].iter().enumerate() {
                 let tx = meta.transaction().unwrap();
                 (migration.up)(&tx).unwrap();
                 tx.pragma_update(None, "user_version", 29 + idx as i64)
@@ -1507,5 +1512,108 @@ mod tests {
             )
             .unwrap();
         assert_eq!(exists, 1);
+    }
+
+    #[test]
+    fn mail_seal_migration_upgrades_a_v4_fork_database_and_drops_plain_bodies() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        apply(&mut conn, &FORK_META[..4]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO mail_accounts(id, position, display_name, email, imap_host, imap_port,
+                 imap_security, smtp_host, smtp_port, smtp_security, username, colour, signature,
+                 save_sent_copy)
+             VALUES ('a1', 0, 'Ann', 'ann@example.com', 'imap.example.com', 993, 'tls',
+                 'smtp.example.com', 465, 'tls', 'ann', '#336699', '', 1);
+             INSERT INTO mail_messages(account_id, folder, uid, message_id, subject, from_json,
+                 to_json, cc_json, date, flags, size, has_attachments, snippet, in_reply_to,
+                 references_json, body_text, body_bytes, body_cached_at)
+             VALUES ('a1', 'INBOX', 1, '<m1@example.com>', 'Hello', '[]', '[]', '[]',
+                 1700000000, 1, 100, 0, 'secret snippet', NULL, '[]', 'secret body', 11, 1);",
+        )
+        .unwrap();
+
+        apply(&mut conn, FORK_META).unwrap();
+        apply(&mut conn, FORK_META).unwrap();
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 5);
+
+        let (snippet, body_bytes): (String, i64) = conn
+            .query_row(
+                "SELECT snippet, body_bytes FROM mail_messages
+                 WHERE account_id = 'a1' AND folder = 'INBOX' AND uid = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(snippet, "");
+        assert_eq!(body_bytes, 0);
+
+        let cols: Vec<String> = conn
+            .prepare("SELECT name FROM pragma_table_info('mail_messages')")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(cols.iter().any(|c| c == "body_sealed"));
+        for dropped in [
+            "body_text",
+            "body_html",
+            "body_attachments_json",
+            "body_truncated",
+        ] {
+            assert!(
+                !cols.iter().any(|c| c == dropped),
+                "unexpected column {dropped}"
+            );
+        }
+    }
+
+    #[test]
+    fn mail_seal_migration_leaves_no_plain_body_in_the_file() {
+        const MARKER: &str = "T055PLAINMARK";
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("fork.sqlite");
+        {
+            let mut conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;")
+                .unwrap();
+            apply(&mut conn, &FORK_META[..4]).unwrap();
+            let big_body = MARKER.repeat(4096 / MARKER.len());
+            conn.execute_batch(
+                "INSERT INTO mail_accounts(id, position, display_name, email, imap_host, imap_port,
+                     imap_security, smtp_host, smtp_port, smtp_security, username, colour,
+                     signature, save_sent_copy)
+                 VALUES ('a1', 0, 'Ann', 'ann@example.com', 'imap.example.com', 993, 'tls',
+                     'smtp.example.com', 465, 'tls', 'ann', '#336699', '', 1);",
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO mail_messages(account_id, folder, uid, message_id, subject, from_json,
+                     to_json, cc_json, date, flags, size, has_attachments, snippet, in_reply_to,
+                     references_json, body_text, body_bytes, body_cached_at)
+                 VALUES ('a1', 'INBOX', 1, '<m1@example.com>', 'Hello', '[]', '[]', '[]',
+                     1700000000, 1, 100, 0, ?1, NULL, '[]', ?2, ?3, 1)",
+                rusqlite::params![MARKER, big_body, big_body.len() as i64],
+            )
+            .unwrap();
+            apply(&mut conn, FORK_META).unwrap();
+            conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+                .unwrap();
+        }
+        let needle = MARKER.as_bytes();
+        let main_bytes = std::fs::read(&db_path).unwrap();
+        assert!(
+            !main_bytes.windows(needle.len()).any(|w| w == needle),
+            "plain marker remained in fork.sqlite"
+        );
+        let wal_path = dir.path().join("fork.sqlite-wal");
+        if wal_path.exists() {
+            let wal_bytes = std::fs::read(&wal_path).unwrap();
+            assert!(
+                !wal_bytes.windows(needle.len()).any(|w| w == needle),
+                "plain marker remained in fork.sqlite-wal"
+            );
+        }
     }
 }

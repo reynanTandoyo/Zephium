@@ -11,6 +11,7 @@ use std::time::Duration;
 use tokio::sync::{Notify, Semaphore};
 use zephium_mail::auth::{AuthKind, Credential};
 use zephium_mail::autoconfig::{self, Autoconfig, AutoconfigSource, ConfigFetcher};
+use zephium_mail::cache_seal::{self, CacheKey, KeyVault, OsKeyVault};
 use zephium_mail::engine::MailEngine;
 use zephium_mail::limits::{MAX_ACCOUNTS, MAX_AUTOCONFIG_BYTES, MAX_PAGE};
 use zephium_mail::model::{
@@ -24,9 +25,9 @@ use zephium_mail::transport::TlsConnectorImpl;
 use zephium_mail::vault::{OsVault, PasswordVault};
 use zephium_mail::{BoxFuture, MailError};
 use zephium_store::mail_cache::{
-    CacheResult, MailAccountRecord, MailBodyRecord, MailFolderRecord, MailMessageRecord,
+    CacheResult, MailAccountRecord, MailFolderRecord, MailMessageRecord,
 };
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::oauth::{self, OAuthProviderV1};
 
@@ -79,6 +80,8 @@ pub(crate) enum MailErrorV1 {
     NoTrash,
     /// Mail is switched off in Settings.
     Disabled,
+    /// The private window is in front: Mail is not available there.
+    Private,
 }
 
 impl From<MailError> for MailErrorV1 {
@@ -938,6 +941,28 @@ struct CachedExtras {
     reply_to: Vec<Address>,
 }
 
+#[derive(Serialize, Deserialize)]
+struct CachedBody {
+    text: Option<String>,
+    html: Option<String>,
+    extras: CachedExtras,
+    truncated: bool,
+}
+
+static CACHE_KEY: Mutex<Option<CacheKey>> = Mutex::new(None);
+
+async fn cache_key() -> Option<CacheKey> {
+    if let Some(key) = CACHE_KEY.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        return Some(key);
+    }
+    let loaded = tokio::task::spawn_blocking(|| cache_seal::load_or_create(&OsKeyVault))
+        .await
+        .ok()?
+        .ok()?;
+    let mut guard = CACHE_KEY.lock().unwrap_or_else(|e| e.into_inner());
+    Some(guard.get_or_insert(loaded).clone())
+}
+
 fn body_out(body: &MessageBody) -> MailBodyV1 {
     use base64::Engine as _;
     MailBodyV1 {
@@ -969,33 +994,53 @@ fn body_out(body: &MessageBody) -> MailBodyV1 {
     }
 }
 
-fn body_record(body: &MessageBody) -> Option<MailBodyRecord> {
-    let extras = CachedExtras {
-        attachments: body.attachments.clone(),
-        reply_to: body.reply_to.clone(),
-    };
-    Some(MailBodyRecord {
+fn seal_body(
+    key: &CacheKey,
+    account: &str,
+    folder: &str,
+    uid: u32,
+    body: &MessageBody,
+) -> Option<Vec<u8>> {
+    let payload = CachedBody {
         text: body.text.clone(),
         html: body.html.clone(),
-        attachments_json: serde_json::to_string(&extras).ok()?,
+        extras: CachedExtras {
+            attachments: body.attachments.clone(),
+            reply_to: body.reply_to.clone(),
+        },
         truncated: body.truncated,
-    })
+    };
+    let plain = Zeroizing::new(serde_json::to_vec(&payload).ok()?);
+    cache_seal::seal(key, &cache_seal::context(account, folder, uid), &plain).ok()
 }
 
 /// A cached body can stand in for a fetch unless the message has inline
 /// images, which the cache does not keep.
-fn body_from_cache(header: &MessageHeader, record: &MailBodyRecord) -> Option<MessageBody> {
-    let extras: CachedExtras = serde_json::from_str(&record.attachments_json).ok()?;
-    if extras.attachments.iter().any(|a| a.content_id.is_some()) {
+fn open_body(
+    key: &CacheKey,
+    account: &str,
+    folder: &str,
+    uid: u32,
+    header: &MessageHeader,
+    sealed: &[u8],
+) -> Option<MessageBody> {
+    let plain = cache_seal::open(key, &cache_seal::context(account, folder, uid), sealed).ok()?;
+    let cached: CachedBody = serde_json::from_slice(&plain).ok()?;
+    if cached
+        .extras
+        .attachments
+        .iter()
+        .any(|a| a.content_id.is_some())
+    {
         return None;
     }
     Some(MessageBody {
         header: header.clone(),
-        reply_to: extras.reply_to,
-        text: record.text.clone(),
-        html: record.html.clone(),
-        truncated: record.truncated,
-        attachments: extras.attachments,
+        reply_to: cached.extras.reply_to,
+        text: cached.text,
+        html: cached.html,
+        truncated: cached.truncated,
+        attachments: cached.extras.attachments,
         inline_images: Vec::new(),
     })
 }
@@ -1210,6 +1255,16 @@ fn enabled() -> bool {
     )
 }
 
+fn admission(private: bool, enabled: bool) -> Result<(), MailErrorV1> {
+    if private {
+        return Err(MailErrorV1::Private);
+    }
+    if !enabled {
+        return Err(MailErrorV1::Disabled);
+    }
+    Ok(())
+}
+
 fn gate(
     caller: &WebviewWindow,
     command: &'static str,
@@ -1217,9 +1272,7 @@ fn gate(
     if !authorize(caller, CallerPolicy::Main, command) || shutdown_started(caller.app_handle()) {
         return Err(MailErrorV1::Internal);
     }
-    if !enabled() {
-        return Err(MailErrorV1::Disabled);
-    }
+    admission(crate::private_window::private_in_front(), enabled())?;
     ADMISSION.try_acquire().map_err(|_| MailErrorV1::Busy)
 }
 
@@ -2314,7 +2367,7 @@ pub(crate) async fn mail_messages(
     outcome.map_err(Into::into)
 }
 
-/// One message with its body. Bodies are cached after the first read.
+/// One message with its body. Bodies are cached sealed after the first read.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn mail_message(
@@ -2333,31 +2386,43 @@ pub(crate) async fn mail_message(
     outcome.map_err(Into::into)
 }
 
-/// A message body from the cache, or from the server (and then cached).
+/// A message body from the cache, or from the server (and then cached sealed).
 async fn read_body(account: &Account, folder: &str, uid: u32) -> Result<MessageBody, MailError> {
-    let (id, path) = (account.id.clone(), folder.to_owned());
-    let cached = db(move |cache| {
-        let body = cache.cached_body(&id, &path, uid)?;
-        let header = cache
-            .cached_headers(&id, &path, uid.checked_add(1), 1)?
-            .into_iter()
-            .find(|row| row.uid == uid);
-        Ok(body.zip(header))
-    })
-    .await
-    .unwrap_or(None);
-    if let Some((record, header)) = cached {
-        if let Some(body) = body_from_cache(&header_from_record(&header), &record) {
-            return Ok(body);
+    let key = cache_key().await;
+    if let Some(ref key) = key {
+        let (id, path) = (account.id.clone(), folder.to_owned());
+        let cached = db(move |cache| {
+            let body = cache.cached_sealed_body(&id, &path, uid)?;
+            let header = cache
+                .cached_headers(&id, &path, uid.checked_add(1), 1)?
+                .into_iter()
+                .find(|row| row.uid == uid);
+            Ok(body.zip(header))
+        })
+        .await
+        .unwrap_or(None);
+        if let Some((sealed, header)) = cached {
+            if let Some(body) = open_body(
+                key,
+                &account.id,
+                folder,
+                uid,
+                &header_from_record(&header),
+                &sealed,
+            ) {
+                return Ok(body);
+            }
         }
     }
     let body = runtime().engine.message(account, folder, uid).await?;
-    if let Some(record) = body_record(&body) {
-        let (id, path) = (account.id.clone(), folder.to_owned());
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(0));
-        let _ = db(move |cache| cache.store_body(&id, &path, uid, &record, now)).await;
+    if let Some(ref key) = key {
+        if let Some(sealed) = seal_body(key, &account.id, folder, uid, &body) {
+            let (id, path) = (account.id.clone(), folder.to_owned());
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(0));
+            let _ = db(move |cache| cache.store_sealed_body(&id, &path, uid, &sealed, now)).await;
+        }
     }
     Ok(body)
 }
@@ -2426,6 +2491,25 @@ pub(crate) async fn mail_invitation_bytes(
     }
     .await;
     log("invitation_bytes", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// Forgets the mail cache encryption key and deletes every cached message
+/// across all accounts. Accounts, folders and passwords stay.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_clear_cache(caller: WebviewWindow) -> Reply<()> {
+    let _permit = gate(&caller, "mail_clear_cache")?;
+    let outcome = async {
+        *CACHE_KEY.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        tokio::task::spawn_blocking(|| OsKeyVault.remove())
+            .await
+            .map_err(|_| MailError::Internal)??;
+        db(|cache| cache.clear_messages()).await?;
+        Ok::<_, MailError>(())
+    }
+    .await;
+    log("clear_cache", outcome.is_ok());
     outcome.map_err(Into::into)
 }
 
@@ -2764,7 +2848,8 @@ pub(crate) fn route_mailto(
 }
 
 async fn open_mailto(app: &tauri::AppHandle, url: &str) -> bool {
-    if shutdown_started(app) || !enabled() {
+    // Private windows never open Mail compose; let the shell handle the link.
+    if crate::private_window::private_in_front() || shutdown_started(app) || !enabled() {
         return false;
     }
     let Ok(parsed) = zephium_mail::mailto::parse(url) else {
@@ -2984,6 +3069,58 @@ mod tests {
     }
 
     #[test]
+    fn a_sealed_body_round_trips_and_holds_no_plain_text() {
+        let attachment = AttachmentInfo {
+            part: 0,
+            filename: "a.pdf".into(),
+            content_type: "application/pdf".into(),
+            size: 3,
+            content_id: None,
+            inline: false,
+            method: None,
+        };
+        let body = MessageBody {
+            header: header(),
+            reply_to: vec![Address {
+                name: None,
+                email: "list@example.com".into(),
+            }],
+            text: Some("T055 secret text".into()),
+            html: Some("<p>T055 secret text</p>".into()),
+            truncated: true,
+            attachments: vec![attachment],
+            ..MessageBody::default()
+        };
+        let key = CacheKey::generate().expect("key");
+        let sealed = seal_body(&key, "m00", "INBOX", 7, &body).expect("sealed");
+        assert!(
+            !sealed
+                .windows(b"T055 secret text".len())
+                .any(|w| w == b"T055 secret text"),
+            "sealed body must not contain plain text"
+        );
+        let restored = open_body(&key, "m00", "INBOX", 7, &header(), &sealed).expect("open");
+        assert_eq!(restored.text, body.text);
+        assert_eq!(restored.html, body.html);
+        assert_eq!(restored.attachments, body.attachments);
+        assert_eq!(restored.reply_to, body.reply_to);
+        assert_eq!(restored.truncated, body.truncated);
+    }
+
+    #[test]
+    fn a_body_sealed_for_another_message_does_not_open() {
+        let body = MessageBody {
+            header: header(),
+            text: Some("plain".into()),
+            ..MessageBody::default()
+        };
+        let key = CacheKey::generate().expect("key");
+        let sealed = seal_body(&key, "m00", "INBOX", 7, &body).expect("sealed");
+        assert!(open_body(&key, "m00", "INBOX", 8, &header(), &sealed).is_none());
+        assert!(open_body(&key, "m00", "Sent", 7, &header(), &sealed).is_none());
+    }
+
+    #[test]
     fn a_cached_body_stands_in_unless_the_message_has_inline_images() {
         let attachment = |content_id: Option<&str>| AttachmentInfo {
             part: 0,
@@ -3005,21 +3142,31 @@ mod tests {
             attachments: vec![attachment(None)],
             ..MessageBody::default()
         };
-        let record = body_record(&body).expect("record");
-        let restored = body_from_cache(&header(), &record).expect("cache serves it");
+        let key = CacheKey::generate().expect("key");
+        let sealed = seal_body(&key, "m00", "INBOX", 7, &body).expect("sealed");
+        let restored =
+            open_body(&key, "m00", "INBOX", 7, &header(), &sealed).expect("cache serves it");
         assert_eq!(
             restored.reply_to[0].email, "list@example.com",
             "Reply-To is kept"
         );
         assert_eq!(restored.attachments, body.attachments);
         body.attachments.push(attachment(Some("logo@x")));
-        let with_inline = body_record(&body).expect("record");
-        assert!(body_from_cache(&header(), &with_inline).is_none());
-        let garbage = MailBodyRecord {
-            attachments_json: "nope".into(),
-            ..MailBodyRecord::default()
-        };
-        assert!(body_from_cache(&header(), &garbage).is_none());
+        let with_inline = seal_body(&key, "m00", "INBOX", 7, &body).expect("sealed");
+        assert!(open_body(&key, "m00", "INBOX", 7, &header(), &with_inline).is_none());
+        assert!(open_body(&key, "m00", "INBOX", 7, &header(), b"nope").is_none());
+    }
+
+    #[test]
+    fn mail_is_refused_while_the_private_window_is_in_front() {
+        assert_eq!(admission(true, true), Err(MailErrorV1::Private));
+        assert_eq!(admission(true, false), Err(MailErrorV1::Private));
+        assert_eq!(admission(false, false), Err(MailErrorV1::Disabled));
+        assert_eq!(admission(false, true), Ok(()));
+        assert_eq!(
+            serde_json::to_string(&MailErrorV1::Private).unwrap(),
+            r#""private""#
+        );
     }
 
     #[test]
