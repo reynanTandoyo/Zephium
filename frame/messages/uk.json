@@ -4054,5 +4054,17 @@
   "mail_invitation_reply_subject_decline": "Відхилено: {title}",
   "mail_invitation_reply_text_accept": "{name} прийняв(-ла) запрошення «{title}».",
   "mail_invitation_reply_text_tentative": "{name} попередньо прийняв(-ла) запрошення «{title}».",
-  "mail_invitation_reply_text_decline": "{name} відхилив(-ла) запрошення «{title}»."
+  "mail_invitation_reply_text_decline": "{name} відхилив(-ла) запрошення «{title}».",
+  "calendar_repeat_monthly_on_day": "За числом",
+  "calendar_repeat_monthly_on_weekday": "За днем тижня",
+  "calendar_field_month_day": "День",
+  "calendar_field_month": "Місяць",
+  "calendar_field_ordinal": "Тиждень",
+  "calendar_field_weekday": "День тижня",
+  "calendar_ordinal_first": "Перший",
+  "calendar_ordinal_second": "Другий",
+  "calendar_ordinal_third": "Третій",
+  "calendar_ordinal_fourth": "Четвертий",
+  "calendar_ordinal_fifth": "Пʼятий",
+  "calendar_ordinal_last": "Останній"
 }

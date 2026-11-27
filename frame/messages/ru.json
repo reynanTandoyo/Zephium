@@ -4054,5 +4054,17 @@
   "mail_invitation_reply_subject_decline": "Отклонено: {title}",
   "mail_invitation_reply_text_accept": "{name} принял(а) приглашение «{title}».",
   "mail_invitation_reply_text_tentative": "{name} предварительно принял(а) приглашение «{title}».",
-  "mail_invitation_reply_text_decline": "{name} отклонил(а) приглашение «{title}»."
+  "mail_invitation_reply_text_decline": "{name} отклонил(а) приглашение «{title}».",
+  "calendar_repeat_monthly_on_day": "По числу",
+  "calendar_repeat_monthly_on_weekday": "По дню недели",
+  "calendar_field_month_day": "День",
+  "calendar_field_month": "Месяц",
+  "calendar_field_ordinal": "Неделя",
+  "calendar_field_weekday": "День недели",
+  "calendar_ordinal_first": "Первый",
+  "calendar_ordinal_second": "Второй",
+  "calendar_ordinal_third": "Третий",
+  "calendar_ordinal_fourth": "Четвёртый",
+  "calendar_ordinal_fifth": "Пятый",
+  "calendar_ordinal_last": "Последний"
 }

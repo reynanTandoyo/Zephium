@@ -140,7 +140,7 @@ describe("event drafts", () => {
     expect(send({ ends: "until", until: "2026-10-01" })).toEqual(refused);
   });
 
-  it("keeps a custom rule through its RRULE and the day selectors of a kept frequency", () => {
+  it("keeps a custom rule through its RRULE", () => {
     const custom = formToDraft({
       ...base,
       recurrence: {
@@ -153,23 +153,87 @@ describe("event drafts", () => {
       null,
       "FREQ=MONTHLY;BYSETPOS=-1;BYDAY=MO,TU",
     ]);
-    const keep = { freq: "monthly", by_day: ["2TU"], by_month_day: [], by_month: [] };
-    const same = formToDraft({
-      ...base,
-      recurrence: { ...noRecurrence(), freq: "monthly", keep },
+  });
+
+  it("edits monthly repeats by day of month or nth/last weekday and yearly by month and day", () => {
+    const send = (patch: Partial<EventForm["recurrence"]>) =>
+      formToDraft({ ...base, recurrence: { ...noRecurrence(), ...patch } });
+
+    const byMonthDay = send({ freq: "monthly", monthMode: "day", monthDay: "15" });
+    expect(byMonthDay.ok && byMonthDay.draft.recurrence).toEqual({
+      freq: "monthly",
+      interval: 1,
+      by_month_day: [15],
     });
-    expect(same.ok && same.draft.recurrence).toEqual({
+
+    const byNthWeekday = send({
+      freq: "monthly",
+      monthMode: "weekday",
+      monthNth: "2",
+      monthWeekday: "TU",
+    });
+    expect(byNthWeekday.ok && byNthWeekday.draft.recurrence).toEqual({
       freq: "monthly",
       interval: 1,
       by_day: ["2TU"],
-      by_month_day: [],
-      by_month: [],
     });
-    const changed = formToDraft({
-      ...base,
-      recurrence: { ...noRecurrence(), freq: "yearly", keep },
+
+    const byLastWeekday = send({
+      freq: "monthly",
+      monthMode: "weekday",
+      monthNth: "-1",
+      monthWeekday: "FR",
     });
-    expect(changed.ok && changed.draft.recurrence).toEqual({ freq: "yearly", interval: 1 });
+    expect(byLastWeekday.ok && byLastWeekday.draft.recurrence).toEqual({
+      freq: "monthly",
+      interval: 1,
+      by_day: ["-1FR"],
+    });
+
+    const yearly = send({ freq: "yearly", yearMonth: "2", yearDay: "29" });
+    expect(yearly.ok && yearly.draft.recurrence).toEqual({
+      freq: "yearly",
+      interval: 1,
+      by_month: [2],
+      by_month_day: [29],
+    });
+  });
+
+  it("refuses invalid monthly, yearly and weekly day combinations", () => {
+    const send = (patch: Partial<EventForm["recurrence"]>) =>
+      formToDraft({ ...base, recurrence: { ...noRecurrence(), ...patch } });
+    const refused = { ok: false, error: "recurrence" };
+
+    expect(send({ freq: "monthly", monthMode: "day", monthDay: "0" })).toEqual(refused);
+    expect(send({ freq: "monthly", monthMode: "day", monthDay: "32" })).toEqual(refused);
+    expect(send({ freq: "monthly", monthMode: "day", monthDay: "-1" })).toEqual(refused);
+    expect(send({ freq: "monthly", monthMode: "day", monthDay: "1.5" })).toEqual(refused);
+
+    expect(
+      send({ freq: "monthly", monthMode: "weekday", monthNth: "0", monthWeekday: "MO" }),
+    ).toEqual(refused);
+    expect(
+      send({ freq: "monthly", monthMode: "weekday", monthNth: "-2", monthWeekday: "MO" }),
+    ).toEqual(refused);
+    expect(
+      send({ freq: "monthly", monthMode: "weekday", monthNth: "6", monthWeekday: "MO" }),
+    ).toEqual(refused);
+    expect(
+      send({ freq: "monthly", monthMode: "weekday", monthNth: "1", monthWeekday: "XX" }),
+    ).toEqual(refused);
+
+    expect(send({ freq: "yearly", yearMonth: "2", yearDay: "30" })).toEqual(refused);
+    expect(send({ freq: "yearly", yearMonth: "2", yearDay: "31" })).toEqual(refused);
+    expect(send({ freq: "yearly", yearMonth: "4", yearDay: "31" })).toEqual(refused);
+    expect(send({ freq: "yearly", yearMonth: "6", yearDay: "31" })).toEqual(refused);
+    expect(send({ freq: "yearly", yearMonth: "9", yearDay: "31" })).toEqual(refused);
+    expect(send({ freq: "yearly", yearMonth: "11", yearDay: "31" })).toEqual(refused);
+    expect(send({ freq: "yearly", yearMonth: "0", yearDay: "10" })).toEqual(refused);
+    expect(send({ freq: "yearly", yearMonth: "13", yearDay: "10" })).toEqual(refused);
+    expect(send({ freq: "yearly", yearMonth: "3", yearDay: "" })).toEqual(refused);
+    expect(send({ freq: "yearly", yearMonth: "", yearDay: "15" })).toEqual(refused);
+
+    expect(send({ freq: "weekly", byDay: ["XX"] })).toEqual(refused);
   });
 
   it("refuses an end before the start and a bad reminder", () => {
@@ -267,6 +331,72 @@ describe("repeating events", () => {
     expect(form.recurrence).toMatchObject({
       freq: "custom",
       rrule: "FREQ=MONTHLY;BYSETPOS=-1;BYDAY=MO,TU",
+    });
+
+    const multiDay = formFromEvent(
+      series({
+        rrule: "FREQ=MONTHLY;BYMONTHDAY=1,15",
+        recurrence: { freq: "monthly", interval: 1, by_month_day: [1, 15] },
+      }),
+      "all",
+    );
+    expect(multiDay.recurrence).toMatchObject({
+      freq: "custom",
+      rrule: "FREQ=MONTHLY;BYMONTHDAY=1,15",
+    });
+  });
+
+  it("round-trips monthly and yearly rules through formFromEvent and formToDraft", () => {
+    const monthlyDay = formFromEvent(
+      series({
+        rrule: "FREQ=MONTHLY;BYMONTHDAY=15",
+        recurrence: { freq: "monthly", interval: 1, by_month_day: [15] },
+      }),
+      "all",
+    );
+    expect(monthlyDay.recurrence).toMatchObject({
+      freq: "monthly",
+      monthMode: "day",
+      monthDay: "15",
+    });
+    expect(formToDraft(monthlyDay, "Europe/Berlin")).toMatchObject({
+      ok: true,
+      draft: { recurrence: { freq: "monthly", interval: 1, by_month_day: [15] } },
+    });
+
+    const monthlyLast = formFromEvent(
+      series({
+        rrule: "FREQ=MONTHLY;BYDAY=-1FR",
+        recurrence: { freq: "monthly", interval: 1, by_day: ["-1FR"] },
+      }),
+      "all",
+    );
+    expect(monthlyLast.recurrence).toMatchObject({
+      freq: "monthly",
+      monthMode: "weekday",
+      monthNth: "-1",
+      monthWeekday: "FR",
+    });
+    expect(formToDraft(monthlyLast, "Europe/Berlin")).toMatchObject({
+      ok: true,
+      draft: { recurrence: { freq: "monthly", interval: 1, by_day: ["-1FR"] } },
+    });
+
+    const yearly = formFromEvent(
+      series({
+        rrule: "FREQ=YEARLY;BYMONTH=10;BYMONTHDAY=7",
+        recurrence: { freq: "yearly", interval: 1, by_month: [10], by_month_day: [7] },
+      }),
+      "all",
+    );
+    expect(yearly.recurrence).toMatchObject({
+      freq: "yearly",
+      yearMonth: "10",
+      yearDay: "7",
+    });
+    expect(formToDraft(yearly, "Europe/Berlin")).toMatchObject({
+      ok: true,
+      draft: { recurrence: { freq: "yearly", interval: 1, by_month: [10], by_month_day: [7] } },
     });
   });
 

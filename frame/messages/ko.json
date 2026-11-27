@@ -4054,5 +4054,17 @@
   "mail_invitation_reply_subject_decline": "거절: {title}",
   "mail_invitation_reply_text_accept": "{name}님이 '{title}' 초대를 수락했습니다.",
   "mail_invitation_reply_text_tentative": "{name}님이 '{title}' 초대를 미정으로 수락했습니다.",
-  "mail_invitation_reply_text_decline": "{name}님이 '{title}' 초대를 거절했습니다."
+  "mail_invitation_reply_text_decline": "{name}님이 '{title}' 초대를 거절했습니다.",
+  "calendar_repeat_monthly_on_day": "날짜",
+  "calendar_repeat_monthly_on_weekday": "요일",
+  "calendar_field_month_day": "일",
+  "calendar_field_month": "월",
+  "calendar_field_ordinal": "주",
+  "calendar_field_weekday": "요일",
+  "calendar_ordinal_first": "첫째",
+  "calendar_ordinal_second": "둘째",
+  "calendar_ordinal_third": "셋째",
+  "calendar_ordinal_fourth": "넷째",
+  "calendar_ordinal_fifth": "다섯째",
+  "calendar_ordinal_last": "마지막"
 }

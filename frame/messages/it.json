@@ -4054,5 +4054,17 @@
   "mail_invitation_reply_subject_decline": "Rifiutato: {title}",
   "mail_invitation_reply_text_accept": "{name} ha accettato l'invito «{title}».",
   "mail_invitation_reply_text_tentative": "{name} ha accettato provvisoriamente l'invito «{title}».",
-  "mail_invitation_reply_text_decline": "{name} ha rifiutato l'invito «{title}»."
+  "mail_invitation_reply_text_decline": "{name} ha rifiutato l'invito «{title}».",
+  "calendar_repeat_monthly_on_day": "Il giorno",
+  "calendar_repeat_monthly_on_weekday": "Il giorno della settimana",
+  "calendar_field_month_day": "Giorno",
+  "calendar_field_month": "Mese",
+  "calendar_field_ordinal": "Settimana",
+  "calendar_field_weekday": "Giorno della settimana",
+  "calendar_ordinal_first": "Primo",
+  "calendar_ordinal_second": "Secondo",
+  "calendar_ordinal_third": "Terzo",
+  "calendar_ordinal_fourth": "Quarto",
+  "calendar_ordinal_fifth": "Quinto",
+  "calendar_ordinal_last": "Ultimo"
 }

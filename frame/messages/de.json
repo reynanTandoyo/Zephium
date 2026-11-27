@@ -4054,5 +4054,17 @@
   "mail_invitation_reply_subject_decline": "Abgelehnt: {title}",
   "mail_invitation_reply_text_accept": "{name} hat die Einladung „{title}“ angenommen.",
   "mail_invitation_reply_text_tentative": "{name} hat die Einladung „{title}“ vorläufig angenommen.",
-  "mail_invitation_reply_text_decline": "{name} hat die Einladung „{title}“ abgelehnt."
+  "mail_invitation_reply_text_decline": "{name} hat die Einladung „{title}“ abgelehnt.",
+  "calendar_repeat_monthly_on_day": "Am Tag",
+  "calendar_repeat_monthly_on_weekday": "Am Wochentag",
+  "calendar_field_month_day": "Tag",
+  "calendar_field_month": "Monat",
+  "calendar_field_ordinal": "Woche",
+  "calendar_field_weekday": "Wochentag",
+  "calendar_ordinal_first": "Erster",
+  "calendar_ordinal_second": "Zweiter",
+  "calendar_ordinal_third": "Dritter",
+  "calendar_ordinal_fourth": "Vierter",
+  "calendar_ordinal_fifth": "Fünfter",
+  "calendar_ordinal_last": "Letzter"
 }

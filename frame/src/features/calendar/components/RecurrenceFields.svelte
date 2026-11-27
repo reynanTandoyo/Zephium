@@ -4,9 +4,10 @@
 -->
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
+  import { getLocale } from "$shared/i18n/runtime";
   import Field from "$shared/ui/Field";
   import Select from "$shared/ui/Select";
-  import { WEEKDAYS, type RecurrenceForm } from "$domain/calendar";
+  import { maxDaysInMonth, WEEKDAYS, type RecurrenceForm } from "$domain/calendar";
   import { weekdayShort } from "../lib/format";
 
   let {
@@ -16,6 +17,8 @@
     recurrence: RecurrenceForm;
     error?: string;
   } = $props();
+
+  const uid = $props.id();
 
   const freqOptions = $derived([
     { value: "none", label: m.calendar_repeat_none() },
@@ -29,6 +32,45 @@
     { value: "count", label: m.calendar_ends_count() },
     { value: "until", label: m.calendar_ends_until() },
   ]);
+  const ordinalOptions = $derived([
+    { value: "1", label: m.calendar_ordinal_first() },
+    { value: "2", label: m.calendar_ordinal_second() },
+    { value: "3", label: m.calendar_ordinal_third() },
+    { value: "4", label: m.calendar_ordinal_fourth() },
+    { value: "5", label: m.calendar_ordinal_fifth() },
+    { value: "-1", label: m.calendar_ordinal_last() },
+  ]);
+  const weekdayOptions = $derived.by(() => {
+    const format = new Intl.DateTimeFormat(getLocale(), { weekday: "long" });
+    return WEEKDAYS.map((day, index) => ({
+      value: day,
+      label: format.format(new Date(2026, 0, 5 + index)),
+    }));
+  });
+  const monthOptions = $derived.by(() => {
+    const format = new Intl.DateTimeFormat(getLocale(), { month: "long" });
+    return Array.from({ length: 12 }, (_, index) => ({
+      value: String(index + 1),
+      label: format.format(new Date(2026, index, 1)),
+    }));
+  });
+  const yearlyMaxDay = $derived(
+    recurrence.yearMonth ? maxDaysInMonth(Number(recurrence.yearMonth)) : 31,
+  );
+  const validDay = (value: string, max: number) => {
+    const trimmed = value.trim();
+    const n = Number(trimmed);
+    return trimmed !== "" && Number.isInteger(n) && n >= 1 && n <= max;
+  };
+  const dayInvalid = $derived(
+    (recurrence.freq === "monthly" &&
+      recurrence.monthMode === "day" &&
+      recurrence.monthDay.trim() !== "" &&
+      !validDay(recurrence.monthDay, 31)) ||
+      (recurrence.freq === "yearly" &&
+        (recurrence.yearMonth.trim() !== "" || recurrence.yearDay.trim() !== "") &&
+        !validDay(recurrence.yearDay, yearlyMaxDay)),
+  );
   const unit = $derived(
     recurrence.freq === "daily"
       ? m.calendar_unit_days()
@@ -40,6 +82,24 @@
   );
   // 2026-01-05 is a Monday: the names come from the interface language.
   const dayName = (index: number) => weekdayShort(new Date(2026, 0, 5 + index));
+
+  function setFreq(value: string) {
+    const next = value as RecurrenceForm["freq"];
+    recurrence.freq = next;
+    if (next === "monthly" && recurrence.monthMode === "day" && recurrence.monthDay === "") {
+      recurrence.monthDay = "1";
+    } else if (next === "yearly") {
+      if (recurrence.yearMonth === "") recurrence.yearMonth = "1";
+      if (recurrence.yearDay === "") recurrence.yearDay = "1";
+    }
+  }
+
+  function setMonthMode(mode: "day" | "weekday") {
+    recurrence.monthMode = mode;
+    if (mode === "day" && recurrence.monthDay === "") {
+      recurrence.monthDay = "1";
+    }
+  }
 
   function toggle(day: string, on: boolean) {
     recurrence.byDay = on
@@ -59,7 +119,7 @@
     label={m.calendar_field_repeat()}
     options={freqOptions}
     value={recurrence.freq}
-    onchange={(value) => (recurrence.freq = value as RecurrenceForm["freq"])}
+    onchange={setFreq}
   />
   {#if recurrence.freq !== "none"}
     <div class="every">
@@ -88,6 +148,74 @@
           </label>
         {/each}
       </fieldset>
+    {:else if recurrence.freq === "monthly"}
+      <fieldset class="days">
+        <legend>{m.calendar_repeat_on()}</legend>
+        <label>
+          <input
+            type="radio"
+            name={`${uid}-month-mode`}
+            value="day"
+            checked={recurrence.monthMode === "day"}
+            onchange={() => setMonthMode("day")}
+          />
+          <span>{m.calendar_repeat_monthly_on_day()}</span>
+        </label>
+        <label>
+          <input
+            type="radio"
+            name={`${uid}-month-mode`}
+            value="weekday"
+            checked={recurrence.monthMode === "weekday"}
+            onchange={() => setMonthMode("weekday")}
+          />
+          <span>{m.calendar_repeat_monthly_on_weekday()}</span>
+        </label>
+      </fieldset>
+      {#if recurrence.monthMode === "day"}
+        <Field
+          label={m.calendar_field_month_day()}
+          type="number"
+          min="1"
+          max="31"
+          inputmode="numeric"
+          value={recurrence.monthDay}
+          oninput={(event) => (recurrence.monthDay = event.currentTarget.value)}
+        />
+      {:else}
+        <div class="pair">
+          <Select
+            label={m.calendar_field_ordinal()}
+            options={ordinalOptions}
+            value={recurrence.monthNth}
+            onchange={(value) => (recurrence.monthNth = value)}
+          />
+          <Select
+            label={m.calendar_field_weekday()}
+            options={weekdayOptions}
+            value={recurrence.monthWeekday}
+            onchange={(value) => (recurrence.monthWeekday = value)}
+          />
+        </div>
+      {/if}
+    {:else if recurrence.freq === "yearly"}
+      <div class="pair">
+        <Select
+          label={m.calendar_field_month()}
+          options={monthOptions}
+          value={recurrence.yearMonth}
+          onchange={(value) => (recurrence.yearMonth = value)}
+        />
+        <Field
+          label={m.calendar_field_month_day()}
+          type="number"
+          min="1"
+          max={yearlyMaxDay}
+          inputmode="numeric"
+          value={recurrence.yearDay}
+          oninput={(event) => (recurrence.yearDay = event.currentTarget.value)}
+        />
+      </div>
     {/if}
     <Select
       label={m.calendar_field_ends()}
@@ -108,7 +236,9 @@
     {:else if recurrence.ends === "until"}
       <Field label={m.calendar_field_until()} type="date" bind:value={recurrence.until} />
     {/if}
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if error || dayInvalid}<p class="error" role="alert">
+        {error ?? m.calendar_error_recurrence()}
+      </p>{/if}
   {/if}
 {/if}
 
@@ -187,6 +317,12 @@
   .days input:focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
   }
 
   .error {
