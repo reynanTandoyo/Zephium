@@ -4,7 +4,7 @@ use crate::ical::{
     calendar_properties, parse_calendar, serialize_event, MAX_EVENTS, MAX_ICS_BYTES,
 };
 use crate::model::{EventStatus, PartStat, TimeKind};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 fn wrap(body: &str) -> String {
     format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\n{body}END:VCALENDAR\r\n")
@@ -20,7 +20,9 @@ fn zoned_event_keeps_its_zone_and_instant() {
     let events = parse_calendar(&ics).expect("parse");
     assert_eq!(events.len(), 1);
     let event = &events[0];
-    assert!(matches!(event.start.kind, TimeKind::Zoned(tz) if tz.name() == "Europe/Berlin"));
+    assert!(
+        matches!(event.start.kind, TimeKind::Zoned(ref tz) if tz.iana_name() == Some("Europe/Berlin"))
+    );
     assert_eq!(event.start.to_utc(), utc("2026-01-05T08:00:00Z"));
     assert_eq!(event.end.to_utc(), utc("2026-01-05T08:30:00Z"));
 }
@@ -60,14 +62,8 @@ fn utc_instant_and_date_forms() {
     assert_eq!(events[0].start.to_utc(), utc("2026-01-05T08:00:00Z"));
     // All-day without DTEND lasts one day; DTEND is exclusive.
     assert!(events[1].start.is_date());
-    assert_eq!(
-        events[1].end.local.date(),
-        NaiveDate::from_ymd_opt(2026, 1, 11).expect("date")
-    );
-    assert_eq!(
-        events[2].end.local.date(),
-        NaiveDate::from_ymd_opt(2026, 1, 13).expect("date")
-    );
+    assert_eq!(events[1].end.local.date(), Date::constant(2026, 1, 11));
+    assert_eq!(events[2].end.local.date(), Date::constant(2026, 1, 13));
 }
 
 #[test]
@@ -354,10 +350,12 @@ fn bounds_cover_the_whole_series_or_none_when_it_never_ends() {
 #[test]
 fn a_zone_description_covers_the_years_in_use_and_reaches_the_present() {
     use crate::vtimezone::component_span;
-    let text = |zone: chrono_tz::Tz, first, last| component_span(zone, first, last).join("\n");
+    use jiff::tz::TimeZone;
+    let tz = |name: &str| TimeZone::get(name).unwrap();
+    let text = |name: &str, first, last| component_span(&tz(name), first, last).join("\n");
     // US rules changed in 2007: the earlier years are dated, the yearly rule
     // starts in 2007 and so covers every later instance.
-    let york = text(chrono_tz::America::New_York, 2005, 2026);
+    let york = text("America/New_York", 2005, 2026);
     assert!(york.contains("DTSTART:20050403T020000"), "{york}");
     assert!(york.contains("DTSTART:20061029T020000"), "{york}");
     assert!(york.contains("DTSTART:20070311T020000"), "{york}");
@@ -371,34 +369,38 @@ fn a_zone_description_covers_the_years_in_use_and_reaches_the_present() {
     );
     assert_eq!(york.matches("RRULE").count(), 2);
     // Berlin has not changed since 1996: one pair of rules from the first year.
-    let berlin = text(chrono_tz::Europe::Berlin, 2010, 2026);
+    let berlin = text("Europe/Berlin", 2010, 2026);
     assert!(berlin.contains("DTSTART:20100328T020000"), "{berlin}");
     assert_eq!(berlin.matches("BEGIN:DAYLIGHT").count(), 1);
     assert_eq!(berlin.matches("BEGIN:STANDARD").count(), 1);
     // A single year is described as before; a start after `last` is clamped.
     assert_eq!(
-        text(chrono_tz::Europe::Berlin, 2026, 2026),
-        text(chrono_tz::Europe::Berlin, 2030, 2026)
+        text("Europe/Berlin", 2026, 2026),
+        text("Europe/Berlin", 2030, 2026)
     );
     // A zone without daylight saving is one fixed observance.
-    let tokyo = text(chrono_tz::Asia::Tokyo, 2020, 2026);
+    let tokyo = text("Asia/Tokyo", 2020, 2026);
     assert_eq!(tokyo.matches("BEGIN:STANDARD").count(), 1, "{tokyo}");
     assert!(!tokyo.contains("RRULE"));
     // The span is bounded.
-    let long = text(chrono_tz::America::Sao_Paulo, 1970, 2026);
+    let long = text("America/Sao_Paulo", 1970, 2026);
     assert!(long.matches("BEGIN:").count() < 200);
 }
 
 #[test]
 fn a_series_that_began_before_a_rule_change_gets_a_zone_that_reaches_today() {
-    use chrono::TimeZone;
+    use jiff::tz::TimeZone;
     let ics = wrap(
         "BEGIN:VEVENT\r\nUID:old@x\r\nSUMMARY:Old series\r\n\
          DTSTART;TZID=America/New_York:20050110T090000\r\nDTEND;TZID=America/New_York:20050110T100000\r\n\
          RRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\n",
     );
     let event = parse_calendar(&ics).expect("parse").remove(0);
-    let stamp = chrono::Utc.with_ymd_and_hms(2026, 1, 10, 0, 0, 0).unwrap();
+    let stamp = Date::constant(2026, 1, 10)
+        .at(0, 0, 0, 0)
+        .to_zoned(TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let text = serialize_event(&event, stamp);
     assert!(text.contains("DTSTART:20070311T020000"), "{text}");
     assert!(
@@ -413,13 +415,14 @@ fn a_series_that_began_before_a_rule_change_gets_a_zone_that_reaches_today() {
 fn a_floating_time_is_the_viewers_wall_clock_not_utc() {
     use crate::model::with_floating_zone;
     use crate::recur::expand;
+    use jiff::tz::TimeZone;
     let ics = wrap(
         "BEGIN:VEVENT\r\nUID:f@x\r\nSUMMARY:Late\r\nDTSTART:20260111T233000\r\nDTEND:20260112T003000\r\n\
          END:VEVENT\r\n",
     );
     let event = parse_calendar(&ics).expect("parse").remove(0);
     assert_eq!(event.start.kind, TimeKind::Floating);
-    with_floating_zone(chrono_tz::Europe::Berlin, || {
+    with_floating_zone(TimeZone::get("Europe/Berlin").unwrap(), || {
         assert_eq!(event.start.to_utc(), utc("2026-01-11T22:30:00Z"));
         // Visible on the 11th in Berlin (22:30Z), though 23:30 UTC would also be.
         let day = |from: &str, to: &str| expand(&event, utc(from), utc(to), 10).occurrences.len();
@@ -428,7 +431,7 @@ fn a_floating_time_is_the_viewers_wall_clock_not_utc() {
         assert_eq!(day("2026-01-11T23:00:00Z", "2026-01-12T12:00:00Z"), 1);
         assert_eq!(day("2026-01-11T23:45:00Z", "2026-01-12T12:00:00Z"), 0);
     });
-    with_floating_zone(chrono_tz::America::New_York, || {
+    with_floating_zone(TimeZone::get("America/New_York").unwrap(), || {
         assert_eq!(event.start.to_utc(), utc("2026-01-12T04:30:00Z"));
     });
 }
@@ -437,11 +440,13 @@ fn a_floating_time_is_the_viewers_wall_clock_not_utc() {
 fn floating_times_follow_daylight_saving_in_the_local_zone() {
     use crate::model::{with_floating_zone, EventTime};
     use crate::recur::expand;
+    use jiff::civil::DateTime;
+    use jiff::tz::TimeZone;
     let floating = |text: &str| EventTime {
         kind: TimeKind::Floating,
-        local: chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S").expect("time"),
+        local: DateTime::strptime("%Y-%m-%dT%H:%M:%S", text).expect("time"),
     };
-    with_floating_zone(chrono_tz::Europe::Berlin, || {
+    with_floating_zone(TimeZone::get("Europe/Berlin").unwrap(), || {
         // Winter and summer offsets.
         assert_eq!(
             floating("2026-01-15T09:00:00").to_utc(),
@@ -488,21 +493,17 @@ fn floating_times_follow_daylight_saving_in_the_local_zone() {
 #[test]
 fn unknown_zone_names_are_mapped_or_read_as_local() {
     use crate::tz::resolve;
+    use jiff::tz::TimeZone;
+    let tz = |name: &str| TimeZone::get(name).ok();
     // Windows names beyond the common ones, and a custom offset name.
-    assert_eq!(
-        resolve("Mexico Standard Time"),
-        Some(chrono_tz::America::Mexico_City)
-    );
-    assert_eq!(
-        resolve("Tasmania Standard Time"),
-        Some(chrono_tz::Australia::Hobart)
-    );
+    assert_eq!(resolve("Mexico Standard Time"), tz("America/Mexico_City"));
+    assert_eq!(resolve("Tasmania Standard Time"), tz("Australia/Hobart"));
     assert_eq!(
         resolve("(UTC+01:00) Amsterdam, Berlin, Rome"),
-        Some(chrono_tz::Etc::GMTMinus1)
+        tz("Etc/GMT-1")
     );
-    assert_eq!(resolve("UTC-05:00"), Some(chrono_tz::Etc::GMTPlus5));
-    assert_eq!(resolve("GMT+2"), Some(chrono_tz::Etc::GMTMinus2));
+    assert_eq!(resolve("UTC-05:00"), tz("Etc/GMT+5"));
+    assert_eq!(resolve("GMT+2"), tz("Etc/GMT-2"));
     assert_eq!(resolve("(UTC+05:30) Chennai"), None);
     assert_eq!(resolve("Customized Time Zone"), None);
     assert_eq!(resolve("UTC+13:00"), None);
@@ -513,7 +514,7 @@ fn unknown_zone_names_are_mapped_or_read_as_local() {
     );
     let event = parse_calendar(&ics).expect("parse").remove(0);
     assert_eq!(event.start.kind, TimeKind::Floating);
-    crate::model::with_floating_zone(chrono_tz::Europe::Berlin, || {
+    crate::model::with_floating_zone(TimeZone::get("Europe/Berlin").unwrap(), || {
         assert_eq!(event.start.to_utc(), utc("2026-01-15T08:00:00Z"));
     });
 }

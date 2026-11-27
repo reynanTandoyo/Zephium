@@ -15,8 +15,7 @@ zephium-oauth.workspace = true
 zephium-store.workspace = true
 specta = { workspace = true, optional = true }
 async-trait = "0.1"
-chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
-chrono-tz = "0.10"
+jiff = { version = "=0.2.39", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 quick-xml = "0.41"
 reqwest = { version = "=0.13.4", default-features = false, features = ["rustls", "system-proxy"] }
 rrule = { version = "0.14", default-features = false }
@@ -27,7 +26,7 @@ tokio = { workspace = true, features = ["sync"] }
 ulid.workspace = true
 url.workspace = true
 base64.workspace = true
-zeroize = "=1.9.0"
+zeroize = "=1.9.1"
 
 [dev-dependencies]
 tempfile.workspace = true

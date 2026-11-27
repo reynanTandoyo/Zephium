@@ -28,10 +28,10 @@ pub mod tz;
 pub mod vtimezone;
 pub mod xml;
 
+pub use error::{CalendarError, Result};
 /// Times the crate returns, re-exported so hosts name them without a
 /// second date-time dependency.
-pub use chrono;
-pub use error::{CalendarError, Result};
+pub use jiff;
 pub use service::CalendarService;
 
 #[cfg(test)]

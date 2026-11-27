@@ -16,13 +16,11 @@ mod service;
 use crate::error::{CalendarError, Result};
 use crate::http::{HttpClient, HttpRequest, HttpResponse, Method};
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::sync::Mutex;
 
-pub(crate) fn utc(text: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(text)
-        .expect("valid instant")
-        .with_timezone(&Utc)
+pub(crate) fn utc(text: &str) -> Timestamp {
+    text.parse::<Timestamp>().expect("valid instant")
 }
 
 pub(crate) fn response(status: u16, headers: &[(&str, &str)], body: &str) -> HttpResponse {

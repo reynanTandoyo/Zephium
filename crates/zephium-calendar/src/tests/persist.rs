@@ -129,21 +129,21 @@ fn state_events_and_sync_state_survive_a_reopen() {
     // The range index holds the parsed bounds.
     let store = SqliteStore::open(dir.path()).expect("store");
     let (from, to) = (
-        utc("2026-01-13T10:30:00Z").timestamp(),
-        utc("2026-01-13T10:31:00Z").timestamp(),
+        utc("2026-01-13T10:30:00Z").as_second(),
+        utc("2026-01-13T10:31:00Z").as_second(),
     );
     let inside = store
         .with_calendar_cache(move |cache| cache.events_in_range("C1", from, to).unwrap())
         .expect("answer");
     assert_eq!(inside.len(), 1);
-    assert_eq!(inside[0].start_utc, utc("2026-01-13T10:00:00Z").timestamp());
+    assert_eq!(inside[0].start_utc, utc("2026-01-13T10:00:00Z").as_second());
     assert_eq!(
         inside[0].end_utc,
-        Some(utc("2026-01-13T11:00:00Z").timestamp())
+        Some(utc("2026-01-13T11:00:00Z").as_second())
     );
     let (from, to) = (
-        utc("2026-01-14T00:00:00Z").timestamp(),
-        utc("2026-01-15T00:00:00Z").timestamp(),
+        utc("2026-01-14T00:00:00Z").as_second(),
+        utc("2026-01-15T00:00:00Z").as_second(),
     );
     assert!(store
         .with_calendar_cache(move |cache| cache.events_in_range("C1", from, to).unwrap())

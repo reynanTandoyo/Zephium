@@ -24,7 +24,9 @@ use crate::ical;
 use crate::model::{Alarm, Event, EventStatus, EventTime, PartStat, Person, TimeKind};
 use crate::recurrence;
 use crate::tz;
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, Utc};
+use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use url::Url;
@@ -161,8 +163,8 @@ struct GEvent {
 
 fn time(value: &GDateTime, all_day: bool) -> Option<EventTime> {
     let text = value.date_time.as_deref()?;
-    let local = NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f").ok()?;
-    if !year_ok(local.year()) {
+    let local: DateTime = text.parse().ok()?;
+    if !year_ok(i32::from(local.year())) {
         return None;
     }
     if all_day {
@@ -291,7 +293,7 @@ fn rrule_from(recurrence: &GRecurrence, start: &EventTime) -> Option<String> {
         Some("numbered") => rule.count = Some(range.count?),
         Some("endDate") => {
             let end = range.end_date.as_deref()?;
-            NaiveDate::parse_from_str(end, "%Y-%m-%d").ok()?;
+            Date::strptime("%Y-%m-%d", end).ok()?;
             rule.until = Some(end.to_owned());
         }
         _ => {}
@@ -308,9 +310,8 @@ pub fn recurrence_json(rule: &str, start: &EventTime) -> Result<Value> {
         return Err(CalendarError::Unsupported);
     }
     let interval = described.interval;
-    let own_day = |date: NaiveDate| {
-        DAYS[usize::try_from(date.weekday().num_days_from_monday()).unwrap_or(0)].0
-    };
+    let own_day =
+        |date: Date| DAYS[usize::try_from(date.weekday().to_monday_zero_offset()).unwrap_or(0)].0;
     let indexed = |code: &str| -> Result<(String, &'static str)> {
         if !code.is_ascii() {
             return Err(CalendarError::Unsupported);
@@ -333,14 +334,18 @@ pub fn recurrence_json(rule: &str, start: &EventTime) -> Result<Value> {
         ))
     };
     let date = start.local.date();
-    let month = described.by_month.first().copied().unwrap_or(date.month());
+    let month = described
+        .by_month
+        .first()
+        .copied()
+        .unwrap_or_else(|| u32::try_from(date.month()).unwrap_or(1));
     if described.by_month.len() > 1 || described.by_month_day.len() > 1 {
         return Err(CalendarError::Unsupported);
     }
     let day_of_month = match described.by_month_day.first() {
         Some(day) if *day > 0 => *day,
         Some(_) => return Err(CalendarError::Unsupported),
-        None => i32::try_from(date.day()).unwrap_or(1),
+        None => i32::from(date.day()),
     };
     let pattern = match described.freq.as_str() {
         "daily" => json!({"type": "daily", "interval": interval}),
@@ -385,9 +390,9 @@ pub fn recurrence_json(rule: &str, start: &EventTime) -> Result<Value> {
         },
         _ => return Err(CalendarError::Unsupported),
     };
-    let start_date = date.format("%Y-%m-%d").to_string();
+    let start_date = date.strftime("%Y-%m-%d").to_string();
     let zone = match &start.kind {
-        TimeKind::Zoned(zone) => zone.name(),
+        TimeKind::Zoned(zone) => zone.iana_name().unwrap_or("UTC"),
         _ => "UTC",
     };
     let range = match (&described.count, &described.until) {
@@ -412,7 +417,7 @@ fn convert(g: &GEvent) -> Option<Event> {
         .unwrap_or_else(|| start.clone());
     // A date range needs at least one day.
     let end = if all_day && end.local <= start.local {
-        EventTime::date(start.local.date().succ_opt()?)
+        EventTime::date(start.local.date().tomorrow().ok()?)
     } else {
         end
     };
@@ -507,10 +512,10 @@ fn convert(g: &GEvent) -> Option<Event> {
                 let Some(day) = text.get(text.len().saturating_sub(10)..) else {
                     continue;
                 };
-                let Ok(date) = NaiveDate::parse_from_str(day, "%Y-%m-%d") else {
+                let Ok(date) = Date::strptime("%Y-%m-%d", day) else {
                     continue;
                 };
-                if !year_ok(date.year()) {
+                if !year_ok(i32::from(date.year())) {
                     continue;
                 }
                 event.exdates.push(if event.start.is_date() {
@@ -518,7 +523,7 @@ fn convert(g: &GEvent) -> Option<Event> {
                 } else {
                     EventTime {
                         kind: event.start.kind.clone(),
-                        local: date.and_time(event.start.local.time()),
+                        local: date.to_datetime(event.start.local.time()),
                     }
                 });
             }
@@ -528,12 +533,11 @@ fn convert(g: &GEvent) -> Option<Event> {
             let original = g
                 .original_start
                 .as_deref()
-                .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
-                .map(|dt| dt.with_timezone(&Utc))
-                .filter(|utc| year_ok(utc.year()))
+                .and_then(|raw| raw.parse::<Timestamp>().ok())
+                .filter(|utc| year_ok(i32::from(utc.to_zoned(TimeZone::UTC).year())))
                 .map(|utc| {
                     if all_day {
-                        EventTime::date(utc.date_naive())
+                        EventTime::date(utc.to_zoned(TimeZone::UTC).date())
                     } else {
                         EventTime::utc(utc)
                     }
@@ -669,22 +673,22 @@ pub async fn calendars(api: &Api<'_>) -> Result<Vec<RemoteCalendar>> {
 
 // -- sync ------------------------------------------------------------------------
 
-fn window(now: DateTime<Utc>) -> (DateTime<Utc>, DateTime<Utc>) {
+fn window(now: Timestamp) -> (Timestamp, Timestamp) {
     (
-        now - Duration::days(WINDOW_PAST_DAYS),
-        now + Duration::days(WINDOW_FUTURE_DAYS),
+        now - SignedDuration::from_hours(24 * WINDOW_PAST_DAYS),
+        now + SignedDuration::from_hours(24 * WINDOW_FUTURE_DAYS),
     )
 }
 
 /// A stored token is `g1|<window end, unix seconds>|<delta link>`; it is used
 /// while the window still reaches far enough ahead.
-fn saved_link(token: Option<&str>, now: DateTime<Utc>) -> Option<Url> {
+fn saved_link(token: Option<&str>, now: Timestamp) -> Option<Url> {
     let mut parts = token?.splitn(3, '|');
     if parts.next()? != TOKEN_PREFIX {
         return None;
     }
     let end: i64 = parts.next()?.parse().ok()?;
-    if end - now.timestamp() < Duration::days(RESYNC_BEFORE_END_DAYS).num_seconds() {
+    if end - now.as_second() < 86_400 * RESYNC_BEFORE_END_DAYS {
         return None;
     }
     trusted_link(parts.next()?).ok()
@@ -695,7 +699,7 @@ struct Expired;
 async fn pages(
     api: &Api<'_>,
     mut url: Url,
-    window_end: DateTime<Utc>,
+    window_end: Timestamp,
     incremental: bool,
 ) -> Result<std::result::Result<Delta, Expired>> {
     let mut delta = Delta {
@@ -722,7 +726,7 @@ async fn pages(
         }
         if let Some(link) = page.delta_link {
             trusted_link(&link)?;
-            let token = format!("{TOKEN_PREFIX}|{}|{link}", window_end.timestamp());
+            let token = format!("{TOKEN_PREFIX}|{}|{link}", window_end.as_second());
             delta.next_token = (token.len() <= MAX_TOKEN_BYTES).then_some(token);
         }
         return Ok(Ok(delta));
@@ -737,7 +741,7 @@ pub async fn sync(
     api: &Api<'_>,
     calendar_url: &str,
     token: Option<&str>,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Delta> {
     owned_calendar(calendar_url)?;
     let (from, to) = window(now);
@@ -745,7 +749,7 @@ pub async fn sync(
         let end = token
             .and_then(|token| token.split('|').nth(1))
             .and_then(|end| end.parse::<i64>().ok())
-            .and_then(|end| DateTime::from_timestamp(end, 0))
+            .and_then(|end| Timestamp::from_second(end).ok())
             .unwrap_or(to);
         if let Ok(delta) = pages(api, link, end, true).await? {
             return Ok(delta);
@@ -756,9 +760,17 @@ pub async fn sync(
     url.query_pairs_mut()
         .append_pair(
             "startDateTime",
-            &from.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            &from
+                .to_zoned(TimeZone::UTC)
+                .strftime("%Y-%m-%dT%H:%M:%SZ")
+                .to_string(),
         )
-        .append_pair("endDateTime", &to.format("%Y-%m-%dT%H:%M:%SZ").to_string());
+        .append_pair(
+            "endDateTime",
+            &to.to_zoned(TimeZone::UTC)
+                .strftime("%Y-%m-%dT%H:%M:%SZ")
+                .to_string(),
+        );
     match pages(api, url, to, false).await? {
         Ok(delta) => Ok(delta),
         Err(Expired) => Err(CalendarError::Server),
@@ -769,11 +781,11 @@ pub async fn sync(
 
 fn time_json(time: &EventTime) -> Value {
     let zone = match &time.kind {
-        TimeKind::Zoned(zone) => zone.name(),
+        TimeKind::Zoned(zone) => zone.iana_name().unwrap_or("UTC"),
         _ => "UTC",
     };
     json!({
-        "dateTime": time.local.format("%Y-%m-%dT%H:%M:%S").to_string(),
+        "dateTime": time.local.strftime("%Y-%m-%dT%H:%M:%S").to_string(),
         "timeZone": zone,
     })
 }

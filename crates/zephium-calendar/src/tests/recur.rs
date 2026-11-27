@@ -2,7 +2,7 @@ use super::utc;
 use crate::ical::parse_calendar;
 use crate::model::Event;
 use crate::recur::{expand, expand_within, validate_rule};
-use chrono::{DateTime, Utc};
+use jiff::{SignedDuration, Timestamp};
 
 fn events(body: &str) -> Vec<Event> {
     parse_calendar(&format!(
@@ -11,7 +11,7 @@ fn events(body: &str) -> Vec<Event> {
     .expect("parse")
 }
 
-fn starts(event: &Event, from: &str, to: &str) -> Vec<DateTime<Utc>> {
+fn starts(event: &Event, from: &str, to: &str) -> Vec<Timestamp> {
     let expansion = expand(event, utc(from), utc(to), 1_000);
     let mut out: Vec<_> = expansion
         .occurrences
@@ -89,7 +89,7 @@ fn override_replaces_and_moves_one_occurrence() {
         utc("2026-01-16T00:00:00Z"),
         1_000,
     );
-    let mut found: Vec<(DateTime<Utc>, String)> = expansion
+    let mut found: Vec<(Timestamp, String)> = expansion
         .occurrences
         .iter()
         .map(|o| (o.start.to_utc(), o.event.summary.clone()))
@@ -312,7 +312,9 @@ fn a_daily_series_from_1900_is_expanded_quickly_in_2030() {
 
 #[test]
 fn skipping_ahead_keeps_count_until_and_the_wall_clock() {
-    use chrono::{Datelike, Duration, Months, NaiveDate, TimeZone};
+    use jiff::civil::Date;
+    use jiff::tz::TimeZone;
+    use jiff::Span;
 
     let counted = events(
         "BEGIN:VEVENT\r\nUID:c10k@x\r\nDTSTART:20000101T090000Z\r\nDTEND:20000101T093000Z\r\n\
@@ -340,20 +342,21 @@ fn skipping_ahead_keeps_count_until_and_the_wall_clock() {
          DTEND;TZID=Europe/Berlin:19500102T100000\r\nRRULE:FREQ=WEEKLY;INTERVAL=2\r\nEND:VEVENT\r\n",
     )
     .remove(0);
-    let anchor = NaiveDate::from_ymd_opt(1950, 1, 2).expect("date");
+    let berlin_tz = TimeZone::get("Europe/Berlin").unwrap();
+    let anchor = Date::constant(1950, 1, 2);
     let mut expected_berlin = Vec::new();
-    let mut d = NaiveDate::from_ymd_opt(2026, 3, 16).expect("date");
-    let end_d = NaiveDate::from_ymd_opt(2026, 4, 19).expect("date");
+    let mut d = Date::constant(2026, 3, 16);
+    let end_d = Date::constant(2026, 4, 19);
     while d <= end_d {
-        if (d - anchor).num_days() % 14 == 0 {
-            let instant = chrono_tz::Europe::Berlin
-                .from_local_datetime(&d.and_hms_opt(9, 0, 0).expect("time"))
-                .single()
+        if anchor.until(d).expect("days").get_days() % 14 == 0 {
+            let instant = d
+                .at(9, 0, 0, 0)
+                .to_zoned(berlin_tz.clone())
                 .expect("unambiguous")
-                .with_timezone(&Utc);
+                .timestamp();
             expected_berlin.push(instant);
         }
-        d += Duration::days(1);
+        d = d.tomorrow().expect("next day");
     }
     assert!(expected_berlin
         .iter()
@@ -368,15 +371,19 @@ fn skipping_ahead_keeps_count_until_and_the_wall_clock() {
          RRULE:FREQ=MONTHLY;INTERVAL=5;COUNT=200\r\nEND:VEVENT\r\n",
     )
     .remove(0);
-    let m_anchor = NaiveDate::from_ymd_opt(1990, 3, 15).expect("date");
+    let m_anchor = Date::constant(1990, 3, 15);
     let win_from = utc("2026-01-01T00:00:00Z");
     let win_to = utc("2027-01-01T00:00:00Z");
     let mut expected_monthly = Vec::new();
-    for i in 0_u32..200 {
+    for i in 0_i64..200 {
         let day = m_anchor
-            .checked_add_months(Months::new(5 * i))
+            .checked_add(Span::new().months(5 * i))
             .expect("month");
-        let dt = day.and_hms_opt(12, 0, 0).expect("time").and_utc();
+        let dt = day
+            .at(12, 0, 0, 0)
+            .to_zoned(TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         if dt >= win_from && dt < win_to {
             expected_monthly.push(dt);
         }
@@ -385,7 +392,12 @@ fn skipping_ahead_keeps_count_until_and_the_wall_clock() {
         starts(&monthly, "2026-01-01T00:00:00Z", "2027-01-01T00:00:00Z"),
         expected_monthly
     );
-    assert_eq!(expected_monthly.first().map(|d| d.month()), Some(1));
+    assert_eq!(
+        expected_monthly
+            .first()
+            .map(|d| d.to_zoned(TimeZone::UTC).month()),
+        Some(1)
+    );
 }
 
 #[test]
@@ -416,12 +428,12 @@ fn a_weekday_series_from_1950_is_expanded_quickly() {
          RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=4000\r\nEND:VEVENT\r\n",
     )
     .remove(0);
-    let last = utc("1950-01-02T09:00:00Z") + chrono::Duration::weeks(3999);
-    let from = (last - chrono::Duration::days(8)).to_rfc3339();
-    let to = (last + chrono::Duration::days(15)).to_rfc3339();
+    let last = utc("1950-01-02T09:00:00Z") + SignedDuration::from_hours(24 * 7 * 3999);
+    let from = (last - SignedDuration::from_hours(24 * 8)).to_string();
+    let to = (last + SignedDuration::from_hours(24 * 15)).to_string();
     assert_eq!(
         starts(&counted, &from, &to),
-        vec![last - chrono::Duration::days(7), last]
+        vec![last - SignedDuration::from_hours(24 * 7), last]
     );
 }
 

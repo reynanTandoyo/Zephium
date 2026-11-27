@@ -185,7 +185,7 @@ fn assert_kept(original: &str, output: &str, changed: &[&str]) {
 fn restate(text: &str, summary: &str) -> CalendarEventDraftV1 {
     let event = &parse_calendar(text).expect("parses")[0];
     let local = |time: &crate::model::EventTime| {
-        let text = time.local.format("%Y-%m-%dT%H:%M:%S").to_string();
+        let text = time.local.strftime("%Y-%m-%dT%H:%M:%S").to_string();
         if time.kind == crate::model::TimeKind::Utc {
             format!("{text}Z")
         } else {
@@ -200,7 +200,9 @@ fn restate(text: &str, summary: &str) -> CalendarEventDraftV1 {
         end: local(&event.end),
         all_day: false,
         tzid: match &event.start.kind {
-            crate::model::TimeKind::Zoned(zone) => Some(zone.name().to_owned()),
+            crate::model::TimeKind::Zoned(zone) => {
+                Some(zone.iana_name().unwrap_or("UTC").to_owned())
+            }
             _ => None,
         },
         rrule: event.rrule.clone(),
@@ -215,7 +217,7 @@ fn restate(text: &str, summary: &str) -> CalendarEventDraftV1 {
     }
 }
 
-fn stamp() -> chrono::DateTime<chrono::Utc> {
+fn stamp() -> jiff::Timestamp {
     utc("2026-01-10T12:00:00Z")
 }
 

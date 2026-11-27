@@ -8,7 +8,7 @@ use crate::error::{CalendarError, Result};
 use crate::ical::{self, AttendeeRole};
 use crate::model::{Event, EventStatus, EventTime, PartStat, Person};
 use crate::recur;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// Largest iTIP object read; invitations are a few KiB, this is generous.
@@ -70,7 +70,7 @@ pub struct Invitation {
     /// SEQUENCE of the main component.
     pub sequence: u32,
     /// DTSTAMP of the main component.
-    pub dtstamp: Option<DateTime<Utc>>,
+    pub dtstamp: Option<Timestamp>,
     /// RECURRENCE-ID when the message is about one instance only.
     pub recurrence_id: Option<EventTime>,
     /// The event: the series master with its overrides, or, for an
@@ -262,9 +262,9 @@ impl Freshness {
 /// DTSTAMP does. Without both stamps equal sequences count as the same.
 pub fn compare(
     sequence: u32,
-    stamp: Option<DateTime<Utc>>,
+    stamp: Option<Timestamp>,
     stored_sequence: u32,
-    stored_stamp: Option<DateTime<Utc>>,
+    stored_stamp: Option<Timestamp>,
 ) -> Freshness {
     use std::cmp::Ordering;
     let order = sequence
@@ -333,12 +333,13 @@ fn one_line(text: &str, limit: usize) -> String {
 
 fn when_text(event: &Event) -> String {
     if event.start.is_date() {
-        event.start.local.format("%Y-%m-%d").to_string()
+        event.start.local.strftime("%Y-%m-%d").to_string()
     } else {
         event
             .start
             .to_utc()
-            .format("%Y-%m-%d %H:%M UTC")
+            .to_zoned(jiff::tz::TimeZone::UTC)
+            .strftime("%Y-%m-%d %H:%M UTC")
             .to_string()
     }
 }
@@ -351,7 +352,7 @@ pub fn build_reply(
     invitation: &Invitation,
     own: &[String],
     response: Response,
-    stamp: DateTime<Utc>,
+    stamp: Timestamp,
 ) -> Result<Reply> {
     if invitation.method != ItipMethod::Request {
         return Err(CalendarError::InvalidInput);
@@ -380,7 +381,12 @@ pub fn build_reply(
         line(&ical::time_property("RECURRENCE-ID", id));
     }
     line(&format!("SEQUENCE:{}", invitation.sequence));
-    line(&format!("DTSTAMP:{}Z", stamp.format("%Y%m%dT%H%M%S")));
+    line(&format!(
+        "DTSTAMP:{}Z",
+        stamp
+            .to_zoned(jiff::tz::TimeZone::UTC)
+            .strftime("%Y%m%dT%H%M%S")
+    ));
     line(&ical::person_property("ORGANIZER", organizer, false));
     line(&ical::person_property("ATTENDEE", &me, true));
     line(&format!("SUMMARY:{}", ical::escape(&title)));

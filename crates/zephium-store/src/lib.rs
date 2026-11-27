@@ -12,6 +12,8 @@ mod legacy;
 pub mod mail_cache;
 mod migrations;
 mod pane;
+mod window_frame;
+pub use window_frame::{WindowFrame, WindowMonitor, WindowRect};
 #[cfg(target_os = "windows")]
 mod windows_file_identity;
 

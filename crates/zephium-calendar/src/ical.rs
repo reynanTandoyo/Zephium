@@ -4,7 +4,9 @@
 use crate::error::{CalendarError, Result};
 use crate::model::{Alarm, Event, EventStatus, EventTime, PartStat, Person, TimeKind};
 use crate::tz;
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, Utc};
+use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 
 mod patch;
 
@@ -147,12 +149,12 @@ pub(crate) fn escape(value: &str) -> String {
     out
 }
 
-fn parse_date(value: &str) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(value.trim(), "%Y%m%d").ok()
+fn parse_date(value: &str) -> Option<Date> {
+    Date::strptime("%Y%m%d", value.trim()).ok()
 }
 
-fn parse_datetime(value: &str) -> Option<NaiveDateTime> {
-    NaiveDateTime::parse_from_str(value.trim().trim_end_matches(['Z', 'z']), "%Y%m%dT%H%M%S").ok()
+fn parse_datetime(value: &str) -> Option<DateTime> {
+    DateTime::strptime("%Y%m%dT%H%M%S", value.trim().trim_end_matches(['Z', 'z'])).ok()
 }
 
 fn time_from(value: &str, params: &dyn Fn(&str) -> Option<String>) -> Option<EventTime> {
@@ -287,7 +289,7 @@ fn parse_alarm(lines: &[Line], start: &EventTime) -> Option<Alarm> {
             params: Vec::new(),
             value: trigger.value.clone(),
         })?;
-        let seconds = (start.to_utc() - moment.to_utc()).num_seconds();
+        let seconds = start.to_utc().duration_since(moment.to_utc()).as_secs();
         return Some(Alarm {
             minutes_before: seconds / 60,
             from_end: false,
@@ -319,9 +321,9 @@ fn build_event(raw: &RawEvent) -> Option<Event> {
     let end = if let Some(line) = first("DTEND") {
         parse_time(line)?
     } else if let Some(seconds) = first("DURATION").and_then(|line| parse_duration(&line.value)) {
-        start.plus(Duration::seconds(seconds))
+        start.plus(SignedDuration::from_secs(seconds))
     } else if start.is_date() {
-        start.plus(Duration::days(1))
+        start.plus(SignedDuration::from_hours(24))
     } else {
         start.clone()
     };
@@ -506,7 +508,7 @@ pub(crate) struct ItipComponent {
     /// `false` when the component had no DTSTART.
     pub(crate) has_start: bool,
     /// DTSTAMP.
-    pub(crate) dtstamp: Option<DateTime<Utc>>,
+    pub(crate) dtstamp: Option<Timestamp>,
     /// ROLE and RSVP of each attendee, parallel to `event.attendees`.
     pub(crate) attendee_meta: Vec<(AttendeeRole, bool)>,
 }
@@ -607,14 +609,14 @@ pub(crate) fn fold(line: &str, out: &mut String) {
 
 pub(crate) fn time_property(name: &str, time: &EventTime) -> String {
     match &time.kind {
-        TimeKind::Date => format!("{name};VALUE=DATE:{}", time.local.format("%Y%m%d")),
-        TimeKind::Utc => format!("{name}:{}Z", time.local.format("%Y%m%dT%H%M%S")),
+        TimeKind::Date => format!("{name};VALUE=DATE:{}", time.local.strftime("%Y%m%d")),
+        TimeKind::Utc => format!("{name}:{}Z", time.local.strftime("%Y%m%dT%H%M%S")),
         TimeKind::Zoned(zone) => format!(
             "{name};TZID={}:{}",
-            zone.name(),
-            time.local.format("%Y%m%dT%H%M%S")
+            zone.iana_name().unwrap_or("UTC"),
+            time.local.strftime("%Y%m%dT%H%M%S")
         ),
-        TimeKind::Floating => format!("{name}:{}", time.local.format("%Y%m%dT%H%M%S")),
+        TimeKind::Floating => format!("{name}:{}", time.local.strftime("%Y%m%dT%H%M%S")),
     }
 }
 
@@ -625,10 +627,16 @@ fn param_value(value: &str) -> String {
         .collect()
 }
 
-fn write_event(event: &Event, stamp: DateTime<Utc>, out: &mut String) {
+fn write_event(event: &Event, stamp: Timestamp, out: &mut String) {
     fold("BEGIN:VEVENT", out);
     fold(&format!("UID:{}", escape(&event.uid)), out);
-    fold(&format!("DTSTAMP:{}Z", stamp.format("%Y%m%dT%H%M%S")), out);
+    fold(
+        &format!(
+            "DTSTAMP:{}Z",
+            stamp.to_zoned(TimeZone::UTC).strftime("%Y%m%dT%H%M%S")
+        ),
+        out,
+    );
     if let Some(id) = &event.recurrence_id {
         fold(&time_property("RECURRENCE-ID", id), out);
     }
@@ -702,33 +710,33 @@ pub(crate) fn person_property(name: &str, person: &Person, with_status: bool) ->
 
 /// Time zones named by written times: IANA name to the zone with the first
 /// and last year it is used in.
-pub(crate) type Zones = std::collections::BTreeMap<&'static str, (chrono_tz::Tz, i32, i32)>;
+pub(crate) type Zones = std::collections::BTreeMap<String, (TimeZone, i32, i32)>;
 
 /// Records the zone of `time`, if it has one.
 pub(crate) fn zones_in(zones: &mut Zones, time: &EventTime) {
-    use chrono::Datelike;
     if let TimeKind::Zoned(zone) = &time.kind {
-        let year = time.local.year();
+        let year = i32::from(time.local.year());
+        let name = zone.iana_name().unwrap_or("UTC").to_owned();
         zones
-            .entry(zone.name())
+            .entry(name)
             .and_modify(|(_, first, last)| {
                 *first = (*first).min(year);
                 *last = (*last).max(year);
             })
-            .or_insert((*zone, year, year));
+            .or_insert((zone.clone(), year, year));
     }
 }
 
 /// The VTIMEZONE lines for a zone used from `first` to `last`, written at
 /// `stamp`: the observances cover the years in use and reach the present.
 pub(crate) fn zone_component(
-    zone: chrono_tz::Tz,
+    zone: &TimeZone,
     first: i32,
     last: i32,
-    stamp: DateTime<Utc>,
+    stamp: Timestamp,
 ) -> Vec<String> {
-    use chrono::Datelike;
-    crate::vtimezone::component_span(zone, first, last.max(stamp.year()))
+    let stamp_year = i32::from(stamp.to_zoned(TimeZone::UTC).year());
+    crate::vtimezone::component_span(zone, first, last.max(stamp_year))
 }
 
 /// Zones used by `event` and its overrides.
@@ -750,13 +758,13 @@ fn zones_used(event: &Event) -> Zones {
 /// Serializes one event with its overrides as a complete VCALENDAR. Every
 /// time zone the event uses is written as `TZID=<IANA name>` and described by
 /// a VTIMEZONE component (see [`crate::vtimezone`]).
-pub fn serialize_event(event: &Event, stamp: DateTime<Utc>) -> String {
+pub fn serialize_event(event: &Event, stamp: Timestamp) -> String {
     let mut out = String::new();
     fold("BEGIN:VCALENDAR", &mut out);
     fold("VERSION:2.0", &mut out);
     fold("PRODID:-//Zephium//Calendar//EN", &mut out);
     for (zone, first, last) in zones_used(event).into_values() {
-        for line in zone_component(zone, first, last, stamp) {
+        for line in zone_component(&zone, first, last, stamp) {
             fold(&line, &mut out);
         }
     }
@@ -774,7 +782,7 @@ pub fn serialize_event(event: &Event, stamp: DateTime<Utc>) -> String {
 /// attendee parameters, other alarms, other components, the document's own
 /// time zones) stays. Without a readable `original` the model alone is
 /// written, as [`serialize_event`] does.
-pub fn serialize_event_over(event: &Event, stamp: DateTime<Utc>, original: Option<&str>) -> String {
+pub fn serialize_event_over(event: &Event, stamp: Timestamp, original: Option<&str>) -> String {
     original
         .and_then(|text| patch::patch(text, event, stamp, false, None))
         .unwrap_or_else(|| serialize_event(event, stamp))
@@ -782,7 +790,7 @@ pub fn serialize_event_over(event: &Event, stamp: DateTime<Utc>, original: Optio
 
 /// Like [`serialize_event_over`] for an iTIP message (an invitation): its
 /// `METHOD` and events of other UIDs are dropped, the rest is kept.
-pub fn serialize_event_from_itip(event: &Event, stamp: DateTime<Utc>, message: &str) -> String {
+pub fn serialize_event_from_itip(event: &Event, stamp: Timestamp, message: &str) -> String {
     patch::patch(message, event, stamp, true, None).unwrap_or_else(|| serialize_event(event, stamp))
 }
 
@@ -792,7 +800,7 @@ pub fn serialize_event_from_itip(event: &Event, stamp: DateTime<Utc>, message: &
 /// it names is copied) while the rest of `original` stays as stored.
 pub fn serialize_event_over_itip_instance(
     event: &Event,
-    stamp: DateTime<Utc>,
+    stamp: Timestamp,
     original: &str,
     message: &str,
     instance: &EventTime,
@@ -805,9 +813,9 @@ pub fn serialize_event_over_itip_instance(
 /// range queries on the cache. The end is `None` for a series that never
 /// ends (an RRULE without `UNTIL` or `COUNT`) or whose expansion is cut off
 /// by the expansion limit.
-pub fn bounds(events: &[Event]) -> Option<(DateTime<Utc>, Option<DateTime<Utc>>)> {
-    let mut start: Option<DateTime<Utc>> = None;
-    let mut end: Option<DateTime<Utc>> = None;
+pub fn bounds(events: &[Event]) -> Option<(Timestamp, Option<Timestamp>)> {
+    let mut start: Option<Timestamp> = None;
+    let mut end: Option<Timestamp> = None;
     let mut open = false;
     for master in events {
         for item in std::iter::once(master).chain(master.overrides.iter()) {
@@ -820,7 +828,7 @@ pub fn bounds(events: &[Event]) -> Option<(DateTime<Utc>, Option<DateTime<Utc>>)
             for time in item.rdates.iter().chain(item.recurrence_id.iter()) {
                 let t = time.to_utc();
                 start = start.map(|known| known.min(t));
-                end = end.map(|known| known.max(t + (e - s)));
+                end = end.map(|known| known.max(t + e.duration_since(s)));
             }
         }
         if let Some(rule) = &master.rrule {
@@ -828,11 +836,11 @@ pub fn bounds(events: &[Event]) -> Option<(DateTime<Utc>, Option<DateTime<Utc>>)
             if !upper.contains("UNTIL=") && !upper.contains("COUNT=") {
                 open = true;
             } else {
-                let from = master.start.to_utc() - chrono::Duration::days(1);
+                let from = master.start.to_utc() - SignedDuration::from_hours(24);
                 let expansion = crate::recur::expand(
                     master,
                     from,
-                    from + chrono::Duration::days(366 * 200),
+                    from + SignedDuration::from_hours(24 * 366 * 200),
                     crate::recur::MAX_OCCURRENCES_PER_EVENT,
                 );
                 if expansion.truncated {

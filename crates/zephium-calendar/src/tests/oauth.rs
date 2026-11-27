@@ -261,7 +261,7 @@ fn google_events_map_all_day_zoned_recurring_and_exceptions() {
         panic!("event");
     };
     assert!(matches!(event.start.kind, TimeKind::Zoned(_)));
-    assert_eq!(event.start.local.to_string(), "2026-03-10 09:00:00");
+    assert_eq!(event.start.local.to_string(), "2026-03-10T09:00:00");
     assert_eq!(event.attendees.len(), 1);
     assert_eq!(event.alarms[0].minutes_before, 15);
     assert_eq!(event.url.as_deref(), Some("https://meet.google.com/abc"));
@@ -273,7 +273,7 @@ fn google_events_map_all_day_zoned_recurring_and_exceptions() {
         panic!("event");
     };
     assert_eq!(event.start.kind, TimeKind::Utc);
-    assert_eq!(event.start.local.to_string(), "2026-03-10 07:00:00");
+    assert_eq!(event.start.local.to_string(), "2026-03-10T07:00:00");
 
     let (_, second) = google_first_sync();
     let items = second["items"].as_array().unwrap();
@@ -374,7 +374,7 @@ fn graph_events_map_all_day_removed_and_series_masters() {
         panic!("event");
     };
     assert!(event.start.is_date());
-    assert_eq!(event.end.local.to_string(), "2026-01-15 00:00:00");
+    assert_eq!(event.end.local.to_string(), "2026-01-15T00:00:00");
 
     let zoned = json!({"id": "z", "subject": "Berlin", "isAllDay": false,
         "start": {"dateTime": "2026-01-14T09:00:00.0000000", "timeZone": "W. Europe Standard Time"},
@@ -414,7 +414,7 @@ fn graph_events_map_all_day_removed_and_series_masters() {
         Some("FREQ=MONTHLY;BYDAY=2TU;COUNT=6")
     );
     assert_eq!(event.exdates.len(), 1);
-    assert_eq!(event.exdates[0].local.to_string(), "2026-02-10 09:00:00");
+    assert_eq!(event.exdates[0].local.to_string(), "2026-02-10T09:00:00");
 
     master["recurrence"]["pattern"] = json!({"type": "weekly", "interval": 2,
         "daysOfWeek": ["monday", "friday"], "firstDayOfWeek": "sunday"});

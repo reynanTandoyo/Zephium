@@ -2,15 +2,13 @@ use crate::api::CalendarRecurrenceV1;
 use crate::error::CalendarError;
 use crate::model::{EventTime, TimeKind};
 use crate::recurrence::{build, describe};
-use chrono::NaiveDate;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
 
 fn zoned() -> EventTime {
     EventTime {
-        kind: TimeKind::Zoned(chrono_tz::Europe::Berlin),
-        local: NaiveDate::from_ymd_opt(2026, 1, 5)
-            .unwrap()
-            .and_hms_opt(9, 0, 0)
-            .unwrap(),
+        kind: TimeKind::Zoned(TimeZone::get("Europe/Berlin").unwrap()),
+        local: Date::constant(2026, 1, 5).at(9, 0, 0, 0),
     }
 }
 
@@ -57,7 +55,7 @@ fn a_description_carries_every_simple_part() {
     assert_eq!(rule.until.as_deref(), Some("2026-03-01"));
     let rule = describe("FREQ=DAILY;UNTIL=20260301T120000Z", &zoned()).expect("rule");
     assert_eq!(rule.until.as_deref(), Some("2026-03-01T12:00:00Z"));
-    let all_day = EventTime::date(NaiveDate::from_ymd_opt(2026, 1, 5).unwrap());
+    let all_day = EventTime::date(Date::constant(2026, 1, 5));
     let rule = describe("FREQ=DAILY;UNTIL=20260301T000000Z", &all_day).expect("rule");
     assert_eq!(rule.until.as_deref(), Some("2026-03-01"));
 }
@@ -102,7 +100,7 @@ fn until_is_written_the_way_the_start_requires() {
         build(&rule, &floating).expect("floating"),
         "FREQ=DAILY;UNTIL=20260301T235959"
     );
-    let all_day = EventTime::date(NaiveDate::from_ymd_opt(2026, 1, 5).unwrap());
+    let all_day = EventTime::date(Date::constant(2026, 1, 5));
     assert_eq!(
         build(&rule, &all_day).expect("date"),
         "FREQ=DAILY;UNTIL=20260301"

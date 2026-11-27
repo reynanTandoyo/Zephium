@@ -8,7 +8,9 @@ use crate::reminders::{
     day_start, declined_by, occurrence_triggers, plan, reminder_key, Ledger, Plan, Reminder,
     MAX_DUE_PER_PASS, MAX_FIRED,
 };
-use chrono::Duration;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::SignedDuration;
 use std::collections::HashSet;
 
 fn events(body: &str) -> Vec<Event> {
@@ -23,7 +25,12 @@ fn triggers_between(event: &Event, from: &str, to: &str, default: Option<i64>) -
     let mut out: Vec<String> = Vec::new();
     for occurrence in &expansion.occurrences {
         for trigger in occurrence_triggers(occurrence, default) {
-            out.push(trigger.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+            out.push(
+                trigger
+                    .to_zoned(TimeZone::UTC)
+                    .strftime("%Y-%m-%dT%H:%M:%SZ")
+                    .to_string(),
+            );
         }
     }
     out.sort();
@@ -48,7 +55,7 @@ fn reminder(key: &str, trigger: &str) -> Reminder {
         uid: String::new(),
         at: String::new(),
         title: "Standup".to_owned(),
-        start: utc(trigger) + Duration::minutes(15),
+        start: utc(trigger) + SignedDuration::from_mins(15),
         all_day: false,
         location: String::new(),
         trigger: utc(trigger),
@@ -126,8 +133,7 @@ fn an_all_day_event_reminds_on_its_local_day_and_never_takes_the_default() {
         10,
     );
     let occurrence = &expansion.occurrences[0];
-    let expected =
-        day_start(chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap()) - Duration::minutes(60);
+    let expected = day_start(Date::constant(2026, 1, 10)) - SignedDuration::from_mins(60);
     assert_eq!(occurrence_triggers(occurrence, None), vec![expected]);
 
     let plain = events(
@@ -217,7 +223,7 @@ fn a_reminder_key_names_the_calendar_event_occurrence_and_trigger() {
 fn a_reminder_due_now_is_shown_once() {
     let now = utc("2026-01-10T09:50:00Z");
     let due = reminder("k1", "2026-01-10T09:45:00Z");
-    let since = now - Duration::minutes(5);
+    let since = now - SignedDuration::from_mins(5);
     let first = plan(now, since, &HashSet::new(), std::slice::from_ref(&due));
     assert_eq!(first.due, vec![due.clone()]);
     assert_eq!(first.missed, 0);
@@ -225,7 +231,7 @@ fn a_reminder_due_now_is_shown_once() {
 
     let recorded: HashSet<String> = first.handled.into_iter().collect();
     let again = plan(
-        now + Duration::seconds(30),
+        now + SignedDuration::from_secs(30),
         now,
         &recorded,
         std::slice::from_ref(&due),
@@ -268,7 +274,12 @@ fn a_burst_of_due_reminders_shows_a_few_and_counts_the_rest() {
     let reminders: Vec<Reminder> = (0..7)
         .map(|index| reminder(&format!("k{index}"), &format!("2026-01-10T09:4{index}:00Z")))
         .collect();
-    let result = plan(now, now - Duration::minutes(1), &HashSet::new(), &reminders);
+    let result = plan(
+        now,
+        now - SignedDuration::from_mins(1),
+        &HashSet::new(),
+        &reminders,
+    );
     assert_eq!(result.due.len(), MAX_DUE_PER_PASS);
     assert_eq!(result.missed, 2);
     assert_eq!(result.handled.len(), 7);
@@ -307,11 +318,11 @@ fn a_scheduler_driven_by_a_fake_clock_shows_each_reminder_once() {
         .expect("handled, so saved");
     let mut restarted = Ledger::load(Some(&saved));
     assert!(restarted
-        .pass(trigger + Duration::minutes(1), &reminders)
+        .pass(trigger + SignedDuration::from_mins(1), &reminders)
         .due
         .is_empty());
     assert!(ledger
-        .pass(trigger + Duration::minutes(2), &reminders)
+        .pass(trigger + SignedDuration::from_mins(2), &reminders)
         .due
         .is_empty());
 }
@@ -337,7 +348,7 @@ fn a_wake_from_sleep_counts_the_missed_reminders_once() {
 fn the_wait_is_bounded_between_a_second_and_a_minute() {
     let now = utc("2026-01-10T09:00:00Z");
     let far = Plan {
-        next: Some(now + Duration::hours(3)),
+        next: Some(now + SignedDuration::from_hours(3)),
         ..Plan::default()
     };
     assert_eq!(
@@ -345,7 +356,7 @@ fn the_wait_is_bounded_between_a_second_and_a_minute() {
         std::time::Duration::from_secs(60)
     );
     let soon = Plan {
-        next: Some(now + Duration::milliseconds(200)),
+        next: Some(now + SignedDuration::from_millis(200)),
         ..Plan::default()
     };
     assert_eq!(
@@ -353,7 +364,7 @@ fn the_wait_is_bounded_between_a_second_and_a_minute() {
         std::time::Duration::from_secs(1)
     );
     let mid = Plan {
-        next: Some(now + Duration::seconds(20)),
+        next: Some(now + SignedDuration::from_secs(20)),
         ..Plan::default()
     };
     assert_eq!(
@@ -375,13 +386,13 @@ fn a_saved_ledger_is_written_only_when_something_changed_or_five_minutes_passed(
         ledger.save_if_due(now, &first).is_some(),
         "the first pass saves"
     );
-    let quiet = ledger.pass(now + Duration::minutes(1), &[]);
+    let quiet = ledger.pass(now + SignedDuration::from_mins(1), &[]);
     assert!(ledger
-        .save_if_due(now + Duration::minutes(1), &quiet)
+        .save_if_due(now + SignedDuration::from_mins(1), &quiet)
         .is_none());
-    let later = ledger.pass(now + Duration::minutes(6), &[]);
+    let later = ledger.pass(now + SignedDuration::from_mins(6), &[]);
     assert!(ledger
-        .save_if_due(now + Duration::minutes(6), &later)
+        .save_if_due(now + SignedDuration::from_mins(6), &later)
         .is_some());
 }
 
@@ -400,11 +411,11 @@ fn unreadable_saved_text_starts_an_empty_ledger_and_fired_keys_are_bounded() {
             start: now,
             all_day: false,
             location: String::new(),
-            trigger: now - Duration::minutes(1),
+            trigger: now - SignedDuration::from_mins(1),
         })
         .collect();
     let mut ledger = Ledger::default();
-    ledger.pass(now - Duration::minutes(2), &[]);
+    ledger.pass(now - SignedDuration::from_mins(2), &[]);
     let plan = ledger.pass(now, &many);
     assert_eq!(plan.due.len(), MAX_DUE_PER_PASS);
     let saved = ledger.save_if_due(now, &plan).expect("saved");
@@ -466,7 +477,7 @@ fn hostile_durations_dates_and_rules_never_panic() {
             for (from, to) in [
                 ("2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"),
                 ("0001-01-02T00:00:00Z", "0001-03-01T00:00:00Z"),
-                ("9999-12-01T00:00:00Z", "9999-12-31T23:59:59Z"),
+                ("9999-12-01T00:00:00Z", "9999-12-30T22:00:00Z"),
             ] {
                 let expansion = expand(event, utc(from), utc(to), 1_000);
                 for occurrence in &expansion.occurrences {

@@ -3,6 +3,7 @@ import type { SearchShortcut } from "$shared/ipc/bindings";
 import { commands } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 import { settle } from "$domain/operations";
+import { IS_MAC, IS_WINDOWS } from "$shared/platform";
 
 const defaults = {
   appearance: "system",
@@ -40,6 +41,7 @@ const defaults = {
   "tabs.startup": "new-tab",
   "tabs.startup-pages": "",
   "tabs.home": "",
+  "tabs.new-page": "",
   "network.proxy": "system",
   "network.proxy-address": "",
   "time.track": "true",
@@ -78,6 +80,9 @@ const defaults = {
   "privacy.smartscreen": "true",
 } as const;
 export type PreferenceKey = keyof typeof defaults;
+// WebKitGTK admits 32 requests per context; lazy modules must not lose that race.
+const WEBKITGTK_STARTUP_CONCURRENCY = 8;
+const STARTUP_TIMEOUT_MS = 2000;
 let shortcutDefaults = $state.raw<SearchShortcut[]>([]);
 const values = $state<Record<PreferenceKey, string>>({ ...defaults });
 let pending = $state<PreferenceKey | null>(null);
@@ -153,23 +158,35 @@ async function initialize(generation: number, signal: AbortSignal) {
     return;
   }
   stop = unsubscribe;
-  try {
-    const result = await observe(commands.searchShortcutDefaults(), 2000, signal);
-    if (generation === epoch && result.state === "received") shortcutDefaults = result.value;
-  } catch {
-    /* The next initialization can retry the catalogue read. */
-  }
-  await Promise.all(
-    (Object.keys(defaults) as PreferenceKey[]).map(async (key) => {
+  const reads = ["shortcutCatalogue", ...(Object.keys(defaults) as PreferenceKey[])] as const;
+  // An observation timeout leaves its native request in flight. Every worker
+  // shares the same deadline and stops after a timeout.
+  const deadline = performance.now() + STARTUP_TIMEOUT_MS;
+  let next = 0;
+  async function read() {
+    while (generation === epoch && !signal.aborted) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) return;
+      const key = reads[next++];
+      if (key === undefined) return;
       try {
-        const stored = await observe(commands.settingGet(key), 2000, signal);
-        if (generation === epoch && !updated[key] && stored.state === "received")
-          apply(key, stored.value ?? defaults[key]);
+        if (key === "shortcutCatalogue") {
+          const result = await observe(commands.searchShortcutDefaults(), remaining, signal);
+          if (result.state === "timeout") return;
+          if (generation === epoch && result.state === "received") shortcutDefaults = result.value;
+        } else if (!updated[key]) {
+          const stored = await observe(commands.settingGet(key), remaining, signal);
+          if (stored.state === "timeout") return;
+          if (generation === epoch && !updated[key] && stored.state === "received")
+            apply(key, stored.value ?? defaults[key]);
+        }
       } catch {
         /* Retain safe defaults if a read is unavailable. */
       }
-    }),
-  );
+    }
+  }
+  const workers = IS_MAC || IS_WINDOWS ? reads.length : WEBKITGTK_STARTUP_CONCURRENCY;
+  await Promise.all(Array.from({ length: workers }, read));
   if (generation === epoch) initialized = true;
 }
 
@@ -265,7 +282,8 @@ export async function resetAll(): Promise<boolean> {
 /** Reset just this page, including choices whose feature is currently off. */
 export async function resetNewTab(): Promise<boolean> {
   for (const key of Object.keys(defaults) as PreferenceKey[]) {
-    if (!key.startsWith("ui.newtab-") || values[key] === defaults[key]) continue;
+    if ((!key.startsWith("ui.newtab-") && key !== "tabs.new-page") || values[key] === defaults[key])
+      continue;
     await set(key, defaults[key]);
     if (failed || values[key] !== defaults[key]) return false;
   }
