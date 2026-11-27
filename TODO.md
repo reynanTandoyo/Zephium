@@ -406,13 +406,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-17, coordinator): added
 
 ### T-053 · Check the licences of the batch's new dependencies with cargo-deny
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: Cargo.toml, Cargo.lock, deny.toml
 - problem: cargo-deny was not installed on this machine, so the new crates (async-imap, mail-parser, mail-builder, lettre, rrule, chrono-tz, phf and their dependencies) were checked by hand only. One licence problem was already found that way (quoted_printable, 0BSD, avoided by not enabling lettre's builder).
 - fix: Install cargo-deny for the pinned toolchain (ask the user first: it is a global tool) and run `cargo deny --locked check` as CI does; resolve any licence, source or advisory finding without weakening deny.toml.
 - accept: `cargo deny --locked check` passes on main, or each finding has its own task.
+- attempts: 1
 - note (2026-11-17, coordinator): added
+- note (2026-11-27, w9-misc): stuck — cargo-deny not installed; needs the user's OK to install it
 
 ### T-054 · Give the fork Mail and Calendar tables their own database track
 - status: open
@@ -1319,15 +1321,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 
 ### T-063 · Invitations: alias addresses and several events in one mail
-- status: open
-- owner: —
+- status: done
+- owner: w7-mail
 - priority: P3 · type: milestone · area: crates/zephium-mail, frame/src/domain/mail-invitation
 - goal: An invitation sent to an alias address can be answered, and a mail with two events shows two invitation cards.
 - problem: The own address for invitations is only the account address (accounts have no alias field), and a message with several calendar parts for different events shows only the first.
 - fix: Add optional alias addresses to the mail account settings and pass them as own addresses; show one card per distinct UID.
 - accept: An invitation addressed to an alias can be answered; a mail with two events shows two cards; tests.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): split into T-108, T-109, T-110, T-111, T-112, T-113
+- note (2026-11-27, w7-mail): done — Completed T-108..T-113: alias validation, mail.aliases store, MailInvitationSet, InvitationList, AccountEditor aliases, and CLAUDE.md.
 
 ### T-108 · Validate alias addresses for a mail account
 - status: done
@@ -1388,9 +1392,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w7-mail): done — Added mail.aliases setting, MailAccountV1.aliases, MailAccountUpdateV1.aliases, validation in mail_update_account, cleanup in mail_remove_account, unit test aliases_are_validated_before_storing, and regenerated bindings.ts. desktop mail::tests, clippy -p zephium-desktop -D warnings, cargo fmt --check, and frame typecheck (i18n, svelte-check, tsc6) all passed.
 
 ### T-110 · Load every invitation in a message and keep one per event
-- status: claimed
+- status: done
 - owner: w7-mail
-- claimed: 2026-11-27T06:56+01:00
 - priority: P3 · difficulty: 2 · type: feature · area: frame/src/domain/mail-invitation
 - milestone: T-063
 - why: Today only the first calendar part of a message is read, so a second event in the same mail is never shown.
@@ -1409,12 +1412,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Run the verify command, then `pnpm --dir frame run typecheck` and `pnpm --dir frame exec eslint src/domain/mail-invitation`.
 - accept: All mail-invitation unit tests pass, including the four new ones; typecheck and lint clean.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mail-invitation
+- attempts: 1
+- verified: 2026-11-27
+- commit: 5e2cc0c22
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/domain/mail-invitation/store.svelte.ts (InvitationSource MailInvitation.load/dispose/state) frame/src/domain/mail-invitation/tests/fixtures.ts frame/src/domain/mail-invitation/tests/invitation.svelte.test.ts (mock setup source() calendars()) crates/zephium-mail/src/limits.rs MAX_INVITATION_PARTS = 4
+- note (2026-11-27, w7-mail): verify failed — Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
+- note (2026-11-27, w7-mail): done — Added distinctByEvent in checks.ts, from getter and updated own doc in store.svelte.ts, MailInvitationSet in set.svelte.ts, export in index.ts, and 4 unit tests. vitest unit (19 passed), svelte-check (0 errors), tsc6, eslint, and prettier all passed.
 
 ### T-111 · Show one invitation card per event, with aliases as own addresses
-- status: open
-- owner: —
+- status: done
+- owner: w7-mail
 - priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/mail
 - milestone: T-063
 - why: This is the visible half of the change: several events per mail and alias addresses.
@@ -1435,12 +1444,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Run the verify command, then `pnpm --dir frame run typecheck`, `pnpm --dir frame exec eslint src/features/mail` and `pnpm --dir frame exec prettier --check src/features/mail`.
 - accept: All invitation component tests pass, including the three new ones; typecheck, lint and prettier clean.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/Invitation.component.test.ts
+- verified: 2026-11-27
+- commit: 188eeabca
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/mail/components/ReadingPane.svelte (invitationPart/invitationSource lines 73-89 lazy card block lines 172-178) frame/src/features/mail/components/InvitationCard.svelte (script lines 8-30 warning) frame/src/domain/mail-invitation/set.svelte.ts (@c) frame/src/features/mail/tests/Invitation.component.test.ts frame/src/features/mail/tests/fixtures.ts
+- note (2026-11-27, w7-mail): done — Replaced single InvitationCard in ReadingPane with lazy InvitationList owning MailInvitationSet, updated InvitationCard to take MailInvitation prop, passed account aliases in own, and added 3 component tests. vitest component (12 passed), svelte-check, tsc6, eslint, and prettier all passed.
 
 ### T-112 · Let people list other addresses (aliases) in mail account settings
-- status: open
-- owner: —
+- status: done
+- owner: w7-mail
 - priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/mail
 - milestone: T-063
 - why: People need a way to enter their aliases before invitations to them can be answered.
@@ -1458,12 +1471,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run `pnpm --dir frame run i18n`, then the verify command, `pnpm --dir frame run typecheck`, `pnpm --dir frame exec eslint src/features/mail` and `pnpm --dir frame exec prettier --check src/features/mail messages`.
 - accept: MailSettings component tests pass including the new one; all 13 locale files have both keys; typecheck clean.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettings.component.test.ts
+- verified: 2026-11-27
+- commit: 3e3e50c3c
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/mail/components/AccountEditor.svelte frame/src/shared/ui/TextArea/TextArea.svelte (hint prop) frame/src/features/mail/tests/MailSettings.component.test.ts frame/messages/en.json (mail_settings_signature line 3834)
+- note (2026-11-27, w7-mail): forced claim (files held by T-126)
+- note (2026-11-27, w7-mail): done — Added mail_settings_aliases and mail_settings_aliases_hint to all 13 locale files, added aliases TextArea and dirty/save handling in AccountEditor.svelte, and added component test in MailSettings.component.test.ts. vitest component (4 passed), i18n, svelte-check, tsc6, eslint, and prettier all passed.
 
 ### T-113 · Record aliases and multi-event invitations in the fork rules
-- status: open
-- owner: —
+- status: done
+- owner: w7-mail
 - priority: P3 · difficulty: 1 · type: chore · area: CLAUDE.md
 - milestone: T-063
 - why: The fork table must list fork-only files and settings so upstream merges keep them.
@@ -1479,8 +1497,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Run the verify command.
 - accept: Only CLAUDE.md is listed and both rows mention the new pieces.
 - verify: git diff --name-only
+- verified: 2026-11-27
+- commit: d7053fe4e
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md (fork table rows 'Mail IPC' and 'Mail UI')
+- note (2026-11-27, w7-mail): done — Updated Mail IPC and Mail UI rows in CLAUDE.md. git diff --name-only showed only CLAUDE.md.
 
 ### T-064 · Keep unmodelled lines when an instance-only invitation updates a stored series
 - status: done
@@ -1601,15 +1623,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w6-cal-invite): done — Updated service/invite::put_invited to take instance: Option<&EventTime> and use serialize_event_over_itip_instance for instance-only invitations over a stored series; updated respond_invitation and apply_decline(KeepDeclined) to pass it; added answering_an_instance_only_update_keeps_the_organizers_override_lines in tests/patch.rs. Ran fmt, clippy --no-deps (pass), and T-131 test (pass).
 
 ### T-065 · Calendar UI: refresh 'today' after midnight and edit monthly/yearly days
-- status: claimed
+- status: done
 - owner: w8-frame
-- claimed: 2026-11-27T06:57+01:00
 - priority: P3 · difficulty: 2 · type: bug · area: frame/src/features/calendar
 - files: frame/src/features/calendar/components/MonthGrid.svelte:52, RecurrenceFields.svelte
 - problem: MonthGrid computes `now` once, so the today mark is stale after midnight (TimeGrid refreshes every minute). Monthly and yearly day selectors of a repeat rule are shown read-only; only weekly weekdays are editable.
 - fix: Refresh `now` on a minute timer like TimeGrid; add editable by-month-day / by-month fields for monthly and yearly rules.
 - accept: Component tests for the midnight change and for editing a monthly rule.
+- commit: 9d6167330
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
+- note (2026-11-27, w8-frame): forced done outside files: frame/src/features/calendar/components/AgendaList.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/tests/CalendarPage.component.test.ts
+- note (2026-11-27, w8-frame): done — Refreshed today/now on a 60s timer in MonthGrid, AgendaList and MiniMonth (matching TimeGrid) and added midnight rollover component test in CalendarPage.component.test.ts. Monthly/yearly RecurrenceFields editing is handled by another worker per wave instructions. Verified CalendarPage.component.test.ts (29/29) on Windows Chromium.
 
 ### T-066 · Time panel and tasks from calendar events: small gaps
 - status: open
@@ -1623,8 +1648,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): split into T-098, T-099, T-100
 
 ### T-098 · Find an existing task that links to a calendar event
-- status: open
-- owner: —
+- status: done
+- owner: w8-frame
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/domain/resources
 - milestone: T-066
 - why: Calendar only remembers in memory that it made a task for an event; after a reload it forgets and makes another one. The task data owner must offer the lookup.
@@ -1640,8 +1665,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run pnpm --dir frame exec eslint src/domain/resources and the verify command.
 - accept: The four tests pass and existing resources tests still pass (pnpm --dir frame exec vitest run --project unit src/domain/resources).
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/resources/tests/find-linked-task.test.ts
+- verified: 2026-11-27
+- commit: dc6c5d9df
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/domain/resources/tasks.svelte.ts (reload at line 559 for the list_tasks query shape taskCounts at line 1185 for a module-level helper over resourceCall PAGE_SIZE at line 25 localDay at line 125) frame/src/domain/resources/transport.ts frame/src/domain/resources/tests/task-session.svelte.test.ts (mocks and row helper) crates/zephium-store/src/hub/resources/task_query.rs (view all = not trashed completed included; search matches the task's title text)
+- note (2026-11-27, w8-frame): done — Added findLinkedTask(profile, url, title) in domain/resources/tasks.svelte.ts (exported from index.ts) searching view:all by title up to 5 pages for a matching context.url, plus 4 unit tests in find-linked-task.test.ts. Verified eslint src/domain/resources and vitest unit src/domain/resources (5 files, 39/39).
 
 ### T-099 · Calendar does not make a second task for an event that already has one
 - status: open
@@ -1669,8 +1698,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/calendar/components/CalendarPage.svelte (makeTask at lines 240-251 EventDetails use at line 431) frame/src/features/calendar/components/EventDetails.svelte (task prop at line 36 button and status at lines 73-87) frame/src/domain/calendar/task.ts (taskInputOf: context url is eventUrl(linkOf(occurrence))) frame/src/features/calendar/tests/CalendarPage.component.test.ts (resources mock at line 71 task tests at lines 623-655)
 
 ### T-100 · Time panel lists today's events even when time tracking is off
-- status: open
-- owner: —
+- status: claimed
+- owner: w8-frame
+- claimed: 2026-11-27T07:07+01:00
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/time
 - milestone: T-066
 - why: Today's events are calendar information, not tracked time, so switching tracking off should not hide them.
@@ -1716,14 +1746,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w8-frame): done — Warmed ESLint in beforeAll (60s hook timeout) in architecture.config.test.ts, warmed svelte/server + AboutPage.svelte in beforeAll in settings-model.test.ts, and capped unit maxWorkers to 4 in vitest.config.ts to prevent worker contention. Verified full pnpm --dir frame run check (206 unit files, 1577 tests) passing alongside cargo check -p zephium-core.
 
 ### T-069 · Fix the zephium-store clippy warning without the work-execution feature
-- status: claimed
+- status: done
 - owner: w9-misc
-- claimed: 2026-11-27T06:56+01:00
 - priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-store/src/hub/work_document.rs
 - problem: `cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings` alone fails on an unused `media` variable at work_document.rs:235 when zephium-store is built without the `work-execution` feature. The workspace clippy passes because another crate enables the feature. Baseline upstream code.
 - fix: Gate the variable with the same cfg as its use (or report upstream).
 - accept: Per-crate clippy for zephium-calendar passes.
+- commit: fa3b262e0
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
+- note (2026-11-27, w9-misc): done — Gated PutRecordMedia/ReadRecordMedia media binding in crates/zephium-store/src/hub/work_document.rs behind cfg(feature = work-execution). Verified cargo fmt --all -- --check, cargo clippy -p zephium-store --all-targets --locked -- -D warnings (without and with --features work-execution), cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings, and cargo test -p zephium-store --locked -- work_document (58 passed). Remaining zephium-store tests and macOS not run.
 
 ### T-070 · Load remote mail images through the system proxy
 - status: open
@@ -1737,8 +1769,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): split into T-114, T-115, T-116, T-117
 
 ### T-114 · Mail URL policy: check every resolved address and each redirect hop
-- status: open
-- owner: —
+- status: done
+- owner: w7-mail
 - priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-mail
 - milestone: T-070
 - why: With a proxy, the proxy looks up the name, so the app must check the target itself before handing the request over.
@@ -1756,12 +1788,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Run the verify command, then `cargo clippy -p zephium-mail --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`.
 - accept: All remote_images tests pass, including the five new ones; clippy and fmt are clean; no other file changed.
 - verify: cargo test -p zephium-mail --locked --lib remote_images
+- verified: 2026-11-27
+- commit: 827abc193
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-mail/src/remote_images.rs (is_public_ip line 84 private_name line 148 check_url line 171 redirect_allowed line 199 mod tests) desktop/src/mail.rs (PublicOnlyResolver and public_only lines 1604-1633 test the_image_resolver_drops_every_non_public_address line 3076)
+- note (2026-11-27, w7-mail): done — Added MAX_PINNED_ADDRESSES, checked_addresses, next_hop, and 5 unit tests in remote_images.rs. cargo test -p zephium-mail --locked --lib remote_images (24 passed), clippy -D warnings, and cargo fmt --check passed.
 
 ### T-115 · Send remote mail images and server lookups through the system proxy
-- status: open
-- owner: —
+- status: claimed
+- owner: w7-mail
+- claimed: 2026-11-27T07:09+01:00
 - priority: P3 · difficulty: 1 · type: feature · area: desktop
 - milestone: T-070
 - why: On proxy-only networks both features fail today because they deliberately bypass the proxy.
@@ -2307,9 +2344,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w6-cal-invite): done — Added 4 regression tests in tests/patch.rs covering occurrence moves, master edits on series with overrides, long folded lines, and override deletion. Ran fmt, clippy --no-deps (pass), and tests::patch (20 passed).
 
 ### T-159 · Refresh today highlight across midnight in calendar views
-- status: claimed
+- status: done
 - owner: w8-frame
-- claimed: 2026-11-27T06:57+01:00
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/calendar
 - summary: Update today/now across midnight in AgendaList, MiniMonth and MonthGrid.
 - files: frame/src/features/calendar/components/AgendaList.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte
@@ -2317,11 +2353,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Share a periodic or midnight-scheduled today reactive value across the calendar views.
 - accept: data-today and aria-current=date update when the date rolls over.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/calendar
+- attempts: 1
+- verified: 2026-11-27
+- commit: 9d6167330
+- by: Reynan Henry Tandoyo
 - note (2026-11-26, w4-rev-cal-ui): added
+- note (2026-11-27, w8-frame): verify failed — Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
+- note (2026-11-27, w8-frame): forced done outside files: frame/src/features/calendar/tests/CalendarPage.component.test.ts
+- note (2026-11-27, w8-frame): done — Completed together with T-065 in commit 9d6167330: MonthGrid, AgendaList and MiniMonth refresh today/now on a 60s timer. Verified CalendarPage.component.test.ts (29/29) on Windows Chromium.
 
 ### T-160 · Ignore global arrow shortcuts when focus is in calendar sidebar
-- status: open
-- owner: —
+- status: done
+- owner: w8-frame
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/calendar
 - summary: Do not step the main calendar view when pressing arrow keys inside MiniMonth or CalendarList.
 - files: frame/src/features/calendar/components/CalendarPage.svelte
@@ -2329,11 +2372,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Exclude .sidebar from the window Arrow shortcut in CalendarPage.svelte.
 - accept: Arrow keys inside MiniMonth or CalendarList do not step the main calendar view.
 - verify: pnpm --dir frame exec vitest run --project component src/features/calendar
+- verified: 2026-11-27
+- commit: 8100bbaf3
+- by: Reynan Henry Tandoyo
 - note (2026-11-26, w4-rev-cal-ui): added
+- note (2026-11-27, w8-frame): forced claim (files held by T-126)
+- note (2026-11-27, w8-frame): forced done outside files: frame/src/features/calendar/tests/CalendarPage.component.test.ts
+- note (2026-11-27, w8-frame): done — Excluded .sidebar from the window Arrow shortcut in CalendarPage.svelte and added a component test for MiniMonth and CalendarList. Verified CalendarPage.component.test.ts (30/30) on Windows Chromium.
 
 ### T-161 · Move focus into calendar side panel when opened
-- status: open
-- owner: —
+- status: done
+- owner: w8-frame
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/calendar
 - summary: Focus the opened ScopeChoice, EventDetails, EventEditor or AccountsPanel side panel.
 - files: frame/src/features/calendar/components/CalendarPage.svelte
@@ -2341,13 +2390,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Focus the panel or its heading/first control when panel opens and restore focus on close.
 - accept: Opening ScopeChoice or EventEditor moves focus into .panel.
 - verify: pnpm --dir frame exec vitest run --project component src/features/calendar
+- verified: 2026-11-27
+- commit: f6dd17475
+- by: Reynan Henry Tandoyo
 - note (2026-11-26, w4-rev-cal-ui): added
+- note (2026-11-27, w8-frame): forced claim (files held by T-126)
+- note (2026-11-27, w8-frame): forced done outside files: frame/src/features/calendar/tests/CalendarPage.component.test.ts
+- note (2026-11-27, w8-frame): done — Moved focus into .panel (first input/control or panel fallback) on open/kind change and restored focus to opener on close in CalendarPage.svelte; added component test covering EventEditor, EventDetails, ScopeChoice and AccountsPanel. Verified CalendarPage.component.test.ts (31/31) on Windows Chromium.
 
 ### T-162 · Fix flaky/failing loopback::tests on Windows in zephium-oauth (found in review of round 2 fixes)
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: bug · area: crates/zephium-oauth
+- attempts: 1
 - note (2026-11-27, w3-rev-mail-oauth): added
+- note (2026-11-27, w9-misc): stuck — Machine cause (Adguard Service / AdguardSvc.exe intercepting 127.0.0.1 HTTP traffic). Identical to main (git diff main -- crates/zephium-oauth is empty). Full suite failed 5/5 runs (receives_the_code_after_ignoring_noise 5/5, a_wrong_state_is_answered_400_and_the_sign_in_keeps_waiting 3/5); alone failed 1/5 and 1/10 respectively. Diagnostic tracing showed loopback::respond() wrote 231/233/405 bytes and shutdown Ok(()), yet loopback::tests::send() received AdGuard-rewritten 596/598/788-byte responses (Permissions-Policy and CSP local.adguard.org) or Os { code: 10054, ConnectionReset } with 0 bytes. Needs user to exclude test/loopback traffic from AdGuard or re-run without AdGuard filtering; T-079 remains blocked.
 
 ### T-163 · Register Google and Microsoft client IDs for Gmail and Outlook sign-in
 - status: open
