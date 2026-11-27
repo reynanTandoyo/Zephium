@@ -174,10 +174,7 @@
           disabled={answering}
         />
       {:else}
-        <p class="muted">
-          {m.mail_invitation_no_calendar()}
-          {#if card.providerCalendars}{m.mail_invitation_provider_note()}{/if}
-        </p>
+        <p class="muted">{m.mail_invitation_no_calendar()}</p>
       {/if}
       <div class="bar" role="group" aria-label={m.mail_invitation_label()}>
         <Button

@@ -80,8 +80,6 @@ export class MailInvitation {
   state = $state<Part>("loading");
   invitation = $state.raw<CalendarInvitationV1 | null>(null);
   calendars = $state.raw<readonly WritableCalendar[]>([]);
-  /** Google or Microsoft calendars exist, which cannot store invited events yet. */
-  providerCalendars = $state(false);
   chosen = $state("");
   /** A calendar request is in flight. */
   busy = $state(false);
@@ -164,11 +162,15 @@ export class MailInvitation {
     ]);
     if (accounts.ok !== true || calendars.ok !== true) return;
     const kinds = Object.fromEntries(accounts.value.map((account) => [account.id, account.kind]));
-    this.providerCalendars = accounts.value.some(
-      (account) => account.kind === "google" || account.kind === "microsoft",
-    );
+    const writableKind = (kind: string | undefined) =>
+      kind === "caldav" || kind === "google" || kind === "microsoft";
     const writable = calendars.value
-      .filter((calendar) => !calendar.read_only && kinds[calendar.account_id] === "caldav")
+      .filter((calendar) => !calendar.read_only && writableKind(kinds[calendar.account_id]))
+      .sort((a, b) => {
+        const aCaldav = kinds[a.account_id] === "caldav" ? 0 : 1;
+        const bCaldav = kinds[b.account_id] === "caldav" ? 0 : 1;
+        return aCaldav - bCaldav;
+      })
       .map((calendar) => ({ id: calendar.id, name: calendar.name, color: calendar.color }));
     this.calendars = writable;
     const suggested = invitation.suggested_calendar;

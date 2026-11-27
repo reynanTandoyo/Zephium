@@ -207,16 +207,19 @@ test("a spoofed organizer shows the card read-only with a warning and no buttons
   expect(native.send).not.toHaveBeenCalled();
 });
 
-test("with no writable CalDAV calendar, accepting is off and the card says why; Google is named", async () => {
+test("with no writable calendar, accepting is off and the card says why", async () => {
   setup(invitation(), false, [
     { id: "g", kind: "google", name: "G", server_url: "", username: null },
   ]);
   native.respond.mockResolvedValue(ok({ ...itip, subject: "Declined: Quarterly planning" }));
   native.send.mockResolvedValue(ok({ sent: true, saved_copy: false }));
   render(InvitationList, { sources: [source()] });
-  await expect.element(page.getByText(/No calendar can store this event/u)).toBeVisible();
   await expect
-    .element(page.getByText(/Google and Microsoft calendars cannot store invited events yet/u))
+    .element(
+      page.getByText(
+        /No calendar can store this event\. Add a calendar in Calendar to accept it\./u,
+      ),
+    )
     .toBeVisible();
   await expect.element(page.getByRole("button", { name: "Accept" })).toBeDisabled();
   await expect.element(page.getByRole("button", { name: "Tentative" })).toBeDisabled();
