@@ -70,23 +70,24 @@
       ? [...new Set(rendered.links)]
       : (segments?.flatMap((s) => (s.url ? [s.url] : [])) ?? []),
   );
-  /** The calendar invitation of the message: the part that names a method, else the first. */
-  const invitationPart = $derived(
-    body?.invitations.find((part) => part.method) ?? body?.invitations[0] ?? null,
-  );
-  const invitationSource = $derived.by(() => {
+  /** Calendar invitation sources for the message, parts that name a method first. */
+  const invitationSources = $derived.by(() => {
     const account = open ? store.account(open.row.account) : undefined;
-    if (!open || !account || !body || !invitationPart) return null;
-    return {
+    if (!open || !account || !body || !body.invitations.length) return null;
+    const ordered = [...body.invitations].sort(
+      (a, b) => Number(Boolean(b.method)) - Number(Boolean(a.method)),
+    );
+    const own = [account.email, ...(account.aliases ?? [])];
+    return ordered.map((part) => ({
       account: open.row.account,
       folder: open.row.folder,
       uid: open.row.message.uid,
-      part: invitationPart.part,
+      part: part.part,
       from: body.header.from,
       messageId: body.header.message_id,
-      own: [account.email],
+      own,
       ownName: account.display_name,
-    };
+    }));
   });
   const attachments = $derived((body?.attachments ?? []).filter((a) => !a.inline || !a.content_id));
   const thread = $derived(
@@ -169,11 +170,11 @@
     {/if}
     {#if body.truncated}<p class="banner" role="status">{m.mail_truncated()}</p>{/if}
 
-    {#if invitationSource && open}
-      <!-- Loaded only for messages that carry an invitation; keyed so another message starts afresh. -->
-      {#key `${open.row.key}/${invitationSource.part}`}
-        {#await import("./InvitationCard.svelte") then { default: InvitationCard }}
-          <InvitationCard source={invitationSource} />
+    {#if invitationSources && open}
+      <!-- Loaded only for messages that carry invitations; keyed so another message starts afresh. -->
+      {#key open.row.key}
+        {#await import("./InvitationList.svelte") then { default: InvitationList }}
+          <InvitationList sources={invitationSources} />
         {/await}
       {/key}
     {/if}
