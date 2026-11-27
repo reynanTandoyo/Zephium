@@ -6,7 +6,7 @@
   date and which panel is open.
 -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     Add01Icon,
     ArrowLeft01Icon,
@@ -73,6 +73,9 @@
   let panel = $state<Panel | null>(null);
   let panelFault = $state<CalendarFault | null>(null);
   let moveFault = $state<CalendarFault | null>(null);
+  let panelElement = $state<HTMLElement>();
+  let opener: HTMLElement | null = null;
+  let wasOpen = false;
 
   onMount(() => {
     void calendar.init();
@@ -101,6 +104,32 @@
   const selectedId = $derived(panel?.kind === "details" ? panel.id : null);
   const open = $derived(panel !== null && (panel.kind !== "details" || shown !== null));
   const empty = $derived(calendar.listState() === "ready" && calendar.accounts().length === 0);
+
+  $effect(() => {
+    const kind = open && panel ? panel.kind : null;
+    if (kind && !wasOpen) {
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    if (kind && panelElement) {
+      const target = panelElement;
+      void tick().then(() => {
+        if (!target.isConnected) return;
+        const first =
+          target.querySelector<HTMLElement>(
+            "input:not([disabled]), textarea:not([disabled]), select:not([disabled])",
+          ) ??
+          target.querySelector<HTMLElement>(
+            "button:not([disabled]), [href], [tabindex]:not([tabindex='-1'])",
+          );
+        (first ?? target).focus();
+      });
+    } else if (!kind && wasOpen) {
+      const returnTo = opener;
+      opener = null;
+      if (returnTo?.isConnected) void tick().then(() => returnTo.focus());
+    }
+    wasOpen = kind !== null;
+  });
 
   const title = $derived(viewTitle(view, days, anchor));
   const viewOptions = $derived([
@@ -418,7 +447,7 @@
   </div>
 
   {#if open && panel}
-    <aside class="panel">
+    <aside class="panel" tabindex="-1" bind:this={panelElement}>
       {#if panel.kind === "details" && shown}
         <EventDetails
           event={shown}

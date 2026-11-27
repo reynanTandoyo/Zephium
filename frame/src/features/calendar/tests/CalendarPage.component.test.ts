@@ -797,3 +797,39 @@ test("arrow keys inside the calendar sidebar do not step the main view", async (
   await userEvent.keyboard("{ArrowLeft}{ArrowRight}");
   expect(heading.textContent).toBe(before);
 });
+
+test("opening a side panel moves focus into .panel and restores it on close", async () => {
+  const screen = await setup();
+
+  const newBtn = screen.getByRole("button", { name: "New event" });
+  await newBtn.click();
+  await vi.waitFor(() => {
+    const panel = screen.container.querySelector(".panel");
+    expect(panel && panel.contains(document.activeElement)).toBe(true);
+  });
+  await userEvent.keyboard("{Escape}");
+  await expect.element(newBtn).toHaveFocus();
+
+  const recurringBtn = eventButton(screen, /Weekly sync/u);
+  await recurringBtn.click();
+  await vi.waitFor(() => {
+    const panel = screen.container.querySelector(".panel");
+    expect(panel && panel.contains(document.activeElement)).toBe(true);
+  });
+  await screen.getByRole("button", { name: "Edit" }).click();
+  await vi.waitFor(() => {
+    const panel = screen.container.querySelector(".panel .scope");
+    expect(panel && panel.contains(document.activeElement)).toBe(true);
+  });
+  await userEvent.keyboard("{Escape}");
+  await expect.element(recurringBtn).toHaveFocus();
+
+  const accountsBtn = screen.getByRole("button", { name: "Accounts" });
+  await accountsBtn.click();
+  await vi.waitFor(() => {
+    const panel = screen.container.querySelector(".panel");
+    expect(panel && panel.contains(document.activeElement)).toBe(true);
+  });
+  await userEvent.keyboard("{Escape}");
+  await expect.element(accountsBtn).toHaveFocus();
+});
