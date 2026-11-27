@@ -748,7 +748,12 @@ test("today highlight in MiniMonth, MonthGrid and AgendaList updates after midni
   vi.setSystemTime(before);
   try {
     native.server.events = [
-      occurrence({ uid: "today-ev", summary: "Today event", start: at("10:00:00"), end: at("11:00:00") }),
+      occurrence({
+        uid: "today-ev",
+        summary: "Today event",
+        start: at("10:00:00"),
+        end: at("11:00:00"),
+      }),
       occurrence({
         uid: "tomorrow-ev",
         summary: "Tomorrow event",
@@ -792,7 +797,9 @@ test("arrow keys inside the calendar sidebar do not step the main view", async (
   await userEvent.keyboard("{ArrowLeft}{ArrowRight}{ArrowUp}{ArrowDown}");
   expect(heading.textContent).toBe(before);
 
-  const calendarCheck = screen.container.querySelector<HTMLInputElement>(".sidebar input[type='checkbox']")!;
+  const calendarCheck = screen.container.querySelector<HTMLInputElement>(
+    ".sidebar input[type='checkbox']",
+  )!;
   calendarCheck.focus();
   await userEvent.keyboard("{ArrowLeft}{ArrowRight}");
   expect(heading.textContent).toBe(before);

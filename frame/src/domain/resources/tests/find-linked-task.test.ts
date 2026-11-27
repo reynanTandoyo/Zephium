@@ -83,9 +83,9 @@ test("finds the task whose link names the event", async () => {
 test("answers none when no task links the event", async () => {
   host.call.mockResolvedValueOnce(page([row("01", null), row("02", "zephium:calendar/other")]));
 
-  await expect(findLinkedTask(profile, "zephium:calendar/acc/work/standup", "Standup")).resolves.toEqual(
-    { ok: true, id: null },
-  );
+  await expect(
+    findLinkedTask(profile, "zephium:calendar/acc/work/standup", "Standup"),
+  ).resolves.toEqual({ ok: true, id: null });
 });
 
 test("a failed lookup is not an answer", async () => {
@@ -94,17 +94,17 @@ test("a failed lookup is not an answer", async () => {
     response: { kind: "error", error: "unavailable" },
   });
 
-  await expect(findLinkedTask(profile, "zephium:calendar/acc/work/standup", "Standup")).resolves.toEqual(
-    { ok: false },
-  );
+  await expect(
+    findLinkedTask(profile, "zephium:calendar/acc/work/standup", "Standup"),
+  ).resolves.toEqual({ ok: false });
 });
 
 test("reads at most five pages", async () => {
   let cursor = 1;
   host.call.mockImplementation(async () => page([row(`0${cursor}`, null)], `cursor-${cursor++}`));
 
-  await expect(findLinkedTask(profile, "zephium:calendar/acc/work/standup", "Standup")).resolves.toEqual(
-    { ok: true, id: null },
-  );
+  await expect(
+    findLinkedTask(profile, "zephium:calendar/acc/work/standup", "Standup"),
+  ).resolves.toEqual({ ok: true, id: null });
   expect(host.call).toHaveBeenCalledTimes(5);
 });
