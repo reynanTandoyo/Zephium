@@ -11,6 +11,7 @@ import type {
 import { commands } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 import { openMeeting } from "$domain/calendar-agenda";
+import { eventOpen } from "$domain/calendar-link";
 
 /** A failed operation: the backend's reason, or `unavailable` when the call
  *  itself could not be made. */
@@ -262,17 +263,35 @@ export const deleteEvent = (calendar: string, uid: string) =>
 /** Opens a meeting address in a new browser tab. */
 export const openLink = openMeeting;
 
+async function takeOpenRequest(generation: number): Promise<void> {
+  const result = await call(() => commands.calendarTakeOpenRequest());
+  if (generation !== lifecycle || !result.ok || result.value === null) return;
+  eventOpen.request({
+    calendarId: result.value.calendar_id,
+    uid: result.value.uid,
+    at: result.value.at,
+  });
+}
+
 async function initialize(generation: number) {
   // Listen before the first read: a change landing mid-read must not be lost.
   const stop = await events.calendarChanged.listen(() => {
     if (generation === lifecycle) void refresh();
   });
+  const stopOpen = await events.calendarOpenRequested.listen(() => {
+    if (generation === lifecycle) void takeOpenRequest(generation);
+  });
   if (generation !== lifecycle) {
     stop();
+    stopOpen();
     return;
   }
-  unlisten = stop;
+  unlisten = () => {
+    stop();
+    stopOpen();
+  };
   initialized = true;
+  void takeOpenRequest(generation);
   await loadLists();
 }
 

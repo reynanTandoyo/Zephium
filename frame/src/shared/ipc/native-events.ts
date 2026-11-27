@@ -1,5 +1,6 @@
 import type {
   CalendarChanged,
+  CalendarOpenRequested,
   WorkEnvironmentChanged,
   WorkChanged,
   WorkHumanChanged,
@@ -25,6 +26,7 @@ import type {
   KeymapChanged,
   MailChanged,
   MailComposeRequested,
+  MailShowInbox,
   LayoutChanged,
   MediaPlayerChanged,
   OperationProcessed,
@@ -60,6 +62,7 @@ function scopedEvent<T>(name: string) {
 export const nativeEventNames = {
   windowsReputationManaged: "zephium:windows-reputation-managed",
   calendarChanged: "zephium:calendar-changed",
+  calendarOpenRequested: "zephium:calendar-open-requested",
   workEnvironmentChanged: "zephium:work-environment-changed",
   workChanged: "zephium:work-changed",
   workHumanChanged: "zephium:work-human-changed",
@@ -90,6 +93,7 @@ export const nativeEventNames = {
   keymapChanged: "zephium:keymap-changed",
   mailChanged: "zephium:mail-changed",
   mailCompose: "zephium:mail-compose",
+  mailShowInbox: "zephium:mail-show-inbox",
   importProgress: "zephium:import-progress",
   find: "zephium:find",
   searchChanged: "zephium:search",
@@ -108,6 +112,7 @@ export const nativeEventNames = {
 export const events = {
   windowsReputationManaged: scopedEvent<boolean>(nativeEventNames.windowsReputationManaged),
   calendarChanged: scopedEvent<CalendarChanged>(nativeEventNames.calendarChanged),
+  calendarOpenRequested: scopedEvent<CalendarOpenRequested>(nativeEventNames.calendarOpenRequested),
   workEnvironmentChanged: scopedEvent<WorkEnvironmentChanged>(
     nativeEventNames.workEnvironmentChanged,
   ),
@@ -155,6 +160,7 @@ export const events = {
   keymapChanged: scopedEvent<KeymapChanged>(nativeEventNames.keymapChanged),
   mailChanged: scopedEvent<MailChanged>(nativeEventNames.mailChanged),
   mailCompose: scopedEvent<MailComposeRequested>(nativeEventNames.mailCompose),
+  mailShowInbox: scopedEvent<MailShowInbox>(nativeEventNames.mailShowInbox),
   importProgress: scopedEvent<ImportJobView>(nativeEventNames.importProgress),
   find: scopedEvent<FindResultView>(nativeEventNames.find),
   searchChanged: scopedEvent<SearchChanged>(nativeEventNames.searchChanged),

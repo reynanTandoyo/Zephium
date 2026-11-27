@@ -11,6 +11,11 @@ export const clear = () => {
   wanted = null;
 };
 
+/** Native already opened Calendar (a clicked reminder): only remember the event. */
+export function request(link: EventLink): void {
+  wanted = link;
+}
+
 /** Opens Calendar on an event. The request waits in this module, so it works
  *  whether Calendar is already showing or has to load first. */
 export function open(link: EventLink): void {
