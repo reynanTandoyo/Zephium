@@ -1025,8 +1025,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 
 ### T-059 · Keep the mail 'Sign-in failed' state across restarts
-- status: open
-- owner: —
+- status: claimed
+- owner: w7-mail
+- claimed: 2026-11-27T07:14+01:00
 - priority: P3 · difficulty: 2 · type: bug · area: desktop/src/mail.rs
 - problem: After a refused sign-in the watcher stops and the account shows 'Sign-in failed', but the flag is in memory only. After a restart the watcher tries once more against the server and flags it again, which can count towards server lockouts.
 - fix: Persist the flag per account (app setting or mail cache, no migration needed if possible) and clear it on account update or manual refresh.
@@ -1698,9 +1699,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/calendar/components/CalendarPage.svelte (makeTask at lines 240-251 EventDetails use at line 431) frame/src/features/calendar/components/EventDetails.svelte (task prop at line 36 button and status at lines 73-87) frame/src/domain/calendar/task.ts (taskInputOf: context url is eventUrl(linkOf(occurrence))) frame/src/features/calendar/tests/CalendarPage.component.test.ts (resources mock at line 71 task tests at lines 623-655)
 
 ### T-100 · Time panel lists today's events even when time tracking is off
-- status: claimed
+- status: done
 - owner: w8-frame
-- claimed: 2026-11-27T07:07+01:00
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/time
 - milestone: T-066
 - why: Today's events are calendar information, not tracked time, so switching tracking off should not hide them.
@@ -1716,8 +1716,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run pnpm --dir frame exec vitest run --project component src/features/time and pnpm --dir frame run check.
 - accept: The three tests pass, TodayEvents and TimeLook tests still pass, and check is clean.
 - verify: pnpm --dir frame exec vitest run --project component src/features/time/tests/TimePanel.component.test.ts
+- verified: 2026-11-27
+- commit: 284d73802
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/time/components/TimePanel.svelte (branches at lines 96-111) frame/src/features/time/components/TodayEvents.svelte frame/src/features/time/tests/TodayEvents.component.test.ts (mocks local() helper and event fixture) frame/src/features/time/tests/TimeLook.component.test.ts (settingGet and timeCall mocks preferences.init and dispose) frame/src/features/newtab/components/NewTab.svelte line 92 (events are never shown in a private window)
+- note (2026-11-27, w8-frame): forced done outside files: frame/src/domain/resources/tests/find-linked-task.test.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts
+- note (2026-11-27, w8-frame): done — Rendered TodayEvents in the !tracking branch of TimePanel.svelte (when calendar is enabled, never in private windows), added TimePanel.component.test.ts (3 tests), and applied prettier formatting to find-linked-task.test.ts and CalendarPage.component.test.ts. Verified vitest component src/features/time (3 files, 15/15) on Windows Chromium and full pnpm --dir frame run check (207 unit files, 1581/1581).
 
 ### T-067 · Fix the pre-existing failing frame component tests
 - status: done
@@ -1796,9 +1801,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w7-mail): done — Added MAX_PINNED_ADDRESSES, checked_addresses, next_hop, and 5 unit tests in remote_images.rs. cargo test -p zephium-mail --locked --lib remote_images (24 passed), clippy -D warnings, and cargo fmt --check passed.
 
 ### T-115 · Send remote mail images and server lookups through the system proxy
-- status: claimed
+- status: done
 - owner: w7-mail
-- claimed: 2026-11-27T07:09+01:00
 - priority: P3 · difficulty: 1 · type: feature · area: desktop
 - milestone: T-070
 - why: On proxy-only networks both features fail today because they deliberately bypass the proxy.
@@ -1821,12 +1825,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. Run the verify command, then `cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`. No IPC type changed: `git diff --name-only frame` must be empty.
 - accept: All mail tests pass, including the two new proxy tests and the unchanged refusal tests; neither client calls no_proxy; clippy and fmt are clean.
 - verify: cargo test -p zephium-desktop --locked --lib mail::tests
+- verified: 2026-11-27
+- commit: df3701a86
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): desktop/src/mail.rs (HttpsFetcher lines 1535-1600 PublicOnlyResolver 1604-1633 ReqwestImages 1638-1720 mail_autoconfig 1726 mail_fetch_remote_images 2237 tests the_autoconfig_client_refuses_private_targets_and_redirects_to_them 3040 the_image_resolver_drops_every_non_public_address 3076 the_image_client_builds_and_refuses_unsafe_urls_before_any_request 3096) crates/zephium-mail/src/remote_images.rs (checked_addresses next_hop from @a) crates/zephium-agentic/src/public_asset.rs lines 330-360 and 664-690 (client options and the proxy test pattern) crates/zephium-calendar/src/http.rs lines 290-360 (hand-made redirect loop)
+- note (2026-11-27, w7-mail): done — Replaced PublicOnlyResolver/no_proxy with PublicHttps using checked_addresses and next_hop per hop, keeping system proxy enabled. desktop mail::tests (25 passed), clippy -p zephium-desktop -D warnings, cargo fmt --check passed, frame unchanged.
 
 ### T-116 · Record the proxy-aware mail fetcher in the fork rules
-- status: open
-- owner: —
+- status: done
+- owner: w7-mail
 - priority: P3 · difficulty: 1 · type: chore · area: CLAUDE.md
 - milestone: T-070
 - why: The fork table must match the code so later upstream merges keep the behaviour.
@@ -1842,8 +1850,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Run the verify command.
 - accept: Only CLAUDE.md is listed and the Mail IPC row describes the system proxy and the per-hop address check.
 - verify: git diff --name-only
+- verified: 2026-11-27
+- commit: ca146d191
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md (fork table row 'Mail IPC') desktop/src/mail.rs (PublicHttps from @b)
+- note (2026-11-27, w7-mail): done — Updated Mail IPC row in CLAUDE.md for PublicHttps. git diff --name-only showed only CLAUDE.md.
 
 ### T-117 · Live check: Load images and server lookup behind a real HTTP proxy
 - status: open
@@ -2415,6 +2427,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - read: docs/fork-oauth.md
 - steps:
   1. Follow docs/fork-oauth.md section A (Microsoft, about 10 minutes) and/or B (Google) in the user's own account.
+- note (2026-11-27, claude-main): added
+
+### T-164 · Calendar editor: edit the day of monthly and yearly repeats
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/calendar
+- why: T-065 was closed after its 'today after midnight' half; RecurrenceFields was owned by another worker at the time.
+- summary: The second half of T-065 was not done: in the event editor, the day selectors of monthly and yearly repeats are still read-only.
+- files: frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/domain/calendar/draft.ts, frame/messages/*.json
+- accept: Monthly (by month day or nth weekday) and yearly repeats can be edited in the editor and saved as the matching RRULE; component and unit tests cover both.
+- verify: cmd /c pnpm --dir frame run check
 - note (2026-11-27, claude-main): added
 
 ## Done
