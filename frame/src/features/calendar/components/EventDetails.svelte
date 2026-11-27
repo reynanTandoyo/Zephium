@@ -33,7 +33,7 @@
     ondelete: () => void;
     onjoin: (url: string) => void;
     /** Where a task made from this event stands. */
-    task: "idle" | "pending" | "done" | "failed";
+    task: "idle" | "pending" | "done" | "exists" | "failed";
     ontask: () => void;
     onclose: () => void;
   } = $props();
@@ -75,15 +75,17 @@
       variant="ghost"
       size="compact"
       pending={task === "pending"}
-      disabled={task === "done"}
+      disabled={task === "done" || task === "exists"}
       onclick={ontask}>{m.calendar_create_task()}</Button
     >
     <span class="task-state" role="status"
       >{task === "done"
         ? m.calendar_task_created()
-        : task === "failed"
-          ? m.calendar_task_failed()
-          : ""}</span
+        : task === "exists"
+          ? m.calendar_task_exists()
+          : task === "failed"
+            ? m.calendar_task_failed()
+            : ""}</span
     >
   </div>
 

@@ -3941,6 +3941,7 @@
   "calendar_create_task": "建立待辦事項",
   "calendar_task_created": "待辦事項已建立",
   "calendar_task_failed": "無法建立待辦事項。",
+  "calendar_task_exists": "已有待辦事項",
   "mail_offline_badge": "離線",
   "mail_offline_hint": "正在顯示已儲存的郵件。需要伺服器的操作會失敗，直到你重新連線。",
   "mail_suggestions": "{field}建議",

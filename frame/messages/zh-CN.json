@@ -3941,6 +3941,7 @@
   "calendar_create_task": "创建任务",
   "calendar_task_created": "任务已创建",
   "calendar_task_failed": "无法创建任务。",
+  "calendar_task_exists": "已有任务",
   "mail_offline_badge": "离线",
   "mail_offline_hint": "正在显示已保存的邮件。需要服务器的操作会失败，直到你重新联网。",
   "mail_suggestions": "{field}建议",

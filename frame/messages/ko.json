@@ -3941,6 +3941,7 @@
   "calendar_create_task": "할 일 만들기",
   "calendar_task_created": "할 일을 만들었습니다",
   "calendar_task_failed": "할 일을 만들지 못했습니다.",
+  "calendar_task_exists": "이미 할 일이 있습니다",
   "mail_offline_badge": "오프라인",
   "mail_offline_hint": "저장된 메일을 표시하고 있습니다. 서버가 필요한 작업은 다시 온라인이 될 때까지 실패합니다.",
   "mail_suggestions": "{field} 추천",

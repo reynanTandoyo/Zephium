@@ -3941,6 +3941,7 @@
   "calendar_create_task": "Görev oluştur",
   "calendar_task_created": "Görev oluşturuldu",
   "calendar_task_failed": "Görev oluşturulamadı.",
+  "calendar_task_exists": "Zaten bir görev var",
   "mail_offline_badge": "Çevrimdışı",
   "mail_offline_hint": "Kayıtlı postalar gösteriliyor. Sunucu gerektiren her şey, tekrar çevrimiçi olana kadar başarısız olur.",
   "mail_suggestions": "{field} için öneriler",
