@@ -179,6 +179,7 @@ fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Ski
     let mut interval: i64 = 1;
     let mut count: Option<u64> = None;
     let mut until: Option<DateTime<Utc>> = None;
+    let mut byday: Option<&str> = None;
 
     for &(key, value) in &pairs {
         match key {
@@ -201,12 +202,48 @@ fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Ski
                         .and_utc(),
                 );
             }
+            "BYDAY" => byday = Some(value),
             "WKST" => {}
             _ => return None,
         }
     }
 
-    let unit = match freq?.to_ascii_uppercase().as_str() {
+    let freq_upper = freq?.to_ascii_uppercase();
+    if let Some(raw_byday) = byday {
+        if freq_upper != "WEEKLY" {
+            return None;
+        }
+        let mut codes = Vec::new();
+        for item in raw_byday.split(',') {
+            let code = item.trim().to_ascii_uppercase();
+            if !matches!(
+                code.as_str(),
+                "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU"
+            ) {
+                return None;
+            }
+            codes.push(code);
+        }
+        if codes.is_empty() {
+            return None;
+        }
+        if count.is_some() {
+            let start_code = match start.local.weekday() {
+                chrono::Weekday::Mon => "MO",
+                chrono::Weekday::Tue => "TU",
+                chrono::Weekday::Wed => "WE",
+                chrono::Weekday::Thu => "TH",
+                chrono::Weekday::Fri => "FR",
+                chrono::Weekday::Sat => "SA",
+                chrono::Weekday::Sun => "SU",
+            };
+            if codes.len() != 1 || codes[0] != start_code {
+                return None;
+            }
+        }
+    }
+
+    let unit = match freq_upper.as_str() {
         "DAILY" => SkipUnit::Days(1),
         "WEEKLY" => SkipUnit::Days(7),
         "HOURLY" if matches!(start.kind, TimeKind::Utc | TimeKind::Floating) => SkipUnit::Hours(1),
