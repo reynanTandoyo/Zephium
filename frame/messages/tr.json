@@ -4054,5 +4054,17 @@
   "mail_invitation_reply_subject_decline": "Ret: {title}",
   "mail_invitation_reply_text_accept": "{name}, \"{title}\" davetini kabul etti.",
   "mail_invitation_reply_text_tentative": "{name}, \"{title}\" davetini belirsiz olarak kabul etti.",
-  "mail_invitation_reply_text_decline": "{name}, \"{title}\" davetini reddetti."
+  "mail_invitation_reply_text_decline": "{name}, \"{title}\" davetini reddetti.",
+  "calendar_repeat_monthly_on_day": "Ayın günü",
+  "calendar_repeat_monthly_on_weekday": "Haftanın günü",
+  "calendar_field_month_day": "Gün",
+  "calendar_field_month": "Ay",
+  "calendar_field_ordinal": "Hafta",
+  "calendar_field_weekday": "Haftanın günü",
+  "calendar_ordinal_first": "Birinci",
+  "calendar_ordinal_second": "İkinci",
+  "calendar_ordinal_third": "Üçüncü",
+  "calendar_ordinal_fourth": "Dördüncü",
+  "calendar_ordinal_fifth": "Beşinci",
+  "calendar_ordinal_last": "Son"
 }

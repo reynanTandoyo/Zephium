@@ -4054,5 +4054,17 @@
   "mail_invitation_reply_subject_decline": "辞退: {title}",
   "mail_invitation_reply_text_accept": "{name} さんが「{title}」への招待を承諾しました。",
   "mail_invitation_reply_text_tentative": "{name} さんが「{title}」への招待を仮承諾しました。",
-  "mail_invitation_reply_text_decline": "{name} さんが「{title}」への招待を辞退しました。"
+  "mail_invitation_reply_text_decline": "{name} さんが「{title}」への招待を辞退しました。",
+  "calendar_repeat_monthly_on_day": "日付指定",
+  "calendar_repeat_monthly_on_weekday": "曜日指定",
+  "calendar_field_month_day": "日",
+  "calendar_field_month": "月",
+  "calendar_field_ordinal": "週",
+  "calendar_field_weekday": "曜日",
+  "calendar_ordinal_first": "第1",
+  "calendar_ordinal_second": "第2",
+  "calendar_ordinal_third": "第3",
+  "calendar_ordinal_fourth": "第4",
+  "calendar_ordinal_fifth": "第5",
+  "calendar_ordinal_last": "最終"
 }

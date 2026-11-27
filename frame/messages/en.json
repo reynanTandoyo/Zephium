@@ -4133,5 +4133,17 @@
   "mail_invitation_reply_subject_decline": "Declined: {title}",
   "mail_invitation_reply_text_accept": "{name} has accepted the invitation \"{title}\".",
   "mail_invitation_reply_text_tentative": "{name} has tentatively accepted the invitation \"{title}\".",
-  "mail_invitation_reply_text_decline": "{name} has declined the invitation \"{title}\"."
+  "mail_invitation_reply_text_decline": "{name} has declined the invitation \"{title}\".",
+  "calendar_repeat_monthly_on_day": "On day",
+  "calendar_repeat_monthly_on_weekday": "On weekday",
+  "calendar_field_month_day": "Day",
+  "calendar_field_month": "Month",
+  "calendar_field_ordinal": "Week",
+  "calendar_field_weekday": "Weekday",
+  "calendar_ordinal_first": "First",
+  "calendar_ordinal_second": "Second",
+  "calendar_ordinal_third": "Third",
+  "calendar_ordinal_fourth": "Fourth",
+  "calendar_ordinal_fifth": "Fifth",
+  "calendar_ordinal_last": "Last"
 }

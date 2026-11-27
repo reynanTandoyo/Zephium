@@ -17,6 +17,15 @@ import type { PlacedEvent } from "$domain/calendar-agenda";
 const FREQUENCIES = ["none", "daily", "weekly", "monthly", "yearly"] as const;
 type Frequency = (typeof FREQUENCIES)[number];
 export const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
+const ORDINALS = ["1", "2", "3", "4", "5", "-1"] as const;
+type Ordinal = (typeof ORDINALS)[number];
+
+/** Maximum valid day of month for `month` (`1`..`12`), allowing Feb 29. */
+export function maxDaysInMonth(month: number): number {
+  if (month === 2) return 29;
+  if (month === 4 || month === 6 || month === 9 || month === 11) return 30;
+  return 31;
+}
 
 /** The repeat rule as the form edits it. `custom` rules (parts the structured
  *  form cannot express) are shown read-only and sent back as their RRULE. */
@@ -30,14 +39,18 @@ export type RecurrenceForm = {
   until: string;
   /** Weekdays of a weekly rule (`MO`..`SU`); empty means the start's weekday. */
   byDay: string[];
-  /** Day and month selectors the form has no controls for, kept while the
-   *  frequency stays the same. */
-  keep: {
-    freq: string;
-    by_day: string[];
-    by_month_day: number[];
-    by_month: number[];
-  } | null;
+  /** Monthly repeat kind: on a day of the month, or on an nth weekday. */
+  monthMode: "day" | "weekday";
+  /** Day of month for a monthly rule (`1`..`31`), or empty for the start's day. */
+  monthDay: string;
+  /** Ordinal for a monthly nth-weekday rule (`1`..`5` or `-1` for last). */
+  monthNth: string;
+  /** Weekday for a monthly nth-weekday rule (`MO`..`SU`). */
+  monthWeekday: string;
+  /** Month for a yearly rule (`1`..`12`), or empty for the start's month. */
+  yearMonth: string;
+  /** Day of month for a yearly rule (`1`..`31`), or empty for the start's day. */
+  yearDay: string;
   /** The stored RRULE of a custom rule. */
   rrule: string | null;
 };
@@ -49,7 +62,12 @@ export const noRecurrence = (): RecurrenceForm => ({
   count: "10",
   until: "",
   byDay: [],
-  keep: null,
+  monthMode: "day",
+  monthDay: "",
+  monthNth: "1",
+  monthWeekday: "MO",
+  yearMonth: "",
+  yearDay: "",
   rrule: null,
 });
 
@@ -111,22 +129,69 @@ export function formForSlot(calendarId: string, start: Date, end: Date, allDay =
 function recurrenceFormOf(occurrence: CalendarOccurrenceV1): RecurrenceForm {
   const rule: CalendarRecurrenceV1 | null | undefined = occurrence.recurrence;
   if (!occurrence.recurring) return noRecurrence();
-  if (!rule || rule.custom || !FREQUENCIES.includes(rule.freq as Frequency))
-    return { ...noRecurrence(), freq: "custom", rrule: occurrence.rrule ?? null };
+  const custom = (): RecurrenceForm => ({
+    ...noRecurrence(),
+    freq: "custom",
+    rrule: occurrence.rrule ?? null,
+  });
+  if (!rule || rule.custom || !FREQUENCIES.includes(rule.freq as Frequency)) return custom();
+  const byDay = rule.by_day ?? [];
+  const byMonthDay = rule.by_month_day ?? [];
+  const byMonth = rule.by_month ?? [];
+  let monthMode: RecurrenceForm["monthMode"] = "day";
+  let monthDay = "";
+  let monthNth = "1";
+  let monthWeekday = "MO";
+  let yearMonth = "";
+  let yearDay = "";
+  if (rule.freq === "monthly") {
+    if (
+      byMonth.length > 0 ||
+      byDay.length > 1 ||
+      byMonthDay.length > 1 ||
+      (byDay.length > 0 && byMonthDay.length > 0)
+    ) {
+      return custom();
+    }
+    if (byMonthDay.length === 1) {
+      const d = byMonthDay[0]!;
+      if (!Number.isInteger(d) || d < 1 || d > 31) return custom();
+      monthDay = String(d);
+    } else if (byDay.length === 1) {
+      const match = /^([+-]?[1-5])(MO|TU|WE|TH|FR|SA|SU)$/iu.exec(byDay[0]!.trim());
+      if (!match) return custom();
+      const nth = match[1]!.replace(/^\+/u, "");
+      const weekday = match[2]!.toUpperCase();
+      if (!ORDINALS.includes(nth as Ordinal)) return custom();
+      monthMode = "weekday";
+      monthNth = nth;
+      monthWeekday = weekday;
+    }
+  } else if (rule.freq === "yearly") {
+    if (byDay.length > 0 || byMonth.length > 1 || byMonthDay.length > 1) return custom();
+    const m = byMonth[0];
+    const d = byMonthDay[0];
+    if (m !== undefined && (!Number.isInteger(m) || m < 1 || m > 12)) return custom();
+    if (d !== undefined && (!Number.isInteger(d) || d < 1 || d > 31)) return custom();
+    if (m !== undefined && d !== undefined && d > maxDaysInMonth(m)) return custom();
+    yearMonth = m !== undefined ? String(m) : "";
+    yearDay = d !== undefined ? String(d) : "";
+  }
   const until = rule.until ? rule.until.slice(0, 10) : "";
   return {
+    ...noRecurrence(),
     freq: rule.freq as Frequency,
     interval: String(rule.interval),
     ends: rule.count ? "count" : until ? "until" : "never",
     count: rule.count ? String(rule.count) : "10",
     until,
-    byDay: rule.freq === "weekly" ? (rule.by_day ?? []) : [],
-    keep: {
-      freq: rule.freq,
-      by_day: rule.by_day ?? [],
-      by_month_day: rule.by_month_day ?? [],
-      by_month: rule.by_month ?? [],
-    },
+    byDay: rule.freq === "weekly" ? byDay : [],
+    monthMode,
+    monthDay,
+    monthNth,
+    monthWeekday,
+    yearMonth,
+    yearDay,
     rrule: occurrence.rrule ?? null,
   };
 }
@@ -244,12 +309,39 @@ function recurrenceDraft(
     if (!until || (first && until.getTime() < first.getTime())) return null;
     rule.until = dayKey(until);
   }
-  const kept = form.keep && form.keep.freq === form.freq ? form.keep : null;
-  if (form.freq === "weekly") rule.by_day = form.byDay;
-  else if (kept) rule.by_day = kept.by_day;
-  if (kept && form.freq !== "weekly") {
-    rule.by_month_day = kept.by_month_day;
-    rule.by_month = kept.by_month;
+  if (form.freq === "weekly") {
+    if (form.byDay.some((day) => !WEEKDAYS.includes(day as (typeof WEEKDAYS)[number]))) return null;
+    rule.by_day = form.byDay;
+  } else if (form.freq === "monthly") {
+    if (form.monthMode === "day") {
+      if (form.monthDay.trim() !== "") {
+        const day = whole(form.monthDay, 31);
+        if (day === null) return null;
+        rule.by_month_day = [day];
+      }
+    } else if (form.monthMode === "weekday") {
+      const nth = form.monthNth.trim();
+      const weekday = form.monthWeekday.trim().toUpperCase();
+      if (
+        !ORDINALS.includes(nth as Ordinal) ||
+        !WEEKDAYS.includes(weekday as (typeof WEEKDAYS)[number])
+      )
+        return null;
+      rule.by_day = [`${nth}${weekday}`];
+    } else {
+      return null;
+    }
+  } else if (form.freq === "yearly") {
+    const monthText = form.yearMonth.trim();
+    const dayText = form.yearDay.trim();
+    if (monthText !== "" || dayText !== "") {
+      const month = whole(monthText, 12);
+      if (month === null) return null;
+      const day = whole(dayText, maxDaysInMonth(month));
+      if (day === null) return null;
+      rule.by_month = [month];
+      rule.by_month_day = [day];
+    }
   }
   return { recurrence: rule, rrule: null };
 }

@@ -4054,5 +4054,17 @@
   "mail_invitation_reply_subject_decline": "已拒绝：{title}",
   "mail_invitation_reply_text_accept": "{name} 已接受邀请“{title}”。",
   "mail_invitation_reply_text_tentative": "{name} 已暂定接受邀请“{title}”。",
-  "mail_invitation_reply_text_decline": "{name} 已拒绝邀请“{title}”。"
+  "mail_invitation_reply_text_decline": "{name} 已拒绝邀请“{title}”。",
+  "calendar_repeat_monthly_on_day": "按日期",
+  "calendar_repeat_monthly_on_weekday": "按星期",
+  "calendar_field_month_day": "日",
+  "calendar_field_month": "月",
+  "calendar_field_ordinal": "周",
+  "calendar_field_weekday": "星期",
+  "calendar_ordinal_first": "第1个",
+  "calendar_ordinal_second": "第2个",
+  "calendar_ordinal_third": "第3个",
+  "calendar_ordinal_fourth": "第4个",
+  "calendar_ordinal_fifth": "第5个",
+  "calendar_ordinal_last": "最后一个"
 }
