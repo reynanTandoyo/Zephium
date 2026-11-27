@@ -77,8 +77,8 @@ impl Drop for Records {
     }
 }
 
-fn record(target: &str) -> Result<Records, VaultError> {
-    let name = namespace()?.wide(target, false)?;
+fn record_in(ns: &TargetNamespace, target: &str) -> Result<Records, VaultError> {
+    let name = ns.wide(target, false)?;
     let mut credential = ptr::null_mut();
     // SAFETY: name is a live terminated UTF-16 target; output points to live storage.
     if unsafe { CredReadW(name.as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential) } == 0 {
@@ -95,10 +95,12 @@ fn record(target: &str) -> Result<Records, VaultError> {
     })
 }
 
-/// Copies one bounded generic secret into zeroizing storage, then erases the OS buffer.
-pub fn read(target: &str) -> Result<Zeroizing<Vec<u8>>, VaultError> {
-    let records = record(target)?;
-    // SAFETY: record() returns a nonnull live CredRead allocation guarded by Records.
+pub(crate) fn read_in(
+    ns: &TargetNamespace,
+    target: &str,
+) -> Result<Zeroizing<Vec<u8>>, VaultError> {
+    let records = record_in(ns, target)?;
+    // SAFETY: record_in() returns a nonnull live CredRead allocation guarded by Records.
     let credential = unsafe { &*records.get(0) };
     let size = credential.CredentialBlobSize as usize;
     if size > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize
@@ -119,9 +121,14 @@ pub fn read(target: &str) -> Result<Zeroizing<Vec<u8>>, VaultError> {
     Ok(bytes)
 }
 
+/// Copies one bounded generic secret into zeroizing storage, then erases the OS buffer.
+pub fn read(target: &str) -> Result<Zeroizing<Vec<u8>>, VaultError> {
+    read_in(namespace()?, target)
+}
+
 /// Tests exact presence without copying or inspecting any secret bytes.
 pub fn present(target: &str) -> Result<bool, VaultError> {
-    match record(target) {
+    match record_in(namespace()?, target) {
         Ok(_) => Ok(true),
         Err(VaultError::Missing) => Ok(false),
         Err(e) => Err(e),
@@ -151,9 +158,8 @@ pub fn write(target: &str, bytes: &[u8]) -> Result<(), VaultError> {
     }
 }
 
-/// Deletes the exact generic item; deleting a missing item succeeds.
-pub fn delete(target: &str) -> Result<(), VaultError> {
-    let name = namespace()?.wide(target, false)?;
+pub(crate) fn delete_in(ns: &TargetNamespace, target: &str) -> Result<(), VaultError> {
+    let name = ns.wide(target, false)?;
     // SAFETY: name is a live terminated UTF-16 target; flags and type are fixed.
     if unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) } != 0 {
         return Ok(());
@@ -164,10 +170,13 @@ pub fn delete(target: &str) -> Result<(), VaultError> {
     }
 }
 
-/// Enumerates this build's namespace, returning logical target names.
-pub fn list(prefix: &str) -> Result<Vec<String>, VaultError> {
-    let namespace = namespace()?;
-    let filter = namespace.wide(prefix, true)?;
+/// Deletes the exact generic item; deleting a missing item succeeds.
+pub fn delete(target: &str) -> Result<(), VaultError> {
+    delete_in(namespace()?, target)
+}
+
+pub(crate) fn list_in(ns: &TargetNamespace, prefix: &str) -> Result<Vec<String>, VaultError> {
+    let filter = ns.wide(prefix, true)?;
     let mut count = 0;
     let mut allocation = ptr::null_mut();
     // SAFETY: filter is terminated UTF-16; output pointers are live local storage.
@@ -216,11 +225,16 @@ pub fn list(prefix: &str) -> Result<Vec<String>, VaultError> {
         let target =
             String::from_utf16(unsafe { std::slice::from_raw_parts(record.TargetName, len) })
                 .map_err(|_| VaultError::Invalid)?;
-        if let Some(target) = namespace.listed_target(prefix, &target) {
+        if let Some(target) = ns.listed_target(prefix, &target) {
             targets.push(target.to_owned());
         }
     }
     Ok(targets)
+}
+
+/// Enumerates this build's namespace, returning logical target names.
+pub fn list(prefix: &str) -> Result<Vec<String>, VaultError> {
+    list_in(namespace()?, prefix)
 }
 
 #[cfg(test)]

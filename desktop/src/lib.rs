@@ -7309,6 +7309,12 @@ fn finish_browser_setup(
     menu_text::set_language(store.app_setting("ui.language").as_deref());
     updates::schedule_native_checks(app);
     work_models::install(app);
+    #[cfg(target_os = "windows")]
+    if store.app_setting("vault.adopted").as_deref() != Some("1")
+        && zephium_credentials::adopt_custom_vault(&app.config().identifier).is_ok()
+    {
+        let _ = store.set_app_setting("vault.adopted".into(), "1".into());
+    }
     focus_alerts::install(app);
     calendar::install(app, &data_dir);
     mail::install(app);

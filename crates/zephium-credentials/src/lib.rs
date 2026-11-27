@@ -85,6 +85,11 @@ mod windows;
 pub use windows::{delete, list, present, read, set_windows_identity, write};
 
 #[cfg(any(windows, test))]
+mod fork_adopt;
+#[cfg(windows)]
+pub use fork_adopt::adopt_custom_vault;
+
+#[cfg(any(windows, test))]
 mod windows_target;
 
 #[cfg(target_os = "macos")]
