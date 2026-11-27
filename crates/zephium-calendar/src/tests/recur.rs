@@ -1,7 +1,7 @@
 use super::utc;
 use crate::ical::parse_calendar;
 use crate::model::Event;
-use crate::recur::{expand, validate_rule};
+use crate::recur::{expand, expand_within, validate_rule};
 use chrono::{DateTime, Utc};
 
 fn events(body: &str) -> Vec<Event> {
@@ -423,4 +423,46 @@ fn a_weekday_series_from_1950_is_expanded_quickly() {
         starts(&counted, &from, &to),
         vec![last - chrono::Duration::days(7), last]
     );
+}
+
+#[test]
+fn an_unskippable_series_stops_at_the_walk_budget() {
+    let event = events(
+        "BEGIN:VEVENT\r\nUID:bh1900@x\r\nDTSTART:19000101T090000Z\r\nDTEND:19000101T093000Z\r\n\
+         RRULE:FREQ=DAILY;BYHOUR=9,10\r\nEND:VEVENT\r\n",
+    )
+    .remove(0);
+    let expansion = expand(
+        &event,
+        utc("2030-01-01T00:00:00Z"),
+        utc("2030-01-08T00:00:00Z"),
+        1_000,
+    );
+    assert!(expansion.occurrences.is_empty());
+    assert!(expansion.truncated);
+}
+
+#[test]
+fn a_shared_walk_budget_is_spent_across_events() {
+    let event = events(
+        "BEGIN:VEVENT\r\nUID:sw@x\r\nDTSTART:20260101T100000Z\r\nDTEND:20260101T103000Z\r\n\
+         RRULE:FREQ=DAILY\r\nEND:VEVENT\r\n",
+    )
+    .remove(0);
+    let from = utc("2026-01-01T00:00:00Z");
+    let to = utc("2026-01-31T00:00:00Z");
+
+    let mut walk = 3;
+    let first = expand_within(&event, from, to, 1_000, &mut walk);
+    assert_eq!(first.occurrences.len(), 3);
+    assert!(first.truncated);
+    assert_eq!(walk, 0);
+
+    let second = expand_within(&event, from, to, 1_000, &mut walk);
+    assert!(second.occurrences.is_empty());
+    assert!(second.truncated);
+
+    let full = expand(&event, from, to, 1_000);
+    assert_eq!(full.occurrences.len(), 30);
+    assert!(!full.truncated);
 }

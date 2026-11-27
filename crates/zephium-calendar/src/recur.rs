@@ -12,6 +12,14 @@ use std::str::FromStr;
 /// Most occurrences produced for one event in one query.
 pub const MAX_OCCURRENCES_PER_EVENT: usize = 1_000;
 
+/// Most generated instances walked for a single event before stopping and
+/// marking the expansion truncated (about 130 years of a daily rule).
+pub const MAX_WALKED_PER_EVENT: usize = 50_000;
+
+/// Most generated instances walked across all events of a single calendar
+/// query.
+pub const MAX_WALKED_PER_QUERY: usize = 250_000;
+
 /// One concrete instance of an event.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Occurrence<'a> {
@@ -353,6 +361,22 @@ fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Ski
 
 /// Expands `event` for `[from, to)`, producing at most `max` instances.
 pub fn expand(event: &Event, from: DateTime<Utc>, to: DateTime<Utc>, max: usize) -> Expansion<'_> {
+    let mut walk = MAX_WALKED_PER_EVENT;
+    expand_within(event, from, to, max, &mut walk)
+}
+
+/// Expands `event` for `[from, to)`, producing at most `max` instances and
+/// spending from the shared `walk` budget (decreased by the number of
+/// instances generated). `rrule`'s own empty-period guard (`limit()`) stays
+/// on; when it ends the walk no truncation flag is available because the
+/// crate keeps that flag private.
+pub fn expand_within<'a>(
+    event: &'a Event,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+    max: usize,
+    walk: &mut usize,
+) -> Expansion<'a> {
     let mut out = Expansion::default();
     let max = max.min(MAX_OCCURRENCES_PER_EVENT);
     if to <= from || event.status == EventStatus::Cancelled {
@@ -393,15 +417,35 @@ pub fn expand(event: &Event, from: DateTime<Utc>, to: DateTime<Utc>, max: usize)
                 None => Some(set),
             };
             if let Some(set) = set {
-                let set = set
-                    .after(after.with_timezone(&Tz::UTC))
-                    .before(before.with_timezone(&Tz::UTC));
-                let limit = u16::try_from(max.saturating_add(1)).unwrap_or(u16::MAX);
-                let result = set.all(limit);
-                out.truncated |= result.limited;
+                let set = set.limit();
+                let budget = (*walk).min(MAX_WALKED_PER_EVENT);
+                let (low, high) = (
+                    after.with_timezone(&Tz::UTC),
+                    before.with_timezone(&Tz::UTC),
+                );
+                let mut walked = 0_usize;
+                let mut found = Vec::new();
+                for generated in &set {
+                    walked += 1;
+                    if walked > budget {
+                        out.truncated = true;
+                        break;
+                    }
+                    if generated < low {
+                        continue;
+                    }
+                    if generated > high {
+                        break;
+                    }
+                    if found.len() > max {
+                        out.truncated = true;
+                        break;
+                    }
+                    found.push(generated);
+                }
+                *walk = walk.saturating_sub(walked.min(budget));
                 instances.extend(
-                    result
-                        .dates
+                    found
                         .iter()
                         .map(|generated| instance_from(&event.start, generated)),
                 );
