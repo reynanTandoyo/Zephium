@@ -548,8 +548,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): split into T-101, T-102, T-103, T-104, T-105, T-106, T-107
 
 ### T-101 · Seal cached mail bodies with a key kept in the OS vault
-- status: open
-- owner: —
+- status: done
+- owner: w7-mail
 - priority: P2 · difficulty: 2 · type: feature · area: crates/zephium-mail
 - milestone: T-055
 - why: Mail kept on disk for speed and offline reading must not be readable by anyone who copies the database file.
@@ -571,8 +571,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. Run the verify command, then `cargo clippy -p zephium-mail --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`.
 - accept: The five cache_seal tests pass; Cargo.lock changed by one line; clippy and fmt clean.
 - verify: cargo test -p zephium-mail --locked --lib cache_seal
+- verified: 2026-11-27
+- commit: 0dd960e02
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-mail/src/vault.rs (OsVault cfg pattern zephium_credentials::turn/read/write/delete MemoryVault) crates/zephium-credentials/src/lib.rs (VaultError::Missing) crates/zephium-mail/src/error.rs (MailError From<VaultError>) root Cargo.toml line 60 (workspace ring = 0.17.14) deny.toml (ring entry)
+- note (2026-11-27, w7-mail): done — Added ring workspace dep and cache_seal module (AES-256-GCM, KeyVault, OsKeyVault, MemoryKeyVault, load_or_create, 5 unit tests). cargo test -p zephium-mail --locked (92 lib + 28 integration passed), clippy -p zephium-mail -D warnings, cargo fmt --check passed.
 
 ### T-102 · Store mail bodies only in sealed form and allow clearing the mail cache
 - status: open
@@ -1025,14 +1029,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 
 ### T-059 · Keep the mail 'Sign-in failed' state across restarts
-- status: claimed
+- status: done
 - owner: w7-mail
-- claimed: 2026-11-27T07:14+01:00
 - priority: P3 · difficulty: 2 · type: bug · area: desktop/src/mail.rs
 - problem: After a refused sign-in the watcher stops and the account shows 'Sign-in failed', but the flag is in memory only. After a restart the watcher tries once more against the server and flags it again, which can count towards server lockouts.
 - fix: Persist the flag per account (app setting or mail cache, no migration needed if possible) and clear it on account update or manual refresh.
 - accept: Restart with a wrong password does not contact the server until the account is updated or refreshed; test.
+- commit: e9a34dc47
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
+- note (2026-11-27, w7-mail): done — Persisted mail.sign_in_failed in app settings, loaded into Runtime::sign_in_failed on startup, saved on change and account removal, and added sign_in_failed_round_trips_and_blocks_watcher_on_restart test. desktop mail::tests (26 passed), clippy -p zephium-desktop -D warnings, cargo fmt --check passed.
 
 ### T-060 · Refuse redirects to private addresses by DNS, not only by literal IP
 - status: done
@@ -1892,15 +1898,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): dropped — User decided on 2026-11-25: neither POP3 nor Windows default mail app is wanted (company mail is IMAP; mailto links inside Zephium already open Mail).
 
 ### T-072 · Make the mail link check return the same text it checked
-- status: open
-- owner: —
+- status: done
+- owner: w7-mail
 - priority: P3 · difficulty: 2 · type: bug · area: frame/src/domain/mail
 - summary: A link in a mail is checked for a safe scheme on a decoded copy, but the original text is shown and opened. Harmless today, but the check and the result should be the same text.
 - files: frame/src/domain/mail/sanitize.ts
 - problem: sanitize.ts schemeOf decodes entities a second time, so &amp;#104;ttps://... passes as https and is returned undecoded (review round 2, leftover 5; round 1 N10 asked safeLinkTarget to return the cleaned form). The result is only shown and given to browser_open_url, so it is not exploitable.
 - fix: Decode once, check the scheme on that text and return exactly that text from safeLinkTarget; keep the image URL parity fixture (tests/image-url-parity.json) in step.
 - accept: Unit tests: a doubly encoded scheme is either refused or returned in the decoded form that was checked; existing sanitize tests pass.
+- commit: 819896636
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w7-mail): forced done outside files: frame/src/domain/mail/tests/sanitize.test.ts
+- note (2026-11-27, w7-mail): done — Removed second decodeEntities in schemeOf so safeLinkTarget checks and returns the single-decoded cleaned string; updated writeImage to decode src once before schemeOf; added doubly-encoded scheme test in sanitize.test.ts. sanitize.test.ts (39 passed), svelte-check, tsc6, eslint, prettier passed.
 
 ### T-073 · Parse each calendar resource once when saving it to the store
 - status: done
