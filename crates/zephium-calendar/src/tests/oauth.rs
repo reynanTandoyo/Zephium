@@ -1029,12 +1029,183 @@ async fn graph_writes_create_update_and_delete_events() {
     assert_eq!(rig.http.requests()[at].method, Method::Delete);
     assert!(summaries(&rig, "2026-01-13T00:00:00Z", "2026-01-14T00:00:00Z").is_empty());
 
-    // A repeat is a set of single events on Microsoft: no occurrence API.
+    // Deleting an occurrence on a single event answers NotFound.
     let result = rig
         .service
         .delete_occurrence(&calendar, "i1", "2026-01-20T09:00:00Z")
         .await;
-    assert_eq!(result.unwrap_err(), CalendarError::Unsupported);
+    assert_eq!(result.unwrap_err(), CalendarError::NotFound);
+}
+
+#[tokio::test]
+async fn graph_occurrences_are_changed_one_by_one_or_as_their_series() {
+    let rig = graph_rig().await;
+    let mut i1 = graph_event(
+        "i1",
+        "Standup",
+        "2026-01-20T09:00:00",
+        "2026-01-20T09:30:00",
+    );
+    i1["type"] = json!("occurrence");
+    i1["seriesMasterId"] = json!("s1");
+    i1["originalStart"] = json!("2026-01-20T09:00:00Z");
+
+    let mut i2 = graph_event(
+        "i2",
+        "Standup",
+        "2026-01-27T09:00:00",
+        "2026-01-27T09:30:00",
+    );
+    i2["type"] = json!("occurrence");
+    i2["seriesMasterId"] = json!("s1");
+    i2["originalStart"] = json!("2026-01-27T09:00:00Z");
+
+    rig.http.push(
+        200,
+        &json!({"value": [i1, i2], "@odata.deltaLink": delta_link("d1")}),
+    );
+    rig.service.sync_all().await;
+    let calendar = rig.service.calendars()[0].id.clone();
+
+    let listed = rig
+        .service
+        .events(utc("2026-01-19T00:00:00Z"), utc("2026-01-29T00:00:00Z"))
+        .expect("events");
+    assert_eq!(listed.occurrences.len(), 2);
+    assert!(listed
+        .occurrences
+        .iter()
+        .all(|o| o.uid == "s1" && o.recurring));
+    assert_eq!(
+        listed.occurrences[0].recurrence_id.as_deref(),
+        Some("2026-01-20T09:00:00Z")
+    );
+    assert_eq!(
+        listed.occurrences[1].recurrence_id.as_deref(),
+        Some("2026-01-27T09:00:00Z")
+    );
+
+    let mut updated_i1 = graph_event(
+        "i1",
+        "Standup (one)",
+        "2026-01-20T09:00:00",
+        "2026-01-20T09:30:00",
+    );
+    updated_i1["type"] = json!("exception");
+    updated_i1["seriesMasterId"] = json!("s1");
+    updated_i1["originalStart"] = json!("2026-01-20T09:00:00Z");
+    rig.http.push(200, &updated_i1);
+
+    let mut one_draft = draft("Standup (one)", None);
+    one_draft.start = "2026-01-20T09:00:00Z".to_owned();
+    one_draft.end = "2026-01-20T09:30:00Z".to_owned();
+    one_draft.tzid = None;
+    rig.service
+        .update_occurrence(&calendar, "s1", "2026-01-20T09:00:00Z", &one_draft)
+        .await
+        .expect("update occurrence");
+
+    let at = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.requests()[at].method, Method::Patch);
+    assert_eq!(
+        rig.http.url(at),
+        "https://graph.microsoft.com/v1.0/me/events/i1"
+    );
+    assert!(rig.http.body(at).get("recurrence").is_none());
+
+    let after_one = rig
+        .service
+        .events(utc("2026-01-19T00:00:00Z"), utc("2026-01-29T00:00:00Z"))
+        .expect("events");
+    assert_eq!(after_one.occurrences[0].summary, "Standup (one)");
+    assert_eq!(after_one.occurrences[1].summary, "Standup");
+
+    rig.http.push(204, &Value::Null);
+    rig.service
+        .delete_occurrence(&calendar, "s1", "2026-01-27T09:00:00Z")
+        .await
+        .expect("delete occurrence");
+    let at = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.requests()[at].method, Method::Delete);
+    assert_eq!(
+        rig.http.url(at),
+        "https://graph.microsoft.com/v1.0/me/events/i2"
+    );
+
+    rig.http.push(200, &Value::Null);
+    let mut refreshed_i1 = updated_i1.clone();
+    refreshed_i1["subject"] = json!("Standup (series)");
+    rig.http.push(
+        200,
+        &json!({"value": [refreshed_i1], "@odata.deltaLink": delta_link("d2")}),
+    );
+    let mut series_draft = draft("Standup (series)", None);
+    series_draft.start = "2026-01-20T09:00:00Z".to_owned();
+    series_draft.end = "2026-01-20T09:30:00Z".to_owned();
+    series_draft.tzid = None;
+    rig.service
+        .update_event(&calendar, "s1", &series_draft)
+        .await
+        .expect("update series");
+    let patch_at = rig.http.requests().len() - 2;
+    assert_eq!(rig.http.requests()[patch_at].method, Method::Patch);
+    assert_eq!(
+        rig.http.url(patch_at),
+        "https://graph.microsoft.com/v1.0/me/events/s1"
+    );
+    let patch_body = rig.http.body(patch_at);
+    assert_eq!(patch_body["subject"], "Standup (series)");
+    assert!(patch_body.get("start").is_none());
+    assert!(patch_body.get("end").is_none());
+    assert!(patch_body.get("recurrence").is_none());
+
+    let before_bad = rig.http.requests().len();
+    let mut bad_times = series_draft.clone();
+    bad_times.start = "2026-01-21T09:00:00Z".to_owned();
+    bad_times.end = "2026-01-21T09:30:00Z".to_owned();
+    assert_eq!(
+        rig.service
+            .update_event(&calendar, "s1", &bad_times)
+            .await
+            .unwrap_err(),
+        CalendarError::Unsupported
+    );
+    assert_eq!(rig.http.requests().len(), before_bad);
+
+    rig.http.push(204, &Value::Null);
+    rig.service
+        .delete_event(&calendar, "s1")
+        .await
+        .expect("delete series");
+    let at = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.requests()[at].method, Method::Delete);
+    assert_eq!(
+        rig.http.url(at),
+        "https://graph.microsoft.com/v1.0/me/events/s1"
+    );
+    assert!(rig
+        .service
+        .events(utc("2026-01-19T00:00:00Z"), utc("2026-01-29T00:00:00Z"))
+        .expect("events")
+        .occurrences
+        .is_empty());
+}
+
+#[test]
+fn graph_exceptions_without_original_start_stay_single_events() {
+    let mut exc = graph_event(
+        "e1",
+        "Exception",
+        "2026-01-20T10:00:00",
+        "2026-01-20T11:00:00",
+    );
+    exc["type"] = json!("exception");
+    exc["seriesMasterId"] = json!("s1");
+    let Some(Item::Event { event, .. }) = graph::parse_event(&exc) else {
+        panic!("event");
+    };
+    assert_eq!(event.uid, "e1");
+    assert!(event.recurrence_id.is_none());
 }
 
 // -- accounts and persistence -------------------------------------------------------

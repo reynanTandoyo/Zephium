@@ -397,9 +397,42 @@ impl CalendarService {
         })
     }
 
+    fn graph_series_instances(&self, calendar_id: &str, series_id: &str) -> Vec<(String, Event)> {
+        let inner = self.lock();
+        let Some(cache) = inner.caches.get(calendar_id) else {
+            return Vec::new();
+        };
+        cache
+            .resources
+            .iter()
+            .filter_map(|(href, resource)| {
+                let event = resource.events.first()?;
+                (event.uid == series_id && event.recurrence_id.is_some())
+                    .then(|| (href.clone(), event.clone()))
+            })
+            .collect()
+    }
+
+    fn find_graph_instance(
+        instances: Vec<(String, Event)>,
+        recurrence_id: &str,
+    ) -> Option<(String, Event)> {
+        instances.into_iter().find(|(_, event)| {
+            let Ok(target) =
+                crate::api::parse_draft_time(recurrence_id, event.start.is_date(), None)
+            else {
+                return false;
+            };
+            event
+                .recurrence_id
+                .as_ref()
+                .is_some_and(|id| recur::same_time(id, &target))
+        })
+    }
+
     /// Changes an event. On Google that is the series master (or a single
-    /// event); on Microsoft it is the one cached event, which for a repeating
-    /// event is a single occurrence.
+    /// event); on Microsoft it is either a single event or the shared fields
+    /// of a repeating series.
     pub(super) async fn oauth_update(
         &self,
         calendar: &CalendarV1,
@@ -407,111 +440,6 @@ impl CalendarService {
         uid: &str,
         draft: &CalendarEventDraftV1,
     ) -> Result<CalendarEventRefV1> {
-        let (_, resource, base) = self.master_of(&calendar.id, uid)?;
-        let updated = apply_draft(uid, draft, Some(&base))?;
-        let session = self.session(account)?;
-        let api = Api {
-            http: self.http.as_ref(),
-            tokens: &session.tokens,
-            account_id: &account.id,
-            config: &session.config,
-        };
-        let item = match account.kind {
-            CalendarAccountKindV1::Google => {
-                google::update(&api, &calendar.url, &updated, resource.etag.as_deref()).await?
-            }
-            _ => vec![graph::update(&api, &updated).await?],
-        };
-        self.apply_written(&calendar.id, item)?;
-        Ok(CalendarEventRefV1 {
-            calendar_id: calendar.id.clone(),
-            uid: uid.to_owned(),
-        })
-    }
-
-    /// Changes one occurrence of a Google series. Microsoft repeats are
-    /// cached as individual events, so they are changed through
-    /// [`Self::update_event`].
-    pub(super) async fn oauth_update_occurrence(
-        &self,
-        calendar: &CalendarV1,
-        account: &CalendarAccountV1,
-        uid: &str,
-        recurrence_id: &str,
-        draft: &CalendarEventDraftV1,
-    ) -> Result<CalendarEventRefV1> {
-        if account.kind != CalendarAccountKindV1::Google {
-            return Err(CalendarError::Unsupported);
-        }
-        let (_, _, master) = self.master_of(&calendar.id, uid)?;
-        let instance = Self::instance_of(&master, recurrence_id)?;
-        let item = Self::occurrence_override(&master, &instance, draft)?;
-        let session = self.session(account)?;
-        let api = Api {
-            http: self.http.as_ref(),
-            tokens: &session.tokens,
-            account_id: &account.id,
-            config: &session.config,
-        };
-        let items = google::update_occurrence(
-            &api,
-            &calendar.url,
-            uid,
-            master.start.is_date(),
-            &instance,
-            &item,
-        )
-        .await?;
-        self.apply_written(&calendar.id, items)?;
-        Ok(CalendarEventRefV1 {
-            calendar_id: calendar.id.clone(),
-            uid: uid.to_owned(),
-        })
-    }
-
-    /// Deletes one occurrence of a Google series.
-    pub(super) async fn oauth_delete_occurrence(
-        &self,
-        calendar: &CalendarV1,
-        account: &CalendarAccountV1,
-        uid: &str,
-        recurrence_id: &str,
-    ) -> Result<()> {
-        if account.kind != CalendarAccountKindV1::Google {
-            return Err(CalendarError::Unsupported);
-        }
-        let (_, _, master) = self.master_of(&calendar.id, uid)?;
-        let instance = Self::instance_of(&master, recurrence_id)?;
-        let session = self.session(account)?;
-        let api = Api {
-            http: self.http.as_ref(),
-            tokens: &session.tokens,
-            account_id: &account.id,
-            config: &session.config,
-        };
-        google::delete_occurrence(&api, &calendar.url, uid, master.start.is_date(), &instance)
-            .await?;
-        self.apply_written(
-            &calendar.id,
-            vec![Item::Occurrence {
-                series: uid.to_owned(),
-                original: instance,
-                event: None,
-            }],
-        )
-    }
-
-    /// Deletes an event (the whole series on Google; one occurrence on
-    /// Microsoft).
-    pub(super) async fn oauth_delete(
-        &self,
-        calendar: &CalendarV1,
-        account: &CalendarAccountV1,
-        uid: &str,
-    ) -> Result<()> {
-        let (href, resource) = self
-            .locate(&calendar.id, uid)
-            .ok_or(CalendarError::NotFound)?;
         let session = self.session(account)?;
         let api = Api {
             http: self.http.as_ref(),
@@ -521,10 +449,192 @@ impl CalendarService {
         };
         match account.kind {
             CalendarAccountKindV1::Google => {
-                google::delete(&api, &calendar.url, uid, resource.etag.as_deref()).await?;
+                let (_, resource, base) = self.master_of(&calendar.id, uid)?;
+                let updated = apply_draft(uid, draft, Some(&base))?;
+                let item =
+                    google::update(&api, &calendar.url, &updated, resource.etag.as_deref()).await?;
+                self.apply_written(&calendar.id, item)?;
             }
-            _ => graph::delete(&api, uid).await?,
+            _ => {
+                if let Ok((href, _, base)) = self.master_of(&calendar.id, uid) {
+                    if draft.rrule.is_some() || draft.recurrence.is_some() {
+                        return Err(CalendarError::Unsupported);
+                    }
+                    let updated = apply_draft(uid, draft, Some(&base))?;
+                    let item = graph::update(&api, &href, &updated).await?;
+                    self.apply_written(&calendar.id, vec![item])?;
+                } else {
+                    let instances = self.graph_series_instances(&calendar.id, uid);
+                    if instances.is_empty() {
+                        return Err(CalendarError::NotFound);
+                    }
+                    if draft.rrule.is_some() || draft.recurrence.is_some() {
+                        return Err(CalendarError::Unsupported);
+                    }
+                    let draft_start = crate::api::parse_draft_time(
+                        &draft.start,
+                        draft.all_day,
+                        draft.tzid.as_deref(),
+                    )?;
+                    let draft_end = crate::api::parse_draft_time(
+                        &draft.end,
+                        draft.all_day,
+                        draft.tzid.as_deref(),
+                    )?;
+                    let matches_instance = instances.iter().any(|(_, event)| {
+                        recur::same_time(&event.start, &draft_start)
+                            && recur::same_time(&event.end, &draft_end)
+                    });
+                    if !matches_instance {
+                        return Err(CalendarError::Unsupported);
+                    }
+                    let updated = apply_draft(uid, draft, None)?;
+                    graph::update_series(&api, uid, &updated).await?;
+                    self.refresh_after_write(&calendar.id).await;
+                }
+            }
         }
-        self.apply_written(&calendar.id, vec![Item::Gone { href }])
+        Ok(CalendarEventRefV1 {
+            calendar_id: calendar.id.clone(),
+            uid: uid.to_owned(),
+        })
+    }
+
+    /// Changes one occurrence of a Google or Microsoft series.
+    pub(super) async fn oauth_update_occurrence(
+        &self,
+        calendar: &CalendarV1,
+        account: &CalendarAccountV1,
+        uid: &str,
+        recurrence_id: &str,
+        draft: &CalendarEventDraftV1,
+    ) -> Result<CalendarEventRefV1> {
+        let session = self.session(account)?;
+        let api = Api {
+            http: self.http.as_ref(),
+            tokens: &session.tokens,
+            account_id: &account.id,
+            config: &session.config,
+        };
+        match account.kind {
+            CalendarAccountKindV1::Google => {
+                let (_, _, master) = self.master_of(&calendar.id, uid)?;
+                let instance = Self::instance_of(&master, recurrence_id)?;
+                let item = Self::occurrence_override(&master, &instance, draft)?;
+                let items = google::update_occurrence(
+                    &api,
+                    &calendar.url,
+                    uid,
+                    master.start.is_date(),
+                    &instance,
+                    &item,
+                )
+                .await?;
+                self.apply_written(&calendar.id, items)?;
+            }
+            _ => {
+                let instances = self.graph_series_instances(&calendar.id, uid);
+                let (href, instance) = Self::find_graph_instance(instances, recurrence_id)
+                    .ok_or(CalendarError::NotFound)?;
+                let mut clean = draft.clone();
+                clean.rrule = None;
+                clean.recurrence = None;
+                let updated = apply_draft(uid, &clean, Some(&instance))?;
+                let item = graph::update(&api, &href, &updated).await?;
+                self.apply_written(&calendar.id, vec![item])?;
+            }
+        }
+        Ok(CalendarEventRefV1 {
+            calendar_id: calendar.id.clone(),
+            uid: uid.to_owned(),
+        })
+    }
+
+    /// Deletes one occurrence of a Google or Microsoft series.
+    pub(super) async fn oauth_delete_occurrence(
+        &self,
+        calendar: &CalendarV1,
+        account: &CalendarAccountV1,
+        uid: &str,
+        recurrence_id: &str,
+    ) -> Result<()> {
+        let session = self.session(account)?;
+        let api = Api {
+            http: self.http.as_ref(),
+            tokens: &session.tokens,
+            account_id: &account.id,
+            config: &session.config,
+        };
+        match account.kind {
+            CalendarAccountKindV1::Google => {
+                let (_, _, master) = self.master_of(&calendar.id, uid)?;
+                let instance = Self::instance_of(&master, recurrence_id)?;
+                google::delete_occurrence(
+                    &api,
+                    &calendar.url,
+                    uid,
+                    master.start.is_date(),
+                    &instance,
+                )
+                .await?;
+                self.apply_written(
+                    &calendar.id,
+                    vec![Item::Occurrence {
+                        series: uid.to_owned(),
+                        original: instance,
+                        event: None,
+                    }],
+                )
+            }
+            _ => {
+                let instances = self.graph_series_instances(&calendar.id, uid);
+                let (href, _) = Self::find_graph_instance(instances, recurrence_id)
+                    .ok_or(CalendarError::NotFound)?;
+                graph::delete(&api, &href).await?;
+                self.apply_written(&calendar.id, vec![Item::Gone { href }])
+            }
+        }
+    }
+
+    /// Deletes an event or an entire repeating series on Google or Microsoft.
+    pub(super) async fn oauth_delete(
+        &self,
+        calendar: &CalendarV1,
+        account: &CalendarAccountV1,
+        uid: &str,
+    ) -> Result<()> {
+        let session = self.session(account)?;
+        let api = Api {
+            http: self.http.as_ref(),
+            tokens: &session.tokens,
+            account_id: &account.id,
+            config: &session.config,
+        };
+        match account.kind {
+            CalendarAccountKindV1::Google => {
+                let (href, resource) = self
+                    .locate(&calendar.id, uid)
+                    .ok_or(CalendarError::NotFound)?;
+                google::delete(&api, &calendar.url, uid, resource.etag.as_deref()).await?;
+                self.apply_written(&calendar.id, vec![Item::Gone { href }])
+            }
+            _ => {
+                if let Some((href, _)) = self.locate(&calendar.id, uid) {
+                    graph::delete(&api, uid).await?;
+                    self.apply_written(&calendar.id, vec![Item::Gone { href }])
+                } else {
+                    let instances = self.graph_series_instances(&calendar.id, uid);
+                    if instances.is_empty() {
+                        return Err(CalendarError::NotFound);
+                    }
+                    graph::delete(&api, uid).await?;
+                    let gone = instances
+                        .into_iter()
+                        .map(|(href, _)| Item::Gone { href })
+                        .collect();
+                    self.apply_written(&calendar.id, gone)
+                }
+            }
+        }
     }
 }

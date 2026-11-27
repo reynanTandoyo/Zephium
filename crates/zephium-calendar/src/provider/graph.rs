@@ -5,12 +5,12 @@
 //! occurrence in a window as its own event, exceptions and cancelled
 //! occurrences already applied by Exchange, so recurrence needs no local
 //! interpretation and a removed occurrence is simply a removed event. Each
-//! instance is cached as a plain event keyed by its Graph id; editing or
-//! deleting one therefore changes that occurrence only. Series masters are
-//! understood when they appear (a create response, for example): their
-//! `recurrence` pattern maps to an RRULE and back, and cancelled occurrences
-//! become EXDATEs. The window is re-read from scratch about every ninety days
-//! (a delta link keeps its original window).
+//! instance is cached as a plain event keyed by its Graph id; instances of a
+//! series carry the series id as UID and the original start as RECURRENCE-ID.
+//! Series masters are understood when they appear (a create response, for
+//! example): their `recurrence` pattern maps to an RRULE and back, and
+//! cancelled occurrences become EXDATEs. The window is re-read from scratch
+//! about every ninety days (a delta link keeps its original window).
 
 use super::{
     clip, encode_segment, hex_color, id_ok, parse_json, Api, Delta, Item, RemoteCalendar,
@@ -137,6 +137,10 @@ struct GEvent {
     location: Option<GLocation>,
     #[serde(rename = "type")]
     kind: Option<String>,
+    #[serde(rename = "seriesMasterId")]
+    series_master_id: Option<String>,
+    #[serde(rename = "originalStart")]
+    original_start: Option<String>,
     recurrence: Option<GRecurrence>,
     #[serde(rename = "cancelledOccurrences", default)]
     cancelled_occurrences: Vec<String>,
@@ -513,6 +517,28 @@ fn convert(g: &GEvent) -> Option<Event> {
                 });
             }
         }
+    } else if matches!(g.kind.as_deref(), Some("occurrence" | "exception")) {
+        if let Some(series_id) = g.series_master_id.as_deref().filter(|id| id_ok(id)) {
+            let original = g
+                .original_start
+                .as_deref()
+                .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
+                .map(|dt| {
+                    let utc = dt.with_timezone(&Utc);
+                    if all_day {
+                        EventTime::date(utc.date_naive())
+                    } else {
+                        EventTime::utc(utc)
+                    }
+                });
+            if g.kind.as_deref() == Some("occurrence") {
+                event.uid = series_id.to_owned();
+                event.recurrence_id = original.or_else(|| Some(event.start.clone()));
+            } else if let Some(original) = original {
+                event.uid = series_id.to_owned();
+                event.recurrence_id = Some(original);
+            }
+        }
     }
     Some(event)
 }
@@ -793,6 +819,25 @@ fn event_url(id: &str) -> Result<Url> {
         .map_err(|_| CalendarError::InvalidInput)
 }
 
+/// The JSON body that updates the shared fields of a series master
+/// (`subject`, `body`, `location`, `isReminderOn`, `reminderMinutesBeforeStart`).
+pub fn series_body(event: &Event) -> Value {
+    let reminder = event
+        .alarms
+        .iter()
+        .find(|alarm| !alarm.from_end && alarm.minutes_before >= 0);
+    let mut body = json!({
+        "subject": event.summary,
+        "body": {"contentType": "text", "content": event.description},
+        "location": {"displayName": event.location},
+        "isReminderOn": reminder.is_some(),
+    });
+    if let Some(alarm) = reminder {
+        body["reminderMinutesBeforeStart"] = json!(alarm.minutes_before);
+    }
+    body
+}
+
 /// Creates an event. A series comes back as its master, which the caller must
 /// not cache (the expanded instances arrive with the next sync).
 pub async fn create(api: &Api<'_>, calendar_url: &str, event: &Event) -> Result<Item> {
@@ -803,14 +848,16 @@ pub async fn create(api: &Api<'_>, calendar_url: &str, event: &Event) -> Result<
     item_of(&api.call(request).await?)
 }
 
-/// Changes one event or occurrence (`id` is the cached event's id).
-pub async fn update(api: &Api<'_>, event: &Event) -> Result<Item> {
-    let request = json_request(
-        Method::Patch,
-        event_url(&event.uid)?,
-        &event_body(event, false)?,
-    )?;
+/// Changes one event or occurrence (`id` is the cached Graph event id).
+pub async fn update(api: &Api<'_>, id: &str, event: &Event) -> Result<Item> {
+    let request = json_request(Method::Patch, event_url(id)?, &event_body(event, false)?)?;
     item_of(&api.call(request).await?)
+}
+
+/// Changes the shared fields of a series master (`series_id` is its Graph id).
+pub async fn update_series(api: &Api<'_>, series_id: &str, event: &Event) -> Result<()> {
+    let request = json_request(Method::Patch, event_url(series_id)?, &series_body(event))?;
+    check_status(api.call(request).await?.status)
 }
 
 /// Deletes one event or occurrence.
