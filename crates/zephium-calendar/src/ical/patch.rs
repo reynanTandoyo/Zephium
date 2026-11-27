@@ -463,17 +463,22 @@ fn patch_comp(
     out
 }
 
-/// Writes `event` (a master with its overrides) over `original`, the stored
-/// resource text: every line the model does not own stays, the changed
-/// properties are replaced, overrides that are gone are removed and new ones
-/// added. With `itip` the text is an iTIP message: `METHOD` and events of
-/// other UIDs are dropped. `None` when `original` cannot be read or holds no
-/// master of `event.uid`; the caller then writes the model alone.
+/// Writes `event` (a master with its overrides, or a lone instance) over
+/// `original`, the stored resource text: every line the model does not own
+/// stays, the changed properties are replaced, overrides that are gone are
+/// removed and new ones added. With `itip` the text is an iTIP message:
+/// `METHOD` and events of other UIDs are dropped. When `source` is
+/// `Some((message, instance))`, the override for `instance` is patched from
+/// `message` instead of `original` (replacing any stored override of that
+/// instance) and any `VTIMEZONE` it names that `original` lacks is copied.
+/// `None` when `original` cannot be read or holds no matching target of
+/// `event.uid`; the caller then writes the model alone.
 pub(super) fn patch(
     original: &str,
     event: &Event,
     stamp: DateTime<Utc>,
     itip: bool,
+    source: Option<(&str, &EventTime)>,
 ) -> Option<String> {
     let pieces = read(original)?;
     let mut zones = Zones::new();
@@ -506,14 +511,26 @@ pub(super) fn patch(
                     emit_raw(comp, &mut lines);
                     continue;
                 };
+                let is_master_target = match (&event.recurrence_id, &old.recurrence_id) {
+                    (None, None) => true,
+                    (Some(a), Some(b)) => same_instant(a, b),
+                    _ => false,
+                };
                 let target: Option<&Event> = if old.uid != event.uid {
                     if itip {
                         continue;
                     }
                     emit_raw(comp, &mut lines);
                     continue;
-                } else if old.recurrence_id.is_none() {
+                } else if is_master_target {
                     (!master_done).then_some(event)
+                } else if source.is_some_and(|(_, inst)| {
+                    old.recurrence_id
+                        .as_ref()
+                        .is_some_and(|id| same_instant(id, inst))
+                }) {
+                    // The message carries the organizer's newer state for this instance.
+                    continue;
                 } else {
                     let found = event
                         .overrides
@@ -536,7 +553,7 @@ pub(super) fn patch(
                     // An override that is gone (or a second master): not written.
                     continue;
                 };
-                if old.recurrence_id.is_none() {
+                if is_master_target {
                     master_done = true;
                 }
                 lines.push("BEGIN:VEVENT".to_owned());
@@ -548,10 +565,39 @@ pub(super) fn patch(
     if !master_done {
         return None;
     }
-    // Overrides the original did not have.
+    let msg_pieces = source.and_then(|(message, _)| read(message));
+    let mut extra_zone_lines: Vec<String> = Vec::new();
+    // Overrides the original did not have (or replaced from `source`).
     let mut added: Vec<String> = Vec::new();
     for (index, item) in event.overrides.iter().enumerate() {
         if !override_used[index] {
+            if let (Some((_, instance)), Some(msg_pieces)) = (source, msg_pieces.as_deref()) {
+                if item
+                    .recurrence_id
+                    .as_ref()
+                    .is_some_and(|id| same_instant(id, instance))
+                {
+                    if let Some((msg_comp, msg_old)) =
+                        find_override_in_message(msg_pieces, &event.uid, instance)
+                    {
+                        added.push("BEGIN:VEVENT".to_owned());
+                        added.extend(patch_comp(msg_comp, &msg_old, item, stamp, &mut zones));
+                        added.push("END:VEVENT".to_owned());
+                        let needed = comp_tzids(msg_comp);
+                        if !needed.is_empty() {
+                            for (tzid, block) in extract_vtimezones(msg_pieces) {
+                                if needed.iter().any(|name| name.eq_ignore_ascii_case(&tzid))
+                                    && !defined.iter().any(|name| name.eq_ignore_ascii_case(&tzid))
+                                {
+                                    defined.push(tzid);
+                                    extra_zone_lines.extend(block);
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                }
+            }
             let mut text = String::new();
             write_event(item, stamp, &mut text);
             added.extend(text.lines().map(str::to_owned));
@@ -565,7 +611,7 @@ pub(super) fn patch(
         lines.insert(end + offset, line);
     }
     // Time zones the written properties name that the document does not define.
-    let mut zone_lines: Vec<String> = Vec::new();
+    let mut zone_lines: Vec<String> = extra_zone_lines;
     for (zone, first, last) in zones.into_values() {
         if !defined
             .iter()
@@ -583,6 +629,91 @@ pub(super) fn patch(
         fold(line, &mut out);
     }
     Some(out)
+}
+
+fn find_override_in_message<'a>(
+    pieces: &'a [Piece],
+    uid: &str,
+    instance: &EventTime,
+) -> Option<(&'a Comp, Event)> {
+    for piece in pieces {
+        if let Piece::Event(comp) = piece {
+            let Some(parsed) = parse_comp(comp) else {
+                continue;
+            };
+            if parsed.uid == uid
+                && parsed
+                    .recurrence_id
+                    .as_ref()
+                    .is_some_and(|id| same_instant(id, instance))
+            {
+                return Some((comp, parsed));
+            }
+        }
+    }
+    None
+}
+
+fn comp_tzids(comp: &Comp) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in &comp.items {
+        if let Item::Prop(_, line) = item {
+            if let Some(tzid) = line.param("TZID") {
+                if !tzid.is_empty() && !out.iter().any(|seen| seen.eq_ignore_ascii_case(tzid)) {
+                    out.push(tzid.to_owned());
+                }
+            }
+        }
+    }
+    out
+}
+
+fn extract_vtimezones(pieces: &[Piece]) -> Vec<(String, Vec<String>)> {
+    let mut out = Vec::new();
+    let mut block: Vec<String> = Vec::new();
+    let mut tzid: Option<String> = None;
+    let mut depth = 0_usize;
+    for piece in pieces {
+        let Piece::Raw(raw) = piece else {
+            continue;
+        };
+        let trimmed = raw.trim();
+        if depth == 0 {
+            if trimmed.eq_ignore_ascii_case("BEGIN:VTIMEZONE") {
+                depth = 1;
+                block.clear();
+                block.push(raw.clone());
+                tzid = None;
+            }
+            continue;
+        }
+        block.push(raw.clone());
+        if trimmed
+            .get(..6)
+            .is_some_and(|head| head.eq_ignore_ascii_case("BEGIN:"))
+        {
+            depth += 1;
+        } else if trimmed
+            .get(..4)
+            .is_some_and(|head| head.eq_ignore_ascii_case("END:"))
+        {
+            depth -= 1;
+            if depth == 0 {
+                if let Some(id) = tzid.take() {
+                    out.push((id, std::mem::take(&mut block)));
+                } else {
+                    block.clear();
+                }
+            }
+        } else if tzid.is_none()
+            && raw
+                .get(..5)
+                .is_some_and(|head| head.eq_ignore_ascii_case("TZID:"))
+        {
+            tzid = Some(raw[5..].trim().to_owned());
+        }
+    }
+    out
 }
 
 fn emit_raw(comp: &Comp, lines: &mut Vec<String>) {

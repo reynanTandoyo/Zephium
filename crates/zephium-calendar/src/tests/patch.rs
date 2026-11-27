@@ -6,7 +6,10 @@ use super::service::{draft, harness, signed_in_on};
 use super::{response, utc};
 use crate::api::CalendarEventDraftV1;
 use crate::http::Method;
-use crate::ical::{parse_calendar, serialize_event_over};
+use crate::ical::{
+    parse_calendar, serialize_event_from_itip, serialize_event_over,
+    serialize_event_over_itip_instance,
+};
 use crate::invite::{self, DeclineMode, Response};
 
 const OUTLOOK: &str = "BEGIN:VCALENDAR
@@ -606,4 +609,169 @@ async fn editing_another_field_keeps_a_description_longer_than_the_model_cap() {
         put_lines.contains(&"SUMMARY:Long (renamed)".to_owned()),
         "summary was not updated"
     );
+}
+
+const OUTLOOK_INSTANCE: &str = "BEGIN:VCALENDAR
+PRODID:Microsoft Exchange Server 2010
+VERSION:2.0
+BEGIN:VTIMEZONE
+TZID:W. Europe Standard Time
+BEGIN:STANDARD
+DTSTART:16010101T030000
+TZOFFSETFROM:+0200
+TZOFFSETTO:+0100
+RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10
+END:STANDARD
+BEGIN:DAYLIGHT
+DTSTART:16010101T020000
+TZOFFSETFROM:+0100
+TZOFFSETTO:+0200
+RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3
+END:DAYLIGHT
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:out@x
+RECURRENCE-ID;TZID=W. Europe Standard Time:20260119T090000
+DTSTAMP:20260115T000000Z
+SUMMARY:Planning (moved)
+DTSTART;TZID=W. Europe Standard Time:20260119T110000
+DTEND;TZID=W. Europe Standard Time:20260119T120000
+CLASS:PUBLIC
+X-MICROSOFT-CDO-BUSYSTATUS:BUSY
+X-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.example/l/meetup/1
+ORGANIZER;CN=Bob Boss:MAILTO:bob@corp.example
+ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=Ann Smith:MAILTO:ann@example.com
+SEQUENCE:1
+END:VEVENT
+END:VCALENDAR
+";
+
+fn outlook_series() -> String {
+    OUTLOOK.replace("SEQUENCE:0\n", "SEQUENCE:0\nRRULE:FREQ=WEEKLY;COUNT=4\n")
+}
+
+#[test]
+fn an_outlook_instance_update_keeps_every_line_of_the_override() {
+    let inv = itip(OUTLOOK_INSTANCE, "REQUEST");
+    let master = parse_calendar(&outlook_series()).expect("parses").remove(0);
+    let event = invite::event_to_store(
+        &inv,
+        Some(&master),
+        &["ann@example.com".to_owned()],
+        Response::Accept,
+    )
+    .expect("event");
+    let out = serialize_event_over_itip_instance(
+        &event,
+        stamp(),
+        &outlook_series(),
+        &inv.source,
+        inv.recurrence_id.as_ref().expect("instance"),
+    );
+    assert_kept(
+        OUTLOOK_INSTANCE,
+        &out,
+        &[
+            "DTSTAMP",
+            "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION",
+        ],
+    );
+    assert_kept(&outlook_series(), &out, &["DTSTAMP"]);
+    assert!(out.contains("PARTSTAT=ACCEPTED"), "{out}");
+    let reread = parse_calendar(&out).expect("parses");
+    assert_eq!(reread.len(), 1);
+    assert_eq!(reread[0].overrides.len(), 1);
+}
+
+#[test]
+fn an_instance_update_replaces_a_stored_override_with_the_message_component() {
+    let old_override = "BEGIN:VEVENT\nUID:out@x\n\
+        RECURRENCE-ID;TZID=W. Europe Standard Time:20260119T090000\n\
+        DTSTAMP:20260110T000000Z\nSUMMARY:Old override\n\
+        DTSTART;TZID=W. Europe Standard Time:20260119T090000\n\
+        DTEND;TZID=W. Europe Standard Time:20260119T100000\n\
+        X-OLD:1\nEND:VEVENT\n";
+    let stored = outlook_series().replace("END:VCALENDAR", &format!("{old_override}END:VCALENDAR"));
+    let inv = itip(OUTLOOK_INSTANCE, "REQUEST");
+    let master = parse_calendar(&stored).expect("parses").remove(0);
+    let event = invite::event_to_store(
+        &inv,
+        Some(&master),
+        &["ann@example.com".to_owned()],
+        Response::Accept,
+    )
+    .expect("event");
+    let out = serialize_event_over_itip_instance(
+        &event,
+        stamp(),
+        &stored,
+        &inv.source,
+        inv.recurrence_id.as_ref().expect("instance"),
+    );
+    assert!(!out.contains("X-OLD:1"), "{out}");
+    assert_kept(
+        OUTLOOK_INSTANCE,
+        &out,
+        &[
+            "DTSTAMP",
+            "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION",
+        ],
+    );
+    assert_kept(&outlook_series(), &out, &["DTSTAMP"]);
+}
+
+#[test]
+fn a_message_time_zone_is_copied_when_the_stored_text_lacks_it() {
+    let stored = "BEGIN:VCALENDAR\nVERSION:2.0\n\
+        BEGIN:VTIMEZONE\nTZID:Europe/Berlin\nEND:VTIMEZONE\n\
+        BEGIN:VEVENT\nUID:out@x\nDTSTAMP:20260101T000000Z\nSUMMARY:Planning\n\
+        DTSTART;TZID=Europe/Berlin:20260112T090000\n\
+        DTEND;TZID=Europe/Berlin:20260112T100000\n\
+        RRULE:FREQ=WEEKLY;COUNT=4\n\
+        ORGANIZER;CN=Bob Boss:MAILTO:bob@corp.example\n\
+        SEQUENCE:0\nEND:VEVENT\nEND:VCALENDAR\n";
+    let inv = itip(OUTLOOK_INSTANCE, "REQUEST");
+    let master = parse_calendar(stored).expect("parses").remove(0);
+    let event = invite::event_to_store(
+        &inv,
+        Some(&master),
+        &["ann@example.com".to_owned()],
+        Response::Accept,
+    )
+    .expect("event");
+    let out = serialize_event_over_itip_instance(
+        &event,
+        stamp(),
+        stored,
+        &inv.source,
+        inv.recurrence_id.as_ref().expect("instance"),
+    );
+    assert_eq!(
+        out.matches("TZID:W. Europe Standard Time").count(),
+        1,
+        "{out}"
+    );
+}
+
+#[test]
+fn a_lone_instance_invitation_is_stored_with_every_line() {
+    let inv = itip(OUTLOOK_INSTANCE, "REQUEST");
+    let event = invite::event_to_store(
+        &inv,
+        None,
+        &["ann@example.com".to_owned()],
+        Response::Accept,
+    )
+    .expect("event");
+    let out = serialize_event_from_itip(&event, stamp(), &inv.source);
+    assert!(!out.contains("METHOD:"), "{out}");
+    assert_kept(
+        OUTLOOK_INSTANCE,
+        &out,
+        &[
+            "DTSTAMP",
+            "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION",
+        ],
+    );
+    assert!(out.contains("PARTSTAT=ACCEPTED"), "{out}");
 }

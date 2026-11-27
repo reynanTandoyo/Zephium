@@ -776,14 +776,29 @@ pub fn serialize_event(event: &Event, stamp: DateTime<Utc>) -> String {
 /// written, as [`serialize_event`] does.
 pub fn serialize_event_over(event: &Event, stamp: DateTime<Utc>, original: Option<&str>) -> String {
     original
-        .and_then(|text| patch::patch(text, event, stamp, false))
+        .and_then(|text| patch::patch(text, event, stamp, false, None))
         .unwrap_or_else(|| serialize_event(event, stamp))
 }
 
 /// Like [`serialize_event_over`] for an iTIP message (an invitation): its
 /// `METHOD` and events of other UIDs are dropped, the rest is kept.
 pub fn serialize_event_from_itip(event: &Event, stamp: DateTime<Utc>, message: &str) -> String {
-    patch::patch(message, event, stamp, true).unwrap_or_else(|| serialize_event(event, stamp))
+    patch::patch(message, event, stamp, true, None).unwrap_or_else(|| serialize_event(event, stamp))
+}
+
+/// Like [`serialize_event_over`] when merging an instance-only iTIP `message`
+/// (`instance` is its `RECURRENCE-ID`) into a stored `original` series: the
+/// override for `instance` is patched from `message` (and any missing `VTIMEZONE`
+/// it names is copied) while the rest of `original` stays as stored.
+pub fn serialize_event_over_itip_instance(
+    event: &Event,
+    stamp: DateTime<Utc>,
+    original: &str,
+    message: &str,
+    instance: &EventTime,
+) -> String {
+    patch::patch(original, event, stamp, false, Some((message, instance)))
+        .unwrap_or_else(|| serialize_event(event, stamp))
 }
 
 /// Earliest start and latest end of everything in `events` (instants), for
