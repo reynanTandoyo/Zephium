@@ -723,7 +723,7 @@ test("Microsoft asks for a tenant, warns about single occurrences, and a cancell
   await screen.getByRole("button", { name: "Sign in with Microsoft" }).click();
   await expect.element(screen.getByLabelText("Tenant (optional)")).toBeVisible();
   await expect.element(screen.getByLabelText("Client secret (optional)")).not.toBeInTheDocument();
-  await expect.element(screen.getByText(/single occurrence of a repeating event/u)).toBeVisible();
+  await expect.element(screen.getByText(/one reminder per event/u)).toBeVisible();
 
   await screen.getByLabelText("Client ID").fill("ms-client");
   await screen.getByLabelText("Tenant (optional)").fill("organizations");
@@ -739,4 +739,57 @@ test("Microsoft asks for a tenant, warns about single occurrences, and a cancell
   await expect.element(screen.getByLabelText("Client ID")).toBeVisible();
   await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
   expect(native.addOauth).not.toHaveBeenCalled();
+});
+
+test("the editor shows the one-reminder hint for Microsoft calendars and omits it for CalDAV", async () => {
+  native.server.accounts = [
+    {
+      id: "a-ms",
+      kind: "microsoft",
+      name: "Work 365",
+      server_url: "https://graph.microsoft.com/v1.0",
+      username: "me@contoso.com",
+      oauth: { client_id: "ms-client", tenant: "common" },
+    },
+    {
+      id: "a-dav",
+      kind: "caldav",
+      name: "Personal",
+      server_url: "https://cal.example.com/dav",
+      username: "me@example.com",
+      oauth: null,
+    },
+  ];
+  native.server.calendars = [
+    {
+      id: "c-ms",
+      account_id: "a-ms",
+      url: "https://graph.microsoft.com/v1.0/me/calendars/c-ms",
+      name: "Work 365",
+      color: "#2255aa",
+      read_only: false,
+      visible: true,
+    },
+    {
+      id: "c-dav",
+      account_id: "a-dav",
+      url: "https://cal.example.com/dav/personal",
+      name: "Personal",
+      color: "#aa5522",
+      read_only: false,
+      visible: true,
+    },
+  ];
+  const screen = await setup();
+
+  await screen.getByRole("button", { name: "New event" }).click();
+  await expect
+    .element(screen.getByText("Microsoft calendars keep one reminder per event."))
+    .toBeVisible();
+
+  await screen.getByRole("button", { name: "Calendar", exact: true }).click();
+  await screen.getByRole("option", { name: "Personal" }).click();
+  await expect
+    .element(screen.getByText("Microsoft calendars keep one reminder per event."))
+    .not.toBeInTheDocument();
 });

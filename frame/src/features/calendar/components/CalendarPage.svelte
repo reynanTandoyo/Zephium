@@ -90,6 +90,14 @@
 
   const placed = $derived(withUniqueIds(placeAll(calendar.occurrences())));
   const writable = $derived(calendar.writableCalendars());
+  const editorCalendars = $derived(
+    writable.map((entry) => ({
+      ...entry,
+      oneReminder:
+        calendar.accounts().find((account) => account.id === entry.account_id)?.kind ===
+        "microsoft",
+    })),
+  );
   const calendarName = (id: string) =>
     calendar.calendars().find((entry) => entry.id === id)?.name ?? "";
 
@@ -438,7 +446,7 @@
             initial={panel.form}
             editing={panel.editing !== null}
             scope={panel.scope}
-            calendars={writable}
+            calendars={editorCalendars}
             pending={calendar.busy() === "save"}
             fault={panelFault}
             onsave={(id, draft) => void save(id, draft)}

@@ -34,7 +34,7 @@
     editing: boolean;
     /** Which events a repeating event's change applies to; null when it does not repeat. */
     scope: Scope | null;
-    calendars: readonly { id: string; name: string }[];
+    calendars: readonly { id: string; name: string; oneReminder?: boolean }[];
     pending: boolean;
     fault: CalendarFault | null;
     onsave: (calendar: string, draft: CalendarEventDraftV1) => void;
@@ -147,6 +147,9 @@
     options={reminderOptions}
     bind:value={form.reminder}
   />
+  {#if calendars.find((entry) => entry.id === form.calendarId)?.oneReminder}
+    <p class="hint">{m.calendar_microsoft_one_reminder()}</p>
+  {/if}
 
   {#if fault}<p class="error" role="alert">{faultText(fault)}</p>{/if}
 
