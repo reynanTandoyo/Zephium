@@ -251,6 +251,81 @@ pub fn is_private_host(url: &Url) -> bool {
     }
 }
 
+/// True for an address that is reachable on the public internet.
+/// Same rules as `zephium_mail::remote_images::is_public_ip`; keep both in step.
+#[must_use]
+pub fn is_public_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => public_v4(v4),
+        std::net::IpAddr::V6(v6) => public_v6(v6),
+    }
+}
+
+fn public_v4(ip: std::net::Ipv4Addr) -> bool {
+    let [a, b, c, _] = ip.octets();
+    !(ip.is_unspecified()
+        || ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || ip.is_documentation()
+        // 0.0.0.0/8 "this network"
+        || a == 0
+        // 100.64.0.0/10 carrier-grade NAT
+        || (a == 100 && (64..128).contains(&b))
+        // 192.0.0.0/24 IETF protocol assignments
+        || (a == 192 && b == 0 && c == 0)
+        // 198.18.0.0/15 benchmarking
+        || (a == 198 && (18..20).contains(&b))
+        // 240.0.0.0/4 reserved
+        || a >= 240)
+}
+
+fn public_v6(ip: std::net::Ipv6Addr) -> bool {
+    if ip.is_unspecified() || ip.is_loopback() || ip.is_multicast() {
+        return false;
+    }
+    if let Some(v4) = ip.to_ipv4_mapped() {
+        return public_v4(v4);
+    }
+    let s = ip.segments();
+    // fc00::/7 unique local, fe80::/10 link local, fec0::/10 site local.
+    if s[0] & 0xfe00 == 0xfc00 || s[0] & 0xffc0 == 0xfe80 || s[0] & 0xffc0 == 0xfec0 {
+        return false;
+    }
+    // 2001:db8::/32 documentation, 2001::/32 Teredo, 100::/64 discard.
+    if (s[0] == 0x2001 && (s[1] == 0x0db8 || s[1] == 0))
+        || (s[0] == 0x0100 && s[1] == 0 && s[2] == 0 && s[3] == 0)
+    {
+        return false;
+    }
+    // 64:ff9b::/96 NAT64 and 2002::/16 6to4 carry an IPv4 address.
+    if s[0] == 0x0064 && s[1] == 0xff9b && s[2..6].iter().all(|part| *part == 0) {
+        return public_v4(embedded_v4(s[6], s[7]));
+    }
+    if s[0] == 0x2002 {
+        return public_v4(embedded_v4(s[1], s[2]));
+    }
+    // ::/8 holds the unspecified, loopback and compatible forms.
+    s[0] >> 8 != 0
+}
+
+fn embedded_v4(high: u16, low: u16) -> std::net::Ipv4Addr {
+    let [a, b] = high.to_be_bytes();
+    let [c, d] = low.to_be_bytes();
+    std::net::Ipv4Addr::new(a, b, c, d)
+}
+
+/// Keeps only socket addresses whose IP passes [`is_public_ip`].
+#[must_use]
+pub fn public_addresses(addresses: Vec<std::net::SocketAddr>) -> Vec<std::net::SocketAddr> {
+    addresses
+        .into_iter()
+        .filter(|address| is_public_ip(address.ip()))
+        .collect()
+}
+
 /// The registrable domain of a DNS name: its last two labels, or three under
 /// a common two-level suffix (`co.uk`, `com.au`). `None` for an IP address or
 /// a name without a dot. A small rule, not the public suffix list: it only has
