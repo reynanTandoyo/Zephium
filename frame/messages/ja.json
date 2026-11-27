@@ -3753,6 +3753,8 @@
   "mail_settings_colour_hex": "色の値 (16進)",
   "mail_settings_colour_invalid": "色ではありません",
   "mail_settings_signature": "署名",
+  "mail_settings_aliases": "その他のアドレス",
+  "mail_settings_aliases_hint": "1行に1つずつ入力してください。これらのアドレス宛てのカレンダー招待にこのアカウントから返信できます。",
   "mail_settings_save": "変更を保存",
   "mail_settings_saved": "保存しました",
   "mail_settings_remove": "アカウントを削除",

@@ -1,4 +1,4 @@
-<!-- One account's name, colour and signature, its place in the list, and removing it after a confirmation. -->
+<!-- One account's name, colour, signature and aliases, its place in the list, and removing it after a confirmation. -->
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
   import type { MailAccountV1 } from "$shared/ipc/bindings";
@@ -29,13 +29,25 @@
   let colour = $state(account.colour);
   // svelte-ignore state_referenced_locally
   let signature = $state(account.signature);
+  // svelte-ignore state_referenced_locally
+  let aliases = $state((account.aliases ?? []).join("\n"));
   let removing = $state(false);
   let saving = $state(false);
   let saved = $state(false);
   let removingNow = $state(false);
 
+  const aliasList = $derived(
+    aliases
+      .split(/[\n,;]/u)
+      .map((a) => a.trim())
+      .filter(Boolean),
+  );
+
   const dirty = $derived(
-    name !== account.display_name || colour !== account.colour || signature !== account.signature,
+    name !== account.display_name ||
+      colour !== account.colour ||
+      signature !== account.signature ||
+      aliasList.join("\n") !== (account.aliases ?? []).join("\n"),
   );
 
   async function save() {
@@ -52,6 +64,7 @@
       signature,
       save_sent_copy: account.save_sent_copy,
       password: null,
+      aliases: aliasList,
     });
     saving = false;
     saved = ok;
@@ -97,6 +110,12 @@
     />
   </div>
   <TextArea label={m.mail_settings_signature()} rows={3} bind:value={signature} />
+  <TextArea
+    label={m.mail_settings_aliases()}
+    hint={m.mail_settings_aliases_hint()}
+    rows={2}
+    bind:value={aliases}
+  />
   <div class="bar">
     <Button variant="primary" disabled={!dirty} pending={saving} onclick={() => void save()}>
       {m.mail_settings_save()}

@@ -6,15 +6,20 @@ import { MailStore } from "$domain/mail";
 import MailSettings from "../components/MailSettings.svelte";
 import { account, failed, ok } from "./fixtures";
 
-const native = vi.hoisted(() => ({ order: vi.fn(), rules: vi.fn() }));
+const native = vi.hoisted(() => ({ order: vi.fn(), rules: vi.fn(), update: vi.fn() }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
-  return mockBindings({ mailSetAccountOrder: native.order, mailRules: native.rules });
+  return mockBindings({
+    mailSetAccountOrder: native.order,
+    mailRules: native.rules,
+    mailUpdateAccount: native.update,
+  });
 });
 
 afterEach(() => {
   native.order.mockReset();
   native.rules.mockReset();
+  native.update.mockReset();
 });
 
 const three = [
@@ -69,5 +74,25 @@ test("an account whose sign-in was refused says so, and the others do not", asyn
   await expect.element(page.getByText(/Sign-in failed/u)).toBeVisible();
   expect(document.querySelectorAll(".signin")).toHaveLength(1);
   // Let the rule lists finish loading before the mocks are reset.
+  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
+});
+
+test("aliases are saved one per line", async () => {
+  native.rules.mockResolvedValue(ok([]));
+  const updated = { ...account, aliases: ["team@example.com", "sales@example.org"] };
+  native.update.mockResolvedValue(ok(updated));
+  const store = new MailStore();
+  store.accounts = [{ ...account, aliases: ["team@example.com"] }];
+  render(MailSettings, { store, onadd: vi.fn(), onback: vi.fn() });
+  const box = page.getByRole("textbox", { name: "Other addresses" });
+  await expect.element(box).toHaveValue("team@example.com");
+  await box.fill("team@example.com\nsales@example.org");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  expect(native.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: "acc-1",
+      aliases: ["team@example.com", "sales@example.org"],
+    }),
+  );
   await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });

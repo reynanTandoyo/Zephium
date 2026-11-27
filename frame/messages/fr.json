@@ -3753,6 +3753,8 @@
   "mail_settings_colour_hex": "Valeur de couleur (hex)",
   "mail_settings_colour_invalid": "Pas une couleur",
   "mail_settings_signature": "Signature",
+  "mail_settings_aliases": "Autres adresses",
+  "mail_settings_aliases_hint": "Une par ligne. Les invitations de calendrier envoyées à ces adresses peuvent être acceptées ou refusées depuis ce compte.",
   "mail_settings_save": "Enregistrer les modifications",
   "mail_settings_saved": "Enregistré",
   "mail_settings_remove": "Supprimer le compte",

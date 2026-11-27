@@ -3753,6 +3753,8 @@
   "mail_settings_colour_hex": "Valore del colore (esadecimale)",
   "mail_settings_colour_invalid": "Non è un colore",
   "mail_settings_signature": "Firma",
+  "mail_settings_aliases": "Altri indirizzi",
+  "mail_settings_aliases_hint": "Uno per riga. Gli inviti di calendario inviati a questi indirizzi possono essere gestiti da questo account.",
   "mail_settings_save": "Salva modifiche",
   "mail_settings_saved": "Salvato",
   "mail_settings_remove": "Rimuovi account",
