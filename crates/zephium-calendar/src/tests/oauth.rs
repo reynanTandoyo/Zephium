@@ -1528,3 +1528,72 @@ async fn google_invitation_calls_find_import_and_respond() {
         })
     );
 }
+
+#[tokio::test]
+async fn graph_invitation_calls_find_and_respond() {
+    let rig = rig();
+    let tokens: Arc<dyn TokenSessions> = rig.tokens.clone();
+    let config = ClientConfig {
+        provider: Provider::Microsoft,
+        client_id: "client-1".into(),
+        tenant: None,
+    };
+    let api = crate::provider::Api {
+        http: rig.http.as_ref(),
+        tokens: &tokens,
+        account_id: "a1",
+        config: &config,
+    };
+
+    rig.http.push(200, &json!({"value": []}));
+    assert_eq!(
+        graph::find_by_ical_uid(&api, GRAPH_CAL, "o'brien@x")
+            .await
+            .expect("empty lookup"),
+        None
+    );
+    let req0 = &rig.http.requests()[0];
+    assert_eq!(req0.method, Method::Get);
+    assert!(req0
+        .url
+        .query_pairs()
+        .any(|(k, v)| k == "$filter" && v == "iCalUId eq 'o''brien@x'"));
+
+    rig.http.push(200, &json!({"value": [{"id": "AAMk1"}]}));
+    assert_eq!(
+        graph::find_by_ical_uid(&api, GRAPH_CAL, "o'brien@x")
+            .await
+            .expect("found lookup"),
+        Some("AAMk1".to_owned())
+    );
+
+    let before = rig.http.requests().len();
+    assert_eq!(
+        graph::find_by_ical_uid(&api, "https://graph.microsoft.com/v1.0/me/events", "uid")
+            .await
+            .unwrap_err(),
+        CalendarError::InvalidInput
+    );
+    assert_eq!(rig.http.requests().len(), before);
+
+    rig.http.push(202, &Value::Null);
+    graph::respond(&api, "AAMk1", crate::model::PartStat::Tentative)
+        .await
+        .expect("respond");
+    let resp_idx = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.requests()[resp_idx].method, Method::Post);
+    assert_eq!(
+        rig.http.url(resp_idx),
+        "https://graph.microsoft.com/v1.0/me/events/AAMk1/tentativelyAccept"
+    );
+    assert_eq!(rig.http.body(resp_idx), json!({ "sendResponse": false }));
+
+    let before = rig.http.requests().len();
+    assert_eq!(
+        graph::respond(&api, "AAMk1", crate::model::PartStat::NeedsAction)
+            .await
+            .unwrap_err(),
+        CalendarError::InvalidInput
+    );
+    assert_eq!(rig.http.requests().len(), before);
+}

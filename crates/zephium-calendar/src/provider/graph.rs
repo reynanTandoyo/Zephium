@@ -909,3 +909,50 @@ pub async fn delete(api: &Api<'_>, id: &str) -> Result<()> {
         _ => check_status(response.status),
     }
 }
+
+/// Finds the Graph id of an event in `calendar_url` with `iCalUId == uid`, if any.
+pub async fn find_by_ical_uid(
+    api: &Api<'_>,
+    calendar_url: &str,
+    uid: &str,
+) -> Result<Option<String>> {
+    owned_calendar(calendar_url)?;
+    if !id_ok(uid) {
+        return Err(CalendarError::InvalidInput);
+    }
+    let mut url =
+        Url::parse(&format!("{calendar_url}/events")).map_err(|_| CalendarError::InvalidInput)?;
+    {
+        let mut query = url.query_pairs_mut();
+        query.append_pair(
+            "$filter",
+            &format!("iCalUId eq '{}'", uid.replace('\'', "''")),
+        );
+        query.append_pair("$select", "id");
+        query.append_pair("$top", "1");
+    }
+    let response = api.call(get(url)).await?;
+    check_status(response.status)?;
+    let page: Page = parse_json(&response)?;
+    Ok(page
+        .value
+        .iter()
+        .filter_map(|value| value.get("id").and_then(Value::as_str))
+        .find(|id| id_ok(id))
+        .map(str::to_owned))
+}
+
+/// Answers an invited event (`accept`, `tentativelyAccept`, or `decline`)
+/// without Exchange sending its own response email (`sendResponse: false`).
+pub async fn respond(api: &Api<'_>, id: &str, partstat: PartStat) -> Result<()> {
+    let action = match partstat {
+        PartStat::Accepted => "accept",
+        PartStat::Tentative => "tentativelyAccept",
+        PartStat::Declined => "decline",
+        PartStat::NeedsAction | PartStat::Delegated => return Err(CalendarError::InvalidInput),
+    };
+    let base = event_url(id)?;
+    let url = Url::parse(&format!("{base}/{action}")).map_err(|_| CalendarError::InvalidInput)?;
+    let request = json_request(Method::Post, url, &json!({ "sendResponse": false }))?;
+    check_status(api.call(request).await?.status)
+}
