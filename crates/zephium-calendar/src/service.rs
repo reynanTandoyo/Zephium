@@ -230,6 +230,7 @@ impl CalendarService {
             href: href.to_owned(),
             etag: resource.etag.clone(),
             raw: resource.raw.clone()?,
+            events: resource.events.clone(),
             last_seen: self.now(),
         })
     }

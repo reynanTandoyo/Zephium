@@ -68,13 +68,16 @@ fn open(dir: &Path, legacy: Option<&Path>) -> StoreCalendar {
 }
 
 fn record(href: &str, etag: &str, summary: &str) -> CachedRecord {
+    let raw = format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{href}@x\r\nSUMMARY:{summary}\r\n\
+         DTSTART:20260113T100000Z\r\nDTEND:20260113T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    );
+    let events = crate::ical::parse_calendar(&raw).unwrap_or_default();
     CachedRecord {
         href: href.to_owned(),
         etag: Some(etag.to_owned()),
-        raw: format!(
-            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{href}@x\r\nSUMMARY:{summary}\r\n\
-             DTSTART:20260113T100000Z\r\nDTEND:20260113T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
-        ),
+        raw,
+        events,
         last_seen: utc("2026-01-10T12:00:00Z"),
     }
 }

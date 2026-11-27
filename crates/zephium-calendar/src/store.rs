@@ -103,7 +103,7 @@ pub struct CacheMeta {
 }
 
 /// One cached `.ics` resource.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CachedRecord {
     /// Resource address.
     pub href: String,
@@ -111,6 +111,8 @@ pub struct CachedRecord {
     pub etag: Option<String>,
     /// Raw iCalendar text (empty when the resource could not be read).
     pub raw: String,
+    /// Already-parsed events for indexing (empty when loaded from disk).
+    pub events: Vec<crate::model::Event>,
     /// When a refresh last saw it.
     pub last_seen: chrono::DateTime<chrono::Utc>,
 }
