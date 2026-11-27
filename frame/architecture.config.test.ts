@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { ESLint } from "eslint";
 
 const eslint = new ESLint({ cwd: import.meta.dirname });
@@ -6,6 +6,10 @@ async function violations(filePath: string, code: string) {
   const [result] = await eslint.lintText(code, { filePath });
   return result?.messages.map((message) => message.ruleId) ?? [];
 }
+
+beforeAll(async () => {
+  await eslint.lintText("export {};", { filePath: "src/shared/lib/probe.ts" });
+}, 60_000);
 
 describe("frontend architecture enforcement", () => {
   it("rejects upward imports and cross-feature dependencies through aliases", async () => {
