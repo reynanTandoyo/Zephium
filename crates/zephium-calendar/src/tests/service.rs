@@ -1152,3 +1152,35 @@ async fn reminders_come_from_visible_calendars_with_the_default_offset() {
     h.service.set_visible(&work.id, false).expect("hide");
     assert!(h.service.reminders(now, Some(15)).is_empty());
 }
+
+#[tokio::test]
+async fn a_feed_of_unskippable_series_is_cut_off_by_the_walk_budget() {
+    let h = harness();
+    let mut feed = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n");
+    for i in 0..8 {
+        feed.push_str(&format!(
+            "BEGIN:VEVENT\r\nUID:h{i}@x\r\nDTSTART:19000101T090000Z\r\n\
+             DTEND:19000101T093000Z\r\nRRULE:FREQ=DAILY;BYHOUR=9,10\r\nEND:VEVENT\r\n"
+        ));
+    }
+    feed.push_str(
+        "BEGIN:VEVENT\r\nUID:one@x\r\nSUMMARY:Single\r\n\
+         DTSTART:20300102T120000Z\r\nDTEND:20300102T130000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    );
+    h.fake
+        .route(Method::Get, "/hostile.ics", "", response(200, &[], &feed));
+    h.service
+        .add_subscription("https://example.org/hostile.ics", "Feed")
+        .await
+        .expect("subscription");
+
+    let events = h
+        .service
+        .events(utc("2030-01-01T00:00:00Z"), utc("2030-01-08T00:00:00Z"))
+        .expect("events");
+    assert!(events.truncated);
+    assert_eq!(events.occurrences.len(), 1);
+    assert_eq!(events.occurrences[0].summary, "Single");
+
+    let _reminders = h.service.reminders(utc("2030-01-02T11:00:00Z"), Some(10));
+}
