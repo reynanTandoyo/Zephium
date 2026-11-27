@@ -267,6 +267,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: With CARGO_TARGET_DIR=C:\Project\Zephium\target run `pnpm build:custom` in the background (never plain `pnpm build`). Launch target\release\zephium-desktop.exe briefly, read %APPDATA%\app.zephium.custom\zephium.log, confirm the window is shown and no migration or mail/calendar error is logged, then close only that process (path under C:\Project\Zephium). Never touch the installed Zephium in %LOCALAPPDATA%\Zephium.
 - accept: target\release\bundle\nsis\Zephium Custom_<version>_x64-setup.exe exists; the log shows the window and META v32 applied; the exact commands and results are noted on this task.
 - note (2026-11-17, coordinator): added
+- note (2026-11-27, claude-main): 2026-11-27: pnpm build:custom on main 2ed9f3045 succeeded (Windows 11): target\release\bundle\nsis\Zephium Custom_1.0.5_x64-setup.exe (17.26 MiB, 21:09). The release app was NOT started by the coordinator: its first start converts the real Zephium Custom profile (%APPDATA%\app.zephium.custom) to the fork database track and copies vault secrets, so the user backs up the profile first and starts it as part of T-155.
 
 ### T-051 · Test mail, calendar and invitations with the real company account
 - status: open
