@@ -1,4 +1,4 @@
-//! Fork-owned: gives the actor access to the mail cache in the meta database.
+//! Fork-owned: gives the actor access to the mail cache in the fork database.
 
 use super::*;
 use crate::mail_cache::MailCache;
@@ -13,6 +13,6 @@ impl Hub {
         if self.recovery_required.is_some() {
             return None;
         }
-        Some(job(&mut MailCache::new(&mut self.meta)))
+        Some(job(&mut MailCache::new(&mut self.fork)))
     }
 }

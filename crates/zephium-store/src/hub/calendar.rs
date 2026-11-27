@@ -1,4 +1,4 @@
-//! Fork-owned: gives the actor access to the calendar cache in the meta database.
+//! Fork-owned: gives the actor access to the calendar cache in the fork database.
 
 use super::*;
 use crate::calendar_cache::CalendarCache;
@@ -13,6 +13,6 @@ impl Hub {
         if self.recovery_required.is_some() {
             return None;
         }
-        Some(job(&mut CalendarCache::new(&mut self.meta)))
+        Some(job(&mut CalendarCache::new(&mut self.fork)))
     }
 }

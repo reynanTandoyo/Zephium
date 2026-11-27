@@ -2090,7 +2090,7 @@ updates mitigate some of these risks but do not remove them.
 - [ ] Page-derived strings and bytes stay tainted, bounded, and out of privileged HTML,
       command strings, filesystem paths, and in-process decoders.
 - [ ] Profile context changes include cross-profile cookie/storage tests and document
-      exactly which data remains shared in `meta.sqlite`.
+      exactly which data remains shared in `meta.sqlite` (and `fork.sqlite` for Mail and Calendar).
 - [ ] Incognito changes prove that session/history/favicon persistence is rejected and
       that privileged UI storage is non-persistent; tests account for engine-created
       temporary files and abnormal termination.
