@@ -3366,6 +3366,8 @@
   "native_show_all_tasks": "顯示所有待辦事項",
   "native_show_all_notes": "顯示所有備忘錄",
   "native_show_time": "顯示時間",
+  "native_show_mail": "顯示郵件",
+  "native_show_calendar": "顯示日曆",
   "native_keyboard_shortcuts": "鍵盤快速鍵",
   "native_select_tab_1": "選取分頁 1",
   "native_select_tab_2": "選取分頁 2",

@@ -3366,6 +3366,8 @@
   "native_show_all_tasks": "Alle Aufgaben anzeigen",
   "native_show_all_notes": "Alle Notizen anzeigen",
   "native_show_time": "Zeit anzeigen",
+  "native_show_mail": "E-Mail anzeigen",
+  "native_show_calendar": "Kalender anzeigen",
   "native_keyboard_shortcuts": "Tastenkombinationen",
   "native_select_tab_1": "Tab 1 auswählen",
   "native_select_tab_2": "Tab 2 auswählen",

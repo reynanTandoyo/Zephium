@@ -3366,6 +3366,8 @@
   "native_show_all_tasks": "显示所有任务",
   "native_show_all_notes": "显示所有备忘录",
   "native_show_time": "显示时间",
+  "native_show_mail": "显示邮件",
+  "native_show_calendar": "显示日历",
   "native_keyboard_shortcuts": "键盘快捷键",
   "native_select_tab_1": "选择标签页 1",
   "native_select_tab_2": "选择标签页 2",
