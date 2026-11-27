@@ -2815,7 +2815,7 @@ pub static PROFILE: &[Migration] = &[
 ];
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
 
     /// Beta authority bytes as the previous extension stack derived them, so
@@ -3384,7 +3384,7 @@ pub(crate) mod tests {
         );
     }
 
-    pub(crate) fn schema_fingerprint(migrations: &[Migration], version: i64) -> u64 {
+    fn schema_fingerprint(migrations: &[Migration], version: i64) -> u64 {
         let manifest = expected_manifest(migrations, version).expect("shipped migrations apply");
         manifest_fingerprint(&manifest)
     }
