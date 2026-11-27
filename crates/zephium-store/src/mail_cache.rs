@@ -1,8 +1,10 @@
-//! Fork-owned (T-0025): the local mail cache in the meta database. Accounts
+//! Fork-owned (T-0025, T-055): the local mail cache in `fork.sqlite`. Accounts
 //! (no secrets), folders with UIDVALIDITY/HIGHESTMODSEQ, message headers with
-//! flags and a snippet, and bodies cached on demand under a total budget.
+//! flags (snippets are never stored), and sealed bodies cached on demand under a
+//! total budget.
 //!
-//! The store keeps plain rows; `zephium-mail` types are mapped by the caller.
+//! The store keeps plain header rows and opaque sealed body bytes;
+//! `zephium-mail` types are mapped and sealed/opened by the caller.
 
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -17,6 +19,8 @@ pub const MAX_CACHED_MESSAGES_PER_FOLDER: usize = 20_000;
 pub const MAX_CACHED_BODY_BYTES: i64 = 256 * 1024 * 1024;
 /// Largest body this cache accepts for one message.
 pub const MAX_CACHED_BODY_BYTES_PER_MESSAGE: usize = 4 * 1024 * 1024 + 256 * 1024;
+/// Largest sealed body blob this cache accepts for one message.
+pub const MAX_SEALED_BODY_BYTES: usize = MAX_CACHED_BODY_BYTES_PER_MESSAGE + 64;
 /// Folders kept per account.
 pub const MAX_CACHED_FOLDERS: usize = 512;
 
@@ -105,19 +109,6 @@ pub struct MailMessageRecord {
     pub in_reply_to: Option<String>,
     /// References as JSON.
     pub references_json: String,
-}
-
-/// A cached body.
-#[derive(Clone, Debug, Eq, PartialEq, Default)]
-pub struct MailBodyRecord {
-    /// Plain text.
-    pub text: Option<String>,
-    /// Raw HTML.
-    pub html: Option<String>,
-    /// Attachment list as JSON.
-    pub attachments_json: String,
-    /// A part was cut at its cap.
-    pub truncated: bool,
 }
 
 /// Header rows read for one contact lookup, newest first.
@@ -444,7 +435,8 @@ impl<'a> MailCache<'a> {
                     row.flags,
                     row.size,
                     row.has_attachments,
-                    row.snippet,
+                    // A snippet is the start of the body; never store it in plain text.
+                    "",
                     row.in_reply_to,
                     row.references_json,
                 ])?;
@@ -670,39 +662,26 @@ impl<'a> MailCache<'a> {
         Ok(removed)
     }
 
-    /// Caches a body, then evicts the least recently cached bodies until the
-    /// total fits [`MAX_CACHED_BODY_BYTES`]. False when it is too large or the
-    /// header row is not cached.
-    pub fn store_body(
+    /// Caches a sealed body, then evicts the least recently cached bodies until
+    /// the total fits [`MAX_CACHED_BODY_BYTES`]. Returns `false` when `sealed`
+    /// is outside `29..=MAX_SEALED_BODY_BYTES` or the header row is not cached.
+    pub fn store_sealed_body(
         &mut self,
         account_id: &str,
         folder: &str,
         uid: u32,
-        body: &MailBodyRecord,
+        sealed: &[u8],
         now: i64,
     ) -> rusqlite::Result<bool> {
-        let bytes = body.text.as_ref().map_or(0, String::len)
-            + body.html.as_ref().map_or(0, String::len)
-            + body.attachments_json.len();
-        if bytes == 0 || bytes > MAX_CACHED_BODY_BYTES_PER_MESSAGE {
+        let bytes = sealed.len();
+        if !(29..=MAX_SEALED_BODY_BYTES).contains(&bytes) {
             return Ok(false);
         }
         let tx = self.conn.transaction()?;
         let changed = tx.execute(
-            "UPDATE mail_messages SET body_text = ?4, body_html = ?5, body_attachments_json = ?6,
-                 body_truncated = ?7, body_bytes = ?8, body_cached_at = ?9
+            "UPDATE mail_messages SET body_sealed = ?4, body_bytes = ?5, body_cached_at = ?6
              WHERE account_id = ?1 AND folder = ?2 AND uid = ?3",
-            params![
-                account_id,
-                folder,
-                uid,
-                body.text,
-                body.html,
-                body.attachments_json,
-                body.truncated,
-                bytes as i64,
-                now,
-            ],
+            params![account_id, folder, uid, sealed, bytes as i64, now],
         )?;
         if changed == 0 {
             return Ok(false);
@@ -717,8 +696,7 @@ impl<'a> MailCache<'a> {
                 break;
             }
             let evicted = tx.execute(
-                "UPDATE mail_messages SET body_text = NULL, body_html = NULL, body_attachments_json = NULL,
-                     body_truncated = 0, body_bytes = 0, body_cached_at = NULL
+                "UPDATE mail_messages SET body_sealed = NULL, body_bytes = 0, body_cached_at = NULL
                  WHERE (account_id, folder, uid) = (
                      SELECT account_id, folder, uid FROM mail_messages WHERE body_bytes > 0
                      ORDER BY body_cached_at, account_id, folder, uid LIMIT 1)",
@@ -732,33 +710,31 @@ impl<'a> MailCache<'a> {
         Ok(true)
     }
 
-    /// The cached body of a message, if any.
-    pub fn cached_body(
+    /// The cached sealed body of a message, if any.
+    pub fn cached_sealed_body(
         &self,
         account_id: &str,
         folder: &str,
         uid: u32,
-    ) -> rusqlite::Result<Option<MailBodyRecord>> {
-        let row: Option<(MailBodyRecord, i64)> = self
+    ) -> rusqlite::Result<Option<Vec<u8>>> {
+        let row: Option<(Option<Vec<u8>>, i64)> = self
             .conn
             .query_row(
-                "SELECT body_text, body_html, body_attachments_json, body_truncated, body_bytes
+                "SELECT body_sealed, body_bytes
                  FROM mail_messages WHERE account_id = ?1 AND folder = ?2 AND uid = ?3",
                 params![account_id, folder, uid],
-                |row| {
-                    Ok((
-                        MailBodyRecord {
-                            text: row.get(0)?,
-                            html: row.get(1)?,
-                            attachments_json: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
-                            truncated: row.get(3)?,
-                        },
-                        row.get(4)?,
-                    ))
-                },
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?;
-        Ok(row.and_then(|(record, bytes)| (bytes > 0).then_some(record)))
+        Ok(row.and_then(|(sealed, bytes)| if bytes > 0 { sealed } else { None }))
+    }
+
+    /// Deletes every cached message across all accounts and folders, then
+    /// checkpoints the WAL.
+    pub fn clear_messages(&mut self) -> rusqlite::Result<usize> {
+        let deleted = self.conn.execute("DELETE FROM mail_messages", [])?;
+        let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        Ok(deleted)
     }
 
     /// Total bytes of cached bodies.
@@ -1149,7 +1125,13 @@ mod tests {
         cache.store_headers("a1", "INBOX", Some(7), &rows).unwrap();
         let page = cache.cached_headers("a1", "INBOX", Some(4), 2).unwrap();
         assert_eq!(page.iter().map(|m| m.uid).collect::<Vec<_>>(), [3, 2]);
-        assert_eq!(page[0], rows[2]);
+        assert_eq!(
+            page[0],
+            MailMessageRecord {
+                snippet: String::new(),
+                ..rows[2].clone()
+            }
+        );
         assert!(cache.set_flags("a1", "INBOX", 3, 3).unwrap());
         assert_eq!(
             cache.cached_headers("a1", "INBOX", Some(4), 1).unwrap()[0].flags,
@@ -1206,38 +1188,30 @@ mod tests {
         cache
             .store_headers("a1", "INBOX", Some(7), &[message(1), message(2)])
             .unwrap();
-        let body = MailBodyRecord {
-            text: Some("hello".into()),
-            html: Some("<p>hello</p>".into()),
-            attachments_json: "[]".into(),
-            truncated: false,
-        };
-        assert!(cache.store_body("a1", "INBOX", 1, &body, 100).unwrap());
+        let body = vec![1u8; 64];
+        assert!(cache
+            .store_sealed_body("a1", "INBOX", 1, &body, 100)
+            .unwrap());
         assert_eq!(
-            cache.cached_body("a1", "INBOX", 1).unwrap(),
+            cache.cached_sealed_body("a1", "INBOX", 1).unwrap(),
             Some(body.clone())
         );
-        assert_eq!(cache.cached_body("a1", "INBOX", 2).unwrap(), None);
+        assert_eq!(cache.cached_sealed_body("a1", "INBOX", 2).unwrap(), None);
         cache
             .store_headers("a1", "INBOX", Some(7), &[message(1)])
             .unwrap();
         assert_eq!(
-            cache.cached_body("a1", "INBOX", 1).unwrap(),
+            cache.cached_sealed_body("a1", "INBOX", 1).unwrap(),
             Some(body.clone()),
             "refresh keeps the body"
         );
         assert!(
-            !cache.store_body("a1", "INBOX", 99, &body, 100).unwrap(),
+            !cache
+                .store_sealed_body("a1", "INBOX", 99, &body, 100)
+                .unwrap(),
             "no header row, no body"
         );
-        let empty = MailBodyRecord::default();
-        assert!(!cache.store_body("a1", "INBOX", 1, &empty, 100).unwrap());
-        let big = MailBodyRecord {
-            text: Some("x".repeat(MAX_CACHED_BODY_BYTES_PER_MESSAGE + 1)),
-            ..MailBodyRecord::default()
-        };
-        assert!(!cache.store_body("a1", "INBOX", 1, &big, 100).unwrap());
-        assert_eq!(cache.cached_body_bytes().unwrap(), 5 + 12 + 2);
+        assert_eq!(cache.cached_body_bytes().unwrap(), 64);
     }
 
     #[test]
@@ -1248,25 +1222,23 @@ mod tests {
         cache.replace_folders("a1", &[folder("INBOX", 7)]).unwrap();
         let rows: Vec<_> = (1..=70).map(message).collect();
         cache.store_headers("a1", "INBOX", Some(7), &rows).unwrap();
-        let chunk = MailBodyRecord {
-            text: Some("y".repeat(2 * 1024 * 1024)),
-            html: Some("z".repeat(2 * 1024 * 1024)),
-            attachments_json: "[]".into(),
-            truncated: false,
-        };
+        let chunk = vec![1u8; 4 * 1024 * 1024];
         for uid in 1..=70u32 {
             assert!(cache
-                .store_body("a1", "INBOX", uid, &chunk, i64::from(uid))
+                .store_sealed_body("a1", "INBOX", uid, &chunk, i64::from(uid))
                 .unwrap());
         }
         assert!(cache.cached_body_bytes().unwrap() <= MAX_CACHED_BODY_BYTES);
         assert_eq!(
-            cache.cached_body("a1", "INBOX", 1).unwrap(),
+            cache.cached_sealed_body("a1", "INBOX", 1).unwrap(),
             None,
             "oldest evicted"
         );
         assert!(
-            cache.cached_body("a1", "INBOX", 70).unwrap().is_some(),
+            cache
+                .cached_sealed_body("a1", "INBOX", 70)
+                .unwrap()
+                .is_some(),
             "newest kept"
         );
         assert_eq!(
@@ -1277,6 +1249,60 @@ mod tests {
             70,
             "headers stay"
         );
+    }
+
+    #[test]
+    fn clearing_removes_every_cached_message_and_keeps_accounts_and_folders() {
+        let mut conn = meta();
+        let mut cache = MailCache::new(&mut conn);
+        cache.save_account(&account("a1")).unwrap();
+        cache.replace_folders("a1", &[folder("INBOX", 7)]).unwrap();
+        cache
+            .store_headers("a1", "INBOX", Some(7), &[message(1), message(2)])
+            .unwrap();
+        assert!(cache
+            .store_sealed_body("a1", "INBOX", 1, &[2u8; 48], 100)
+            .unwrap());
+        assert_eq!(cache.clear_messages().unwrap(), 2);
+        assert!(cache
+            .cached_headers("a1", "INBOX", None, 10)
+            .unwrap()
+            .is_empty());
+        assert_eq!(cache.cached_body_bytes().unwrap(), 0);
+        assert_eq!(cache.accounts().unwrap().len(), 1);
+        assert_eq!(cache.folders("a1").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_snippet_is_never_stored() {
+        let mut conn = meta();
+        let mut cache = MailCache::new(&mut conn);
+        cache.save_account(&account("a1")).unwrap();
+        cache.replace_folders("a1", &[folder("INBOX", 7)]).unwrap();
+        let mut row = message(1);
+        row.snippet = "hello".into();
+        cache.store_headers("a1", "INBOX", Some(7), &[row]).unwrap();
+        let stored = cache.cached_headers("a1", "INBOX", None, 10).unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].snippet, "");
+    }
+
+    #[test]
+    fn sealed_bodies_out_of_bounds_are_refused() {
+        let mut conn = meta();
+        let mut cache = MailCache::new(&mut conn);
+        cache.save_account(&account("a1")).unwrap();
+        cache.replace_folders("a1", &[folder("INBOX", 7)]).unwrap();
+        cache
+            .store_headers("a1", "INBOX", Some(7), &[message(1)])
+            .unwrap();
+        assert!(!cache
+            .store_sealed_body("a1", "INBOX", 1, &[1u8; 28], 100)
+            .unwrap());
+        assert!(!cache
+            .store_sealed_body("a1", "INBOX", 1, &vec![1u8; MAX_SEALED_BODY_BYTES + 1], 100)
+            .unwrap());
+        assert_eq!(cache.cached_body_bytes().unwrap(), 0);
     }
 
     #[test]
