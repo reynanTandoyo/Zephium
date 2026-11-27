@@ -932,8 +932,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w6-cal-invite): done — Added calendar_id, uid, and at (api::format_time of instance or start) to reminders::Reminder, populated them in CalendarService::reminders, updated test constructors, and added a_reminder_names_the_occurrence_it_opens in tests/service.rs. Ran fmt, clippy --no-deps (pass), and full cargo test -p zephium-calendar --locked (170 passed).
 
 ### T-093 · Clicking a mail or reminder toast on Windows brings Zephium forward on Mail or the event
-- status: open
-- owner: —
+- status: done
+- owner: w11-toast
 - priority: P2 · difficulty: 2 · type: feature · area: desktop
 - milestone: T-058
 - why: Toasts are shown today but a click does nothing; this adds the native half: the click handler, the Mail and Calendar open requests and the IPC the frame needs.
@@ -961,12 +961,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   15. Run cargo fmt --all -- --check and cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings (Windows). macOS clippy cannot run here: say so in the done note.
 - accept: focus_alerts tests (including retained_toasts_replace_by_tag_and_stay_bounded) and an_open_request_is_taken_once_and_expires pass, clippy is clean on Windows, bindings.ts gains exactly the new command and three types, and toast XML tests are unchanged (no sender, subject or body, no launch attribute).
 - verify: cargo test -p zephium-desktop --locked --lib focus_alerts
+- verified: 2026-11-27
+- commit: 5ac174e25
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): desktop/src/focus_alerts.rs (whole file: windows::post at line 125 shows toasts with the windows crate WinRT API ToastNotificationManager::CreateToastNotifierWithId and the AUMID set by claim at line 105) desktop/src/mail.rs (MailComposeRequested at line 485 open_mailto at line 2632 which emits then calls execute_command mode.mail) desktop/src/calendar.rs (changed at line 78 show_reminder at line 211 reminder_pass at line 175) desktop/src/external_links.rs (bring_forward at line 58) desktop/src/lib.rs (command list around line 1791 collect_events at line 2050 setup install calls at line 7091 execute_command at line 3967 shutdown_started at line 2502)
+- note (2026-11-27, w11-toast): forced done outside files: frame/src/shared/ipc/bindings.ts
+- note (2026-11-27, w11-toast): done — Added ToastNotification.Activated handler with Retained map and CoIncrementMTAUsage in focus_alerts.rs, MailShowInbox + mail::show_inbox_from_toast (refused when private_in_front), CalendarOpenRequestV1 + CalendarOpenRequested + calendar_take_open_request + calendar::open_from_toast, and regenerated bindings.ts. Verified on Windows: cargo fmt --all -- --check passed; export_typescript_bindings (1/1), focus_alerts (8/8), calendar (8/8) passed; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings passed. macOS clippy/tests not run on Windows host.
 
 ### T-094 · Calendar opens on the event a clicked reminder names
-- status: open
-- owner: —
+- status: claimed
+- owner: w11-toast
+- claimed: 2026-11-27T08:48+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: frame/src/domain/calendar
 - milestone: T-058
 - why: The desktop side switches to Calendar and holds the event to open; the Calendar store must pick it up and hand it to the existing open-on-event path.
@@ -1153,8 +1159,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): split into T-132, T-133, T-134, T-135
 
 ### T-132 · Add Google calls to find, import and answer an invited event
-- status: open
-- owner: —
+- status: done
+- owner: w12-invite-providers
 - priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-calendar
 - milestone: T-061
 - why: Accepting an invitation into a Google calendar needs these API calls; Google keeps its own event ids, so the CalDAV path cannot be used.
@@ -1173,13 +1179,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: The new test passes; cargo test -p zephium-calendar --locked stays green.
 - verify: cmd /c "cargo test -p zephium-calendar --locked google_invitation_calls_find_import_and_respond"
+- verified: 2026-11-27
+- commit: 228adc70a
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Runs after the Microsoft occurrence work (T-124..T-127): both change graph.rs, service/oauth.rs and tests/oauth.rs, and T-125 changes the signature of graph::update.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/provider/google.rs (calendar_events_url line 341 event_body line 528 json_request line 558 single_item line 569 event_url line 584 instance_id line 606 EventsPage) crates/zephium-calendar/src/provider/mod.rs (Api id_ok parse_json) crates/zephium-calendar/src/model.rs (PartStat EventStatus) crates/zephium-calendar/src/tests/oauth.rs (Script FakeTokens rig) Google Calendar API docs for events.list iCalUID events.import attendeesOmitted sendUpdates
+- note (2026-11-27, w12-invite-providers): done — Added google::find_by_ical_uid, import, respond and response_status with google_invitation_calls_find_import_and_respond test; cargo fmt, clippy (-D warnings), and test passed.
 
 ### T-133 · Add Microsoft Graph calls to find and answer an invited event
-- status: open
-- owner: —
+- status: done
+- owner: w12-invite-providers
 - priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-calendar
 - milestone: T-061
 - why: Exchange usually already holds the invited meeting; answering it there is the reliable way to store the answer in a Microsoft calendar.
@@ -1196,12 +1206,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: The new test passes; cargo test -p zephium-calendar --locked stays green.
 - verify: cmd /c "cargo test -p zephium-calendar --locked graph_invitation_calls_find_and_respond"
+- verified: 2026-11-27
+- commit: 1bb5f183e
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/provider/graph.rs (owned_calendar line 571 get line 560 Page line 551 json_request line 772 event_url line 785) crates/zephium-calendar/src/provider/mod.rs (Api id_ok encode_segment) crates/zephium-calendar/src/tests/oauth.rs (Script rig GRAPH_CAL) Microsoft Graph docs for event iCalUId filter and event accept/tentativelyAccept/decline
+- note (2026-11-27, w12-invite-providers): done — Added graph::find_by_ical_uid and graph::respond with graph_invitation_calls_find_and_respond test; cargo fmt, clippy (-D warnings), and test passed.
 
 ### T-134 · Answer invitations into Google and Microsoft calendars
-- status: open
-- owner: —
+- status: done
+- owner: w12-invite-providers
 - priority: P3 · difficulty: 2 · type: feature · area: crates/zephium-calendar
 - milestone: T-061
 - why: Today respond_invitation answers Unsupported for Google and Microsoft calendars (T-0045), so people without a CalDAV account cannot store invitations.
@@ -1219,9 +1233,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression). Also run cmd /c "cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings".
 - accept: Accepting an invitation into a Google or Microsoft calendar creates the event or records the answer there and returns the REPLY for mail, tested with scripted fakes; bindings regenerated with only the doc change; cargo test -p zephium-calendar --locked passes.
 - verify: cmd /c "cargo test -p zephium-calendar --locked tests::oauth"
+- verified: 2026-11-27
+- commit: d087658f3
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Also waits for T-131: both change service/invite.rs.
 - note (2026-11-25, claude-main): Trade-off: if Exchange does not already hold the meeting, Zephium creates a copy without attendees; it is not linked to the organizer invitation, so later updates will not match it.
+- note (2026-11-27, w12-invite-providers): done — Implemented oauth_respond_invitation for Google and Microsoft, updated respond_invitation, first_invitation_calendar, suggested_calendar doc, CLAUDE.md, and bindings.ts; cargo fmt, clippy (-D warnings) for zephium-calendar and zephium-desktop, 185 zephium-calendar tests, and export_typescript_bindings passed. Trade-off: if Exchange does not already hold the meeting, Zephium creates a copy without attendees (not linked to organizer UID).
 
 ### T-135 · Offer Google and Microsoft calendars on the invitation card
 - status: open
@@ -2483,15 +2501,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, claude-main): added
 
 ### T-164 · Calendar editor: edit the day of monthly and yearly repeats
-- status: open
-- owner: —
+- status: claimed
+- owner: w13-recur-ui
+- claimed: 2026-11-27T08:26+01:00
 - priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/calendar
 - why: T-065 was closed after its 'today after midnight' half; RecurrenceFields was owned by another worker at the time.
 - summary: The second half of T-065 was not done: in the event editor, the day selectors of monthly and yearly repeats are still read-only.
 - files: frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/domain/calendar/draft.ts, frame/messages/*.json
 - accept: Monthly (by month day or nth weekday) and yearly repeats can be edited in the editor and saved as the matching RRULE; component and unit tests cover both.
 - verify: cmd /c pnpm --dir frame run check
+- attempts: 1
 - note (2026-11-27, claude-main): added
+- note (2026-11-27, w13-recur-ui): verify failed — operable program or batch file.
 
 ## Done
 
