@@ -23,11 +23,11 @@ const MAX_SCHEMA_IDENTIFIER_BYTES: i64 = 256;
 const MAX_SCHEMA_SQL_BYTES: i64 = 256 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct SchemaObject {
-    kind: String,
-    name: String,
-    table: String,
-    sql: Option<String>,
+pub(crate) struct SchemaObject {
+    pub(crate) kind: String,
+    pub(crate) name: String,
+    pub(crate) table: String,
+    pub(crate) sql: Option<String>,
 }
 
 type ManifestCache = HashMap<(u8, i64), Vec<SchemaObject>>;
@@ -307,7 +307,7 @@ pub(crate) static WORK: &[Migration] = &[
     },
 ];
 
-fn schema_manifest(conn: &Connection) -> rusqlite::Result<Vec<SchemaObject>> {
+pub(crate) fn schema_manifest(conn: &Connection) -> rusqlite::Result<Vec<SchemaObject>> {
     let count = conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| {
         row.get::<_, i64>(0)
     })?;
@@ -360,28 +360,6 @@ fn schema_manifest(conn: &Connection) -> rusqlite::Result<Vec<SchemaObject>> {
         return Err(invalid_schema("database schema changed while validating"));
     }
     Ok(manifest)
-}
-
-pub(crate) fn conn_schema_fingerprint(conn: &Connection) -> rusqlite::Result<u64> {
-    Ok(manifest_fingerprint(&schema_manifest(conn)?))
-}
-
-fn manifest_fingerprint(manifest: &[SchemaObject]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for object in manifest {
-        for part in [
-            object.kind.as_str(),
-            object.name.as_str(),
-            object.table.as_str(),
-            object.sql.as_deref().unwrap_or("\u{0}"),
-        ] {
-            for byte in part.as_bytes().iter().chain(std::iter::once(&0x1f)) {
-                hash ^= u64::from(*byte);
-                hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-            }
-        }
-    }
-    hash
 }
 
 /// SQLite preserves much of the original DDL formatting. Compare semantics
@@ -3386,7 +3364,21 @@ mod tests {
 
     fn schema_fingerprint(migrations: &[Migration], version: i64) -> u64 {
         let manifest = expected_manifest(migrations, version).expect("shipped migrations apply");
-        manifest_fingerprint(&manifest)
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for object in &manifest {
+            for part in [
+                object.kind.as_str(),
+                object.name.as_str(),
+                object.table.as_str(),
+                object.sql.as_deref().unwrap_or("\u{0}"),
+            ] {
+                for byte in part.as_bytes().iter().chain(std::iter::once(&0x1f)) {
+                    hash ^= u64::from(*byte);
+                    hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+                }
+            }
+        }
+        hash
     }
 
     #[test]
