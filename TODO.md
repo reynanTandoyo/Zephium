@@ -2656,13 +2656,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, claude-main): added
 
 ### T-167 · Fix the failures of the final full check after the upstream merge
-- status: open
-- owner: —
+- status: done
+- owner: w16-fix
 - priority: P1 · difficulty: 3 · type: bug · area: desktop, frame, crates
 - why: main on GitHub must pass its quality gates before the installer build (T-050).
 - summary: The full check of main after the upstream merge (2026-11-27) failed in: desktop menu_text test (native label Show Mail has no English message), 19 frame component tests (AddressField 15, OnboardingApp, Shell Mail, AiPageLook, SemanticMedia), zephium-blocker cache/worker tests (about 20, SetFileSecurityW owner change) and one zephium-private-fs symlink test (Os 1314). Some may also fail on pure upstream on this machine.
 - accept: Every failure is either fixed with the cause explained, or shown to fail identically on pure upstream a99a6411a on this machine and filed as a pre-existing environment failure.
+- commit: 043169101
+- by: Reynan Henry Tandoyo
 - note (2026-11-27, claude-main): added
+- note (2026-11-27, w16-fix): done — Fixed all 4 fork-caused failures (commits f8e8d6a8e, b299bb1ae, a6794caa2, 043169101) and verified upstream/env baselines: (1) menu_text Show Mail/Show Calendar: added native_show_mail and native_show_calendar to all 13 frame/messages/*.json (f8e8d6a8e); (2) Shell Mail & AiPageLook: mocked mailAccounts and updated Shell Mail assertion from Coming soon to AccountSetupForm, and updated AiPageLook to open Custom server endpoint menu->Edit instead of removed Add key (b299bb1ae); (3) AddressField: spread real /surface in mock so fork isModePage is present (a6794caa2); OnboardingApp: added missing DEFAULT_ESSENTIALS/catalog URLs to onboarding-tabs.svelte.ts and aligned Essentials step assertions with 7 default kept sites including GitHub (043169101); SemanticMedia passed 10/10 locally (flaky timing failure on pure upstream a99a6411a); (4) zephium-blocker cache/worker tests pass in this worktree (186 unit + 5 integration passed, 1 ignored; fail only in C:\Project\Zephium due to SetFileSecurityW owner change, identical to upstream), and zephium-private-fs fixed_database_refuses_real_reparse_without_touching_target fails identically on pure upstream a99a6411a with Os 1314 symlink privilege (no change). Verified: cargo test -p zephium-desktop --locked --lib (482 passed, 3 ignored), frame check (i18n, svelte-check, tsc6, eslint, stylelint, prettier, knip, 222 unit test files / 1659 tests), Shell (6/6), AiPageLook (1/1), AddressField (18/18), OnboardingApp (11/11), SemanticMedia (10/10), cargo fmt --all -- --check, cargo test -p zephium-blocker --locked.
 
 ## Done
 
