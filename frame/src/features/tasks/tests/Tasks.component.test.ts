@@ -432,6 +432,7 @@ test("typing in a task says nothing about saving unless a save is slow", async (
   const screen = await render(TaskHost, { profile });
   await screen.getByText("Call mom").click();
   const title = screen.getByRole("textbox", { name: "Rename", exact: true });
+  await expect.element(title).toBeVisible();
   const status = screen.container.querySelector(".detail-save")!;
 
   const seen: string[] = [];

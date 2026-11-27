@@ -51,6 +51,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     resourceCall: native.call,
     searchShortcutDefaults: async () => SHORTCUTS,
     faviconProbe: async () => true,
+    captionReplay: async () => undefined,
     settingGet: async (key: string) => native.settings[key] ?? null,
     newtabSearchContext: async () => ({
       window_id: "window",
