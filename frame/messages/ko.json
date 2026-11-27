@@ -3366,6 +3366,8 @@
   "native_show_all_tasks": "모든 할 일 보기",
   "native_show_all_notes": "모든 메모 보기",
   "native_show_time": "시간 보기",
+  "native_show_mail": "메일 보기",
+  "native_show_calendar": "캘린더 보기",
   "native_keyboard_shortcuts": "키보드 단축키",
   "native_select_tab_1": "탭 1 선택",
   "native_select_tab_2": "탭 2 선택",

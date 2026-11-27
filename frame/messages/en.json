@@ -3413,6 +3413,8 @@
   "native_show_all_tasks": "Show All Tasks",
   "native_show_all_notes": "Show All Notes",
   "native_show_time": "Show Time",
+  "native_show_mail": "Show Mail",
+  "native_show_calendar": "Show Calendar",
   "native_keyboard_shortcuts": "Keyboard Shortcuts",
   "native_select_tab_1": "Select Tab 1",
   "native_select_tab_2": "Select Tab 2",

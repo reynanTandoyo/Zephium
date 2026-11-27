@@ -29,6 +29,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsBootstrap: async () => {},
     tabsActivate: native.activate,
     sidebarSetHidden: async () => {},
+    mailAccounts: async () => ({ status: "ok", data: [] }),
   });
 });
 afterEach(() => {
@@ -231,8 +232,10 @@ test("Mail keeps the column as the rail, shows its page, and a tab chosen there 
   const column = screen.container.querySelector("aside")!;
   emitNativeEvent("uiCommand", "browser.mail");
   await expect.poll(() => column.style.width).toBe("56px");
-  await expect.element(screen.getByRole("heading", { name: "Mail" })).toBeVisible();
-  await expect.element(screen.getByText("Coming soon")).toBeVisible();
+  await expect.element(screen.getByRole("region", { name: "Mail" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("heading", { name: "Add your email account" }))
+    .toBeVisible();
   await expect.poll(() => screen.container.querySelector(".shelf")).toBeNull();
   // The rail carries one cell per mode, and marks the one the window is in.
   await expect

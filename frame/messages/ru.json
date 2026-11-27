@@ -3366,6 +3366,8 @@
   "native_show_all_tasks": "Показать все задачи",
   "native_show_all_notes": "Показать все заметки",
   "native_show_time": "Показать время",
+  "native_show_mail": "Показать почту",
+  "native_show_calendar": "Показать календарь",
   "native_keyboard_shortcuts": "Сочетания клавиш",
   "native_select_tab_1": "Выбрать вкладку 1",
   "native_select_tab_2": "Выбрать вкладку 2",

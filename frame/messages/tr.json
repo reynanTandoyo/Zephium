@@ -3366,6 +3366,8 @@
   "native_show_all_tasks": "Tüm Görevleri Göster",
   "native_show_all_notes": "Tüm Notları Göster",
   "native_show_time": "Zamanı Göster",
+  "native_show_mail": "E-postayı Göster",
+  "native_show_calendar": "Takvimi Göster",
   "native_keyboard_shortcuts": "Klavye Kısayolları",
   "native_select_tab_1": "Sekme 1’i Seç",
   "native_select_tab_2": "Sekme 2’yi Seç",

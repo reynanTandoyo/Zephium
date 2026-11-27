@@ -234,19 +234,23 @@ test("the first run, from the name in the air to the browser", { timeout: 180_00
         if (added instanceof HTMLElement && added.classList.contains("flight")) thrown++;
   });
   watch.observe(document.body, { childList: true, subtree: true });
-  for (const site of ["Slack", "Notion", "Linear", "Figma", "GitHub"]) {
+  await expect.element(page.getByRole("button", { name: "Remove GitHub" })).toBeVisible();
+  await expect
+    .poll(() => fakeTabs.sidebarNodes().filter((node) => node.section === "favorites").length)
+    .toBe(7);
+  for (const site of ["Slack", "Notion", "Linear", "Figma", "ChatGPT"]) {
     await page.getByRole("button", { name: `Keep ${site}` }).click();
     await pause(160);
   }
   await expect
     .poll(() => fakeTabs.sidebarNodes().filter((node) => node.section === "favorites").length)
-    .toBe(5);
+    .toBe(12);
   await expect.poll(() => thrown).toBe(5);
   watch.disconnect();
   await capture("07-essentials");
   // A second press lets the site go: closing an Essential would keep it.
   await page.getByRole("button", { name: "Remove GitHub" }).click();
-  await expect.poll(() => fakeTabs.sidebarNodes().length).toBe(5);
+  await expect.poll(() => fakeTabs.sidebarNodes().length).toBe(12);
   await expect.element(page.getByRole("button", { name: "Keep GitHub" })).toBeVisible();
 
   await next();

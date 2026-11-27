@@ -3366,6 +3366,8 @@
   "native_show_all_tasks": "すべてのタスクを表示",
   "native_show_all_notes": "すべてのメモを表示",
   "native_show_time": "時間を表示",
+  "native_show_mail": "メールを表示",
+  "native_show_calendar": "カレンダーを表示",
   "native_keyboard_shortcuts": "キーボードショートカット",
   "native_select_tab_1": "タブ1を選択",
   "native_select_tab_2": "タブ2を選択",

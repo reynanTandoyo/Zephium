@@ -16,6 +16,11 @@ const URLS: Record<string, string> = {
   spotify: "https://open.spotify.com/",
   gmail: "https://mail.google.com/",
   linear: "https://linear.app/",
+  whatsapp: "https://web.whatsapp.com/",
+  chatgpt: "https://chatgpt.com/",
+  claude: "https://claude.ai/",
+  gemini: "https://gemini.google.com/app",
+  teams: "https://teams.microsoft.com/",
 };
 const PROFILE = "00000000000000000000000777";
 

@@ -3366,6 +3366,8 @@
   "native_show_all_tasks": "Mostra tutte le attività",
   "native_show_all_notes": "Mostra tutte le note",
   "native_show_time": "Mostra tempo e concentrazione",
+  "native_show_mail": "Mostra posta",
+  "native_show_calendar": "Mostra calendario",
   "native_keyboard_shortcuts": "Scorciatoie da tastiera",
   "native_select_tab_1": "Seleziona scheda 1",
   "native_select_tab_2": "Seleziona scheda 2",

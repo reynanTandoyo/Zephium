@@ -50,7 +50,8 @@ test("Settings → AI with BYOK keys and model roles, in both themes", async () 
     await settle();
     await page.screenshot({ path: `${shots}/settings-${theme}.png` });
   }
-  await screen.getByRole("button", { name: "Add key" }).first().click();
+  await screen.getByRole("button", { name: "Custom server key options" }).click();
+  await screen.getByRole("menuitem", { name: "Edit" }).click();
   for (const theme of ["dark", "light"]) {
     document.documentElement.dataset.theme = theme;
     await settle();
