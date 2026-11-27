@@ -167,8 +167,14 @@ fn oversized_and_hostile_input_is_bounded() {
         &format!("DESCRIPTION:{long}"),
     );
     let inv = parse(text.as_bytes()).expect("parses");
+    assert_eq!(inv.event.description.len(), 100_000);
     assert_eq!(
-        inv.event.description.chars().count(),
+        super::service::harness()
+            .service
+            .describe_invitation(&inv, &own())
+            .description
+            .chars()
+            .count(),
         invite::MAX_DESCRIPTION_CHARS
     );
     // Thousands of attendees are bounded.

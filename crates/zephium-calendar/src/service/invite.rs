@@ -253,6 +253,8 @@ impl CalendarService {
             .map(|item| item.calendar_id.clone())
             .or_else(|| self.first_invitation_calendar());
         let event = &invitation.event;
+        let mut description = event.description.clone();
+        invite::cap_text(&mut description, invite::MAX_DESCRIPTION_CHARS);
         CalendarInvitationV1 {
             id: String::new(),
             method: invitation.method,
@@ -260,7 +262,7 @@ impl CalendarService {
             sequence: invitation.sequence,
             recurrence_id: invitation.recurrence_id.as_ref().map(format_time),
             summary: event.summary.clone(),
-            description: event.description.clone(),
+            description,
             location: event.location.clone(),
             start: format_time(&event.start),
             end: format_time(&event.end),
