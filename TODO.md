@@ -56,8 +56,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): split into T-076, T-077, T-078, T-079, T-080, T-081, T-082, T-083, T-084
 
 ### T-076 · Review the CalDAV edit patching (raw-line writer)
-- status: open
-- owner: —
+- status: done
+- owner: w2-rev-cal
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-calendar
 - milestone: T-049
 - why: The fix for the biggest round 2 finding was merged without a reviewer.
@@ -72,11 +72,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Finish with todo done and a note listing the findings and new task IDs.
 - accept: A note on this task lists what was checked and every finding, each finding has its own task or fix commit, and the patch tests pass.
 - verify: cargo test -p zephium-calendar --locked patch
+- verified: 2026-11-26
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-26, w2-rev-cal): done — Reviewed c9d2c245b (ical/patch.rs, ical.rs, api.rs, service.rs, service/invite.rs, invite.rs, tests/patch.rs). Checked: only changed modelled properties replaced; X-props, attendee params, VALARM kinds and VTIMEZONE pass through; folding/CRLF preserved; multi-VEVENT master+overrides patched by UID/RECURRENCE-ID; invite respond changes only own ATTENDEE PARTSTAT; no hostile-input panics found. Missing test cases (occurrence move, master edit on series with overrides, long folded line round-trip, override removal) filed as T-158. Verified: cargo test -p zephium-calendar --locked patch (9 passed) and full cargo test -p zephium-calendar --locked (152 passed).
 
 ### T-077 · Review floating times, unknown zones and the VTIMEZONE year span
-- status: open
-- owner: —
+- status: done
+- owner: w2-rev-cal
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-calendar
 - milestone: T-049
 - why: Wrong zone handling makes reminders fire early or late.
@@ -90,11 +93,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Finish with todo done and a note listing the findings.
 - accept: A note lists what was checked and every finding with its task or fix commit; the ical tests pass.
 - verify: cargo test -p zephium-calendar --locked ical
+- verified: 2026-11-26
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-26, w2-rev-cal): done — Reviewed 805ec3adc and vtimezone.rs in c9d2c245b (tz.rs, model.rs, recur.rs, reminders.rs, vtimezone.rs, ical.rs, tests/ical.rs). Checked: floating and unknown-TZID times use local wall-clock time across overlap, recur::expand and reminders; Windows zones and UTC/GMT offsets map correctly with ASCII-safe slicing; DST gap/overlap resolve_with never panics; vtimezone::component_span clamps to 1970..=2100 and MAX_SPAN_YEARS=30 up to stamp.year(). No findings. Verified: cargo test -p zephium-calendar --locked (152 passed, incl. all ical tests).
 
 ### T-078 · Review CalDAV discovery on a sibling host and its redirect guard
-- status: open
-- owner: —
+- status: done
+- owner: w2-rev-cal
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-calendar
 - milestone: T-049
 - why: Following a server to another host is a security-sensitive change.
@@ -108,10 +114,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Finish with todo done and a note listing the findings.
 - accept: A note lists what was checked and every finding with its task or fix commit; the caldav tests pass.
 - verify: cargo test -p zephium-calendar --locked caldav
+- verified: 2026-11-26
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-26, w2-rev-cal): done — Reviewed ea418d82a (caldav.rs, http.rs, tests/caldav.rs). Checked: resolve_discovered requires https, no credentials in URL, same registrable_domain (with 2-level ccTLD handling so co.uk siblings are rejected), and refuses public->private; credentials only sent to resolved host and dropped on cross-origin redirect; http::send refuses public->private redirects and non-loopback plain http. Tests cover foreign domains, private targets and example.co.uk (minor note: domain('co.uk') is not explicitly asserted). No code findings. Verified: cargo test -p zephium-calendar --locked (152 passed, incl. all caldav tests).
 
 ### T-079 · Review the OAuth vault record generations
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-oauth
 - milestone: T-049
@@ -126,11 +135,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Finish with todo done and a note listing the findings.
 - accept: A note lists what was checked and every finding with its task or fix commit; the oauth tests pass.
 - verify: cargo test -p zephium-oauth --locked
+- attempts: 2
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w3-rev-mail-oauth): verify failed — error: test failed, to rerun pass `-p zephium-oauth --lib`
+- note (2026-11-27, w3-rev-mail-oauth): stuck — Reviewed 08b3dba35 and crates/zephium-oauth/src/vault.rs: checked failure at chunk write, ZCH2 header switch, and old-gen/v1 cleanup (Flaky test 0..16 covers chunked-over-chunked and single-over-chunked); ZCH1 and bare-JSON single-entry reads; remove_record cleans both generations + v1; MAX_RECORD_BYTES (8192) and id_ok ([A-Za-z0-9-], 1..=40) prevent bounds/account-mixing issues. No findings in vault.rs. Blocked from todo done because verify (cargo test -p zephium-oauth --locked) fails on pre-existing loopback::tests on Windows (receives_the_code_after_ignoring_noise / a_wrong_state_is_answered_400_and_the_sign_in_keeps_waiting; all 11 vault::tests pass). Filed T-162; clippy -p zephium-oauth --all-targets --locked -- -D warnings and cargo fmt --all -- --check passed.
 
 ### T-080 · Review the IMAP literal cap, watcher back-off and Sign-in failed state
-- status: open
-- owner: —
+- status: done
+- owner: w3-rev-mail-oauth
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-mail, desktop/src/mail.rs, frame/src/features/mail
 - milestone: T-049
 - why: These fixes protect memory and the mail account from lockouts.
@@ -144,11 +156,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Finish with todo done and a note listing the findings.
 - accept: A note lists what was checked and every finding with its task or fix commit; the mail tests pass.
 - verify: cargo test -p zephium-mail --locked
+- verified: 2026-11-27
+- commit: 29f1ea4d8
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w3-rev-mail-oauth): done — Reviewed 567803f4b, crates/zephium-mail/src/metered.rs, imap.rs, engine.rs, tests/engine_flows.rs, desktop/src/mail.rs, frame/src/features/mail/components/{AccountEditor,FolderTree}.svelte, and all 13 frame/messages/*.json locales: checked LiteralScanner refuses literal announcements > command budget and rewinds buf before async-imap allocates, and engine.rs drops poisoned sessions via is_poisoned(); checked watcher exponential backoff capped at WATCH_BACKOFF_CAP (3600s), AuthFailed/Credentials stops watcher and sets sign_in_failed, reconcile_watchers skips blocked accounts, and mail_update_account/mail_sync/mail_watch clear sign_in_failed; checked mail_sign_in_failed present in all 13 locales. No findings. Checks: cargo test -p zephium-mail --locked (80 unit + 28 integration passed), cargo clippy -p zephium-mail --all-targets --locked -- -D warnings passed, cargo test -p zephium-desktop --locked -- mail::tests (23 passed), cargo fmt --all -- --check passed.
 
 ### T-081 · Review the calendar list keys for repeated UIDs
-- status: open
-- owner: —
+- status: done
+- owner: w4-rev-cal-ui
 - priority: P1 · difficulty: 2 · type: chore · area: frame/src/features/calendar
 - milestone: T-049
 - why: Duplicate keys break rendering of the calendar views.
@@ -161,11 +177,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Finish with todo done and a note listing the findings.
 - accept: A note lists what was checked and every finding; the keys tests pass.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/calendar/tests/keys.test.ts
+- attempts: 1
+- verified: 2026-11-26
+- commit: 29f1ea4d8
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-26, w4-rev-cal-ui): verify failed — Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
+- note (2026-11-26, w4-rev-cal-ui): done — Checked git show fa49ae371, keys.ts, CalendarPage.svelte, TimeGrid.svelte, MonthGrid.svelte, AgendaList.svelte. Every #each block uses unique keys (dayKey, hour, or segment.event.id/event.id from withUniqueIds) and keys stay stable across refresh in arrival order. No real findings. Verified keys.test.ts (2 passed) and CalendarPage.component.test.ts (28 passed).
 
 ### T-082 · Review the calendar components no earlier review read line by line
-- status: open
-- owner: —
+- status: done
+- owner: w4-rev-cal-ui
 - priority: P1 · difficulty: 2 · type: chore · area: frame/src/features/calendar
 - milestone: T-049
 - why: These parts were never read in full by a reviewer.
@@ -178,11 +200,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Finish with todo done and a note listing the findings.
 - accept: A note lists what was checked and every finding with its task; the calendar unit tests pass.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/calendar
+- verified: 2026-11-27
+- commit: 29f1ea4d8
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w4-rev-cal-ui): done — Read AgendaList.svelte, MiniMonth.svelte, CalendarList.svelte, ScopeChoice.svelte and RecurrenceFields.svelte in full (plus CalendarPage, TimeGrid, MonthGrid, EventDetails, EventEditor, AccountsPanel for context). Checked keyboard/focus, reduced motion, semantic tokens, no raw HTML sinks, async settlement, DST math, i18n messages, and docs/frontend.md. Filed 3 P3 findings in Tasks: T-159 (refresh today/now across midnight in AgendaList, MiniMonth, MonthGrid), T-160 (ignore window Arrow shortcuts when focus is in .sidebar), T-161 (move focus into .panel when opened). Verified: calendar unit tests (77/77 passed), calendar component tests (28/28 passed), frame check typecheck/lint/stylelint/format:check/knip passed; unit suite 1576/1577 passed with pre-existing T-068 timeout in architecture.config.test.ts > frontend architecture enforcement > rejects upward imports and cross-feature dependencies through aliases (branch has no code edits vs main).
 
 ### T-083 · Review recurrence editing, calendar OAuth service and provider write paths
-- status: open
-- owner: —
+- status: done
+- owner: w2-rev-cal
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-calendar
 - milestone: T-049
 - why: These parts were never read in full by a reviewer.
@@ -195,7 +221,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Finish with todo done and a note listing the findings.
 - accept: A note lists what was checked and every finding with its task; the provider tests pass.
 - verify: cargo test -p zephium-calendar --locked oauth
+- verified: 2026-11-26
+- commit: b71e97d72
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-26, w2-rev-cal): done — Read recurrence.rs, service/oauth.rs, provider/google.rs, provider/graph.rs in full. Finding: recurrence::day_ok and graph::recurrence_json sliced digits.split_at(len-2) without checking is_ascii(), causing a release-aborting panic on hostile non-ASCII BYDAY (e.g. BYDAY=éa). Fixed in b71e97d72 with regression test non_ascii_byday_is_rejected_without_panicking. Verified: cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --no-deps --locked -- -D warnings (note: without --no-deps, unrelated zephium-store has a pre-existing unused_variables warning), and cargo test -p zephium-calendar --locked (152 passed, incl. all oauth tests).
 
 ### T-084 · Run the full checks after the round 2 review
 - status: open
@@ -396,8 +426,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): split into T-137, T-138, T-139, T-140
 
 ### T-137 · Add a fork-owned migration list for the mail and calendar tables
-- status: open
-- owner: —
+- status: done
+- owner: w1-db-track
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-store
 - milestone: T-054
 - why: The official project now uses step 29 itself; the fork's steps 29 to 32 must move to their own list (user decision 2026-11-25).
@@ -414,11 +444,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Do not remove META v29 to v32 yet (a later task does that together with the conversion).
 - accept: FORK_META exists with versions 1 to 4, its tests and pinned fingerprints pass, and META is unchanged.
 - verify: cargo test -p zephium-store --locked fork_migrations
+- verified: 2026-11-27
+- commit: 9288ae974
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w1-db-track): forced done outside files: crates/zephium-store/src/migrations.rs
+- note (2026-11-27, w1-db-track): done — Added fork_migrations::FORK_META (v1-v4 over existing mail/calendar SQL) and pinned FORK_SCHEMA_FINGERPRINTS; registered FORK_META in migrations::expected_manifest and exposed schema_fingerprint for tests. Verified cargo fmt, cargo test -p zephium-store --locked fork_migrations (3 passed), and clippy --features work-execution -D warnings.
 
 ### T-138 · Open the fork database file next to the meta database and route mail and calendar to it
-- status: open
-- owner: —
+- status: done
+- owner: w1-db-track
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-store
 - milestone: T-054
 - why: A separate file keeps the official database exactly as upstream expects it, so its strict schema check keeps passing.
@@ -435,11 +470,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Update the store mail and calendar tests to the new connection; no behaviour change.
 - accept: Mail and calendar cache tests pass against the fork database file; the meta database of a fresh profile has no mail or calendar tables.
 - verify: cargo test -p zephium-store --locked mail
+- verified: 2026-11-27
+- commit: 6cd389eac
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w1-db-track): forced done outside files: crates/zephium-store/src/calendar_cache.rs, crates/zephium-store/src/mail_cache.rs
+- note (2026-11-27, w1-db-track): done — Opened fork.sqlite via open_fork_database with FORK_META and same private-fs/pragmas as meta.sqlite; routed Hub::with_mail_cache and Hub::with_calendar_cache to self.fork; updated mail_cache and calendar_cache tests to FORK_META. Verified cargo fmt, cargo test -p zephium-store --locked mail (16 passed), calendar (11 passed), and clippy --features work-execution -D warnings.
 
 ### T-139 · Convert existing profiles once: move mail and calendar tables out of the meta database
-- status: open
-- owner: —
+- status: done
+- owner: w1-db-track
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-store
 - milestone: T-054
 - why: The user's Zephium Custom and Dev profiles are already at fork META v32; without a conversion the merged app would refuse them.
@@ -458,11 +498,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Test that a meta database at 29 that is upstream-shaped is not touched by the conversion.
 - accept: Old fork profiles at META 29 to 32 convert once with all rows kept; META no longer contains fork steps; all store tests pass.
 - verify: cargo test -p zephium-store --locked converts_without_losing_rows
+- verified: 2026-11-27
+- commit: 0f1c01e37
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w1-db-track): forced done outside files: crates/zephium-store/src/hub/filesystem.rs
+- note (2026-11-27, w1-db-track): done — Removed META v29-v32 and their fingerprints from migrations.rs, added convert_legacy_meta_if_needed with pinned v29-v32 fingerprints in fork_migrations.rs called from hub/mod.rs before open_meta_database, moved upgrade tests to FORK_META, and added v29/v30/v32 conversion and upstream-v29 non-touch tests. Verified cargo fmt, cargo test -p zephium-store --locked (457 passed, 1 ignored), and clippy --features work-execution -D warnings.
 
 ### T-140 · Record the separate fork database track in CLAUDE.md
-- status: open
-- owner: —
+- status: done
+- owner: w1-db-track
 - priority: P1 · difficulty: 1 · type: chore · area: CLAUDE.md
 - milestone: T-054
 - why: Later fork tables and the next upstream merge must follow the new scheme.
@@ -475,8 +520,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Run the verify command.
 - accept: CLAUDE.md describes the fork database track and the rule for new fork tables.
 - verify: cargo fmt --all -- --check
+- verified: 2026-11-27
+- commit: c516ff1e3
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-store/src/fork_migrations.rs
+- note (2026-11-27, w1-db-track): done — Updated CLAUDE.md Fork-owned files table with the Fork database track (T-054) row, updated Mail cache and Calendar cache rows to point to fork.sqlite and FORK_META (v1-v4), documented all minimal edits to upstream crates/zephium-store files, and recorded the rule that new fork tables get a new FORK_META version, never a META version. Verified cargo fmt --all -- --check.
 
 ### T-055 · Protect cached mail: encryption at rest and no sharing with private windows
 - status: open
@@ -2152,6 +2201,58 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test --manifest-path C:\Project\Zephium-merge\Cargo.toml --target-dir C:\Project\Zephium\target -p zephium-calendar --locked
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Deadline: the cargo-deny exception for chrono (RUSTSEC-2026-0543) that upstream added expires on 2026-12-31; after that cargo deny fails until the calendar moves off chrono.
+
+### T-158 · Add missing CalDAV patch regression tests (found in review of round 2 fixes)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore · area: crates/zephium-calendar
+- why: T-076 review found these cases missing from crates/zephium-calendar/src/tests/patch.rs.
+- summary: Cover occurrence moves, master edits on series with overrides, long folded lines, and override removal in tests/patch.rs (found in review of round 2 fixes).
+- files: crates/zephium-calendar/src/tests/patch.rs
+- verify: cargo test -p zephium-calendar --locked patch
+- note (2026-11-26, w2-rev-cal): added
+
+### T-159 · Refresh today highlight across midnight in calendar views
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/calendar
+- summary: Update today/now across midnight in AgendaList, MiniMonth and MonthGrid.
+- files: frame/src/features/calendar/components/AgendaList.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte
+- problem: AgendaList.svelte, MiniMonth.svelte and MonthGrid.svelte capture today/now once at mount without refreshing across midnight (found in review of round 2 fixes).
+- fix: Share a periodic or midnight-scheduled today reactive value across the calendar views.
+- accept: data-today and aria-current=date update when the date rolls over.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/calendar
+- note (2026-11-26, w4-rev-cal-ui): added
+
+### T-160 · Ignore global arrow shortcuts when focus is in calendar sidebar
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/calendar
+- summary: Do not step the main calendar view when pressing arrow keys inside MiniMonth or CalendarList.
+- files: frame/src/features/calendar/components/CalendarPage.svelte
+- problem: CalendarPage.svelte window keydown handler steps the main view on Arrow keys even when focus is inside .sidebar (MiniMonth or CalendarList) (found in review of round 2 fixes).
+- fix: Exclude .sidebar from the window Arrow shortcut in CalendarPage.svelte.
+- accept: Arrow keys inside MiniMonth or CalendarList do not step the main calendar view.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar
+- note (2026-11-26, w4-rev-cal-ui): added
+
+### T-161 · Move focus into calendar side panel when opened
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/calendar
+- summary: Focus the opened ScopeChoice, EventDetails, EventEditor or AccountsPanel side panel.
+- files: frame/src/features/calendar/components/CalendarPage.svelte
+- problem: Opening a side panel in CalendarPage.svelte leaves focus on the triggering grid or toolbar button instead of moving focus into .panel (found in review of round 2 fixes).
+- fix: Focus the panel or its heading/first control when panel opens and restore focus on close.
+- accept: Opening ScopeChoice or EventEditor moves focus into .panel.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar
+- note (2026-11-26, w4-rev-cal-ui): added
+
+### T-162 · Fix flaky/failing loopback::tests on Windows in zephium-oauth (found in review of round 2 fixes)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: crates/zephium-oauth
+- note (2026-11-27, w3-rev-mail-oauth): added
 
 ## Done
 
