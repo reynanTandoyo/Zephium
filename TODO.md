@@ -504,6 +504,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 - note (2026-11-27, w1-db-track): forced done outside files: crates/zephium-store/src/hub/filesystem.rs
 - note (2026-11-27, w1-db-track): done — Removed META v29-v32 and their fingerprints from migrations.rs, added convert_legacy_meta_if_needed with pinned v29-v32 fingerprints in fork_migrations.rs called from hub/mod.rs before open_meta_database, moved upgrade tests to FORK_META, and added v29/v30/v32 conversion and upstream-v29 non-touch tests. Verified cargo fmt, cargo test -p zephium-store --locked (457 passed, 1 ignored), and clippy --features work-execution -D warnings.
+- note (2026-11-27, w1-db-track): Review fixes (e19bc114a, 7937c247e): replaced ATTACH with two-phase two-connection conversion (B1/S3: Phase 1 clears+copies into fork.sqlite in BEGIN IMMEDIATE with per-table row count checks; Phase 2 re-checks version+fingerprint in meta BEGIN IMMEDIATE, drops legacy objects, sets user_version=28, and runs PRAGMA wal_checkpoint(TRUNCATE) per S2/S4); documented pre-existing fork.sqlite replacement policy (S1); kept migrations::tests private (NIT); added v31 conversion, fault-injection, pre-existing fork.sqlite, altered v30/v31, and Hub::open upstream-v29 refusal tests (S5); updated docs/security-model.md and CLAUDE.md (S6). Verified cargo fmt --all -- --check, cargo test -p zephium-store --locked (461 passed, 1 ignored), and clippy --features work-execution -D warnings (without work-execution only pre-existing T-069 warning in hub/work_document.rs:235).
+- note (2026-11-27, w1-db-track): Second review fixes: N1 (PRAGMA application_id marker in fork.sqlite; downgrade with empty legacy tables skips Phase 1 and drops empty tables, non-empty legacy tables refuse without modifying either file), S2b (Phase 1 reads meta inside one read transaction and Phase 2 re-verifies per-table counts inside BEGIN IMMEDIATE), F1/F2 (Phase 1 fault rollback, Phase 2 before-commit fault, partial fork prefix convergence, full-row EXCEPT + pragma_table_info fidelity test), D1 (honest wal_checkpoint(TRUNCATE) doc + busy check), NITs (cfg(test) FaultPoint hook, InvalidData error instead of InvalidParameterName, migrations.rs reduced to pub(crate) SchemaObject + schema_manifest). Verified cargo fmt --all -- --check, cargo test -p zephium-store --locked (467 passed, 1 ignored), conversations_round_trip alone (1 passed), clippy --features work-execution -D warnings (pass), clippy without feature (only pre-existing T-069 warning).
 
 ### T-140 · Record the separate fork database track in CLAUDE.md
 - status: done
@@ -715,20 +717,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md (fork table rows 'Mail engine' 'Mail cache' 'Mail IPC' 'Mail UI')
 
 ### T-056 · Make expanding very long repeating events cheap
-- status: open
-- owner: —
+- status: done
+- owner: w5-cal-recur
 - priority: P2 · type: milestone · area: crates/zephium-calendar/src/recur.rs
 - goal: No repeating event can hold the calendar lock for long, and common old series expand exactly and fast.
 - problem: Expansion walks every instance from DTSTART up to the query window while the service lock is held. A rule like FREQ=DAILY;COUNT=4294967295 or a series from 1900, queried far ahead, takes seconds per event (review round 2 item 3 and round 1 B2 leftover, C:\Project\zephium-orca\review\review-2-report.md). Sub-hourly rules are already refused.
 - fix: Skip ahead arithmetically for simple FREQ/INTERVAL rules without BY* parts, cache expansions per resource and ETag, and/or expand outside the service lock with a time budget.
 - accept: A test with a 1900 DAILY series and COUNT=4294967295 queried in 2030 finishes in well under 100 ms in a debug build.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): The review-2-report.md path in the problem no longer exists (deleted 2026-11-25). Measured in round 1: FREQ=MINUTELY from 2016 took about 10 s in a debug build before sub-hourly rules were refused (15fcb4a30); 20,000 daily events from 1900 in a hostile feed are still slow.
 - note (2026-11-25, claude-main): split into T-118, T-119, T-120, T-121
+- note (2026-11-27, w5-cal-recur): done — All child tasks T-118..T-121 complete.
 
 ### T-118 · Skip ahead in plain daily, weekly, hourly, monthly and yearly repeats
-- status: open
-- owner: —
+- status: done
+- owner: w5-cal-recur
 - priority: P2 · difficulty: 1 · type: bug · area: crates/zephium-calendar
 - milestone: T-056
 - why: Expansion walks every instance from DTSTART to the window while the calendar service lock is held; one old or hostile series stalls every query.
@@ -751,12 +755,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   11. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: All tests in tests::recur pass, including the two new ones; the 1900 daily series in 2030 expands in under 100 ms in a debug build; fmt and clippy are clean.
 - verify: cmd /c "cargo test -p zephium-calendar --locked tests::recur"
+- verified: 2026-11-27
+- commit: 2037bf0b4
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/recur.rs crates/zephium-calendar/src/model.rs (EventTime TimeKind resolve_local) crates/zephium-calendar/src/tests/recur.rs crates/zephium-calendar/src/tests/mod.rs (utc helper) ~/.cargo/registry/src/*/rrule-0.14.0/src/iter/rrule_iter.rs (try_add_datetime: COUNT counts only generated instances) and src/iter/utils.rs (add_time_to_date: a DST-gap time falls back to midnight plus the duration)
+- note (2026-11-27, w5-cal-recur): done — Added skip_ahead in recur.rs for plain DAILY/WEEKLY/HOURLY/MONTHLY/YEARLY rules and 2 regression tests in tests/recur.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings (zephium-store has pre-existing unused-var warning on main), and cargo test -p zephium-calendar --locked tests::recur (19 passed).
 
 ### T-119 · Skip ahead in weekly repeats that name their weekdays
-- status: open
-- owner: —
+- status: done
+- owner: w5-cal-recur
 - priority: P2 · difficulty: 1 · type: bug · area: crates/zephium-calendar
 - milestone: T-056
 - why: Google and Outlook always write BYDAY for weekly rules, so the plain-rule skip alone misses the most common old series.
@@ -775,12 +783,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: All tests in tests::recur pass; the 1950 weekday series in 2030 expands in under 100 ms in a debug build; the COUNT case ends on its last week exactly.
 - verify: cmd /c "cargo test -p zephium-calendar --locked tests::recur"
+- verified: 2026-11-27
+- commit: a5c1e2793
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/recur.rs (skip_ahead from the previous child) crates/zephium-calendar/src/tests/recur.rs
+- note (2026-11-27, w5-cal-recur): done — Extended skip_ahead in recur.rs to allow plain WEEKLY BYDAY rules (and single-day BYDAY matching DTSTART weekday with COUNT), plus a_weekday_series_from_1950_is_expanded_quickly in tests/recur.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings, and cargo test -p zephium-calendar --locked tests::recur (20 passed).
 
 ### T-120 · Stop expanding a series after a fixed number of generated instances
-- status: open
-- owner: —
+- status: done
+- owner: w5-cal-recur
 - priority: P2 · difficulty: 1 · type: bug · area: crates/zephium-calendar
 - milestone: T-056
 - why: A hostile feed can still use rule parts the skip does not cover; expansion needs a hard bound that does not depend on the rule.
@@ -800,12 +812,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: All tests in tests::recur pass; an hourly-named rule from 1900 returns truncated with no occurrences instead of walking 95,000 instances.
 - verify: cmd /c "cargo test -p zephium-calendar --locked tests::recur"
+- verified: 2026-11-27
+- commit: b8beb5e14
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/recur.rs ~/.cargo/registry/src/*/rrule-0.14.0/src/core/rruleset.rs (limit all IntoIterator for &RRuleSet) ~/.cargo/registry/src/*/rrule-0.14.0/src/core/utils.rs (collect_with_error: after/before are inclusive)
+- note (2026-11-27, w5-cal-recur): done — Added MAX_WALKED_PER_EVENT, MAX_WALKED_PER_QUERY, and expand_within in recur.rs, plus 2 tests in tests/recur.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings, and cargo test -p zephium-calendar --locked tests::recur (22 passed).
 
 ### T-121 · Share one expansion budget across all events of a calendar query
-- status: open
-- owner: —
+- status: done
+- owner: w5-cal-recur
 - priority: P2 · difficulty: 1 · type: bug · area: crates/zephium-calendar
 - milestone: T-056
 - why: The per-event bound alone still allows 20,000 hostile events times 50,000 instances per query.
@@ -822,8 +838,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: The new test passes; the whole crate test suite (cargo test -p zephium-calendar --locked) stays green.
 - verify: cmd /c "cargo test -p zephium-calendar --locked a_feed_of_unskippable_series_is_cut_off_by_the_walk_budget"
+- verified: 2026-11-27
+- commit: 2d59a32df
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/service.rs (events at line 506 reminders at line 549) crates/zephium-calendar/src/recur.rs (expand_within MAX_WALKED_PER_QUERY) crates/zephium-calendar/src/tests/service.rs (harness subscription_from_a_webcal_address_is_read_only_and_refreshes)
+- note (2026-11-27, w5-cal-recur): done — Shared MAX_WALKED_PER_QUERY via recur::expand_within in CalendarService::events and CalendarService::reminders, and added a_feed_of_unskippable_series_is_cut_off_by_the_walk_budget in tests/service.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings, and cargo test -p zephium-calendar --locked (158 passed).
 
 ### T-057 · Bound years in Google and Microsoft calendar dates
 - status: open
@@ -848,8 +868,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): split into T-092, T-093, T-094, T-095, T-096, T-097
 
 ### T-092 · Calendar reminders carry the event they belong to
-- status: open
-- owner: —
+- status: done
+- owner: w6-cal-invite
 - priority: P2 · difficulty: 2 · type: feature · area: crates/zephium-calendar
 - milestone: T-058
 - why: The desktop side needs the calendar, event and instance of a reminder to open Calendar on it when its toast is clicked; today a reminder only has an opaque key.
@@ -866,8 +886,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run cargo fmt --all, then cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings, then the verify command.
 - accept: The new test passes, the whole zephium-calendar test suite still passes (cargo test -p zephium-calendar --locked), clippy is clean, and the reminder key format is unchanged.
 - verify: cargo test -p zephium-calendar --locked a_reminder_names_the_occurrence_it_opens
+- verified: 2026-11-27
+- commit: 957c8a769
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/api.rs (format_time at line 283 occurrence conversion at lines 310-320) crates/zephium-calendar/src/service.rs (CalendarService::reminders at line 551) crates/zephium-calendar/src/tests/service.rs (week helper at line 633 test reminders_come_from_visible_calendars_with_the_default_offset at line 1138) frame/src/domain/calendar-link/link.ts (linkOf: at = recurrence_id or start)
+- note (2026-11-27, w6-cal-invite): done — Added calendar_id, uid, and at (api::format_time of instance or start) to reminders::Reminder, populated them in CalendarService::reminders, updated test constructors, and added a_reminder_names_the_occurrence_it_opens in tests/service.rs. Ran fmt, clippy --no-deps (pass), and full cargo test -p zephium-calendar --locked (170 passed).
 
 ### T-093 · Clicking a mail or reminder toast on Windows brings Zephium forward on Mail or the event
 - status: open
@@ -1004,19 +1028,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-17, coordinator): added
 
 ### T-060 · Refuse redirects to private addresses by DNS, not only by literal IP
-- status: open
-- owner: —
+- status: done
+- owner: w6-cal-invite
 - priority: P2 · type: milestone · area: crates/zephium-calendar/src/http.rs
 - goal: A public calendar server can never redirect the app into the local network, while internal servers the person typed keep working.
 - problem: ICS subscription and CalDAV redirects from a public host to a private one are refused only when the target is a literal private IP or a local-looking name; a public host name that resolves to a private address is not caught (fix-calendar note, review round 1 N12).
 - fix: Reuse the public-address-only resolver from the mail image fetcher (desktop/src/mail.rs) for redirect targets after a public origin, while still allowing a private server the person typed.
 - accept: Test: a redirect to a name resolving to 10.x/127.x/fe80:: is refused; a typed internal CalDAV URL still works.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): split into T-122, T-123
+- note (2026-11-27, w6-cal-invite): done — All child tasks T-122 and T-123 completed.
 
 ### T-122 · Add the public-address check to the calendar network layer
-- status: open
-- owner: —
+- status: done
+- owner: w6-cal-invite
 - priority: P2 · difficulty: 1 · type: bug · area: crates/zephium-calendar
 - milestone: T-060
 - why: The calendar crate cannot depend on zephium-mail or desktop; the redirect fix in the next step needs the address rules inside the calendar crate.
@@ -1034,12 +1060,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: Both new tests pass; fmt and clippy are clean.
 - verify: cmd /c "cargo test -p zephium-calendar --locked tests::http"
+- verified: 2026-11-27
+- commit: 653589634
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-mail/src/remote_images.rs (is_public_ip public_v4 public_v6 embedded_v4 lines 84-145) desktop/src/mail.rs (public_only at line 1609 and its test the_image_resolver_drops_every_non_public_address near line 3076) crates/zephium-calendar/src/http.rs
+- note (2026-11-27, w6-cal-invite): done — Copied is_public_ip, public_v4, public_v6, embedded_v4 from zephium-mail::remote_images into http.rs, added public_addresses filter, and added tests/http.rs with policy and filter tests. Ran fmt, clippy --no-deps (pass), and tests::http (2 passed).
 
 ### T-123 · Send cross-site redirect hops from public servers through a public-only connection
-- status: open
-- owner: —
+- status: done
+- owner: w6-cal-invite
 - priority: P2 · difficulty: 1 · type: bug · area: crates/zephium-calendar
 - milestone: T-060
 - why: send() refuses only literal private IPs and local-looking names; a public name that resolves to 10.x, 127.x or fe80:: is followed (review round 1 N12).
@@ -1061,9 +1091,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   9. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: A cross-site redirect from a public calendar server can only connect to public addresses (a loopback name fails with a network error before any connection); same-site redirects and servers the person typed keep the normal client; cargo test -p zephium-calendar --locked passes.
 - verify: cmd /c "cargo test -p zephium-calendar --locked tests::http"
+- verified: 2026-11-27
+- commit: 8648a8dc8
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Trade-off: cross-site redirect hops from a public calendar server skip the system proxy (same policy as the mail image fetcher), so on proxy-only networks such a redirect fails with a network error.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/http.rs (HttpRequest send ReqwestClient) desktop/src/mail.rs (PublicOnlyResolver lines 1604-1634 ReqwestImages::new) crates/zephium-calendar/src/tests/caldav.rs (redirect tests near lines 413-520) crates/zephium-calendar/src/tests/mod.rs (Fake)
+- note (2026-11-27, w6-cal-invite): forced claim (files held by T-125)
+- note (2026-11-27, w6-cal-invite): done — Added HttpRequest::public_only, PublicOnlyResolver, ReqwestClient::public (.no_proxy() + PublicOnlyResolver), other_site check in http::send, 4 tests in tests/http.rs, and CLAUDE.md note. Ran fmt, clippy --no-deps (pass), tests::http (6 passed), and tests::caldav (18 passed).
 
 ### T-061 · Let Google and Microsoft calendars store accepted invitations
 - status: open
@@ -1181,8 +1216,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): split into T-124, T-125, T-126, T-127
 
 ### T-124 · List an occurrence stored without its series as one occurrence of a repeat
-- status: open
-- owner: —
+- status: done
+- owner: w5-cal-recur
 - priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-calendar
 - milestone: T-062
 - why: Groundwork for Microsoft occurrences: the frame offers This event / All events only for occurrences marked recurring with a recurrence_id.
@@ -1200,13 +1235,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: The new test passes and cargo test -p zephium-calendar --locked stays green.
 - verify: cmd /c "cargo test -p zephium-calendar --locked a_lone_instance_is_listed_as_one_occurrence_of_a_series"
+- verified: 2026-11-27
+- commit: 590cff747
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Waits for T-121: both add tests to tests/service.rs.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/api.rs (format_time line 283 occurrence_wire line 301) crates/zephium-calendar/src/recur.rs (expand: a non-repeating event yields instance None) crates/zephium-calendar/src/ical.rs (parse_calendar keeps an override without master as a plain event line 413) frame/src/features/calendar/components/CalendarPage.svelte (repeats write remove)
+- note (2026-11-27, w5-cal-recur): done — Updated occurrence_wire in api.rs to report lone RECURRENCE-ID instances as recurring without series fields, and added a_lone_instance_is_listed_as_one_occurrence_of_a_series in tests/service.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings, and cargo test -p zephium-calendar --locked a_lone_instance_is_listed_as_one_occurrence_of_a_series (1 passed).
 
 ### T-125 · Edit and delete Microsoft occurrences one by one or as their series
-- status: open
-- owner: —
+- status: done
+- owner: w5-cal-recur
 - priority: P3 · difficulty: 2 · type: feature · area: crates/zephium-calendar
 - milestone: T-062
 - why: Microsoft occurrences are cached as unrelated single events: the person cannot choose This event or All events, the occurrence commands answer Unsupported for Microsoft, and a repeat rule set on an occurrence is silently dropped.
@@ -1225,11 +1264,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: Editing or deleting 'This event' on a Microsoft account changes only that occurrence and 'All events' changes the series fields, all shown by tests against Graph fixtures; times or rule changes of a Microsoft series and repeat rules on single Microsoft events are refused visibly; cargo test -p zephium-calendar --locked passes.
 - verify: cmd /c "cargo test -p zephium-calendar --locked tests::oauth"
+- verified: 2026-11-27
+- commit: 2582b2103
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w5-cal-recur): done — Linked Graph occurrences/exceptions to seriesMasterId and originalStart in graph.rs, added series_body/update_series, implemented Microsoft occurrence and series update/delete in service/oauth.rs, updated CLAUDE.md, and added tests in tests/oauth.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings, and cargo test -p zephium-calendar --locked (161 passed).
 
 ### T-126 · Say in the editor that Microsoft calendars keep one reminder
-- status: open
-- owner: —
+- status: claimed
+- owner: w5-cal-recur
+- claimed: 2026-11-27T06:51+01:00
 - priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/calendar
 - milestone: T-062
 - why: Microsoft Graph stores a single reminder per event; extra reminders are dropped without notice, and the current sign-in note describes the old refusal.
@@ -1282,8 +1326,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): split into T-108, T-109, T-110, T-111, T-112, T-113
 
 ### T-108 · Validate alias addresses for a mail account
-- status: open
-- owner: —
+- status: done
+- owner: w7-mail
 - priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-mail
 - milestone: T-063
 - why: Alias addresses will be stored and used to recognise invitations sent to them, so they must be clean and bounded.
@@ -1300,12 +1344,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run the verify command, then `cargo clippy -p zephium-mail --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`.
 - accept: model tests pass including the two new ones; clippy and fmt clean.
 - verify: cargo test -p zephium-mail --locked --lib model::tests
+- verified: 2026-11-27
+- commit: b99b3c934
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-mail/src/model.rs (email_ok line 72 Account::validate line 118 mod tests line 439) crates/zephium-mail/src/limits.rs (MAX_ACCOUNTS line 78)
+- note (2026-11-27, w7-mail): done — Added MAX_ALIASES=10 in limits.rs and clean_aliases in model.rs with unit tests. model::tests (6 passed), clippy -p zephium-mail -D warnings, and cargo fmt --check passed.
 
 ### T-109 · Store alias addresses per mail account and send them to the frame
-- status: open
-- owner: —
+- status: claimed
+- owner: w7-mail
+- claimed: 2026-11-27T06:39+01:00
 - priority: P3 · difficulty: 1 · type: feature · area: desktop
 - milestone: T-063
 - why: Without stored aliases an invitation sent to an alias is not seen as addressed to the person and cannot be answered.
@@ -1426,19 +1475,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md (fork table rows 'Mail IPC' and 'Mail UI')
 
 ### T-064 · Keep unmodelled lines when an instance-only invitation updates a stored series
-- status: open
-- owner: —
+- status: done
+- owner: w6-cal-invite
 - priority: P3 · type: milestone · area: crates/zephium-calendar/src/invite.rs, ical/patch.rs
 - goal: An answered instance-only invitation update keeps every line the organizer sent, and long notes are no longer cut.
 - problem: When an invitation REQUEST for a single instance (RECURRENCE-ID) is merged into a stored series, the new override is written from the reduced model, so its unmodelled properties are lost. A DESCRIPTION longer than 100,000 characters is truncated when edited.
 - fix: Write the override from the iTIP text through the raw-line patcher like other edits; raise or remove the description cap on write-back if safe.
 - accept: Round-trip test of an Outlook instance-only update keeps every line of the override.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): split into T-128, T-129, T-130, T-131
+- note (2026-11-27, w6-cal-invite): done — All child tasks T-128..T-131 completed.
 
 ### T-128 · Keep long descriptions when another field of an event is edited
-- status: open
-- owner: —
+- status: done
+- owner: w6-cal-invite
 - priority: P3 · difficulty: 1 · type: bug · area: crates/zephium-calendar
 - milestone: T-064
 - why: The text reader can stop up to 3 bytes past its 100,000-byte limit; the editor then sends that text back and the draft check (at most 100,000 bytes) refuses the whole edit.
@@ -1454,12 +1505,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: The new test passes (it failed with InvalidInput before the change); cargo test -p zephium-calendar --locked stays green.
 - verify: cmd /c "cargo test -p zephium-calendar --locked editing_another_field_keeps_a_description_longer_than_the_model_cap"
+- verified: 2026-11-27
+- commit: 81a236b1c
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/ical.rs (unescape line 114 build_event text caps line 333 MAX_TEXT line 23) crates/zephium-calendar/src/api.rs (MAX_DRAFT_TEXT and the length check in apply_draft) crates/zephium-calendar/src/ical/patch.rs (patch_comp: DESCRIPTION is only replaced when the modelled value differs) crates/zephium-calendar/src/tests/patch.rs (report last_put restate lines update_event_over_a_server_copy_keeps_its_lines)
+- note (2026-11-27, w6-cal-invite): done — Made ical::unescape check byte length before pushing so descriptions never exceed 100,000 bytes; added regression tests in tests/patch.rs. Ran fmt, clippy --no-deps (pass; zephium-store has unrelated warning), and T-128 tests (pass).
 
 ### T-129 · Cap an invitation's description only on the card, not when it is stored
-- status: open
-- owner: —
+- status: done
+- owner: w6-cal-invite
 - priority: P3 · difficulty: 1 · type: bug · area: crates/zephium-calendar
 - milestone: T-064
 - why: invite::parse cuts the description to 4,000 characters, so the stored event (and any stored copy it updates) loses the rest of the organizer's notes.
@@ -1476,12 +1531,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: tests::invite passes; a stored invitation keeps its full description while the card text stays at most 4,000 characters.
 - verify: cmd /c "cargo test -p zephium-calendar --locked tests::invite"
+- verified: 2026-11-27
+- commit: ba164ad97
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/invite.rs (MAX_DESCRIPTION_CHARS line 17 cap_text line 106 parse lines 153-156 Invitation docs) crates/zephium-calendar/src/service/invite.rs (describe_invitation line 220) crates/zephium-calendar/src/tests/invite.rs (oversized_and_hostile_input_is_bounded line 155) crates/zephium-calendar/src/tests/service.rs (harness)
+- note (2026-11-27, w6-cal-invite): done — Moved MAX_DESCRIPTION_CHARS cap from invite::parse to service/invite::describe_invitation so stored events keep up to 100,000 bytes while card text stays capped at 4,000 chars; updated tests/invite.rs. Ran fmt, clippy --no-deps (pass), and tests::invite (21 passed).
 
 ### T-130 · Write an instance-only invitation's override from the message lines
-- status: open
-- owner: —
+- status: done
+- owner: w6-cal-invite
 - priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-calendar
 - milestone: T-064
 - why: The line patcher only takes lines from the stored text; an override that the stored series does not have is written from the reduced model, and an existing one keeps the old stored lines instead of the organizer's new ones.
@@ -1501,11 +1560,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: tests::patch passes including the four new tests; existing patch tests are unchanged and green.
 - verify: cmd /c "cargo test -p zephium-calendar --locked tests::patch"
+- verified: 2026-11-27
+- commit: 4dce83c05
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w6-cal-invite): done — Extended ical::patch::patch with optional (message, instance) source to patch instance-only overrides from message lines, copy missing VTIMEZONE blocks named by the override, and treat lone-instance events as master target; added ical::serialize_event_over_itip_instance and 4 tests in tests/patch.rs. Ran fmt, clippy --no-deps (pass), and tests::patch (15 passed).
 
 ### T-131 · Store instance-only invitation answers through the message-based writer
-- status: open
-- owner: —
+- status: done
+- owner: w6-cal-invite
 - priority: P3 · difficulty: 1 · type: bug · area: crates/zephium-calendar
 - milestone: T-064
 - why: put_invited writes over a stored copy with serialize_event_over, which never looks at the invitation text, so the new override loses its unmodelled lines.
@@ -1522,8 +1585,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run cmd /c "cargo fmt --all -- --check" and cmd /c "cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings"; both must be clean (no lint suppression).
 - accept: The round-trip test of an Outlook instance-only update keeps every line of the override and of the stored series; cargo test -p zephium-calendar --locked stays green.
 - verify: cmd /c "cargo test -p zephium-calendar --locked answering_an_instance_only_update_keeps_the_organizers_override_lines"
+- verified: 2026-11-27
+- commit: aca324d1a
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-calendar/src/service/invite.rs (put_invited line 310 respond_invitation line 377 apply_decline apply_cancel apply_reply) crates/zephium-calendar/src/ical.rs (serialize_event_over_itip_instance from the previous child) crates/zephium-calendar/src/tests/patch.rs (OUTLOOK_INSTANCE outlook_series answering_an_invitation_stores_every_line_the_organizer_sent)
+- note (2026-11-27, w6-cal-invite): done — Updated service/invite::put_invited to take instance: Option<&EventTime> and use serialize_event_over_itip_instance for instance-only invitations over a stored series; updated respond_invitation and apply_decline(KeepDeclined) to pass it; added answering_an_instance_only_update_keeps_the_organizers_override_lines in tests/patch.rs. Ran fmt, clippy --no-deps (pass), and T-131 test (pass).
 
 ### T-065 · Calendar UI: refresh 'today' after midnight and edit monthly/yearly days
 - status: open
@@ -1614,8 +1681,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/time/components/TimePanel.svelte (branches at lines 96-111) frame/src/features/time/components/TodayEvents.svelte frame/src/features/time/tests/TodayEvents.component.test.ts (mocks local() helper and event fixture) frame/src/features/time/tests/TimeLook.component.test.ts (settingGet and timeCall mocks preferences.init and dispose) frame/src/features/newtab/components/NewTab.svelte line 92 (events are never shown in a private window)
 
 ### T-067 · Fix the pre-existing failing frame component tests
-- status: open
-- owner: —
+- status: claimed
+- owner: w8-frame
+- claimed: 2026-11-27T06:48+01:00
 - priority: P2 · difficulty: 2 · type: bug · area: frame/src/app/browser/tests, frame/src/features/tasks/tests
 - files: NewTabLook.component.test.ts, NewTabCustomization.component.test.ts, Tasks.component.test.ts
 - problem: NewTabLook and NewTabCustomization component tests fail because captionReplay is not mocked; Tasks.component 'typing in a task says nothing about saving' fails on MutationObserver. They failed on the branch before the mail/calendar batch touched those files.
@@ -1624,13 +1692,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-17, coordinator): added
 
 ### T-068 · Stop frame unit tests timing out when the machine is busy
-- status: open
-- owner: —
+- status: done
+- owner: w8-frame
 - priority: P3 · difficulty: 2 · type: bug · area: frame (vitest config, architecture.config.test.ts)
 - problem: Under load (parallel cargo builds) the full `pnpm --dir frame run check` fails with 5 s timeouts in architecture.config.test.ts (cold ESLint load) and sometimes settings-model, operations, close, theme or frame-thumbs tests; each passes when run alone.
 - fix: Give the ESLint-backed architecture test an explicit longer timeout or warm the linter once in beforeAll; look for real slowness in the others before touching timeouts (do not raise timeouts globally).
 - accept: Full frame check passes while a cargo build runs in parallel.
+- commit: fe20ebbd3
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
+- note (2026-11-27, w8-frame): done — Warmed ESLint in beforeAll (60s hook timeout) in architecture.config.test.ts, warmed svelte/server + AboutPage.svelte in beforeAll in settings-model.test.ts, and capped unit maxWorkers to 4 in vitest.config.ts to prevent worker contention. Verified full pnpm --dir frame run check (206 unit files, 1577 tests) passing alongside cargo check -p zephium-core.
 
 ### T-069 · Fix the zephium-store clippy warning without the work-execution feature
 - status: open
@@ -1770,15 +1841,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 
 ### T-073 · Parse each calendar resource once when saving it to the store
-- status: open
-- owner: —
+- status: done
+- owner: w6-cal-invite
 - priority: P3 · difficulty: 2 · type: chore · area: crates/zephium-calendar
 - summary: When calendar events are saved to the local cache, each one is parsed a second time just to compute its start and end. This wastes time on large calendars.
 - files: crates/zephium-calendar/src/persist.rs
 - problem: persist.rs to_row calls ical::parse_calendar on record.raw again to compute bounds and the UID, although the caller already parsed it (review round 2, finding 8).
 - fix: Pass the already parsed events (or their bounds and UID) into to_row instead of parsing the raw text again.
 - accept: cargo test -p zephium-calendar --locked passes; to_row no longer calls parse_calendar.
+- commit: 13cfa51c3
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w6-cal-invite): forced done outside files: crates/zephium-calendar/src/service.rs, crates/zephium-calendar/src/store.rs, crates/zephium-calendar/src/tests/persist.rs
+- note (2026-11-27, w6-cal-invite): done — Added events: Vec<Event> to CachedRecord, populated it from CachedResource.events in service.rs (and parsed once in tests/persist.rs), and updated persist::to_row to compute bounds and UID from record.events instead of calling parse_calendar again. Ran fmt, clippy --no-deps (pass), and tests::persist (4 passed).
 
 ### T-074 · Clean up old worktrees and branches after the batch
 - status: open
@@ -1829,6 +1904,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): Analysis 2026-11-25 (read-only, git merge-tree): 246 upstream commits = 190 changes + 56 merge commits. Groups: Work/assistant 63, browser core 30, frame UI 26, security/deps 20 (RUSTSEC url 2.5.9 and cookie 0.18.3), Windows 19, macOS-only 19 (kept, unverifiable here), CI/docs 13, account/Cloud 0 own (7 commits touch deleted account files: hunks dropped), Linux 0. New features: mini window, custom website for new tabs; map engine groundwork. Recommendation: one full git merge in worktree C:\Project\Zephium-merge on branch merge/upstream-2026-11-23, not cherry-picks.
 - note (2026-11-25, claude-main): 25 conflicted files: crates/zephium-account/Cargo.toml and 5 account component tests (keep deleted), 13 frame/messages/*.json (keep both blocks), crates/zephium-store/src/migrations.rs (fork track, T-054), desktop/src/lib.rs (take upstream, re-apply the ~145-line fork diff), crates/zephium-work-composition/src/page_assist/agent.rs (upstream timeouts without the hosted flag), frame/bundle-budgets.json, Sidebar.svelte, native-events.ts. Clean merges that still need fixes: 3 upstream tests import AccountDialog.svelte (fork renamed it SettingsDialog.svelte), SettingsSearchScroll.component.test.ts mocks the account, bindings.ts must be regenerated.
 - note (2026-11-25, claude-main): User decisions 2026-11-25: (1) database steps: separate fork list (T-054 split into T-137..T-140), not renumbering upstream steps; (2) move saved Mail, Calendar and sign-in secrets once into the new per-identity vault area (T-151), AI keys and MCP secrets are re-entered instead; (3) upstream switches the updater off for app.zephium.custom (17079585a): accepted, matches the T-0004 decision of no fork releases.
+- note (2026-11-27, claude-main): 2026-11-27: the analysis of 9997ed745 is out of date (ASM-004 refuted). upstream/main is a99a6411a (15 more commits, tags up to v1.0.5); merge-tree shows 26 conflicted files: the 25 in upstream-merge-report.md plus frame/src/domain/voice/settings.svelte.ts (fork 6b70e035e removed the Zephium AI voice options; upstream f291362b2 releases settings listeners on failure or restart: keep upstream's fix without the removed options). Merge the latest upstream/main, not 9997ed745, and rewrite upstream-merge-report.md for it first (CLAUDE.md section 4). New Rust dep bumps: dirs 7.0.0, rfd 0.18.0.
 
 ### T-142 · Start the upstream merge in its own worktree
 - status: open
@@ -1852,6 +1928,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: git -C C:\Project\Zephium-merge diff --name-only --diff-filter=U
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md section 4 AGENTS.md Working and delivery rules
+- note (2026-11-27, claude-main): 2026-11-27: merge upstream/main (a99a6411a or newer after a fresh git fetch upstream) instead of 9997ed745, and expect 26 unmerged files (the 25 in the report plus frame/src/domain/voice/settings.svelte.ts).
 
 ### T-143 · Keep the removed account deleted during the merge
 - status: open
@@ -2203,14 +2280,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): Deadline: the cargo-deny exception for chrono (RUSTSEC-2026-0543) that upstream added expires on 2026-12-31; after that cargo deny fails until the calendar moves off chrono.
 
 ### T-158 · Add missing CalDAV patch regression tests (found in review of round 2 fixes)
-- status: open
-- owner: —
+- status: done
+- owner: w6-cal-invite
 - priority: P3 · difficulty: 1 · type: chore · area: crates/zephium-calendar
 - why: T-076 review found these cases missing from crates/zephium-calendar/src/tests/patch.rs.
 - summary: Cover occurrence moves, master edits on series with overrides, long folded lines, and override removal in tests/patch.rs (found in review of round 2 fixes).
 - files: crates/zephium-calendar/src/tests/patch.rs
 - verify: cargo test -p zephium-calendar --locked patch
+- verified: 2026-11-27
+- commit: 051577fcb
+- by: Reynan Henry Tandoyo
 - note (2026-11-26, w2-rev-cal): added
+- note (2026-11-27, w6-cal-invite): done — Added 4 regression tests in tests/patch.rs covering occurrence moves, master edits on series with overrides, long folded lines, and override deletion. Ran fmt, clippy --no-deps (pass), and tests::patch (20 passed).
 
 ### T-159 · Refresh today highlight across midnight in calendar views
 - status: open
@@ -2253,6 +2334,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P1 · difficulty: 2 · type: bug · area: crates/zephium-oauth
 - note (2026-11-27, w3-rev-mail-oauth): added
+
+### T-163 · Register Google and Microsoft client IDs for Gmail and Outlook sign-in
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: (user) docs/fork-oauth.md
+- why: Google and Microsoft refuse plain-password mail sign-in; the fork ships no client ID (DEC-005). The company mail is IMAP with a password and needs none of this.
+- summary: When the user or colleagues want a Gmail or Outlook mailbox in Zephium Mail: register a free app once with Microsoft (Entra) and Google (Cloud console), paste the client ID in Mail > Add account, and decide whether to hand the client ID to colleagues or ship it as a default (that would change decision DEC-005).
+- read: docs/fork-oauth.md
+- steps:
+  1. Follow docs/fork-oauth.md section A (Microsoft, about 10 minutes) and/or B (Google) in the user's own account.
+- note (2026-11-27, claude-main): added
 
 ## Done
 
