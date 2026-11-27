@@ -274,17 +274,30 @@
   }
 
   // A task made from an event, kept by event for as long as the page shows.
-  let taskStates = $state<Record<string, "pending" | "done" | "failed">>({});
+  let taskStates = $state<Record<string, "pending" | "done" | "exists" | "failed">>({});
 
   async function makeTask(event: PlacedEvent) {
     const profile = tabs.profile();
-    if (!profile || taskStates[event.id] === "pending" || taskStates[event.id] === "done") return;
+    if (
+      !profile ||
+      taskStates[event.id] === "pending" ||
+      taskStates[event.id] === "done" ||
+      taskStates[event.id] === "exists"
+    )
+      return;
     taskStates[event.id] = "pending";
-    // Tasks are only loaded when one is made.
-    const id = await import("$domain/resources")
-      .then(({ taskSession }) => taskSession(profile.id, "calendar").create(taskInputOf(event)))
-      .catch(() => null);
-    taskStates[event.id] = id ? "done" : "failed";
+    const input = taskInputOf(event);
+    // Tasks are only loaded when one is made, and a task already linked to
+    // the event (made before a reload) is not made again.
+    taskStates[event.id] = await import("$domain/resources")
+      .then(async ({ findLinkedTask, taskSession }) => {
+        const found = await findLinkedTask(profile.id, input.context?.url ?? "", input.title);
+        if (!found.ok) return "failed" as const;
+        if (found.id !== null) return "exists" as const;
+        const id = await taskSession(profile.id, "calendar").create(input);
+        return id ? ("done" as const) : ("failed" as const);
+      })
+      .catch(() => "failed" as const);
   }
 
   // Another surface asked for an event: go to its day, then show it once the

@@ -4020,6 +4020,7 @@
   "calendar_create_task": "Create task",
   "calendar_task_created": "Task created",
   "calendar_task_failed": "The task could not be created.",
+  "calendar_task_exists": "Already a task",
   "mail_offline_badge": "Offline",
   "mail_offline_hint": "Showing saved mail. Anything that needs the server fails until you are back online.",
   "mail_suggestions": "Suggestions for {field}",

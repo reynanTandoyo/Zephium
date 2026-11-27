@@ -3941,6 +3941,7 @@
   "calendar_create_task": "タスクを作成",
   "calendar_task_created": "タスクを作成しました",
   "calendar_task_failed": "タスクを作成できませんでした。",
+  "calendar_task_exists": "すでにタスクがあります",
   "mail_offline_badge": "オフライン",
   "mail_offline_hint": "保存済みのメールを表示しています。サーバーが必要な操作は、オンラインに戻るまで失敗します。",
   "mail_suggestions": "{field}の候補",

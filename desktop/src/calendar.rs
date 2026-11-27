@@ -59,6 +59,70 @@ pub(crate) struct CalendarChanged {
     pub(crate) version: u32,
 }
 
+/// The occurrence a clicked reminder names, in `calendar_events` format.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, PartialEq, Eq)]
+pub(crate) struct CalendarOpenRequestV1 {
+    pub(crate) calendar_id: String,
+    pub(crate) uid: String,
+    pub(crate) at: String,
+}
+
+/// A reminder toast was clicked and Calendar should open the named event.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "zephium:calendar-open-requested")]
+pub(crate) struct CalendarOpenRequested {
+    pub(crate) version: u32,
+}
+
+const OPEN_REQUEST_TTL: std::time::Duration = std::time::Duration::from_secs(60);
+const OPEN_FIELD_MAX: usize = 1024;
+static OPEN_REQUEST: std::sync::Mutex<Option<(CalendarOpenRequestV1, std::time::Instant)>> =
+    std::sync::Mutex::new(None);
+
+fn put_open(
+    slot: &std::sync::Mutex<Option<(CalendarOpenRequestV1, std::time::Instant)>>,
+    request: CalendarOpenRequestV1,
+    now: std::time::Instant,
+) {
+    let valid = [
+        request.calendar_id.as_str(),
+        request.uid.as_str(),
+        request.at.as_str(),
+    ]
+    .iter()
+    .all(|field| !field.is_empty() && field.chars().count() <= OPEN_FIELD_MAX);
+    if let Ok(mut guard) = slot.lock() {
+        *guard = valid.then_some((request, now));
+    }
+}
+
+fn take_open(
+    slot: &std::sync::Mutex<Option<(CalendarOpenRequestV1, std::time::Instant)>>,
+    now: std::time::Instant,
+) -> Option<CalendarOpenRequestV1> {
+    let mut guard = slot.lock().ok()?;
+    let (request, stored) = guard.take()?;
+    (now.saturating_duration_since(stored) <= OPEN_REQUEST_TTL).then_some(request)
+}
+
+/// A reminder toast was clicked: stores any valid open request, tells Calendar
+/// to pick it up, and switches to the Calendar mode.
+pub(crate) fn open_from_toast(app: &tauri::AppHandle, request: Option<CalendarOpenRequestV1>) {
+    if shutdown_started(app) || !enabled() {
+        return;
+    }
+    if let Some(request) = request {
+        put_open(&OPEN_REQUEST, request, std::time::Instant::now());
+    }
+    emit_to_privileged(
+        app,
+        MAIN_LABEL,
+        "zephium:calendar-open-requested",
+        &CalendarOpenRequested { version: 1 },
+    );
+    let _ = execute_command(app, "mode.calendar");
+}
+
 struct CalendarState(Arc<CalendarService>);
 
 fn is_enabled(setting: Option<&str>) -> bool {
@@ -200,7 +264,12 @@ fn reminder_pass(service: &CalendarService, ledger: &mut Ledger, now: DateTime<U
                 "{count} calendar reminders were missed.",
             )
             .replace("{count}", &plan.missed.to_string());
-            crate::focus_alerts::calendar_reminder("missed", &title, &body);
+            crate::focus_alerts::calendar_reminder(
+                "missed",
+                &title,
+                &body,
+                Arc::new(|app: &tauri::AppHandle| open_from_toast(app, None)),
+            );
         }
     }
     plan
@@ -225,7 +294,17 @@ fn show_reminder(reminder: &Reminder, now: DateTime<Utc>) {
     } else {
         when
     };
-    crate::focus_alerts::calendar_reminder(&reminder.key, &title, &body);
+    let request = CalendarOpenRequestV1 {
+        calendar_id: reminder.calendar_id.clone(),
+        uid: reminder.uid.clone(),
+        at: reminder.at.clone(),
+    };
+    crate::focus_alerts::calendar_reminder(
+        &reminder.key,
+        &title,
+        &body,
+        Arc::new(move |app: &tauri::AppHandle| open_from_toast(app, Some(request.clone()))),
+    );
 }
 
 /// Sleeps up to `wait`, returning early when calendars changed since `seen`.
@@ -728,6 +807,22 @@ pub(crate) async fn calendar_invitation_apply_reply(
     Ok(action)
 }
 
+/// Takes the pending open request from a clicked reminder toast, if one is
+/// still fresh.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn calendar_take_open_request(
+    caller: WebviewWindow,
+) -> Result<Option<CalendarOpenRequestV1>, CalendarError> {
+    if !authorize(&caller, CallerPolicy::Main, "calendar_take_open_request") {
+        return Err(CalendarError::Forbidden);
+    }
+    if !enabled() {
+        return Err(CalendarError::Unsupported);
+    }
+    Ok(take_open(&OPEN_REQUEST, std::time::Instant::now()))
+}
+
 #[cfg(test)]
 mod invitation_tests {
     use super::*;
@@ -804,4 +899,45 @@ mod invitation_tests {
 
     const _: () =
         assert!(INVITATION_B64_MAX >= zephium_calendar::invite::MAX_INVITATION_BYTES * 4 / 3);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_open_request_is_taken_once_and_expires() {
+        let slot = std::sync::Mutex::new(None);
+        let now = std::time::Instant::now();
+        let req = CalendarOpenRequestV1 {
+            calendar_id: "work".into(),
+            uid: "u1".into(),
+            at: "2026-01-12T08:00:00Z".into(),
+        };
+        put_open(&slot, req.clone(), now);
+        assert_eq!(take_open(&slot, now), Some(req.clone()));
+        assert_eq!(take_open(&slot, now), None);
+
+        put_open(&slot, req.clone(), now);
+        assert_eq!(
+            take_open(&slot, now + std::time::Duration::from_secs(61)),
+            None
+        );
+
+        let too_long = CalendarOpenRequestV1 {
+            calendar_id: "c".repeat(OPEN_FIELD_MAX + 1),
+            uid: "u1".into(),
+            at: "2026-01-12T08:00:00Z".into(),
+        };
+        put_open(&slot, too_long, now);
+        assert_eq!(take_open(&slot, now), None);
+
+        let empty_uid = CalendarOpenRequestV1 {
+            calendar_id: "work".into(),
+            uid: String::new(),
+            at: "2026-01-12T08:00:00Z".into(),
+        };
+        put_open(&slot, empty_uid, now);
+        assert_eq!(take_open(&slot, now), None);
+    }
 }

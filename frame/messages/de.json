@@ -3941,6 +3941,7 @@
   "calendar_create_task": "Aufgabe erstellen",
   "calendar_task_created": "Aufgabe erstellt",
   "calendar_task_failed": "Die Aufgabe konnte nicht erstellt werden.",
+  "calendar_task_exists": "Bereits eine Aufgabe",
   "mail_offline_badge": "Offline",
   "mail_offline_hint": "Gespeicherte E-Mails werden angezeigt. Alles, was den Server braucht, schlägt fehl, bis du wieder online bist.",
   "mail_suggestions": "Vorschläge für {field}",

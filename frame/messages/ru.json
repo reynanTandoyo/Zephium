@@ -3941,6 +3941,7 @@
   "calendar_create_task": "Создать задачу",
   "calendar_task_created": "Задача создана",
   "calendar_task_failed": "Не удалось создать задачу.",
+  "calendar_task_exists": "Задача уже есть",
   "mail_offline_badge": "Не в сети",
   "mail_offline_hint": "Показана сохранённая почта. Всё, что требует сервера, не сработает, пока вы снова не подключитесь.",
   "mail_suggestions": "Подсказки для поля «{field}»",

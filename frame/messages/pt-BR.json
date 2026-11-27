@@ -3941,6 +3941,7 @@
   "calendar_create_task": "Criar tarefa",
   "calendar_task_created": "Tarefa criada",
   "calendar_task_failed": "Não foi possível criar a tarefa.",
+  "calendar_task_exists": "Já é uma tarefa",
   "mail_offline_badge": "Offline",
   "mail_offline_hint": "Mostrando os e-mails salvos. Tudo o que precisa do servidor falha até você voltar a ficar online.",
   "mail_suggestions": "Sugestões para {field}",

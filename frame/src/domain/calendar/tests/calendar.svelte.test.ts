@@ -8,6 +8,7 @@ import type {
 
 const host = vi.hoisted(() => ({
   changed: null as null | (() => void),
+  openRequested: null as null | (() => void),
   accounts: vi.fn(),
   calendars: vi.fn(),
   events: vi.fn(),
@@ -21,6 +22,7 @@ const host = vi.hoisted(() => ({
   deleteOccurrence: vi.fn(),
   sync: vi.fn(),
   open: vi.fn(),
+  takeOpen: vi.fn(),
 }));
 
 vi.mock("$shared/ipc/bindings", async () => {
@@ -39,8 +41,12 @@ vi.mock("$shared/ipc/bindings", async () => {
     calendarDeleteOccurrence: host.deleteOccurrence,
     calendarSync: host.sync,
     browserOpenUrl: host.open,
+    calendarTakeOpenRequest: host.takeOpen,
   });
 });
+vi.mock("$domain/surface", () => ({
+  surface: { open: vi.fn() },
+}));
 vi.mock("$shared/ipc/native-events", () => ({
   events: {
     calendarChanged: {
@@ -51,9 +57,18 @@ vi.mock("$shared/ipc/native-events", () => ({
         });
       },
     },
+    calendarOpenRequested: {
+      listen: (listener: () => void) => {
+        host.openRequested = listener;
+        return Promise.resolve(() => {
+          host.openRequested = null;
+        });
+      },
+    },
   },
 }));
 
+const { eventOpen } = await import("$domain/calendar-link");
 const { init, dispose, setRange, refresh, ...store } = await import("../calendar.svelte");
 
 const ok = <T>(data: T) => ({ status: "ok" as const, data });
@@ -103,9 +118,11 @@ beforeEach(() => {
   host.accounts.mockResolvedValue(ok([account]));
   host.calendars.mockResolvedValue(ok([writable, readOnly]));
   host.events.mockResolvedValue(ok({ occurrences: [occurrence("a")], truncated: false }));
+  host.takeOpen.mockResolvedValue(ok(null));
 });
 afterEach(() => {
   dispose();
+  eventOpen.clear();
   vi.clearAllMocks();
 });
 
@@ -344,4 +361,36 @@ test("a sign-in waits for none other, and can be cancelled", async () => {
   release({ status: "error", error: "cancelled" });
   await first;
   expect(store.busy()).toBeNull();
+});
+
+test("a clicked reminder's event is taken when Calendar starts", async () => {
+  host.takeOpen.mockResolvedValueOnce(
+    ok({ calendar_id: "work", uid: "u1", at: "2026-01-12T08:00:00Z" }),
+  );
+  await init();
+  await vi.waitFor(() =>
+    expect(eventOpen.pending()).toEqual({
+      calendarId: "work",
+      uid: "u1",
+      at: "2026-01-12T08:00:00Z",
+    }),
+  );
+});
+
+test("a reminder clicked while Calendar shows is taken once", async () => {
+  await init();
+  host.takeOpen.mockResolvedValueOnce(
+    ok({ calendar_id: "work", uid: "u1", at: "2026-01-12T08:00:00Z" }),
+  );
+  host.openRequested!();
+  await vi.waitFor(() =>
+    expect(eventOpen.pending()).toEqual({
+      calendarId: "work",
+      uid: "u1",
+      at: "2026-01-12T08:00:00Z",
+    }),
+  );
+  expect(host.takeOpen).toHaveBeenCalledTimes(2);
+  dispose();
+  expect(host.openRequested).toBeNull();
 });

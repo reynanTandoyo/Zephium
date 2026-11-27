@@ -62,6 +62,11 @@
     if (link && store.startComposeFromLink(link)) view = "mail";
   });
 
+  // A clicked new-mail toast: back from settings to the inboxes.
+  $effect(() => {
+    if (store.inboxRequests > 0) view = "mail";
+  });
+
   // A question takes focus on its safe answer, never on the destructive one.
   let keepLink = $state<HTMLButtonElement | undefined>();
   let keepMessages = $state<HTMLButtonElement | undefined>();

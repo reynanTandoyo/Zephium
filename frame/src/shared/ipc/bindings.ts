@@ -186,6 +186,15 @@ export const commands = {
 	 *  a stored event with that UID.
 	 */
 	calendarInvitationApplyReply: (invitationId: string) => typedError<CalendarInvitationActionV1, CalendarError>(__TAURI_INVOKE("calendar_invitation_apply_reply", { invitationId })),
+	/**
+	 *  Takes the pending open request from a clicked reminder toast, if one is
+	 *  still fresh.
+	 */
+	calendarTakeOpenRequest: () => typedError<{
+	calendar_id: string,
+	uid: string,
+	at: string,
+} | null, CalendarError>(__TAURI_INVOKE("calendar_take_open_request")),
 	/**  Looks up server settings for an address. */
 	mailAutoconfig: (email: string) => typedError<MailAutoconfigV1, MailErrorV1>(__TAURI_INVOKE("mail_autoconfig", { email })),
 	/**  Connects to both servers with the typed password, storing nothing. */
@@ -871,10 +880,12 @@ export const events = {
 	workChanged: makeEvent<WorkChanged>("work-changed"),
 	workEnvironmentChanged: makeEvent<WorkEnvironmentChanged>("work-environment-changed"),
 	zephiumCalendarChanged: makeEvent<CalendarChanged>("zephium:calendar-changed"),
+	zephiumCalendarOpenRequested: makeEvent<CalendarOpenRequested>("zephium:calendar-open-requested"),
 	zephiumImportProgress: makeEvent<ImportJobView>("zephium:import-progress"),
 	zephiumKeymapChanged: makeEvent<KeymapChanged>("zephium:keymap-changed"),
 	zephiumMailChanged: makeEvent<MailChanged>("zephium:mail-changed"),
 	zephiumMailCompose: makeEvent<MailComposeRequested>("zephium:mail-compose"),
+	zephiumMailShowInbox: makeEvent<MailShowInbox>("zephium:mail-show-inbox"),
 	zephiumPageAssistChanged: makeEvent<PageAssistChanged>("zephium:page-assist-changed"),
 	zephiumSwipe: makeEvent<SwipeScroll>("zephium:swipe"),
 	zephiumVoiceChanged: makeEvent<VoiceChanged>("zephium:voice-changed"),
@@ -1479,6 +1490,18 @@ export type CalendarOccurrenceV1 = {
 	 *  outside daily/weekly/monthly/yearly.
 	 */
 	recurrence?: CalendarRecurrenceV1 | null,
+};
+
+/**  The occurrence a clicked reminder names, in `calendar_events` format. */
+export type CalendarOpenRequestV1 = {
+	calendar_id: string,
+	uid: string,
+	at: string,
+};
+
+/**  A reminder toast was clicked and Calendar should open the named event. */
+export type CalendarOpenRequested = {
+	version: number,
 };
 
 /**  A person on an event. */
@@ -2399,6 +2422,14 @@ export type MailSendOutcomeV1 = {
 	sent: boolean,
 	/**  The copy in Sent was also stored. */
 	saved_copy: boolean,
+};
+
+/**
+ *  A new-mail toast was clicked and Mail should show the inboxes.
+ *  Carries no mail content (never a sender, subject or body).
+ */
+export type MailShowInbox = {
+	version: number,
 };
 
 /**  Each server's outcome when testing an account; `None` means it worked. */

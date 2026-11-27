@@ -32,10 +32,12 @@ const native = vi.hoisted(() => ({
   addAccount: vi.fn(),
   open: vi.fn(),
   createTask: vi.fn(),
+  findTask: vi.fn(),
   signIn: vi.fn(),
   addOauth: vi.fn(),
   discard: vi.fn(),
   cancel: vi.fn(),
+  takeOpen: vi.fn(),
 }));
 
 const ok = <T>(data: T) => ({ status: "ok" as const, data });
@@ -64,12 +66,14 @@ vi.mock("$shared/ipc/bindings", async () => {
     calendarAddOauthAccount: native.addOauth,
     oauthDiscardGrant: native.discard,
     oauthCancelSignIn: native.cancel,
+    calendarTakeOpenRequest: native.takeOpen,
     runCommand: async () => ({ accepted: true, operation_id: null }),
   });
 });
 
 vi.mock("$domain/resources", () => ({
   taskSession: () => ({ create: native.createTask }),
+  findLinkedTask: native.findTask,
 }));
 vi.mock("$domain/tabs", () => ({
   tabs: { profile: () => ({ id: "00000000000000000000000701", name: "Alex", kind: "default" }) },
@@ -233,6 +237,8 @@ beforeEach(() => {
   );
   native.removeOccurrence.mockResolvedValue(ok(null));
   native.createTask.mockResolvedValue("task-1");
+  native.findTask.mockResolvedValue({ ok: true, id: null });
+  native.takeOpen.mockResolvedValue(ok(null));
   native.signIn.mockResolvedValue(
     ok({
       handle: "grant-1",
@@ -654,6 +660,38 @@ test("a task that could not be made says so and can be tried again", async () =>
   expect(native.createTask).toHaveBeenCalledTimes(2);
 });
 
+test("an event that already has a task is not made into a second one", async () => {
+  native.findTask.mockResolvedValueOnce({ ok: true, id: "task-0" });
+  const screen = await setup();
+  await eventButton(screen, /Standup/u).click();
+  await screen.getByRole("button", { name: "Create task" }).click();
+
+  await expect.element(screen.getByText("Already a task")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Create task" })).toBeDisabled();
+  expect(native.createTask).not.toHaveBeenCalled();
+  expect(native.findTask).toHaveBeenCalledTimes(1);
+  const [profileId, url, title] = native.findTask.mock.calls[0] as [string, string, string];
+  expect(profileId).toBe("00000000000000000000000701");
+  expect(parseEventUrl(url)).toEqual({
+    calendarId: "work",
+    uid: "standup",
+    at: at("10:00:00"),
+  });
+  expect(title).toBe("Standup");
+});
+
+test("a failed lookup makes no task and can be tried again", async () => {
+  native.findTask.mockResolvedValueOnce({ ok: false });
+  const screen = await setup();
+  await eventButton(screen, /Standup/u).click();
+  await screen.getByRole("button", { name: "Create task" }).click();
+  await expect.element(screen.getByText("The task could not be created.")).toBeVisible();
+  expect(native.createTask).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: "Create task" }).click();
+  await expect.element(screen.getByText("Task created")).toBeVisible();
+  expect(native.createTask).toHaveBeenCalledTimes(1);
+});
+
 test("opens on the event another surface asked for, on its own day", async () => {
   const later = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 21);
   const start = `${dayKey(later)}T15:00:00`;
@@ -666,6 +704,23 @@ test("opens on the event another surface asked for, on its own day", async () =>
     }),
   ];
   eventOpen.open(linkOf(native.server.events[0]!));
+  const screen = await setup();
+  await expect.element(screen.getByRole("heading", { name: "Offsite dinner" })).toBeVisible();
+  expect(eventOpen.pending()).toBeNull();
+});
+
+test("opens on the event a clicked reminder named", async () => {
+  const later = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 21);
+  const start = `${dayKey(later)}T15:00:00`;
+  native.server.events = [
+    occurrence({
+      uid: "far",
+      summary: "Offsite dinner",
+      start,
+      end: `${dayKey(later)}T17:00:00`,
+    }),
+  ];
+  native.takeOpen.mockResolvedValueOnce(ok({ calendar_id: "work", uid: "far", at: start }));
   const screen = await setup();
   await expect.element(screen.getByRole("heading", { name: "Offsite dinner" })).toBeVisible();
   expect(eventOpen.pending()).toBeNull();
