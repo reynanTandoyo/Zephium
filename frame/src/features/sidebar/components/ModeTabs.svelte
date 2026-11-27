@@ -23,9 +23,12 @@
   const mailAt = $derived(options.findIndex((option) => option.value === "mail"));
   // The mail domain is large and most sessions never open Mail, so it loads on
   // first need; the switch shows no count until it has.
-  let mail = $state.raw<typeof MailDomain | null>(null);
-  const unread = $derived(mail ? mail.mailUnread.total : 0);
-  const mailBadge = $derived(mail ? mail.badgeText(mail.mailUnread.total) : null);
+  let mail = $state.raw<{
+    unread: typeof MailDomain.mailUnread;
+    badgeText: typeof MailDomain.badgeText;
+  } | null>(null);
+  const unread = $derived(mail ? mail.unread.total : 0);
+  const mailBadge = $derived(mail ? mail.badgeText(unread) : null);
   // The count is held only while a Mail mode is on the switch.
   $effect(() => {
     if (mailAt < 0) return;
@@ -33,7 +36,7 @@
     let release: (() => void) | undefined;
     void import("$domain/mail").then((module) => {
       if (!alive) return;
-      mail = module;
+      mail = { unread: module.mailUnread, badgeText: module.badgeText };
       release = module.mailUnread.hold();
     });
     return () => {
