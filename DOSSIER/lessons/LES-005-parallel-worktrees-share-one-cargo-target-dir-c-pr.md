@@ -9,15 +9,16 @@
 - confidence: measured
 - topic: process,build-release
 - history: 2026-11-26T23:35:28+01:00 reynan via reynan-claude: created
+- history: 2026-11-27T09:15:47+01:00 reynan via reynan-claude: changed — updated
 
 ## Statement
 
-Parallel worktrees share one CARGO_TARGET_DIR (C:\Project\Zephium\target); a separate target per checkout costs about 10 GB of disk.
+Give each worktree its own CARGO_TARGET_DIR (about 10 GB each; this PC has room). A shared target lets cargo reuse artifacts built from another worktree, so tests, clippy and generated bindings can silently reflect the wrong code.
 
 ## Valid for
 
-This PC with several worktrees of the workspace
+Several worktrees of this workspace building at the same time on this PC
 
 ## Evidence
 
-T-075 worker rules; T-074: removing the Zephium-baseline worktree freed about 10.2 GB
+FND on 2026-11-27: bindings regenerated on main contained w12-only text; earlier T-074 freed about 10.2 GB per extra target
