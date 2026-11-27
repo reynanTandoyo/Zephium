@@ -1,31 +1,24 @@
 <!--
-  A calendar invitation above the message it came in: what, when, where, who,
-  and what your calendar already knows about it. Nothing is answered, stored
-  or sent until a button here is pressed. A request whose sender is not its
-  organizer (or a reply whose sender is not the attendee) is shown with a
-  warning and never applied.
+  One calendar invitation card above the message it came in: what, when, where,
+  who, and what your calendar already knows about it. The parent list loads and
+  disposes the card; nothing is answered, stored or sent until a button here is
+  pressed. A request whose sender is not its organizer (or a reply whose sender
+  is not the attendee) is shown with a warning and never applied.
 -->
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
   import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
   import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
   import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
   import HelpCircleIcon from "@hugeicons/core-free-icons/HelpCircleIcon";
   import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
   import * as m from "$shared/i18n/messages";
-  import { MailInvitation, timeText, type InvitationSource } from "$domain/mail-invitation";
+  import { timeText, type MailInvitation } from "$domain/mail-invitation";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import Select from "$shared/ui/Select";
   import { reasonText } from "../lib/text";
 
-  let { source }: { source: InvitationSource } = $props();
-
-  // One card per message part; the parent keys it, so this never outlives its source.
-  // svelte-ignore state_referenced_locally
-  const card = new MailInvitation(source);
-  onMount(() => void card.load());
-  onDestroy(() => card.dispose());
+  let { card }: { card: MailInvitation } = $props();
 
   const invitation = $derived(card.invitation);
   const check = $derived(card.check);
@@ -58,7 +51,7 @@
     if (!check || check.ok) return null;
     if (check.reason === "no_organizer") return m.mail_invitation_no_organizer();
     return m.mail_invitation_untrusted({
-      from: source.from.map((address) => address.email).join(", ") || "?",
+      from: card.from.map((address) => address.email).join(", ") || "?",
       named: check.named || "?",
     });
   });

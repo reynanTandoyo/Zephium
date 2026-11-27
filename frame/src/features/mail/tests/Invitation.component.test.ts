@@ -3,7 +3,7 @@ import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "$styles/global.css";
 import type { CalendarInvitationV1 } from "$shared/ipc/bindings";
-import InvitationCard from "../components/InvitationCard.svelte";
+import InvitationList from "../components/InvitationList.svelte";
 import MailPage from "../components/MailPage.svelte";
 import { account, body, failed, folders, message, ok, pageOf } from "./fixtures";
 
@@ -158,7 +158,7 @@ test("the card shows what, when, where, who and the state of your own copy", asy
       },
     }),
   );
-  render(InvitationCard, { source: source() });
+  render(InvitationList, { sources: [source()] });
   await expect.element(page.getByRole("heading", { name: "Quarterly planning" })).toBeVisible();
   await expect.element(page.getByText("Updated invitation")).toBeVisible();
   await expect.element(page.getByText("Room 4")).toBeVisible();
@@ -177,7 +177,7 @@ test("nothing is sent until Accept is pressed; then the calendar is answered and
   setup();
   native.respond.mockResolvedValue(ok(itip));
   native.send.mockResolvedValue(ok({ sent: true, saved_copy: true }));
-  render(InvitationCard, { source: source() });
+  render(InvitationList, { sources: [source()] });
   await expect.element(page.getByRole("button", { name: "Accept" })).toBeEnabled();
   expect(native.respond).not.toHaveBeenCalled();
   expect(native.send).not.toHaveBeenCalled();
@@ -197,7 +197,7 @@ test("nothing is sent until Accept is pressed; then the calendar is answered and
 
 test("a spoofed organizer shows the card read-only with a warning and no buttons", async () => {
   setup();
-  render(InvitationCard, { source: source("evil@example.net") });
+  render(InvitationList, { sources: [source("evil@example.net")] });
   await expect.element(page.getByRole("alert")).toHaveTextContent(/Not verified/u);
   await expect.element(page.getByRole("alert")).toHaveTextContent(/evil@example\.net/u);
   await expect.element(page.getByRole("heading", { name: "Quarterly planning" })).toBeVisible();
@@ -213,7 +213,7 @@ test("with no writable CalDAV calendar, accepting is off and the card says why; 
   ]);
   native.respond.mockResolvedValue(ok({ ...itip, subject: "Declined: Quarterly planning" }));
   native.send.mockResolvedValue(ok({ sent: true, saved_copy: false }));
-  render(InvitationCard, { source: source() });
+  render(InvitationList, { sources: [source()] });
   await expect.element(page.getByText(/No calendar can store this event/u)).toBeVisible();
   await expect
     .element(page.getByText(/Google and Microsoft calendars cannot store invited events yet/u))
@@ -230,7 +230,7 @@ test("a reply that cannot be sent says so and can be sent again", async () => {
   native.respond.mockResolvedValue(ok(itip));
   native.send.mockResolvedValueOnce(failed("offline"));
   native.send.mockResolvedValueOnce(ok({ sent: true, saved_copy: true }));
-  render(InvitationCard, { source: source() });
+  render(InvitationList, { sources: [source()] });
   await page.getByRole("button", { name: "Accept" }).click();
   await expect
     .element(page.getByRole("alert"))
@@ -244,7 +244,7 @@ test("a reply that cannot be sent says so and can be sent again", async () => {
 test("a calendar refusal is shown and nothing is sent", async () => {
   setup();
   native.respond.mockResolvedValue(failed("read_only"));
-  render(InvitationCard, { source: source() });
+  render(InvitationList, { sources: [source()] });
   await page.getByRole("button", { name: "Accept" }).click();
   await expect
     .element(page.getByRole("alert"))
@@ -255,7 +255,7 @@ test("a calendar refusal is shown and nothing is sent", async () => {
 test("a cancellation is applied only on request, and the result is told", async () => {
   setup(invitation({ method: "cancel", can_respond: false }));
   native.applyCancel.mockResolvedValue(ok("cancelled"));
-  render(InvitationCard, { source: source() });
+  render(InvitationList, { sources: [source()] });
   await expect.element(page.getByText("Meeting cancelled", { exact: true })).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Accept" })).not.toBeInTheDocument();
   expect(native.applyCancel).not.toHaveBeenCalled();
@@ -277,7 +277,7 @@ test("a copy that was cancelled, an older invitation and an unreadable part are 
       },
     }),
   );
-  const first = await render(InvitationCard, { source: source() });
+  const first = await render(InvitationList, { sources: [source()] });
   await expect.element(page.getByText("Cancelled in your calendar")).toBeVisible();
   await first.unmount();
 
@@ -293,7 +293,7 @@ test("a copy that was cancelled, an older invitation and an unreadable part are 
       },
     }),
   );
-  const second = await render(InvitationCard, { source: source() });
+  const second = await render(InvitationList, { sources: [source()] });
   await expect
     .element(page.getByText("Your calendar has a newer version than this message"))
     .toBeVisible();
@@ -301,7 +301,7 @@ test("a copy that was cancelled, an older invitation and an unreadable part are 
   await second.unmount();
 
   native.bytes.mockResolvedValue(failed("invalid_input"));
-  render(InvitationCard, { source: source() });
+  render(InvitationList, { sources: [source()] });
   await expect.element(page.getByText("This calendar invitation could not be read.")).toBeVisible();
 });
 
@@ -324,4 +324,91 @@ test("a message with an invitation part shows the card above its body", async ()
   await expect.element(page.getByRole("heading", { name: "Quarterly planning" })).toBeVisible();
   expect(native.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 1, 1);
   expect(native.parse).toHaveBeenCalledWith("QkVHSU4=", ["me@example.com"], ["boss@example.com"]);
+});
+
+test("a message with two events shows two cards", async () => {
+  setup();
+  native.parse
+    .mockResolvedValueOnce(
+      ok(invitation({ id: "inv-1", uid: "u1", summary: "Quarterly planning" })),
+    )
+    .mockResolvedValueOnce(ok(invitation({ id: "inv-2", uid: "u2", summary: "Budget review" })));
+  const header = message(1, { from: [{ name: "Boss", email: "boss@example.com" }] });
+  native.mailAccounts.mockResolvedValue(ok([account]));
+  native.mailFolders.mockResolvedValue(ok(folders));
+  native.mailMessages.mockResolvedValue(pageOf([header]));
+  native.mailMessage.mockResolvedValue(
+    ok(
+      body(header, {
+        invitations: [
+          { part: 1, method: "REQUEST", filename: "a.ics", size: 120 },
+          { part: 2, method: "REQUEST", filename: "b.ics", size: 120 },
+        ],
+      }),
+    ),
+  );
+  native.setFlags.mockResolvedValue(ok(null));
+  render(MailPage);
+  await page.getByRole("button", { name: /Subject 1/u }).click();
+  await expect.element(page.getByRole("heading", { name: "Quarterly planning" })).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Budget review" })).toBeVisible();
+  expect(native.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 1, 1);
+  expect(native.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 1, 2);
+});
+
+test("the same event as a calendar part and an attachment shows one card", async () => {
+  setup();
+  native.parse
+    .mockResolvedValueOnce(
+      ok(invitation({ id: "inv-1", uid: "u1", summary: "Quarterly planning" })),
+    )
+    .mockResolvedValueOnce(
+      ok(invitation({ id: "inv-2", uid: "u1", summary: "Quarterly planning" })),
+    );
+  const header = message(1, { from: [{ name: "Boss", email: "boss@example.com" }] });
+  native.mailAccounts.mockResolvedValue(ok([account]));
+  native.mailFolders.mockResolvedValue(ok(folders));
+  native.mailMessages.mockResolvedValue(pageOf([header]));
+  native.mailMessage.mockResolvedValue(
+    ok(
+      body(header, {
+        invitations: [
+          { part: 1, method: "REQUEST", filename: "a.ics", size: 120 },
+          { part: 2, method: null, filename: "invite.ics", size: 120 },
+        ],
+      }),
+    ),
+  );
+  native.setFlags.mockResolvedValue(ok(null));
+  render(MailPage);
+  await page.getByRole("button", { name: /Subject 1/u }).click();
+  await expect.element(page.getByRole("heading", { name: "Quarterly planning" })).toBeVisible();
+  await expect.poll(() => document.querySelectorAll("h3, h4").length).toBeGreaterThanOrEqual(0);
+  await expect(page.getByRole("heading", { name: "Quarterly planning" }).elements()).toHaveLength(
+    1,
+  );
+});
+
+test("an alias is passed as an own address", async () => {
+  setup();
+  const header = message(1, { from: [{ name: "Boss", email: "boss@example.com" }] });
+  native.mailAccounts.mockResolvedValue(ok([{ ...account, aliases: ["team@example.com"] }]));
+  native.mailFolders.mockResolvedValue(ok(folders));
+  native.mailMessages.mockResolvedValue(pageOf([header]));
+  native.mailMessage.mockResolvedValue(
+    ok(
+      body(header, {
+        invitations: [{ part: 1, method: "REQUEST", filename: "invite.ics", size: 120 }],
+      }),
+    ),
+  );
+  native.setFlags.mockResolvedValue(ok(null));
+  render(MailPage);
+  await page.getByRole("button", { name: /Subject 1/u }).click();
+  await expect.element(page.getByRole("heading", { name: "Quarterly planning" })).toBeVisible();
+  expect(native.parse).toHaveBeenCalledWith(
+    "QkVHSU4=",
+    ["me@example.com", "team@example.com"],
+    ["boss@example.com"],
+  );
 });

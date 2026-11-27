@@ -39,7 +39,7 @@ export type InvitationSource = {
   from: readonly MailAddressV1[];
   /** The message's Message-ID, for threading the answer. */
   messageId: string | null;
-  /** The account's own addresses (the account address; it has no aliases). */
+  /** The account's own addresses: its address and its aliases. */
   own: readonly string[];
   /** The account's display name, for the answer's text. */
   ownName: string;
@@ -95,6 +95,11 @@ export class MailInvitation {
   private generation = 0;
 
   constructor(private readonly source: InvitationSource) {}
+
+  /** The message's From addresses, so the card can name the sender in its warning. */
+  get from() {
+    return this.source.from;
+  }
 
   /**
    * The sender check, for display only: the backend runs the same check on the

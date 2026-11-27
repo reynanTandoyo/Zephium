@@ -187,10 +187,9 @@ const hasControl = (value: string) => {
   return false;
 };
 
-/** The scheme of a URL the way a browser would read it, or `null` when relative. */
-function schemeOf(raw: string): string | null {
+/** The scheme of an already-decoded URL the way a browser would read it, or `null` when relative. */
+function schemeOf(decoded: string): string | null {
   // Browsers drop tabs, newlines and leading C0 controls or spaces before parsing.
-  const decoded = decodeEntities(raw);
   let cleaned = "";
   for (let at = 0; at < decoded.length; at += 1) {
     if (!invisible(decoded.charCodeAt(at))) cleaned += decoded[at];
@@ -381,7 +380,7 @@ export function sanitizeMailHtml(input: string, options: SanitizeOptions = {}): 
     const style = get("style");
     const safeStyle = style === undefined ? "" : sanitizeStyle(style);
     if (safeStyle) parts.push(`style="${escapeAttribute(safeStyle)}"`);
-    const scheme = src === undefined ? null : schemeOf(src);
+    const scheme = src === undefined ? null : schemeOf(decodeEntities(src));
     let shown: string | null = null;
     let kind: "inline" | "remote" | "blocked" = "blocked";
     if (src !== undefined && scheme === "cid") {

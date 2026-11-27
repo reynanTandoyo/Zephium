@@ -3753,6 +3753,8 @@
   "mail_settings_colour_hex": "Valor del color (hex)",
   "mail_settings_colour_invalid": "No es un color",
   "mail_settings_signature": "Firma",
+  "mail_settings_aliases": "Otras direcciones",
+  "mail_settings_aliases_hint": "Una por línea. Las invitaciones de calendario enviadas a estas direcciones pueden responderse desde esta cuenta.",
   "mail_settings_save": "Guardar cambios",
   "mail_settings_saved": "Guardado",
   "mail_settings_remove": "Quitar cuenta",

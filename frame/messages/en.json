@@ -3832,6 +3832,8 @@
   "mail_settings_colour_hex": "Colour value (hex)",
   "mail_settings_colour_invalid": "Not a colour",
   "mail_settings_signature": "Signature",
+  "mail_settings_aliases": "Other addresses",
+  "mail_settings_aliases_hint": "One per line. Calendar invitations sent to these addresses can be answered from this account.",
   "mail_settings_save": "Save changes",
   "mail_settings_saved": "Saved",
   "mail_settings_remove": "Remove account",

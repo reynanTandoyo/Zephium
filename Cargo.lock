@@ -7971,6 +7971,7 @@ dependencies = [
  "mail-builder",
  "mail-parser",
  "quick-xml",
+ "ring",
  "rustls",
  "rustls-native-certs",
  "serde",

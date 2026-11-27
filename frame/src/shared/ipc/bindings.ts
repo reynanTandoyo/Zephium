@@ -2096,6 +2096,8 @@ export type MailAccountUpdateV1 = {
 	password: string | null,
 	/**  A handle from `oauth_sign_in` to sign an OAuth account in again. */
 	oauth_grant?: string | null,
+	/**  Replacement alias list; absent or `null` keeps the current aliases. */
+	aliases?: string[] | null,
 };
 
 /**  An account as the frame sees it. There is no password field. */
@@ -2119,6 +2121,11 @@ export type MailAccountV1 = {
 	 *  or token needs attention. Cleared by updating the account or refreshing.
 	 */
 	sign_in_failed?: boolean,
+	/**
+	 *  Other addresses (aliases) of this account, used to recognise invitations
+	 *  addressed to the person.
+	 */
+	aliases?: string[],
 };
 
 export type MailAddressV1 = {

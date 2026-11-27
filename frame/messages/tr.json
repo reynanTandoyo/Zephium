@@ -3753,6 +3753,8 @@
   "mail_settings_colour_hex": "Renk değeri (hex)",
   "mail_settings_colour_invalid": "Renk değil",
   "mail_settings_signature": "İmza",
+  "mail_settings_aliases": "Diğer adresler",
+  "mail_settings_aliases_hint": "Her satıra bir adres yazın. Bu adreslere gönderilen takvim davetleri bu hesaptan yanıtlanabilir.",
   "mail_settings_save": "Değişiklikleri kaydet",
   "mail_settings_saved": "Kaydedildi",
   "mail_settings_remove": "Hesabı kaldır",

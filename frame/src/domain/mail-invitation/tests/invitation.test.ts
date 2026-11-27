@@ -1,6 +1,14 @@
 import { expect, test } from "vitest";
 import { invitation } from "./fixtures";
-import { canApply, canRespond, checkSender, oneLine, parseWhen, timeText } from "../checks";
+import {
+  canApply,
+  canRespond,
+  checkSender,
+  distinctByEvent,
+  oneLine,
+  parseWhen,
+  timeText,
+} from "../checks";
 
 const from = (...emails: string[]) => emails.map((email) => ({ name: null, email }));
 
@@ -113,4 +121,21 @@ test("times are read in the viewer's zone, whole days end the day before their e
 test("text that goes into a reply is one bounded line", () => {
   expect(oneLine("a\r\nBcc: x@y.z", 50)).toBe("a Bcc: x@y.z");
   expect(oneLine("x".repeat(500), 200)).toHaveLength(200);
+});
+
+test("distinctByEvent keeps one ready card per event, in part order", () => {
+  const firstU1 = { state: "ready", invitation: { uid: "u1", recurrence_id: null } };
+  const secondU1 = { state: "ready", invitation: { uid: "u1", recurrence_id: null } };
+  const loadingU3 = { state: "loading", invitation: { uid: "u3", recurrence_id: null } };
+  const failed = { state: "failed", invitation: null };
+  const u2 = { state: "ready", invitation: { uid: "u2", recurrence_id: null } };
+  const u1Instance = {
+    state: "ready",
+    invitation: { uid: "u1", recurrence_id: "20261120T090000Z" },
+  };
+  expect(distinctByEvent([firstU1, secondU1, loadingU3, failed, u2, u1Instance])).toEqual([
+    firstU1,
+    u2,
+    u1Instance,
+  ]);
 });

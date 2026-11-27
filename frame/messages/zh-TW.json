@@ -3753,6 +3753,8 @@
   "mail_settings_colour_hex": "顏色值（十六進位）",
   "mail_settings_colour_invalid": "不是有效的顏色",
   "mail_settings_signature": "簽名",
+  "mail_settings_aliases": "其他地址",
+  "mail_settings_aliases_hint": "每行一個。寄送到這些地址的行事曆邀請可以透過此帳戶回覆。",
   "mail_settings_save": "儲存變更",
   "mail_settings_saved": "已儲存",
   "mail_settings_remove": "移除帳戶",

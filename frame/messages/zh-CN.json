@@ -3753,6 +3753,8 @@
   "mail_settings_colour_hex": "颜色值（十六进制）",
   "mail_settings_colour_invalid": "不是有效的颜色",
   "mail_settings_signature": "签名",
+  "mail_settings_aliases": "其他地址",
+  "mail_settings_aliases_hint": "每行一个。发送到这些地址的日历邀请可以通过此账户回复。",
   "mail_settings_save": "保存更改",
   "mail_settings_saved": "已保存",
   "mail_settings_remove": "移除账户",

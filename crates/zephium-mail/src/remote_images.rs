@@ -21,7 +21,7 @@
 use crate::error::MailError;
 use base64::Engine as _;
 use futures::stream::{self, StreamExt};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 use url::{Host, Url};
 
@@ -198,6 +198,60 @@ pub fn check_url(raw: &str) -> Result<Url, MailError> {
 #[must_use]
 pub fn redirect_allowed(followed: usize, next: &Url) -> bool {
     followed < MAX_REMOTE_REDIRECTS && check_url(next.as_str()).is_ok()
+}
+
+/// Most addresses kept for one host.
+pub const MAX_PINNED_ADDRESSES: usize = 16;
+
+/// Resolves and checks `url` before connecting directly or handing it to a proxy.
+///
+/// Direct callers connect only to these addresses; proxied callers check them
+/// before sending the host name to the proxy. IP literals are returned directly
+/// without calling `lookup`, and all returned ports are zeroed.
+///
+/// # Errors
+///
+/// Returns [`MailError::InvalidInput`] if the URL is disallowed or any
+/// resolved address is not public, and [`MailError::Offline`] if `lookup`
+/// fails or returns no addresses.
+pub fn checked_addresses(
+    url: &Url,
+    lookup: impl FnOnce(&str) -> std::io::Result<Vec<SocketAddr>>,
+) -> Result<Vec<SocketAddr>, MailError> {
+    check_url(url.as_str())?;
+    match url.host() {
+        Some(Host::Ipv4(ip)) => Ok(vec![SocketAddr::new(IpAddr::V4(ip), 0)]),
+        Some(Host::Ipv6(ip)) => Ok(vec![SocketAddr::new(IpAddr::V6(ip), 0)]),
+        Some(Host::Domain(name)) => {
+            let found = lookup(name).map_err(|_| MailError::Offline)?;
+            if found.is_empty() {
+                return Err(MailError::Offline);
+            }
+            if found.iter().any(|a| !is_public_ip(a.ip())) {
+                return Err(MailError::InvalidInput);
+            }
+            Ok(found
+                .into_iter()
+                .take(MAX_PINNED_ADDRESSES)
+                .map(|a| SocketAddr::new(a.ip(), 0))
+                .collect())
+        }
+        None => Err(MailError::InvalidInput),
+    }
+}
+
+/// Resolves a redirect `Location` relative to `current` and checks it against
+/// [`redirect_allowed`].
+#[must_use]
+pub fn next_hop(followed: usize, current: &Url, location: &str) -> Option<Url> {
+    if location.is_empty()
+        || location.len() > MAX_REMOTE_URL_BYTES
+        || location.chars().any(char::is_control)
+    {
+        return None;
+    }
+    let next = current.join(location).ok()?;
+    redirect_allowed(followed, &next).then_some(next)
 }
 
 // ---------------------------------------------------------------------------
@@ -858,5 +912,101 @@ mod tests {
         assert_eq!(sniff_image(b"RIFF\0\0\0\0WAVEfmt "), None);
         assert_eq!(sniff_image(b"<svg"), None);
         assert_eq!(sniff_image(b""), None);
+    }
+
+    #[test]
+    fn a_name_with_any_private_address_is_refused() {
+        let url = Url::parse("https://img.example.com/a.png").unwrap();
+        let public = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34)), 443);
+        for private in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "192.168.0.9",
+            "169.254.1.1",
+            "::1",
+            "fe80::1",
+        ] {
+            let addr = SocketAddr::new(private.parse::<IpAddr>().unwrap(), 443);
+            let res = checked_addresses(&url, |_| Ok(vec![addr, public]));
+            assert_eq!(res, Err(MailError::InvalidInput), "{private}");
+        }
+        let ok = checked_addresses(&url, |_| Ok(vec![public])).unwrap();
+        assert_eq!(
+            ok,
+            vec![SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34)),
+                0
+            )]
+        );
+    }
+
+    #[test]
+    fn an_address_literal_needs_no_lookup() {
+        let url = Url::parse("https://93.184.216.34/a.png").unwrap();
+        let called = std::cell::Cell::new(false);
+        let addrs = checked_addresses(&url, |_| {
+            called.set(true);
+            Ok(vec![])
+        })
+        .unwrap();
+        assert!(!called.get());
+        assert_eq!(
+            addrs,
+            vec![SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34)),
+                0
+            )]
+        );
+    }
+
+    #[test]
+    fn a_failed_or_empty_lookup_is_offline() {
+        let url = Url::parse("https://img.example.com/a.png").unwrap();
+        assert_eq!(
+            checked_addresses(&url, |_| Err(std::io::Error::from(
+                std::io::ErrorKind::NotFound
+            ))),
+            Err(MailError::Offline)
+        );
+        assert_eq!(
+            checked_addresses(&url, |_| Ok(vec![])),
+            Err(MailError::Offline)
+        );
+    }
+
+    #[test]
+    fn unsafe_urls_are_refused_before_any_lookup() {
+        for raw in [
+            "http://example.com/a.png",
+            "https://localhost/a.png",
+            "https://10.0.0.1/a.png",
+        ] {
+            let url = Url::parse(raw).unwrap();
+            let called = std::cell::Cell::new(false);
+            let res = checked_addresses(&url, |_| {
+                called.set(true);
+                Ok(vec![])
+            });
+            assert_eq!(res, Err(MailError::InvalidInput), "{raw}");
+            assert!(!called.get(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn redirect_locations_are_joined_counted_and_rechecked() {
+        let current = Url::parse("https://img.example.com/a/x.png").unwrap();
+        assert_eq!(
+            next_hop(0, &current, "/b.png").map(|u| u.to_string()),
+            Some("https://img.example.com/b.png".to_owned())
+        );
+        assert_eq!(next_hop(0, &current, "https://10.0.0.1/x"), None);
+        assert_eq!(next_hop(0, &current, "http://img.example.com/x"), None);
+        assert_eq!(next_hop(0, &current, ""), None);
+        let too_long = format!(
+            "https://img.example.com/{}",
+            "a".repeat(MAX_REMOTE_URL_BYTES)
+        );
+        assert_eq!(next_hop(0, &current, &too_long), None);
+        assert_eq!(next_hop(MAX_REMOTE_REDIRECTS, &current, "/b.png"), None);
     }
 }

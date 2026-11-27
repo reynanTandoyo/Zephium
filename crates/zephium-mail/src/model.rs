@@ -86,6 +86,42 @@ pub fn email_ok(email: &str) -> bool {
         })
 }
 
+/// Validates and normalizes an account's alias addresses.
+///
+/// Trims each entry, drops blank entries, deduplicates (ignoring ASCII case)
+/// against the account's primary address and earlier aliases, and preserves
+/// input order.
+///
+/// # Errors
+///
+/// Returns [`MailError::TooLarge`] when more than `MAX_ALIASES * 4` raw entries
+/// or more than `MAX_ALIASES` non-blank entries are provided, and
+/// [`MailError::InvalidInput`] when any non-blank entry is not a valid address.
+pub fn clean_aliases(email: &str, aliases: &[String]) -> Result<Vec<String>> {
+    if aliases.len() > limits::MAX_ALIASES * 4 {
+        return Err(MailError::TooLarge);
+    }
+    let non_blank: Vec<&str> = aliases
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if non_blank.len() > limits::MAX_ALIASES {
+        return Err(MailError::TooLarge);
+    }
+    let mut kept: Vec<String> = Vec::with_capacity(non_blank.len());
+    for entry in non_blank {
+        if !email_ok(entry) {
+            return Err(MailError::InvalidInput);
+        }
+        if entry.eq_ignore_ascii_case(email) || kept.iter().any(|k| k.eq_ignore_ascii_case(entry)) {
+            continue;
+        }
+        kept.push(entry.to_owned());
+    }
+    Ok(kept)
+}
+
 /// True for an account id.
 #[must_use]
 pub fn id_ok(id: &str) -> bool {
@@ -517,5 +553,46 @@ mod tests {
         ] {
             assert!(!email_ok(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn aliases_are_trimmed_deduplicated_and_keep_their_order() {
+        let input: Vec<String> = [
+            " Team@Example.com ",
+            "",
+            "team@example.com",
+            "ME@example.com",
+            "sales@example.org",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        assert_eq!(
+            clean_aliases("me@example.com", &input).unwrap(),
+            vec!["Team@Example.com", "sales@example.org"]
+        );
+        assert!(clean_aliases("me@example.com", &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn bad_or_too_many_aliases_are_refused() {
+        assert_eq!(
+            clean_aliases("me@example.com", &["not an address".into()]),
+            Err(MailError::InvalidInput)
+        );
+        assert_eq!(
+            clean_aliases("me@example.com", &["a@x.com\r\nBcc: x@y.example".into()]),
+            Err(MailError::InvalidInput)
+        );
+        let eleven: Vec<String> = (0..11).map(|i| format!("a{i}@example.com")).collect();
+        assert_eq!(
+            clean_aliases("me@example.com", &eleven),
+            Err(MailError::TooLarge)
+        );
+        let forty_one = vec![String::new(); 41];
+        assert_eq!(
+            clean_aliases("me@example.com", &forty_one),
+            Err(MailError::TooLarge)
+        );
     }
 }

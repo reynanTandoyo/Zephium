@@ -76,5 +76,7 @@ pub const MAX_OUTGOING_BYTES: usize = 35 * 1024 * 1024;
 pub const MAX_ACCOUNT_TEXT_BYTES: usize = 8 * 1024;
 /// Accounts kept.
 pub const MAX_ACCOUNTS: usize = 16;
+/// Other addresses (aliases) of one account.
+pub const MAX_ALIASES: usize = 10;
 /// Bytes of message bodies the local cache keeps in total.
 pub const MAX_CACHED_BODY_BYTES: usize = 256 * 1024 * 1024;

@@ -42,6 +42,12 @@ const SETTING_ORDER: &str = "mail.account_order";
 /// JSON map of account id to that account's ordered rules (T-0036). Rules see
 /// only their own account's Inbox headers. Bounded by [`rules::MAX_RULES_BYTES`].
 const SETTING_RULES: &str = "mail.rules";
+/// JSON map of account id to that account's cleaned aliases, at most
+/// [`zephium_mail::limits::MAX_ALIASES`] each, never an address of another account.
+const SETTING_ALIASES: &str = "mail.aliases";
+/// JSON array of account ids whose sign-in was refused, kept across restarts
+/// so watchers do not retry until the account is updated or manually synced.
+const SETTING_SIGN_IN_FAILED: &str = "mail.sign_in_failed";
 const EVENT_COMPOSE: &str = "zephium:mail-compose";
 const MAX_IN_FLIGHT: usize = 8;
 const MAX_DRAFT_BYTES: usize = 48 * 1024 * 1024;
@@ -134,6 +140,11 @@ pub(crate) struct MailAccountV1 {
     /// or token needs attention. Cleared by updating the account or refreshing.
     #[serde(default)]
     pub(crate) sign_in_failed: bool,
+    /// Other addresses (aliases) of this account, used to recognise invitations
+    /// addressed to the person.
+    #[serde(default)]
+    #[specta(optional)]
+    pub(crate) aliases: Vec<String>,
 }
 
 /// The OAuth identity of an account. No token.
@@ -189,6 +200,10 @@ pub(crate) struct MailAccountUpdateV1 {
     #[serde(default)]
     #[specta(optional)]
     pub(crate) oauth_grant: Option<String>,
+    /// Replacement alias list; absent or `null` keeps the current aliases.
+    #[serde(default)]
+    #[specta(optional)]
+    pub(crate) aliases: Option<Vec<String>>,
 }
 
 impl Drop for MailAccountUpdateV1 {
@@ -562,6 +577,7 @@ fn account_out(account: &Account) -> MailAccountV1 {
                 tenant: tenant.clone(),
             }),
         },
+        aliases: aliases_of(account),
     }
 }
 
@@ -598,6 +614,48 @@ fn auth_map() -> HashMap<String, AuthKind> {
 /// How an account signs in; anything unreadable is a password account.
 fn auth_of(id: &str) -> AuthKind {
     auth_map().remove(id).unwrap_or_default()
+}
+
+/// Serializes the read-modify-write of the alias map.
+static ALIASES_LOCK: Mutex<()> = Mutex::new(());
+
+fn alias_map() -> HashMap<String, Vec<String>> {
+    use zephium_core::ports::store::Store;
+    let mut map: HashMap<String, Vec<String>> = APP_STORE
+        .get()
+        .and_then(|store| store.app_setting(SETTING_ALIASES))
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    map.retain(|id, _| mail::id_ok(id));
+    map
+}
+
+fn aliases_of(account: &Account) -> Vec<String> {
+    alias_map()
+        .remove(&account.id)
+        .and_then(|list| mail::clean_aliases(&account.email, &list).ok())
+        .unwrap_or_default()
+}
+
+fn store_aliases(account: &Account, aliases: &[String]) -> Result<Vec<String>, MailError> {
+    use zephium_core::ports::store::Store;
+    let cleaned = mail::clean_aliases(&account.email, aliases)?;
+    let _guard = ALIASES_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut map = alias_map();
+    if cleaned.is_empty() {
+        map.remove(&account.id);
+    } else {
+        map.insert(account.id.clone(), cleaned.clone());
+    }
+    let json = serde_json::to_string(&map).map_err(|_| MailError::Internal)?;
+    if APP_STORE
+        .get()
+        .is_some_and(|store| store.set_app_setting(SETTING_ALIASES.to_owned(), json))
+    {
+        Ok(cleaned)
+    } else {
+        Err(MailError::Busy)
+    }
 }
 
 /// Records (or, for `None`, forgets) an account's OAuth identity.
@@ -1130,7 +1188,7 @@ fn runtime() -> std::sync::Arc<Runtime> {
                 )
                 .with_tokens(oauth::token_manager()),
                 watchers: Mutex::new(HashMap::new()),
-                sign_in_failed: Mutex::new(std::collections::HashSet::new()),
+                sign_in_failed: Mutex::new(load_sign_in_failed()),
             })
         })
         .clone()
@@ -1418,6 +1476,36 @@ fn watch_failure(error: MailError, backoff: u64) -> WatchStep {
     }
 }
 
+fn parse_sign_in_failed(json: &str) -> std::collections::HashSet<String> {
+    serde_json::from_str::<Vec<String>>(json)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|id| mail::id_ok(id))
+        .collect()
+}
+
+fn serialize_sign_in_failed(set: &std::collections::HashSet<String>) -> Option<String> {
+    let mut ids: Vec<&str> = set.iter().map(String::as_str).collect();
+    ids.sort_unstable();
+    serde_json::to_string(&ids).ok()
+}
+
+fn load_sign_in_failed() -> std::collections::HashSet<String> {
+    use zephium_core::ports::store::Store;
+    APP_STORE
+        .get()
+        .and_then(|store| store.app_setting(SETTING_SIGN_IN_FAILED))
+        .map(|json| parse_sign_in_failed(&json))
+        .unwrap_or_default()
+}
+
+fn save_sign_in_failed(set: &std::collections::HashSet<String>) {
+    use zephium_core::ports::store::Store;
+    if let (Some(json), Some(store)) = (serialize_sign_in_failed(set), APP_STORE.get()) {
+        let _ = store.set_app_setting(SETTING_SIGN_IN_FAILED.to_owned(), json);
+    }
+}
+
 fn is_sign_in_failed(account_id: &str) -> bool {
     runtime()
         .sign_in_failed
@@ -1428,11 +1516,15 @@ fn is_sign_in_failed(account_id: &str) -> bool {
 /// Records or clears the sign-in state and tells the frame when it changed.
 fn set_sign_in_failed(app: &tauri::AppHandle, runtime: &Runtime, account_id: &str, failed: bool) {
     let changed = runtime.sign_in_failed.lock().is_ok_and(|mut set| {
-        if failed {
+        let changed = if failed {
             set.insert(account_id.to_owned())
         } else {
             set.remove(account_id)
+        };
+        if changed {
+            save_sign_in_failed(&set);
         }
+        changed
     });
     if changed {
         emit(
@@ -1532,48 +1624,128 @@ pub(crate) fn install(app: &tauri::AppHandle) {
 // Autoconfig over HTTPS
 // ---------------------------------------------------------------------------
 
-struct HttpsFetcher(reqwest::Client);
+type Lookup = fn(&str) -> std::io::Result<Vec<std::net::SocketAddr>>;
 
-impl HttpsFetcher {
-    fn new() -> Option<Self> {
-        // The same policy as the image fetcher: no proxy (it would resolve
-        // names where the address check cannot see), public addresses only
-        // at connect time, and every redirect passes `check_url` again, so a
-        // redirect cannot lead to a private, loopback or link-local host.
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(8))
+fn system_lookup(host: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+    std::net::ToSocketAddrs::to_socket_addrs(&(host, 0)).map(Iterator::collect)
+}
+
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// HTTPS fetcher for public targets: each hop is resolved and checked locally
+/// before connecting, direct connections are pinned to the checked addresses,
+/// the system proxy is used when set, and requests carry no cookies or referrer
+/// over `https:` only.
+struct PublicHttps {
+    timeout: Duration,
+    connect_timeout: Duration,
+    lookup: Lookup,
+    proxy: Option<String>,
+}
+
+impl PublicHttps {
+    fn new(timeout: Duration, connect_timeout: Duration) -> Self {
+        Self {
+            timeout,
+            connect_timeout,
+            lookup: system_lookup,
+            proxy: None,
+        }
+    }
+
+    #[cfg(test)]
+    fn with(lookup: Lookup, proxy: String) -> Self {
+        Self {
+            timeout: Duration::from_secs(8),
+            connect_timeout: Duration::from_secs(8),
+            lookup,
+            proxy: Some(proxy),
+        }
+    }
+
+    fn client(
+        &self,
+        url: &reqwest::Url,
+        pinned: &[std::net::SocketAddr],
+    ) -> Result<reqwest::Client, MailError> {
+        let mut builder = reqwest::Client::builder()
             .user_agent("Zephium")
-            .no_proxy()
             .https_only(true)
             .referer(false)
-            .dns_resolver(std::sync::Arc::new(PublicOnlyResolver))
-            .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                // `previous` includes the first request.
-                let followed = attempt.previous().len().saturating_sub(1);
-                if remote_images::redirect_allowed(followed, attempt.url()) {
-                    attempt.follow()
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .pool_max_idle_per_host(0)
+            .connect_timeout(self.connect_timeout)
+            .timeout(self.timeout);
+        if let Some(domain) = url.domain() {
+            builder = builder.resolve_to_addrs(domain, pinned);
+        }
+        if let Some(proxy) = &self.proxy {
+            builder = builder
+                .proxy(reqwest::Proxy::all(proxy.as_str()).map_err(|_| MailError::Internal)?);
+        }
+        builder.build().map_err(|_| MailError::Internal)
+    }
+
+    async fn get(
+        &self,
+        raw: &str,
+        accept: Option<&'static str>,
+    ) -> Result<reqwest::Response, MailError> {
+        let mut url = remote_images::check_url(raw)?;
+        for followed in 0..=remote_images::MAX_REMOTE_REDIRECTS {
+            let target = url.clone();
+            let lookup = self.lookup;
+            let pinned = tokio::time::timeout(
+                LOOKUP_TIMEOUT,
+                tokio::task::spawn_blocking(move || {
+                    remote_images::checked_addresses(&target, lookup)
+                }),
+            )
+            .await
+            .map_err(|_| MailError::Timeout)?
+            .map_err(|_| MailError::Internal)??;
+            let client = self.client(&url, &pinned)?;
+            let mut req = client.get(url.clone());
+            if let Some(accept) = accept {
+                req = req.header("accept", accept);
+            }
+            let response = req.send().await.map_err(|error| {
+                if error.is_timeout() {
+                    MailError::Timeout
                 } else {
-                    attempt.stop()
+                    MailError::Offline
                 }
-            }))
-            .build()
-            .ok()?;
-        Some(Self(client))
+            })?;
+            if !response.status().is_redirection() {
+                return Ok(response);
+            }
+            url = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|location| remote_images::next_hop(followed, &url, location))
+                .ok_or(MailError::NotFound)?;
+        }
+        Err(MailError::NotFound)
+    }
+}
+
+struct HttpsFetcher(PublicHttps);
+
+impl HttpsFetcher {
+    fn new() -> Self {
+        Self(PublicHttps::new(
+            Duration::from_secs(8),
+            Duration::from_secs(8),
+        ))
     }
 }
 
 impl ConfigFetcher for HttpsFetcher {
     fn fetch<'a>(&'a self, url: &'a str) -> BoxFuture<'a, Result<Vec<u8>, MailError>> {
         Box::pin(async move {
-            // Plain `https:` to a public host; the resolver checks the addresses.
-            let url = remote_images::check_url(url)?;
-            let mut response = self
-                .0
-                .get(url)
-                .send()
-                .await
-                .map_err(|_| MailError::Offline)?;
-            // A redirect the policy stopped arrives as a 3xx: not a config.
+            let mut response = self.0.get(url, None).await?;
             if !response.status().is_success()
                 || remote_images::check_url(response.url().as_str()).is_err()
             {
@@ -1601,64 +1773,17 @@ impl ConfigFetcher for HttpsFetcher {
 // Remote images over HTTPS
 // ---------------------------------------------------------------------------
 
-/// Resolves a host name and keeps only public addresses, so a name that
-/// points inside the person's network (or changes its answer between a check
-/// and the connection) cannot be used to reach it.
-struct PublicOnlyResolver;
-
-fn public_only(addresses: Vec<std::net::SocketAddr>) -> Vec<std::net::SocketAddr> {
-    addresses
-        .into_iter()
-        .filter(|address| remote_images::is_public_ip(address.ip()))
-        .collect()
-}
-
-impl reqwest::dns::Resolve for PublicOnlyResolver {
-    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
-        let host = name.as_str().to_owned();
-        Box::pin(async move {
-            let found = tokio::task::spawn_blocking(move || {
-                std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), 0))
-                    .map(|addresses| addresses.collect::<Vec<_>>())
-            })
-            .await
-            .map_err(|error| Box::new(error) as Box<dyn std::error::Error + Send + Sync>)??;
-            let public = public_only(found);
-            if public.is_empty() {
-                return Err("no public address".into());
-            }
-            Ok(Box::new(public.into_iter()) as reqwest::dns::Addrs)
-        })
-    }
-}
-
-/// Fetches remote images: no cookies, no referrer, no proxy (a proxy would
-/// resolve names where the address check cannot see), `https` only, a bounded
-/// number of redirects that each pass the same URL policy.
-struct ReqwestImages(reqwest::Client);
+/// Fetches remote images: no cookies, no referrer, `https` only, every hop
+/// checked against public addresses before connecting directly or through the
+/// system proxy, with a bounded number of redirects.
+struct ReqwestImages(PublicHttps);
 
 impl ReqwestImages {
-    fn new() -> Option<Self> {
-        let client = reqwest::Client::builder()
-            .user_agent("Zephium")
-            .no_proxy()
-            .https_only(true)
-            .referer(false)
-            .connect_timeout(Duration::from_secs(6))
-            .timeout(remote_images::REMOTE_IMAGE_TIMEOUT)
-            .dns_resolver(std::sync::Arc::new(PublicOnlyResolver))
-            .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                // `previous` includes the first request.
-                let followed = attempt.previous().len().saturating_sub(1);
-                if remote_images::redirect_allowed(followed, attempt.url()) {
-                    attempt.follow()
-                } else {
-                    attempt.stop()
-                }
-            }))
-            .build()
-            .ok()?;
-        Some(Self(client))
+    fn new() -> Self {
+        Self(PublicHttps::new(
+            remote_images::REMOTE_IMAGE_TIMEOUT,
+            Duration::from_secs(6),
+        ))
     }
 }
 
@@ -1669,22 +1794,13 @@ impl ImageFetcher for ReqwestImages {
         max_bytes: usize,
     ) -> BoxFuture<'a, Result<FetchedImage, MailError>> {
         Box::pin(async move {
-            // The policy again, in case a caller skipped it.
-            remote_images::check_url(url.as_str())?;
             let mut response = self
                 .0
-                .get(url.clone())
-                .header("accept", "image/png,image/jpeg,image/gif,image/webp")
-                .send()
-                .await
-                .map_err(|error| {
-                    if error.is_timeout() {
-                        MailError::Timeout
-                    } else {
-                        MailError::Offline
-                    }
-                })?;
-            // A redirect that the policy stopped arrives as a 3xx: not an image.
+                .get(
+                    url.as_str(),
+                    Some("image/png,image/jpeg,image/gif,image/webp"),
+                )
+                .await?;
             if !response.status().is_success()
                 || remote_images::check_url(response.url().as_str()).is_err()
             {
@@ -1728,7 +1844,7 @@ pub(crate) async fn mail_autoconfig(
     email: String,
 ) -> Reply<MailAutoconfigV1> {
     let _permit = gate(&caller, "mail_autoconfig")?;
-    let fetcher = HttpsFetcher::new().ok_or(MailErrorV1::Internal)?;
+    let fetcher = HttpsFetcher::new();
     let found = autoconfig::discover(email.trim(), &fetcher).await;
     log("autoconfig", found.is_ok());
     Ok(match found? {
@@ -1944,6 +2060,9 @@ pub(crate) async fn mail_update_account(
             ..account
         };
         account.validate()?;
+        if let Some(list) = &update.aliases {
+            mail::clean_aliases(&account.email, list)?;
+        }
         if let Some(handle) = &update.oauth_grant {
             let grant = oauth::take_grant(handle).ok_or(MailError::InvalidInput)?;
             oauth::token_manager().adopt(&account.id, &grant).await?;
@@ -1957,6 +2076,9 @@ pub(crate) async fn mail_update_account(
         let record = account_record(&account);
         if !db(move |cache| cache.save_account(&record)).await? {
             return Err(MailError::Busy);
+        }
+        if let Some(list) = &update.aliases {
+            store_aliases(&account, list)?;
         }
         // Server settings or the password may have changed: start clean.
         runtime().engine.forget(&account.id).await;
@@ -2001,12 +2123,25 @@ pub(crate) async fn mail_remove_account(caller: WebviewWindow, account: String) 
             stop.notify_one();
         }
         if let Ok(mut failed) = runtime.sign_in_failed.lock() {
-            failed.remove(&account);
+            if failed.remove(&account) {
+                save_sign_in_failed(&failed);
+            }
         }
         runtime.engine.forget(&account).await;
         OsVault.remove(&account)?;
         oauth::token_manager().sign_out(&account).await?;
         set_auth(&account, None);
+        {
+            // Forget its aliases (best effort).
+            use zephium_core::ports::store::Store;
+            let _guard = ALIASES_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let mut map = alias_map();
+            if map.remove(&account).is_some() {
+                if let (Ok(json), Some(store)) = (serde_json::to_string(&map), APP_STORE.get()) {
+                    let _ = store.set_app_setting(SETTING_ALIASES.to_owned(), json);
+                }
+            }
+        }
         {
             // Forget its place in the order (best effort).
             let _guard = ORDER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -2246,7 +2381,7 @@ pub(crate) async fn mail_fetch_remote_images(
         let account = load_account(&account).await?;
         let body = read_body(&account, &folder, uid).await?;
         let html = body.html.as_deref().ok_or(MailError::InvalidInput)?;
-        let fetcher = ReqwestImages::new().ok_or(MailError::Internal)?;
+        let fetcher = ReqwestImages::new();
         remote_images::fetch_remote_images(html, &urls, &fetcher).await
     }
     .await;
@@ -3038,7 +3173,7 @@ mod tests {
 
     #[test]
     fn the_autoconfig_client_refuses_private_targets_and_redirects_to_them() {
-        let fetcher = HttpsFetcher::new().expect("client");
+        let fetcher = HttpsFetcher::new();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -3073,28 +3208,8 @@ mod tests {
     }
 
     #[test]
-    fn the_image_resolver_drops_every_non_public_address() {
-        let addresses = [
-            "127.0.0.1",
-            "10.1.2.3",
-            "192.168.0.9",
-            "169.254.1.1",
-            "::1",
-            "fe80::1",
-            "93.184.216.34",
-        ]
-        .iter()
-        .map(|ip| std::net::SocketAddr::new(ip.parse().expect("ip"), 0))
-        .collect();
-        let kept = public_only(addresses);
-        assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].ip().to_string(), "93.184.216.34");
-        assert!(public_only(vec!["10.0.0.1:0".parse().expect("addr")]).is_empty());
-    }
-
-    #[test]
     fn the_image_client_builds_and_refuses_unsafe_urls_before_any_request() {
-        let fetcher = ReqwestImages::new().expect("client");
+        let fetcher = ReqwestImages::new();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -3108,6 +3223,56 @@ mod tests {
             let result = runtime.block_on(fetcher.fetch(&parsed, 1024));
             assert_eq!(result, Err(MailError::InvalidInput), "{url}");
         }
+    }
+
+    #[test]
+    fn a_checked_target_goes_to_the_proxy_by_name() {
+        use std::io::Read;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut buf = [0u8; 1024];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let _ = tx.send(String::from_utf8_lossy(&buf[..n]).into_owned());
+            }
+        });
+        let client = PublicHttps::with(
+            |_| Ok(vec![std::net::SocketAddr::from(([93, 184, 216, 34], 0))]),
+            format!("http://{addr}"),
+        );
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let result = runtime.block_on(client.get("https://images.example.com/a.png", None));
+        assert!(result.is_err());
+        let received = rx.recv_timeout(Duration::from_secs(5)).expect("connect");
+        assert!(
+            received.starts_with("CONNECT images.example.com:443 "),
+            "{received:?}"
+        );
+    }
+
+    #[test]
+    fn a_target_with_a_private_address_never_reaches_the_proxy() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        listener.set_nonblocking(true).expect("nonblocking");
+        let client = PublicHttps::with(
+            |_| Ok(vec![std::net::SocketAddr::from(([10, 0, 0, 7], 0))]),
+            format!("http://{addr}"),
+        );
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let result = runtime.block_on(client.get("https://images.example.com/a.png", None));
+        assert_eq!(result.unwrap_err(), MailError::InvalidInput);
+        let err = listener.accept().unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::WouldBlock);
     }
 
     #[test]
@@ -3252,5 +3417,69 @@ Bcc: x"
             converted.calendar.as_ref().map(|c| c.method.as_str()),
             Some("REPLY")
         );
+    }
+
+    #[test]
+    fn aliases_are_validated_before_storing() {
+        let account = Account {
+            id: "m00".into(),
+            display_name: "Ann".into(),
+            email: "ann@example.com".into(),
+            imap: Endpoint {
+                host: "imap.example.com".into(),
+                port: 993,
+                security: Security::Tls,
+            },
+            smtp: Endpoint {
+                host: "smtp.example.com".into(),
+                port: 587,
+                security: Security::StartTls,
+            },
+            username: "ann".into(),
+            colour: "#336699".into(),
+            signature: String::new(),
+            save_sent_copy: true,
+            auth: AuthKind::Password,
+        };
+        assert_eq!(
+            store_aliases(&account, &["bad".into()]),
+            Err(MailError::InvalidInput)
+        );
+        let eleven: Vec<String> = (0..11).map(|i| format!("a{i}@example.com")).collect();
+        assert_eq!(store_aliases(&account, &eleven), Err(MailError::TooLarge));
+        assert_eq!(
+            store_aliases(&account, &["team@example.com".into()]),
+            Err(MailError::Busy)
+        );
+        let json = r##"{
+            "id": "m00",
+            "display_name": "Ann",
+            "email": "ann@example.com",
+            "imap": {"host": "imap.example.com", "port": 993, "security": "tls"},
+            "smtp": {"host": "smtp.example.com", "port": 587, "security": "start_tls"},
+            "username": "ann",
+            "colour": "#336699",
+            "signature": "",
+            "save_sent_copy": true,
+            "password": null
+        }"##;
+        let update: MailAccountUpdateV1 = serde_json::from_str(json).expect("update");
+        assert!(update.aliases.is_none());
+    }
+
+    #[test]
+    fn sign_in_failed_round_trips_and_blocks_watcher_on_restart() {
+        let mut failed = std::collections::HashSet::new();
+        failed.insert("acc-1".to_owned());
+        let json = serialize_sign_in_failed(&failed).expect("json");
+        let restored = parse_sign_in_failed(&json);
+        assert!(restored.contains("acc-1"));
+        assert!(parse_sign_in_failed(r#"["../bad","acc-2"]"#) == ["acc-2".to_owned()].into());
+
+        let running = std::collections::HashSet::new();
+        let accounts = vec!["acc-1".to_owned(), "acc-2".to_owned()];
+        let (start, stop) = watcher_plan(true, &running, &accounts, &restored);
+        assert_eq!(start, vec!["acc-2".to_owned()]);
+        assert!(stop.is_empty());
     }
 }

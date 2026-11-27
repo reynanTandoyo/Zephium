@@ -25,6 +25,7 @@ base64.workspace = true
 zeroize = "=1.9.0"
 url.workspace = true
 ulid.workspace = true
+ring.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["net", "time", "io-util", "rt", "test-util", "macros", "sync"] }

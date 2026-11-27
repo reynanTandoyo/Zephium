@@ -8,6 +8,7 @@
 
 pub mod auth;
 pub mod autoconfig;
+pub mod cache_seal;
 pub mod engine;
 pub mod error;
 pub mod imap;

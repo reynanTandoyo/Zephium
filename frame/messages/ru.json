@@ -3753,6 +3753,8 @@
   "mail_settings_colour_hex": "Значение цвета (hex)",
   "mail_settings_colour_invalid": "Не цвет",
   "mail_settings_signature": "Подпись",
+  "mail_settings_aliases": "Другие адреса",
+  "mail_settings_aliases_hint": "По одному на строке. На приглашения календаря, отправленные на эти адреса, можно отвечать из этой учётной записи.",
   "mail_settings_save": "Сохранить изменения",
   "mail_settings_saved": "Сохранено",
   "mail_settings_remove": "Удалить аккаунт",
