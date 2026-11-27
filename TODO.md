@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.0.0 -->
+<!-- todo-tool: 1.1.0 -->
 # TODO
 
 Shared task list for this fork (`reynanTandoyo/Zephium`). People and agents
@@ -2471,8 +2471,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): Before the first run of the merged build, back up %APPDATA%\app.zephium.custom and %APPDATA%\app.zephium.dev: database steps only go forward, and the old build cannot open an upgraded profile.
 
 ### T-156 · Push the merge branch and open a pull request with approval
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P2 · difficulty: 1 · type: chore · area: git
 - milestone: T-141
 - why: CLAUDE.md allows pushing only to origin and only when the user asks.
@@ -2489,8 +2489,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Never push to upstream or open a PR there.
 - accept: A PR into the fork main exists with the merge, after explicit user approval.
 - verify: gh pr view merge/upstream-2026-11-23 --repo reynanTandoyo/Zephium
+- commit: 8bf14bc8c
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md section 4 AGENTS.md Working and delivery rules
+- note (2026-11-27, claude-main): forced done outside files: DOSSIER/.state/history/VALUES/000007.md, DOSSIER/.state/history/VALUES/index.jsonl, DOSSIER/.state/journal.jsonl, DOSSIER/values.md
+- note (2026-11-27, claude-main): forced done without verify
+- note (2026-11-27, claude-main): done — The user asked to push main directly (2026-11-27), so no merge branch or pull request: git push origin main fast-forwarded 29f1ea4d8..8bf14bc8c (367 commits, including the upstream merge 70589da69). Pushed while the final full verification of main was still running; its result is recorded separately.
 
 ### T-157 · Move the calendar off the unmaintained date library
 - status: done
@@ -2648,6 +2653,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: After T-157: check for an rrule release without chrono-tz, or replace rrule with the fork's own expansion (recur.rs already expands most rules), or ask the user for a dated deny.toml exception; record the decision in the dossier.
 - accept: cargo deny --locked check advisories no longer reports chrono-tz for zephium-calendar.
 - verify: cargo deny --locked check advisories
+- note (2026-11-27, claude-main): added
+
+### T-167 · Fix the failures of the final full check after the upstream merge
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: desktop, frame, crates
+- why: main on GitHub must pass its quality gates before the installer build (T-050).
+- summary: The full check of main after the upstream merge (2026-11-27) failed in: desktop menu_text test (native label Show Mail has no English message), 19 frame component tests (AddressField 15, OnboardingApp, Shell Mail, AiPageLook, SemanticMedia), zephium-blocker cache/worker tests (about 20, SetFileSecurityW owner change) and one zephium-private-fs symlink test (Os 1314). Some may also fail on pure upstream on this machine.
+- accept: Every failure is either fixed with the cause explained, or shown to fail identically on pure upstream a99a6411a on this machine and filed as a pre-existing environment failure.
 - note (2026-11-27, claude-main): added
 
 ## Done
