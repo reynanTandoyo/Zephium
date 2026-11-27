@@ -1391,7 +1391,8 @@ export type CalendarInvitationV1 = {
 	existing: CalendarInvitationExistingV1 | null,
 	/**
 	 *  A writable calendar to store the event in: the one holding the
-	 *  existing copy, else the first writable CalDAV calendar.
+	 *  existing copy, else the first writable CalDAV calendar, or else the
+	 *  first writable Google or Microsoft calendar.
 	 */
 	suggested_calendar: string | null,
 };

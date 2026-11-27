@@ -1405,3 +1405,375 @@ fn oauth_accounts_survive_the_database_round_trip() {
     storage.save(&state).expect("save");
     assert_eq!(CalendarStorage::load(&storage).expect("load"), state);
 }
+
+// -- invitation provider calls -------------------------------------------------
+
+const GOOGLE_INVITE_REQUEST: &str = "BEGIN:VCALENDAR\r\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\r\nVERSION:2.0\r\n\
+CALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nDTSTART:20260121T090000Z\r\n\
+DTEND:20260121T093000Z\r\nDTSTAMP:20260110T080000Z\r\nORGANIZER;CN=Dana:mailto:dana@gmail.example\r\n\
+UID:gcal123@google.com\r\n\
+ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=ann@example.com;X-NUM-GUESTS=0:mailto:ann@example.com\r\n\
+ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;RSVP=TRUE;CN=Dana;X-NUM-GUESTS=0:mailto:dana@gmail.example\r\n\
+CREATED:20260101T000000Z\r\nDESCRIPTION:Join at https://meet.example/abc\r\nLAST-MODIFIED:20260110T080000Z\r\n\
+LOCATION:\r\nSEQUENCE:0\r\nSTATUS:CONFIRMED\r\nSUMMARY:Sync\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+#[tokio::test]
+async fn google_invitation_calls_find_import_and_respond() {
+    let rig = rig();
+    let tokens: Arc<dyn TokenSessions> = rig.tokens.clone();
+    let config = ClientConfig {
+        provider: Provider::Google,
+        client_id: "client-1".into(),
+        tenant: None,
+    };
+    let api = crate::provider::Api {
+        http: rig.http.as_ref(),
+        tokens: &tokens,
+        account_id: "a1",
+        config: &config,
+    };
+    let cal = "https://www.googleapis.com/calendar/v3/calendars/ann%40example.com";
+
+    rig.http.push(200, &json!({"items": []}));
+    assert_eq!(
+        google::find_by_ical_uid(&api, cal, "gcal123@google.com")
+            .await
+            .expect("empty lookup"),
+        None
+    );
+    let req0 = &rig.http.requests()[0];
+    assert_eq!(req0.method, Method::Get);
+    assert!(req0
+        .url
+        .query_pairs()
+        .any(|(k, v)| k == "iCalUID" && v == "gcal123@google.com"));
+
+    rig.http.push(200, &json!({"items": [{"id": "g1"}]}));
+    assert_eq!(
+        google::find_by_ical_uid(&api, cal, "gcal123@google.com")
+            .await
+            .expect("found lookup"),
+        Some("g1".to_owned())
+    );
+
+    let before = rig.http.requests().len();
+    assert_eq!(
+        google::find_by_ical_uid(&api, cal, "bad\nuid")
+            .await
+            .unwrap_err(),
+        CalendarError::InvalidInput
+    );
+    assert_eq!(rig.http.requests().len(), before);
+
+    let inv = crate::invite::parse(GOOGLE_INVITE_REQUEST.as_bytes()).expect("parse invite");
+    let event = crate::invite::event_to_store(
+        &inv,
+        None,
+        &["ann@example.com".to_owned()],
+        crate::invite::Response::Accept,
+    )
+    .expect("event");
+    let g2 = json!({
+        "id": "g2",
+        "summary": "Sync",
+        "start": {"dateTime": "2026-01-21T09:00:00Z"},
+        "end": {"dateTime": "2026-01-21T09:30:00Z"}
+    });
+    rig.http.push(200, &g2);
+    let imported = google::import(&api, cal, &event).await.expect("import");
+    assert_eq!(imported.len(), 1);
+    match &imported[0] {
+        Item::Event { href, .. } => assert_eq!(href, "g2"),
+        other => panic!("expected Item::Event, got {other:?}"),
+    }
+    let imp_idx = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.requests()[imp_idx].method, Method::Post);
+    assert!(rig
+        .http
+        .url(imp_idx)
+        .ends_with("/ann%40example.com/events/import"));
+    let imp_body = rig.http.body(imp_idx);
+    assert_eq!(imp_body["iCalUID"], "gcal123@google.com");
+    assert_eq!(imp_body["organizer"]["email"], "dana@gmail.example");
+    assert!(imp_body["attendees"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|a| a["email"] == "ann@example.com" && a["responseStatus"] == "accepted"));
+
+    rig.http.push(200, &g2);
+    google::respond(
+        &api,
+        cal,
+        "g1",
+        "ann@example.com",
+        crate::model::PartStat::Tentative,
+    )
+    .await
+    .expect("respond");
+    let resp_idx = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.requests()[resp_idx].method, Method::Patch);
+    assert!(rig
+        .http
+        .url(resp_idx)
+        .ends_with("/events/g1?sendUpdates=none"));
+    assert_eq!(
+        rig.http.body(resp_idx),
+        json!({
+            "attendeesOmitted": true,
+            "attendees": [{
+                "email": "ann@example.com",
+                "responseStatus": "tentative"
+            }]
+        })
+    );
+}
+
+#[tokio::test]
+async fn graph_invitation_calls_find_and_respond() {
+    let rig = rig();
+    let tokens: Arc<dyn TokenSessions> = rig.tokens.clone();
+    let config = ClientConfig {
+        provider: Provider::Microsoft,
+        client_id: "client-1".into(),
+        tenant: None,
+    };
+    let api = crate::provider::Api {
+        http: rig.http.as_ref(),
+        tokens: &tokens,
+        account_id: "a1",
+        config: &config,
+    };
+
+    rig.http.push(200, &json!({"value": []}));
+    assert_eq!(
+        graph::find_by_ical_uid(&api, GRAPH_CAL, "o'brien@x")
+            .await
+            .expect("empty lookup"),
+        None
+    );
+    let req0 = &rig.http.requests()[0];
+    assert_eq!(req0.method, Method::Get);
+    assert!(req0
+        .url
+        .query_pairs()
+        .any(|(k, v)| k == "$filter" && v == "iCalUId eq 'o''brien@x'"));
+
+    rig.http.push(200, &json!({"value": [{"id": "AAMk1"}]}));
+    assert_eq!(
+        graph::find_by_ical_uid(&api, GRAPH_CAL, "o'brien@x")
+            .await
+            .expect("found lookup"),
+        Some("AAMk1".to_owned())
+    );
+
+    let before = rig.http.requests().len();
+    assert_eq!(
+        graph::find_by_ical_uid(&api, "https://graph.microsoft.com/v1.0/me/events", "uid")
+            .await
+            .unwrap_err(),
+        CalendarError::InvalidInput
+    );
+    assert_eq!(rig.http.requests().len(), before);
+
+    rig.http.push(202, &Value::Null);
+    graph::respond(&api, "AAMk1", crate::model::PartStat::Tentative)
+        .await
+        .expect("respond");
+    let resp_idx = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.requests()[resp_idx].method, Method::Post);
+    assert_eq!(
+        rig.http.url(resp_idx),
+        "https://graph.microsoft.com/v1.0/me/events/AAMk1/tentativelyAccept"
+    );
+    assert_eq!(rig.http.body(resp_idx), json!({ "sendResponse": false }));
+
+    let before = rig.http.requests().len();
+    assert_eq!(
+        graph::respond(&api, "AAMk1", crate::model::PartStat::NeedsAction)
+            .await
+            .unwrap_err(),
+        CalendarError::InvalidInput
+    );
+    assert_eq!(rig.http.requests().len(), before);
+}
+
+const GOOGLE_INVITE_INSTANCE: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\n\
+BEGIN:VEVENT\r\nDTSTART:20260122T090000Z\r\nDTEND:20260122T093000Z\r\n\
+RECURRENCE-ID:20260122T090000Z\r\nDTSTAMP:20260110T080000Z\r\n\
+ORGANIZER;CN=Dana:mailto:dana@gmail.example\r\nUID:gcal123@google.com\r\n\
+ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ann@example.com\r\n\
+SEQUENCE:0\r\nSTATUS:CONFIRMED\r\nSUMMARY:Sync (one)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+#[tokio::test]
+async fn accepting_an_invitation_into_google_imports_it_or_answers_the_stored_copy() {
+    use crate::invite::{DeclineMode, Response};
+    use crate::service::CalendarInvitationActionV1;
+
+    let rig = google_rig().await;
+    let cal_id = rig
+        .service
+        .calendars()
+        .into_iter()
+        .find(|c| !c.read_only)
+        .expect("writable cal")
+        .id;
+    let inv = crate::invite::parse(GOOGLE_INVITE_REQUEST.as_bytes()).expect("parse");
+    let own = vec!["ann@example.com".to_owned()];
+
+    // Not found -> GET with iCalUID then POST events/import, Created.
+    let g2 = json!({
+        "id": "g2",
+        "summary": "Sync",
+        "start": {"dateTime": "2026-01-21T09:00:00Z"},
+        "end": {"dateTime": "2026-01-21T09:30:00Z"}
+    });
+    rig.http.push(200, &json!({"items": []}));
+    rig.http.push(200, &g2);
+    let reply = rig
+        .service
+        .respond_invitation(
+            &inv,
+            &own,
+            Response::Accept,
+            Some(&cal_id),
+            DeclineMode::KeepDeclined,
+        )
+        .await
+        .expect("accept import");
+    assert_eq!(reply.calendar_action, CalendarInvitationActionV1::Created);
+    assert!(reply.ics.contains("METHOD:REPLY"));
+    let reqs = rig.http.requests();
+    assert_eq!(reqs[1].method, Method::Get);
+    assert!(reqs[1]
+        .url
+        .query_pairs()
+        .any(|(k, v)| k == "iCalUID" && v == "gcal123@google.com"));
+    assert_eq!(reqs[2].method, Method::Post);
+    assert!(rig.http.url(2).ends_with("/events/import"));
+
+    // Found -> PATCH with attendeesOmitted, Updated.
+    rig.http.push(200, &json!({"items": [{"id": "g1"}]}));
+    rig.http.push(200, &g2);
+    let reply = rig
+        .service
+        .respond_invitation(
+            &inv,
+            &own,
+            Response::Tentative,
+            Some(&cal_id),
+            DeclineMode::KeepDeclined,
+        )
+        .await
+        .expect("tentative respond");
+    assert_eq!(reply.calendar_action, CalendarInvitationActionV1::Updated);
+    let patch_idx = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.requests()[patch_idx].method, Method::Patch);
+    assert_eq!(rig.http.body(patch_idx)["attendeesOmitted"], true);
+
+    // Instance-only without a stored series -> Unsupported.
+    let inv_inst = crate::invite::parse(GOOGLE_INVITE_INSTANCE.as_bytes()).expect("parse inst");
+    rig.http.push(200, &json!({"items": []}));
+    let err = rig
+        .service
+        .respond_invitation(
+            &inv_inst,
+            &own,
+            Response::Accept,
+            Some(&cal_id),
+            DeclineMode::KeepDeclined,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err, CalendarError::Unsupported);
+}
+
+#[tokio::test]
+async fn accepting_an_invitation_into_microsoft_answers_the_stored_copy_or_creates_one() {
+    use crate::invite::{DeclineMode, Response};
+    use crate::service::CalendarInvitationActionV1;
+
+    let rig = graph_rig().await;
+    let cal_id = rig
+        .service
+        .calendars()
+        .into_iter()
+        .find(|c| !c.read_only)
+        .expect("writable cal")
+        .id;
+    let inv = crate::invite::parse(GOOGLE_INVITE_REQUEST.as_bytes()).expect("parse");
+    let own = vec!["ann@example.com".to_owned()];
+
+    // Found -> POST .../accept with sendResponse false then one delta GET, Updated.
+    rig.http.push(200, &json!({"value": [{"id": "AAMk1"}]}));
+    rig.http.push(202, &Value::Null);
+    rig.http.push(
+        200,
+        &json!({"value": [], "@odata.deltaLink": delta_link("D1")}),
+    );
+    let reply = rig
+        .service
+        .respond_invitation(
+            &inv,
+            &own,
+            Response::Accept,
+            Some(&cal_id),
+            DeclineMode::KeepDeclined,
+        )
+        .await
+        .expect("graph accept");
+    assert_eq!(reply.calendar_action, CalendarInvitationActionV1::Updated);
+    let reqs = rig.http.requests();
+    let accept_idx = reqs.len() - 2;
+    assert_eq!(reqs[accept_idx].method, Method::Post);
+    assert!(rig.http.url(accept_idx).ends_with("/AAMk1/accept"));
+    assert_eq!(rig.http.body(accept_idx), json!({"sendResponse": false}));
+    let delta_idx = reqs.len() - 1;
+    assert_eq!(reqs[delta_idx].method, Method::Get);
+    assert!(rig.http.url(delta_idx).contains("/calendarView/delta"));
+
+    // Not found -> POST {calendar}/events whose body has no attendees, Created.
+    rig.http.push(200, &json!({"value": []}));
+    rig.http.push(
+        200,
+        &json!({
+            "id": "m2",
+            "subject": "Sync",
+            "start": {"dateTime": "2026-01-21T09:00:00", "timeZone": "UTC"},
+            "end": {"dateTime": "2026-01-21T09:30:00", "timeZone": "UTC"}
+        }),
+    );
+    let reply = rig
+        .service
+        .respond_invitation(
+            &inv,
+            &own,
+            Response::Accept,
+            Some(&cal_id),
+            DeclineMode::KeepDeclined,
+        )
+        .await
+        .expect("graph create");
+    assert_eq!(reply.calendar_action, CalendarInvitationActionV1::Created);
+    let create_idx = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.requests()[create_idx].method, Method::Post);
+    assert_eq!(rig.http.url(create_idx), format!("{GRAPH_CAL}/events"));
+    assert!(rig.http.body(create_idx).get("attendees").is_none());
+
+    // Instance-only -> Unsupported with no request.
+    let inv_inst = crate::invite::parse(GOOGLE_INVITE_INSTANCE.as_bytes()).expect("parse inst");
+    let before = rig.http.requests().len();
+    let err = rig
+        .service
+        .respond_invitation(
+            &inv_inst,
+            &own,
+            Response::Accept,
+            Some(&cal_id),
+            DeclineMode::KeepDeclined,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err, CalendarError::Unsupported);
+    assert_eq!(rig.http.requests().len(), before);
+}

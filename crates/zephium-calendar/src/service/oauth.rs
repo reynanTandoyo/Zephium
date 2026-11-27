@@ -660,4 +660,89 @@ impl CalendarService {
             }
         }
     }
+
+    /// Stores or updates the answer to a meeting invitation on a Google or
+    /// Microsoft calendar.
+    pub(super) async fn oauth_respond_invitation(
+        &self,
+        calendar: &CalendarV1,
+        account: &CalendarAccountV1,
+        invitation: &crate::invite::Invitation,
+        own: &[String],
+        response: crate::invite::Response,
+    ) -> Result<crate::service::CalendarInvitationActionV1> {
+        use crate::invite::{event_to_store, Response};
+        use crate::service::CalendarInvitationActionV1;
+
+        let session = self.session(account)?;
+        let api = Api {
+            http: self.http.as_ref(),
+            tokens: &session.tokens,
+            account_id: &account.id,
+            config: &session.config,
+        };
+        let partstat = response.partstat();
+        match account.kind {
+            CalendarAccountKindV1::Google => {
+                let own_index = invitation
+                    .own_attendee(own)
+                    .ok_or(CalendarError::NotFound)?;
+                let own_email = &invitation.attendees[own_index].person.email;
+                let found = google::find_by_ical_uid(&api, &calendar.url, &invitation.uid).await?;
+                match (found, &invitation.recurrence_id) {
+                    (Some(id), None) => {
+                        let items =
+                            google::respond(&api, &calendar.url, &id, own_email, partstat).await?;
+                        self.apply_written(&calendar.id, items)?;
+                        Ok(CalendarInvitationActionV1::Updated)
+                    }
+                    (Some(id), Some(rid)) => {
+                        let instance = google::instance_id(&id, rid.is_date(), rid);
+                        let items =
+                            google::respond(&api, &calendar.url, &instance, own_email, partstat)
+                                .await?;
+                        self.apply_written(&calendar.id, items)?;
+                        Ok(CalendarInvitationActionV1::Updated)
+                    }
+                    (None, _) if response == Response::Decline => {
+                        Ok(CalendarInvitationActionV1::None)
+                    }
+                    (None, Some(_)) => Err(CalendarError::Unsupported),
+                    (None, None) => {
+                        let event = event_to_store(invitation, None, own, response)?;
+                        let items = google::import(&api, &calendar.url, &event).await?;
+                        self.apply_written(&calendar.id, items)?;
+                        Ok(CalendarInvitationActionV1::Created)
+                    }
+                }
+            }
+            CalendarAccountKindV1::Microsoft => {
+                if invitation.recurrence_id.is_some() {
+                    return Err(CalendarError::Unsupported);
+                }
+                if let Some(id) =
+                    graph::find_by_ical_uid(&api, &calendar.url, &invitation.uid).await?
+                {
+                    graph::respond(&api, &id, partstat).await?;
+                    self.refresh_after_write(&calendar.id).await;
+                    Ok(CalendarInvitationActionV1::Updated)
+                } else if response == Response::Decline {
+                    Ok(CalendarInvitationActionV1::None)
+                } else {
+                    let mut event = event_to_store(invitation, None, own, response)?;
+                    event.attendees.clear();
+                    event.organizer = None;
+                    let item = graph::create(&api, &calendar.url, &event).await?;
+                    let series = matches!(&item, Item::Event { event, .. } if event.is_recurring());
+                    if series {
+                        self.refresh_after_write(&calendar.id).await;
+                    } else {
+                        self.apply_written(&calendar.id, vec![item])?;
+                    }
+                    Ok(CalendarInvitationActionV1::Created)
+                }
+            }
+            _ => Err(CalendarError::Unsupported),
+        }
+    }
 }

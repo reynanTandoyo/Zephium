@@ -115,15 +115,61 @@ async function loaded(inv = invitation(), from = source()) {
   return card;
 }
 
-test("loading reads the part, parses it with the account's own address and the From and lists only writable CalDAV calendars", async () => {
-  calendars([{ id: "ac-g", kind: "google", name: "G", server_url: "", username: null }]);
+test("loading reads the part, parses it with the account's own address and the From and lists writable CalDAV, Google and Microsoft calendars", async () => {
+  calendars([
+    { id: "ac-g", kind: "google", name: "G", server_url: "", username: null },
+    { id: "ac-m", kind: "microsoft", name: "M", server_url: "", username: null },
+  ]);
+  host.calendars.mockReturnValue(
+    ok([
+      {
+        id: "cal-g",
+        account_id: "ac-g",
+        url: "",
+        name: "Google",
+        color: null,
+        read_only: false,
+        visible: true,
+      },
+      {
+        id: "cal-1",
+        account_id: "ac-dav",
+        url: "",
+        name: "Work",
+        color: "#00aa00",
+        read_only: false,
+        visible: true,
+      },
+      {
+        id: "cal-m",
+        account_id: "ac-m",
+        url: "",
+        name: "Microsoft",
+        color: null,
+        read_only: false,
+        visible: true,
+      },
+      {
+        id: "cal-2",
+        account_id: "ac-dav",
+        url: "",
+        name: "Read-only",
+        color: null,
+        read_only: true,
+        visible: true,
+      },
+    ]),
+  );
   const card = await loaded();
   expect(host.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 7, 2);
   expect(host.parse).toHaveBeenCalledWith("QkVHSU4=", ["me@example.com"], ["boss@example.com"]);
   expect(card.state).toBe("ready");
-  expect(card.calendars.map((c) => c.id)).toEqual(["cal-1"]);
+  expect(card.calendars.map((c) => c.id)).toEqual(["cal-1", "cal-g", "cal-m"]);
   expect(card.chosen).toBe("cal-1");
-  expect(card.providerCalendars).toBe(true);
+  card.choose("cal-g");
+  expect(card.chosen).toBe("cal-g");
+  card.choose("cal-m");
+  expect(card.chosen).toBe("cal-m");
   expect(card.mayRespond).toBe(true);
   card.dispose();
 });
