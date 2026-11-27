@@ -579,8 +579,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w7-mail): done — Added ring workspace dep and cache_seal module (AES-256-GCM, KeyVault, OsKeyVault, MemoryKeyVault, load_or_create, 5 unit tests). cargo test -p zephium-mail --locked (92 lib + 28 integration passed), clippy -p zephium-mail -D warnings, cargo fmt --check passed.
 
 ### T-102 · Store mail bodies only in sealed form and allow clearing the mail cache
-- status: open
-- owner: —
+- status: done
+- owner: w10-mail-seal
 - priority: P2 · difficulty: 1 · type: feature · area: crates/zephium-store
 - milestone: T-055
 - why: The database must never hold readable message text, including what an earlier version already stored.
@@ -601,14 +601,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Run the verify command, `cargo clippy -p zephium-store --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`. Note: zephium-desktop does not compile again until the desktop child that uses the new API lands; land both together.
 - accept: All store mail tests, the two new migration tests and the fingerprint test pass; no older migration or fingerprint changed.
 - verify: cargo test -p zephium-store --locked --lib -- mail released_migrations
+- verified: 2026-11-27
+- commit: d16936728
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Adds META v33: wait until the fork migration numbering (T-054) is settled, so it does not collide with upstream migrations.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): crates/zephium-store/src/mail_schema_v1.sql crates/zephium-store/src/calendar_indexes_v32.sql crates/zephium-store/src/migrations.rs (META list lines 1826-1847 META_SCHEMA_FINGERPRINTS lines 2836-2869 schema_fingerprint line 3385 tests released_migrations_keep_the_exact_schema_text_they_shipped_with calendar_cache_migration_upgrades_a_v29_meta_database_without_losing_data calendar_index_migration_restores_the_event_indexes_on_a_v31_database) crates/zephium-store/src/mail_cache.rs (MailBodyRecord line 112 store_headers line 393 store_body line 676 cached_body line 736 tests) crates/zephium-store/src/hub/filesystem.rs lines 267-290 (secure_delete=ON on every connection applied before migrations)
 - note (2026-11-25, claude-main): With the separate fork database track (T-054), the sealed mail body schema change becomes FORK_META version 5 in fork_migrations.rs, not META v33; adjust steps 1-4 accordingly.
+- note (2026-11-27, w10-mail-seal): forced done outside files: crates/zephium-store/src/fork_migrations.rs, crates/zephium-store/src/mail_seal_v5.sql
+- note (2026-11-27, w10-mail-seal): done — FORK_META v5 (mail_seal_v5.sql) drops plain body columns, adds body_sealed BLOB, and blanks snippets; MailCache replaces MailBodyRecord/store_body/cached_body with store_sealed_body/cached_sealed_body/clear_messages and never stores snippets. Verified on Windows: cargo test -p zephium-store --locked (474 passed, 1 ignored), clippy -D warnings, and cargo fmt --check.
 
 ### T-103 · Encrypt mail bodies before caching and add a command to clear cached mail
-- status: open
-- owner: —
+- status: claimed
+- owner: w10-mail-seal
+- claimed: 2026-11-27T07:41+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: desktop
 - milestone: T-055
 - why: Connects the encryption and the new storage, and gives Mail settings a way to wipe stored mail.
