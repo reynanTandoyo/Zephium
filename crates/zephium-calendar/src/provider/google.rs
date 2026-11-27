@@ -18,7 +18,9 @@ use crate::ical;
 use crate::model::{Alarm, Event, EventStatus, EventTime, PartStat, Person, TimeKind};
 use crate::recur;
 use crate::tz;
-use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, Utc};
+use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use url::Url;
@@ -87,28 +89,26 @@ struct GEvent {
 
 fn time(value: &GTime) -> Option<EventTime> {
     if let Some(date) = &value.date {
-        let date = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
-        if !year_ok(date.year()) {
+        let date = Date::strptime("%Y-%m-%d", date).ok()?;
+        if !year_ok(i32::from(date.year())) {
             return None;
         }
         return Some(EventTime::date(date));
     }
-    let instant = DateTime::parse_from_rfc3339(value.date_time.as_deref()?).ok()?;
-    if !year_ok(instant.year()) {
+    let instant: Timestamp = value.date_time.as_deref()?.parse().ok()?;
+    let utc = instant.to_zoned(TimeZone::UTC);
+    if !year_ok(i32::from(utc.year())) {
         return None;
     }
     match value.time_zone.as_deref().and_then(tz::resolve) {
         Some(zone) => {
-            let local = instant.with_timezone(&zone).naive_local();
-            year_ok(local.year()).then_some(EventTime {
+            let local = instant.to_zoned(zone.clone()).datetime();
+            year_ok(i32::from(local.year())).then_some(EventTime {
                 kind: TimeKind::Zoned(zone),
                 local,
             })
         }
-        None => {
-            let utc = instant.with_timezone(&Utc);
-            year_ok(utc.year()).then(|| EventTime::utc(utc))
-        }
+        None => Some(EventTime::utc(instant)),
     }
 }
 
@@ -118,7 +118,7 @@ fn dates_of_line(line: &str, start: &EventTime) -> Vec<EventTime> {
         return Vec::new();
     };
     let mut zone = match &start.kind {
-        TimeKind::Zoned(zone) => Some(*zone),
+        TimeKind::Zoned(zone) => Some(zone.clone()),
         _ => None,
     };
     let mut date_only = false;
@@ -138,22 +138,26 @@ fn dates_of_line(line: &str, start: &EventTime) -> Vec<EventTime> {
         .filter_map(|value| {
             let value = value.trim();
             if date_only || value.len() == 8 {
-                let date = NaiveDate::parse_from_str(value, "%Y%m%d").ok()?;
-                return year_ok(date.year()).then(|| EventTime::date(date));
+                let date = Date::strptime("%Y%m%d", value).ok()?;
+                return year_ok(i32::from(date.year())).then(|| EventTime::date(date));
             }
             if let Some(stripped) = value.strip_suffix(['Z', 'z']) {
-                let local = NaiveDateTime::parse_from_str(stripped, "%Y%m%dT%H%M%S").ok()?;
-                if !year_ok(local.year()) {
+                let local = DateTime::strptime("%Y%m%dT%H%M%S", stripped).ok()?;
+                if !year_ok(i32::from(local.year())) {
                     return None;
                 }
-                return Some(match zone {
+                return Some(match &zone {
                     Some(zone) => {
-                        let zoned = local.and_utc().with_timezone(&zone).naive_local();
-                        if !year_ok(zoned.year()) {
+                        let instant = TimeZone::UTC
+                            .to_ambiguous_timestamp(local)
+                            .compatible()
+                            .ok()?;
+                        let zoned = instant.to_zoned(zone.clone()).datetime();
+                        if !year_ok(i32::from(zoned.year())) {
                             return None;
                         }
                         EventTime {
-                            kind: TimeKind::Zoned(zone),
+                            kind: TimeKind::Zoned(zone.clone()),
                             local: zoned,
                         }
                     }
@@ -163,9 +167,9 @@ fn dates_of_line(line: &str, start: &EventTime) -> Vec<EventTime> {
                     },
                 });
             }
-            let local = NaiveDateTime::parse_from_str(value, "%Y%m%dT%H%M%S").ok()?;
-            year_ok(local.year()).then(|| EventTime {
-                kind: zone.map_or(TimeKind::Floating, TimeKind::Zoned),
+            let local = DateTime::strptime("%Y%m%dT%H%M%S", value).ok()?;
+            year_ok(i32::from(local.year())).then(|| EventTime {
+                kind: zone.clone().map_or(TimeKind::Floating, TimeKind::Zoned),
                 local,
             })
         })
@@ -499,19 +503,19 @@ pub async fn sync(api: &Api<'_>, calendar_url: &str, token: Option<&str>) -> Res
 fn time_json(time: &EventTime) -> Value {
     match &time.kind {
         TimeKind::Date => json!({
-            "date": time.local.format("%Y-%m-%d").to_string(),
+            "date": time.local.strftime("%Y-%m-%d").to_string(),
             "dateTime": null,
             "timeZone": null,
         }),
         TimeKind::Zoned(zone) => json!({
             "date": null,
-            "dateTime": time.local.format("%Y-%m-%dT%H:%M:%S").to_string(),
-            "timeZone": zone.name(),
+            "dateTime": time.local.strftime("%Y-%m-%dT%H:%M:%S").to_string(),
+            "timeZone": zone.iana_name().unwrap_or("UTC"),
         }),
         // A floating time has no zone to send: it goes out as UTC.
         TimeKind::Utc | TimeKind::Floating => json!({
             "date": null,
-            "dateTime": format!("{}Z", time.local.format("%Y-%m-%dT%H:%M:%S")),
+            "dateTime": format!("{}Z", time.local.strftime("%Y-%m-%dT%H:%M:%S")),
             "timeZone": "UTC",
         }),
     }
@@ -519,14 +523,14 @@ fn time_json(time: &EventTime) -> Value {
 
 fn date_line(name: &str, time: &EventTime) -> String {
     match &time.kind {
-        TimeKind::Date => format!("{name};VALUE=DATE:{}", time.local.format("%Y%m%d")),
+        TimeKind::Date => format!("{name};VALUE=DATE:{}", time.local.strftime("%Y%m%d")),
         TimeKind::Zoned(zone) => format!(
             "{name};TZID={}:{}",
-            zone.name(),
-            time.local.format("%Y%m%dT%H%M%S")
+            zone.iana_name().unwrap_or("UTC"),
+            time.local.strftime("%Y%m%dT%H%M%S")
         ),
-        TimeKind::Utc => format!("{name}:{}Z", time.local.format("%Y%m%dT%H%M%S")),
-        TimeKind::Floating => format!("{name}:{}", time.local.format("%Y%m%dT%H%M%S")),
+        TimeKind::Utc => format!("{name}:{}Z", time.local.strftime("%Y%m%dT%H%M%S")),
+        TimeKind::Floating => format!("{name}:{}", time.local.strftime("%Y%m%dT%H%M%S")),
     }
 }
 
@@ -640,9 +644,15 @@ pub async fn update(
 /// The id Google gives the instance of a series that starts at `instance`.
 pub fn instance_id(series: &str, all_day: bool, instance: &EventTime) -> String {
     if all_day {
-        format!("{series}_{}", instance.local.format("%Y%m%d"))
+        format!("{series}_{}", instance.local.strftime("%Y%m%d"))
     } else {
-        format!("{series}_{}", instance.to_utc().format("%Y%m%dT%H%M%SZ"))
+        format!(
+            "{series}_{}",
+            instance
+                .to_utc()
+                .to_zoned(TimeZone::UTC)
+                .strftime("%Y%m%dT%H%M%SZ")
+        )
     }
 }
 

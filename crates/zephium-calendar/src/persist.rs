@@ -13,7 +13,7 @@ use crate::error::{CalendarError, Result};
 use crate::store::{
     CacheMeta, CachedRecord, CalendarStorage, EventCache, JsonFileStorage, StoredState,
 };
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::path::PathBuf;
 use std::sync::Arc;
 use zephium_store::calendar_cache::{
@@ -189,8 +189,8 @@ impl CalendarStorage for StoreCalendar {
     }
 }
 
-fn instant(seconds: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp(seconds, 0).unwrap_or_default()
+fn instant(seconds: i64) -> Timestamp {
+    Timestamp::from_second(seconds).unwrap_or(Timestamp::UNIX_EPOCH)
 }
 
 impl EventCache for StoreCalendar {
@@ -249,7 +249,7 @@ impl EventCache for StoreCalendar {
         let state = CalendarSyncState {
             ctag: meta.ctag.clone(),
             sync_token: meta.sync_token.clone(),
-            synced_at: meta.synced_at.map(|at| at.timestamp()),
+            synced_at: meta.synced_at.map(|at| at.as_second()),
         };
         if self.run(move |cache| cache.set_sync_state(&id, &state))? {
             Ok(())
@@ -262,7 +262,7 @@ impl EventCache for StoreCalendar {
 /// Bounds and UID from the already-parsed events; unreadable text gets an empty range.
 fn to_row(record: &CachedRecord) -> CalendarEventRecord {
     let (start, end) = match crate::ical::bounds(&record.events) {
-        Some((start, end)) => (start.timestamp(), end.map(|end| end.timestamp())),
+        Some((start, end)) => (start.as_second(), end.map(|end| end.as_second())),
         None => (0, Some(0)),
     };
     CalendarEventRecord {
@@ -276,6 +276,6 @@ fn to_row(record: &CachedRecord) -> CalendarEventRecord {
         ical: record.raw.clone(),
         start_utc: start,
         end_utc: end,
-        last_seen: record.last_seen.timestamp(),
+        last_seen: record.last_seen.as_second(),
     }
 }

@@ -9,7 +9,9 @@
 
 use crate::model::{EventTime, PartStat};
 use crate::recur::Occurrence;
-use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, SecondsFormat, TimeZone, Utc};
+use jiff::civil::{Date, Time};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -42,13 +44,13 @@ pub struct Reminder {
     /// SUMMARY, possibly empty.
     pub title: String,
     /// Start of the occurrence.
-    pub start: DateTime<Utc>,
+    pub start: Timestamp,
     /// Whether the occurrence is a whole day.
     pub all_day: bool,
     /// LOCATION, possibly empty.
     pub location: String,
     /// When the reminder is due.
-    pub trigger: DateTime<Utc>,
+    pub trigger: Timestamp,
 }
 
 /// What one pass decided.
@@ -62,22 +64,27 @@ pub struct Plan {
     /// them so the next pass does not count them again.
     pub handled: Vec<String>,
     /// The next reminder still in the future, if any.
-    pub next: Option<DateTime<Utc>>,
+    pub next: Option<Timestamp>,
 }
 
 /// Midnight of `date` in the viewer's local zone, as an instant. Falls back to
 /// UTC midnight when local midnight does not exist.
-pub fn day_start(date: NaiveDate) -> DateTime<Utc> {
-    let midnight = date.and_time(NaiveTime::MIN);
-    Local
-        .from_local_datetime(&midnight)
-        .earliest()
-        .map_or_else(|| midnight.and_utc(), |local| local.with_timezone(&Utc))
+pub fn day_start(date: Date) -> Timestamp {
+    let midnight = date.to_datetime(Time::MIN);
+    TimeZone::system()
+        .to_ambiguous_timestamp(midnight)
+        .compatible()
+        .unwrap_or_else(|_| {
+            TimeZone::UTC
+                .to_ambiguous_timestamp(midnight)
+                .compatible()
+                .unwrap_or(Timestamp::UNIX_EPOCH)
+        })
 }
 
 /// The instant an occurrence time denotes. A whole-day value is the viewer's
 /// local midnight of that day, so an all-day reminder fires on the local day.
-fn anchor(time: &EventTime) -> DateTime<Utc> {
+fn anchor(time: &EventTime) -> Timestamp {
     if time.is_date() {
         day_start(time.local.date())
     } else {
@@ -92,8 +99,8 @@ fn anchor(time: &EventTime) -> DateTime<Utc> {
 pub fn occurrence_triggers(
     occurrence: &Occurrence<'_>,
     default_minutes: Option<i64>,
-) -> Vec<DateTime<Utc>> {
-    let mut out: Vec<DateTime<Utc>> = occurrence
+) -> Vec<Timestamp> {
+    let mut out: Vec<Timestamp> = occurrence
         .event
         .alarms
         .iter()
@@ -105,13 +112,18 @@ pub fn occurrence_triggers(
                 anchor(&occurrence.start)
             };
             // An offset that leaves the range of dates makes no reminder.
-            base.checked_sub_signed(Duration::try_minutes(alarm.minutes_before)?)
+            let secs = alarm.minutes_before.checked_mul(60)?;
+            base.checked_sub(SignedDuration::from_secs(secs)).ok()
         })
         .collect();
     if out.is_empty() && !occurrence.start.is_date() {
         if let Some(trigger) = default_minutes
-            .and_then(Duration::try_minutes)
-            .and_then(|before| anchor(&occurrence.start).checked_sub_signed(before))
+            .and_then(|m| m.checked_mul(60))
+            .and_then(|secs| {
+                anchor(&occurrence.start)
+                    .checked_sub(SignedDuration::from_secs(secs))
+                    .ok()
+            })
         {
             out.push(trigger);
         }
@@ -133,12 +145,13 @@ pub fn declined_by(attendees: &[crate::model::Person], account_address: Option<&
 
 /// A short start label for a toast: `HH:MM` on the local day of `now`, else
 /// `YYYY-MM-DD HH:MM`.
-pub fn start_label(start: DateTime<Utc>, now: DateTime<Utc>) -> String {
-    let local = start.with_timezone(&Local);
-    if local.date_naive() == now.with_timezone(&Local).date_naive() {
-        local.format("%H:%M").to_string()
+pub fn start_label(start: Timestamp, now: Timestamp) -> String {
+    let tz = TimeZone::system();
+    let local = start.to_zoned(tz.clone());
+    if local.date() == now.to_zoned(tz).date() {
+        local.strftime("%H:%M").to_string()
     } else {
-        local.format("%Y-%m-%d %H:%M").to_string()
+        local.strftime("%Y-%m-%d %H:%M").to_string()
     }
 }
 
@@ -147,16 +160,15 @@ pub fn reminder_key(
     calendar_id: &str,
     uid: &str,
     recurrence: Option<&EventTime>,
-    trigger: DateTime<Utc>,
+    trigger: Timestamp,
 ) -> String {
-    let recurrence = recurrence.map_or_else(
-        || "-".to_owned(),
-        |id| id.to_utc().to_rfc3339_opts(SecondsFormat::Secs, true),
-    );
-    format!(
-        "calendar|{calendar_id}|{uid}|{recurrence}|{}",
-        trigger.to_rfc3339_opts(SecondsFormat::Secs, true)
-    )
+    let fmt = |ts: Timestamp| {
+        ts.to_zoned(TimeZone::UTC)
+            .strftime("%Y-%m-%dT%H:%M:%SZ")
+            .to_string()
+    };
+    let recurrence = recurrence.map_or_else(|| "-".to_owned(), |id| fmt(id.to_utc()));
+    format!("calendar|{calendar_id}|{uid}|{recurrence}|{}", fmt(trigger))
 }
 
 /// Decides one pass at `now`. `since` is when the previous pass ran (the
@@ -165,12 +177,12 @@ pub fn reminder_key(
 /// `since` was handled long ago and is ignored. `fired` holds the keys already
 /// shown or counted.
 pub fn plan(
-    now: DateTime<Utc>,
-    since: DateTime<Utc>,
+    now: Timestamp,
+    since: Timestamp,
     fired: &HashSet<String>,
     reminders: &[Reminder],
 ) -> Plan {
-    let grace = now - Duration::minutes(MISSED_AFTER_MINUTES);
+    let grace = now - SignedDuration::from_mins(MISSED_AFTER_MINUTES);
     let mut out = Plan::default();
     let mut due: Vec<&Reminder> = Vec::new();
     let mut missed = 0_usize;
@@ -227,9 +239,9 @@ struct Wire {
 /// text so a restart does not show them again.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ledger {
-    since: Option<DateTime<Utc>>,
-    fired: Vec<(String, DateTime<Utc>)>,
-    saved_at: Option<DateTime<Utc>>,
+    since: Option<Timestamp>,
+    fired: Vec<(String, Timestamp)>,
+    saved_at: Option<Timestamp>,
 }
 
 impl Ledger {
@@ -238,8 +250,8 @@ impl Ledger {
         let Some(wire) = text.and_then(|text| serde_json::from_str::<Wire>(text).ok()) else {
             return Self::default();
         };
-        let at = |secs: i64| DateTime::from_timestamp(secs, 0);
-        let mut fired: Vec<(String, DateTime<Utc>)> = wire
+        let at = |secs: i64| Timestamp::from_second(secs).ok();
+        let mut fired: Vec<(String, Timestamp)> = wire
             .fired
             .into_iter()
             .filter(|(key, _)| key.len() <= 512)
@@ -257,20 +269,20 @@ impl Ledger {
 
     /// The text to save, when a save is due: a reminder was handled, or the
     /// last save is [`SAVE_EVERY_MINUTES`] old. Records the save time.
-    pub fn save_if_due(&mut self, now: DateTime<Utc>, plan: &Plan) -> Option<String> {
-        let stale = self
-            .saved_at
-            .is_none_or(|at| now - at >= Duration::minutes(SAVE_EVERY_MINUTES));
+    pub fn save_if_due(&mut self, now: Timestamp, plan: &Plan) -> Option<String> {
+        let stale = self.saved_at.is_none_or(|at| {
+            now.duration_since(at) >= SignedDuration::from_mins(SAVE_EVERY_MINUTES)
+        });
         if plan.handled.is_empty() && !stale {
             return None;
         }
         self.saved_at = Some(now);
         let wire = Wire {
-            since: self.since.map(|at| at.timestamp()),
+            since: self.since.map(Timestamp::as_second),
             fired: self
                 .fired
                 .iter()
-                .map(|(key, when)| (key.clone(), when.timestamp()))
+                .map(|(key, when)| (key.clone(), when.as_second()))
                 .collect(),
         };
         serde_json::to_string(&wire).ok()
@@ -279,8 +291,8 @@ impl Ledger {
     /// Runs one pass at `now` over the reminders found now. Reminders that are
     /// shown or counted are recorded; the pass becomes the new "since" mark.
     /// The mark never reaches back more than [`HORIZON_HOURS`].
-    pub fn pass(&mut self, now: DateTime<Utc>, reminders: &[Reminder]) -> Plan {
-        let horizon = now - Duration::hours(HORIZON_HOURS);
+    pub fn pass(&mut self, now: Timestamp, reminders: &[Reminder]) -> Plan {
+        let horizon = now - SignedDuration::from_hours(HORIZON_HOURS);
         let since = self.since.map_or(now, |at| at.max(horizon));
         let fired: HashSet<String> = self.fired.iter().map(|(key, _)| key.clone()).collect();
         let plan = plan(now, since, &fired, reminders);
@@ -297,7 +309,7 @@ impl Ledger {
             }
         }
         self.fired
-            .retain(|(_, when)| *when >= now - Duration::hours(2 * HORIZON_HOURS));
+            .retain(|(_, when)| *when >= now - SignedDuration::from_hours(2 * HORIZON_HOURS));
         self.fired.sort_by_key(|(_, when)| *when);
         let excess = self.fired.len().saturating_sub(MAX_FIRED);
         self.fired.drain(..excess);
@@ -312,11 +324,11 @@ impl Ledger {
 
     /// How long a scheduler sleeps after `plan`: until the next reminder, but
     /// never more than [`MAX_WAIT_SECONDS`] and never less than a second.
-    pub fn wait_after(plan: &Plan, now: DateTime<Utc>) -> std::time::Duration {
+    pub fn wait_after(plan: &Plan, now: Timestamp) -> std::time::Duration {
         let cap = std::time::Duration::from_secs(MAX_WAIT_SECONDS.unsigned_abs());
         let floor = std::time::Duration::from_secs(1);
         plan.next
-            .and_then(|next| (next - now).to_std().ok())
+            .and_then(|next| std::time::Duration::try_from(next.duration_since(now)).ok())
             .map_or(cap, |until| until.clamp(floor, cap))
     }
 }
@@ -327,7 +339,11 @@ mod unit {
 
     #[test]
     fn a_key_names_calendar_event_occurrence_and_trigger() {
-        let trigger = Utc.with_ymd_and_hms(2026, 11, 13, 9, 45, 0).unwrap();
+        let trigger = Date::constant(2026, 11, 13)
+            .at(9, 45, 0, 0)
+            .to_zoned(TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         assert_eq!(
             reminder_key("cal", "uid@x", None, trigger),
             "calendar|cal|uid@x|-|2026-11-13T09:45:00Z"
@@ -336,8 +352,12 @@ mod unit {
 
     #[test]
     fn a_plan_with_nothing_due_names_the_next_trigger() {
-        let now = Utc.with_ymd_and_hms(2026, 11, 13, 9, 0, 0).unwrap();
-        let later = now + Duration::minutes(30);
+        let now = Date::constant(2026, 11, 13)
+            .at(9, 0, 0, 0)
+            .to_zoned(TimeZone::UTC)
+            .unwrap()
+            .timestamp();
+        let later = now + SignedDuration::from_mins(30);
         let reminder = Reminder {
             key: "k".into(),
             calendar_id: String::new(),
@@ -357,7 +377,7 @@ mod unit {
 
     #[test]
     fn a_label_is_clock_only_on_the_same_local_day() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let label = start_label(now, now);
         assert_eq!(label.len(), 5);
         assert_eq!(label.as_bytes()[2], b':');

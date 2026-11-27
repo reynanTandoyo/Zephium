@@ -3,10 +3,10 @@
 
 use crate::error::{CalendarError, Result};
 use crate::model::{Event, EventStatus, EventTime, TimeKind};
-use chrono::{
-    DateTime, Datelike, Duration, Months, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc,
-};
-use rrule::{RRuleSet, Tz};
+use jiff::civil::{Date, DateTime, Time, Weekday};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Span, Timestamp};
+use rrule::RRuleSet;
 use std::str::FromStr;
 
 /// Most occurrences produced for one event in one query.
@@ -43,7 +43,7 @@ pub struct Expansion<'a> {
     pub truncated: bool,
 }
 
-fn overlaps(start: &EventTime, end: &EventTime, from: DateTime<Utc>, to: DateTime<Utc>) -> bool {
+fn overlaps(start: &EventTime, end: &EventTime, from: Timestamp, to: Timestamp) -> bool {
     let (s, e) = (start.to_utc(), end.to_utc());
     if e <= s {
         s >= from && s < to
@@ -70,19 +70,21 @@ fn normalize_rule(rule: &str, start: &EventTime) -> Option<String> {
         if key == "UNTIL" {
             let value = value.trim();
             let instant = if let Some(stripped) = value.strip_suffix(['Z', 'z']) {
-                NaiveDateTime::parse_from_str(stripped, "%Y%m%dT%H%M%S")
-                    .ok()?
-                    .and_utc()
+                let dt = DateTime::strptime("%Y%m%dT%H%M%S", stripped).ok()?;
+                TimeZone::UTC.to_ambiguous_timestamp(dt).compatible().ok()?
             } else if value.len() == 8 {
-                let day_end = NaiveDate::parse_from_str(value, "%Y%m%d")
+                let day_end = Date::strptime("%Y%m%d", value)
                     .ok()?
-                    .and_time(NaiveTime::from_hms_opt(23, 59, 59)?);
+                    .to_datetime(Time::new(23, 59, 59, 0).ok()?);
                 resolve_in(start, day_end)
             } else {
-                let local = NaiveDateTime::parse_from_str(value, "%Y%m%dT%H%M%S").ok()?;
+                let local = DateTime::strptime("%Y%m%dT%H%M%S", value).ok()?;
                 resolve_in(start, local)
             };
-            parts.push(format!("UNTIL={}", instant.format("%Y%m%dT%H%M%SZ")));
+            parts.push(format!(
+                "UNTIL={}",
+                instant.to_zoned(TimeZone::UTC).strftime("%Y%m%dT%H%M%SZ")
+            ));
         } else {
             parts.push(format!("{key}={}", value.trim()));
         }
@@ -90,10 +92,13 @@ fn normalize_rule(rule: &str, start: &EventTime) -> Option<String> {
     Some(parts.join(";"))
 }
 
-fn resolve_in(start: &EventTime, local: NaiveDateTime) -> DateTime<Utc> {
+fn resolve_in(start: &EventTime, local: DateTime) -> Timestamp {
     match &start.kind {
-        TimeKind::Zoned(tz) => crate::model::resolve_local(*tz, local),
-        _ => local.and_utc(),
+        TimeKind::Zoned(tz) => crate::model::resolve_local(tz, local),
+        _ => TimeZone::UTC
+            .to_ambiguous_timestamp(local)
+            .compatible()
+            .unwrap_or(Timestamp::UNIX_EPOCH),
     }
 }
 
@@ -129,24 +134,25 @@ fn build_set(rule: &str, start: &EventTime) -> Result<RRuleSet> {
     let dtstart = match &start.kind {
         TimeKind::Zoned(tz) => format!(
             "DTSTART;TZID={}:{}",
-            tz.name(),
-            start.local.format("%Y%m%dT%H%M%S")
+            tz.iana_name().unwrap_or("UTC"),
+            start.local.strftime("%Y%m%dT%H%M%S")
         ),
-        _ => format!("DTSTART:{}Z", start.local.format("%Y%m%dT%H%M%S")),
+        _ => format!("DTSTART:{}Z", start.local.strftime("%Y%m%dT%H%M%S")),
     };
     RRuleSet::from_str(&format!("{dtstart}\nRRULE:{rule}")).map_err(|_| CalendarError::InvalidInput)
 }
 
-fn instance_from(start: &EventTime, generated: &DateTime<Tz>) -> EventTime {
+fn instance_from(start: &EventTime, ts_secs: i64) -> EventTime {
+    let instant = Timestamp::from_second(ts_secs).unwrap_or(Timestamp::UNIX_EPOCH);
     match &start.kind {
         TimeKind::Zoned(tz) => EventTime {
-            kind: TimeKind::Zoned(*tz),
-            local: generated.naive_local(),
+            kind: TimeKind::Zoned(tz.clone()),
+            local: instant.to_zoned(tz.clone()).datetime(),
         },
-        TimeKind::Date => EventTime::date(generated.date_naive()),
+        TimeKind::Date => EventTime::date(instant.to_zoned(TimeZone::UTC).date()),
         kind => EventTime {
             kind: kind.clone(),
-            local: generated.naive_utc(),
+            local: instant.to_zoned(TimeZone::UTC).datetime(),
         },
     }
 }
@@ -173,7 +179,7 @@ enum SkipUnit {
 /// a `COUNT` series by one). Keeps two periods of margin before `after`,
 /// requires that a zoned `DTSTART` and the shifted one are unambiguous local
 /// times, and returns `None` whenever anything does not fit.
-fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Skip> {
+fn skip_ahead(rule: &str, start: &EventTime, after: Timestamp) -> Option<Skip> {
     let rule = normalize_rule(rule, start)?;
     let mut pairs = Vec::new();
     for part in rule.split(';') {
@@ -186,7 +192,7 @@ fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Ski
     let mut freq: Option<&str> = None;
     let mut interval: i64 = 1;
     let mut count: Option<u64> = None;
-    let mut until: Option<DateTime<Utc>> = None;
+    let mut until: Option<Timestamp> = None;
     let mut byday: Option<&str> = None;
 
     for &(key, value) in &pairs {
@@ -204,11 +210,8 @@ fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Ski
             }
             "UNTIL" => {
                 let raw = value.strip_suffix('Z')?;
-                until = Some(
-                    NaiveDateTime::parse_from_str(raw, "%Y%m%dT%H%M%S")
-                        .ok()?
-                        .and_utc(),
-                );
+                let dt = DateTime::strptime("%Y%m%dT%H%M%S", raw).ok()?;
+                until = Some(TimeZone::UTC.to_ambiguous_timestamp(dt).compatible().ok()?);
             }
             "BYDAY" => byday = Some(value),
             "WKST" => {}
@@ -237,13 +240,13 @@ fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Ski
         }
         if count.is_some() {
             let start_code = match start.local.weekday() {
-                chrono::Weekday::Mon => "MO",
-                chrono::Weekday::Tue => "TU",
-                chrono::Weekday::Wed => "WE",
-                chrono::Weekday::Thu => "TH",
-                chrono::Weekday::Fri => "FR",
-                chrono::Weekday::Sat => "SA",
-                chrono::Weekday::Sun => "SU",
+                Weekday::Monday => "MO",
+                Weekday::Tuesday => "TU",
+                Weekday::Wednesday => "WE",
+                Weekday::Thursday => "TH",
+                Weekday::Friday => "FR",
+                Weekday::Saturday => "SA",
+                Weekday::Sunday => "SU",
             };
             if codes.len() != 1 || codes[0] != start_code {
                 return None;
@@ -261,30 +264,34 @@ fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Ski
     };
 
     if let TimeKind::Zoned(tz) = &start.kind {
-        tz.from_local_datetime(&start.local).single()?;
+        tz.to_ambiguous_timestamp(start.local).unambiguous().ok()?;
     }
 
     let after_local = match &start.kind {
-        TimeKind::Zoned(tz) => after.with_timezone(tz).naive_local(),
-        _ => after.naive_utc(),
+        TimeKind::Zoned(tz) => after.to_zoned(tz.clone()).datetime(),
+        _ => after.to_zoned(TimeZone::UTC).datetime(),
     };
 
     let n = match unit {
         SkipUnit::Hours(h) => {
             let step_seconds = h.checked_mul(3_600)?.checked_mul(interval)?;
-            (after_local - start.local).num_seconds() / step_seconds
+            after_local
+                .duration_until(start.local)
+                .as_secs()
+                .checked_neg()?
+                / step_seconds
         }
         SkipUnit::Days(d) => {
             let step_seconds = d.checked_mul(86_400)?.checked_mul(interval)?;
-            (after_local - start.local).num_seconds() / step_seconds
+            start.local.duration_until(after_local).as_secs() / step_seconds
         }
         SkipUnit::Months(m) => {
             let start_months = i64::from(start.local.year())
                 .checked_mul(12)?
-                .checked_add(i64::from(start.local.month0()))?;
+                .checked_add(i64::from(start.local.month() - 1))?;
             let after_months = i64::from(after_local.year())
                 .checked_mul(12)?
-                .checked_add(i64::from(after_local.month0()))?;
+                .checked_add(i64::from(after_local.month() - 1))?;
             let step_months = m.checked_mul(interval)?;
             (after_months.checked_sub(start_months)?) / step_months
         }
@@ -294,7 +301,7 @@ fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Ski
     }
 
     let mut k = n.checked_sub(2)?;
-    let mut shifted: Option<(i64, NaiveDateTime)> = None;
+    let mut shifted: Option<(i64, DateTime)> = None;
     for _ in 0..3 {
         if k <= 0 {
             return None;
@@ -304,19 +311,24 @@ fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Ski
                 let hours = k.checked_mul(interval)?.checked_mul(h)?;
                 start
                     .local
-                    .checked_add_signed(Duration::try_hours(hours)?)?
+                    .checked_add(SignedDuration::from_hours(hours))
+                    .ok()?
             }
             SkipUnit::Days(d) => {
                 let days = k.checked_mul(interval)?.checked_mul(d)?;
-                start.local.checked_add_signed(Duration::try_days(days)?)?
+                let secs = days.checked_mul(86_400)?;
+                start
+                    .local
+                    .checked_add(SignedDuration::from_secs(secs))
+                    .ok()?
             }
             SkipUnit::Months(m) => {
-                let months = u32::try_from(k.checked_mul(interval)?.checked_mul(m)?).ok()?;
-                start.local.checked_add_months(Months::new(months))?
+                let months = k.checked_mul(interval)?.checked_mul(m)?;
+                start.local.checked_add(Span::new().months(months)).ok()?
             }
         };
         if let TimeKind::Zoned(tz) = &start.kind {
-            if tz.from_local_datetime(&new_local).single().is_none() {
+            if tz.to_ambiguous_timestamp(new_local).unambiguous().is_err() {
                 k -= 1;
                 continue;
             }
@@ -360,7 +372,7 @@ fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Ski
 }
 
 /// Expands `event` for `[from, to)`, producing at most `max` instances.
-pub fn expand(event: &Event, from: DateTime<Utc>, to: DateTime<Utc>, max: usize) -> Expansion<'_> {
+pub fn expand(event: &Event, from: Timestamp, to: Timestamp, max: usize) -> Expansion<'_> {
     let mut walk = MAX_WALKED_PER_EVENT;
     expand_within(event, from, to, max, &mut walk)
 }
@@ -372,8 +384,8 @@ pub fn expand(event: &Event, from: DateTime<Utc>, to: DateTime<Utc>, max: usize)
 /// crate keeps that flag private.
 pub fn expand_within<'a>(
     event: &'a Event,
-    from: DateTime<Utc>,
-    to: DateTime<Utc>,
+    from: Timestamp,
+    to: Timestamp,
     max: usize,
     walk: &mut usize,
 ) -> Expansion<'a> {
@@ -383,7 +395,7 @@ pub fn expand_within<'a>(
         return out;
     }
     let delta = if event.start.is_date() || matches!(event.start.kind, TimeKind::Floating) {
-        event.end.local - event.start.local
+        event.start.local.duration_until(event.end.local)
     } else {
         event.end.since(&event.start)
     };
@@ -403,11 +415,15 @@ pub fn expand_within<'a>(
     let mut instances: Vec<EventTime> = Vec::new();
     if let Some(rule) = &event.rrule {
         if let Ok(set) = build_set(rule, &event.start) {
-            let after = from - delta - Duration::days(1);
+            let after = from
+                .checked_sub(delta)
+                .and_then(|t| t.checked_sub(SignedDuration::from_hours(24)))
+                .unwrap_or(Timestamp::MIN);
             // Floating instances are generated as if UTC; the local zone can
             // be a day away from it, and `overlaps` decides below.
             let before = if matches!(event.start.kind, TimeKind::Floating) {
-                to + Duration::days(1)
+                to.checked_add(SignedDuration::from_hours(24))
+                    .unwrap_or(Timestamp::MAX)
             } else {
                 to
             };
@@ -419,10 +435,7 @@ pub fn expand_within<'a>(
             if let Some(set) = set {
                 let set = set.limit();
                 let budget = (*walk).min(MAX_WALKED_PER_EVENT);
-                let (low, high) = (
-                    after.with_timezone(&Tz::UTC),
-                    before.with_timezone(&Tz::UTC),
-                );
+                let (low, high) = (after.as_second(), before.as_second());
                 let mut walked = 0_usize;
                 let mut found = Vec::new();
                 for generated in &set {
@@ -431,24 +444,21 @@ pub fn expand_within<'a>(
                         out.truncated = true;
                         break;
                     }
-                    if generated < low {
+                    let ts = generated.timestamp();
+                    if ts < low {
                         continue;
                     }
-                    if generated > high {
+                    if ts > high {
                         break;
                     }
                     if found.len() > max {
                         out.truncated = true;
                         break;
                     }
-                    found.push(generated);
+                    found.push(ts);
                 }
                 *walk = walk.saturating_sub(walked.min(budget));
-                instances.extend(
-                    found
-                        .iter()
-                        .map(|generated| instance_from(&event.start, generated)),
-                );
+                instances.extend(found.into_iter().map(|ts| instance_from(&event.start, ts)));
             }
         } else {
             // An unusable rule degrades to the first instance only.
@@ -530,7 +540,7 @@ pub fn is_instance(master: &Event, instance: &EventTime) -> bool {
     let found = expand(
         &probe,
         from,
-        from + Duration::seconds(1),
+        from + SignedDuration::from_secs(1),
         MAX_OCCURRENCES_PER_EVENT,
     )
     .occurrences
@@ -552,7 +562,7 @@ pub fn same_time(a: &EventTime, b: &EventTime) -> bool {
 /// End of the instance of `master` that starts at `instance`.
 pub fn instance_end(master: &Event, instance: &EventTime) -> EventTime {
     let delta = if master.start.is_date() || matches!(master.start.kind, TimeKind::Floating) {
-        master.end.local - master.start.local
+        master.start.local.duration_until(master.end.local)
     } else {
         master.end.since(&master.start)
     };
@@ -560,6 +570,9 @@ pub fn instance_end(master: &Event, instance: &EventTime) -> EventTime {
 }
 
 /// Midnight-UTC helper for tests and callers that hold a date.
-pub fn utc_midnight(date: NaiveDate) -> DateTime<Utc> {
-    Utc.from_utc_datetime(&date.and_time(NaiveTime::MIN))
+pub fn utc_midnight(date: Date) -> Timestamp {
+    TimeZone::UTC
+        .to_ambiguous_timestamp(date.to_datetime(Time::MIN))
+        .compatible()
+        .unwrap_or(Timestamp::UNIX_EPOCH)
 }

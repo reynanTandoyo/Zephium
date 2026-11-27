@@ -99,7 +99,7 @@ pub struct CacheMeta {
     /// `sync-token` at the last refresh.
     pub sync_token: Option<String>,
     /// When the calendar was last refreshed.
-    pub synced_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub synced_at: Option<jiff::Timestamp>,
 }
 
 /// One cached `.ics` resource.
@@ -114,7 +114,7 @@ pub struct CachedRecord {
     /// Already-parsed events for indexing (empty when loaded from disk).
     pub events: Vec<crate::model::Event>,
     /// When a refresh last saw it.
-    pub last_seen: chrono::DateTime<chrono::Utc>,
+    pub last_seen: jiff::Timestamp,
 }
 
 /// Durable event cache behind the in-memory one. Holds iCalendar text and

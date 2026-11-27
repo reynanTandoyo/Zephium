@@ -8,7 +8,8 @@ use crate::http::{
 use crate::ical;
 use crate::model::Event;
 use crate::xml::{self, Node};
-use chrono::{DateTime, Utc};
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 use url::Url;
 
 /// Most calendars read from one account.
@@ -365,16 +366,16 @@ impl<'a> CaldavClient<'a> {
     pub async fn query_range(
         &self,
         calendar: &Url,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
+        from: Timestamp,
+        to: Timestamp,
     ) -> Result<Vec<RemoteResource>> {
         let body = format!(
             "<c:calendar-query {NS}><d:prop><d:getetag/><c:calendar-data/></d:prop>\
              <c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VEVENT\">\
              <c:time-range start=\"{}\" end=\"{}\"/></c:comp-filter></c:comp-filter></c:filter>\
              </c:calendar-query>",
-            from.format("%Y%m%dT%H%M%SZ"),
-            to.format("%Y%m%dT%H%M%SZ")
+            from.to_zoned(TimeZone::UTC).strftime("%Y%m%dT%H%M%SZ"),
+            to.to_zoned(TimeZone::UTC).strftime("%Y%m%dT%H%M%SZ")
         );
         let (responses, _) = self
             .multistatus(Method::Report, calendar, "1", body)
@@ -391,14 +392,14 @@ impl<'a> CaldavClient<'a> {
     pub async fn query_range_delta(
         &self,
         calendar: &Url,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
+        from: Timestamp,
+        to: Timestamp,
         known: &std::collections::HashMap<String, Option<String>>,
     ) -> Result<RangeDelta> {
         let body = format!(
             "<c:calendar-query {NS}><d:prop><d:getetag/></d:prop>             <c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VEVENT\">             <c:time-range start=\"{}\" end=\"{}\"/></c:comp-filter></c:comp-filter></c:filter>             </c:calendar-query>",
-            from.format("%Y%m%dT%H%M%SZ"),
-            to.format("%Y%m%dT%H%M%SZ")
+            from.to_zoned(TimeZone::UTC).strftime("%Y%m%dT%H%M%SZ"),
+            to.to_zoned(TimeZone::UTC).strftime("%Y%m%dT%H%M%SZ")
         );
         let (responses, _) = self
             .multistatus(Method::Report, calendar, "1", body)

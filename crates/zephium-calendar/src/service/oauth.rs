@@ -15,7 +15,7 @@ use zephium_oauth::provider::{ClientConfig, Provider, Purpose};
 fn apply_items(
     resources: &mut HashMap<String, CachedResource>,
     items: Vec<Item>,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<(Vec<String>, Vec<String>)> {
     let mut changed: HashSet<String> = HashSet::new();
     let mut removed: HashSet<String> = HashSet::new();

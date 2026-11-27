@@ -8,7 +8,8 @@
 use crate::api::CalendarRecurrenceV1;
 use crate::error::{CalendarError, Result};
 use crate::model::{resolve_local, EventTime, TimeKind};
-use chrono::{NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use jiff::civil::{Date, DateTime, Time};
+use jiff::tz::TimeZone;
 
 const MAX_INTERVAL: u32 = 1_000;
 const MAX_COUNT: u32 = 1_000;
@@ -86,19 +87,19 @@ pub fn describe(rule: &str, start: &EventTime) -> Option<CalendarRecurrenceV1> {
 
 fn until_text(value: &str, start: &EventTime) -> Option<String> {
     if value.len() == 8 {
-        let date = NaiveDate::parse_from_str(value, "%Y%m%d").ok()?;
-        return Some(date.format("%Y-%m-%d").to_string());
+        let date = Date::strptime("%Y%m%d", value).ok()?;
+        return Some(date.strftime("%Y-%m-%d").to_string());
     }
     if let Some(stripped) = value.strip_suffix(['Z', 'z']) {
-        let instant = NaiveDateTime::parse_from_str(stripped, "%Y%m%dT%H%M%S").ok()?;
+        let instant = DateTime::strptime("%Y%m%dT%H%M%S", stripped).ok()?;
         return Some(if start.is_date() {
-            instant.format("%Y-%m-%d").to_string()
+            instant.strftime("%Y-%m-%d").to_string()
         } else {
-            instant.format("%Y-%m-%dT%H:%M:%SZ").to_string()
+            instant.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
         });
     }
-    let local = NaiveDateTime::parse_from_str(value, "%Y%m%dT%H%M%S").ok()?;
-    Some(local.format("%Y-%m-%dT%H:%M:%S").to_string())
+    let local = DateTime::strptime("%Y%m%dT%H%M%S", value).ok()?;
+    Some(local.strftime("%Y-%m-%dT%H:%M:%S").to_string())
 }
 
 /// The RRULE UNTIL value for an end given as `YYYY-MM-DD` (the whole day
@@ -106,27 +107,32 @@ fn until_text(value: &str, start: &EventTime) -> Option<String> {
 /// the form RFC 5545 requires for the event's start.
 fn until_value(text: &str, start: &EventTime) -> Result<String> {
     let text = text.trim();
-    let end_of_day = NaiveTime::from_hms_opt(23, 59, 59).ok_or(CalendarError::InvalidInput)?;
-    let (local, is_utc) = if let Ok(date) = NaiveDate::parse_from_str(text, "%Y-%m-%d") {
-        (date.and_time(end_of_day), false)
+    let end_of_day = Time::new(23, 59, 59, 0).map_err(|_| CalendarError::InvalidInput)?;
+    let (local, is_utc) = if let Ok(date) = Date::strptime("%Y-%m-%d", text) {
+        (date.to_datetime(end_of_day), false)
     } else {
         let is_utc = text.ends_with(['Z', 'z']);
-        let local =
-            NaiveDateTime::parse_from_str(text.trim_end_matches(['Z', 'z']), "%Y-%m-%dT%H:%M:%S")
-                .map_err(|_| CalendarError::InvalidInput)?;
+        let local = DateTime::strptime("%Y-%m-%dT%H:%M:%S", text.trim_end_matches(['Z', 'z']))
+            .map_err(|_| CalendarError::InvalidInput)?;
         (local, is_utc)
     };
     Ok(match &start.kind {
-        TimeKind::Date => local.format("%Y%m%d").to_string(),
-        TimeKind::Floating => local.format("%Y%m%dT%H%M%S").to_string(),
-        TimeKind::Utc => local.format("%Y%m%dT%H%M%SZ").to_string(),
+        TimeKind::Date => local.strftime("%Y%m%d").to_string(),
+        TimeKind::Floating => local.strftime("%Y%m%dT%H%M%S").to_string(),
+        TimeKind::Utc => local.strftime("%Y%m%dT%H%M%SZ").to_string(),
         TimeKind::Zoned(zone) => {
             let instant = if is_utc {
-                Utc.from_utc_datetime(&local)
+                TimeZone::UTC
+                    .to_ambiguous_timestamp(local)
+                    .compatible()
+                    .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
             } else {
-                resolve_local(*zone, local)
+                resolve_local(zone, local)
             };
-            instant.format("%Y%m%dT%H%M%SZ").to_string()
+            instant
+                .to_zoned(TimeZone::UTC)
+                .strftime("%Y%m%dT%H%M%SZ")
+                .to_string()
         }
     })
 }

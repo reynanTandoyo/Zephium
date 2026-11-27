@@ -5,7 +5,9 @@ use crate::error::{CalendarError, Result};
 use crate::model::{Alarm, Event, EventStatus, EventTime, TimeKind};
 use crate::recur::{self, Occurrence};
 use crate::tz;
-use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// Where a calendar comes from.
@@ -282,9 +284,13 @@ pub struct CalendarSyncReportV1 {
 
 pub(crate) fn format_time(time: &EventTime) -> String {
     match &time.kind {
-        TimeKind::Date => time.local.format("%Y-%m-%d").to_string(),
-        TimeKind::Floating => time.local.format("%Y-%m-%dT%H:%M:%S").to_string(),
-        _ => time.to_utc().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        TimeKind::Date => time.local.strftime("%Y-%m-%d").to_string(),
+        TimeKind::Floating => time.local.strftime("%Y-%m-%dT%H:%M:%S").to_string(),
+        _ => time
+            .to_utc()
+            .to_zoned(TimeZone::UTC)
+            .strftime("%Y-%m-%dT%H:%M:%SZ")
+            .to_string(),
     }
 }
 
@@ -326,7 +332,7 @@ pub fn occurrence_wire(
         end: format_time(&occurrence.end),
         all_day: occurrence.start.is_date(),
         tzid: match &occurrence.start.kind {
-            TimeKind::Zoned(zone) => Some(zone.name().to_owned()),
+            TimeKind::Zoned(zone) => Some(zone.iana_name().unwrap_or("UTC").to_owned()),
             _ => None,
         },
         color: color.map(str::to_owned),
@@ -345,7 +351,7 @@ pub fn occurrence_wire(
         series_start: series.map(|master| format_time(&master.start)),
         series_end: series.map(|master| format_time(&master.end)),
         series_tzid: series.and_then(|master| match &master.start.kind {
-            TimeKind::Zoned(zone) => Some(zone.name().to_owned()),
+            TimeKind::Zoned(zone) => Some(zone.iana_name().unwrap_or("UTC").to_owned()),
             _ => None,
         }),
         rrule: series.and_then(|master| master.rrule.clone()),
@@ -361,14 +367,12 @@ pub fn occurrence_wire(
 pub(crate) fn parse_draft_time(text: &str, all_day: bool, tzid: Option<&str>) -> Result<EventTime> {
     let text = text.trim();
     if all_day {
-        let date =
-            NaiveDate::parse_from_str(text, "%Y-%m-%d").map_err(|_| CalendarError::InvalidInput)?;
+        let date = Date::strptime("%Y-%m-%d", text).map_err(|_| CalendarError::InvalidInput)?;
         return Ok(EventTime::date(date));
     }
     let is_utc = text.ends_with(['Z', 'z']);
-    let local =
-        NaiveDateTime::parse_from_str(text.trim_end_matches(['Z', 'z']), "%Y-%m-%dT%H:%M:%S")
-            .map_err(|_| CalendarError::InvalidInput)?;
+    let local = DateTime::strptime("%Y-%m-%dT%H:%M:%S", text.trim_end_matches(['Z', 'z']))
+        .map_err(|_| CalendarError::InvalidInput)?;
     match (tzid, is_utc) {
         (Some(name), false) => Ok(EventTime {
             kind: TimeKind::Zoned(tz::resolve(name).ok_or(CalendarError::InvalidInput)?),
@@ -376,9 +380,13 @@ pub(crate) fn parse_draft_time(text: &str, all_day: bool, tzid: Option<&str>) ->
         }),
         (Some(name), true) => {
             let zone = tz::resolve(name).ok_or(CalendarError::InvalidInput)?;
+            let instant = TimeZone::UTC
+                .to_ambiguous_timestamp(local)
+                .compatible()
+                .map_err(|_| CalendarError::InvalidInput)?;
             Ok(EventTime {
+                local: instant.to_zoned(zone.clone()).datetime(),
                 kind: TimeKind::Zoned(zone),
-                local: local.and_utc().with_timezone(&zone).naive_local(),
             })
         }
         (None, true) => Ok(EventTime {
@@ -495,8 +503,8 @@ pub fn apply_draft(uid: &str, draft: &CalendarEventDraftV1, base: Option<&Event>
 }
 
 /// Parses an RFC 3339 instant for range queries.
-pub fn parse_instant(text: &str) -> Result<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(text.trim())
-        .map(|value| value.with_timezone(&Utc))
+pub fn parse_instant(text: &str) -> Result<Timestamp> {
+    text.trim()
+        .parse::<Timestamp>()
         .map_err(|_| CalendarError::InvalidInput)
 }

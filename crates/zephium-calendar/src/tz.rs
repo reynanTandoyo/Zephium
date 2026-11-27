@@ -1,7 +1,7 @@
 //! Time-zone names as calendar servers send them: IANA names, Windows names
 //! (Outlook/Exchange) and the `/vendor/Region/City` form.
 
-use chrono_tz::Tz;
+use jiff::tz::TimeZone;
 
 const WINDOWS_ZONES: &[(&str, &str)] = &[
     ("UTC", "UTC"),
@@ -84,7 +84,7 @@ const WINDOWS_ZONES: &[(&str, &str)] = &[
 /// A name like `(UTC+01:00) Amsterdam, Berlin` or `UTC-05:00` or `GMT+1`
 /// (a custom zone some clients write): a whole-hour offset becomes the
 /// `Etc/GMT` zone with the opposite sign. Half-hour offsets stay unknown.
-fn fixed_offset_zone(tzid: &str) -> Option<Tz> {
+fn fixed_offset_zone(tzid: &str) -> Option<TimeZone> {
     let upper = tzid.to_ascii_uppercase();
     let start = upper.find("UTC").or_else(|| upper.find("GMT"))? + 3;
     let rest = &upper[start..];
@@ -109,33 +109,33 @@ fn fixed_offset_zone(tzid: &str) -> Option<Tz> {
     } else {
         format!("Etc/GMT{:+}", sign * hours)
     };
-    name.parse().ok()
+    TimeZone::get(&name).ok()
 }
 
 /// Resolves a `TZID` to an IANA zone, or `None` when it is unknown (the
 /// caller then reads the time as floating, that is, in the viewer's local
 /// zone). Tried in order: IANA name, Windows name, `/vendor/Region/City`, a
 /// whole-hour `UTC+hh:mm` name.
-pub fn resolve(tzid: &str) -> Option<Tz> {
+pub fn resolve(tzid: &str) -> Option<TimeZone> {
     let tzid = tzid.trim().trim_matches('"');
     if tzid.is_empty() || tzid.len() > 128 {
         return None;
     }
-    if let Ok(zone) = tzid.parse::<Tz>() {
+    if let Ok(zone) = TimeZone::get(tzid) {
         return Some(zone);
     }
     if let Some((_, iana)) = WINDOWS_ZONES
         .iter()
         .find(|(windows, _)| windows.eq_ignore_ascii_case(tzid))
     {
-        return iana.parse().ok();
+        return TimeZone::get(iana).ok();
     }
     // "/freeassociation.sourceforge.net/Europe/Berlin" and similar.
     let parts: Vec<&str> = tzid.split('/').filter(|part| !part.is_empty()).collect();
     for width in [2usize, 1] {
         if parts.len() >= width {
             let tail = parts[parts.len() - width..].join("/");
-            if let Ok(zone) = tail.parse::<Tz>() {
+            if let Ok(zone) = TimeZone::get(&tail) {
                 return Some(zone);
             }
         }

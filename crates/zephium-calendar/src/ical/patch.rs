@@ -16,7 +16,7 @@ use super::{
     MAX_ATTENDEES, MAX_ICS_BYTES,
 };
 use crate::model::{Alarm, Event, EventStatus, EventTime};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 enum Item {
     Prop(String, Line),
@@ -260,7 +260,7 @@ fn patch_comp(
     comp: &Comp,
     old: &Event,
     new: &Event,
-    stamp: DateTime<Utc>,
+    stamp: Timestamp,
     zones: &mut Zones,
 ) -> Vec<String> {
     let mut changes: Vec<Change> = Vec::new();
@@ -273,7 +273,12 @@ fn patch_comp(
     };
     change(
         &["DTSTAMP"],
-        vec![format!("DTSTAMP:{}Z", stamp.format("%Y%m%dT%H%M%S"))],
+        vec![format!(
+            "DTSTAMP:{}Z",
+            stamp
+                .to_zoned(jiff::tz::TimeZone::UTC)
+                .strftime("%Y%m%dT%H%M%S")
+        )],
     );
     if new.recurrence_id != old.recurrence_id {
         change(
@@ -476,7 +481,7 @@ fn patch_comp(
 pub(super) fn patch(
     original: &str,
     event: &Event,
-    stamp: DateTime<Utc>,
+    stamp: Timestamp,
     itip: bool,
     source: Option<(&str, &EventTime)>,
 ) -> Option<String> {
@@ -615,9 +620,9 @@ pub(super) fn patch(
     for (zone, first, last) in zones.into_values() {
         if !defined
             .iter()
-            .any(|name| name.eq_ignore_ascii_case(zone.name()))
+            .any(|name| name.eq_ignore_ascii_case(zone.iana_name().unwrap_or("UTC")))
         {
-            zone_lines.extend(zone_component(zone, first, last, stamp));
+            zone_lines.extend(zone_component(&zone, first, last, stamp));
         }
     }
     let at = first_event_at.unwrap_or(end).min(lines.len());

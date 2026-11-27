@@ -15,9 +15,9 @@ use zephium_calendar::api::{
     parse_instant, CalendarAccountV1, CalendarDiscoveryV1, CalendarEventDraftV1,
     CalendarEventRefV1, CalendarEventsV1, CalendarSyncReportV1, CalendarV1,
 };
-use zephium_calendar::chrono::{DateTime, Utc};
 use zephium_calendar::http::{ReqwestClient, Secret};
 use zephium_calendar::invite::{self, CancelMode, DeclineMode, Invitation, Response};
+use zephium_calendar::jiff::Timestamp;
 use zephium_calendar::persist::StoreCalendar;
 use zephium_calendar::reminders::{self, Ledger, Plan, Reminder, DEFAULT_CHOICES};
 use zephium_calendar::service::{
@@ -221,7 +221,7 @@ fn spawn_reminders(app: tauri::AppHandle, service: Arc<CalendarService>) {
         }
         loop {
             let seen = REPLAN.load(Ordering::Acquire);
-            let now = Utc::now();
+            let now = Timestamp::now();
             let plan = reminder_pass(&service, &mut ledger, now);
             if shutdown_started(&app) {
                 return;
@@ -237,7 +237,7 @@ fn spawn_reminders(app: tauri::AppHandle, service: Arc<CalendarService>) {
 /// One scheduler pass at `now`: reads the two settings, finds the reminders,
 /// shows the due ones and saves the ledger when it is due. The result says
 /// what was shown and when to look again.
-fn reminder_pass(service: &CalendarService, ledger: &mut Ledger, now: DateTime<Utc>) -> Plan {
+fn reminder_pass(service: &CalendarService, ledger: &mut Ledger, now: Timestamp) -> Plan {
     let enabled = enabled() && app_setting(REMINDERS_SETTING).as_deref() != Some("false");
     let default = app_setting(DEFAULT_REMINDER_SETTING)
         .and_then(|value| value.parse::<i64>().ok())
@@ -277,7 +277,7 @@ fn reminder_pass(service: &CalendarService, ledger: &mut Ledger, now: DateTime<U
 
 /// The toast for one reminder: the event's title, then its start time and,
 /// when short, its location. Nothing else of the event is shown.
-fn show_reminder(reminder: &Reminder, now: DateTime<Utc>) {
+fn show_reminder(reminder: &Reminder, now: Timestamp) {
     let title = if reminder.title.trim().is_empty() {
         crate::menu_text::message("calendar_reminder_untitled", "Untitled event")
     } else {

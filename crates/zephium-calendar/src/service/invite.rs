@@ -15,7 +15,7 @@ use crate::invite::{
     REPLY_CONTENT_TYPE,
 };
 use crate::model::{Event, TimeKind};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -29,7 +29,7 @@ pub struct StoredInvitedEvent {
     /// The event (master with overrides).
     pub event: Event,
     /// DTSTAMP of the stored text, when known.
-    pub dtstamp: Option<DateTime<Utc>>,
+    pub dtstamp: Option<Timestamp>,
 }
 
 /// What an operation did to the calendar.
@@ -269,7 +269,7 @@ impl CalendarService {
             end: format_time(&event.end),
             all_day: event.start.is_date(),
             tzid: match &event.start.kind {
-                TimeKind::Zoned(zone) => Some(zone.name().to_owned()),
+                TimeKind::Zoned(zone) => Some(zone.iana_name().unwrap_or("UTC").to_owned()),
                 _ => None,
             },
             recurring: event.is_recurring(),
@@ -325,7 +325,7 @@ impl CalendarService {
         &self,
         calendar_id: &str,
         event: &Event,
-        stamp: DateTime<Utc>,
+        stamp: Timestamp,
         message: Option<&str>,
         instance: Option<&crate::model::EventTime>,
     ) -> Result<(CalendarEventRefV1, bool)> {
@@ -588,7 +588,7 @@ impl CalendarService {
 }
 
 /// DTSTAMP of the VEVENT of `uid` in a stored resource's text.
-fn stored_stamp(resource: &CachedResource, uid: &str) -> Option<DateTime<Utc>> {
+fn stored_stamp(resource: &CachedResource, uid: &str) -> Option<Timestamp> {
     let (_, components) = ical::parse_itip(resource.raw.as_deref()?).ok()?;
     components
         .iter()

@@ -20,7 +20,7 @@ use crate::store::{
     CacheMeta, CachedRecord, CalendarStorage, EventCache, MemoryEventCache, SecretStore,
     StoredState,
 };
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use url::Url;
@@ -65,7 +65,7 @@ struct CalendarCache {
     resources: HashMap<String, CachedResource>,
     ctag: Option<String>,
     sync_token: Option<String>,
-    synced_at: Option<DateTime<Utc>>,
+    synced_at: Option<Timestamp>,
 }
 
 struct Inner {
@@ -76,7 +76,7 @@ struct Inner {
 }
 
 /// Source of the current time.
-pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
+pub type Clock = Arc<dyn Fn() -> Timestamp + Send + Sync>;
 
 /// The calendar backend.
 pub struct CalendarService {
@@ -121,7 +121,7 @@ impl CalendarService {
         storage: Arc<dyn CalendarStorage>,
         secrets: Arc<dyn SecretStore>,
     ) -> Result<Self> {
-        Self::with_clock(http, storage, secrets, Arc::new(Utc::now))
+        Self::with_clock(http, storage, secrets, Arc::new(Timestamp::now))
     }
 
     /// [`Self::new`] with an explicit clock.
@@ -275,7 +275,7 @@ impl CalendarService {
         self.save_meta(calendar_id, cache);
     }
 
-    fn now(&self) -> DateTime<Utc> {
+    fn now(&self) -> Timestamp {
         (self.clock)()
     }
 
@@ -504,13 +504,13 @@ impl CalendarService {
     // -- reading --------------------------------------------------------------
 
     /// Occurrences overlapping `[from, to)` in visible calendars.
-    pub fn events(&self, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<CalendarEventsV1> {
-        if to <= from || to - from > Duration::days(MAX_QUERY_DAYS) {
+    pub fn events(&self, from: Timestamp, to: Timestamp) -> Result<CalendarEventsV1> {
+        if to <= from || to.duration_since(from) > SignedDuration::from_hours(24 * MAX_QUERY_DAYS) {
             return Err(CalendarError::InvalidInput);
         }
         let inner = self.lock();
         let mut out = CalendarEventsV1::default();
-        let mut keyed: Vec<(DateTime<Utc>, crate::api::CalendarOccurrenceV1)> = Vec::new();
+        let mut keyed: Vec<(Timestamp, crate::api::CalendarOccurrenceV1)> = Vec::new();
         let mut walk = recur::MAX_WALKED_PER_QUERY;
         'calendars: for calendar in inner.state.calendars.iter().filter(|c| c.visible) {
             let Some(cache) = inner.caches.get(&calendar.id) else {
@@ -555,9 +555,9 @@ impl CalendarService {
     /// side of `now`, earliest first and bounded. `default_minutes` applies to
     /// timed events without an alarm. Occurrences the account declined are
     /// skipped. Nothing here is shown or recorded; see [`crate::reminders`].
-    pub fn reminders(&self, now: DateTime<Utc>, default_minutes: Option<i64>) -> Vec<Reminder> {
-        let from = now - Duration::hours(reminders::HORIZON_HOURS);
-        let to = now + Duration::hours(reminders::HORIZON_HOURS);
+    pub fn reminders(&self, now: Timestamp, default_minutes: Option<i64>) -> Vec<Reminder> {
+        let from = now - SignedDuration::from_hours(reminders::HORIZON_HOURS);
+        let to = now + SignedDuration::from_hours(reminders::HORIZON_HOURS);
         let inner = self.lock();
         let mut out: Vec<Reminder> = Vec::new();
         let mut scanned = 0_usize;
@@ -670,7 +670,7 @@ impl CalendarService {
                         .caches
                         .get(&calendar.id)
                         .and_then(|cache| cache.synced_at)
-                        .is_none_or(|at| now - at >= Duration::minutes(stale))
+                        .is_none_or(|at| now.duration_since(at) >= SignedDuration::from_mins(stale))
                 })
                 .map(|calendar| calendar.id.clone())
                 .collect()
@@ -785,8 +785,8 @@ impl CalendarService {
         }
         let now = self.now();
         let (from, to) = (
-            now - Duration::days(SYNC_PAST_DAYS),
-            now + Duration::days(SYNC_FUTURE_DAYS),
+            now - SignedDuration::from_hours(24 * SYNC_PAST_DAYS),
+            now + SignedDuration::from_hours(24 * SYNC_FUTURE_DAYS),
         );
         if known_etags.is_empty() {
             let resources = client.query_range(&url, from, to).await?;
@@ -987,7 +987,7 @@ impl CalendarService {
     /// instance of the series.
     fn instance_of(master: &Event, recurrence_id: &str) -> Result<EventTime> {
         let zone = match &master.start.kind {
-            TimeKind::Zoned(zone) => Some(zone.name()),
+            TimeKind::Zoned(zone) => zone.iana_name(),
             _ => None,
         };
         let instance = parse_draft_time(recurrence_id, master.start.is_date(), zone)?;
@@ -1146,5 +1146,5 @@ impl CalendarService {
 
 /// The wall clock.
 pub fn system_clock() -> Clock {
-    Arc::new(Utc::now)
+    Arc::new(Timestamp::now)
 }
