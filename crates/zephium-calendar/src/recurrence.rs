@@ -15,6 +15,9 @@ const MAX_COUNT: u32 = 1_000;
 const DAYS: [&str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 
 fn day_ok(value: &str, prefix_allowed: bool) -> bool {
+    if !value.is_ascii() {
+        return false;
+    }
     let digits = value.trim_start_matches(['+', '-']);
     let (number, day) = digits.split_at(digits.len().saturating_sub(2));
     DAYS.contains(&day)

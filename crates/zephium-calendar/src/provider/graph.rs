@@ -305,6 +305,9 @@ pub fn recurrence_json(rule: &str, start: &EventTime) -> Result<Value> {
         DAYS[usize::try_from(date.weekday().num_days_from_monday()).unwrap_or(0)].0
     };
     let indexed = |code: &str| -> Result<(String, &'static str)> {
+        if !code.is_ascii() {
+            return Err(CalendarError::Unsupported);
+        }
         let digits = code.trim_start_matches(['+', '-']);
         let (number, day) = digits.split_at(digits.len().saturating_sub(2));
         let negative = code.starts_with('-');
