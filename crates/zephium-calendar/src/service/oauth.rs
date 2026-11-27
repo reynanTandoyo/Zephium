@@ -450,9 +450,16 @@ impl CalendarService {
         match account.kind {
             CalendarAccountKindV1::Google => {
                 let (_, resource, base) = self.master_of(&calendar.id, uid)?;
+                let description_changed = draft.description != base.description;
                 let updated = apply_draft(uid, draft, Some(&base))?;
-                let item =
-                    google::update(&api, &calendar.url, &updated, resource.etag.as_deref()).await?;
+                let item = google::update(
+                    &api,
+                    &calendar.url,
+                    &updated,
+                    resource.etag.as_deref(),
+                    description_changed,
+                )
+                .await?;
                 self.apply_written(&calendar.id, item)?;
             }
             _ => {
@@ -460,8 +467,9 @@ impl CalendarService {
                     if draft.rrule.is_some() || draft.recurrence.is_some() {
                         return Err(CalendarError::Unsupported);
                     }
+                    let description_changed = draft.description != base.description;
                     let updated = apply_draft(uid, draft, Some(&base))?;
-                    let item = graph::update(&api, &href, &updated).await?;
+                    let item = graph::update(&api, &href, &updated, description_changed).await?;
                     self.apply_written(&calendar.id, vec![item])?;
                 } else {
                     let instances = self.graph_series_instances(&calendar.id, uid);
@@ -488,8 +496,11 @@ impl CalendarService {
                     if !matches_instance {
                         return Err(CalendarError::Unsupported);
                     }
+                    let description_changed = instances
+                        .iter()
+                        .all(|(_, event)| draft.description != event.description);
                     let updated = apply_draft(uid, draft, None)?;
-                    graph::update_series(&api, uid, &updated).await?;
+                    graph::update_series(&api, uid, &updated, description_changed).await?;
                     self.refresh_after_write(&calendar.id).await;
                 }
             }
@@ -520,6 +531,16 @@ impl CalendarService {
             CalendarAccountKindV1::Google => {
                 let (_, _, master) = self.master_of(&calendar.id, uid)?;
                 let instance = Self::instance_of(&master, recurrence_id)?;
+                let base_description = master
+                    .overrides
+                    .iter()
+                    .find(|o| {
+                        o.recurrence_id
+                            .as_ref()
+                            .is_some_and(|id| recur::same_time(id, &instance))
+                    })
+                    .map_or(master.description.as_str(), |o| o.description.as_str());
+                let description_changed = draft.description != base_description;
                 let item = Self::occurrence_override(&master, &instance, draft)?;
                 let items = google::update_occurrence(
                     &api,
@@ -528,6 +549,7 @@ impl CalendarService {
                     master.start.is_date(),
                     &instance,
                     &item,
+                    description_changed,
                 )
                 .await?;
                 self.apply_written(&calendar.id, items)?;
@@ -536,11 +558,12 @@ impl CalendarService {
                 let instances = self.graph_series_instances(&calendar.id, uid);
                 let (href, instance) = Self::find_graph_instance(instances, recurrence_id)
                     .ok_or(CalendarError::NotFound)?;
+                let description_changed = draft.description != instance.description;
                 let mut clean = draft.clone();
                 clean.rrule = None;
                 clean.recurrence = None;
                 let updated = apply_draft(uid, &clean, Some(&instance))?;
-                let item = graph::update(&api, &href, &updated).await?;
+                let item = graph::update(&api, &href, &updated, description_changed).await?;
                 self.apply_written(&calendar.id, vec![item])?;
             }
         }

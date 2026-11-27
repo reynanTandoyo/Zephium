@@ -781,19 +781,25 @@ fn time_json(time: &EventTime) -> Value {
 /// The JSON body that writes `event`. `series` adds the repeat rule (only
 /// possible when creating; an existing occurrence keeps its series).
 pub fn event_body(event: &Event, series: bool) -> Result<Value> {
+    patch_body(event, series, true)
+}
+
+fn patch_body(event: &Event, series: bool, include_description: bool) -> Result<Value> {
     let reminder = event
         .alarms
         .iter()
         .find(|alarm| !alarm.from_end && alarm.minutes_before >= 0);
     let mut body = json!({
         "subject": event.summary,
-        "body": {"contentType": "text", "content": event.description},
         "start": time_json(&event.start),
         "end": time_json(&event.end),
         "isAllDay": event.start.is_date(),
         "location": {"displayName": event.location},
         "isReminderOn": reminder.is_some(),
     });
+    if include_description {
+        body["body"] = json!({"contentType": "text", "content": event.description});
+    }
     if let Some(alarm) = reminder {
         body["reminderMinutesBeforeStart"] = json!(alarm.minutes_before);
     }
@@ -829,16 +835,22 @@ fn event_url(id: &str) -> Result<Url> {
 /// The JSON body that updates the shared fields of a series master
 /// (`subject`, `body`, `location`, `isReminderOn`, `reminderMinutesBeforeStart`).
 pub fn series_body(event: &Event) -> Value {
+    series_patch_body(event, true)
+}
+
+fn series_patch_body(event: &Event, include_description: bool) -> Value {
     let reminder = event
         .alarms
         .iter()
         .find(|alarm| !alarm.from_end && alarm.minutes_before >= 0);
     let mut body = json!({
         "subject": event.summary,
-        "body": {"contentType": "text", "content": event.description},
         "location": {"displayName": event.location},
         "isReminderOn": reminder.is_some(),
     });
+    if include_description {
+        body["body"] = json!({"contentType": "text", "content": event.description});
+    }
     if let Some(alarm) = reminder {
         body["reminderMinutesBeforeStart"] = json!(alarm.minutes_before);
     }
@@ -856,14 +868,34 @@ pub async fn create(api: &Api<'_>, calendar_url: &str, event: &Event) -> Result<
 }
 
 /// Changes one event or occurrence (`id` is the cached Graph event id).
-pub async fn update(api: &Api<'_>, id: &str, event: &Event) -> Result<Item> {
-    let request = json_request(Method::Patch, event_url(id)?, &event_body(event, false)?)?;
+/// `include_description` is `false` when the notes did not change, so long
+/// descriptions are not overwritten with a clipped copy.
+pub async fn update(
+    api: &Api<'_>,
+    id: &str,
+    event: &Event,
+    include_description: bool,
+) -> Result<Item> {
+    let request = json_request(
+        Method::Patch,
+        event_url(id)?,
+        &patch_body(event, false, include_description)?,
+    )?;
     item_of(&api.call(request).await?)
 }
 
 /// Changes the shared fields of a series master (`series_id` is its Graph id).
-pub async fn update_series(api: &Api<'_>, series_id: &str, event: &Event) -> Result<()> {
-    let request = json_request(Method::Patch, event_url(series_id)?, &series_body(event))?;
+pub async fn update_series(
+    api: &Api<'_>,
+    series_id: &str,
+    event: &Event,
+    include_description: bool,
+) -> Result<()> {
+    let request = json_request(
+        Method::Patch,
+        event_url(series_id)?,
+        &series_patch_body(event, include_description),
+    )?;
     check_status(api.call(request).await?.status)
 }
 

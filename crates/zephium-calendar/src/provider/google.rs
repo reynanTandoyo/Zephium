@@ -548,6 +548,10 @@ pub fn recurrence_lines(event: &Event) -> Option<Vec<String>> {
 /// The JSON body that writes `event`. A series master carries its
 /// `recurrence` (or `null` when it no longer repeats); an occurrence does not.
 pub fn event_body(event: &Event, series: bool) -> Value {
+    patch_body(event, series, true)
+}
+
+fn patch_body(event: &Event, series: bool, include_description: bool) -> Value {
     let overrides: Vec<Value> = event
         .alarms
         .iter()
@@ -564,12 +568,14 @@ pub fn event_body(event: &Event, series: bool) -> Value {
         .collect();
     let mut body = json!({
         "summary": event.summary,
-        "description": event.description,
         "location": event.location,
         "start": time_json(&event.start),
         "end": time_json(&event.end),
         "reminders": {"useDefault": false, "overrides": overrides},
     });
+    if include_description {
+        body["description"] = json!(event.description);
+    }
     if series {
         body["recurrence"] = recurrence_lines(event).map_or(Value::Null, |lines| json!(lines));
     }
@@ -612,14 +618,22 @@ fn event_url(calendar_url: &str, id: &str) -> Result<Url> {
 
 /// Replaces the editable fields (and the repeat rule) of a series master or
 /// single event, guarded by its ETag (`412` is [`CalendarError::Conflict`]).
+/// `include_description` is `false` when the notes did not change, so long
+/// descriptions are not overwritten with a clipped copy.
 pub async fn update(
     api: &Api<'_>,
     calendar_url: &str,
     event: &Event,
     etag: Option<&str>,
+    include_description: bool,
 ) -> Result<Vec<Item>> {
     let url = event_url(calendar_url, &event.uid)?;
-    let request = json_request(Method::Patch, url, &event_body(event, true), etag)?;
+    let request = json_request(
+        Method::Patch,
+        url,
+        &patch_body(event, true, include_description),
+        etag,
+    )?;
     single_item(&api.call(request).await?)
 }
 
@@ -640,9 +654,15 @@ pub async fn update_occurrence(
     all_day: bool,
     instance: &EventTime,
     item: &Event,
+    include_description: bool,
 ) -> Result<Vec<Item>> {
     let url = event_url(calendar_url, &instance_id(series, all_day, instance))?;
-    let request = json_request(Method::Patch, url, &event_body(item, false), None)?;
+    let request = json_request(
+        Method::Patch,
+        url,
+        &patch_body(item, false, include_description),
+        None,
+    )?;
     single_item(&api.call(request).await?)
 }
 

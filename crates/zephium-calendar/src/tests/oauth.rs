@@ -1249,6 +1249,94 @@ fn provider_dates_outside_1_to_9999_are_rejected_without_panicking() {
     }
 }
 
+#[tokio::test]
+async fn unchanged_long_notes_are_omitted_from_google_and_graph_patches() {
+    let long_notes = "a".repeat(150_000);
+
+    // Google: 150,000-byte description is clipped to 100,000 bytes on sync;
+    // editing only the title sends no `description` field.
+    let google = google_rig().await;
+    google.http.push(
+        200,
+        &json!({"items": [{
+            "id": "g1",
+            "summary": "Long",
+            "description": long_notes,
+            "etag": "\"e1\"",
+            "start": berlin("2026-01-13T10:00:00+01:00"),
+            "end": berlin("2026-01-13T11:00:00+01:00")
+        }], "nextSyncToken": "s1"}),
+    );
+    google.service.sync_all().await;
+    let g_cal = google.service.calendars()[0].id.clone();
+    let g_occ = google
+        .service
+        .events(utc("2026-01-12T00:00:00Z"), utc("2026-01-14T00:00:00Z"))
+        .expect("events")
+        .occurrences
+        .remove(0);
+    assert_eq!(g_occ.description.len(), 100_000);
+
+    google.http.push(
+        200,
+        &json!({
+            "id": "g1",
+            "summary": "Long (renamed)",
+            "description": long_notes,
+            "etag": "\"e2\"",
+            "start": berlin("2026-01-13T10:00:00+01:00"),
+            "end": berlin("2026-01-13T11:00:00+01:00")
+        }),
+    );
+    let mut g_draft = draft("Long (renamed)", None);
+    g_draft.description = g_occ.description.clone();
+    google
+        .service
+        .update_event(&g_cal, "g1", &g_draft)
+        .await
+        .expect("google update");
+    let at = google.http.requests().len() - 1;
+    assert_eq!(google.http.requests()[at].method, Method::Patch);
+    assert!(google.http.body(at).get("description").is_none());
+
+    // Microsoft Graph: same for a single event.
+    let graph = graph_rig().await;
+    let mut m1 = graph_event("m1", "Long", "2026-01-13T09:00:00", "2026-01-13T10:00:00");
+    m1["body"] = json!({"contentType": "text", "content": long_notes});
+    graph.http.push(
+        200,
+        &json!({"value": [m1], "@odata.deltaLink": delta_link("d1")}),
+    );
+    graph.service.sync_all().await;
+    let m_cal = graph.service.calendars()[0].id.clone();
+    let m_occ = graph
+        .service
+        .events(utc("2026-01-12T00:00:00Z"), utc("2026-01-14T00:00:00Z"))
+        .expect("events")
+        .occurrences
+        .remove(0);
+    assert_eq!(m_occ.description.len(), 100_000);
+
+    let mut m1_updated = graph_event(
+        "m1",
+        "Long (renamed)",
+        "2026-01-13T09:00:00",
+        "2026-01-13T10:00:00",
+    );
+    m1_updated["body"] = json!({"contentType": "text", "content": long_notes});
+    graph.http.push(200, &m1_updated);
+    let mut m_draft = draft("Long (renamed)", None);
+    m_draft.description = m_occ.description.clone();
+    graph
+        .service
+        .update_event(&m_cal, "m1", &m_draft)
+        .await
+        .expect("graph update");
+    let at = graph.http.requests().len() - 1;
+    assert_eq!(graph.http.requests()[at].method, Method::Patch);
+    assert!(graph.http.body(at).get("body").is_none());
+}
+
 // -- accounts and persistence -------------------------------------------------------
 
 #[tokio::test]
