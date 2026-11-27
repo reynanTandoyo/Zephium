@@ -115,18 +115,19 @@ fn unescape(value: &str, limit: usize) -> String {
     let mut out = String::new();
     let mut chars = value.chars();
     while let Some(ch) = chars.next() {
-        if out.len() >= limit {
-            break;
-        }
-        if ch == '\\' {
+        let decoded = if ch == '\\' {
             match chars.next() {
-                Some('n' | 'N') => out.push('\n'),
-                Some(other) => out.push(other),
-                None => {}
+                Some('n' | 'N') => '\n',
+                Some(other) => other,
+                None => break,
             }
         } else {
-            out.push(ch);
+            ch
+        };
+        if out.len() + decoded.len_utf8() > limit {
+            break;
         }
+        out.push(decoded);
     }
     out
 }

@@ -557,3 +557,53 @@ async fn answering_over_a_stored_copy_keeps_the_users_own_lines() {
     );
     assert!(body.contains("PARTSTAT=TENTATIVE"));
 }
+
+#[test]
+fn the_text_reader_never_exceeds_its_limit() {
+    let description = format!("{}é{}", "x".repeat(99_999), "y".repeat(50_000));
+    let text = format!(
+        "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:long@x\n\
+         DTSTART;TZID=Europe/Berlin:20260112T090000\n\
+         DTEND;TZID=Europe/Berlin:20260112T100000\n\
+         SUMMARY:Long\nDESCRIPTION:{description}\nEND:VEVENT\nEND:VCALENDAR\n"
+    );
+    let parsed = parse_calendar(&text).expect("parses");
+    assert!(parsed[0].description.len() <= 100_000);
+}
+
+#[tokio::test]
+async fn editing_another_field_keeps_a_description_longer_than_the_model_cap() {
+    let description = format!("{}é{}", "x".repeat(99_999), "y".repeat(50_000));
+    let text = format!(
+        "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:long@x\n\
+         DTSTART;TZID=Europe/Berlin:20260112T090000\n\
+         DTEND;TZID=Europe/Berlin:20260112T100000\n\
+         SUMMARY:Long\nDESCRIPTION:{description}\nEND:VEVENT\nEND:VCALENDAR\n"
+    );
+    let parsed = parse_calendar(&text).expect("parses");
+    assert!(parsed[0].description.len() <= 100_000);
+
+    let h = signed_in_on(harness(), report(&text)).await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(204, &[("etag", "\"e2\"")], ""),
+    );
+    h.service
+        .update_event(&work, "long@x", &restate(&text, "Long (renamed)"))
+        .await
+        .expect("updates with long description");
+    let body = last_put(&h);
+    let put_lines = lines(&body);
+    assert!(
+        put_lines.contains(&format!("DESCRIPTION:{description}")),
+        "long description was not preserved"
+    );
+    assert!(
+        put_lines.contains(&"SUMMARY:Long (renamed)".to_owned()),
+        "summary was not updated"
+    );
+}
