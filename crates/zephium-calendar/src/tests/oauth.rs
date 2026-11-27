@@ -1208,6 +1208,47 @@ fn graph_exceptions_without_original_start_stay_single_events() {
     assert!(event.recurrence_id.is_none());
 }
 
+#[test]
+fn provider_dates_outside_1_to_9999_are_rejected_without_panicking() {
+    for (year_date, year_dt) in [
+        ("0000-01-01", "0000-01-01T00:00:00"),
+        ("10000-01-01", "10000-01-01T00:00:00"),
+        (
+            &format!("{}-01-01", i32::MAX),
+            &format!("{}-01-01T00:00:00", i32::MAX),
+        ),
+    ] {
+        assert!(google::parse_event(&json!({
+            "id": "g1",
+            "start": {"date": year_date},
+            "end": {"date": year_date}
+        }))
+        .is_none());
+        assert!(google::parse_event(&json!({
+            "id": "g2",
+            "start": {"dateTime": format!("{year_dt}Z")},
+            "end": {"dateTime": format!("{year_dt}Z")}
+        }))
+        .is_none());
+        assert!(graph::parse_event(&json!({
+            "id": "m1",
+            "type": "singleInstance",
+            "isAllDay": false,
+            "start": {"dateTime": format!("{year_dt}.0000000"), "timeZone": "UTC"},
+            "end": {"dateTime": format!("{year_dt}.0000000"), "timeZone": "UTC"}
+        }))
+        .is_none());
+        assert!(graph::parse_event(&json!({
+            "id": "m2",
+            "type": "singleInstance",
+            "isAllDay": true,
+            "start": {"dateTime": format!("{year_dt}.0000000"), "timeZone": "UTC"},
+            "end": {"dateTime": format!("{year_dt}.0000000"), "timeZone": "UTC"}
+        }))
+        .is_none());
+    }
+}
+
 // -- accounts and persistence -------------------------------------------------------
 
 #[tokio::test]

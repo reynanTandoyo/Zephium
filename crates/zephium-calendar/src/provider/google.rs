@@ -8,7 +8,7 @@
 //! RRULE strings, which map straight onto the iCalendar model.
 
 use super::{
-    clip, encode_segment, hex_color, id_ok, parse_json, Api, Delta, Item, RemoteCalendar,
+    clip, encode_segment, hex_color, id_ok, parse_json, year_ok, Api, Delta, Item, RemoteCalendar,
     MAX_CALENDARS_PER_ACCOUNT, MAX_DESCRIPTION_BYTES, MAX_LOCATION_BYTES, MAX_PAGES,
     MAX_SUMMARY_CHARS, MAX_TOKEN_BYTES, PAGE_SIZE,
 };
@@ -18,7 +18,7 @@ use crate::ical;
 use crate::model::{Alarm, Event, EventStatus, EventTime, PartStat, Person, TimeKind};
 use crate::recur;
 use crate::tz;
-use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use url::Url;
@@ -88,15 +88,27 @@ struct GEvent {
 fn time(value: &GTime) -> Option<EventTime> {
     if let Some(date) = &value.date {
         let date = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+        if !year_ok(date.year()) {
+            return None;
+        }
         return Some(EventTime::date(date));
     }
     let instant = DateTime::parse_from_rfc3339(value.date_time.as_deref()?).ok()?;
+    if !year_ok(instant.year()) {
+        return None;
+    }
     match value.time_zone.as_deref().and_then(tz::resolve) {
-        Some(zone) => Some(EventTime {
-            kind: TimeKind::Zoned(zone),
-            local: instant.with_timezone(&zone).naive_local(),
-        }),
-        None => Some(EventTime::utc(instant.with_timezone(&Utc))),
+        Some(zone) => {
+            let local = instant.with_timezone(&zone).naive_local();
+            year_ok(local.year()).then_some(EventTime {
+                kind: TimeKind::Zoned(zone),
+                local,
+            })
+        }
+        None => {
+            let utc = instant.with_timezone(&Utc);
+            year_ok(utc.year()).then(|| EventTime::utc(utc))
+        }
     }
 }
 
@@ -127,15 +139,24 @@ fn dates_of_line(line: &str, start: &EventTime) -> Vec<EventTime> {
             let value = value.trim();
             if date_only || value.len() == 8 {
                 let date = NaiveDate::parse_from_str(value, "%Y%m%d").ok()?;
-                return Some(EventTime::date(date));
+                return year_ok(date.year()).then(|| EventTime::date(date));
             }
             if let Some(stripped) = value.strip_suffix(['Z', 'z']) {
                 let local = NaiveDateTime::parse_from_str(stripped, "%Y%m%dT%H%M%S").ok()?;
+                if !year_ok(local.year()) {
+                    return None;
+                }
                 return Some(match zone {
-                    Some(zone) => EventTime {
-                        kind: TimeKind::Zoned(zone),
-                        local: local.and_utc().with_timezone(&zone).naive_local(),
-                    },
+                    Some(zone) => {
+                        let zoned = local.and_utc().with_timezone(&zone).naive_local();
+                        if !year_ok(zoned.year()) {
+                            return None;
+                        }
+                        EventTime {
+                            kind: TimeKind::Zoned(zone),
+                            local: zoned,
+                        }
+                    }
                     None => EventTime {
                         kind: TimeKind::Utc,
                         local,
@@ -143,7 +164,7 @@ fn dates_of_line(line: &str, start: &EventTime) -> Vec<EventTime> {
                 });
             }
             let local = NaiveDateTime::parse_from_str(value, "%Y%m%dT%H%M%S").ok()?;
-            Some(EventTime {
+            year_ok(local.year()).then(|| EventTime {
                 kind: zone.map_or(TimeKind::Floating, TimeKind::Zoned),
                 local,
             })

@@ -13,7 +13,7 @@
 //! about every ninety days (a delta link keeps its original window).
 
 use super::{
-    clip, encode_segment, hex_color, id_ok, parse_json, Api, Delta, Item, RemoteCalendar,
+    clip, encode_segment, hex_color, id_ok, parse_json, year_ok, Api, Delta, Item, RemoteCalendar,
     MAX_CALENDARS_PER_ACCOUNT, MAX_DESCRIPTION_BYTES, MAX_LOCATION_BYTES, MAX_PAGES,
     MAX_SUMMARY_CHARS, MAX_TOKEN_BYTES,
 };
@@ -162,6 +162,9 @@ struct GEvent {
 fn time(value: &GDateTime, all_day: bool) -> Option<EventTime> {
     let text = value.date_time.as_deref()?;
     let local = NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f").ok()?;
+    if !year_ok(local.year()) {
+        return None;
+    }
     if all_day {
         return Some(EventTime::date(local.date()));
     }
@@ -409,7 +412,7 @@ fn convert(g: &GEvent) -> Option<Event> {
         .unwrap_or_else(|| start.clone());
     // A date range needs at least one day.
     let end = if all_day && end.local <= start.local {
-        start.plus(Duration::days(1))
+        EventTime::date(start.local.date().succ_opt()?)
     } else {
         end
     };
@@ -507,6 +510,9 @@ fn convert(g: &GEvent) -> Option<Event> {
                 let Ok(date) = NaiveDate::parse_from_str(day, "%Y-%m-%d") else {
                     continue;
                 };
+                if !year_ok(date.year()) {
+                    continue;
+                }
                 event.exdates.push(if event.start.is_date() {
                     EventTime::date(date)
                 } else {
@@ -523,8 +529,9 @@ fn convert(g: &GEvent) -> Option<Event> {
                 .original_start
                 .as_deref()
                 .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
-                .map(|dt| {
-                    let utc = dt.with_timezone(&Utc);
+                .map(|dt| dt.with_timezone(&Utc))
+                .filter(|utc| year_ok(utc.year()))
+                .map(|utc| {
                     if all_day {
                         EventTime::date(utc.date_naive())
                     } else {
