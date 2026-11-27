@@ -811,3 +811,127 @@ async fn answering_an_instance_only_update_keeps_the_organizers_override_lines()
     assert!(body.contains("PARTSTAT=ACCEPTED"), "{body}");
     assert!(!body.contains("METHOD:"), "{body}");
 }
+
+#[tokio::test]
+async fn occurrence_move_updates_times_and_keeps_override_lines() {
+    let h = signed_in_on(harness(), report(THUNDERBIRD)).await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(204, &[("etag", "\"e2\"")], ""),
+    );
+    let mut moved = draft("Standup (moved)");
+    moved.location = String::new();
+    moved.start = "2026-01-14T13:30:00".to_owned();
+    moved.end = "2026-01-14T14:00:00".to_owned();
+    moved.reminders = vec![5];
+    h.service
+        .update_occurrence(&work, "tb@x", "2026-01-14T09:00:00", &moved)
+        .await
+        .expect("moves occurrence");
+    let body = last_put(&h);
+    assert_kept(
+        THUNDERBIRD,
+        &body,
+        &[
+            "DTSTAMP",
+            "SEQUENCE",
+            "DTSTART;TZID=Europe/Berlin:20260114T100000",
+            "DTEND;TZID=Europe/Berlin:20260114T101500",
+        ],
+    );
+    let put_lines = lines(&body);
+    assert!(put_lines.contains(&"DTSTART;TZID=Europe/Berlin:20260114T133000".to_owned()));
+    assert!(put_lines.contains(&"DTEND;TZID=Europe/Berlin:20260114T140000".to_owned()));
+    assert!(put_lines.contains(&"X-MOZ-OVERRIDE:keep-me".to_owned()));
+    assert!(put_lines.contains(&"CLASS:CONFIDENTIAL".to_owned()));
+}
+
+#[tokio::test]
+async fn master_edit_on_series_with_overrides_keeps_both() {
+    let h = signed_in_on(harness(), report(THUNDERBIRD)).await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(204, &[("etag", "\"e2\"")], ""),
+    );
+    let mut edit = restate(THUNDERBIRD, "Standup (series renamed)");
+    edit.location = "Room 12".to_owned();
+    h.service
+        .update_event(&work, "tb@x", &edit)
+        .await
+        .expect("updates master");
+    let body = last_put(&h);
+    assert_kept(
+        THUNDERBIRD,
+        &body,
+        &["DTSTAMP", "SEQUENCE", "SUMMARY:Standup"],
+    );
+    let put_lines = lines(&body);
+    assert!(put_lines.contains(&"SUMMARY:Standup (series renamed)".to_owned()));
+    assert!(put_lines.contains(&"LOCATION:Room 12".to_owned()));
+    assert!(put_lines.contains(&"SUMMARY:Standup (moved)".to_owned()));
+    assert!(put_lines.contains(&"X-MOZ-OVERRIDE:keep-me".to_owned()));
+    assert!(put_lines.contains(&"X-MOZ-GENERATION:3".to_owned()));
+}
+
+#[test]
+fn long_folded_lines_survive_and_refold_within_limit() {
+    let long_x = "a".repeat(200);
+    let folded_x = format!(
+        "X-LONG:{}\r\n {}\r\n {}",
+        &long_x[..68],
+        &long_x[68..142],
+        &long_x[142..]
+    );
+    let stored = GOOGLE
+        .replace('\n', "\r\n")
+        .replace("TRANSP:OPAQUE", &format!("TRANSP:OPAQUE\r\n{folded_x}"));
+    let base = &parse_calendar(&stored).expect("parses")[0];
+    let mut draft = restate(&stored, &"S".repeat(120));
+    draft.location = "Berlin".to_owned();
+    let updated = crate::api::apply_draft(&base.uid, &draft, Some(base)).expect("applies");
+    let out = serialize_event_over(&updated, stamp(), Some(&stored));
+    assert!(lines(&out).contains(&format!("X-LONG:{long_x}")), "{out}");
+    assert!(
+        lines(&out).contains(&format!("SUMMARY:{}", "S".repeat(120))),
+        "{out}"
+    );
+    for physical in out.split("\r\n").filter(|line| !line.is_empty()) {
+        assert!(
+            physical.len() <= 75,
+            "physical line exceeded 75 octets ({}): {physical}",
+            physical.len()
+        );
+    }
+}
+
+#[tokio::test]
+async fn deleting_an_override_removes_its_component_and_adds_exdate() {
+    let h = signed_in_on(harness(), report(THUNDERBIRD)).await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(204, &[("etag", "\"e2\"")], ""),
+    );
+    h.service
+        .delete_occurrence(&work, "tb@x", "2026-01-14T09:00:00")
+        .await
+        .expect("deletes override");
+    let body = last_put(&h);
+    assert!(!body.contains("X-MOZ-OVERRIDE:keep-me"), "{body}");
+    assert!(!body.contains("SUMMARY:Standup (moved)"), "{body}");
+    let put_lines = lines(&body);
+    assert!(put_lines.contains(&"EXDATE;TZID=Europe/Berlin:20260114T090000".to_owned()));
+    assert!(put_lines.contains(&"X-MOZ-GENERATION:3".to_owned()));
+    assert!(put_lines.contains(&"CATEGORIES:Work".to_owned()));
+}
