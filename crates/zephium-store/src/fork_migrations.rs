@@ -22,8 +22,9 @@
 //!    and every legacy table's row count against Phase 1's snapshot; drop the
 //!    legacy fork tables and indexes; set `user_version = 28`; commit; and run
 //!    `PRAGMA wal_checkpoint(TRUNCATE)` (which shortens the WAL file, though it
-//!    does not overwrite freed bytes on disk). Finally, record the
-//!    completed-conversion marker (`PRAGMA application_id`) in `fork.sqlite`.
+//!    does not overwrite freed bytes on disk). Finally, `mark_authoritative`
+//!    records `PRAGMA application_id` in `fork.sqlite` (and also sets it on
+//!    every normal `Hub` open after the conversion check).
 //!
 //! If an already-converted profile (marked in `fork.sqlite`) is later opened by
 //! an older fork build that recreates empty legacy tables in `meta.sqlite`,
@@ -74,9 +75,20 @@ const LEGACY_FORK_META_FINGERPRINTS: &[(i64, u64, usize)] = &[
     (32, 0xdfd0_7dcc_1b53_33b1, 4),
 ];
 
-/// Marker stored in `fork.sqlite`'s `PRAGMA application_id` ("ZFK1") once a
-/// legacy `meta.sqlite` conversion has completed Phase 2.
+/// Marker stored in `fork.sqlite`'s `PRAGMA application_id` ("ZFK1") once
+/// `fork.sqlite` is authoritative (after Phase 2 or on normal `Hub` open).
 const FORK_CONVERTED_APP_ID: i32 = 0x5A46_4B31;
+
+/// Marks `fork.sqlite` as authoritative so future opens never replace its rows
+/// from a recreated legacy `meta.sqlite`. Must only be called after
+/// `convert_legacy_meta_if_needed` has passed.
+pub(crate) fn mark_authoritative(fork: &Connection) -> rusqlite::Result<()> {
+    let app_id: i32 = fork.query_row("PRAGMA application_id", [], |r| r.get(0))?;
+    if app_id != FORK_CONVERTED_APP_ID {
+        fork.pragma_update(None, "application_id", FORK_CONVERTED_APP_ID)?;
+    }
+    Ok(())
+}
 
 const MAIL_ACCOUNT_COLS: &[&str] = &[
     "id",
@@ -469,7 +481,7 @@ pub(crate) fn convert_legacy_meta_if_needed(dir: &Path) -> rusqlite::Result<()> 
     if !already_converted {
         let fork = open_fork_database(&fork_path)?;
         configure(&fork)?;
-        fork.pragma_update(None, "application_id", FORK_CONVERTED_APP_ID)?;
+        mark_authoritative(&fork)?;
     }
     Ok(())
 }
@@ -1229,6 +1241,116 @@ mod tests {
         assert_eq!(accounts.len(), 1);
         assert_eq!(accounts[0].id, "a1");
         assert_eq!(accounts[0].email, "ann@example.com");
+    }
+
+    #[test]
+    fn fresh_profile_downgrade_with_empty_legacy_tables_keeps_fork_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let store = SqliteStore::open(dir.path()).unwrap();
+            let account = crate::mail_cache::MailAccountRecord {
+                id: "fresh-a1".into(),
+                display_name: "Ann".into(),
+                email: "ann@example.com".into(),
+                imap_host: "imap.example.com".into(),
+                imap_port: 993,
+                imap_security: "tls".into(),
+                smtp_host: "smtp.example.com".into(),
+                smtp_port: 465,
+                smtp_security: "tls".into(),
+                username: "ann".into(),
+                colour: "#336699".into(),
+                signature: String::new(),
+                save_sent_copy: true,
+            };
+            assert_eq!(
+                store.with_mail_cache(move |cache| cache.save_account(&account).unwrap()),
+                Some(true)
+            );
+        }
+
+        // Simulate an older fork build migrating meta 28 -> 32 with empty legacy tables.
+        {
+            let mut meta = Connection::open(dir.path().join("meta.sqlite")).unwrap();
+            configure(&meta).unwrap();
+            for (idx, migration) in FORK_META.iter().enumerate() {
+                let tx = meta.transaction().unwrap();
+                (migration.up)(&tx).unwrap();
+                tx.pragma_update(None, "user_version", 29 + idx as i64)
+                    .unwrap();
+                tx.commit().unwrap();
+            }
+        }
+
+        let store = SqliteStore::open(dir.path()).unwrap();
+        let accounts = store
+            .with_mail_cache(|cache| cache.accounts().unwrap())
+            .unwrap();
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(accounts[0].id, "fresh-a1");
+        drop(store);
+
+        let meta = Connection::open(dir.path().join("meta.sqlite")).unwrap();
+        assert_eq!(
+            meta.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            28
+        );
+    }
+
+    #[test]
+    fn crash_between_phase_2_and_marker_recovers_on_next_normal_open() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let conn = build_legacy_fork_meta(dir.path(), 4);
+            insert_mail_sample(&conn);
+            insert_calendar_sample(&conn, true);
+        }
+        convert_legacy_meta_if_needed(dir.path()).unwrap();
+
+        // Simulate a crash after Phase 2 commit before the marker was written.
+        {
+            let fork = Connection::open(dir.path().join("fork.sqlite")).unwrap();
+            fork.pragma_update(None, "application_id", 0).unwrap();
+        }
+
+        // Normal open sets the authoritative marker.
+        drop(SqliteStore::open(dir.path()).unwrap());
+        {
+            let fork = Connection::open(dir.path().join("fork.sqlite")).unwrap();
+            assert_eq!(
+                fork.query_row("PRAGMA application_id", [], |r| r.get::<_, i32>(0))
+                    .unwrap(),
+                FORK_CONVERTED_APP_ID
+            );
+        }
+
+        // Subsequent downgrade with empty legacy tables keeps fork rows intact.
+        {
+            let mut meta = Connection::open(dir.path().join("meta.sqlite")).unwrap();
+            configure(&meta).unwrap();
+            for (idx, migration) in FORK_META.iter().enumerate() {
+                let tx = meta.transaction().unwrap();
+                (migration.up)(&tx).unwrap();
+                tx.pragma_update(None, "user_version", 29 + idx as i64)
+                    .unwrap();
+                tx.commit().unwrap();
+            }
+        }
+
+        let store = SqliteStore::open(dir.path()).unwrap();
+        assert_eq!(
+            store
+                .with_mail_cache(|cache| cache.accounts().unwrap().len())
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            store
+                .with_calendar_cache(|cache| cache.events("C1").unwrap().len())
+                .unwrap(),
+            1
+        );
     }
 
     #[test]

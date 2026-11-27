@@ -198,6 +198,7 @@ impl Hub {
         let mut fork = open_fork_database(&dir.join("fork.sqlite"))?;
         configure(&fork)?;
         migrations::apply(&mut fork, fork_migrations::FORK_META)?;
+        fork_migrations::mark_authoritative(&fork)?;
         let recovery_required = recovery_reason(&meta)?;
         let authoritative = meta.query_row(
             "SELECT EXISTS(SELECT 1 FROM session_snapshot WHERE id = 1)",
@@ -330,6 +331,7 @@ impl Hub {
         let mut fork = Connection::open_in_memory()?;
         configure(&fork)?;
         migrations::apply(&mut fork, fork_migrations::FORK_META)?;
+        fork_migrations::mark_authoritative(&fork)?;
         Ok(Self {
             work_runtime_session: zephium_core::work::WorkRuntimeSessionId::generate(),
             work_runtime_epoch: std::time::Instant::now(),
