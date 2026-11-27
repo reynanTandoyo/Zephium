@@ -273,3 +273,11 @@ test("plain text is split into text and link segments without markup", () => {
   ]);
   expect(linkify("no links")).toEqual([{ text: "no links" }]);
 });
+
+test("doubly encoded schemes are refused so checked and returned targets match", () => {
+  expect(safeLinkTarget("&amp;#104;ttps://example.com")).toBeNull();
+  expect(safeLinkTarget("&amp;#106;avascript:alert(1)")).toBeNull();
+  expect(safeLinkTarget("&#104;ttps://example.com/a?b=1&amp;c=2")).toBe(
+    "https://example.com/a?b=1&c=2",
+  );
+});
