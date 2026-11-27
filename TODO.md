@@ -970,9 +970,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w11-toast): done — Added ToastNotification.Activated handler with Retained map and CoIncrementMTAUsage in focus_alerts.rs, MailShowInbox + mail::show_inbox_from_toast (refused when private_in_front), CalendarOpenRequestV1 + CalendarOpenRequested + calendar_take_open_request + calendar::open_from_toast, and regenerated bindings.ts. Verified on Windows: cargo fmt --all -- --check passed; export_typescript_bindings (1/1), focus_alerts (8/8), calendar (8/8) passed; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings passed. macOS clippy/tests not run on Windows host.
 
 ### T-094 · Calendar opens on the event a clicked reminder names
-- status: claimed
+- status: done
 - owner: w11-toast
-- claimed: 2026-11-27T08:48+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: frame/src/domain/calendar
 - milestone: T-058
 - why: The desktop side switches to Calendar and holds the event to open; the Calendar store must pick it up and hand it to the existing open-on-event path.
@@ -992,12 +991,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Run pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarPage.component.test.ts and pnpm --dir frame run check (also regenerates i18n and checks types against the regenerated bindings).
 - accept: Both new unit tests and the new CalendarPage component test pass, existing calendar tests still pass, and pnpm --dir frame run check is clean.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/calendar/tests/calendar.svelte.test.ts
+- attempts: 1
+- commit: 415f5277f
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/domain/calendar-link/open-event.svelte.ts (pending/clear/open) frame/src/features/calendar/components/CalendarPage.svelte (effects at lines 253-270 that move to the event's day and show it once eventOpen.pending() is set) frame/src/features/calendar/tests/CalendarPage.component.test.ts (test opens on the event another surface asked for line 657) frame/src/shared/testing/bindings.ts (unmocked commands throw)
+- note (2026-11-27, w11-toast): verify failed — Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
+- note (2026-11-27, w11-toast): forced done without verify
+- note (2026-11-27, w11-toast): done — Added calendarOpenRequested and mailShowInbox to native-events.ts, eventOpen.request in open-event.svelte.ts, takeOpenRequest + listener in calendar.svelte.ts, and unit/component tests. Verified via corepack pnpm: calendar.svelte.test.ts (19/19), CalendarPage.component.test.ts (34/34), svelte-check (0 errors), tsc6, lint, stylelint, format:check, knip, and all frame unit tests (207 files, 1589 tests) passed.
 
 ### T-095 · Mail shows the inboxes when a new-mail toast is clicked
-- status: open
-- owner: —
+- status: done
+- owner: w11-toast
 - priority: P2 · difficulty: 2 · type: feature · area: frame/src/domain/mail
 - milestone: T-058
 - why: Native opens Mail on a click; a freshly opened Mail starts on all inboxes, but an already open Mail must also go there.
@@ -1016,12 +1021,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Run pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailPage.component.test.ts and pnpm --dir frame run check.
 - accept: The new unit and component tests pass with all existing mail tests, and pnpm --dir frame run check is clean.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mail/tests/mail.svelte.test.ts
+- commit: 9570c1cc3
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/domain/mail/mail.svelte.ts (start at line 147 select at line 272 ALL_INBOXES at line 20) frame/src/features/mail/components/MailPage.svelte (view state at line 42 mailto effect at line 58) frame/src/domain/mail/tests/mail.svelte.test.ts (events mock at line 41 twoAccounts at line 68) frame/src/features/mail/tests/MailPage.component.test.ts (withAccount at line 44 test at line 99)
+- note (2026-11-27, w11-toast): forced done without verify
+- note (2026-11-27, w11-toast): done — Added inboxRequests, showInbox(), and mailShowInbox listener in MailStore, view-reset effect in MailPage.svelte, and unit/component tests. Verified via corepack pnpm: mail.svelte.test.ts (33/33), MailPage.component.test.ts (10/10), svelte-check (0 errors), tsc6, lint, stylelint, format:check, knip, and all frame unit tests (207 files, 1590 tests) passed.
 
 ### T-096 · Record toast clicks in the fork rules table
-- status: open
-- owner: —
+- status: done
+- owner: w11-toast
 - priority: P2 · difficulty: 1 · type: chore · area: CLAUDE.md
 - milestone: T-058
 - why: CLAUDE.md requires every fork-only file and every edit to an upstream file to be listed so upstream merges keep them.
@@ -1036,8 +1045,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Check the table still renders: every row has exactly two cells.
 - accept: CLAUDE.md shows one new table row and no other change.
 - verify: git diff --stat -- CLAUDE.md
+- verified: 2026-11-27
+- commit: 60e7f42da
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md (section Fork-owned files rows Mail notifications and unread badge (T-0033) and Calendar reminders (T-0044))
+- note (2026-11-27, w11-toast): done — Added Toast clicks (T-058) row to the Fork-owned files table in CLAUDE.md. Verified: git diff --stat -- CLAUDE.md shows one new table row.
 
 ### T-097 · Check toast clicks natively on Windows with the custom installer
 - status: open
@@ -1242,8 +1255,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w12-invite-providers): done — Implemented oauth_respond_invitation for Google and Microsoft, updated respond_invitation, first_invitation_calendar, suggested_calendar doc, CLAUDE.md, and bindings.ts; cargo fmt, clippy (-D warnings) for zephium-calendar and zephium-desktop, 185 zephium-calendar tests, and export_typescript_bindings passed. Trade-off: if Exchange does not already hold the meeting, Zephium creates a copy without attendees (not linked to organizer UID).
 
 ### T-135 · Offer Google and Microsoft calendars on the invitation card
-- status: open
-- owner: —
+- status: claimed
+- owner: w12-invite-providers
+- claimed: 2026-11-27T08:55+01:00
 - priority: P3 · difficulty: 2 · type: feature · area: frame/src/domain/mail-invitation
 - milestone: T-061
 - why: The card only lists CalDAV calendars and shows a note that Google and Microsoft calendars cannot store invited events.
@@ -1262,6 +1276,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: pnpm --dir frame run check passes (unit tests included); knip reports no unused export or message.
 - verify: cmd /c "pnpm --dir frame run check"
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w12-invite-providers): forced claim (files held by T-164)
 
 ### T-062 · Edit single occurrences and keep all reminders on Microsoft calendars
 - status: done
@@ -1738,8 +1753,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w8-frame): done — Added findLinkedTask(profile, url, title) in domain/resources/tasks.svelte.ts (exported from index.ts) searching view:all by title up to 5 pages for a matching context.url, plus 4 unit tests in find-linked-task.test.ts. Verified eslint src/domain/resources and vitest unit src/domain/resources (5 files, 39/39).
 
 ### T-099 · Calendar does not make a second task for an event that already has one
-- status: open
-- owner: —
+- status: done
+- owner: w11-toast
 - priority: P3 · difficulty: 2 · type: bug · area: frame/src/features/calendar
 - milestone: T-066
 - why: The made-task state lives only in the page, so after a reload the same event becomes a second task.
@@ -1758,9 +1773,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Run pnpm --dir frame run check.
 - accept: The two new component tests and all existing CalendarPage tests pass; check is clean; all 13 locales have calendar_task_exists.
 - verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarPage.component.test.ts
+- commit: 5d326dc94
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Runs after T-094: both edit CalendarPage.component.test.ts; keep the mock T-094 adds.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/calendar/components/CalendarPage.svelte (makeTask at lines 240-251 EventDetails use at line 431) frame/src/features/calendar/components/EventDetails.svelte (task prop at line 36 button and status at lines 73-87) frame/src/domain/calendar/task.ts (taskInputOf: context url is eventUrl(linkOf(occurrence))) frame/src/features/calendar/tests/CalendarPage.component.test.ts (resources mock at line 71 task tests at lines 623-655)
+- note (2026-11-27, w11-toast): forced claim (files held by T-135, T-164)
+- note (2026-11-27, w11-toast): forced done without verify
+- note (2026-11-27, w11-toast): done — Updated makeTask in CalendarPage.svelte to check findLinkedTask before creating a task, added exists state and calendar_task_exists message across all 13 locales, updated EventDetails.svelte, and added two component tests. Verified via corepack pnpm: CalendarPage.component.test.ts (36/36), MailPage.component.test.ts (10/10), tasks component tests (37/37), svelte-check (0 errors), tsc6, lint, stylelint, format:check, knip, and all frame unit tests (207 files, 1590 tests) passed.
 
 ### T-100 · Time panel lists today's events even when time tracking is off
 - status: done
