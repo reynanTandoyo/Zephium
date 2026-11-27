@@ -4,6 +4,7 @@
   empty day to create an event there; drag a bar onto another day to move it.
 -->
 <script lang="ts">
+  import { onMount } from "svelte";
   import * as m from "$shared/i18n/messages";
   import {
     dayKey,
@@ -49,6 +50,10 @@
 
   const LANES = 3;
   let now = $state(new Date());
+  onMount(() => {
+    const timer = setInterval(() => (now = new Date()), 60_000);
+    return () => clearInterval(timer);
+  });
   const weeks = $derived(
     Array.from({ length: days.length / 7 }, (_, index) => {
       const row = days.slice(index * 7, index * 7 + 7);

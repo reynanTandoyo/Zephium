@@ -2,6 +2,7 @@
   Agenda: the next days that hold events, one heading per day.
 -->
 <script lang="ts">
+  import { onMount } from "svelte";
   import * as m from "$shared/i18n/messages";
   import EmptyState from "$shared/ui/EmptyState";
   import { agendaDays, dayKey, sameDay, type PlacedEvent } from "$domain/calendar";
@@ -20,7 +21,11 @@
   } = $props();
 
   const groups = $derived(agendaDays(events, days));
-  const today = new Date();
+  let today = $state(new Date());
+  onMount(() => {
+    const timer = setInterval(() => (today = new Date()), 60_000);
+    return () => clearInterval(timer);
+  });
 </script>
 
 {#if groups.length === 0}
