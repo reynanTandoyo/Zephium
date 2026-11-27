@@ -42,6 +42,9 @@ const SETTING_ORDER: &str = "mail.account_order";
 /// JSON map of account id to that account's ordered rules (T-0036). Rules see
 /// only their own account's Inbox headers. Bounded by [`rules::MAX_RULES_BYTES`].
 const SETTING_RULES: &str = "mail.rules";
+/// JSON map of account id to that account's cleaned aliases, at most
+/// [`zephium_mail::limits::MAX_ALIASES`] each, never an address of another account.
+const SETTING_ALIASES: &str = "mail.aliases";
 const EVENT_COMPOSE: &str = "zephium:mail-compose";
 const MAX_IN_FLIGHT: usize = 8;
 const MAX_DRAFT_BYTES: usize = 48 * 1024 * 1024;
@@ -134,6 +137,11 @@ pub(crate) struct MailAccountV1 {
     /// or token needs attention. Cleared by updating the account or refreshing.
     #[serde(default)]
     pub(crate) sign_in_failed: bool,
+    /// Other addresses (aliases) of this account, used to recognise invitations
+    /// addressed to the person.
+    #[serde(default)]
+    #[specta(optional)]
+    pub(crate) aliases: Vec<String>,
 }
 
 /// The OAuth identity of an account. No token.
@@ -189,6 +197,10 @@ pub(crate) struct MailAccountUpdateV1 {
     #[serde(default)]
     #[specta(optional)]
     pub(crate) oauth_grant: Option<String>,
+    /// Replacement alias list; absent or `null` keeps the current aliases.
+    #[serde(default)]
+    #[specta(optional)]
+    pub(crate) aliases: Option<Vec<String>>,
 }
 
 impl Drop for MailAccountUpdateV1 {
@@ -562,6 +574,7 @@ fn account_out(account: &Account) -> MailAccountV1 {
                 tenant: tenant.clone(),
             }),
         },
+        aliases: aliases_of(account),
     }
 }
 
@@ -598,6 +611,48 @@ fn auth_map() -> HashMap<String, AuthKind> {
 /// How an account signs in; anything unreadable is a password account.
 fn auth_of(id: &str) -> AuthKind {
     auth_map().remove(id).unwrap_or_default()
+}
+
+/// Serializes the read-modify-write of the alias map.
+static ALIASES_LOCK: Mutex<()> = Mutex::new(());
+
+fn alias_map() -> HashMap<String, Vec<String>> {
+    use zephium_core::ports::store::Store;
+    let mut map: HashMap<String, Vec<String>> = APP_STORE
+        .get()
+        .and_then(|store| store.app_setting(SETTING_ALIASES))
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    map.retain(|id, _| mail::id_ok(id));
+    map
+}
+
+fn aliases_of(account: &Account) -> Vec<String> {
+    alias_map()
+        .remove(&account.id)
+        .and_then(|list| mail::clean_aliases(&account.email, &list).ok())
+        .unwrap_or_default()
+}
+
+fn store_aliases(account: &Account, aliases: &[String]) -> Result<Vec<String>, MailError> {
+    use zephium_core::ports::store::Store;
+    let cleaned = mail::clean_aliases(&account.email, aliases)?;
+    let _guard = ALIASES_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut map = alias_map();
+    if cleaned.is_empty() {
+        map.remove(&account.id);
+    } else {
+        map.insert(account.id.clone(), cleaned.clone());
+    }
+    let json = serde_json::to_string(&map).map_err(|_| MailError::Internal)?;
+    if APP_STORE
+        .get()
+        .is_some_and(|store| store.set_app_setting(SETTING_ALIASES.to_owned(), json))
+    {
+        Ok(cleaned)
+    } else {
+        Err(MailError::Busy)
+    }
 }
 
 /// Records (or, for `None`, forgets) an account's OAuth identity.
@@ -1944,6 +1999,9 @@ pub(crate) async fn mail_update_account(
             ..account
         };
         account.validate()?;
+        if let Some(list) = &update.aliases {
+            mail::clean_aliases(&account.email, list)?;
+        }
         if let Some(handle) = &update.oauth_grant {
             let grant = oauth::take_grant(handle).ok_or(MailError::InvalidInput)?;
             oauth::token_manager().adopt(&account.id, &grant).await?;
@@ -1957,6 +2015,9 @@ pub(crate) async fn mail_update_account(
         let record = account_record(&account);
         if !db(move |cache| cache.save_account(&record)).await? {
             return Err(MailError::Busy);
+        }
+        if let Some(list) = &update.aliases {
+            store_aliases(&account, list)?;
         }
         // Server settings or the password may have changed: start clean.
         runtime().engine.forget(&account.id).await;
@@ -2007,6 +2068,17 @@ pub(crate) async fn mail_remove_account(caller: WebviewWindow, account: String) 
         OsVault.remove(&account)?;
         oauth::token_manager().sign_out(&account).await?;
         set_auth(&account, None);
+        {
+            // Forget its aliases (best effort).
+            use zephium_core::ports::store::Store;
+            let _guard = ALIASES_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let mut map = alias_map();
+            if map.remove(&account).is_some() {
+                if let (Ok(json), Some(store)) = (serde_json::to_string(&map), APP_STORE.get()) {
+                    let _ = store.set_app_setting(SETTING_ALIASES.to_owned(), json);
+                }
+            }
+        }
         {
             // Forget its place in the order (best effort).
             let _guard = ORDER_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -3252,5 +3324,53 @@ Bcc: x"
             converted.calendar.as_ref().map(|c| c.method.as_str()),
             Some("REPLY")
         );
+    }
+
+    #[test]
+    fn aliases_are_validated_before_storing() {
+        let account = Account {
+            id: "m00".into(),
+            display_name: "Ann".into(),
+            email: "ann@example.com".into(),
+            imap: Endpoint {
+                host: "imap.example.com".into(),
+                port: 993,
+                security: Security::Tls,
+            },
+            smtp: Endpoint {
+                host: "smtp.example.com".into(),
+                port: 587,
+                security: Security::StartTls,
+            },
+            username: "ann".into(),
+            colour: "#336699".into(),
+            signature: String::new(),
+            save_sent_copy: true,
+            auth: AuthKind::Password,
+        };
+        assert_eq!(
+            store_aliases(&account, &["bad".into()]),
+            Err(MailError::InvalidInput)
+        );
+        let eleven: Vec<String> = (0..11).map(|i| format!("a{i}@example.com")).collect();
+        assert_eq!(store_aliases(&account, &eleven), Err(MailError::TooLarge));
+        assert_eq!(
+            store_aliases(&account, &["team@example.com".into()]),
+            Err(MailError::Busy)
+        );
+        let json = r##"{
+            "id": "m00",
+            "display_name": "Ann",
+            "email": "ann@example.com",
+            "imap": {"host": "imap.example.com", "port": 993, "security": "tls"},
+            "smtp": {"host": "smtp.example.com", "port": 587, "security": "start_tls"},
+            "username": "ann",
+            "colour": "#336699",
+            "signature": "",
+            "save_sent_copy": true,
+            "password": null
+        }"##;
+        let update: MailAccountUpdateV1 = serde_json::from_str(json).expect("update");
+        assert!(update.aliases.is_none());
     }
 }
