@@ -92,6 +92,9 @@ pub struct HttpRequest {
     pub credentials: Option<Credentials>,
     /// OAuth bearer token, sent only to the origin it was given for.
     pub bearer: Option<Secret>,
+    /// When true, the client bypasses any proxy and refuses non-public DNS
+    /// answers (used for cross-site redirect hops from a public host).
+    pub public_only: bool,
 }
 
 impl HttpRequest {
@@ -104,6 +107,7 @@ impl HttpRequest {
             body: Vec::new(),
             credentials: None,
             bearer: None,
+            public_only: false,
         }
     }
 
@@ -251,6 +255,81 @@ pub fn is_private_host(url: &Url) -> bool {
     }
 }
 
+/// True for an address that is reachable on the public internet.
+/// Same rules as `zephium_mail::remote_images::is_public_ip`; keep both in step.
+#[must_use]
+pub fn is_public_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => public_v4(v4),
+        std::net::IpAddr::V6(v6) => public_v6(v6),
+    }
+}
+
+fn public_v4(ip: std::net::Ipv4Addr) -> bool {
+    let [a, b, c, _] = ip.octets();
+    !(ip.is_unspecified()
+        || ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || ip.is_documentation()
+        // 0.0.0.0/8 "this network"
+        || a == 0
+        // 100.64.0.0/10 carrier-grade NAT
+        || (a == 100 && (64..128).contains(&b))
+        // 192.0.0.0/24 IETF protocol assignments
+        || (a == 192 && b == 0 && c == 0)
+        // 198.18.0.0/15 benchmarking
+        || (a == 198 && (18..20).contains(&b))
+        // 240.0.0.0/4 reserved
+        || a >= 240)
+}
+
+fn public_v6(ip: std::net::Ipv6Addr) -> bool {
+    if ip.is_unspecified() || ip.is_loopback() || ip.is_multicast() {
+        return false;
+    }
+    if let Some(v4) = ip.to_ipv4_mapped() {
+        return public_v4(v4);
+    }
+    let s = ip.segments();
+    // fc00::/7 unique local, fe80::/10 link local, fec0::/10 site local.
+    if s[0] & 0xfe00 == 0xfc00 || s[0] & 0xffc0 == 0xfe80 || s[0] & 0xffc0 == 0xfec0 {
+        return false;
+    }
+    // 2001:db8::/32 documentation, 2001::/32 Teredo, 100::/64 discard.
+    if (s[0] == 0x2001 && (s[1] == 0x0db8 || s[1] == 0))
+        || (s[0] == 0x0100 && s[1] == 0 && s[2] == 0 && s[3] == 0)
+    {
+        return false;
+    }
+    // 64:ff9b::/96 NAT64 and 2002::/16 6to4 carry an IPv4 address.
+    if s[0] == 0x0064 && s[1] == 0xff9b && s[2..6].iter().all(|part| *part == 0) {
+        return public_v4(embedded_v4(s[6], s[7]));
+    }
+    if s[0] == 0x2002 {
+        return public_v4(embedded_v4(s[1], s[2]));
+    }
+    // ::/8 holds the unspecified, loopback and compatible forms.
+    s[0] >> 8 != 0
+}
+
+fn embedded_v4(high: u16, low: u16) -> std::net::Ipv4Addr {
+    let [a, b] = high.to_be_bytes();
+    let [c, d] = low.to_be_bytes();
+    std::net::Ipv4Addr::new(a, b, c, d)
+}
+
+/// Keeps only socket addresses whose IP passes [`is_public_ip`].
+#[must_use]
+pub fn public_addresses(addresses: Vec<std::net::SocketAddr>) -> Vec<std::net::SocketAddr> {
+    addresses
+        .into_iter()
+        .filter(|address| is_public_ip(address.ip()))
+        .collect()
+}
+
 /// The registrable domain of a DNS name: its last two labels, or three under
 /// a common two-level suffix (`co.uk`, `com.au`). `None` for an IP address or
 /// a name without a dot. A small rule, not the public suffix list: it only has
@@ -282,13 +361,27 @@ fn same_origin(a: &Url, b: &Url) -> bool {
         && a.port_or_known_default() == b.port_or_known_default()
 }
 
+fn other_site(a: &Url, b: &Url) -> bool {
+    a.host_str() != b.host_str()
+        && match (
+            a.host_str().and_then(registrable_domain),
+            b.host_str().and_then(registrable_domain),
+        ) {
+            (Some(x), Some(y)) => x != y,
+            _ => true,
+        }
+}
+
 /// Sends `request`, following up to [`MAX_REDIRECTS`] redirects. Credentials
 /// are dropped when a redirect leaves the origin; a downgrade to plain HTTP
 /// is refused. A redirect from a public host to a private, loopback or
 /// link-local one is refused ([`is_private_host`]): the address the person
 /// typed may be internal, but a server on the internet cannot send the client
-/// into the local network. A request that already targets a private host may
-/// be redirected to another private host.
+/// into the local network. A cross-site redirect from a public host is also
+/// marked `public_only` (and stays `public_only` on subsequent hops) so the
+/// connection bypasses any proxy and refuses non-public DNS answers. A request
+/// that already targets a private host may be redirected to another private
+/// host.
 pub async fn send(client: &dyn HttpClient, mut request: HttpRequest) -> Result<HttpResponse> {
     for _ in 0..=MAX_REDIRECTS {
         check_url(&request.url)?;
@@ -308,6 +401,9 @@ pub async fn send(client: &dyn HttpClient, mut request: HttpRequest) -> Result<H
         check_url(&next)?;
         if is_private_host(&next) && !is_private_host(&request.url) {
             return Err(CalendarError::Forbidden);
+        }
+        if !is_private_host(&request.url) && other_site(&request.url, &next) {
+            request.public_only = true;
         }
         if !same_origin(&request.url, &next) {
             request.credentials = None;
@@ -339,22 +435,54 @@ pub fn check_status(status: u16) -> Result<()> {
     }
 }
 
-/// Production client over `reqwest` with rustls and the system proxy.
+/// Resolves a host name and keeps only public addresses, so a cross-site
+/// redirect from a public calendar server cannot reach a private network
+/// (or use DNS rebinding).
+struct PublicOnlyResolver;
+
+impl reqwest::dns::Resolve for PublicOnlyResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_owned();
+        Box::pin(async move {
+            let found = tokio::task::spawn_blocking(move || {
+                std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), 0))
+                    .map(|addresses| addresses.collect::<Vec<_>>())
+            })
+            .await
+            .map_err(|error| Box::new(error) as Box<dyn std::error::Error + Send + Sync>)??;
+            let public = public_addresses(found);
+            if public.is_empty() {
+                return Err("no public address".into());
+            }
+            Ok(Box::new(public.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
+/// Production client over `reqwest` with rustls and the system proxy, plus a
+/// public-only client without proxy for cross-site redirect hops.
 pub struct ReqwestClient {
     client: reqwest::Client,
+    public: reqwest::Client,
 }
 
 impl ReqwestClient {
     /// Builds the client: no redirects (handled by [`send`]), bounded time.
     pub fn new() -> Result<Self> {
-        let client = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(std::time::Duration::from_secs(10))
-            .timeout(std::time::Duration::from_secs(45))
-            .user_agent("Zephium-Calendar")
+        let builder = || {
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(std::time::Duration::from_secs(10))
+                .timeout(std::time::Duration::from_secs(45))
+                .user_agent("Zephium-Calendar")
+        };
+        let client = builder().build().map_err(|_| CalendarError::Network)?;
+        let public = builder()
+            .no_proxy()
+            .dns_resolver(std::sync::Arc::new(PublicOnlyResolver))
             .build()
             .map_err(|_| CalendarError::Network)?;
-        Ok(Self { client })
+        Ok(Self { client, public })
     }
 }
 
@@ -371,7 +499,12 @@ impl HttpClient for ReqwestClient {
     async fn execute(&self, request: HttpRequest) -> Result<HttpResponse> {
         let method = reqwest::Method::from_bytes(request.method.as_str().as_bytes())
             .map_err(|_| CalendarError::InvalidInput)?;
-        let mut builder = self.client.request(method, request.url);
+        let client = if request.public_only {
+            &self.public
+        } else {
+            &self.client
+        };
+        let mut builder = client.request(method, request.url);
         for (name, value) in request.headers {
             builder = builder.header(name, value);
         }

@@ -6,7 +6,10 @@ use super::service::{draft, harness, signed_in_on};
 use super::{response, utc};
 use crate::api::CalendarEventDraftV1;
 use crate::http::Method;
-use crate::ical::{parse_calendar, serialize_event_over};
+use crate::ical::{
+    parse_calendar, serialize_event_from_itip, serialize_event_over,
+    serialize_event_over_itip_instance,
+};
 use crate::invite::{self, DeclineMode, Response};
 
 const OUTLOOK: &str = "BEGIN:VCALENDAR
@@ -556,4 +559,379 @@ async fn answering_over_a_stored_copy_keeps_the_users_own_lines() {
         ],
     );
     assert!(body.contains("PARTSTAT=TENTATIVE"));
+}
+
+#[test]
+fn the_text_reader_never_exceeds_its_limit() {
+    let description = format!("{}é{}", "x".repeat(99_999), "y".repeat(50_000));
+    let text = format!(
+        "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:long@x\n\
+         DTSTART;TZID=Europe/Berlin:20260112T090000\n\
+         DTEND;TZID=Europe/Berlin:20260112T100000\n\
+         SUMMARY:Long\nDESCRIPTION:{description}\nEND:VEVENT\nEND:VCALENDAR\n"
+    );
+    let parsed = parse_calendar(&text).expect("parses");
+    assert!(parsed[0].description.len() <= 100_000);
+}
+
+#[tokio::test]
+async fn editing_another_field_keeps_a_description_longer_than_the_model_cap() {
+    let description = format!("{}é{}", "x".repeat(99_999), "y".repeat(50_000));
+    let text = format!(
+        "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:long@x\n\
+         DTSTART;TZID=Europe/Berlin:20260112T090000\n\
+         DTEND;TZID=Europe/Berlin:20260112T100000\n\
+         SUMMARY:Long\nDESCRIPTION:{description}\nEND:VEVENT\nEND:VCALENDAR\n"
+    );
+    let parsed = parse_calendar(&text).expect("parses");
+    assert!(parsed[0].description.len() <= 100_000);
+
+    let h = signed_in_on(harness(), report(&text)).await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(204, &[("etag", "\"e2\"")], ""),
+    );
+    h.service
+        .update_event(&work, "long@x", &restate(&text, "Long (renamed)"))
+        .await
+        .expect("updates with long description");
+    let body = last_put(&h);
+    let put_lines = lines(&body);
+    assert!(
+        put_lines.contains(&format!("DESCRIPTION:{description}")),
+        "long description was not preserved"
+    );
+    assert!(
+        put_lines.contains(&"SUMMARY:Long (renamed)".to_owned()),
+        "summary was not updated"
+    );
+}
+
+const OUTLOOK_INSTANCE: &str = "BEGIN:VCALENDAR
+PRODID:Microsoft Exchange Server 2010
+VERSION:2.0
+BEGIN:VTIMEZONE
+TZID:W. Europe Standard Time
+BEGIN:STANDARD
+DTSTART:16010101T030000
+TZOFFSETFROM:+0200
+TZOFFSETTO:+0100
+RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10
+END:STANDARD
+BEGIN:DAYLIGHT
+DTSTART:16010101T020000
+TZOFFSETFROM:+0100
+TZOFFSETTO:+0200
+RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3
+END:DAYLIGHT
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:out@x
+RECURRENCE-ID;TZID=W. Europe Standard Time:20260119T090000
+DTSTAMP:20260115T000000Z
+SUMMARY:Planning (moved)
+DTSTART;TZID=W. Europe Standard Time:20260119T110000
+DTEND;TZID=W. Europe Standard Time:20260119T120000
+CLASS:PUBLIC
+X-MICROSOFT-CDO-BUSYSTATUS:BUSY
+X-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.example/l/meetup/1
+ORGANIZER;CN=Bob Boss:MAILTO:bob@corp.example
+ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=Ann Smith:MAILTO:ann@example.com
+SEQUENCE:1
+END:VEVENT
+END:VCALENDAR
+";
+
+fn outlook_series() -> String {
+    OUTLOOK.replace("SEQUENCE:0\n", "SEQUENCE:0\nRRULE:FREQ=WEEKLY;COUNT=4\n")
+}
+
+#[test]
+fn an_outlook_instance_update_keeps_every_line_of_the_override() {
+    let inv = itip(OUTLOOK_INSTANCE, "REQUEST");
+    let master = parse_calendar(&outlook_series()).expect("parses").remove(0);
+    let event = invite::event_to_store(
+        &inv,
+        Some(&master),
+        &["ann@example.com".to_owned()],
+        Response::Accept,
+    )
+    .expect("event");
+    let out = serialize_event_over_itip_instance(
+        &event,
+        stamp(),
+        &outlook_series(),
+        &inv.source,
+        inv.recurrence_id.as_ref().expect("instance"),
+    );
+    assert_kept(
+        OUTLOOK_INSTANCE,
+        &out,
+        &[
+            "DTSTAMP",
+            "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION",
+        ],
+    );
+    assert_kept(&outlook_series(), &out, &["DTSTAMP"]);
+    assert!(out.contains("PARTSTAT=ACCEPTED"), "{out}");
+    let reread = parse_calendar(&out).expect("parses");
+    assert_eq!(reread.len(), 1);
+    assert_eq!(reread[0].overrides.len(), 1);
+}
+
+#[test]
+fn an_instance_update_replaces_a_stored_override_with_the_message_component() {
+    let old_override = "BEGIN:VEVENT\nUID:out@x\n\
+        RECURRENCE-ID;TZID=W. Europe Standard Time:20260119T090000\n\
+        DTSTAMP:20260110T000000Z\nSUMMARY:Old override\n\
+        DTSTART;TZID=W. Europe Standard Time:20260119T090000\n\
+        DTEND;TZID=W. Europe Standard Time:20260119T100000\n\
+        X-OLD:1\nEND:VEVENT\n";
+    let stored = outlook_series().replace("END:VCALENDAR", &format!("{old_override}END:VCALENDAR"));
+    let inv = itip(OUTLOOK_INSTANCE, "REQUEST");
+    let master = parse_calendar(&stored).expect("parses").remove(0);
+    let event = invite::event_to_store(
+        &inv,
+        Some(&master),
+        &["ann@example.com".to_owned()],
+        Response::Accept,
+    )
+    .expect("event");
+    let out = serialize_event_over_itip_instance(
+        &event,
+        stamp(),
+        &stored,
+        &inv.source,
+        inv.recurrence_id.as_ref().expect("instance"),
+    );
+    assert!(!out.contains("X-OLD:1"), "{out}");
+    assert_kept(
+        OUTLOOK_INSTANCE,
+        &out,
+        &[
+            "DTSTAMP",
+            "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION",
+        ],
+    );
+    assert_kept(&outlook_series(), &out, &["DTSTAMP"]);
+}
+
+#[test]
+fn a_message_time_zone_is_copied_when_the_stored_text_lacks_it() {
+    let stored = "BEGIN:VCALENDAR\nVERSION:2.0\n\
+        BEGIN:VTIMEZONE\nTZID:Europe/Berlin\nEND:VTIMEZONE\n\
+        BEGIN:VEVENT\nUID:out@x\nDTSTAMP:20260101T000000Z\nSUMMARY:Planning\n\
+        DTSTART;TZID=Europe/Berlin:20260112T090000\n\
+        DTEND;TZID=Europe/Berlin:20260112T100000\n\
+        RRULE:FREQ=WEEKLY;COUNT=4\n\
+        ORGANIZER;CN=Bob Boss:MAILTO:bob@corp.example\n\
+        SEQUENCE:0\nEND:VEVENT\nEND:VCALENDAR\n";
+    let inv = itip(OUTLOOK_INSTANCE, "REQUEST");
+    let master = parse_calendar(stored).expect("parses").remove(0);
+    let event = invite::event_to_store(
+        &inv,
+        Some(&master),
+        &["ann@example.com".to_owned()],
+        Response::Accept,
+    )
+    .expect("event");
+    let out = serialize_event_over_itip_instance(
+        &event,
+        stamp(),
+        stored,
+        &inv.source,
+        inv.recurrence_id.as_ref().expect("instance"),
+    );
+    assert_eq!(
+        out.matches("TZID:W. Europe Standard Time").count(),
+        1,
+        "{out}"
+    );
+}
+
+#[test]
+fn a_lone_instance_invitation_is_stored_with_every_line() {
+    let inv = itip(OUTLOOK_INSTANCE, "REQUEST");
+    let event = invite::event_to_store(
+        &inv,
+        None,
+        &["ann@example.com".to_owned()],
+        Response::Accept,
+    )
+    .expect("event");
+    let out = serialize_event_from_itip(&event, stamp(), &inv.source);
+    assert!(!out.contains("METHOD:"), "{out}");
+    assert_kept(
+        OUTLOOK_INSTANCE,
+        &out,
+        &[
+            "DTSTAMP",
+            "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION",
+        ],
+    );
+    assert!(out.contains("PARTSTAT=ACCEPTED"), "{out}");
+}
+
+#[tokio::test]
+async fn answering_an_instance_only_update_keeps_the_organizers_override_lines() {
+    let h = signed_in_on(harness(), report(&outlook_series())).await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(204, &[("etag", "\"e2\"")], ""),
+    );
+    let inv = itip(OUTLOOK_INSTANCE, "REQUEST");
+    h.service
+        .respond_invitation(
+            &inv,
+            &["ann@example.com".to_owned()],
+            Response::Accept,
+            Some(&work),
+            DeclineMode::Remove,
+        )
+        .await
+        .expect("responds");
+    let body = last_put(&h);
+    assert_kept(
+        OUTLOOK_INSTANCE,
+        &body,
+        &[
+            "DTSTAMP",
+            "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION",
+        ],
+    );
+    assert_kept(&outlook_series(), &body, &["DTSTAMP"]);
+    assert!(body.contains("PARTSTAT=ACCEPTED"), "{body}");
+    assert!(!body.contains("METHOD:"), "{body}");
+}
+
+#[tokio::test]
+async fn occurrence_move_updates_times_and_keeps_override_lines() {
+    let h = signed_in_on(harness(), report(THUNDERBIRD)).await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(204, &[("etag", "\"e2\"")], ""),
+    );
+    let mut moved = draft("Standup (moved)");
+    moved.location = String::new();
+    moved.start = "2026-01-14T13:30:00".to_owned();
+    moved.end = "2026-01-14T14:00:00".to_owned();
+    moved.reminders = vec![5];
+    h.service
+        .update_occurrence(&work, "tb@x", "2026-01-14T09:00:00", &moved)
+        .await
+        .expect("moves occurrence");
+    let body = last_put(&h);
+    assert_kept(
+        THUNDERBIRD,
+        &body,
+        &[
+            "DTSTAMP",
+            "SEQUENCE",
+            "DTSTART;TZID=Europe/Berlin:20260114T100000",
+            "DTEND;TZID=Europe/Berlin:20260114T101500",
+        ],
+    );
+    let put_lines = lines(&body);
+    assert!(put_lines.contains(&"DTSTART;TZID=Europe/Berlin:20260114T133000".to_owned()));
+    assert!(put_lines.contains(&"DTEND;TZID=Europe/Berlin:20260114T140000".to_owned()));
+    assert!(put_lines.contains(&"X-MOZ-OVERRIDE:keep-me".to_owned()));
+    assert!(put_lines.contains(&"CLASS:CONFIDENTIAL".to_owned()));
+}
+
+#[tokio::test]
+async fn master_edit_on_series_with_overrides_keeps_both() {
+    let h = signed_in_on(harness(), report(THUNDERBIRD)).await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(204, &[("etag", "\"e2\"")], ""),
+    );
+    let mut edit = restate(THUNDERBIRD, "Standup (series renamed)");
+    edit.location = "Room 12".to_owned();
+    h.service
+        .update_event(&work, "tb@x", &edit)
+        .await
+        .expect("updates master");
+    let body = last_put(&h);
+    assert_kept(
+        THUNDERBIRD,
+        &body,
+        &["DTSTAMP", "SEQUENCE", "SUMMARY:Standup"],
+    );
+    let put_lines = lines(&body);
+    assert!(put_lines.contains(&"SUMMARY:Standup (series renamed)".to_owned()));
+    assert!(put_lines.contains(&"LOCATION:Room 12".to_owned()));
+    assert!(put_lines.contains(&"SUMMARY:Standup (moved)".to_owned()));
+    assert!(put_lines.contains(&"X-MOZ-OVERRIDE:keep-me".to_owned()));
+    assert!(put_lines.contains(&"X-MOZ-GENERATION:3".to_owned()));
+}
+
+#[test]
+fn long_folded_lines_survive_and_refold_within_limit() {
+    let long_x = "a".repeat(200);
+    let folded_x = format!(
+        "X-LONG:{}\r\n {}\r\n {}",
+        &long_x[..68],
+        &long_x[68..142],
+        &long_x[142..]
+    );
+    let stored = GOOGLE
+        .replace('\n', "\r\n")
+        .replace("TRANSP:OPAQUE", &format!("TRANSP:OPAQUE\r\n{folded_x}"));
+    let base = &parse_calendar(&stored).expect("parses")[0];
+    let mut draft = restate(&stored, &"S".repeat(120));
+    draft.location = "Berlin".to_owned();
+    let updated = crate::api::apply_draft(&base.uid, &draft, Some(base)).expect("applies");
+    let out = serialize_event_over(&updated, stamp(), Some(&stored));
+    assert!(lines(&out).contains(&format!("X-LONG:{long_x}")), "{out}");
+    assert!(
+        lines(&out).contains(&format!("SUMMARY:{}", "S".repeat(120))),
+        "{out}"
+    );
+    for physical in out.split("\r\n").filter(|line| !line.is_empty()) {
+        assert!(
+            physical.len() <= 75,
+            "physical line exceeded 75 octets ({}): {physical}",
+            physical.len()
+        );
+    }
+}
+
+#[tokio::test]
+async fn deleting_an_override_removes_its_component_and_adds_exdate() {
+    let h = signed_in_on(harness(), report(THUNDERBIRD)).await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(204, &[("etag", "\"e2\"")], ""),
+    );
+    h.service
+        .delete_occurrence(&work, "tb@x", "2026-01-14T09:00:00")
+        .await
+        .expect("deletes override");
+    let body = last_put(&h);
+    assert!(!body.contains("X-MOZ-OVERRIDE:keep-me"), "{body}");
+    assert!(!body.contains("SUMMARY:Standup (moved)"), "{body}");
+    let put_lines = lines(&body);
+    assert!(put_lines.contains(&"EXDATE;TZID=Europe/Berlin:20260114T090000".to_owned()));
+    assert!(put_lines.contains(&"X-MOZ-GENERATION:3".to_owned()));
+    assert!(put_lines.contains(&"CATEGORIES:Work".to_owned()));
 }

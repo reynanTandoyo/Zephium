@@ -230,6 +230,7 @@ impl CalendarService {
             href: href.to_owned(),
             etag: resource.etag.clone(),
             raw: resource.raw.clone()?,
+            events: resource.events.clone(),
             last_seen: self.now(),
         })
     }
@@ -585,6 +586,11 @@ impl CalendarService {
                                     &occurrence.event.uid,
                                     occurrence.instance.as_ref(),
                                     trigger,
+                                ),
+                                calendar_id: calendar.id.clone(),
+                                uid: occurrence.event.uid.clone(),
+                                at: crate::api::format_time(
+                                    occurrence.instance.as_ref().unwrap_or(&occurrence.start),
                                 ),
                                 title: occurrence.event.summary.clone(),
                                 start: occurrence.start.to_utc(),

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 /// Largest iTIP object read; invitations are a few KiB, this is generous.
 pub const MAX_INVITATION_BYTES: usize = 1024 * 1024;
-/// Longest description kept on an invitation, in characters.
+/// Longest description shown on an invitation card, in characters.
 pub const MAX_DESCRIPTION_CHARS: usize = 4_000;
 /// Most own addresses considered when matching an attendee.
 pub const MAX_OWN_ADDRESSES: usize = 50;
@@ -74,7 +74,8 @@ pub struct Invitation {
     /// RECURRENCE-ID when the message is about one instance only.
     pub recurrence_id: Option<EventTime>,
     /// The event: the series master with its overrides, or, for an
-    /// instance-only message, the single override. The description is capped.
+    /// instance-only message, the single override. The description is bounded
+    /// by the iCalendar reader.
     pub event: Event,
     /// The message carried a DTSTART (CANCEL and REPLY may omit it).
     pub has_start: bool,
@@ -103,7 +104,7 @@ fn own_set(own: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn cap_text(text: &mut String, limit: usize) {
+pub(crate) fn cap_text(text: &mut String, limit: usize) {
     if let Some((index, _)) = text.char_indices().nth(limit) {
         text.truncate(index);
     }
@@ -149,10 +150,6 @@ pub fn parse(bytes: &[u8]) -> Result<Invitation> {
     }
     if method == ItipMethod::Request && !main.has_start {
         return Err(CalendarError::Parse);
-    }
-    cap_text(&mut event.description, MAX_DESCRIPTION_CHARS);
-    for item in &mut event.overrides {
-        cap_text(&mut item.description, MAX_DESCRIPTION_CHARS);
     }
     let attendees = event
         .attendees

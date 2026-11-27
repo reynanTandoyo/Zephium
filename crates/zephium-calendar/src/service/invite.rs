@@ -253,6 +253,8 @@ impl CalendarService {
             .map(|item| item.calendar_id.clone())
             .or_else(|| self.first_invitation_calendar());
         let event = &invitation.event;
+        let mut description = event.description.clone();
+        invite::cap_text(&mut description, invite::MAX_DESCRIPTION_CHARS);
         CalendarInvitationV1 {
             id: String::new(),
             method: invitation.method,
@@ -260,7 +262,7 @@ impl CalendarService {
             sequence: invitation.sequence,
             recurrence_id: invitation.recurrence_id.as_ref().map(format_time),
             summary: event.summary.clone(),
-            description: event.description.clone(),
+            description,
             location: event.location.clone(),
             start: format_time(&event.start),
             end: format_time(&event.end),
@@ -304,27 +306,35 @@ impl CalendarService {
     /// Writes `event` over the stored copy in `calendar_id`, or creates it
     /// under the organizer's UID. `stamp` becomes its DTSTAMP.
     ///
-    /// An existing copy is patched, so the user's own properties stay. A new
-    /// one is written from `message` (the invitation's text) when given, so
-    /// the organizer's unmodelled properties stay too.
+    /// An existing copy is patched, so the user's own properties stay; when
+    /// `message` and `instance` are also given, that instance's override is
+    /// patched from `message` so the organizer's unmodelled properties stay.
+    /// A new copy is written from `message` when given.
     async fn put_invited(
         &self,
         calendar_id: &str,
         event: &Event,
         stamp: DateTime<Utc>,
         message: Option<&str>,
+        instance: Option<&crate::model::EventTime>,
     ) -> Result<(CalendarEventRefV1, bool)> {
         let (calendar, account) = self.writable(calendar_id)?;
         if account.kind.is_oauth() {
             return Err(CalendarError::Unsupported);
         }
         let existing = self.locate_any(calendar_id, &event.uid);
-        let ics = match (&existing, message) {
-            (Some((_, resource)), _) => {
+        let ics = match (&existing, message, instance) {
+            (Some((_, resource)), Some(message), Some(instance)) => match resource.raw.as_deref() {
+                Some(raw) => {
+                    ical::serialize_event_over_itip_instance(event, stamp, raw, message, instance)
+                }
+                None => ical::serialize_event_over(event, stamp, None),
+            },
+            (Some((_, resource)), _, _) => {
                 ical::serialize_event_over(event, stamp, resource.raw.as_deref())
             }
-            (None, Some(message)) => ical::serialize_event_from_itip(event, stamp, message),
-            (None, None) => ical::serialize_event(event, stamp),
+            (None, Some(message), _) => ical::serialize_event_from_itip(event, stamp, message),
+            (None, None, _) => ical::serialize_event(event, stamp),
         };
         let url = Url::parse(&calendar.url).map_err(|_| CalendarError::InvalidInput)?;
         let client = CaldavClient::new(self.http.as_ref(), self.credentials_for(&account)?);
@@ -409,7 +419,13 @@ impl CalendarService {
                 invite::event_to_store(invitation, chosen.map(|item| &item.event), own, response)?;
             let stamp = invitation.dtstamp.unwrap_or_else(|| self.now());
             let (_, existed) = self
-                .put_invited(target, &event, stamp, Some(&*invitation.source))
+                .put_invited(
+                    target,
+                    &event,
+                    stamp,
+                    Some(&*invitation.source),
+                    invitation.recurrence_id.as_ref(),
+                )
                 .await?;
             if existed {
                 CalendarInvitationActionV1::Updated
@@ -445,8 +461,14 @@ impl CalendarService {
                 let event =
                     invite::event_to_store(invitation, Some(&item.event), own, Response::Decline)?;
                 let stamp = invitation.dtstamp.unwrap_or_else(|| self.now());
-                self.put_invited(&item.calendar_id, &event, stamp, None)
-                    .await?;
+                self.put_invited(
+                    &item.calendar_id,
+                    &event,
+                    stamp,
+                    Some(&*invitation.source),
+                    invitation.recurrence_id.as_ref(),
+                )
+                .await?;
                 Ok(CalendarInvitationActionV1::Updated)
             }
         }
@@ -497,7 +519,7 @@ impl CalendarService {
                 CancelPlan::Store(event) => {
                     let event = *event;
                     let stamp = invitation.dtstamp.unwrap_or_else(|| self.now());
-                    self.put_invited(&item.calendar_id, &event, stamp, None)
+                    self.put_invited(&item.calendar_id, &event, stamp, None, None)
                         .await?;
                     result = CalendarInvitationActionV1::Cancelled;
                 }
@@ -536,7 +558,7 @@ impl CalendarService {
         for item in stored {
             let mut event = item.event.clone();
             if invite::apply_reply(&mut event, reply) > 0 {
-                self.put_invited(&item.calendar_id, &event, self.now(), None)
+                self.put_invited(&item.calendar_id, &event, self.now(), None, None)
                     .await?;
                 result = CalendarInvitationActionV1::Updated;
             }

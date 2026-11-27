@@ -44,6 +44,9 @@ fn first_occurrence(event: &Event) -> Occurrence<'_> {
 fn reminder(key: &str, trigger: &str) -> Reminder {
     Reminder {
         key: key.to_owned(),
+        calendar_id: String::new(),
+        uid: String::new(),
+        at: String::new(),
         title: "Standup".to_owned(),
         start: utc(trigger) + Duration::minutes(15),
         all_day: false,
@@ -390,6 +393,9 @@ fn unreadable_saved_text_starts_an_empty_ledger_and_fired_keys_are_bounded() {
     let many: Vec<Reminder> = (0..MAX_FIRED + 20)
         .map(|index| Reminder {
             key: format!("k{index}"),
+            calendar_id: String::new(),
+            uid: String::new(),
+            at: String::new(),
             title: "Bulk".into(),
             start: now,
             all_day: false,

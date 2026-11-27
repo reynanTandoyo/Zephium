@@ -215,6 +215,7 @@ impl EventCache for StoreCalendar {
                         href: record.href,
                         etag: record.etag,
                         raw: record.ical,
+                        events: Vec::new(),
                         last_seen: instant(record.last_seen),
                     })
                     .collect(),
@@ -258,17 +259,17 @@ impl EventCache for StoreCalendar {
     }
 }
 
-/// Parsed bounds for the range index; unreadable text gets an empty range.
+/// Bounds and UID from the already-parsed events; unreadable text gets an empty range.
 fn to_row(record: &CachedRecord) -> CalendarEventRecord {
-    let events = crate::ical::parse_calendar(&record.raw).unwrap_or_default();
-    let (start, end) = match crate::ical::bounds(&events) {
+    let (start, end) = match crate::ical::bounds(&record.events) {
         Some((start, end)) => (start.timestamp(), end.map(|end| end.timestamp())),
         None => (0, Some(0)),
     };
     CalendarEventRecord {
         href: record.href.clone(),
         etag: record.etag.clone(),
-        uid: events
+        uid: record
+            .events
             .first()
             .map(|event| event.uid.chars().take(1_000).collect())
             .unwrap_or_default(),
