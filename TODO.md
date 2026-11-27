@@ -123,8 +123,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-26, w2-rev-cal): done — Reviewed ea418d82a (caldav.rs, http.rs, tests/caldav.rs). Checked: resolve_discovered requires https, no credentials in URL, same registrable_domain (with 2-level ccTLD handling so co.uk siblings are rejected), and refuses public->private; credentials only sent to resolved host and dropped on cross-origin redirect; http::send refuses public->private redirects and non-loopback plain http. Tests cover foreign domains, private targets and example.co.uk (minor note: domain('co.uk') is not explicitly asserted). No code findings. Verified: cargo test -p zephium-calendar --locked (152 passed, incl. all caldav tests).
 
 ### T-079 · Review the OAuth vault record generations
-- status: blocked
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-oauth
 - milestone: T-049
 - why: A broken token record forces a new sign-in; a wrong one could leak or mix accounts.
@@ -139,9 +139,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A note lists what was checked and every finding with its task or fix commit; the oauth tests pass.
 - verify: cargo test -p zephium-oauth --locked
 - attempts: 2
+- verified: 2026-11-27
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-27, w3-rev-mail-oauth): verify failed — error: test failed, to rerun pass `-p zephium-oauth --lib`
 - note (2026-11-27, w3-rev-mail-oauth): stuck — Reviewed 08b3dba35 and crates/zephium-oauth/src/vault.rs: checked failure at chunk write, ZCH2 header switch, and old-gen/v1 cleanup (Flaky test 0..16 covers chunked-over-chunked and single-over-chunked); ZCH1 and bare-JSON single-entry reads; remove_record cleans both generations + v1; MAX_RECORD_BYTES (8192) and id_ok ([A-Za-z0-9-], 1..=40) prevent bounds/account-mixing issues. No findings in vault.rs. Blocked from todo done because verify (cargo test -p zephium-oauth --locked) fails on pre-existing loopback::tests on Windows (receives_the_code_after_ignoring_noise / a_wrong_state_is_answered_400_and_the_sign_in_keeps_waiting; all 11 vault::tests pass). Filed T-162; clippy -p zephium-oauth --all-targets --locked -- -D warnings and cargo fmt --all -- --check passed.
+- note (2026-11-27, claude-main): done — Review by w3-rev-mail-oauth found no defects in the vault generation logic (08b3dba35; 11 vault tests pass). It was blocked only by the loopback test failures of T-162 (AdGuard). Verify now passes: cargo test -p zephium-oauth --locked 47/47, 3 runs, on main 228964b20 (Windows).
 
 ### T-080 · Review the IMAP literal cap, watcher back-off and Sign-in failed state
 - status: done
@@ -2067,8 +2070,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, claude-main): 2026-11-27: the analysis of 9997ed745 is out of date (ASM-004 refuted). upstream/main is a99a6411a (15 more commits, tags up to v1.0.5); merge-tree shows 26 conflicted files: the 25 in upstream-merge-report.md plus frame/src/domain/voice/settings.svelte.ts (fork 6b70e035e removed the Zephium AI voice options; upstream f291362b2 releases settings listeners on failure or restart: keep upstream's fix without the removed options). Merge the latest upstream/main, not 9997ed745, and rewrite upstream-merge-report.md for it first (CLAUDE.md section 4). New Rust dep bumps: dirs 7.0.0, rfd 0.18.0.
 
 ### T-142 · Start the upstream merge in its own worktree
-- status: open
-- owner: —
+- status: claimed
+- owner: w14-upstream
+- claimed: 2026-11-27T09:47+01:00
 - priority: P1 · difficulty: 1 · type: chore · area: git
 - milestone: T-141
 - why: CLAUDE.md requires merging upstream/main into a task branch, never into main, and parallel work in its own worktree.
@@ -2112,12 +2116,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. git grep -n -e testing/account -e components/account/AccountDialog -- frame/src must print nothing.
 - accept: No account crate or account test is in the tree, the dialog tests target SettingsDialog.svelte, and dialog-cancel.test.ts passes.
 - verify: pnpm --dir C:\Project\Zephium-merge\frame exec vitest run --project unit src/features/settings/tests/dialog-cancel.test.ts
+- attempts: 1
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/settings/components/SettingsDialog.svelte CLAUDE.md fork table row Removal of the Zephium account (T-0007)
+- note (2026-11-27, w14-upstream): verify failed — Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
 
 ### T-144 · Take the official database steps unchanged on top of the fork database track
-- status: open
-- owner: —
+- status: claimed
+- owner: w14-upstream
+- claimed: 2026-11-27T09:50+01:00
 - priority: P1 · difficulty: 1 · type: chore · area: crates/zephium-store
 - milestone: T-141
 - why: With the fork tables on their own track (user decision 2026-11-25), the official META list must stay identical to upstream.
@@ -2157,8 +2164,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run the verify command; it regenerates frame/src/shared/i18n and fails on invalid JSON.
 - accept: All 13 files parse, contain the fork keys and the 28 upstream keys, and i18n generation succeeds.
 - verify: pnpm --dir C:\Project\Zephium-merge\frame run i18n
+- attempts: 1
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/project.inlang git diff 0a53d5c4e upstream/main -- frame/messages/en.json
+- note (2026-11-27, w14-upstream): verify failed — Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
 
 ### T-146 · Resolve the sidebar, native event and bundle budget conflicts
 - status: open
@@ -2183,8 +2192,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/features/sidebar/components/Sidebar.svelte (inMode inWork fullColumnShown) frame/bootstrap-report.ts docs/frontend.md (bundle budgets)
 
 ### T-147 · Merge the assistant timeout fix without the hosted model flag
-- status: open
-- owner: —
+- status: claimed
+- owner: w14-upstream
+- claimed: 2026-11-27T09:50+01:00
 - priority: P1 · difficulty: 1 · type: chore · area: crates/zephium-work-composition
 - milestone: T-141
 - why: page_assist/agent.rs conflicts: upstream passes a hosted flag that only existed for the deleted Cloud provider.
@@ -2207,8 +2217,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): git show d420c5ce6 crates/zephium-work-composition/src/page_assist/fault.rs crates/zephium-ipc/src/page_assist.rs (PageAssistFaultV1::TimedOut)
 
 ### T-148 · Rebuild the desktop startup file from upstream with the fork additions
-- status: open
-- owner: —
+- status: claimed
+- owner: w14-upstream
+- claimed: 2026-11-27T09:50+01:00
 - priority: P1 · difficulty: 2 · type: chore · area: desktop
 - milestone: T-141
 - why: desktop/src/lib.rs has two very large conflict hunks; hand-merging them hunk by hunk would likely lose a fork command or reintroduce the account.
@@ -2419,8 +2430,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): Read hints (moved from the read field): CLAUDE.md section 4 AGENTS.md Working and delivery rules
 
 ### T-157 · Move the calendar off the unmaintained date library
-- status: open
-- owner: —
+- status: claimed
+- owner: w14-upstream
+- claimed: 2026-11-27T10:06+01:00
 - priority: P3 · difficulty: 2 · type: chore · area: crates/zephium-calendar
 - milestone: T-141
 - why: deny.toml tolerates RUSTSEC-2026-0543 (chrono unmaintained) only until 2026-12-31; upstream moved zephium-app to jiff (c8c2bc485).
@@ -2509,12 +2521,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w8-frame): done — Moved focus into .panel (first input/control or panel fallback) on open/kind change and restored focus to opener on close in CalendarPage.svelte; added component test covering EventEditor, EventDetails, ScopeChoice and AccountsPanel. Verified CalendarPage.component.test.ts (31/31) on Windows Chromium.
 
 ### T-162 · Fix flaky/failing loopback::tests on Windows in zephium-oauth (found in review of round 2 fixes)
-- status: blocked
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · difficulty: 2 · type: bug · area: crates/zephium-oauth
 - attempts: 1
+- by: Reynan Henry Tandoyo
 - note (2026-11-27, w3-rev-mail-oauth): added
 - note (2026-11-27, w9-misc): stuck — Machine cause (Adguard Service / AdguardSvc.exe intercepting 127.0.0.1 HTTP traffic). Identical to main (git diff main -- crates/zephium-oauth is empty). Full suite failed 5/5 runs (receives_the_code_after_ignoring_noise 5/5, a_wrong_state_is_answered_400_and_the_sign_in_keeps_waiting 3/5); alone failed 1/5 and 1/10 respectively. Diagnostic tracing showed loopback::respond() wrote 231/233/405 bytes and shutdown Ok(()), yet loopback::tests::send() received AdGuard-rewritten 596/598/788-byte responses (Permissions-Policy and CSP local.adguard.org) or Os { code: 10054, ConnectionReset } with 0 bytes. Needs user to exclude test/loopback traffic from AdGuard or re-run without AdGuard filtering; T-079 remains blocked.
+- note (2026-11-27, claude-main): done — No code change needed. Cause: AdGuard (AdguardSvc.exe) filtered 127.0.0.1 HTTP and reset the loopback test connections (dossier FND-022). With AdGuard's Filter localhost switched off by the user on 2026-11-27, cargo test -p zephium-oauth --locked passed 47/47 in 3 of 3 runs on main 228964b20 (Windows). Note for the real sign-in: keep AdGuard localhost filtering off, or the browser redirect to the loopback listener may fail the same way.
 
 ### T-163 · Register Google and Microsoft client IDs for Gmail and Outlook sign-in
 - status: open
@@ -2528,9 +2542,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, claude-main): added
 
 ### T-164 · Calendar editor: edit the day of monthly and yearly repeats
-- status: claimed
-- owner: w13-recur-ui
-- claimed: 2026-11-27T08:26+01:00
+- status: done
+- owner: claude-main
 - priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/calendar
 - why: T-065 was closed after its 'today after midnight' half; RecurrenceFields was owned by another worker at the time.
 - summary: The second half of T-065 was not done: in the event editor, the day selectors of monthly and yearly repeats are still read-only.
@@ -2538,8 +2551,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Monthly (by month day or nth weekday) and yearly repeats can be edited in the editor and saved as the matching RRULE; component and unit tests cover both.
 - verify: cmd /c pnpm --dir frame run check
 - attempts: 1
+- commit: 90a0d5756
+- by: Reynan Henry Tandoyo
 - note (2026-11-27, claude-main): added
 - note (2026-11-27, w13-recur-ui): verify failed — operable program or batch file.
+- note (2026-11-27, claude-main): forced done (owner was w13-recur-ui)
+- note (2026-11-27, claude-main): forced done outside files: frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/calendar/tests/RecurrenceFields.component.test.ts
+- note (2026-11-27, claude-main): forced done without verify
+- note (2026-11-27, claude-main): done — Closed by the coordinator: w13-recur-ui implemented it (90a0d5756, merged in 2b0... merge 'w13-recur-ui'); its own verify failed only because pnpm was not on PATH in the todo shell. Verified on main after the merge: pnpm --dir frame run typecheck 0 errors (6797 files), calendar component tests 35/35, domain/calendar unit tests 79/79; later full frame check on main 1593/1593 (2026-11-27, Windows).
 
 ## Done
 
