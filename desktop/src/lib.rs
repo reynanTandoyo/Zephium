@@ -7310,7 +7310,7 @@ fn finish_browser_setup(
     work_models::install(app);
     #[cfg(target_os = "windows")]
     if store.app_setting("vault.adopted").as_deref() != Some("1")
-        && zephium_credentials::adopt_custom_vault(&app.config().identifier).is_ok()
+        && zephium_credentials::copy_legacy_fork_secrets(&app.config().identifier).is_ok()
     {
         let _ = store.set_app_setting("vault.adopted".into(), "1".into());
     }
