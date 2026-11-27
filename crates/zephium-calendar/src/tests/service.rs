@@ -1174,3 +1174,74 @@ async fn a_reminder_names_the_occurrence_it_opens() {
             .unwrap_or_else(|| planning.start.clone())
     );
 }
+
+#[tokio::test]
+async fn a_feed_of_unskippable_series_is_cut_off_by_the_walk_budget() {
+    let h = harness();
+    let mut feed = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n");
+    for i in 0..8 {
+        feed.push_str(&format!(
+            "BEGIN:VEVENT\r\nUID:h{i}@x\r\nDTSTART:19000101T090000Z\r\n\
+             DTEND:19000101T093000Z\r\nRRULE:FREQ=DAILY;BYHOUR=9,10\r\nEND:VEVENT\r\n"
+        ));
+    }
+    feed.push_str(
+        "BEGIN:VEVENT\r\nUID:one@x\r\nSUMMARY:Single\r\n\
+         DTSTART:20300102T120000Z\r\nDTEND:20300102T130000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    );
+    h.fake
+        .route(Method::Get, "/hostile.ics", "", response(200, &[], &feed));
+    h.service
+        .add_subscription("https://example.org/hostile.ics", "Feed")
+        .await
+        .expect("subscription");
+
+    let events = h
+        .service
+        .events(utc("2030-01-01T00:00:00Z"), utc("2030-01-08T00:00:00Z"))
+        .expect("events");
+    assert!(events.truncated);
+    assert_eq!(events.occurrences.len(), 1);
+    assert_eq!(events.occurrences[0].summary, "Single");
+
+    let _reminders = h.service.reminders(utc("2030-01-02T11:00:00Z"), Some(10));
+}
+
+#[test]
+fn a_lone_instance_is_listed_as_one_occurrence_of_a_series() {
+    let solo = crate::ical::parse_calendar(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:solo@x\r\nSUMMARY:Moved\r\n\
+         RECURRENCE-ID:20260114T090000Z\r\nDTSTART:20260114T100000Z\r\n\
+         DTEND:20260114T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    )
+    .expect("parse")
+    .remove(0);
+    let expansion = crate::recur::expand(
+        &solo,
+        utc("2026-01-14T00:00:00Z"),
+        utc("2026-01-15T00:00:00Z"),
+        10,
+    );
+    let wire = crate::api::occurrence_wire(&expansion.occurrences[0], "cal", None, false, &solo);
+    assert!(wire.recurring);
+    assert_eq!(wire.recurrence_id.as_deref(), Some("2026-01-14T09:00:00Z"));
+    assert!(wire.series_start.is_none());
+    assert!(wire.rrule.is_none());
+    assert!(wire.recurrence.is_none());
+
+    let single = crate::ical::parse_calendar(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:solo@x\r\nSUMMARY:Moved\r\n\
+         DTSTART:20260114T100000Z\r\nDTEND:20260114T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    )
+    .expect("parse")
+    .remove(0);
+    let expansion = crate::recur::expand(
+        &single,
+        utc("2026-01-14T00:00:00Z"),
+        utc("2026-01-15T00:00:00Z"),
+        10,
+    );
+    let wire = crate::api::occurrence_wire(&expansion.occurrences[0], "cal", None, false, &single);
+    assert!(!wire.recurring);
+    assert!(wire.recurrence_id.is_none());
+}

@@ -297,7 +297,9 @@ fn person(value: &crate::model::Person) -> CalendarPersonV1 {
 }
 
 /// Builds the wire form of one occurrence; `master` is the series the
-/// occurrence belongs to (the event itself when it does not repeat).
+/// occurrence belongs to (the event itself when it does not repeat). An
+/// override stored without its master is reported as one occurrence of a
+/// series, without series fields.
 pub fn occurrence_wire(
     occurrence: &Occurrence<'_>,
     calendar_id: &str,
@@ -306,12 +308,17 @@ pub fn occurrence_wire(
     master: &Event,
 ) -> CalendarOccurrenceV1 {
     let event = occurrence.event;
-    let recurring = master.is_recurring();
-    let series = recurring.then_some(master);
+    let lone_instance = !master.is_recurring() && event.recurrence_id.is_some();
+    let recurring = master.is_recurring() || lone_instance;
+    let series = master.is_recurring().then_some(master);
     CalendarOccurrenceV1 {
         calendar_id: calendar_id.to_owned(),
         uid: event.uid.clone(),
-        recurrence_id: occurrence.instance.as_ref().map(format_time),
+        recurrence_id: occurrence
+            .instance
+            .as_ref()
+            .or_else(|| event.recurrence_id.as_ref().filter(|_| lone_instance))
+            .map(format_time),
         summary: event.summary.clone(),
         description: event.description.clone(),
         location: event.location.clone(),

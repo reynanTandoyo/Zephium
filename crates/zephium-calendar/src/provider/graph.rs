@@ -5,15 +5,15 @@
 //! occurrence in a window as its own event, exceptions and cancelled
 //! occurrences already applied by Exchange, so recurrence needs no local
 //! interpretation and a removed occurrence is simply a removed event. Each
-//! instance is cached as a plain event keyed by its Graph id; editing or
-//! deleting one therefore changes that occurrence only. Series masters are
-//! understood when they appear (a create response, for example): their
-//! `recurrence` pattern maps to an RRULE and back, and cancelled occurrences
-//! become EXDATEs. The window is re-read from scratch about every ninety days
-//! (a delta link keeps its original window).
+//! instance is cached as a plain event keyed by its Graph id; instances of a
+//! series carry the series id as UID and the original start as RECURRENCE-ID.
+//! Series masters are understood when they appear (a create response, for
+//! example): their `recurrence` pattern maps to an RRULE and back, and
+//! cancelled occurrences become EXDATEs. The window is re-read from scratch
+//! about every ninety days (a delta link keeps its original window).
 
 use super::{
-    clip, encode_segment, hex_color, id_ok, parse_json, Api, Delta, Item, RemoteCalendar,
+    clip, encode_segment, hex_color, id_ok, parse_json, year_ok, Api, Delta, Item, RemoteCalendar,
     MAX_CALENDARS_PER_ACCOUNT, MAX_DESCRIPTION_BYTES, MAX_LOCATION_BYTES, MAX_PAGES,
     MAX_SUMMARY_CHARS, MAX_TOKEN_BYTES,
 };
@@ -137,6 +137,10 @@ struct GEvent {
     location: Option<GLocation>,
     #[serde(rename = "type")]
     kind: Option<String>,
+    #[serde(rename = "seriesMasterId")]
+    series_master_id: Option<String>,
+    #[serde(rename = "originalStart")]
+    original_start: Option<String>,
     recurrence: Option<GRecurrence>,
     #[serde(rename = "cancelledOccurrences", default)]
     cancelled_occurrences: Vec<String>,
@@ -158,6 +162,9 @@ struct GEvent {
 fn time(value: &GDateTime, all_day: bool) -> Option<EventTime> {
     let text = value.date_time.as_deref()?;
     let local = NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f").ok()?;
+    if !year_ok(local.year()) {
+        return None;
+    }
     if all_day {
         return Some(EventTime::date(local.date()));
     }
@@ -405,7 +412,7 @@ fn convert(g: &GEvent) -> Option<Event> {
         .unwrap_or_else(|| start.clone());
     // A date range needs at least one day.
     let end = if all_day && end.local <= start.local {
-        start.plus(Duration::days(1))
+        EventTime::date(start.local.date().succ_opt()?)
     } else {
         end
     };
@@ -503,6 +510,9 @@ fn convert(g: &GEvent) -> Option<Event> {
                 let Ok(date) = NaiveDate::parse_from_str(day, "%Y-%m-%d") else {
                     continue;
                 };
+                if !year_ok(date.year()) {
+                    continue;
+                }
                 event.exdates.push(if event.start.is_date() {
                     EventTime::date(date)
                 } else {
@@ -511,6 +521,29 @@ fn convert(g: &GEvent) -> Option<Event> {
                         local: date.and_time(event.start.local.time()),
                     }
                 });
+            }
+        }
+    } else if matches!(g.kind.as_deref(), Some("occurrence" | "exception")) {
+        if let Some(series_id) = g.series_master_id.as_deref().filter(|id| id_ok(id)) {
+            let original = g
+                .original_start
+                .as_deref()
+                .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
+                .map(|dt| dt.with_timezone(&Utc))
+                .filter(|utc| year_ok(utc.year()))
+                .map(|utc| {
+                    if all_day {
+                        EventTime::date(utc.date_naive())
+                    } else {
+                        EventTime::utc(utc)
+                    }
+                });
+            if g.kind.as_deref() == Some("occurrence") {
+                event.uid = series_id.to_owned();
+                event.recurrence_id = original.or_else(|| Some(event.start.clone()));
+            } else if let Some(original) = original {
+                event.uid = series_id.to_owned();
+                event.recurrence_id = Some(original);
             }
         }
     }
@@ -748,19 +781,25 @@ fn time_json(time: &EventTime) -> Value {
 /// The JSON body that writes `event`. `series` adds the repeat rule (only
 /// possible when creating; an existing occurrence keeps its series).
 pub fn event_body(event: &Event, series: bool) -> Result<Value> {
+    patch_body(event, series, true)
+}
+
+fn patch_body(event: &Event, series: bool, include_description: bool) -> Result<Value> {
     let reminder = event
         .alarms
         .iter()
         .find(|alarm| !alarm.from_end && alarm.minutes_before >= 0);
     let mut body = json!({
         "subject": event.summary,
-        "body": {"contentType": "text", "content": event.description},
         "start": time_json(&event.start),
         "end": time_json(&event.end),
         "isAllDay": event.start.is_date(),
         "location": {"displayName": event.location},
         "isReminderOn": reminder.is_some(),
     });
+    if include_description {
+        body["body"] = json!({"contentType": "text", "content": event.description});
+    }
     if let Some(alarm) = reminder {
         body["reminderMinutesBeforeStart"] = json!(alarm.minutes_before);
     }
@@ -793,6 +832,31 @@ fn event_url(id: &str) -> Result<Url> {
         .map_err(|_| CalendarError::InvalidInput)
 }
 
+/// The JSON body that updates the shared fields of a series master
+/// (`subject`, `body`, `location`, `isReminderOn`, `reminderMinutesBeforeStart`).
+pub fn series_body(event: &Event) -> Value {
+    series_patch_body(event, true)
+}
+
+fn series_patch_body(event: &Event, include_description: bool) -> Value {
+    let reminder = event
+        .alarms
+        .iter()
+        .find(|alarm| !alarm.from_end && alarm.minutes_before >= 0);
+    let mut body = json!({
+        "subject": event.summary,
+        "location": {"displayName": event.location},
+        "isReminderOn": reminder.is_some(),
+    });
+    if include_description {
+        body["body"] = json!({"contentType": "text", "content": event.description});
+    }
+    if let Some(alarm) = reminder {
+        body["reminderMinutesBeforeStart"] = json!(alarm.minutes_before);
+    }
+    body
+}
+
 /// Creates an event. A series comes back as its master, which the caller must
 /// not cache (the expanded instances arrive with the next sync).
 pub async fn create(api: &Api<'_>, calendar_url: &str, event: &Event) -> Result<Item> {
@@ -803,14 +867,36 @@ pub async fn create(api: &Api<'_>, calendar_url: &str, event: &Event) -> Result<
     item_of(&api.call(request).await?)
 }
 
-/// Changes one event or occurrence (`id` is the cached event's id).
-pub async fn update(api: &Api<'_>, event: &Event) -> Result<Item> {
+/// Changes one event or occurrence (`id` is the cached Graph event id).
+/// `include_description` is `false` when the notes did not change, so long
+/// descriptions are not overwritten with a clipped copy.
+pub async fn update(
+    api: &Api<'_>,
+    id: &str,
+    event: &Event,
+    include_description: bool,
+) -> Result<Item> {
     let request = json_request(
         Method::Patch,
-        event_url(&event.uid)?,
-        &event_body(event, false)?,
+        event_url(id)?,
+        &patch_body(event, false, include_description)?,
     )?;
     item_of(&api.call(request).await?)
+}
+
+/// Changes the shared fields of a series master (`series_id` is its Graph id).
+pub async fn update_series(
+    api: &Api<'_>,
+    series_id: &str,
+    event: &Event,
+    include_description: bool,
+) -> Result<()> {
+    let request = json_request(
+        Method::Patch,
+        event_url(series_id)?,
+        &series_patch_body(event, include_description),
+    )?;
+    check_status(api.call(request).await?.status)
 }
 
 /// Deletes one event or occurrence.

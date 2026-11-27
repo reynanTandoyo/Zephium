@@ -8,7 +8,7 @@
 //! RRULE strings, which map straight onto the iCalendar model.
 
 use super::{
-    clip, encode_segment, hex_color, id_ok, parse_json, Api, Delta, Item, RemoteCalendar,
+    clip, encode_segment, hex_color, id_ok, parse_json, year_ok, Api, Delta, Item, RemoteCalendar,
     MAX_CALENDARS_PER_ACCOUNT, MAX_DESCRIPTION_BYTES, MAX_LOCATION_BYTES, MAX_PAGES,
     MAX_SUMMARY_CHARS, MAX_TOKEN_BYTES, PAGE_SIZE,
 };
@@ -18,7 +18,7 @@ use crate::ical;
 use crate::model::{Alarm, Event, EventStatus, EventTime, PartStat, Person, TimeKind};
 use crate::recur;
 use crate::tz;
-use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use url::Url;
@@ -88,15 +88,27 @@ struct GEvent {
 fn time(value: &GTime) -> Option<EventTime> {
     if let Some(date) = &value.date {
         let date = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+        if !year_ok(date.year()) {
+            return None;
+        }
         return Some(EventTime::date(date));
     }
     let instant = DateTime::parse_from_rfc3339(value.date_time.as_deref()?).ok()?;
+    if !year_ok(instant.year()) {
+        return None;
+    }
     match value.time_zone.as_deref().and_then(tz::resolve) {
-        Some(zone) => Some(EventTime {
-            kind: TimeKind::Zoned(zone),
-            local: instant.with_timezone(&zone).naive_local(),
-        }),
-        None => Some(EventTime::utc(instant.with_timezone(&Utc))),
+        Some(zone) => {
+            let local = instant.with_timezone(&zone).naive_local();
+            year_ok(local.year()).then_some(EventTime {
+                kind: TimeKind::Zoned(zone),
+                local,
+            })
+        }
+        None => {
+            let utc = instant.with_timezone(&Utc);
+            year_ok(utc.year()).then(|| EventTime::utc(utc))
+        }
     }
 }
 
@@ -127,15 +139,24 @@ fn dates_of_line(line: &str, start: &EventTime) -> Vec<EventTime> {
             let value = value.trim();
             if date_only || value.len() == 8 {
                 let date = NaiveDate::parse_from_str(value, "%Y%m%d").ok()?;
-                return Some(EventTime::date(date));
+                return year_ok(date.year()).then(|| EventTime::date(date));
             }
             if let Some(stripped) = value.strip_suffix(['Z', 'z']) {
                 let local = NaiveDateTime::parse_from_str(stripped, "%Y%m%dT%H%M%S").ok()?;
+                if !year_ok(local.year()) {
+                    return None;
+                }
                 return Some(match zone {
-                    Some(zone) => EventTime {
-                        kind: TimeKind::Zoned(zone),
-                        local: local.and_utc().with_timezone(&zone).naive_local(),
-                    },
+                    Some(zone) => {
+                        let zoned = local.and_utc().with_timezone(&zone).naive_local();
+                        if !year_ok(zoned.year()) {
+                            return None;
+                        }
+                        EventTime {
+                            kind: TimeKind::Zoned(zone),
+                            local: zoned,
+                        }
+                    }
                     None => EventTime {
                         kind: TimeKind::Utc,
                         local,
@@ -143,7 +164,7 @@ fn dates_of_line(line: &str, start: &EventTime) -> Vec<EventTime> {
                 });
             }
             let local = NaiveDateTime::parse_from_str(value, "%Y%m%dT%H%M%S").ok()?;
-            Some(EventTime {
+            year_ok(local.year()).then(|| EventTime {
                 kind: zone.map_or(TimeKind::Floating, TimeKind::Zoned),
                 local,
             })
@@ -527,6 +548,10 @@ pub fn recurrence_lines(event: &Event) -> Option<Vec<String>> {
 /// The JSON body that writes `event`. A series master carries its
 /// `recurrence` (or `null` when it no longer repeats); an occurrence does not.
 pub fn event_body(event: &Event, series: bool) -> Value {
+    patch_body(event, series, true)
+}
+
+fn patch_body(event: &Event, series: bool, include_description: bool) -> Value {
     let overrides: Vec<Value> = event
         .alarms
         .iter()
@@ -543,12 +568,14 @@ pub fn event_body(event: &Event, series: bool) -> Value {
         .collect();
     let mut body = json!({
         "summary": event.summary,
-        "description": event.description,
         "location": event.location,
         "start": time_json(&event.start),
         "end": time_json(&event.end),
         "reminders": {"useDefault": false, "overrides": overrides},
     });
+    if include_description {
+        body["description"] = json!(event.description);
+    }
     if series {
         body["recurrence"] = recurrence_lines(event).map_or(Value::Null, |lines| json!(lines));
     }
@@ -591,14 +618,22 @@ fn event_url(calendar_url: &str, id: &str) -> Result<Url> {
 
 /// Replaces the editable fields (and the repeat rule) of a series master or
 /// single event, guarded by its ETag (`412` is [`CalendarError::Conflict`]).
+/// `include_description` is `false` when the notes did not change, so long
+/// descriptions are not overwritten with a clipped copy.
 pub async fn update(
     api: &Api<'_>,
     calendar_url: &str,
     event: &Event,
     etag: Option<&str>,
+    include_description: bool,
 ) -> Result<Vec<Item>> {
     let url = event_url(calendar_url, &event.uid)?;
-    let request = json_request(Method::Patch, url, &event_body(event, true), etag)?;
+    let request = json_request(
+        Method::Patch,
+        url,
+        &patch_body(event, true, include_description),
+        etag,
+    )?;
     single_item(&api.call(request).await?)
 }
 
@@ -619,9 +654,15 @@ pub async fn update_occurrence(
     all_day: bool,
     instance: &EventTime,
     item: &Event,
+    include_description: bool,
 ) -> Result<Vec<Item>> {
     let url = event_url(calendar_url, &instance_id(series, all_day, instance))?;
-    let request = json_request(Method::Patch, url, &event_body(item, false), None)?;
+    let request = json_request(
+        Method::Patch,
+        url,
+        &patch_body(item, false, include_description),
+        None,
+    )?;
     single_item(&api.call(request).await?)
 }
 

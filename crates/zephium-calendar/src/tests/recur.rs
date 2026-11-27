@@ -1,7 +1,7 @@
 use super::utc;
 use crate::ical::parse_calendar;
 use crate::model::Event;
-use crate::recur::{expand, validate_rule};
+use crate::recur::{expand, expand_within, validate_rule};
 use chrono::{DateTime, Utc};
 
 fn events(body: &str) -> Vec<Event> {
@@ -288,4 +288,181 @@ fn a_rule_that_repeats_within_the_hour_degrades_to_the_first_instance() {
         starts(&hourly, "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z").len(),
         4
     );
+}
+
+#[test]
+fn a_daily_series_from_1900_is_expanded_quickly_in_2030() {
+    let event = events(
+        "BEGIN:VEVENT\r\nUID:d1900@x\r\nDTSTART:19000101T090000Z\r\nDTEND:19000101T093000Z\r\n\
+         RRULE:FREQ=DAILY;COUNT=4294967295\r\nEND:VEVENT\r\n",
+    )
+    .remove(0);
+    let started = std::time::Instant::now();
+    let got = starts(&event, "2030-01-01T00:00:00Z", "2030-01-08T00:00:00Z");
+    let elapsed = started.elapsed();
+    let want: Vec<_> = (1..=7)
+        .map(|day| utc(&format!("2030-01-0{day}T09:00:00Z")))
+        .collect();
+    assert_eq!(got, want);
+    assert!(
+        elapsed < std::time::Duration::from_millis(100),
+        "took {elapsed:?}"
+    );
+}
+
+#[test]
+fn skipping_ahead_keeps_count_until_and_the_wall_clock() {
+    use chrono::{Datelike, Duration, Months, NaiveDate, TimeZone};
+
+    let counted = events(
+        "BEGIN:VEVENT\r\nUID:c10k@x\r\nDTSTART:20000101T090000Z\r\nDTEND:20000101T093000Z\r\n\
+         RRULE:FREQ=DAILY;COUNT=10000\r\nEND:VEVENT\r\n",
+    )
+    .remove(0);
+    assert_eq!(
+        starts(&counted, "2027-05-16T00:00:00Z", "2027-05-25T00:00:00Z"),
+        vec![
+            utc("2027-05-16T09:00:00Z"),
+            utc("2027-05-17T09:00:00Z"),
+            utc("2027-05-18T09:00:00Z"),
+        ]
+    );
+
+    let ended_until = events(
+        "BEGIN:VEVENT\r\nUID:u1950@x\r\nDTSTART:19000101T090000Z\r\nDTEND:19000101T093000Z\r\n\
+         RRULE:FREQ=DAILY;UNTIL=19500101T000000Z\r\nEND:VEVENT\r\n",
+    )
+    .remove(0);
+    assert!(starts(&ended_until, "2030-01-01T00:00:00Z", "2030-01-08T00:00:00Z").is_empty());
+
+    let berlin = events(
+        "BEGIN:VEVENT\r\nUID:b1950@x\r\nDTSTART;TZID=Europe/Berlin:19500102T090000\r\n\
+         DTEND;TZID=Europe/Berlin:19500102T100000\r\nRRULE:FREQ=WEEKLY;INTERVAL=2\r\nEND:VEVENT\r\n",
+    )
+    .remove(0);
+    let anchor = NaiveDate::from_ymd_opt(1950, 1, 2).expect("date");
+    let mut expected_berlin = Vec::new();
+    let mut d = NaiveDate::from_ymd_opt(2026, 3, 16).expect("date");
+    let end_d = NaiveDate::from_ymd_opt(2026, 4, 19).expect("date");
+    while d <= end_d {
+        if (d - anchor).num_days() % 14 == 0 {
+            let instant = chrono_tz::Europe::Berlin
+                .from_local_datetime(&d.and_hms_opt(9, 0, 0).expect("time"))
+                .single()
+                .expect("unambiguous")
+                .with_timezone(&Utc);
+            expected_berlin.push(instant);
+        }
+        d += Duration::days(1);
+    }
+    assert!(expected_berlin
+        .iter()
+        .any(|dt| *dt > utc("2026-03-29T00:00:00Z")));
+    assert_eq!(
+        starts(&berlin, "2026-03-16T00:00:00Z", "2026-04-20T00:00:00Z"),
+        expected_berlin
+    );
+
+    let monthly = events(
+        "BEGIN:VEVENT\r\nUID:m1990@x\r\nDTSTART:19900315T120000Z\r\nDTEND:19900315T130000Z\r\n\
+         RRULE:FREQ=MONTHLY;INTERVAL=5;COUNT=200\r\nEND:VEVENT\r\n",
+    )
+    .remove(0);
+    let m_anchor = NaiveDate::from_ymd_opt(1990, 3, 15).expect("date");
+    let win_from = utc("2026-01-01T00:00:00Z");
+    let win_to = utc("2027-01-01T00:00:00Z");
+    let mut expected_monthly = Vec::new();
+    for i in 0_u32..200 {
+        let day = m_anchor
+            .checked_add_months(Months::new(5 * i))
+            .expect("month");
+        let dt = day.and_hms_opt(12, 0, 0).expect("time").and_utc();
+        if dt >= win_from && dt < win_to {
+            expected_monthly.push(dt);
+        }
+    }
+    assert_eq!(
+        starts(&monthly, "2026-01-01T00:00:00Z", "2027-01-01T00:00:00Z"),
+        expected_monthly
+    );
+    assert_eq!(expected_monthly.first().map(|d| d.month()), Some(1));
+}
+
+#[test]
+fn a_weekday_series_from_1950_is_expanded_quickly() {
+    let event = events(
+        "BEGIN:VEVENT\r\nUID:wd1950@x\r\nDTSTART:19500102T090000Z\r\nDTEND:19500102T093000Z\r\n\
+         RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR\r\nEND:VEVENT\r\n",
+    )
+    .remove(0);
+    let started = std::time::Instant::now();
+    let got = starts(&event, "2030-01-07T00:00:00Z", "2030-01-14T00:00:00Z");
+    let elapsed = started.elapsed();
+    assert_eq!(
+        got,
+        vec![
+            utc("2030-01-07T09:00:00Z"),
+            utc("2030-01-09T09:00:00Z"),
+            utc("2030-01-11T09:00:00Z"),
+        ]
+    );
+    assert!(
+        elapsed < std::time::Duration::from_millis(100),
+        "took {elapsed:?}"
+    );
+
+    let counted = events(
+        "BEGIN:VEVENT\r\nUID:wdc1950@x\r\nDTSTART:19500102T090000Z\r\nDTEND:19500102T093000Z\r\n\
+         RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=4000\r\nEND:VEVENT\r\n",
+    )
+    .remove(0);
+    let last = utc("1950-01-02T09:00:00Z") + chrono::Duration::weeks(3999);
+    let from = (last - chrono::Duration::days(8)).to_rfc3339();
+    let to = (last + chrono::Duration::days(15)).to_rfc3339();
+    assert_eq!(
+        starts(&counted, &from, &to),
+        vec![last - chrono::Duration::days(7), last]
+    );
+}
+
+#[test]
+fn an_unskippable_series_stops_at_the_walk_budget() {
+    let event = events(
+        "BEGIN:VEVENT\r\nUID:bh1900@x\r\nDTSTART:19000101T090000Z\r\nDTEND:19000101T093000Z\r\n\
+         RRULE:FREQ=DAILY;BYHOUR=9,10\r\nEND:VEVENT\r\n",
+    )
+    .remove(0);
+    let expansion = expand(
+        &event,
+        utc("2030-01-01T00:00:00Z"),
+        utc("2030-01-08T00:00:00Z"),
+        1_000,
+    );
+    assert!(expansion.occurrences.is_empty());
+    assert!(expansion.truncated);
+}
+
+#[test]
+fn a_shared_walk_budget_is_spent_across_events() {
+    let event = events(
+        "BEGIN:VEVENT\r\nUID:sw@x\r\nDTSTART:20260101T100000Z\r\nDTEND:20260101T103000Z\r\n\
+         RRULE:FREQ=DAILY\r\nEND:VEVENT\r\n",
+    )
+    .remove(0);
+    let from = utc("2026-01-01T00:00:00Z");
+    let to = utc("2026-01-31T00:00:00Z");
+
+    let mut walk = 3;
+    let first = expand_within(&event, from, to, 1_000, &mut walk);
+    assert_eq!(first.occurrences.len(), 3);
+    assert!(first.truncated);
+    assert_eq!(walk, 0);
+
+    let second = expand_within(&event, from, to, 1_000, &mut walk);
+    assert!(second.occurrences.is_empty());
+    assert!(second.truncated);
+
+    let full = expand(&event, from, to, 1_000);
+    assert_eq!(full.occurrences.len(), 30);
+    assert!(!full.truncated);
 }

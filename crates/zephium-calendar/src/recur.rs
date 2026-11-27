@@ -3,12 +3,22 @@
 
 use crate::error::{CalendarError, Result};
 use crate::model::{Event, EventStatus, EventTime, TimeKind};
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{
+    DateTime, Datelike, Duration, Months, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc,
+};
 use rrule::{RRuleSet, Tz};
 use std::str::FromStr;
 
 /// Most occurrences produced for one event in one query.
 pub const MAX_OCCURRENCES_PER_EVENT: usize = 1_000;
+
+/// Most generated instances walked for a single event before stopping and
+/// marking the expansion truncated (about 130 years of a daily rule).
+pub const MAX_WALKED_PER_EVENT: usize = 50_000;
+
+/// Most generated instances walked across all events of a single calendar
+/// query.
+pub const MAX_WALKED_PER_QUERY: usize = 250_000;
 
 /// One concrete instance of an event.
 #[derive(Clone, Debug, PartialEq)]
@@ -141,8 +151,232 @@ fn instance_from(start: &EventTime, generated: &DateTime<Tz>) -> EventTime {
     }
 }
 
+enum Skip {
+    Ended,
+    To(Box<RRuleSet>),
+}
+
+enum SkipUnit {
+    Hours(i64),
+    Days(i64),
+    Months(i64),
+}
+
+/// Rewrites `DTSTART` (and `COUNT`) arithmetically before building the
+/// generator, only for rules whose result is provably the same: parts limited
+/// to `FREQ`, `INTERVAL`, `COUNT`, `UNTIL`, `WKST`; `FREQ` `DAILY` or `WEEKLY`
+/// (any start kind), `HOURLY` (`Utc` or `Floating` start only), `MONTHLY`
+/// (start day 28 or lower), `YEARLY` (start not on 29 February). Such rules
+/// make exactly one instance per period, so skipping `k` periods means
+/// `COUNT` minus `k` (the only known exception is a whole local day removed
+/// from a zone, such as `Pacific/Apia` 2011-12-30, which can move the end of
+/// a `COUNT` series by one). Keeps two periods of margin before `after`,
+/// requires that a zoned `DTSTART` and the shifted one are unambiguous local
+/// times, and returns `None` whenever anything does not fit.
+fn skip_ahead(rule: &str, start: &EventTime, after: DateTime<Utc>) -> Option<Skip> {
+    let rule = normalize_rule(rule, start)?;
+    let mut pairs = Vec::new();
+    for part in rule.split(';') {
+        if part.is_empty() {
+            continue;
+        }
+        pairs.push(part.split_once('=')?);
+    }
+
+    let mut freq: Option<&str> = None;
+    let mut interval: i64 = 1;
+    let mut count: Option<u64> = None;
+    let mut until: Option<DateTime<Utc>> = None;
+    let mut byday: Option<&str> = None;
+
+    for &(key, value) in &pairs {
+        match key {
+            "FREQ" => freq = Some(value),
+            "INTERVAL" => {
+                let parsed = value.parse::<u32>().ok()?;
+                if parsed == 0 {
+                    return None;
+                }
+                interval = i64::from(parsed);
+            }
+            "COUNT" => {
+                count = Some(value.parse::<u64>().ok()?);
+            }
+            "UNTIL" => {
+                let raw = value.strip_suffix('Z')?;
+                until = Some(
+                    NaiveDateTime::parse_from_str(raw, "%Y%m%dT%H%M%S")
+                        .ok()?
+                        .and_utc(),
+                );
+            }
+            "BYDAY" => byday = Some(value),
+            "WKST" => {}
+            _ => return None,
+        }
+    }
+
+    let freq_upper = freq?.to_ascii_uppercase();
+    if let Some(raw_byday) = byday {
+        if freq_upper != "WEEKLY" {
+            return None;
+        }
+        let mut codes = Vec::new();
+        for item in raw_byday.split(',') {
+            let code = item.trim().to_ascii_uppercase();
+            if !matches!(
+                code.as_str(),
+                "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU"
+            ) {
+                return None;
+            }
+            codes.push(code);
+        }
+        if codes.is_empty() {
+            return None;
+        }
+        if count.is_some() {
+            let start_code = match start.local.weekday() {
+                chrono::Weekday::Mon => "MO",
+                chrono::Weekday::Tue => "TU",
+                chrono::Weekday::Wed => "WE",
+                chrono::Weekday::Thu => "TH",
+                chrono::Weekday::Fri => "FR",
+                chrono::Weekday::Sat => "SA",
+                chrono::Weekday::Sun => "SU",
+            };
+            if codes.len() != 1 || codes[0] != start_code {
+                return None;
+            }
+        }
+    }
+
+    let unit = match freq_upper.as_str() {
+        "DAILY" => SkipUnit::Days(1),
+        "WEEKLY" => SkipUnit::Days(7),
+        "HOURLY" if matches!(start.kind, TimeKind::Utc | TimeKind::Floating) => SkipUnit::Hours(1),
+        "MONTHLY" if start.local.day() <= 28 => SkipUnit::Months(1),
+        "YEARLY" if !(start.local.month() == 2 && start.local.day() == 29) => SkipUnit::Months(12),
+        _ => return None,
+    };
+
+    if let TimeKind::Zoned(tz) = &start.kind {
+        tz.from_local_datetime(&start.local).single()?;
+    }
+
+    let after_local = match &start.kind {
+        TimeKind::Zoned(tz) => after.with_timezone(tz).naive_local(),
+        _ => after.naive_utc(),
+    };
+
+    let n = match unit {
+        SkipUnit::Hours(h) => {
+            let step_seconds = h.checked_mul(3_600)?.checked_mul(interval)?;
+            (after_local - start.local).num_seconds() / step_seconds
+        }
+        SkipUnit::Days(d) => {
+            let step_seconds = d.checked_mul(86_400)?.checked_mul(interval)?;
+            (after_local - start.local).num_seconds() / step_seconds
+        }
+        SkipUnit::Months(m) => {
+            let start_months = i64::from(start.local.year())
+                .checked_mul(12)?
+                .checked_add(i64::from(start.local.month0()))?;
+            let after_months = i64::from(after_local.year())
+                .checked_mul(12)?
+                .checked_add(i64::from(after_local.month0()))?;
+            let step_months = m.checked_mul(interval)?;
+            (after_months.checked_sub(start_months)?) / step_months
+        }
+    };
+    if n < 3 {
+        return None;
+    }
+
+    let mut k = n.checked_sub(2)?;
+    let mut shifted: Option<(i64, NaiveDateTime)> = None;
+    for _ in 0..3 {
+        if k <= 0 {
+            return None;
+        }
+        let new_local = match unit {
+            SkipUnit::Hours(h) => {
+                let hours = k.checked_mul(interval)?.checked_mul(h)?;
+                start
+                    .local
+                    .checked_add_signed(Duration::try_hours(hours)?)?
+            }
+            SkipUnit::Days(d) => {
+                let days = k.checked_mul(interval)?.checked_mul(d)?;
+                start.local.checked_add_signed(Duration::try_days(days)?)?
+            }
+            SkipUnit::Months(m) => {
+                let months = u32::try_from(k.checked_mul(interval)?.checked_mul(m)?).ok()?;
+                start.local.checked_add_months(Months::new(months))?
+            }
+        };
+        if let TimeKind::Zoned(tz) = &start.kind {
+            if tz.from_local_datetime(&new_local).single().is_none() {
+                k -= 1;
+                continue;
+            }
+        }
+        shifted = Some((k, new_local));
+        break;
+    }
+    let (k, new_local) = shifted?;
+    let new_start = EventTime {
+        kind: start.kind.clone(),
+        local: new_local,
+    };
+
+    let k_u64 = u64::try_from(k).ok()?;
+    let new_count = match count {
+        Some(c) if c <= k_u64 => return Some(Skip::Ended),
+        Some(c) => Some(c - k_u64),
+        None => None,
+    };
+    if let Some(until_instant) = until {
+        if until_instant < new_start.to_utc() {
+            return Some(Skip::Ended);
+        }
+    }
+
+    let rebuilt = pairs
+        .into_iter()
+        .map(|(key, value)| {
+            if key == "COUNT" {
+                if let Some(c) = new_count {
+                    return format!("COUNT={c}");
+                }
+            }
+            format!("{key}={value}")
+        })
+        .collect::<Vec<_>>()
+        .join(";");
+    build_set(&rebuilt, &new_start)
+        .ok()
+        .map(|s| Skip::To(Box::new(s)))
+}
+
 /// Expands `event` for `[from, to)`, producing at most `max` instances.
 pub fn expand(event: &Event, from: DateTime<Utc>, to: DateTime<Utc>, max: usize) -> Expansion<'_> {
+    let mut walk = MAX_WALKED_PER_EVENT;
+    expand_within(event, from, to, max, &mut walk)
+}
+
+/// Expands `event` for `[from, to)`, producing at most `max` instances and
+/// spending from the shared `walk` budget (decreased by the number of
+/// instances generated). `rrule`'s own empty-period guard (`limit()`) stays
+/// on; when it ends the walk no truncation flag is available because the
+/// crate keeps that flag private.
+pub fn expand_within<'a>(
+    event: &'a Event,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+    max: usize,
+    walk: &mut usize,
+) -> Expansion<'a> {
     let mut out = Expansion::default();
     let max = max.min(MAX_OCCURRENCES_PER_EVENT);
     if to <= from || event.status == EventStatus::Cancelled {
@@ -177,18 +411,45 @@ pub fn expand(event: &Event, from: DateTime<Utc>, to: DateTime<Utc>, max: usize)
             } else {
                 to
             };
-            let set = set
-                .after(after.with_timezone(&Tz::UTC))
-                .before(before.with_timezone(&Tz::UTC));
-            let limit = u16::try_from(max.saturating_add(1)).unwrap_or(u16::MAX);
-            let result = set.all(limit);
-            out.truncated |= result.limited;
-            instances.extend(
-                result
-                    .dates
-                    .iter()
-                    .map(|generated| instance_from(&event.start, generated)),
-            );
+            let set = match skip_ahead(rule, &event.start, after) {
+                Some(Skip::Ended) => None,
+                Some(Skip::To(skipped)) => Some(*skipped),
+                None => Some(set),
+            };
+            if let Some(set) = set {
+                let set = set.limit();
+                let budget = (*walk).min(MAX_WALKED_PER_EVENT);
+                let (low, high) = (
+                    after.with_timezone(&Tz::UTC),
+                    before.with_timezone(&Tz::UTC),
+                );
+                let mut walked = 0_usize;
+                let mut found = Vec::new();
+                for generated in &set {
+                    walked += 1;
+                    if walked > budget {
+                        out.truncated = true;
+                        break;
+                    }
+                    if generated < low {
+                        continue;
+                    }
+                    if generated > high {
+                        break;
+                    }
+                    if found.len() > max {
+                        out.truncated = true;
+                        break;
+                    }
+                    found.push(generated);
+                }
+                *walk = walk.saturating_sub(walked.min(budget));
+                instances.extend(
+                    found
+                        .iter()
+                        .map(|generated| instance_from(&event.start, generated)),
+                );
+            }
         } else {
             // An unusable rule degrades to the first instance only.
             instances.push(event.start.clone());

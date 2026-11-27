@@ -156,7 +156,8 @@ export function formFromEvent(event: PlacedEvent, scope: Scope = "this"): EventF
     endTime: timeKey(end),
     location: occurrence.location,
     description: occurrence.description,
-    recurrence: scope === "all" ? recurrenceFormOf(occurrence) : noRecurrence(),
+    recurrence:
+      scope === "all" && occurrence.series_start ? recurrenceFormOf(occurrence) : noRecurrence(),
     reminder: occurrence.reminders.length > 0 ? String(occurrence.reminders[0]) : "",
     url: occurrence.url,
     moreReminders: occurrence.reminders.slice(1),

@@ -300,6 +300,25 @@ describe("repeating events", () => {
     expect(editPolicy(occurrence({ recurring: true }))).toBe("edit");
     expect(editPolicy(occurrence({ read_only: true, recurring: true }))).toBe("read-only");
   });
+
+  it("uses noRecurrence when editing all events of a series without a master", () => {
+    const msSeries = place(
+      occurrence({
+        recurring: true,
+        recurrence_id: "2026-10-14T09:00:00Z",
+        start: "2026-10-14T09:00:00Z",
+        end: "2026-10-14T10:00:00Z",
+        series_start: null,
+        series_end: null,
+        rrule: null,
+        recurrence: null,
+      }),
+    )!;
+    const form = formFromEvent(msSeries, "all");
+    expect(form.recurrence).toEqual(noRecurrence());
+    const sent = formToDraft(form, "Europe/Berlin");
+    expect(sent.ok && [sent.draft.rrule, sent.draft.recurrence]).toEqual([null, null]);
+  });
 });
 
 describe("meeting links", () => {

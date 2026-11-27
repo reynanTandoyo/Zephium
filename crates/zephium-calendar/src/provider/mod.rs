@@ -35,6 +35,12 @@ pub(crate) const MAX_SUMMARY_CHARS: usize = 1_000;
 pub(crate) const MAX_LOCATION_BYTES: usize = 2_000;
 pub(crate) const MAX_DESCRIPTION_BYTES: usize = 100_000;
 
+/// Years outside `1..=9999` are rejected so provider dates cannot overflow
+/// date arithmetic or produce unrepresentable iCalendar values.
+pub(super) fn year_ok(year: i32) -> bool {
+    (1..=9999).contains(&year)
+}
+
 /// One provider answer, independent of the provider.
 #[derive(Clone, Debug)]
 pub enum Item {

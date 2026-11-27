@@ -511,6 +511,7 @@ impl CalendarService {
         let inner = self.lock();
         let mut out = CalendarEventsV1::default();
         let mut keyed: Vec<(DateTime<Utc>, crate::api::CalendarOccurrenceV1)> = Vec::new();
+        let mut walk = recur::MAX_WALKED_PER_QUERY;
         'calendars: for calendar in inner.state.calendars.iter().filter(|c| c.visible) {
             let Some(cache) = inner.caches.get(&calendar.id) else {
                 continue;
@@ -518,8 +519,13 @@ impl CalendarService {
             for resource in cache.resources.values() {
                 for event in &resource.events {
                     let budget = MAX_OCCURRENCES_PER_QUERY - keyed.len();
-                    let expansion =
-                        recur::expand(event, from, to, budget.min(MAX_OCCURRENCES_PER_EVENT));
+                    let expansion = recur::expand_within(
+                        event,
+                        from,
+                        to,
+                        budget.min(MAX_OCCURRENCES_PER_EVENT),
+                        &mut walk,
+                    );
                     out.truncated |= expansion.truncated;
                     for occurrence in &expansion.occurrences {
                         if keyed.len() >= MAX_OCCURRENCES_PER_QUERY {
@@ -555,6 +561,7 @@ impl CalendarService {
         let inner = self.lock();
         let mut out: Vec<Reminder> = Vec::new();
         let mut scanned = 0_usize;
+        let mut walk = recur::MAX_WALKED_PER_QUERY;
         'calendars: for calendar in inner.state.calendars.iter().filter(|c| c.visible) {
             let Some(cache) = inner.caches.get(&calendar.id) else {
                 continue;
@@ -567,7 +574,8 @@ impl CalendarService {
                 .and_then(|account| account.username.as_deref());
             for resource in cache.resources.values() {
                 for event in &resource.events {
-                    let expansion = recur::expand(event, from, to, MAX_OCCURRENCES_PER_EVENT);
+                    let expansion =
+                        recur::expand_within(event, from, to, MAX_OCCURRENCES_PER_EVENT, &mut walk);
                     for occurrence in &expansion.occurrences {
                         scanned += 1;
                         if scanned > reminders::MAX_SCANNED_OCCURRENCES {
