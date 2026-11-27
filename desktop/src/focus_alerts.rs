@@ -56,6 +56,16 @@ mod macos {
     }
 }
 
+pub(crate) type OnClick = std::sync::Arc<dyn Fn(&tauri::AppHandle) + Send + Sync>;
+
+/// Keeps the notification click runtime alive on Windows.
+pub(crate) fn install(app: &tauri::AppHandle) {
+    #[cfg(target_os = "windows")]
+    windows::install(app);
+    #[cfg(not(target_os = "windows"))]
+    let _ = app;
+}
+
 /// The session started: the moment to ask for permission to notify.
 pub fn session_started() {
     ask_to_notify();
@@ -68,13 +78,27 @@ pub(crate) fn ask_to_notify() {
 }
 
 /// Posts a system notification; a later one with the same identifier replaces it.
-pub(crate) fn notify(identifier: &str, title: &str, body: &str) {
+pub(crate) fn notify(identifier: &str, title: &str, body: &str, on_click: Option<OnClick>) {
     #[cfg(target_os = "macos")]
-    macos::post(identifier, title, body);
+    {
+        let _ = on_click;
+        macos::post(identifier, title, body);
+    }
     #[cfg(target_os = "windows")]
-    windows::post(identifier, title, body);
+    windows::post(identifier, title, body, on_click);
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let _ = (identifier, title, body);
+    let _ = (identifier, title, body, on_click);
+}
+
+#[cfg(target_os = "windows")]
+fn activate(app: &tauri::AppHandle, click: Option<OnClick>) {
+    if crate::shutdown_started(app) {
+        return;
+    }
+    crate::external_links::bring_forward(app);
+    if let Some(click) = click {
+        click(app);
+    }
 }
 
 /// Takes Zephium's taskbar and notification identity; called once at launch.
@@ -87,11 +111,14 @@ pub(crate) fn claim_identity(identifier: &str) {
 
 #[cfg(target_os = "windows")]
 mod windows {
-    use std::sync::OnceLock;
+    use std::sync::{Mutex, OnceLock};
 
-    use windows::core::HSTRING;
+    use windows::core::{IInspectable, HSTRING};
     use windows::Data::Xml::Dom::XmlDocument;
-    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+    use windows::Foundation::TypedEventHandler;
+    use windows::Win32::System::Com::{
+        CoIncrementMTAUsage, CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED,
+    };
     use windows::Win32::UI::Shell::{
         FOLDERID_AppsFolder, IShellItem, SHCreateItemInKnownFolder,
         SetCurrentProcessExplicitAppUserModelID, KF_FLAG_DEFAULT,
@@ -99,6 +126,24 @@ mod windows {
     use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
 
     static APP_ID: OnceLock<HSTRING> = OnceLock::new();
+    static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
+    static SHOWN: Mutex<super::Retained<ToastNotification>> = Mutex::new(super::Retained::new());
+
+    pub fn install(app: &tauri::AppHandle) {
+        if APP.set(app.clone()).is_ok() {
+            // SAFETY: keeps the process MTA alive so toasts kept for their
+            // click handler stay valid after the toast thread uninitializes COM.
+            let _ = unsafe { CoIncrementMTAUsage() };
+        }
+    }
+
+    fn clicked(click: Option<super::OnClick>) {
+        if let Some(app) = APP.get().cloned() {
+            tauri::async_runtime::spawn(async move {
+                super::activate(&app, click);
+            });
+        }
+    }
 
     /// Takes the identity the installer gives Zephium's shortcuts, so the
     /// taskbar groups with a pinned one and a toast is shown under its name.
@@ -122,7 +167,7 @@ mod windows {
         .is_ok()
     }
 
-    pub fn post(identifier: &str, title: &str, body: &str) {
+    pub fn post(identifier: &str, title: &str, body: &str, on_click: Option<super::OnClick>) {
         let Some(app) = APP_ID.get() else {
             return;
         };
@@ -134,7 +179,16 @@ mod windows {
             let document = XmlDocument::new()?;
             document.LoadXml(&HSTRING::from(xml))?;
             let toast = ToastNotification::CreateToastNotification(&document)?;
-            toast.SetTag(&HSTRING::from(tag))?;
+            toast.SetTag(&HSTRING::from(&tag))?;
+            toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
+                move |_, _| {
+                    clicked(on_click.clone());
+                    Ok(())
+                },
+            ))?;
+            if let Ok(mut kept) = SHOWN.lock() {
+                kept.keep(tag, toast.clone());
+            }
             ToastNotificationManager::CreateToastNotifierWithId(app)?.Show(&toast)
         };
         // The Apps folder lookup needs COM, which the caller's thread may not
@@ -216,6 +270,31 @@ fn toast_tag(identifier: &str) -> String {
     format!("{hash:016x}")
 }
 
+#[cfg(any(test, target_os = "windows"))]
+const RETAINED_TOASTS: usize = 32;
+
+#[cfg(any(test, target_os = "windows"))]
+struct Retained<T> {
+    items: std::collections::VecDeque<(String, T)>,
+}
+
+#[cfg(any(test, target_os = "windows"))]
+impl<T> Retained<T> {
+    const fn new() -> Self {
+        Self {
+            items: std::collections::VecDeque::new(),
+        }
+    }
+
+    fn keep(&mut self, tag: String, item: T) {
+        self.items.retain(|(existing, _)| existing != &tag);
+        self.items.push_back((tag, item));
+        while self.items.len() > RETAINED_TOASTS {
+            self.items.pop_front();
+        }
+    }
+}
+
 /// One of Zephium's windows is in front, so chrome's own notice is enough.
 pub(crate) fn in_front(app: &tauri::AppHandle) -> bool {
     use tauri::Manager;
@@ -244,7 +323,7 @@ pub fn phase_ended(app: &tauri::AppHandle, alert: &str) {
         "focus" => ("Back to focus", "A new round has started."),
         _ => return,
     };
-    notify("app.zephium.focus", title, body);
+    notify("app.zephium.focus", title, body, None);
 }
 
 /// One identifier for every mail batch: a newer batch replaces the last
@@ -266,7 +345,12 @@ pub(crate) fn mail_notify_new(caller: tauri::WebviewWindow, title: String, body:
         return;
     };
     ask_to_notify();
-    notify(MAIL_ALERT, &title, &body);
+    notify(
+        MAIL_ALERT,
+        &title,
+        &body,
+        Some(std::sync::Arc::new(crate::mail::show_inbox_from_toast) as OnClick),
+    );
 }
 
 /// The toast a mail batch shows, or nothing when the text is empty, too long
@@ -288,12 +372,17 @@ const CALENDAR_TEXT_MAX: usize = 120;
 /// names it, so each reminder keeps its own toast. The title and body are the
 /// event's text, already in the interface language; they are shown as one
 /// line each. No description or attendee ever reaches this function.
-pub(crate) fn calendar_reminder(key: &str, title: &str, body: &str) {
+pub(crate) fn calendar_reminder(key: &str, title: &str, body: &str, on_click: OnClick) {
     let (Some(title), Some(body)) = (calendar_line(title), calendar_line(body)) else {
         return;
     };
     ask_to_notify();
-    notify(&format!("app.zephium.calendar.{key}"), &title, &body);
+    notify(
+        &format!("app.zephium.calendar.{key}"),
+        &title,
+        &body,
+        Some(on_click),
+    );
 }
 
 /// One line of toast text: control characters become spaces, the ends are
@@ -397,5 +486,24 @@ mod tests {
             toast_tag("app.zephium.calendar.missed"),
             toast_tag("app.zephium.calendar.calendar|a|u|-|t1")
         );
+    }
+
+    #[test]
+    fn retained_toasts_replace_by_tag_and_stay_bounded() {
+        let mut retained = Retained::new();
+        retained.keep("a".into(), 1);
+        retained.keep("a".into(), 2);
+        assert_eq!(retained.items.len(), 1);
+        assert_eq!(retained.items[0], ("a".into(), 2));
+
+        let mut bounded = Retained::new();
+        for index in 0..40 {
+            bounded.keep(format!("t{index}"), index);
+        }
+        assert_eq!(bounded.items.len(), RETAINED_TOASTS);
+        for missing in 0..8 {
+            let tag = format!("t{missing}");
+            assert!(!bounded.items.iter().any(|(existing, _)| existing == &tag));
+        }
     }
 }

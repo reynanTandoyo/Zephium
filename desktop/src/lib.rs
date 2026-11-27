@@ -1807,6 +1807,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             calendar::calendar_invitation_respond,
             calendar::calendar_invitation_apply_cancel,
             calendar::calendar_invitation_apply_reply,
+            calendar::calendar_take_open_request,
             mail::mail_autoconfig,
             mail::mail_test_account,
             mail::mail_add_account,
@@ -2057,8 +2058,10 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             WorkDecisionPreferenceChanged,
             work_models::WorkModelsChanged,
             calendar::CalendarChanged,
+            calendar::CalendarOpenRequested,
             mail::MailChanged,
             mail::MailComposeRequested,
+            mail::MailShowInbox,
             voice::VoiceChanged,
             voice::VoiceLevels,
             page_assist::PageAssistChanged,
@@ -7089,6 +7092,7 @@ pub fn run() {
                 menu_text::set_language(store.app_setting("ui.language").as_deref());
                 updates::schedule_native_checks(app.handle());
                 work_models::install(app.handle());
+                focus_alerts::install(app.handle());
                 calendar::install(app.handle(), &data_dir);
                 mail::install(app.handle());
                 // The benchmark must not reach the person's keychain: the

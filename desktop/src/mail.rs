@@ -50,6 +50,7 @@ const SETTING_ALIASES: &str = "mail.aliases";
 /// so watchers do not retry until the account is updated or manually synced.
 const SETTING_SIGN_IN_FAILED: &str = "mail.sign_in_failed";
 const EVENT_COMPOSE: &str = "zephium:mail-compose";
+const EVENT_SHOW_INBOX: &str = "zephium:mail-show-inbox";
 const MAX_IN_FLIGHT: usize = 8;
 const MAX_DRAFT_BYTES: usize = 48 * 1024 * 1024;
 
@@ -505,6 +506,14 @@ pub(crate) struct MailtoV1 {
 #[tauri_specta(event_name = "zephium:mail-compose")]
 pub(crate) struct MailComposeRequested {
     pub(crate) mailto: MailtoV1,
+}
+
+/// A new-mail toast was clicked and Mail should show the inboxes.
+/// Carries no mail content (never a sender, subject or body).
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "zephium:mail-show-inbox")]
+pub(crate) struct MailShowInbox {
+    pub(crate) version: u32,
 }
 
 // ---------------------------------------------------------------------------
@@ -2867,6 +2876,21 @@ async fn open_mailto(app: &tauri::AppHandle, url: &str) -> bool {
     }
     let _ = execute_command(app, "mode.mail");
     true
+}
+
+/// A new-mail toast was clicked: asks Mail to show the inboxes and switches to
+/// the Mail mode. Refused while a private window is in front.
+pub(crate) fn show_inbox_from_toast(app: &tauri::AppHandle) {
+    if crate::private_window::private_in_front() || shutdown_started(app) || !enabled() {
+        return;
+    }
+    emit_to_privileged(
+        app,
+        MAIN_LABEL,
+        EVENT_SHOW_INBOX,
+        &MailShowInbox { version: 1 },
+    );
+    let _ = execute_command(app, "mode.mail");
 }
 
 /// Starts or stops watching an account's inbox for new mail. The watcher
