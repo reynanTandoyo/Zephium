@@ -234,8 +234,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-26, w2-rev-cal): done — Read recurrence.rs, service/oauth.rs, provider/google.rs, provider/graph.rs in full. Finding: recurrence::day_ok and graph::recurrence_json sliced digits.split_at(len-2) without checking is_ascii(), causing a release-aborting panic on hostile non-ASCII BYDAY (e.g. BYDAY=éa). Fixed in b71e97d72 with regression test non_ascii_byday_is_rejected_without_panicking. Verified: cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --no-deps --locked -- -D warnings (note: without --no-deps, unrelated zephium-store has a pre-existing unused_variables warning), and cargo test -p zephium-calendar --locked (152 passed, incl. all oauth tests).
 
 ### T-084 · Run the full checks after the round 2 review
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · difficulty: 1 · type: chore · area: repo
 - milestone: T-049
 - why: The release build should only start from passing checks.
@@ -251,7 +251,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Finish with todo done.
 - accept: fmt, workspace clippy and the frame check pass on Windows, with the exact commands and results noted.
 - verify: cargo fmt --all -- --check
+- commit: 59b1a0bce
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, claude-main): forced done outside files: frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/app/browser/tests/Shell.component.test.ts, frame/src/app/onboarding/tests/OnboardingApp.component.test.ts, frame/src/app/onboarding/tests/onboarding-tabs.svelte.ts, frame/src/features/address/tests/AddressField.component.test.ts, frame/src/features/settings/tests/AiPageLook.component.test.ts
+- note (2026-11-27, claude-main): forced done without verify
+- note (2026-11-27, claude-main): done — Final full check of main 59b1a0bce on Windows 11 (2026-11-27, isolated target C:\Project\Zephium\target-verify): cargo fmt ok; cargo clippy --workspace --all-targets --locked -D warnings ok; export_typescript_bindings ok with no drift; cargo test --workspace --exclude zephium-desktop: all pass except the environment-only failures (zephium-blocker 23 cache/worker tests that fail only in the C:\Project\Zephium checkout because SetFileSecurityW owner change is refused there and pass in worktrees under the user profile; zephium-private-fs symlink test Os 1314, also failing on pure upstream; FND-027); zephium-desktop lib 482 pass; cargo deny: licenses, bans, sources ok, advisories only pin-utils (T-165) and chrono-tz (T-166); frame check 0 type errors, 1659 unit tests; frame build ok incl. budgets; check:styles 140 CSS files ok; component tests 1687 pass, 2 failed under load (SemanticMedia, WorkPolishLook import) and both pass alone twice. macOS not run.
 
 ### T-050 · Build the Zephium Custom installer and check that the release app starts
 - status: open
