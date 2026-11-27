@@ -88,7 +88,6 @@ mod history_menu;
 mod intro_sound;
 mod keymap;
 mod launcher_trigger;
-mod legacy_vault;
 // Fork (T-0008): AI apps on this computer as model backends.
 mod ai_apps;
 mod calendar;
@@ -7318,14 +7317,6 @@ fn finish_browser_setup(
     focus_alerts::install(app);
     calendar::install(app, &data_dir);
     mail::install(app);
-    // The benchmark must not reach the person's keychain: the
-    // keychain asks for their password.
-    #[cfg(feature = "adblock-qa")]
-    if !blocker_bench::enabled() {
-        legacy_vault::drop_account_items();
-    }
-    #[cfg(not(feature = "adblock-qa"))]
-    legacy_vault::drop_account_items();
 
     #[cfg(target_os = "windows")]
     let privileged_runtime = prepare_privileged_runtime_directories(&data_dir)?;
