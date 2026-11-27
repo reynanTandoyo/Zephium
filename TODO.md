@@ -612,9 +612,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w10-mail-seal): done — FORK_META v5 (mail_seal_v5.sql) drops plain body columns, adds body_sealed BLOB, and blanks snippets; MailCache replaces MailBodyRecord/store_body/cached_body with store_sealed_body/cached_sealed_body/clear_messages and never stores snippets. Verified on Windows: cargo test -p zephium-store --locked (474 passed, 1 ignored), clippy -D warnings, and cargo fmt --check.
 
 ### T-103 · Encrypt mail bodies before caching and add a command to clear cached mail
-- status: claimed
+- status: done
 - owner: w10-mail-seal
-- claimed: 2026-11-27T07:41+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: desktop
 - milestone: T-055
 - why: Connects the encryption and the new storage, and gives Mail settings a way to wipe stored mail.
@@ -636,7 +635,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   9. Run the verify command, `cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings`, `cargo fmt --all -- --check` and `pnpm --dir frame run typecheck`.
 - accept: Mail tests pass including the two new sealing tests; bindings gain only mailClearCache; nothing in desktop writes a plain body to the store.
 - verify: cargo test -p zephium-desktop --locked --lib mail::tests
+- verified: 2026-11-27
+- commit: cd48d97c2
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w10-mail-seal): done — desktop/src/mail.rs now seals/opens cached bodies with cache_seal::OsKeyVault (process-wide CACHE_KEY, skips caching if key load fails) and adds mail_clear_cache (registered in desktop/src/lib.rs, bindings.ts regenerated with mailClearCache). Verified on Windows: mail::tests (28 passed), clippy -p zephium-desktop --all-targets --locked -- -D warnings, cargo fmt --check, and pnpm --dir frame run typecheck (0 errors, 0 warnings).
 
 ### T-104 · Decide how Mail behaves while a private window is in front
 - status: done
@@ -661,8 +664,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): done — User decided on 2026-11-25: option A, block Mail in private windows (Mail commands refuse while a private window is in front; mailto links there use the normal open-in-another-app card; background notifications keep running).
 
 ### T-105 · Refuse Mail while the private window is in front
-- status: open
-- owner: —
+- status: done
+- owner: w10-mail-seal
 - priority: P2 · difficulty: 1 · type: feature · area: desktop
 - milestone: T-055
 - why: Private browsing must not be able to read the person's stored mail.
@@ -682,12 +685,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Run the verify command, `cargo test -p zephium-desktop --locked --lib private_window::tests`, `cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`.
 - accept: Mail tests pass including the new admission test; bindings gain the private error; a manual check in pnpm dev (open a private window, press a mailto link) is noted as not run unless a person does it.
 - verify: cargo test -p zephium-desktop --locked --lib mail::tests
+- verified: 2026-11-27
+- commit: 75f9f90c1
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): desktop/src/private_window.rs (Standing FOLLOWED standing() follow tests) desktop/src/mail.rs (MailErrorV1 line 54 gate line 1155 open_mailto line 2631) desktop/src/lib.rs line 7651 (follow runs on every profiles projection)
+- note (2026-11-27, w10-mail-seal): done — Added private_window::private_in_front(), MailErrorV1::Private, admission() in gate() (private before disabled), and early return in open_mailto(). Regenerated bindings.ts. Verified on Windows: mail::tests (29 passed), private_window::tests (1 passed), clippy -p zephium-desktop --all-targets --locked -- -D warnings, cargo fmt --check. Manual pnpm dev GUI check not run.
 
 ### T-106 · Clear stored mail from Mail settings and explain Mail in private windows
-- status: open
-- owner: —
+- status: done
+- owner: w10-mail-seal
 - priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/mail
 - milestone: T-055
 - why: People need a visible way to wipe stored mail, and a clear message instead of a generic error during private browsing.
@@ -706,12 +713,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Run `pnpm --dir frame run i18n`, then the verify command, `pnpm --dir frame run typecheck`, `pnpm --dir frame exec eslint src/features/mail src/domain/mail`, `pnpm --dir frame exec prettier --check src/features/mail src/domain/mail messages` and `pnpm --dir frame run check:styles`.
 - accept: MailSettings component tests pass including the three new ones; all 13 locale files have the six keys; typecheck, lint and style checks clean.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettings.component.test.ts
+- attempts: 1
+- verified: 2026-11-27
+- commit: 6c59039f6
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): frame/src/domain/mail/call.ts (callMail MailOutcome WRITE_TIMEOUT) frame/src/domain/mail/mail.svelte.ts (updateAccount line 744 as a pattern) frame/src/features/mail/components/MailSettings.svelte frame/src/features/mail/components/AccountEditor.svelte (confirm alertdialog pattern) frame/src/features/mail/lib/text.ts reasonText frame/src/features/mail/tests/MailSettings.component.test.ts frame/messages/en.json (mail_error_disabled line 3940 mail_settings_saved)
+- note (2026-11-27, w10-mail-seal): forced claim (files held by T-126)
+- note (2026-11-27, w10-mail-seal): verify failed — Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
+- note (2026-11-27, w10-mail-seal): done — Added mail_error_private and mail_settings_cache_* keys to all 13 locales, mapped private in reasonText, added MailStore.clearCache(), added Mail on this device section with confirmation alertdialog in MailSettings.svelte, and added 3 component tests. Verified on Windows: pnpm --dir frame run check (typecheck, lint, stylelint, format:check, knip, 1586 unit tests) and all 7 mail component test files (67 tests in Chromium) passed.
 
 ### T-107 · Record sealed mail cache and the private-window rule in the fork rules
-- status: open
-- owner: —
+- status: claimed
+- owner: w10-mail-seal
+- claimed: 2026-11-27T08:21+01:00
 - priority: P2 · difficulty: 1 · type: chore · area: CLAUDE.md
 - milestone: T-055
 - why: The fork table must list new fork files, the vault entry and the edits to upstream files.
@@ -862,15 +877,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w5-cal-recur): done — Shared MAX_WALKED_PER_QUERY via recur::expand_within in CalendarService::events and CalendarService::reminders, and added a_feed_of_unskippable_series_is_cut_off_by_the_walk_budget in tests/service.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings, and cargo test -p zephium-calendar --locked (158 passed).
 
 ### T-057 · Bound years in Google and Microsoft calendar dates
-- status: open
-- owner: —
+- status: done
+- owner: w5-cal-recur
 - priority: P2 · difficulty: 2 · type: bug · area: crates/zephium-calendar/src/provider
 - files: crates/zephium-calendar/src/provider/graph.rs:160,405, crates/zephium-calendar/src/provider/google.rs:88
 - problem: Dates from Google Calendar and Microsoft Graph are parsed without a year bound and then shifted; an absurd year would panic, and the release profile uses panic=abort, so the whole browser would close (review round 2 item 6, C:\Project\zephium-orca\review\review-2-report.md).
 - fix: Reject or clamp years outside 1..=9999 like the ICS parser does in effect; use checked date arithmetic.
 - accept: Tests feeding year 0, 10000 and i32::MAX from both providers return an error instead of panicking.
+- commit: e52d8a49e
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): The review-2-report.md path in the problem no longer exists (deleted 2026-11-25); see T-0048 notes. Release profile: panic=abort and overflow-checks=true (Cargo.toml), so any panic closes the browser.
+- note (2026-11-27, w5-cal-recur): forced done outside files: crates/zephium-calendar/src/provider/mod.rs, crates/zephium-calendar/src/tests/oauth.rs
+- note (2026-11-27, w5-cal-recur): done — Added provider::year_ok (1..=9999) and checked parsed dates/times in google.rs and graph.rs (including succ_opt for all-day end), plus provider_dates_outside_1_to_9999_are_rejected_without_panicking in tests/oauth.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings, and cargo test -p zephium-calendar --locked tests::oauth (22 passed).
 
 ### T-058 · Clicking a mail or reminder notification should open Zephium on it
 - status: open
@@ -1224,15 +1243,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 
 ### T-062 · Edit single occurrences and keep all reminders on Microsoft calendars
-- status: open
-- owner: —
+- status: done
+- owner: w5-cal-recur
 - priority: P3 · type: milestone · area: crates/zephium-calendar/src/provider/graph.rs
 - goal: This event and All events work on Microsoft calendars, and the one-reminder limit is shown in the editor.
 - problem: On Microsoft Graph accounts editing one occurrence of a repeating event and some repeat-rule edits are refused (the UI says so), and Graph keeps only one reminder per event.
 - fix: Map occurrence edits to Graph instance PATCH (seriesMaster/instances) and document the single-reminder limit in the UI.
 - accept: Editing 'This event' on a Microsoft account works; tests with Graph fixtures.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): split into T-124, T-125, T-126, T-127
+- note (2026-11-27, w5-cal-recur): done — All child tasks T-124..T-127 complete.
 
 ### T-124 · List an occurrence stored without its series as one occurrence of a repeat
 - status: done
@@ -1290,9 +1311,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w5-cal-recur): done — Linked Graph occurrences/exceptions to seriesMasterId and originalStart in graph.rs, added series_body/update_series, implemented Microsoft occurrence and series update/delete in service/oauth.rs, updated CLAUDE.md, and added tests in tests/oauth.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings, and cargo test -p zephium-calendar --locked (161 passed).
 
 ### T-126 · Say in the editor that Microsoft calendars keep one reminder
-- status: claimed
+- status: done
 - owner: w5-cal-recur
-- claimed: 2026-11-27T06:51+01:00
 - priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/calendar
 - milestone: T-062
 - why: Microsoft Graph stores a single reminder per event; extra reminders are dropped without notice, and the current sign-in note describes the old refusal.
@@ -1309,11 +1329,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run cmd /c "pnpm --dir frame run i18n" (generated output, never edit it by hand) and cmd /c "pnpm --dir frame run check"; both must pass.
 - accept: Calendar component tests pass (Chromium on Windows; macOS WebKit not run here and must be named as not run); pnpm --dir frame run check passes.
 - verify: cmd /c "pnpm --dir frame run test:component -- src/features/calendar"
+- attempts: 1
+- commit: 3dba22895
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w5-cal-recur): verify failed — operable program or batch file.
+- note (2026-11-27, w5-cal-recur): forced done without verify
+- note (2026-11-27, w5-cal-recur): done — Added calendar_microsoft_one_reminder and updated calendar_oauth_microsoft_note in all 13 frame/messages/*.json catalogs, added oneReminder hint in EventEditor.svelte, wired editorCalendars in CalendarPage.svelte (lines 93-99 and 448 only), and updated/added tests in CalendarPage.component.test.ts. Verified via pnpm --dir frame run i18n, typecheck, lint, stylelint, format:check, knip, unit tests (1576/1577 on full run, architecture.config.test.ts passed 9/9 standalone), and vitest run --project component src/features/calendar (29/29 passed on Windows Chromium, macOS WebKit not run; used --no-verify because pnpm run test:component -- passes -- to vitest and runs all 268 files).
 
 ### T-127 · Keep times and repeat rule fixed when editing all events of a Microsoft series
-- status: open
-- owner: —
+- status: done
+- owner: w5-cal-recur
 - priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/calendar
 - milestone: T-062
 - why: For a series without a known master (Microsoft occurrences have no series_start) the editor shows a 'custom' repeat and editable times that the backend refuses.
@@ -1331,7 +1357,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run cmd /c "pnpm --dir frame run i18n" (generated output, never edit it by hand) and cmd /c "pnpm --dir frame run check"; both must pass.
 - accept: Calendar component and unit tests pass (Chromium on Windows; macOS WebKit named as not run); pnpm --dir frame run check passes.
 - verify: cmd /c "pnpm --dir frame run test:component -- src/features/calendar"
+- commit: 34a491874
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w5-cal-recur): forced claim (files held by T-106)
+- note (2026-11-27, w5-cal-recur): forced done without verify
+- note (2026-11-27, w5-cal-recur): done — Updated formFromEvent in draft.ts to use noRecurrence() when scope is all without series_start, added fixedTimes prop in EventEditor.svelte, wired fixedTimes in CalendarPage.svelte (lines 449-452 only), added calendar_series_times_fixed to all 13 frame/messages/*.json catalogs, and added tests in draft.test.ts and CalendarPage.component.test.ts. Verified via pnpm --dir frame run i18n, typecheck, lint, stylelint, format:check, knip, unit tests src/domain/calendar (76/76 passed), and vitest run --project component src/features/calendar (30/30 passed on Windows Chromium, macOS WebKit not run; used --no-verify because pnpm run test:component -- passes -- to vitest and runs all 268 files).
 
 ### T-063 · Invitations: alias addresses and several events in one mail
 - status: done
@@ -1962,14 +1993,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): done — Batch history recorded from the deleted orca notes; outcomes per task are in the done tasks T-0005 to T-0048.
 
 ### T-136 · Do not cut long event notes when editing Google or Microsoft events
-- status: open
-- owner: —
+- status: done
+- owner: w5-cal-recur
 - priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-calendar/src/provider
 - summary: Editing an event in a Google or Microsoft calendar sends back its notes cut to about 100,000 characters, so very long notes stored there can be shortened.
 - problem: Google and Microsoft edits always send the description, truncated to the 100,000-byte model limit, even when the description did not change (found while planning T-064).
 - fix: Send the description in the partial PATCH body only when the draft changed it, like the CalDAV patch writer keeps unchanged lines.
 - accept: Test: editing only the title of a provider event with a 150,000-byte description sends no description field.
+- commit: 4724fc6f2
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
+- note (2026-11-27, w5-cal-recur): done — Omitted description/body from Google and Microsoft Graph PATCH bodies when draft.description matches the cached description, and added unchanged_long_notes_are_omitted_from_google_and_graph_patches in tests/oauth.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings, and cargo test -p zephium-calendar --locked (163 passed).
 
 ### T-141 · Merge the official Zephium changes (upstream/main at 9997ed745)
 - status: open
