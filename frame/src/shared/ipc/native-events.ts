@@ -27,6 +27,7 @@ import type {
   MailChanged,
   MailComposeRequested,
   MailShowInbox,
+  MiniView,
   LayoutChanged,
   MediaPlayerChanged,
   OperationProcessed,
@@ -45,6 +46,7 @@ import type {
 type PayloadEvent<T> = { payload: T };
 type Listener<T> = (event: PayloadEvent<T>) => void;
 type PresentationTab = { tab: TabChanged; active: string | null };
+type MiniPresentation = { tab: TabChanged };
 
 function scopedEvent<T>(name: string) {
   return {
@@ -70,6 +72,8 @@ export const nativeEventNames = {
   workModelsChanged: "zephium:work-models-changed",
   pageAssistChanged: "zephium:page-assist-changed",
   panelState: "zephium:panel-state",
+  mini: "zephium:mini",
+  miniPresentation: "zephium:mini-presentation",
   favicons: "zephium:favicons",
   noteOpenRequested: "zephium:note-open-requested",
   resourceChanged: "zephium:resource-changed",
@@ -131,6 +135,8 @@ export const events = {
   notesChanged: scopedEvent<NoteChanges>(nativeEventNames.notesChanged),
   downloadsChanged: scopedEvent<DownloadsChanged>(nativeEventNames.downloadsChanged),
   panelState: scopedEvent<PanelState>(nativeEventNames.panelState),
+  mini: scopedEvent<MiniView>(nativeEventNames.mini),
+  miniPresentation: scopedEvent<MiniPresentation>(nativeEventNames.miniPresentation),
   browserCredentialCapabilityChanged: scopedEvent<BrowserCredentialCapabilityChanged>(
     nativeEventNames.browserCredentialCapabilityChanged,
   ),

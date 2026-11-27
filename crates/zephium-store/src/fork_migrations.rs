@@ -528,7 +528,7 @@ mod tests {
     fn build_legacy_fork_meta(dir: &Path, up_to_fork_step: usize) -> Connection {
         let mut conn = Connection::open(dir.join("meta.sqlite")).unwrap();
         configure(&conn).unwrap();
-        apply(&mut conn, META).unwrap();
+        apply(&mut conn, &META[..28]).unwrap();
         for (idx, migration) in FORK_META[..up_to_fork_step].iter().enumerate() {
             let tx = conn.transaction().unwrap();
             (migration.up)(&tx).unwrap();
@@ -1252,7 +1252,14 @@ mod tests {
     fn fresh_profile_downgrade_with_empty_legacy_tables_keeps_fork_rows() {
         let dir = tempfile::tempdir().unwrap();
         {
-            let store = SqliteStore::open(dir.path()).unwrap();
+            let mut meta = Connection::open(dir.path().join("meta.sqlite")).unwrap();
+            configure(&meta).unwrap();
+            apply(&mut meta, &META[..28]).unwrap();
+            let mut fork = Connection::open(dir.path().join("fork.sqlite")).unwrap();
+            configure(&fork).unwrap();
+            apply(&mut fork, FORK_META).unwrap();
+            mark_authoritative(&fork).unwrap();
+            let mut cache = crate::mail_cache::MailCache::new(&mut fork);
             let account = crate::mail_cache::MailAccountRecord {
                 id: "fresh-a1".into(),
                 display_name: "Ann".into(),
@@ -1268,13 +1275,10 @@ mod tests {
                 signature: String::new(),
                 save_sent_copy: true,
             };
-            assert_eq!(
-                store.with_mail_cache(move |cache| cache.save_account(&account).unwrap()),
-                Some(true)
-            );
+            assert!(cache.save_account(&account).unwrap());
         }
 
-        // Simulate an older fork build migrating meta 28 -> 32 with empty legacy tables.
+        // Simulate an older fork build (v28 era) migrating meta 28 -> 32 with empty legacy tables.
         {
             let mut meta = Connection::open(dir.path().join("meta.sqlite")).unwrap();
             configure(&meta).unwrap();
@@ -1299,7 +1303,7 @@ mod tests {
         assert_eq!(
             meta.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
-            28
+            META.len() as i64
         );
     }
 
@@ -1330,17 +1334,12 @@ mod tests {
             );
         }
 
-        // Subsequent downgrade with empty legacy tables keeps fork rows intact.
+        // Subsequent downgrade (v28 era) with empty legacy tables keeps fork rows intact.
         {
-            let mut meta = Connection::open(dir.path().join("meta.sqlite")).unwrap();
-            configure(&meta).unwrap();
-            for (idx, migration) in FORK_META[..4].iter().enumerate() {
-                let tx = meta.transaction().unwrap();
-                (migration.up)(&tx).unwrap();
-                tx.pragma_update(None, "user_version", 29 + idx as i64)
-                    .unwrap();
-                tx.commit().unwrap();
+            for suffix in ["meta.sqlite", "meta.sqlite-wal", "meta.sqlite-shm"] {
+                let _ = std::fs::remove_file(dir.path().join(suffix));
             }
+            drop(build_legacy_fork_meta(dir.path(), 4));
         }
 
         let store = SqliteStore::open(dir.path()).unwrap();
@@ -1366,10 +1365,13 @@ mod tests {
             insert_mail_sample(&conn);
             insert_calendar_sample(&conn, true);
         }
-        drop(SqliteStore::open(dir.path()).unwrap());
-
-        // Simulate an older fork build recreating empty legacy tables in meta at v32.
+        // Simulate an older fork build (v28 era) recreating empty legacy tables in meta at v32.
         {
+            convert_legacy_meta_if_needed(dir.path()).unwrap();
+            let mut fork = Connection::open(dir.path().join("fork.sqlite")).unwrap();
+            configure(&fork).unwrap();
+            apply(&mut fork, FORK_META).unwrap();
+            mark_authoritative(&fork).unwrap();
             let mut meta = Connection::open(dir.path().join("meta.sqlite")).unwrap();
             configure(&meta).unwrap();
             for (idx, migration) in FORK_META[..4].iter().enumerate() {
@@ -1400,7 +1402,7 @@ mod tests {
         let meta_ver: i64 = meta
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(meta_ver, 28);
+        assert_eq!(meta_ver, META.len() as i64);
     }
 
     #[test]
@@ -1411,10 +1413,13 @@ mod tests {
             insert_mail_sample(&conn);
             insert_calendar_sample(&conn, true);
         }
-        drop(SqliteStore::open(dir.path()).unwrap());
-
-        // Simulate an older fork build recreating legacy tables AND writing a new row.
+        // Simulate an older fork build (v28 era) recreating legacy tables AND writing a new row.
         {
+            convert_legacy_meta_if_needed(dir.path()).unwrap();
+            let mut fork = Connection::open(dir.path().join("fork.sqlite")).unwrap();
+            configure(&fork).unwrap();
+            apply(&mut fork, FORK_META).unwrap();
+            mark_authoritative(&fork).unwrap();
             let mut meta = Connection::open(dir.path().join("meta.sqlite")).unwrap();
             configure(&meta).unwrap();
             for (idx, migration) in FORK_META[..4].iter().enumerate() {
@@ -1482,22 +1487,17 @@ mod tests {
     }
 
     #[test]
-    fn upstream_shaped_meta_v29_is_not_touched_and_is_refused_by_open() {
+    fn upstream_meta_v29_is_not_touched_and_opens_normally() {
         let dir = tempfile::tempdir().unwrap();
         {
             let mut conn = Connection::open(dir.path().join("meta.sqlite")).unwrap();
             configure(&conn).unwrap();
             apply(&mut conn, META).unwrap();
-            conn.execute_batch(
-                "CREATE TABLE work_composer_drafts (id TEXT PRIMARY KEY) STRICT;
-                 PRAGMA user_version = 29;",
-            )
-            .unwrap();
         }
 
         convert_legacy_meta_if_needed(dir.path()).unwrap();
         assert!(!dir.path().join("fork.sqlite").exists());
-        assert!(SqliteStore::open(dir.path()).is_err());
+        let _store = SqliteStore::open(dir.path()).unwrap();
 
         let conn = Connection::open(dir.path().join("meta.sqlite")).unwrap();
         let ver: i64 = conn
