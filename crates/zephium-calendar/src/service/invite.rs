@@ -1,8 +1,8 @@
 //! The calendar side of meeting invitations (T-0045): finding the stored copy
 //! of an invited event, describing an invitation for the UI, and applying a
-//! response, cancellation or reply. Writing goes through CalDAV only: Google
-//! and Microsoft accounts keep their own event ids and track invitations
-//! themselves, so storing an invited event there is [`CalendarError::Unsupported`].
+//! response, cancellation or reply. Answers are written to CalDAV under the
+//! organizer UID, imported or updated on Google, or answered or copied on
+//! Microsoft; cancellations and replies stay CalDAV only.
 
 use super::{CachedResource, CalendarService};
 use crate::api::CalendarAccountKindV1;
@@ -127,7 +127,8 @@ pub struct CalendarInvitationV1 {
     /// The stored copy, when one exists.
     pub existing: Option<CalendarInvitationExistingV1>,
     /// A writable calendar to store the event in: the one holding the
-    /// existing copy, else the first writable CalDAV calendar.
+    /// existing copy, else the first writable CalDAV calendar, or else the
+    /// first writable Google or Microsoft calendar.
     pub suggested_calendar: Option<String>,
 }
 
@@ -249,7 +250,7 @@ impl CalendarService {
             });
         let suggested_calendar = stored
             .iter()
-            .find(|item| !item.read_only && self.writable_kind(&item.calendar_id).is_ok())
+            .find(|item| !item.read_only && self.writable(&item.calendar_id).is_ok())
             .map(|item| item.calendar_id.clone())
             .or_else(|| self.first_invitation_calendar());
         let event = &invitation.event;
@@ -294,13 +295,23 @@ impl CalendarService {
         }
     }
 
-    /// The first visible writable CalDAV calendar.
+    /// The first visible writable CalDAV calendar, or else the first visible
+    /// writable Google or Microsoft calendar.
     fn first_invitation_calendar(&self) -> Option<String> {
-        self.calendars()
+        let visible: Vec<_> = self
+            .calendars()
             .into_iter()
             .filter(|calendar| calendar.visible && !calendar.read_only)
+            .collect();
+        visible
+            .iter()
             .find(|calendar| self.writable_kind(&calendar.id).is_ok())
-            .map(|calendar| calendar.id)
+            .or_else(|| {
+                visible
+                    .iter()
+                    .find(|calendar| self.writable(&calendar.id).is_ok())
+            })
+            .map(|calendar| calendar.id.clone())
     }
 
     /// Writes `event` over the stored copy in `calendar_id`, or creates it
@@ -394,6 +405,15 @@ impl CalendarService {
         decline: DeclineMode,
     ) -> Result<CalendarItipReplyV1> {
         let reply = invite::build_reply(invitation, own, response, self.now())?;
+        if let Some(target) = calendar_id {
+            let (calendar, account) = self.writable(target)?;
+            if account.kind.is_oauth() {
+                let action = self
+                    .oauth_respond_invitation(&calendar, &account, invitation, own, response)
+                    .await?;
+                return Ok(CalendarItipReplyV1::from_reply(reply, action));
+            }
+        }
         let stored = self.find_by_uid(&invitation.uid);
         let chosen = calendar_id.and_then(|id| stored.iter().find(|item| item.calendar_id == id));
         if let Some(item) = chosen {
