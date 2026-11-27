@@ -587,6 +587,11 @@ impl CalendarService {
                                     occurrence.instance.as_ref(),
                                     trigger,
                                 ),
+                                calendar_id: calendar.id.clone(),
+                                uid: occurrence.event.uid.clone(),
+                                at: crate::api::format_time(
+                                    occurrence.instance.as_ref().unwrap_or(&occurrence.start),
+                                ),
                                 title: occurrence.event.summary.clone(),
                                 start: occurrence.start.to_utc(),
                                 all_day: occurrence.start.is_date(),

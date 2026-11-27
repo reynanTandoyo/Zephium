@@ -32,6 +32,13 @@ pub struct Reminder {
     /// `calendar|<calendar id>|<uid>|<recurrence id or ->|<trigger>`; one
     /// reminder is shown at most once under this key.
     pub key: String,
+    /// Calendar id.
+    pub calendar_id: String,
+    /// Event UID.
+    pub uid: String,
+    /// The occurrence as `calendar_events` names it: its recurrence id, or its
+    /// start for a single event, formatted like `CalendarOccurrenceV1::start`.
+    pub at: String,
     /// SUMMARY, possibly empty.
     pub title: String,
     /// Start of the occurrence.
@@ -333,6 +340,9 @@ mod unit {
         let later = now + Duration::minutes(30);
         let reminder = Reminder {
             key: "k".into(),
+            calendar_id: String::new(),
+            uid: String::new(),
+            at: String::new(),
             title: "Standup".into(),
             start: later,
             all_day: false,

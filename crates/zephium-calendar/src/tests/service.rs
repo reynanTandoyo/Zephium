@@ -1152,3 +1152,25 @@ async fn reminders_come_from_visible_calendars_with_the_default_offset() {
     h.service.set_visible(&work.id, false).expect("hide");
     assert!(h.service.reminders(now, Some(15)).is_empty());
 }
+
+#[tokio::test]
+async fn a_reminder_names_the_occurrence_it_opens() {
+    let h = signed_in().await;
+    h.service.sync_all().await;
+    let found = h.service.reminders(utc("2026-01-12T07:00:00Z"), Some(15));
+    let listed = week(&h);
+    let planning = listed
+        .iter()
+        .find(|o| o.summary == "Planning")
+        .expect("listed");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].calendar_id, planning.calendar_id);
+    assert_eq!(found[0].uid, planning.uid);
+    assert_eq!(
+        found[0].at,
+        planning
+            .recurrence_id
+            .clone()
+            .unwrap_or_else(|| planning.start.clone())
+    );
+}
