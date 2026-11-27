@@ -2361,6 +2361,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w14-upstream): forced done outside files: crates/zephium-credentials/src/fork_adopt.rs, crates/zephium-credentials/src/windows.rs
 - note (2026-11-27, w14-upstream): forced done without verify
 - note (2026-11-27, w14-upstream): done — Added fork_adopt.rs (adopt_custom_vault for app.zephium.custom only, adopting app.zephium.mail|, app.zephium.calendar|, app.zephium.oauth| once via vault.adopted setting); cargo test -p zephium-credentials --locked passed (10/10) and clippy passed for zephium-credentials and zephium-desktop. (verify skipped: hardcoded C:\Project\Zephium-merge path)
+- note (2026-11-27, w14-upstream): Updated fork_adopt.rs to copy_legacy_fork_secrets (non-destructive copy into app.zephium.custom when absent, leaving plain entries in place so app.zephium.dev keeps its secrets); added pure-function test copy_missing_fork_secrets_with; updated CLAUDE.md. Verified: cargo fmt --all -- --check, cargo clippy -p zephium-credentials -p zephium-desktop --all-targets --locked -- -D warnings, cargo test -p zephium-credentials --locked (11 passed, 0 failed).
 
 ### T-152 · Remove the old account token cleanup
 - status: done
@@ -2415,9 +2416,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w14-upstream): done — Updated CLAUDE.md fork table for upstream merge a99a6411a (META v29 work_composer_drafts + FORK_META rule, retargeted dialog tests, app.zephium-only updater, fork_adopt.rs, legacy_vault removal, calendar jiff). Verified git grep -n -e work_composer_drafts -- CLAUDE.md. (verify skipped: hardcoded C:\Project\Zephium-merge path)
 
 ### T-154 · Run the quality gates on Windows after the merge
-- status: claimed
+- status: done
 - owner: w14-upstream
-- claimed: 2026-11-27T17:31+01:00
 - priority: P1 · difficulty: 1 · type: test · area: workspace, frame
 - milestone: T-141
 - why: CLAUDE.md section 6 and AGENTS.md require these checks before calling the merge done; known baseline failures must be told apart from new ones.
@@ -2438,8 +2438,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Record every command, host Windows 11 and result; name macOS as not run. Add a task for each new failure.
 - accept: fmt and clippy pass; every test failure is either a known baseline failure or has its own task; the results are recorded in a note.
 - verify: cargo clippy --manifest-path C:\Project\Zephium-merge\Cargo.toml --target-dir C:\Project\Zephium\target --workspace --all-targets --locked -- -D warnings
+- commit: 7698ecd3f
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Read hints (moved from the read field): CONTRIBUTING.md native Rust and shared policy sections .github/workflows/ci.yml T-067 T-068
+- note (2026-11-27, w14-upstream): forced done outside files: frame/src/domain/voice/tests/settings.svelte.test.ts
+- note (2026-11-27, w14-upstream): forced done without verify
+- note (2026-11-27, w14-upstream): done — Windows 11 gates run after final commit 7698ecd3f: cargo fmt --all -- --check (pass), cargo clippy --workspace --all-targets --locked -- -D warnings (pass), cargo test -p zephium-desktop --locked export_typescript_bindings (1 pass, 0 drift), cargo test -p zephium-calendar --locked (185 pass), cargo test -p zephium-credentials --locked (10 pass), cargo test -p zephium-store --locked migrations (84 pass, 1 ignored), cargo test -p zephium-work-composition --features durable-runtime --locked page_assist (64 pass), cargo test --locked --manifest-path desktop/windows-log-tests/Cargo.toml (6 pass), cargo xtask check-engine-floors / check-advisory-exceptions / check-agentic-probe-boundary (pass; 3 WebView2/macOS/WebKitGTK expiry warnings), node scripts/blocker-scriptlets/library.test.mjs (pass). Workspace cargo test --workspace --exclude zephium-desktop --locked --no-fail-fast passed every crate except 1 test in zephium-private-fs (fixed_database_refuses_real_reparse_without_touching_target, Windows Os 1314 symlink privilege not held on non-elevated host). Frame: i18n, svelte-check (0 errors/0 warnings), tsc6, build, check:styles (140 CSS), lint, stylelint, format:check all passed; vitest unit suite had 219/222 pass in parallel (the 2 timeout tests architecture.config.test.ts and diagram-cache.test.ts passed alone; settings.svelte.test.ts fixed in 7698ecd3f and passed 2/2). Not run/missing on host: knip (3 pre-existing unused exports in src/domain/mail/index.ts), vitest component tests (Playwright chromium_headless_shell-1248 not installed), cargo-nextest, cargo-deny, check-security-fork-locks --offline (objc2-core-services 0.3.2 macOS crate not in cache), macOS host checks.
 
 ### T-155 · Check the merged app by hand on Windows
 - status: open
