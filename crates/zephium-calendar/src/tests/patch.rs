@@ -775,3 +775,39 @@ fn a_lone_instance_invitation_is_stored_with_every_line() {
     );
     assert!(out.contains("PARTSTAT=ACCEPTED"), "{out}");
 }
+
+#[tokio::test]
+async fn answering_an_instance_only_update_keeps_the_organizers_override_lines() {
+    let h = signed_in_on(harness(), report(&outlook_series())).await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(204, &[("etag", "\"e2\"")], ""),
+    );
+    let inv = itip(OUTLOOK_INSTANCE, "REQUEST");
+    h.service
+        .respond_invitation(
+            &inv,
+            &["ann@example.com".to_owned()],
+            Response::Accept,
+            Some(&work),
+            DeclineMode::Remove,
+        )
+        .await
+        .expect("responds");
+    let body = last_put(&h);
+    assert_kept(
+        OUTLOOK_INSTANCE,
+        &body,
+        &[
+            "DTSTAMP",
+            "ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION",
+        ],
+    );
+    assert_kept(&outlook_series(), &body, &["DTSTAMP"]);
+    assert!(body.contains("PARTSTAT=ACCEPTED"), "{body}");
+    assert!(!body.contains("METHOD:"), "{body}");
+}
