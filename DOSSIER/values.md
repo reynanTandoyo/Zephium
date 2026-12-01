@@ -60,11 +60,12 @@
 
 ## upstream.latest-checked
 
-- value: a99a6411a
+- value: be3534a48
 - dimensionless: yes
-- valid-from: 2026-11-27T06:43:01+01:00
-- source: git fetch upstream 2026-11-26; merge-tree check 2026-11-27
-- note: upstream/main checked for conflicts; 26 conflicted files (25 from the report plus frame/src/domain/voice/settings.svelte.ts)
+- valid-from: 2026-12-01T21:51:07+01:00
+- source: git fetch upstream 2026-12-01; merge-tree analysis in upstream-merge-report.md
+- note: 80 new commits (67 changes) since a99a6411a; one conflict: crates/zephium-account/Cargo.toml (keep deleted)
 - key: yes
 - history: 2026-11-27T06:43:01+01:00 reynan via reynan-claude: set — a99a6411a
+- history: 2026-12-01T21:51:07+01:00 reynan via reynan-claude: set — be3534a48
 

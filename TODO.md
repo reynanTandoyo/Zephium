@@ -2707,6 +2707,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-168
 - why: Screenshot 1 of the user (2026-12-01). The fork added the AI app rows (0a6572476, T-0008) below the three cards; upstream's step had nothing there, so the mock window under it never mattered.
 - summary: On the step Choose how Work thinks, the list of AI apps (Claude Code, Antigravity, OpenCode) is see-through, so the animated Work window behind it (Weekly status, linear.app, Shipped) shows through the rows and makes them hard to read.
+- depends: T-203
 - files: frame/src/features/onboarding/components/steps/Models.svelte, frame/src/features/onboarding/lib/camera.ts
 - problem: Onboarding.svelte renders the Window mock in work mode on the ai step (camera.ts SHOTS.ai: scale 0.78, at [620, 500]); Models.svelte .apps rows use the translucent --color-card background, so the mock shows through.
 - fix: Make the AI app list read as one solid surface on the onboarding glass (an opaque or blurred backdrop token, as the onboarding cards use), or move the ai shot so the mock does not sit under the list; keep both themes and reduced motion. Do not raise the onboarding JS budget.
@@ -2727,6 +2728,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-168
 - why: Screenshot 2 of the user (2026-12-01). Upstream designed the segmented control for two modes; the fork made it four (T-0011) but kept icon plus text.
 - summary: In the wide sidebar the switch Browse / Work / Mail / Calendar shows four segments with icon and text, so the labels are cut to Br..., W..., M..., Ca....
+- depends: T-203
 - files: frame/src/features/sidebar/components/ModeTabs.svelte
 - problem: ModeTabs.svelte renders SegmentedControl with label and icon for every mode in the narrow column (full width), so each segment is about a quarter of the column.
 - fix: User chose option (a) on 2026-12-01: icon only, with larger icons; the mode name stays as tooltip and accessible name. Keep the Mail unread badge on the Mail segment, keyboard arrows across all modes, focus ring and reduced motion.
@@ -2747,6 +2749,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-168
 - why: Screenshot 3 of the user (2026-12-01). ModeWord was made for two cells (T-0012 made it N cells horizontally).
 - summary: When the sidebar is the narrow rail (for example in Mail), the mode switch puts its icons side by side in a pill that is wider than the rail and sticks out of it.
+- depends: T-203
 - files: frame/src/features/sidebar/components/ModeWord.svelte
 - problem: ModeWord.svelte uses grid-template-columns: repeat(var(--count), 24px), so four modes need about 100px in a rail about 56px wide.
 - fix: In the compact rail lay the cells out vertically (grid-template-rows) with the thumb travelling vertically, icons only, the mode name as tooltip and accessible name; keep up/down arrow keys, the unread badge on Mail, RTL and reduced motion. Keep the standalone (beside a tool panel) placement working.
@@ -2934,7 +2937,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-175
 - why: The new step must appear in setup after Essentials.
 - summary: Put the password manager screen into setup right after Essentials, with its title, its camera position and the step counter.
-- depends: T-185
+- depends: T-185,T-203
 - files: frame/src/features/onboarding/lib/flow.ts, frame/src/features/onboarding/lib/camera.ts, frame/src/features/onboarding/components/Onboarding.svelte, frame/messages/*.json, frame/src/features/onboarding/tests/flow.test.ts
 - read: frame/src/features/onboarding/components/Onboarding.svelte (headings, scene, bar), CLAUDE.md fork table
 - steps:
@@ -3143,6 +3146,166 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Component test for the reserve on Windows and none elsewhere; run the mail component tests and the frame check.
 - accept: On Windows no Mail control sits under the 138 x 32 px corner; the component test covers both platforms.
 - verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/mail
+- note (2026-12-01, claude-main): added
+
+### T-197 · Merge the official Zephium changes up to be3534a48 (80 commits)
+- status: open
+- owner: —
+- priority: P1 · type: milestone · area: repo (upstream merge)
+- goal: Fork main contains upstream/main be3534a48 with every fork addition kept and the account still deleted, all checks green on Windows (apart from the known environment-only failures), and it is pushed to the fork only with the user's yes.
+- summary: Bring in the 80 newest official changes: search-map groundwork, input-method fixes, Alt+D, proxy detection for Work, downloads and settings fixes and 39 dependency updates. Only one file conflicts. Analysis in upstream-merge-report.md.
+- note (2026-12-01, claude-main): added
+
+### T-198 · Upstream merge be3534a48: start the merge and remove the account crate again
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: git
+- milestone: T-197
+- why: The fork deleted the account crate (DEC-009); upstream changed its Cargo.toml, the only conflict.
+- summary: Start merging the official changes in the worker's own copy and keep the deleted account crate deleted.
+- files: crates/zephium-account/Cargo.toml
+- read: upstream-merge-report.md, CLAUDE.md, AGENTS.md
+- steps:
+  1. In your worktree run git merge --no-ff --no-commit be3534a48 (already fetched; do not fetch, pull or push).
+  2. Run git diff --name-only --diff-filter=U; it must list exactly crates/zephium-account/Cargo.toml. Report any other file and stop.
+  3. Run git rm crates/zephium-account/Cargo.toml.
+  4. Run cmd /c pnpm install --frozen-lockfile; pnpm-lock.yaml must stay unchanged.
+  5. Do not commit yet.
+- accept: MERGE_HEAD is be3534a48, no unmerged files are left, crates/zephium-account does not exist, node_modules is installed and pnpm-lock.yaml is unchanged.
+- verify: git diff --name-only --diff-filter=U
+- note (2026-12-01, claude-main): added
+
+### T-199 · Upstream merge be3534a48: check the cleanly merged files the fork also changed
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: Cargo.lock, desktop, frame
+- milestone: T-197
+- why: Files both sides changed can merge without markers and still break: lockfile, startup commands, sidebar, onboarding, language files.
+- summary: Make sure the merged code still builds and the fork's additions in the sidebar, onboarding, startup commands and language files still work.
+- depends: T-198
+- files: Cargo.lock, desktop/src/lib.rs, frame/src/features/sidebar/components/Sidebar.svelte, frame/src/features/onboarding/components/steps/Import.svelte
+- read: upstream-merge-report.md section 2, CLAUDE.md fork table
+- steps:
+  1. Run cmd /c cargo check --workspace --locked with your worktree's own target folder (unset CARGO_TARGET_DIR). If --locked refuses, update Cargo.lock minimally and list every changed package.
+  2. desktop/src/lib.rs: confirm the fork commands (mode.mail, mode.calendar, the mail, calendar, oauth, ai_apps commands and the mailto hook) are still present next to upstream's new shell_command_id.
+  3. Sidebar.svelte: confirm the fork's inMode rail logic is still there next to upstream's isComposing change.
+  4. Import.svelte and Launcher.svelte: confirm the fork onboarding (AI apps step, default Essentials) is untouched by upstream's wording change.
+  5. Grep the merged frame for imports of deleted account files (AccountDialog, features/account, shared/testing/account) and fix any new ones.
+  6. Note every finding on this task.
+- accept: cargo check --workspace --locked passes; the fork additions listed above are present; no new import of deleted account code exists.
+- verify: cmd /c cargo check --workspace --locked
+- note (2026-12-01, claude-main): added
+
+### T-200 · Upstream merge be3534a48: regenerate bindings and translations and check the budgets
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: frame/src/shared/ipc, frame/src/shared/i18n, frame
+- milestone: T-197
+- why: Generated files are never merged by hand (AGENTS.md); 33 JavaScript updates may change bundle sizes.
+- summary: Regenerate the generated interface files from the merged code and check that the interface still fits its size limits.
+- depends: T-199
+- files: frame/src/shared/ipc/bindings.ts, frame/src/shared/ipc/work-constants.ts, frame/src/shared/ipc/theme-presets.json
+- read: AGENTS.md (Generated files), frame/bundle-budgets.json
+- steps:
+  1. Run cmd /c cargo test -p zephium-desktop --locked export_typescript_bindings.
+  2. Review the diff of bindings.ts, work-constants.ts and theme-presets.json; keep them as generated.
+  3. Run cmd /c pnpm --dir frame run i18n.
+  4. Run cmd /c pnpm --dir frame run build; if a budget fails, run pnpm --dir frame run budgets only for growth that comes from upstream or the dependency updates, and write each change with its reason in the commit message.
+- accept: Generated files match the merged code; the frame build passes within budgets, any change explained.
+- verify: cmd /c pnpm --dir frame run build
+- note (2026-12-01, claude-main): added
+
+### T-201 · Upstream merge be3534a48: commit the merge
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: git
+- milestone: T-197
+- why: The merge is recorded as one merge commit with its resolution, like the previous merges.
+- summary: Save the merge as one commit that lists what was resolved.
+- depends: T-200
+- files: upstream-merge-report.md
+- read: upstream-merge-report.md
+- steps:
+  1. Update the status line of upstream-merge-report.md to say the merge is done on your branch.
+  2. git add the resolved and regenerated files and upstream-merge-report.md.
+  3. Commit with subject merge: upstream/main at be3534a48 into the fork and a body listing: the account Cargo.toml removed (DEC-009), the checks of the cleanly merged files, regenerated files, budget changes and Cargo.lock changes. No attribution lines (AGENTS.md).
+- accept: git log -1 shows a merge commit with parents fork main and be3534a48 and the body above.
+- verify: git log -1 --format=%P
+- note (2026-12-01, claude-main): added
+
+### T-202 · Upstream merge be3534a48: run the full checks on Windows
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: test · area: workspace, frame
+- milestone: T-197
+- why: The merge goes to main only after the quality gates pass (CLAUDE.md section 6).
+- summary: Run every automatic check on the merged code and explain any failure.
+- depends: T-201
+- files: TODO.md
+- read: CONTRIBUTING.md (Windows test matrix), AGENTS.md (Build and verify), dossier finding FND-027
+- steps:
+  1. With your worktree's own target folder run: cargo fmt --all -- --check; cargo clippy --workspace --all-targets --locked -- -D warnings; cargo test --workspace --exclude zephium-desktop --locked --no-fail-fast; cargo test -p zephium-desktop --locked --lib; cargo deny --locked check.
+  2. Frame: pnpm --dir frame run check; pnpm --dir frame run build; pnpm --dir frame run check:styles (after the build); pnpm --dir frame run test:component.
+  3. Known environment-only failures on this PC (FND-027): zephium-private-fs symlink test (Os 1314), a timing-flaky SemanticMedia component test; zephium-blocker cache tests fail only in the C:\Project\Zephium checkout. Anything else that fails must be fixed in its own commit or shown to fail on pure upstream be3534a48.
+  4. cargo deny: only the known pin-utils (T-165) and chrono-tz (T-166) findings may remain.
+  5. Write every command and result as a note on this task.
+- accept: A note lists every check and its result; no failures other than the known ones.
+- verify: cargo fmt --all -- --check
+- note (2026-12-01, claude-main): added
+
+### T-203 · Upstream merge be3534a48: merge into main and push with the user's yes
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: git (user approval)
+- milestone: T-197
+- why: Only the coordinator merges into main, and pushing needs the user's yes (CLAUDE.md section 4).
+- summary: After the checks pass, bring the merge into the fork's main and push it to GitHub once the user agrees.
+- depends: T-202
+- files: upstream-merge-report.md
+- read: CLAUDE.md section 4
+- steps:
+  1. Coordinator: git merge --no-ff the merge branch into main in C:\Project\Zephium.
+  2. Update the dossier value upstream.analysed-merge-target to be3534a48 (dossier value set ... --said-by reynan).
+  3. Ask the user; with their yes run git push origin main. Never push to upstream.
+- accept: main contains be3534a48 and is on GitHub after the user's yes.
+- verify: git merge-base --is-ancestor be3534a48 main
+- note (2026-12-01, claude-main): added
+
+### T-204 · Escape while typing with an input method must not close Mail compose or the Calendar editor
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: frame/src/features/mail, frame/src/features/calendar
+- milestone: T-197
+- why: Upstream fixed IME Escape in sidebar fields, bookmarks, task titles and shortcut recording with a new isComposing helper; the fork's Mail and Calendar fields were not part of that.
+- summary: When someone types with an input method (for example Japanese or Chinese), Escape should cancel the composition, not close the mail draft or the event editor.
+- depends: T-201
+- files: frame/src/features/mail/components/Compose.svelte, frame/src/features/calendar/components/EventEditor.svelte
+- read: frame/src/shared/lib/keyboard.ts (isComposing, after the merge), git show 842f3edc3, git show 8949dbf54
+- steps:
+  1. After the merge, find every Escape handler in frame/src/features/mail and frame/src/features/calendar (grep for Escape).
+  2. In each, ignore the key when isComposing(event) is true, as upstream does in 842f3edc3.
+  3. Add component tests: Escape during composition keeps the draft or editor open; Escape without composition still closes it.
+  4. Run the mail and calendar component tests and the frame check.
+- accept: No Mail or Calendar Escape handler acts during IME composition; tests cover both cases.
+- verify: cmd /c pnpm --dir frame run check
+- note (2026-12-01, claude-main): added
+
+### T-205 · Check Alt+D in Mail and Calendar
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: test · area: frame, desktop
+- milestone: T-197
+- why: Upstream added Alt+D to focus the address bar; Mail and Calendar are full-window modes without an address field.
+- summary: Make sure Alt+D does something sensible in Mail and Calendar (go to the address bar in Browse) and never breaks the page.
+- depends: T-201
+- files: frame/src/app/browser/tests/Shell.component.test.ts
+- read: git show d281c5dfe, git show a919dd386, frame/src/domain/surface/modes.ts
+- steps:
+  1. After the merge, read how Alt+D is handled (d281c5dfe) and what happens when no address field is shown.
+  2. Add a Shell component test: in Mail mode, Alt+D returns to Browse and focuses the address field (or, if upstream chose another rule for full-window pages, follow it and test it).
+  3. If the behaviour is wrong in Mail or Calendar, fix it in the smallest place and note it.
+- accept: A test shows what Alt+D does in Mail and Calendar and it is sensible.
+- verify: cmd /c pnpm --dir frame exec vitest run --project component src/app/browser/tests/Shell.component.test.ts
 - note (2026-12-01, claude-main): added
 
 ## Done
