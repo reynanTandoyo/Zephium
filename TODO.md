@@ -2704,7 +2704,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: In the wide sidebar the switch Browse / Work / Mail / Calendar shows four segments with icon and text, so the labels are cut to Br..., W..., M..., Ca....
 - files: frame/src/features/sidebar/components/ModeTabs.svelte
 - problem: ModeTabs.svelte renders SegmentedControl with label and icon for every mode in the narrow column (full width), so each segment is about a quarter of the column.
-- fix: User chooses: (a) icon only, larger icons, with the mode name as tooltip and accessible name; or (b) two rows of two segments with icon and text. Keep the Mail unread badge on the Mail segment, keyboard arrows across all modes, focus ring and reduced motion.
+- fix: User chose option (a) on 2026-12-01: icon only, with larger icons; the mode name stays as tooltip and accessible name. Keep the Mail unread badge on the Mail segment, keyboard arrows across all modes, focus ring and reduced motion.
 - accept: All four modes are recognisable without truncation at the minimum sidebar width, the unread badge sits on Mail, ModeTabs component tests cover the chosen layout.
 - verify: cmd /c pnpm --dir frame run check
 - note (2026-12-01, claude-main): added
@@ -2723,17 +2723,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cmd /c pnpm --dir frame run check
 - note (2026-12-01, claude-main): added
 
-### T-172 · Gmail and Google Calendar essentials land on the Google Workspace marketing page
+### T-172 · Remove Gmail and Google Calendar from the Essentials catalog
 - status: open
 - owner: —
-- priority: P2 · difficulty: 4 · type: bug · area: essentials, crates/zephium-engine (Google sign-in in WebView2)
+- priority: P3 · difficulty: 2 · type: bug · area: essentials, crates/zephium-engine (Google sign-in in WebView2)
 - milestone: T-168
 - why: Screenshot 4 of the user (2026-12-01).
-- summary: The Gmail and Calendar essentials open Google's Workspace advertising page instead of the mail or calendar, and their icons turn into a plain Google G. The user says this never worked, also in the official Zephium.
+- summary: The user does not want Gmail and Google Calendar as Essentials: Zephium has its own Mail and Calendar modes. Take them out of the catalog setup offers, so new setups no longer suggest them.
 - read: crates/zephium-app/src/shell/kept_sites.rs, frame/src/features/onboarding/lib/catalog.ts, docs/security-model.md
 - problem: The essentials point at https://mail.google.com/ and https://calendar.google.com/ (kept_sites.rs, onboarding catalog.ts). Without a Google session Google redirects both to workspace.google.com, whose favicon (G) then replaces the essential icon. Whether signing in to Google works inside the WebView2 page view is not known yet (Google may refuse embedded browsers).
-- fix: First ask the user what happens when they press Sign in on that page (error text). Then: if Google refuses the sign-in, find out why (user agent, embedded-browser detection, third-party cookies, popups) and fix it within the security model; keep the essential's own mark instead of the redirected page's favicon; consider pointing the essentials at the sign-in URL with continue= to the app.
-- accept: With a Google account signed in once, the Gmail and Calendar essentials open the real apps after a restart, and their icons stay the Gmail and Calendar marks.
+- fix: Remove the gmail and google-calendar entries from the Rust kept-sites catalog (crates/zephium-app/src/shell/kept_sites.rs) and the onboarding catalog (frame/src/features/onboarding/lib/catalog.ts, its marks and SITE_URLS), with their tests; keep already-kept sites in existing profiles working (they are ordinary kept tabs). Note in the fork table. The Google sign-in question is dropped: Gmail and Google Calendar belong in the Mail and Calendar modes (T-163 for the Google sign-in setup).
+- accept: Setup and the Essentials picker no longer offer Gmail or Google Calendar; existing kept sites are not broken; catalog tests updated; frame check and zephium-app tests pass.
+- verify: cmd /c pnpm --dir frame run check
 - note (2026-12-01, claude-main): added
 
 ### T-173 · Password managers in Zephium Custom (Bitwarden, KeePass and others)
@@ -2788,7 +2789,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-177 · Native messaging for reviewed password-manager extensions on Windows
 - status: open
 - owner: —
-- priority: P1 · difficulty: 5 · type: feature · area: crates/zephium-webext-windows, desktop, docs/security-model.md
+- priority: P3 · difficulty: 5 · type: feature · area: crates/zephium-webext-windows, desktop, docs/security-model.md
 - milestone: T-173
 - why: KeePassXC-Browser cannot work at all without it, and desktop-app unlock of Bitwarden and 1Password needs it.
 - summary: Let an allowed password-manager extension talk to its desktop app (KeePassXC, Bitwarden desktop, 1Password desktop) on Windows, which upstream does not support today.
@@ -2797,11 +2798,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Only after the user approves the security change: a fork-owned host in crates/zephium-webext-windows (or a new fork crate) implementing chrome.runtime.connectNative/sendNativeMessage for an allow-list of extension ids and host names; host manifests read from the registry keys Chrome uses (HKCU then HKLM), allowed_origins checked, absolute program path, explicit environment, no console window, kill-on-close job object, length-prefixed JSON bounded in size and rate, the process ends with the port; a user-visible consent per host; security-model.md and the fork table updated; tests with a fake host.
 - accept: A reviewed extension on the allow-list can exchange messages with a fake native host in tests and with the real KeePassXC proxy by hand; an extension or host not on the list is refused; oversized or malformed messages are refused; the security review is written down.
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, claude-main): 2026-12-01: skipped for now by the user (too complicated for now). KeePassXC-Browser and desktop-app unlock of Bitwarden/1Password stay unavailable on Windows until this is done.
 
 ### T-178 · KeePassXC works in Zephium Custom through KeePassXC-Browser
 - status: open
 - owner: —
-- priority: P1 · difficulty: 4 · type: feature · area: crates/zephium-webext-windows, (user) KeePassXC
+- priority: P3 · difficulty: 4 · type: feature · area: crates/zephium-webext-windows, (user) KeePassXC
 - milestone: T-173
 - why: The user named KeePass as the most important one.
 - summary: Connect KeePassXC-Browser to the KeePassXC desktop app (keepassxc-proxy) so the person can associate the database, fill logins, save new ones, generate passwords and use TOTP in Zephium Custom.
@@ -2809,6 +2811,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Register the KeePassXC native host for Zephium Custom (KeePassXC writes host manifests per browser; check whether Zephium can read the Chrome/Chromium one or needs its own, and document the setup), then qualify by hand with the user's KeePassXC.
 - accept: With KeePassXC running and the browser integration enabled, the person can associate Zephium Custom, fill and save a login and generate a password on a real site; the steps are in the user guide.
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, claude-main): 2026-12-01: waits for T-177, which the user skipped for now. KeePassXC is still offered in setup (DEC-016) but cannot connect yet.
 
 ### T-179 · KeePass 2 users: check Kee with the KeePassRPC plugin
 - status: open
