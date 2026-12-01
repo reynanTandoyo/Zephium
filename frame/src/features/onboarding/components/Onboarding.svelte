@@ -3,6 +3,7 @@
   import { CheckListIcon, Note01Icon, PuzzleIcon, Shield01Icon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import { browserImport } from "$domain/browser-import";
+  import { passwordManagerListing } from "$domain/extensions";
   import { tabs } from "$domain/tabs";
   import { preferences } from "$domain/preferences";
   import { commands, type WorkLocalServerV1 } from "$shared/ipc/bindings";
@@ -19,7 +20,7 @@
   import { neighbour, position, stepsFor, type Step } from "../lib/flow";
   import { formName, type Box } from "../lib/formation";
   import { keptSites } from "../lib/kept";
-  import { chosen } from "../lib/passwords.svelte";
+  import { chosen, reset as resetPassword } from "../lib/passwords.svelte";
   import type { Mind } from "../lib/minds";
   import Window from "./Window.svelte";
   import Import from "./steps/Import.svelte";
@@ -182,7 +183,16 @@
     // is all there is; the browser then arrives on that sky, with its own
     // launch.
     await new Promise((resolve) => setTimeout(resolve, reducedMotion() ? 0 : 1500));
-    if (await onfinish()) return;
+    if (await onfinish()) {
+      // Setup is saved and the browser has the window: only now the chosen
+      // manager's store page opens, in a new tab. Nothing is installed here;
+      // adding it goes through the normal review.
+      const manager = chosen();
+      if (manager)
+        void commands.browserOpenUrl(passwordManagerListing(manager), true).catch(() => {});
+      resetPassword();
+      return;
+    }
     leaving = false;
     say(m.onb_finish_failed());
   }
