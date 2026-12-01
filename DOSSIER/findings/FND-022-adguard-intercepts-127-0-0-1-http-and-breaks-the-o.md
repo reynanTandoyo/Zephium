@@ -11,8 +11,19 @@
 - task: T-162
 - topic: oauth,testing
 - code: crates/zephium-oauth/src/loopback.rs
+- tags: adguard,loopback,oauth,tests
+- related: LES-010, FND-003, FND-027, DEC-005
+- distinct: FND-006, FND-014, FND-024
 - history: 2026-11-27T07:13:08+01:00 reynan via reynan-claude: created
 - history: 2026-11-27T07:13:08+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related LES-010
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — distinct FND-006
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — related FND-003
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — related FND-027
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — related DEC-005
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-014
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-024
 
 ## Observation
 

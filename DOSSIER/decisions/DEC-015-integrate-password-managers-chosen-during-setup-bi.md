@@ -10,8 +10,13 @@
 - valid-from: 2026-12-01T20:53:19+01:00
 - task: T-173
 - topic: security
+- tags: password-manager,onboarding,bitwarden,keepass
+- refined-by: DEC-016, DEC-017
 - history: 2026-12-01T20:53:19+01:00 reynan via reynan-claude: created
 - history: 2026-12-01T20:53:19+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — refined by DEC-016
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — refined by DEC-017
 
 ## Decision
 

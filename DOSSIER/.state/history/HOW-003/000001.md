@@ -1,0 +1,23 @@
+<!-- dossier-format: 1 -->
+# HOW-003 · Regenerate the IPC bindings
+
+- kind: howto
+- status: draft
+- created: 2026-11-26T23:36:13+01:00
+- author: reynan
+- via: reynan-claude
+- software: cargo
+- topic: process
+- history: 2026-11-26T23:36:13+01:00 reynan via reynan-claude: created
+
+## Purpose
+
+Update frame/src/shared/ipc/bindings.ts, work-constants.ts and theme-presets.json after Rust IPC types change or after a merge.
+
+## Steps
+
+1. cargo test -p zephium-desktop --locked export_typescript_bindings. 2. Review all three generated files. 3. Run pnpm --dir frame run check.
+
+## Traps
+
+Never hand-edit or hand-merge the generated files.

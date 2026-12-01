@@ -10,8 +10,10 @@
 - valid-from: 2026-11-26T23:35:30+01:00
 - state: open
 - topic: upstream-sync,testing
+- tags: macos,upstream-merge
 - history: 2026-11-26T23:35:30+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:30+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
 
 ## Assumption
 

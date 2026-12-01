@@ -11,8 +11,14 @@
 - task: T-0029
 - topic: mail,security
 - code: crates/zephium-mail
+- tags: lettre,licence,deny
+- related: FND-025
+- distinct: DEC-017
 - history: 2026-11-26T23:35:26+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:26+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-025
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — distinct DEC-017
 
 ## Observation
 

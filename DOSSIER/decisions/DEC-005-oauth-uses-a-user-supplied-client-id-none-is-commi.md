@@ -12,8 +12,17 @@
 - standing: yes
 - topic: oauth,security
 - code: crates/zephium-oauth, docs/fork-oauth.md
+- tags: oauth,client-id,gmail,outlook
+- related: ASM-002, FND-014, FND-022
+- distinct: FND-005, FND-006
 - history: 2026-11-26T23:34:13+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:13+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related ASM-002
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — related FND-014
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — related FND-022
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-005
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-006
 
 ## Decision
 

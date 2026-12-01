@@ -8,8 +8,12 @@
 - via: reynan-claude
 - confidence: measured
 - topic: process,build-release
+- tags: cargo-target,worktree,disk
+- related: FND-024
 - history: 2026-11-26T23:35:28+01:00 reynan via reynan-claude: created
 - history: 2026-11-27T09:15:47+01:00 reynan via reynan-claude: changed — updated
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-024
 
 ## Statement
 

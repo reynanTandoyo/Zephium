@@ -11,8 +11,17 @@
 - task: T-139
 - topic: database
 - code: crates/zephium-store/src/fork_migrations.rs
+- tags: fork-sqlite,wal,crash-safety,review
+- refined-by: FND-021
+- related: DEC-006, LES-008
+- distinct: DEC-013
 - history: 2026-11-27T06:36:16+01:00 reynan via reynan-claude: created
 - history: 2026-11-27T06:36:16+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — refined by FND-021
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related DEC-006
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related LES-008
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct DEC-013
 
 ## Observation
 

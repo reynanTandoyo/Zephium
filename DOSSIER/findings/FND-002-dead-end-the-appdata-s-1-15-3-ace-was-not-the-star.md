@@ -11,8 +11,14 @@
 - outcome: dead end
 - task: T-0009
 - topic: build-release
+- tags: startup,acl,dead-end
+- related: FND-001
+- distinct: FND-027
 - history: 2026-11-26T23:35:24+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:24+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-001
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — distinct FND-027
 
 ## Observation
 

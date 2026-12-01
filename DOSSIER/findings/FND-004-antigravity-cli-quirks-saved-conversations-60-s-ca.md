@@ -11,8 +11,13 @@
 - task: T-0008
 - topic: ai-apps
 - code: crates/zephium-cli-models
+- tags: antigravity,ai-apps,cli
+- related: DEC-010, FND-009
 - history: 2026-11-26T23:35:24+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:24+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related DEC-010
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — related FND-009
 
 ## Observation
 

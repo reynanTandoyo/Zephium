@@ -11,8 +11,12 @@
 - task: T-0010
 - topic: modes
 - code: frame/src/domain/surface/modes.ts, frame/src/features/sidebar/lib/modes.ts
+- tags: modes,sidebar,feature-switch
+- related: DEC-017
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related DEC-017
 
 ## Decision
 

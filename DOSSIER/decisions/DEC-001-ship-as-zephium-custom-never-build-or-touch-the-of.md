@@ -11,8 +11,16 @@
 - standing: yes
 - topic: build-release
 - code: desktop/tauri.custom.conf.json, package.json, desktop/package.json
+- tags: identity,installer,profile,build
+- related: FND-001, HOW-001, DEC-002
+- distinct: DEC-007
 - history: 2026-11-26T23:34:13+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:13+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-001
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related HOW-001
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — related DEC-002
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct DEC-007
 
 ## Decision
 

@@ -9,7 +9,11 @@
 - confidence: measured
 - topic: build-release,vault
 - code: crates/zephium-private-fs/src/platform/windows/native_storage.rs
+- tags: identity,windows-storage,startup
+- related: FND-001
 - history: 2026-11-26T23:35:27+01:00 reynan via reynan-claude: created
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-001
 
 ## Statement
 

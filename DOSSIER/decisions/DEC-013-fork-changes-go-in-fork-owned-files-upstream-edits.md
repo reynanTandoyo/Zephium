@@ -11,8 +11,19 @@
 - standing: yes
 - topic: upstream-sync,process
 - code: CLAUDE.md
+- tags: fork-table,conflicts,upstream-merge
+- related: DEC-006, DEC-014, FND-017, DEC-003
+- distinct: FND-019, FND-008, FND-020
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related DEC-006
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related DEC-014
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — related FND-017
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — related DEC-003
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — distinct FND-019
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — distinct FND-008
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-020
 
 ## Decision
 

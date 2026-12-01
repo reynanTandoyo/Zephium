@@ -11,8 +11,12 @@
 - state: open
 - task: T-139
 - topic: database
+- tags: profile,fork-sqlite,migrations
+- related: DEC-006
 - history: 2026-11-26T23:35:29+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:29+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related DEC-006
 
 ## Assumption
 

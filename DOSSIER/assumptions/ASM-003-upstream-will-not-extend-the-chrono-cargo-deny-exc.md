@@ -11,8 +11,12 @@
 - state: open
 - task: T-157
 - topic: calendar,upstream-sync
+- tags: chrono,deny,deadline
+- related: FND-015
 - history: 2026-11-26T23:35:29+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:29+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-015
 
 ## Assumption
 

@@ -11,8 +11,17 @@
 - task: T-053
 - topic: security,mail
 - code: crates/zephium-mail
+- tags: lettre,deny,security,smtp
+- related: FND-013
+- distinct: FND-011, DEC-004, FND-015, DEC-017
 - history: 2026-11-27T17:44:46+01:00 reynan via reynan-claude: created
 - history: 2026-11-27T17:44:46+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-013
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — distinct FND-011
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — distinct DEC-004
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — distinct FND-015
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct DEC-017
 
 ## Observation
 

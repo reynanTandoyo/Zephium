@@ -11,8 +11,20 @@
 - task: T-151
 - topic: vault,upstream-sync
 - code: crates/zephium-credentials, desktop/src/lib.rs
+- tags: credential-manager,vault,secrets,upstream-merge
+- related: FND-026, FND-016
+- distinct: FND-014, DEC-006, FND-006, FND-001, FND-012, DEC-001
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-026
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — distinct FND-014
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — distinct DEC-006
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — distinct FND-006
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — related FND-016
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — distinct FND-001
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-012
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct DEC-001
 
 ## Decision
 

@@ -8,7 +8,9 @@
 - via: reynan-claude
 - confidence: experience
 - topic: process
+- tags: notes,history,process
 - history: 2026-11-26T23:35:28+01:00 reynan via reynan-claude: created
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
 
 ## Statement
 

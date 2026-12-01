@@ -12,8 +12,21 @@
 - standing: yes
 - topic: database,upstream-sync
 - code: crates/zephium-store/src/migrations.rs, crates/zephium-store/src/mail_cache.rs, crates/zephium-store/src/calendar_cache.rs
+- tags: fork-sqlite,migrations,upstream-merge
+- distinct: DEC-007, FND-015, FND-012, FND-006
+- related: DEC-013, FND-020, FND-021, LES-002, ASM-001
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — distinct DEC-007
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — distinct FND-015
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related DEC-013
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-020
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-021
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related LES-002
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related ASM-001
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — distinct FND-012
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-006
 
 ## Decision
 

@@ -10,8 +10,19 @@
 - valid-from: 2026-12-01T20:57:52+01:00
 - task: T-173
 - topic: security,modes
+- tags: native-messaging,keepass,essentials,sidebar
+- refines: DEC-015
+- related: DEC-011, DEC-012
+- distinct: FND-007, FND-013, FND-025
 - history: 2026-12-01T20:57:52+01:00 reynan via reynan-claude: created
 - history: 2026-12-01T20:57:52+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — refines DEC-015
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related DEC-011
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related DEC-012
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — distinct FND-007
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — distinct FND-013
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-025
 
 ## Decision
 

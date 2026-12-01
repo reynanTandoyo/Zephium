@@ -10,8 +10,18 @@
 - valid-from: 2026-11-26T23:35:26+01:00
 - task: T-0048
 - topic: security,mail,calendar
+- tags: review,security,mail,calendar
+- distinct: FND-025, FND-007
+- related: LES-009, FND-010, FND-012, FND-006
 - history: 2026-11-26T23:35:26+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:26+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — distinct FND-025
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related LES-009
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — related FND-010
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — distinct FND-007
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — related FND-012
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — related FND-006
 
 ## Observation
 

@@ -12,8 +12,15 @@
 - standing: yes
 - topic: account-removal,upstream-sync
 - code: crates/zephium-core/src/work/model.rs, desktop/src/legacy_vault.rs
+- tags: account,hosted-ai,serde,upstream-merge
+- related: FND-016, FND-019
+- distinct: DEC-003
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-016
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — related FND-019
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — distinct DEC-003
 
 ## Decision
 

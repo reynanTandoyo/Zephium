@@ -13,9 +13,13 @@
 - topic: upstream-sync
 - refuted: 2026-11-27T06:43:00+01:00 by reynan
 - valid-until: 2026-11-27T06:43:00+01:00
+- tags: upstream-merge,conflicts
+- related: FND-019
 - history: 2026-11-26T23:35:29+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:29+01:00 reynan via reynan-claude: approved
 - history: 2026-11-27T06:43:00+01:00 reynan via reynan-claude: refuted
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-019
 
 ## Assumption
 

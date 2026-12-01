@@ -12,8 +12,12 @@
 - standing: yes
 - topic: build-release
 - code: desktop/tauri.custom.conf.json
+- tags: updater,installer,releases
+- related: DEC-001
 - history: 2026-11-26T23:34:13+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:13+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — related DEC-001
 
 ## Decision
 

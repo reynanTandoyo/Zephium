@@ -11,8 +11,19 @@
 - task: T-079
 - topic: vault,oauth
 - code: crates/zephium-oauth/src/vault.rs
+- tags: credential-manager,oauth,chunking
+- distinct: DEC-007, FND-026, FND-001, FND-016, FND-006, FND-022
+- related: DEC-005
 - history: 2026-11-26T23:35:26+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:26+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — distinct DEC-007
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — distinct FND-026
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — distinct FND-001
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — distinct FND-016
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — related DEC-005
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-006
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-022
 
 ## Observation
 

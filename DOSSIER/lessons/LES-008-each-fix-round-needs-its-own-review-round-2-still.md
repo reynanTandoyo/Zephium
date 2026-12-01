@@ -8,7 +8,11 @@
 - via: reynan-claude
 - confidence: experience
 - topic: process,security
+- tags: review,process,security
+- related: FND-020
 - history: 2026-11-26T23:35:28+01:00 reynan via reynan-claude: created
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-020
 
 ## Statement
 

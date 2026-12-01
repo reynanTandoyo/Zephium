@@ -12,8 +12,14 @@
 - standing: yes
 - topic: mail
 - code: crates/zephium-mail
+- tags: imap,smtp,exchange,pop3
+- distinct: FND-025, FND-006, DEC-012
 - history: 2026-11-26T23:34:13+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:13+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — distinct FND-025
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-006
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct DEC-012
 
 ## Decision
 

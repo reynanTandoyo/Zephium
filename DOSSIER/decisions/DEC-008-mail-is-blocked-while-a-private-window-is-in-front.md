@@ -11,8 +11,14 @@
 - task: T-104
 - topic: mail,security
 - code: desktop/src/mail.rs
+- tags: private-window,mail,privacy
+- related: FND-012
+- distinct: FND-007
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — related FND-012
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-007
 
 ## Decision
 

@@ -8,7 +8,11 @@
 - via: reynan-claude
 - software: git
 - topic: upstream-sync
+- tags: upstream-merge,git
+- related: DEC-014
 - history: 2026-11-26T23:36:12+01:00 reynan via reynan-claude: created
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related DEC-014
 
 ## Purpose
 

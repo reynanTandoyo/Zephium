@@ -8,7 +8,11 @@
 - via: reynan-claude
 - confidence: experience
 - topic: testing,process
+- tags: tests,baseline,worktree
+- related: FND-003
 - history: 2026-11-26T23:35:27+01:00 reynan via reynan-claude: created
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-003
 
 ## Statement
 

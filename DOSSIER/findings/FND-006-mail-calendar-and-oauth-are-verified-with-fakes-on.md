@@ -10,8 +10,22 @@
 - valid-from: 2026-11-26T23:35:25+01:00
 - task: T-051
 - topic: testing,mail,calendar,oauth
+- tags: tests,fakes,live-accounts
+- related: FND-012, FND-007, FND-011
+- distinct: DEC-007, FND-022, DEC-004, DEC-005, DEC-006, FND-014, FND-015
 - history: 2026-11-26T23:35:25+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:25+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-012
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — distinct DEC-007
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — distinct FND-022
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — related FND-007
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — related FND-011
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct DEC-004
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct DEC-005
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct DEC-006
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-014
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-015
 
 ## Observation
 

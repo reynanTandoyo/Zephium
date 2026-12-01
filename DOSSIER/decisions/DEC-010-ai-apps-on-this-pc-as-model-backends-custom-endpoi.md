@@ -12,8 +12,15 @@
 - standing: yes
 - topic: ai-apps
 - code: crates/zephium-cli-models, crates/zephium-app/src/work_models_cli.rs, desktop/src/ai_apps.rs, docs/fork-cli-models.md
+- tags: ai-apps,claude-code,antigravity,byok
+- related: LES-004, FND-004, FND-005, FND-009
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:14+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related LES-004
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-004
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-005
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-009
 
 ## Decision
 

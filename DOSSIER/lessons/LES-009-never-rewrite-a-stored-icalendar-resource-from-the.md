@@ -9,7 +9,11 @@
 - confidence: experience
 - topic: calendar
 - code: crates/zephium-calendar/src/ical/patch.rs
+- tags: icalendar,caldav,patch
+- related: FND-011
 - history: 2026-11-26T23:35:29+01:00 reynan via reynan-claude: created
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-011
 
 ## Statement
 

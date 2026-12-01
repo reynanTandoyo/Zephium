@@ -10,8 +10,12 @@
 - valid-from: 2026-12-01T20:55:45+01:00
 - task: T-174
 - topic: security
+- tags: password-manager,onboarding,extensions
+- refines: DEC-015
 - history: 2026-12-01T20:55:45+01:00 reynan via reynan-claude: created
 - history: 2026-12-01T20:55:45+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — refines DEC-015
 
 ## Decision
 

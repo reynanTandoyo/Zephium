@@ -11,8 +11,17 @@
 - task: T-052
 - topic: mail,security
 - code: frame/src/features/mail
+- tags: webview2,reading-pane,mail
+- distinct: FND-011, DEC-017, DEC-008
+- related: FND-006, FND-012
 - history: 2026-11-26T23:35:25+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:35:25+01:00 reynan via reynan-claude: approved
+- history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
+- history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — distinct FND-011
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — related FND-006
+- history: 2026-12-01T21:04:08+01:00 reynan via reynan-claude: changed — distinct DEC-017
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — related FND-012
+- history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct DEC-008
 
 ## Observation
 
