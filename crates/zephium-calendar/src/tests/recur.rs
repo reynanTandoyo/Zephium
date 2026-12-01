@@ -478,3 +478,209 @@ fn a_shared_walk_budget_is_spent_across_events() {
     assert_eq!(full.occurrences.len(), 30);
     assert!(!full.truncated);
 }
+
+fn series(dtstart: &str, rule: &str, extra: &str) -> Event {
+    events(&format!(
+        "BEGIN:VEVENT\r\nUID:r@x\r\nSUMMARY:R\r\nDTSTART:{dtstart}\r\nDTEND:{dtstart}\r\n\
+         RRULE:{rule}\r\n{extra}END:VEVENT\r\n"
+    ))
+    .remove(0)
+}
+
+fn days(event: &Event) -> Vec<String> {
+    starts(event, "2026-01-01T00:00:00Z", "2032-01-01T00:00:00Z")
+        .iter()
+        .map(|t| t.to_string()[..10].to_owned())
+        .collect()
+}
+
+#[test]
+fn bysetpos_picks_the_last_weekday_of_each_month() {
+    let event = series(
+        "20260130T100000Z",
+        "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=3",
+        "",
+    );
+    assert_eq!(days(&event), ["2026-01-30", "2026-02-27", "2026-03-31"]);
+    let first = series(
+        "20260105T100000Z",
+        "FREQ=MONTHLY;BYDAY=MO;BYSETPOS=2;COUNT=2",
+        "",
+    );
+    assert_eq!(days(&first), ["2026-01-12", "2026-02-09"]);
+}
+
+#[test]
+fn byyearday_counts_from_both_ends() {
+    let event = series("20260101T100000Z", "FREQ=YEARLY;BYYEARDAY=1,-1;COUNT=4", "");
+    assert_eq!(
+        days(&event),
+        ["2026-01-01", "2026-12-31", "2027-01-01", "2027-12-31"]
+    );
+}
+
+#[test]
+fn byweekno_uses_iso_weeks() {
+    let event = series(
+        "20260511T100000Z",
+        "FREQ=YEARLY;BYWEEKNO=20;BYDAY=MO;COUNT=2",
+        "",
+    );
+    assert_eq!(days(&event), ["2026-05-11", "2027-05-17"]);
+    let last = series(
+        "20261228T100000Z",
+        "FREQ=YEARLY;BYWEEKNO=-1;BYDAY=MO;COUNT=2",
+        "",
+    );
+    // 2026 has 53 ISO weeks; the last starts on Monday 28 December.
+    assert_eq!(days(&last), ["2026-12-28", "2027-12-27"]);
+}
+
+#[test]
+fn ordinal_weekdays_work_in_a_month_and_in_a_named_month() {
+    let second_tuesday = series("20260113T100000Z", "FREQ=MONTHLY;BYDAY=2TU;COUNT=3", "");
+    assert_eq!(
+        days(&second_tuesday),
+        ["2026-01-13", "2026-02-10", "2026-03-10"]
+    );
+    let thanksgiving = series(
+        "20261126T100000Z",
+        "FREQ=YEARLY;BYMONTH=11;BYDAY=4TH;COUNT=2",
+        "",
+    );
+    assert_eq!(days(&thanksgiving), ["2026-11-26", "2027-11-25"]);
+    let last_friday = series("20260130T100000Z", "FREQ=MONTHLY;BYDAY=-1FR;COUNT=2", "");
+    assert_eq!(days(&last_friday), ["2026-01-30", "2026-02-27"]);
+}
+
+#[test]
+fn interval_and_week_start_shape_weekly_rules() {
+    let event = series(
+        "20260102T100000Z",
+        "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;WKST=MO;COUNT=4",
+        "",
+    );
+    assert_eq!(
+        days(&event),
+        ["2026-01-02", "2026-01-12", "2026-01-16", "2026-01-26"]
+    );
+}
+
+#[test]
+fn until_is_inclusive_and_count_includes_excluded_dates() {
+    let until = series("20260101T100000Z", "FREQ=DAILY;UNTIL=20260103T100000Z", "");
+    assert_eq!(days(&until), ["2026-01-01", "2026-01-02", "2026-01-03"]);
+    let count = series(
+        "20260101T100000Z",
+        "FREQ=DAILY;COUNT=3",
+        "EXDATE:20260102T100000Z\r\n",
+    );
+    assert_eq!(days(&count), ["2026-01-01", "2026-01-03"]);
+    let rdate = series(
+        "20260101T100000Z",
+        "FREQ=DAILY;COUNT=2",
+        "RDATE:20260110T100000Z\r\n",
+    );
+    assert_eq!(days(&rdate), ["2026-01-01", "2026-01-02", "2026-01-10"]);
+}
+
+#[test]
+fn leap_day_series_skip_years_without_it() {
+    let event = series("20240229T100000Z", "FREQ=YEARLY;COUNT=2", "");
+    let got = starts(&event, "2024-01-01T00:00:00Z", "2040-01-01T00:00:00Z");
+    assert_eq!(
+        got,
+        [utc("2024-02-29T10:00:00Z"), utc("2028-02-29T10:00:00Z")]
+    );
+    let monthly = series("20260131T100000Z", "FREQ=MONTHLY;COUNT=3", "");
+    assert_eq!(days(&monthly), ["2026-01-31", "2026-03-31", "2026-05-31"]);
+}
+
+#[test]
+fn hourly_rules_step_by_the_interval() {
+    let event = series("20260101T100000Z", "FREQ=HOURLY;INTERVAL=5;COUNT=3", "");
+    let got = starts(&event, "2026-01-01T00:00:00Z", "2026-01-03T00:00:00Z");
+    assert_eq!(
+        got,
+        [
+            utc("2026-01-01T10:00:00Z"),
+            utc("2026-01-01T15:00:00Z"),
+            utc("2026-01-01T20:00:00Z")
+        ]
+    );
+}
+
+#[test]
+fn byhour_and_byminute_expand_each_day() {
+    let event = series(
+        "20260101T090000Z",
+        "FREQ=DAILY;BYHOUR=9,17;BYMINUTE=30;COUNT=3",
+        "",
+    );
+    let got = starts(&event, "2026-01-01T00:00:00Z", "2026-01-05T00:00:00Z");
+    assert_eq!(
+        got,
+        [
+            utc("2026-01-01T09:30:00Z"),
+            utc("2026-01-01T17:30:00Z"),
+            utc("2026-01-02T09:30:00Z")
+        ]
+    );
+}
+
+#[test]
+fn malformed_rules_are_refused() {
+    let start = series("20260101T100000Z", "FREQ=DAILY", "").start;
+    for rule in [
+        "",
+        "BYDAY=MO",
+        "FREQ=SECONDLY",
+        "FREQ=MINUTELY",
+        "FREQ=FORTNIGHTLY",
+        "FREQ=DAILY;INTERVAL=0",
+        "FREQ=DAILY;INTERVAL=-1",
+        "FREQ=DAILY;COUNT=0",
+        "FREQ=DAILY;COUNT=2;UNTIL=20260201T000000Z",
+        "FREQ=DAILY;COUNT=2;COUNT=3",
+        "FREQ=DAILY;FOO=1",
+        "FREQ=DAILY;BYHOUR=24",
+        "FREQ=MONTHLY;BYMONTHDAY=32",
+        "FREQ=MONTHLY;BYMONTHDAY=0",
+        "FREQ=YEARLY;BYMONTH=13",
+        "FREQ=YEARLY;BYMONTH=0",
+        "FREQ=YEARLY;BYDAY=0MO",
+        "FREQ=YEARLY;BYDAY=54MO",
+        "FREQ=WEEKLY;BYDAY=XX",
+        "FREQ=WEEKLY;BYWEEKNO=1",
+        "FREQ=YEARLY;BYYEARDAY=367",
+        "FREQ=DAILY;UNTIL=garbage",
+        "FREQ=DAILY;RSCALE=HEBREW",
+        "FREQ=YEARLY;BYEASTER=0",
+    ] {
+        assert!(validate_rule(rule, &start).is_err(), "{rule}");
+    }
+    let long = format!("FREQ=DAILY;BYDAY={}", vec!["MO"; 2_000].join(","));
+    assert!(validate_rule(&long, &start).is_err());
+    for rule in [
+        "FREQ=YEARLY;BYWEEKNO=1,-1;BYDAY=MO",
+        "FREQ=MONTHLY;BYDAY=-1SU;BYSETPOS=1",
+    ] {
+        assert!(validate_rule(rule, &start).is_ok(), "{rule}");
+    }
+}
+
+#[test]
+fn a_rule_that_never_matches_ends_without_instances() {
+    let event = series(
+        "20260101T100000Z",
+        "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30",
+        "",
+    );
+    assert!(days(&event).is_empty());
+    let monthly = series(
+        "20260131T100000Z",
+        "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=31;BYMONTH=2",
+        "",
+    );
+    assert!(days(&monthly).is_empty());
+}

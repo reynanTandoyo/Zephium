@@ -22,6 +22,7 @@ pub mod provider;
 pub mod recur;
 pub mod recurrence;
 pub mod reminders;
+mod rule;
 pub mod service;
 pub mod store;
 pub mod tz;
