@@ -12,7 +12,10 @@ vi.mock("../lib/settings-model", async (original) => ({
   ...(await original<typeof import("../lib/settings-model")>()),
   showPreviews: false,
 }));
-vi.mock("$domain/tabs", () => ({ tabs: { profile: () => ({ id: "profile" }) } }));
+vi.mock("$domain/tabs", () => ({
+  tabs: { profile: () => ({ id: "profile" }) },
+  ZERO_PROJECTION_REVISION: "0".repeat(32),
+}));
 vi.mock("$domain/permissions", () => ({
   sitePermissions: { list: async () => null, set: vi.fn() },
 }));
