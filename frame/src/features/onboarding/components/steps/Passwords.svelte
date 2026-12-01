@@ -33,9 +33,9 @@
   const KEEPASSXC: PasswordManagerId = "oboonakemofpalcgghocfoadofidjkkk";
 
   // The managers, then None, as one radio group of 12 places.
-  const places: readonly (PasswordManagerId | null)[] = [
-    ...PASSWORD_MANAGERS.map((manager) => manager.id),
-    null,
+  const places: readonly { id: PasswordManagerId | null; name: string | null }[] = [
+    ...PASSWORD_MANAGERS,
+    { id: null, name: null },
   ];
   let buttons = $state<HTMLButtonElement[]>([]);
   let current = $derived(chosen());
@@ -50,16 +50,16 @@
     if (step === 0) return;
     event.preventDefault();
     const next = (index + step + places.length) % places.length;
-    choose(places[next]);
+    choose(places[next]?.id ?? null);
     buttons[next]?.focus();
   }
 </script>
 
 <div class="passwords">
   <div class="managers" role="radiogroup" aria-label={m.onb_passwords_title()}>
-    {#each places as id, index (id ?? "none")}
+    {#each places as { id, name: label }, index (id ?? "none")}
       {@const on = current === id}
-      {@const name = id === null ? m.onb_passwords_none() : PASSWORD_MANAGERS[index].name}
+      {@const name = label ?? m.onb_passwords_none()}
       <button
         bind:this={buttons[index]}
         type="button"
