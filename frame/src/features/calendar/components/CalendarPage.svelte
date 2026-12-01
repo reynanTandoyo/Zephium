@@ -16,6 +16,7 @@
     Settings02Icon,
   } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
+  import { isComposing } from "$shared/lib/keyboard";
   import Button from "$shared/ui/Button";
   import EmptyState from "$shared/ui/EmptyState";
   import LazyView from "$shared/ui/LazyView";
@@ -330,7 +331,7 @@
 
   function keydown(event: KeyboardEvent) {
     if (event.defaultPrevented) return;
-    if (event.key === "Escape" && panel) {
+    if (event.key === "Escape" && panel && !isComposing(event)) {
       event.preventDefault();
       close();
       return;

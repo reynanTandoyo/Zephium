@@ -252,3 +252,21 @@ test("a rule list that cannot be read says why and offers a retry", async () => 
   await page.getByRole("button", { name: "Try again" }).click();
   await expect.element(page.getByText("No rules yet.")).toBeVisible();
 });
+
+test("Escape while an input method composes leaves the suggestion list open", async () => {
+  native.contacts.mockResolvedValue(ok([ann]));
+  render(AddressField, { label: "To" });
+  const input = page.getByRole("combobox", { name: "To" });
+  await input.fill("an");
+  await expect.element(page.getByRole("listbox")).toBeVisible();
+  const send = (composing: boolean) =>
+    input
+      .element()
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", isComposing: composing, bubbles: true }),
+      );
+  send(true);
+  await expect.element(page.getByRole("listbox")).toBeVisible();
+  send(false);
+  await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+});

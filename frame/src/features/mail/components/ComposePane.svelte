@@ -8,6 +8,7 @@
   import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
   import type { ComposeSession, MailStore } from "$domain/mail";
   import * as m from "$shared/i18n/messages";
+  import { isComposing } from "$shared/lib/keyboard";
   import Button from "$shared/ui/Button";
   import Field from "$shared/ui/Field";
   import Icon from "$shared/ui/Icon";
@@ -69,7 +70,7 @@
   class="compose"
   aria-label={m.mail_compose_title()}
   onkeydown={(event) => {
-    if (event.key === "Escape" && !confirming) {
+    if (event.key === "Escape" && !confirming && !isComposing(event)) {
       event.stopPropagation();
       close();
     } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
