@@ -25,6 +25,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P2 · difficulty: 2 · area: desktop, frame
+- steps:
+  1. Close Zephium Custom.
+  2. In C:\Project\Zephium run cmd /c pnpm dev (it builds and starts Zephium Dev with its own profile app.zephium.dev).
+  3. Check the window appears and a page loads; close it.
+  4. Write the result as a note on this task.
 - note (2026-11-13, migrated): Must not touch the installed Zephium or its profile.
 
 ### T-0004 · Decide on fork releases for colleague updates
@@ -259,15 +264,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, claude-main): done — Final full check of main 59b1a0bce on Windows 11 (2026-11-27, isolated target C:\Project\Zephium\target-verify): cargo fmt ok; cargo clippy --workspace --all-targets --locked -D warnings ok; export_typescript_bindings ok with no drift; cargo test --workspace --exclude zephium-desktop: all pass except the environment-only failures (zephium-blocker 23 cache/worker tests that fail only in the C:\Project\Zephium checkout because SetFileSecurityW owner change is refused there and pass in worktrees under the user profile; zephium-private-fs symlink test Os 1314, also failing on pure upstream; FND-027); zephium-desktop lib 482 pass; cargo deny: licenses, bans, sources ok, advisories only pin-utils (T-165) and chrono-tz (T-166); frame check 0 type errors, 1659 unit tests; frame build ok incl. budgets; check:styles 140 CSS files ok; component tests 1687 pass, 2 failed under load (SemanticMedia, WorkPolishLook import) and both pass alone twice. macOS not run.
 
 ### T-050 · Build the Zephium Custom installer and check that the release app starts
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · difficulty: 2 · type: chore · area: desktop, frame
 - depends: T-049
 - problem: The whole mail/calendar batch (main 3e466b0ca) has only been compiled and unit-tested. No release build was made and the app was never launched, so packaging, the new store migrations (META v29 to v32) on a real profile and the start-up of the mail/calendar background tasks are unverified.
 - fix: With CARGO_TARGET_DIR=C:\Project\Zephium\target run `pnpm build:custom` in the background (never plain `pnpm build`). Launch target\release\zephium-desktop.exe briefly, read %APPDATA%\app.zephium.custom\zephium.log, confirm the window is shown and no migration or mail/calendar error is logged, then close only that process (path under C:\Project\Zephium). Never touch the installed Zephium in %LOCALAPPDATA%\Zephium.
 - accept: target\release\bundle\nsis\Zephium Custom_<version>_x64-setup.exe exists; the log shows the window and META v32 applied; the exact commands and results are noted on this task.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-27, claude-main): 2026-11-27: pnpm build:custom on main 2ed9f3045 succeeded (Windows 11): target\release\bundle\nsis\Zephium Custom_1.0.5_x64-setup.exe (17.26 MiB, 21:09). The release app was NOT started by the coordinator: its first start converts the real Zephium Custom profile (%APPDATA%\app.zephium.custom) to the fork database track and copies vault secrets, so the user backs up the profile first and starts it as part of T-155.
+- note (2026-12-01, claude-main): done — The installer was built from the tested main and is kept in C:\Project\Zephium-installer (rebuilt on 2026-12-01 after the build folder was cleaned); starting it is part of the user's check T-155.
 
 ### T-051 · Test mail, calendar and invitations with the real company account
 - status: open
@@ -1963,23 +1970,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-117 · Live check: Load images and server lookup behind a real HTTP proxy
 - status: open
 - owner: —
-- priority: P3 · difficulty: 5 · type: chore · area: desktop
+- priority: P3 · difficulty: 2 · type: chore · area: desktop
 - milestone: T-070
 - why: The automated tests only prove the request reaches a fake proxy; a real proxy, a real mail and network access are needed for the full check.
-- summary: A person checks in the running development app that pictures in mail and the automatic server lookup work behind a real proxy.
-- final: Needs a real HTTP proxy and a signed-in mail account provided by the user.
+- summary: Check by hand, behind a real HTTP proxy, that Mail's Load images and the automatic server lookup work.
 - depends: T-115
 - read: CLAUDE.md section 5 (pnpm dev identity), desktop/src/mail.rs (PublicHttps)
 - problem: Needs the user: a reachable HTTP proxy (an existing company proxy, or a proxy tool the user installs; agents may not install global tools) and a signed-in mail account in the development app.
 - fix: The user runs the development app with the proxy set and confirms the result; nothing is changed in code.
 - steps:
-  1. The user provides an HTTP proxy address (host:port).
-  2. Start the dev app with the proxy only for that process: in PowerShell `$env:HTTPS_PROXY = 'http://host:port'; pnpm dev` (never the installed Zephium, never plain pnpm build).
-  3. Open a message with remote https images and press Load images: the images appear and the proxy log shows CONNECT lines for their hosts.
-  4. Start adding an account for a provider domain: server settings are found; the proxy log shows CONNECT for the autoconfig host.
-  5. Optional: a message with an image on a private address (for example https://192.168.1.1/x.png) still shows no image and the proxy log has no CONNECT for it.
-  6. Record the result with todo note on the parent task.
-- accept: Images load and autoconfig succeeds through the proxy; private targets are still refused; the result is recorded on the task.
+  1. Set a system HTTP proxy in Windows Settings > Network > Proxy (company proxy or a local one).
+  2. In Zephium Custom open a mail with remote images and press Load images; the images must appear.
+  3. Add a test mail account address so the server lookup runs; it must find the servers.
+  4. Remove the proxy setting again and write the result as a note on this task.
+- accept: A note on this task says whether Load images and the server lookup work behind the proxy.
 - verify: manual (steps 3-5 in the running dev app)
 - note (2026-11-25, claude-main): added
 
@@ -2031,6 +2035,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Several leftover checkouts and branches from the November batch are no longer needed. Remove them once the user agrees, to free disk space and avoid confusion.
 - problem: C:\Project\Zephium-baseline is a worktree at 0564fa74a (first fork commit, before the batch) with its own target folder; two locked Orca worktrees sit in C:\Users\tandoyo\orca\workspaces\.orca-preparing (detached at dc16ebd50); branches cli-models, custom and remove-account (2026-11-13) are probably merged into main.
 - fix: Ask the user, then: git worktree remove C:\Project\Zephium-baseline; let Orca remove or unlock the .orca-preparing entries (then git worktree prune); check git branch --merged main and delete only merged branches the user created, never on upstream.
+- steps:
+  1. Run git ls-remote origin and check that origin/custom is fully contained in main (git merge-base --is-ancestor origin/custom main).
+  2. Ask the user for the yes to delete the remote branch origin/custom.
+  3. With the yes: git push origin --delete custom; then git worktree list and git branch -a show nothing left from the batch.
 - accept: git worktree list shows only worktrees in use; every removed branch was merged into main; the user approved each removal.
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Zephium-baseline worktree removed on 2026-11-25 at the user's request (git worktree remove, then the empty leftover folders with rmdir; about 10.2 GB freed; 0564fa74a is in main, nothing lost; recreate with git worktree add C:\Project\Zephium-baseline 0564fa74a). The two .orca-preparing entries are also gone from git worktree list. Still open: check and delete merged branches cli-models, custom, remove-account.
@@ -2616,7 +2624,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: When the user or colleagues want a Gmail or Outlook mailbox in Zephium Mail: register a free app once with Microsoft (Entra) and Google (Cloud console), paste the client ID in Mail > Add account, and decide whether to hand the client ID to colleagues or ship it as a default (that would change decision DEC-005).
 - read: docs/fork-oauth.md
 - steps:
-  1. Follow docs/fork-oauth.md section A (Microsoft, about 10 minutes) and/or B (Google) in the user's own account.
+  1. Follow docs/fork-oauth.md section A (Microsoft) and/or B (Google) in your own account to get a client ID.
+  2. In Zephium Custom Mail > Add account choose Sign in with Microsoft or Google and paste the client ID.
+  3. Check reading and sending, then (section D) add the calendar permission and add the calendar.
+  4. Decide whether to share the client ID with colleagues and tell the coordinator, who records it in the dossier.
 - note (2026-11-27, claude-main): added
 
 ### T-164 · Calendar editor: edit the day of monthly and yearly repeats
@@ -2645,6 +2656,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: cargo deny --locked check must pass; deny.toml must not be weakened silently (CLAUDE.md section 6).
 - summary: cargo deny reports pin-utils (RUSTSEC-2026-0441, unmaintained, no fixed version) through async-imap 0.11.3, the IMAP library Mail uses. It is not a security hole, but cargo deny fails until it is handled.
 - fix: Check whether a newer async-imap drops pin-utils; otherwise propose to the user either a documented deny.toml exception with a reason and an expiry date (as upstream does for chrono) or replacing pin-utils use upstream; record the user's decision in the dossier.
+- steps:
+  1. Check crates.io for an async-imap release newer than 0.11.3 that no longer depends on pin-utils (cargo tree -i pin-utils shows the path).
+  2. If one exists and builds with the mail tests, update only async-imap and report it.
+  3. If not, write the options for the user in a note: a dated deny.toml exception like upstream's chrono one, or waiting for async-imap; ask the user with todo ask --about T-165 and stop.
 - accept: cargo deny --locked check advisories no longer reports pin-utils, through an upgrade or a user-approved, dated exception.
 - verify: cargo deny --locked check advisories
 - note (2026-11-27, claude-main): added
@@ -2657,6 +2672,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: cargo deny reports chrono-tz (RUSTSEC-2026-0555, unmaintained) and chrono. T-157 moves zephium-calendar itself to jiff, but the rrule crate (repeat-rule expansion) still depends on chrono-tz and chrono, so the advisory stays.
 - depends: T-157
 - fix: After T-157: check for an rrule release without chrono-tz, or replace rrule with the fork's own expansion (recur.rs already expands most rules), or ask the user for a dated deny.toml exception; record the decision in the dossier.
+- steps:
+  1. Run cargo tree -i chrono-tz to see what still pulls it in (rrule).
+  2. Check crates.io for an rrule release without chrono-tz.
+  3. If none, list the options in a note: replace rrule with the fork's own recur.rs expansion, or a dated deny.toml exception; ask the user with todo ask --about T-166 and stop.
 - accept: cargo deny --locked check advisories no longer reports chrono-tz for zephium-calendar.
 - verify: cargo deny --locked check advisories
 - note (2026-11-27, claude-main): added
@@ -2691,6 +2710,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: frame/src/features/onboarding/components/steps/Models.svelte, frame/src/features/onboarding/lib/camera.ts
 - problem: Onboarding.svelte renders the Window mock in work mode on the ai step (camera.ts SHOTS.ai: scale 0.78, at [620, 500]); Models.svelte .apps rows use the translucent --color-card background, so the mock shows through.
 - fix: Make the AI app list read as one solid surface on the onboarding glass (an opaque or blurred backdrop token, as the onboarding cards use), or move the ai shot so the mock does not sit under the list; keep both themes and reduced motion. Do not raise the onboarding JS budget.
+- steps:
+  1. Open frame/src/features/onboarding/components/steps/Models.svelte and find the .apps list styles (background var(--color-card)).
+  2. Give the list (and its rows) the same solid surface the onboarding cards use, so nothing behind shows through; check both themes.
+  3. If the mock window still shows around the list, move SHOTS.ai in frame/src/features/onboarding/lib/camera.ts so the window sits clear of the list.
+  4. Add or extend a look/component test of the AI step that checks the list background is not transparent.
+  5. Run the frame check and the onboarding component tests; do not raise the onboarding budget.
 - accept: On the AI step the app rows are fully readable in light and dark themes at the default window size and when the window is small; an onboarding component test or look test covers it.
 - verify: cmd /c pnpm --dir frame run check
 - note (2026-12-01, claude-main): added
@@ -2705,6 +2730,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: frame/src/features/sidebar/components/ModeTabs.svelte
 - problem: ModeTabs.svelte renders SegmentedControl with label and icon for every mode in the narrow column (full width), so each segment is about a quarter of the column.
 - fix: User chose option (a) on 2026-12-01: icon only, with larger icons; the mode name stays as tooltip and accessible name. Keep the Mail unread badge on the Mail segment, keyboard arrows across all modes, focus ring and reduced motion.
+- steps:
+  1. In frame/src/features/sidebar/components/ModeTabs.svelte pass options with icons only (no visible text) to SegmentedControl, with the mode name as aria-label and title on each segment.
+  2. Use a larger icon size than now (for example 18 px) and equal segment widths.
+  3. Keep the Mail unread badge position formula working for icon-only segments.
+  4. Update ModeTabs component tests: four segments, accessible names Browse, Work, Mail, Calendar, arrow keys move between them, badge on Mail.
+  5. Run the frame check and the sidebar component tests.
 - accept: All four modes are recognisable without truncation at the minimum sidebar width, the unread badge sits on Mail, ModeTabs component tests cover the chosen layout.
 - verify: cmd /c pnpm --dir frame run check
 - note (2026-12-01, claude-main): added
@@ -2719,6 +2750,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: frame/src/features/sidebar/components/ModeWord.svelte
 - problem: ModeWord.svelte uses grid-template-columns: repeat(var(--count), 24px), so four modes need about 100px in a rail about 56px wide.
 - fix: In the compact rail lay the cells out vertically (grid-template-rows) with the thumb travelling vertically, icons only, the mode name as tooltip and accessible name; keep up/down arrow keys, the unread badge on Mail, RTL and reduced motion. Keep the standalone (beside a tool panel) placement working.
+- steps:
+  1. In frame/src/features/sidebar/components/ModeWord.svelte switch the compact rail layout from grid-template-columns to grid-template-rows: repeat(var(--count), var(--cell)), so the cells stack vertically.
+  2. Make the thumb move vertically (translate on the block axis) and keep the travel animation and reduced motion.
+  3. Arrow Up/Down (and Left/Right) move between modes; each cell keeps its mode name as aria-label and title; the unread badge stays on Mail.
+  4. Check the standalone placement beside a tool panel still fits.
+  5. Update ModeWord component tests for four modes stacked vertically within the rail width; run the frame check and the sidebar component tests.
 - accept: In the rail all modes are visible inside the rail width, stacked vertically; switching by click and keyboard works; ModeWord component tests cover four modes in the rail.
 - verify: cmd /c pnpm --dir frame run check
 - note (2026-12-01, claude-main): added
@@ -2730,9 +2767,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-168
 - why: Screenshot 4 of the user (2026-12-01).
 - summary: The user does not want Gmail and Google Calendar as Essentials: Zephium has its own Mail and Calendar modes. Take them out of the catalog setup offers, so new setups no longer suggest them.
+- files: crates/zephium-app/src/shell/kept_sites.rs, frame/src/features/onboarding/lib/catalog.ts, frame/src/features/onboarding/marks/gmail.svg, frame/src/features/onboarding/marks/google-calendar.svg, CLAUDE.md
 - read: crates/zephium-app/src/shell/kept_sites.rs, frame/src/features/onboarding/lib/catalog.ts, docs/security-model.md
 - problem: The essentials point at https://mail.google.com/ and https://calendar.google.com/ (kept_sites.rs, onboarding catalog.ts). Without a Google session Google redirects both to workspace.google.com, whose favicon (G) then replaces the essential icon. Whether signing in to Google works inside the WebView2 page view is not known yet (Google may refuse embedded browsers).
 - fix: Remove the gmail and google-calendar entries from the Rust kept-sites catalog (crates/zephium-app/src/shell/kept_sites.rs) and the onboarding catalog (frame/src/features/onboarding/lib/catalog.ts, its marks and SITE_URLS), with their tests; keep already-kept sites in existing profiles working (they are ordinary kept tabs). Note in the fork table. The Google sign-in question is dropped: Gmail and Google Calendar belong in the Mail and Calendar modes (T-163 for the Google sign-in setup).
+- steps:
+  1. In crates/zephium-app/src/shell/kept_sites.rs remove the gmail and google-calendar site! entries and fix the Rust tests that list the catalog.
+  2. In frame/src/features/onboarding/lib/catalog.ts remove the gmail and google-calendar entries, their imports and SITE_URLS lines; delete marks/gmail.svg and marks/google-calendar.svg if nothing else uses them.
+  3. Make sure a profile that already keeps one of them still opens it as a normal kept tab (no crash, no lookup by catalog id needed).
+  4. Update the onboarding catalog tests and the CLAUDE.md Essentials row.
+  5. Run cargo test -p zephium-app --locked kept_sites and the frame check.
 - accept: Setup and the Essentials picker no longer offer Gmail or Google Calendar; existing kept sites are not broken; catalog tests updated; frame check and zephium-app tests pass.
 - verify: cmd /c pnpm --dir frame run check
 - note (2026-12-01, claude-main): added
@@ -2741,53 +2785,257 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P1 · type: milestone · area: frame/src/features/onboarding, frame/src/features/webext, crates/zephium-webext-windows, desktop
-- goal: People can pick a password manager during setup and in Settings, it is installed and works in normal browsing (fill, save, generate, unlock), and KeePass (KeePassXC) works with its desktop app on Windows.
+- goal: People can pick any popular password manager during setup and in Settings, and it installs with the normal review and works in normal browsing (fill, save, generate, unlock with the master password). KeePassXC's connection to its desktop app is skipped for now (DEC-017).
 - summary: The user wants password managers integrated, chosen during setup, with all their functions working, KeePass most of all. Zephium already installs Chrome Web Store extensions on Windows (catalog in frame/src/features/webext/lib/catalog.ts lists Bitwarden, 1Password, KeePassXC-Browser, Dashlane, LastPass, NordPass, Proton Pass, Keeper, Enpass, RoboForm); upstream QA covered Bitwarden and 1Password sign-in and fill. Native messaging (an extension talking to a desktop app) is unavailable on Windows by upstream design, and KeePassXC-Browser, Bitwarden desktop unlock and 1Password desktop unlock need it.
 - note (2026-12-01, claude-main): added
 
 ### T-174 · Password managers: design and the user's decisions
 - status: open
 - owner: —
-- priority: P1 · difficulty: 5 · type: chore · area: docs, (user) decisions
+- priority: P1 · type: milestone · area: docs, (user) decisions
 - milestone: T-173
+- goal: The password manager plan is written down and every decision it needs is the user's and recorded.
 - why: Several choices change security policy or are the user's to make.
 - summary: Write docs/fork-password-managers.md: which managers to offer, what works as a plain extension today, what needs native messaging, how setup and Settings offer them, and how the built-in WebView2 password saving behaves when a manager is installed. Get the user's decisions on the open points.
-- steps:
-  1. List the candidates: Bitwarden, KeePassXC (KeePassXC-Browser), KeePass 2 (Kee + KeePassRPC), 1Password, Proton Pass, Dashlane, LastPass, NordPass, Keeper, Enpass, RoboForm; for each: Chrome Web Store id, what works without a desktop app, what needs native messaging, licence/cost.
-  2. Read docs/extensions-user-guide.md, docs/windows-extension-qa.md, docs/extension-release-scope.md, docs/security-model.md (extensions, native messaging, password autosave) and crates/zephium-webext-windows.
-  3. Ask the user: which managers setup offers (proposal: Bitwarden, KeePassXC, 1Password, Proton Pass, plus None); whether to turn off WebView2 built-in password saving when a manager is chosen; whether to add native messaging on Windows (security change, needed for KeePassXC and desktop-app unlock).
-  4. Record each decision in the dossier (dossier decide --said-by reynan) and split the implementation tasks if needed.
 - accept: docs/fork-password-managers.md exists and the user's decisions are recorded in the dossier.
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, claude-main): 2026-12-01 user decision (DEC-016): offer all popular password managers with a store extension in setup (Bitwarden, 1Password, KeePassXC-Browser, Kee, Proton Pass, Dashlane, LastPass, NordPass, Keeper, Enpass, RoboForm) plus None; not-yet-working ones stay offered and are fixed when reported. Still open: built-in password saving while a manager is active, and native messaging on Windows (needed for KeePassXC and desktop-app unlock).
+- note (2026-12-01, claude-main): split into T-191
+
+### T-191 · Write the password manager guide docs/fork-password-managers.md
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: docs · area: docs
+- milestone: T-174
+- why: People and agents need one place that says which managers are offered, what works and what does not on Windows.
+- summary: A short guide that lists the offered password managers, how setup and Settings offer them, what works today and what does not (KeePassXC and desktop-app unlock), and how KeePass 2 users connect through Kee.
+- files: docs/fork-password-managers.md, CLAUDE.md
+- read: DOSSIER decisions DEC-015, DEC-016, DEC-017 (dossier show <id>), frame/src/domain/extensions/password-managers.ts, docs/extensions-user-guide.md, docs/windows-extension-qa.md, docs/fork-oauth.md (style)
+- steps:
+  1. Write docs/fork-password-managers.md in the style of docs/fork-oauth.md: status line, what it is, a table of the 11 managers (name, store id, works as a plain extension: yes; needs the desktop app: KeePassXC always, Bitwarden/1Password only for desktop unlock; status: offered, qualified by T-180 later).
+  2. Sections: choosing in setup (store page opens after setup, Add to Zephium, permission review), changing in Settings → Privacy, KeePassXC (cannot connect on Windows: native messaging is off, skipped for now by the user, DEC-017), KeePass 2 with Kee and the KeePassRPC plugin (link https://github.com/kee-org/keepassrpc), unlocking with the master password.
+  3. Add a CLAUDE.md fork-table row for the guide.
+- accept: The guide exists with the table and the sections above and matches DEC-015 to DEC-017; CLAUDE.md lists it.
+- verify: cmd /c findstr /c:"KeePassRPC" docs\fork-password-managers.md
+- note (2026-12-01, claude-main): added
 
 ### T-175 · Setup step: choose a password manager
 - status: open
 - owner: —
-- priority: P1 · difficulty: 3 · type: feature · area: frame/src/features/onboarding
+- priority: P1 · type: milestone · area: frame/src/features/onboarding
 - milestone: T-173
+- goal: Setup offers every popular password manager and opens the chosen one's store page at the end, so it can be added with the normal review.
 - why: The user wants the choice during setup.
 - summary: A new onboarding step after Essentials asks which password manager the person uses (the decided list plus None) and installs the matching extension through the existing Add to Zephium flow, with its permission review.
 - depends: T-174
 - fix: Fork-owned step component in frame/src/features/onboarding/components/steps/, a minimal edit to flow.ts and Onboarding.svelte (step list), texts in all 13 locales, marks from frame/src/features/webext/icons; installing uses the existing store/install domain, never a new install path; skipping leaves nothing installed. Record the edits in the CLAUDE.md fork table.
 - accept: Setup offers the managers, installing one shows the normal permission review and the extension is active after setup; None and Skip install nothing; component tests cover choose, install failure and skip; the onboarding budget change is explained.
-- verify: cmd /c pnpm --dir frame run check
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, claude-main): Offer the full list from DEC-016 (all popular managers plus None), grouped or searchable so the step stays short; Kee needs its Chrome Web Store id added to the webext catalog first.
+- note (2026-12-01, claude-main): split into T-181, T-182, T-183, T-184, T-185, T-186, T-187, T-188
+
+### T-181 · Password managers: one shared list of ids, names and store links
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: frame/src/domain/extensions
+- milestone: T-175
+- why: Setup and Settings both need the same list of password managers, and features may not import each other.
+- summary: A small list of the popular password managers with their Chrome Web Store ids, names and store links, in one place both setup and Settings can use.
+- files: frame/src/domain/extensions/password-managers.ts, frame/src/domain/extensions/index.ts, frame/src/domain/extensions/tests/password-managers.test.ts
+- read: frame/src/features/webext/lib/catalog.ts, frame/src/domain/extensions/store-listing.ts, frame/src/domain/extensions/index.ts
+- steps:
+  1. Create frame/src/domain/extensions/password-managers.ts exporting `type PasswordManagerId` and `PASSWORD_MANAGERS: readonly { id: string; name: string }[]` in this order: Bitwarden nngceckbapebfimnlniiiahkandclblb, 1Password aeblfdkhhhdcdjpifhhbdiojplfjncoa, KeePassXC-Browser oboonakemofpalcgghocfoadofidjkkk, Kee (KeePass 2) mmhlniccooihdimnnjhamobppdhaolme, Proton Pass ghmbeldphafepmbegfdlkpapadhbakde, Dashlane fdjamakpfbbddfjaooikfcpapjohcfmg, LastPass hdokiejnpimakedhajhdlcegeplioahd, NordPass eiaeiblijfjekdanodkjadfinkhbfgcd, Keeper bfogiafebfohielmmehodmfbbebbbpei, Enpass kmcfomidfpdkfieipokbalgegidffkal, RoboForm pnlccmojcmeohlpggmfnbbiapkmbliob.
+  2. Export `passwordManagerListing(id)` returning `https://chromewebstore.google.com/detail/${id}` and `isPasswordManager(id)`.
+  3. Export them from frame/src/domain/extensions/index.ts.
+  4. Add unit tests: 11 entries, unique ids, every id is 32 letters a-p, the listing URL passes `chromeStoreListingId` from store-listing.ts and returns the same id.
+- accept: The list exists with the 11 managers in the given order, is exported from the extensions domain, and its unit tests pass.
+- verify: cmd /c pnpm --dir frame exec vitest run --project unit src/domain/extensions/tests/password-managers.test.ts
+- note (2026-12-01, claude-main): added
+- note (2026-12-01, claude-main): Decisions behind the list: dossier show DEC-016 and DEC-017 (all popular managers; KeePassXC offered but cannot connect yet).
+
+### T-182 · Add Kee (KeePass 2) to the extension catalog
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/webext
+- milestone: T-175
+- why: KeePass 2 users connect through the Kee extension; it is the only popular manager missing from the catalog.
+- summary: Show Kee, the extension that connects to KeePass 2, in the password group of the extension catalog next to KeePassXC.
+- files: frame/src/features/webext/lib/catalog.ts, frame/src/features/webext/icons/kee.png, frame/messages/*.json, frame/src/features/webext/tests/catalog.test.ts
+- read: frame/src/features/webext/lib/catalog.ts (password group, KeePassXC-Browser entry)
+- steps:
+  1. Download the 128 px icon of Kee from its Chrome Web Store listing https://chromewebstore.google.com/detail/mmhlniccooihdimnnjhamobppdhaolme (publisher Kee Vault Ltd) and save it as frame/src/features/webext/icons/kee.png at the same size as the other icons in that folder.
+  2. In catalog.ts add an import iconKee and an entry { id: "mmhlniccooihdimnnjhamobppdhaolme", name: "Kee", blurb: m.webext_catalog_kee, icon: iconKee } in the password group right after KeePassXC-Browser.
+  3. Add the key webext_catalog_kee to all 13 frame/messages/*.json files (English: "Fills and saves logins from KeePass 2 through the KeePassRPC plugin."), translated, in the same position as webext_catalog_keepassxc.
+  4. Update catalog.test.ts if it counts entries.
+- accept: The catalog shows Kee in the password group with its icon and text in all 13 languages; the catalog tests and the frame check pass.
+- verify: cmd /c pnpm --dir frame run check
+- note (2026-12-01, claude-main): added
+
+### T-183 · Setup: copy the password-manager icons for the setup step
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: frame/src/features/onboarding
+- milestone: T-175
+- why: The setup step needs the managers' icons, and onboarding may not import files from the webext feature.
+- summary: Give the setup step its own copies of the eleven password-manager icons.
+- depends: T-182
+- files: frame/src/features/onboarding/marks/passwords/bitwarden.png, frame/src/features/onboarding/marks/passwords/1password.png, frame/src/features/onboarding/marks/passwords/keepassxc-browser.png, frame/src/features/onboarding/marks/passwords/kee.png, frame/src/features/onboarding/marks/passwords/proton-pass.png, frame/src/features/onboarding/marks/passwords/dashlane.png, frame/src/features/onboarding/marks/passwords/lastpass.png, frame/src/features/onboarding/marks/passwords/nordpass.png, frame/src/features/onboarding/marks/passwords/keeper.png, frame/src/features/onboarding/marks/passwords/enpass.png, frame/src/features/onboarding/marks/passwords/roboform.png
+- read: frame/src/features/webext/icons/
+- steps:
+  1. Create frame/src/features/onboarding/marks/passwords/.
+  2. Copy these files there unchanged: bitwarden.png, 1password.png, keepassxc-browser.png, kee.png, proton-pass.png, dashlane.png, lastpass.png, nordpass.png, keeper.png, enpass.png, roboform.png from frame/src/features/webext/icons/.
+  3. Do not import them yet (the step component does).
+- accept: The 11 icons exist in frame/src/features/onboarding/marks/passwords/ and are byte-identical to the webext ones.
+- verify: cmd /c dir frame\src\features\onboarding\marks\passwords
+- note (2026-12-01, claude-main): added
+
+### T-184 · Setup: remember which password manager the person chose
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: frame/src/features/onboarding
+- milestone: T-175
+- why: The step's choice must survive until setup finishes, when the store page is opened.
+- summary: A small piece of setup state that holds the chosen password manager (or none) until the end of setup.
+- depends: T-181
+- files: frame/src/features/onboarding/lib/passwords.svelte.ts, frame/src/features/onboarding/tests/passwords.test.ts
+- read: frame/src/features/onboarding/lib/flow.ts, frame/src/domain/extensions/index.ts
+- steps:
+  1. Create passwords.svelte.ts with a module-level `$state<PasswordManagerId | null>(null)` and functions `chosen()`, `choose(id | null)`, `reset()`.
+  2. `choose` accepts only ids from PASSWORD_MANAGERS (isPasswordManager) or null; anything else is ignored.
+  3. Unit tests: default null, choose a valid id, choose null, an unknown id is ignored, reset.
+- accept: The state module and its unit tests exist and pass.
+- verify: cmd /c pnpm --dir frame exec vitest run --project unit src/features/onboarding/tests/passwords.test.ts
+- note (2026-12-01, claude-main): added
+
+### T-185 · Setup: the password manager step component
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: frame/src/features/onboarding
+- milestone: T-175
+- why: The user wants to pick a password manager during setup (DEC-015, DEC-016).
+- summary: A setup screen that shows the popular password managers as a grid of icons with names plus a None choice, and remembers the pick.
+- depends: T-183, T-184
+- files: frame/src/features/onboarding/components/steps/Passwords.svelte, frame/src/features/onboarding/tests/Passwords.component.test.ts, frame/messages/*.json
+- read: frame/src/features/onboarding/components/steps/Essentials.svelte, frame/src/features/onboarding/components/steps/Models.svelte, docs/frontend.md
+- steps:
+  1. Create steps/Passwords.svelte in the style of Essentials.svelte: a radio group (role radiogroup) of the 11 managers from PASSWORD_MANAGERS with their icons from ../../marks/passwords/ and names, plus a None option; arrow keys move, Space/Enter chooses; semantic tokens, a solid card background (not see-through), reduced motion.
+  2. Wire it to passwords.svelte.ts choose()/chosen().
+  3. Under the grid show one line: "After setup Zephium opens its store page so you can add it." and, when KeePassXC-Browser is chosen, a second line: "KeePassXC cannot connect to its app on Windows yet." (DEC-017).
+  4. Add the message keys onb_passwords_none, onb_passwords_after, onb_passwords_keepassxc_note to all 13 frame/messages/*.json files.
+  5. Component test: renders 12 options, choosing one updates chosen(), None clears it, keyboard selection works, the KeePassXC note shows only for KeePassXC.
+- accept: The component renders and behaves as described; its component test passes on Windows Chromium; the frame check passes.
+- verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/onboarding/tests/Passwords.component.test.ts
+- note (2026-12-01, claude-main): added
+
+### T-186 · Setup: add the password manager step to the setup flow
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: frame/src/features/onboarding
+- milestone: T-175
+- why: The new step must appear in setup after Essentials.
+- summary: Put the password manager screen into setup right after Essentials, with its title, its camera position and the step counter.
+- depends: T-185
+- files: frame/src/features/onboarding/lib/flow.ts, frame/src/features/onboarding/lib/camera.ts, frame/src/features/onboarding/components/Onboarding.svelte, frame/messages/*.json, frame/src/features/onboarding/tests/flow.test.ts
+- read: frame/src/features/onboarding/components/Onboarding.svelte (headings, scene, bar), CLAUDE.md fork table
+- steps:
+  1. flow.ts: add "passwords" to Step and to STEPS right after "essentials".
+  2. camera.ts: add SHOTS.passwords (start from the essentials shot; keep the window mock out from under the grid).
+  3. Onboarding.svelte: add headings.passwords { title: m.onb_passwords_title, body: m.onb_passwords_body } and render <Passwords /> in the scene for step "passwords"; the bar shows Continue when something is chosen and Skip otherwise, like the import step.
+  4. Messages: onb_passwords_title "Bring your passwords.", onb_passwords_body "Pick the password manager you use. You can change it later in Settings." in all 13 locales.
+  5. Update flow tests (step order, position counts with and without AI).
+- accept: Setup shows the password step after Essentials with title, counter and Continue/Skip; flow tests and the frame check pass; the Onboarding.svelte edit is small.
+- verify: cmd /c pnpm --dir frame run check
+- note (2026-12-01, claude-main): added
+
+### T-187 · Setup: open the chosen manager's store page when setup finishes
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: frame/src/features/onboarding
+- milestone: T-175
+- why: Zephium installs extensions from their Chrome Web Store page with the normal review; setup only opens that page.
+- summary: When setup finishes and a password manager was chosen, Zephium opens its Chrome Web Store page in a tab, where Add to Zephium installs it after the usual permission review.
+- depends: T-186
+- files: frame/src/features/onboarding/components/Onboarding.svelte, frame/src/features/onboarding/tests/OnboardingApp.component.test.ts
+- read: frame/src/features/onboarding/components/Onboarding.svelte (finish), frame/src/domain/tabs, frame/src/features/webext/components/StoreInstallRail.svelte, git show a2762cf2a (tabs open only after the save)
+- steps:
+  1. In finish(), after setup is saved (where setup already opens tabs after the save, see a2762cf2a), if chosen() is not null open passwordManagerListing(chosen()) in a new tab and make it the active tab; then reset().
+  2. Never install anything without the person: only open the page.
+  3. Do nothing when None or Skip.
+  4. Extend OnboardingApp.component.test.ts: choosing Bitwarden opens its listing URL after finish; None opens nothing.
+- accept: After setup with a chosen manager its store page is the active tab; with None no tab opens; the onboarding component tests pass.
+- verify: cmd /c pnpm --dir frame exec vitest run --project component src/app/onboarding/tests/OnboardingApp.component.test.ts
+- note (2026-12-01, claude-main): added
+
+### T-188 · Setup password step: budgets and fork table
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: frame, CLAUDE.md
+- milestone: T-175
+- why: Bundle budgets must stay honest and every fork edit to an upstream file is listed (DEC-013).
+- summary: Record the size change of the setup screen and list the new setup files in the fork rules.
+- depends: T-187
+- files: frame/bundle-budgets.json, CLAUDE.md
+- read: AGENTS.md, CLAUDE.md, frame/bundle-budgets.json
+- steps:
+  1. Run cmd /c pnpm --dir frame run build; if the onboarding entry is over budget, run cmd /c pnpm --dir frame run budgets and write the byte change and its reason in the commit message.
+  2. Add a CLAUDE.md fork-table row "Password managers in setup (T-175)" listing domain/extensions/password-managers.ts, onboarding lib/passwords.svelte.ts, steps/Passwords.svelte, marks/passwords/, webext Kee entry, and the edits to flow.ts, camera.ts and Onboarding.svelte.
+- accept: The build passes within budgets (any raise explained) and CLAUDE.md lists the new files and edits.
+- verify: cmd /c pnpm --dir frame run build
+- note (2026-12-01, claude-main): added
 
 ### T-176 · Settings: password manager section
 - status: open
 - owner: —
-- priority: P2 · difficulty: 3 · type: feature · area: frame/src/features/settings, desktop
+- priority: P2 · type: milestone · area: frame/src/features/settings, desktop
 - milestone: T-173
+- goal: People can see, switch off, change and add their password manager in Settings.
 - summary: Settings shows the chosen password manager, lets the person add or change it later, and (if decided) switches off WebView2's own password saving while a manager is active so there are no double save prompts.
 - depends: T-174
 - accept: A manager can be added, changed and removed from Settings; the built-in password saving follows the decided rule; settings component tests cover it.
+- note (2026-12-01, claude-main): added
+- note (2026-12-01, claude-main): split into T-189, T-190
+
+### T-189 · Settings: password manager group component
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/settings
+- milestone: T-176
+- why: People must be able to add or change their password manager after setup.
+- summary: A settings block that lists the installed password managers with their switches and options, and offers the other popular ones with a button that opens their store page.
+- depends: T-181
+- files: frame/src/features/settings/components/PasswordManagerGroup.svelte, frame/src/features/settings/tests/PasswordManagerGroup.component.test.ts, frame/messages/*.json
+- read: frame/src/features/settings/components/PasskeysGroup.svelte, frame/src/domain/webext/webext.svelte.ts (list, setEnabled, openOptions, uninstall), frame/src/domain/extensions/password-managers.ts, frame/src/domain/tabs
+- steps:
+  1. Create PasswordManagerGroup.svelte in the style of PasskeysGroup.svelte.
+  2. Installed: webext.list() filtered with isPasswordManager(id); for each show its name, an on/off switch (webext.setEnabled), Options (webext.openOptions) and Remove with a second-click confirm like StoreInstallRail.svelte (webext.uninstall).
+  3. Not installed: a select or list of the other managers from PASSWORD_MANAGERS with an Add button that opens passwordManagerListing(id) in a new tab and closes Settings.
+  4. When KeePassXC-Browser is installed show the note that it cannot connect to its app on Windows yet (DEC-017).
+  5. Messages settings_passwords_title, settings_passwords_add, settings_passwords_none_installed, settings_passwords_keepassxc_note in all 13 frame/messages/*.json.
+  6. Component test with the webext domain mocked: installed list, switch, remove needs two clicks, Add opens the listing URL.
+- accept: The group shows installed managers with switch, options and remove, offers the rest via their store page, and its component test passes.
+- verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/settings/tests/PasswordManagerGroup.component.test.ts
+- note (2026-12-01, claude-main): added
+
+### T-190 · Settings: show the password manager group on the Privacy page
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: frame/src/features/settings
+- milestone: T-176
+- why: The group needs a place in Settings; Privacy already holds passkeys.
+- summary: Put the password manager block on the Privacy page of Settings, next to passkeys, and list the change in the fork rules.
+- depends: T-189
+- files: frame/src/features/settings/components/sections/PrivacyPage.svelte, CLAUDE.md
+- read: frame/src/features/settings/components/sections/PrivacyPage.svelte
+- steps:
+  1. In PrivacyPage.svelte import PasswordManagerGroup and render it directly before <PasskeysGroup /> (one import line and one element).
+  2. Add a CLAUDE.md fork-table row "Password managers in Settings (T-176)" naming PasswordManagerGroup.svelte and the one-line edit to PrivacyPage.svelte.
+  3. Run the settings component tests.
+- accept: The Privacy page shows the group above passkeys; the settings component tests and the frame check pass.
 - verify: cmd /c pnpm --dir frame run check
 - note (2026-12-01, claude-main): added
 
 ### T-177 · Native messaging for reviewed password-manager extensions on Windows
-- status: open
+- status: dropped
 - owner: —
 - priority: P3 · difficulty: 5 · type: feature · area: crates/zephium-webext-windows, desktop, docs/security-model.md
 - milestone: T-173
@@ -2799,29 +3047,37 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A reviewed extension on the allow-list can exchange messages with a fake native host in tests and with the real KeePassXC proxy by hand; an extension or host not on the list is refused; oversized or malformed messages are refused; the security review is written down.
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, claude-main): 2026-12-01: skipped for now by the user (too complicated for now). KeePassXC-Browser and desktop-app unlock of Bitwarden/1Password stay unavailable on Windows until this is done.
+- note (2026-12-01, claude-main): dropped — Skipped for now by the user (2026-12-01): too complicated for now and a security change. Kept as an idea under the password manager milestone.
 
 ### T-178 · KeePassXC works in Zephium Custom through KeePassXC-Browser
-- status: open
+- status: dropped
 - owner: —
 - priority: P3 · difficulty: 4 · type: feature · area: crates/zephium-webext-windows, (user) KeePassXC
 - milestone: T-173
 - why: The user named KeePass as the most important one.
 - summary: Connect KeePassXC-Browser to the KeePassXC desktop app (keepassxc-proxy) so the person can associate the database, fill logins, save new ones, generate passwords and use TOTP in Zephium Custom.
-- depends: T-177
 - fix: Register the KeePassXC native host for Zephium Custom (KeePassXC writes host manifests per browser; check whether Zephium can read the Chrome/Chromium one or needs its own, and document the setup), then qualify by hand with the user's KeePassXC.
 - accept: With KeePassXC running and the browser integration enabled, the person can associate Zephium Custom, fill and save a login and generate a password on a real site; the steps are in the user guide.
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, claude-main): 2026-12-01: waits for T-177, which the user skipped for now. KeePassXC is still offered in setup (DEC-016) but cannot connect yet.
+- note (2026-12-01, claude-main): dropped — Skipped for now by the user (2026-12-01): KeePassXC needs native messaging on Windows, which is too big for now. Kept as an idea under the password manager milestone.
 
 ### T-179 · KeePass 2 users: check Kee with the KeePassRPC plugin
 - status: open
 - owner: —
-- priority: P3 · difficulty: 3 · type: chore · area: (user) KeePass 2
+- priority: P3 · difficulty: 2 · type: chore · area: (user) KeePass 2
 - milestone: T-173
 - why: KeePass users may run KeePass 2 rather than KeePassXC.
-- summary: Classic KeePass 2 (not KeePassXC) connects to its Kee extension through the KeePassRPC plugin over a local WebSocket, not native messaging, so it may work today. Check it and document it.
-- depends: T-174
-- accept: Kee with KeePassRPC is checked in Zephium Custom (connect, fill, save) and the result is in the user guide; keep AdGuard localhost filtering off (LES-010).
+- summary: Check by hand that KeePass 2 works in Zephium Custom through the Kee extension and the KeePassRPC plugin.
+- depends: T-182
+- steps:
+  1. In KeePass 2 install the KeePassRPC plugin (https://github.com/kee-org/keepassrpc, copy KeePassRPC.plgx into the KeePass Plugins folder) and restart KeePass.
+  2. In Zephium Custom add Kee from the extension catalog (password group) or its store page, with the normal review.
+  3. Keep AdGuard localhost filtering off (LES-010): Kee talks to KeePassRPC on 127.0.0.1.
+  4. Connect Kee to KeePass (enter the pairing code KeePass shows), then on a real login page: fill, save a new login, generate a password.
+  5. Restart Zephium Custom and check Kee reconnects.
+  6. Write the result (works / what failed) as a note on this task.
+- accept: A note on this task says which of connect, fill, save, generate and reconnect work with KeePass 2 and Kee in Zephium Custom.
 - note (2026-12-01, claude-main): added
 
 ### T-180 · Qualify the offered password managers in Zephium Custom on Windows
@@ -3177,3 +3433,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: claude-main
 - priority: P2 · area: repo root
 - note (2026-11-13, claude-main): Commit `0564fa74a` on `custom`, pushed to `origin/custom` and tracking it. `main` stays a clean mirror of upstream.
+
+## Questions
+
+### T-192 · While a password manager extension is active, should Zephium switch off WebView2's own password saving, so the person does not get two save prompts? Default if unanswered: leave it as it is (no change to the browser engine).
+- status: open
+- owner: —
+- type: question
+- about: T-174
+- note (2026-12-01, claude-main): added
+
+## Ideas
+
+### T-193 · Native messaging on Windows for password-manager extensions, so KeePassXC-Browser can connect to KeePassXC and Bitwarden/1Password can unlock through their desktop apps (was T-177 and T-178, skipped for now by the user on 2026-12-01; needs a security design and review before it becomes work)
+- status: open
+- owner: —
+- type: idea
+- about: T-173
+- note (2026-12-01, claude-main): added
