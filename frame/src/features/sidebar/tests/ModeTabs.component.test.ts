@@ -175,3 +175,51 @@ test("Mail's unread count rides on its segment and is read out", async () => {
   const at = badge.getBoundingClientRect();
   expect(Math.abs(at.left + at.width * 0.7 - mail.right)).toBeLessThan(2);
 });
+
+test("the rail stacks the four modes in one column no wider than a cell", async () => {
+  await surface.init();
+  const screen = await render(ModeTabs, { compact: true });
+  const group = screen.getByRole("group").element() as HTMLElement;
+  const cells: DOMRect[] = [];
+  for (const name of ["Browse", "Work", "Mail", "Calendar"]) {
+    const cell = screen.getByRole("button", { name, exact: true });
+    await expect.element(cell).toHaveAttribute("title", name);
+    cells.push((cell.element() as HTMLElement).getBoundingClientRect());
+  }
+  const bounds = group.getBoundingClientRect();
+  for (const [at, cell] of cells.entries()) {
+    expect(cell.left).toBe(cells[0]?.left);
+    expect(cell.width).toBe(24);
+    if (at > 0) expect(cell.top).toBeGreaterThan(cells[at - 1]?.top ?? 0);
+  }
+  // The switch is one cell wide plus its padding, however many modes it holds.
+  expect(bounds.width).toBeLessThanOrEqual(28);
+  emitNativeEvent("uiCommand", "browser.calendar");
+  const thumb = group.querySelector(".thumb") as HTMLElement;
+  await expect
+    .poll(() => Math.round(thumb.getBoundingClientRect().top - bounds.top))
+    .toBeGreaterThan(60);
+});
+
+test("in the rail the arrow keys walk down and up the modes", async () => {
+  await surface.init();
+  const screen = await render(ModeTabs, { compact: true });
+  (screen.getByRole("button", { name: "Browse", exact: true }).element() as HTMLElement).focus();
+  await userEvent.keyboard("{ArrowDown}");
+  expect(native.run).toHaveBeenLastCalledWith("browser.work");
+  emitNativeEvent("uiCommand", "browser.work");
+  await userEvent.keyboard("{ArrowDown}");
+  expect(native.run).toHaveBeenLastCalledWith("browser.mail");
+  emitNativeEvent("uiCommand", "browser.mail");
+  await userEvent.keyboard("{ArrowUp}");
+  expect(native.run).toHaveBeenLastCalledWith("browser.work");
+});
+
+test("the rail's Mail cell carries the unread count", async () => {
+  await surface.init();
+  const screen = await render(ModeTabs, { compact: true });
+  await expect.poll(() => mailUnread.total >= 0).toBe(true);
+  mailUnread.total = 5;
+  await expect.element(screen.getByRole("button", { name: "Mail, 5 unread" })).toBeVisible();
+  await expect.element(screen.getByText("5", { exact: true })).toBeVisible();
+});
