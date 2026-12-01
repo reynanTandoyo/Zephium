@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
+import { userEvent } from "vitest/browser";
+import { mailUnread } from "$domain/mail";
 import { surface } from "$domain/surface";
 import { preferences } from "$domain/preferences";
 import { emitNativeEvent } from "$shared/testing/native-events";
@@ -124,4 +126,52 @@ test("a mode whose feature is off leaves the switch, and the switch ends below t
   emitNativeEvent("uiCommand", "preference.work.enabled=false");
   emitNativeEvent("uiCommand", "preference.calendar.enabled=false");
   await expect.element(screen.getByRole("radio", { name: "Browse" })).not.toBeInTheDocument();
+});
+
+test("the four segments carry icons only, each named and titled for its mode, equal in width", async () => {
+  await surface.init();
+  const screen = await render(ModeTabs);
+  const widths = new Set<number>();
+  for (const name of ["Browse", "Work", "Mail", "Calendar"]) {
+    const segment = screen.getByRole("radio", { name, exact: true });
+    await expect.element(segment).toHaveAttribute("title", name);
+    const element = segment.element() as HTMLElement;
+    expect(element.querySelector("svg")?.getBoundingClientRect().width).toBe(18);
+    const text = element.querySelector(".text") as HTMLElement;
+    expect(text.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+    widths.add(Math.round(element.getBoundingClientRect().width));
+  }
+  expect(widths.size).toBe(1);
+});
+
+test("the arrow keys move between the four segments and ask native for each", async () => {
+  await surface.init();
+  const screen = await render(ModeTabs);
+  (screen.getByRole("radio", { name: "Browse", exact: true }).element() as HTMLElement).focus();
+  for (const [name, command] of [
+    ["Work", "browser.work"],
+    ["Mail", "browser.mail"],
+    ["Calendar", "browser.calendar"],
+  ] as const) {
+    await userEvent.keyboard("{ArrowRight}");
+    expect(native.run).toHaveBeenLastCalledWith(command);
+    emitNativeEvent("uiCommand", command);
+    await expect
+      .element(screen.getByRole("radio", { name, exact: true }))
+      .toHaveAttribute("aria-checked", "true");
+  }
+});
+
+test("Mail's unread count rides on its segment and is read out", async () => {
+  await surface.init();
+  const screen = await render(ModeTabs);
+  await expect.poll(() => mailUnread.total >= 0).toBe(true);
+  mailUnread.total = 3;
+  await expect.element(screen.getByText("Mail, 3 unread")).toBeInTheDocument();
+  const badge = screen.container.querySelector(".badge") as HTMLElement;
+  const mail = (
+    screen.getByRole("radio", { name: "Mail", exact: true }).element() as HTMLElement
+  ).getBoundingClientRect();
+  const at = badge.getBoundingClientRect();
+  expect(Math.abs(at.left + at.width * 0.7 - mail.right)).toBeLessThan(2);
 });
