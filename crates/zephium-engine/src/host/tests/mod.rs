@@ -1034,6 +1034,24 @@ fn windows_raw_autofill_surfaces_are_mandatory_verified_postconditions() {
 }
 
 #[test]
+fn webview2_password_saving_and_autofill_are_never_enabled() {
+    for (name, source) in [
+        ("host/construction.rs", include_str!("../construction.rs")),
+        (
+            "platform/windows/mod.rs",
+            include_str!("../../platform/windows/mod.rs"),
+        ),
+    ] {
+        for forbidden in [
+            "SetIsPasswordAutosaveEnabled(true",
+            "SetIsGeneralAutofillEnabled(true",
+        ] {
+            assert!(!source.contains(forbidden), "{name} enables {forbidden}");
+        }
+    }
+}
+
+#[test]
 fn only_tabs_a_person_reads_may_take_element_fullscreen() {
     let raw_policy = raw_view_construction_policy();
     assert_eq!(raw_policy.matches("with_fullscreen_enabled(").count(), 1);
