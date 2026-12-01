@@ -325,6 +325,16 @@
       void loadClearSiteData().then((module) => (ClearSiteData = module.default));
   });
 
+  // Open Location (⌘L, Alt+D) in a full-window mode has no address field to
+  // reach: it hands the window back to Browse first, then asks again so the
+  // field there takes the focus (or the launcher opens when no tab is in front).
+  async function returnForAddress() {
+    const profile = tabs.profile()?.id;
+    await browserPage.close();
+    if (tabs.profile()?.id !== profile || browserPage.currentPage() !== null) return;
+    await commands.runCommand("url.focus");
+  }
+
   let handledCommand = 0;
   $effect(() => {
     const command = ui.uiCommand();
@@ -332,6 +342,7 @@
     handledCommand = command.seq;
     untrack(() => {
       if (command.id === "split.choose") chooseSplit();
+      if (command.id === "url.focus" && inMode) void returnForAddress().catch(() => {});
       if (command.id === "tab.copyLink") void tabs.copyMenuTargetLink().then(linkCopied);
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
