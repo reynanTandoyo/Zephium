@@ -2758,6 +2758,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Record each decision in the dossier (dossier decide --said-by reynan) and split the implementation tasks if needed.
 - accept: docs/fork-password-managers.md exists and the user's decisions are recorded in the dossier.
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, claude-main): 2026-12-01 user decision (DEC-016): offer all popular password managers with a store extension in setup (Bitwarden, 1Password, KeePassXC-Browser, Kee, Proton Pass, Dashlane, LastPass, NordPass, Keeper, Enpass, RoboForm) plus None; not-yet-working ones stay offered and are fixed when reported. Still open: built-in password saving while a manager is active, and native messaging on Windows (needed for KeePassXC and desktop-app unlock).
 
 ### T-175 · Setup step: choose a password manager
 - status: open
@@ -2771,6 +2772,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Setup offers the managers, installing one shows the normal permission review and the extension is active after setup; None and Skip install nothing; component tests cover choose, install failure and skip; the onboarding budget change is explained.
 - verify: cmd /c pnpm --dir frame run check
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, claude-main): Offer the full list from DEC-016 (all popular managers plus None), grouped or searchable so the step stays short; Kee needs its Chrome Web Store id added to the webext catalog first.
 
 ### T-176 · Settings: password manager section
 - status: open
