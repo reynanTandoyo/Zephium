@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.1.0 -->
+<!-- todo-tool: 1.3.0 -->
 # TODO
 
 Shared task list for this fork (`reynanTandoyo/Zephium`). People and agents
@@ -2672,6 +2672,163 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-11-27, claude-main): added
 - note (2026-11-27, w16-fix): done — Fixed all 4 fork-caused failures (commits f8e8d6a8e, b299bb1ae, a6794caa2, 043169101) and verified upstream/env baselines: (1) menu_text Show Mail/Show Calendar: added native_show_mail and native_show_calendar to all 13 frame/messages/*.json (f8e8d6a8e); (2) Shell Mail & AiPageLook: mocked mailAccounts and updated Shell Mail assertion from Coming soon to AccountSetupForm, and updated AiPageLook to open Custom server endpoint menu->Edit instead of removed Add key (b299bb1ae); (3) AddressField: spread real /surface in mock so fork isModePage is present (a6794caa2); OnboardingApp: added missing DEFAULT_ESSENTIALS/catalog URLs to onboarding-tabs.svelte.ts and aligned Essentials step assertions with 7 default kept sites including GitHub (043169101); SemanticMedia passed 10/10 locally (flaky timing failure on pure upstream a99a6411a); (4) zephium-blocker cache/worker tests pass in this worktree (186 unit + 5 integration passed, 1 ignored; fail only in C:\Project\Zephium due to SetFileSecurityW owner change, identical to upstream), and zephium-private-fs fixed_database_refuses_real_reparse_without_touching_target fails identically on pure upstream a99a6411a with Os 1314 symlink privilege (no change). Verified: cargo test -p zephium-desktop --locked --lib (482 passed, 3 ignored), frame check (i18n, svelte-check, tsc6, eslint, stylelint, prettier, knip, 222 unit test files / 1659 tests), Shell (6/6), AiPageLook (1/1), AddressField (18/18), OnboardingApp (11/11), SemanticMedia (10/10), cargo fmt --all -- --check, cargo test -p zephium-blocker --locked.
+
+### T-168 · Fix the interface problems found in the installed Zephium Custom (2026-12-01)
+- status: open
+- owner: —
+- priority: P1 · type: milestone · area: frame/src/features/onboarding, frame/src/features/sidebar, essentials
+- goal: The four problems the user saw in the first run of the upgraded Zephium Custom are fixed: the onboarding AI step is readable, the mode switch is readable in the column and fits the compact rail, and the Google essentials open the real app.
+- summary: The user installed the upgraded Zephium Custom and sent four screenshots of things that look broken or ugly.
+- note (2026-12-01, claude-main): added
+
+### T-169 · Onboarding AI step: the Work window mock shows through the AI app list
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/onboarding
+- milestone: T-168
+- why: Screenshot 1 of the user (2026-12-01). The fork added the AI app rows (0a6572476, T-0008) below the three cards; upstream's step had nothing there, so the mock window under it never mattered.
+- summary: On the step Choose how Work thinks, the list of AI apps (Claude Code, Antigravity, OpenCode) is see-through, so the animated Work window behind it (Weekly status, linear.app, Shipped) shows through the rows and makes them hard to read.
+- files: frame/src/features/onboarding/components/steps/Models.svelte, frame/src/features/onboarding/lib/camera.ts
+- problem: Onboarding.svelte renders the Window mock in work mode on the ai step (camera.ts SHOTS.ai: scale 0.78, at [620, 500]); Models.svelte .apps rows use the translucent --color-card background, so the mock shows through.
+- fix: Make the AI app list read as one solid surface on the onboarding glass (an opaque or blurred backdrop token, as the onboarding cards use), or move the ai shot so the mock does not sit under the list; keep both themes and reduced motion. Do not raise the onboarding JS budget.
+- accept: On the AI step the app rows are fully readable in light and dark themes at the default window size and when the window is small; an onboarding component test or look test covers it.
+- verify: cmd /c pnpm --dir frame run check
+- note (2026-12-01, claude-main): added
+
+### T-170 · Sidebar mode switch: four modes with icon and text are cut to unreadable labels
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/sidebar
+- milestone: T-168
+- why: Screenshot 2 of the user (2026-12-01). Upstream designed the segmented control for two modes; the fork made it four (T-0011) but kept icon plus text.
+- summary: In the wide sidebar the switch Browse / Work / Mail / Calendar shows four segments with icon and text, so the labels are cut to Br..., W..., M..., Ca....
+- files: frame/src/features/sidebar/components/ModeTabs.svelte
+- problem: ModeTabs.svelte renders SegmentedControl with label and icon for every mode in the narrow column (full width), so each segment is about a quarter of the column.
+- fix: User chooses: (a) icon only, larger icons, with the mode name as tooltip and accessible name; or (b) two rows of two segments with icon and text. Keep the Mail unread badge on the Mail segment, keyboard arrows across all modes, focus ring and reduced motion.
+- accept: All four modes are recognisable without truncation at the minimum sidebar width, the unread badge sits on Mail, ModeTabs component tests cover the chosen layout.
+- verify: cmd /c pnpm --dir frame run check
+- note (2026-12-01, claude-main): added
+
+### T-171 · Compact rail: the mode switch overflows the rail sideways; stack the mode icons vertically
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/sidebar
+- milestone: T-168
+- why: Screenshot 3 of the user (2026-12-01). ModeWord was made for two cells (T-0012 made it N cells horizontally).
+- summary: When the sidebar is the narrow rail (for example in Mail), the mode switch puts its icons side by side in a pill that is wider than the rail and sticks out of it.
+- files: frame/src/features/sidebar/components/ModeWord.svelte
+- problem: ModeWord.svelte uses grid-template-columns: repeat(var(--count), 24px), so four modes need about 100px in a rail about 56px wide.
+- fix: In the compact rail lay the cells out vertically (grid-template-rows) with the thumb travelling vertically, icons only, the mode name as tooltip and accessible name; keep up/down arrow keys, the unread badge on Mail, RTL and reduced motion. Keep the standalone (beside a tool panel) placement working.
+- accept: In the rail all modes are visible inside the rail width, stacked vertically; switching by click and keyboard works; ModeWord component tests cover four modes in the rail.
+- verify: cmd /c pnpm --dir frame run check
+- note (2026-12-01, claude-main): added
+
+### T-172 · Gmail and Google Calendar essentials land on the Google Workspace marketing page
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: bug · area: essentials, crates/zephium-engine (Google sign-in in WebView2)
+- milestone: T-168
+- why: Screenshot 4 of the user (2026-12-01).
+- summary: The Gmail and Calendar essentials open Google's Workspace advertising page instead of the mail or calendar, and their icons turn into a plain Google G. The user says this never worked, also in the official Zephium.
+- read: crates/zephium-app/src/shell/kept_sites.rs, frame/src/features/onboarding/lib/catalog.ts, docs/security-model.md
+- problem: The essentials point at https://mail.google.com/ and https://calendar.google.com/ (kept_sites.rs, onboarding catalog.ts). Without a Google session Google redirects both to workspace.google.com, whose favicon (G) then replaces the essential icon. Whether signing in to Google works inside the WebView2 page view is not known yet (Google may refuse embedded browsers).
+- fix: First ask the user what happens when they press Sign in on that page (error text). Then: if Google refuses the sign-in, find out why (user agent, embedded-browser detection, third-party cookies, popups) and fix it within the security model; keep the essential's own mark instead of the redirected page's favicon; consider pointing the essentials at the sign-in URL with continue= to the app.
+- accept: With a Google account signed in once, the Gmail and Calendar essentials open the real apps after a restart, and their icons stay the Gmail and Calendar marks.
+- note (2026-12-01, claude-main): added
+
+### T-173 · Password managers in Zephium Custom (Bitwarden, KeePass and others)
+- status: open
+- owner: —
+- priority: P1 · type: milestone · area: frame/src/features/onboarding, frame/src/features/webext, crates/zephium-webext-windows, desktop
+- goal: People can pick a password manager during setup and in Settings, it is installed and works in normal browsing (fill, save, generate, unlock), and KeePass (KeePassXC) works with its desktop app on Windows.
+- summary: The user wants password managers integrated, chosen during setup, with all their functions working, KeePass most of all. Zephium already installs Chrome Web Store extensions on Windows (catalog in frame/src/features/webext/lib/catalog.ts lists Bitwarden, 1Password, KeePassXC-Browser, Dashlane, LastPass, NordPass, Proton Pass, Keeper, Enpass, RoboForm); upstream QA covered Bitwarden and 1Password sign-in and fill. Native messaging (an extension talking to a desktop app) is unavailable on Windows by upstream design, and KeePassXC-Browser, Bitwarden desktop unlock and 1Password desktop unlock need it.
+- note (2026-12-01, claude-main): added
+
+### T-174 · Password managers: design and the user's decisions
+- status: open
+- owner: —
+- priority: P1 · difficulty: 5 · type: chore · area: docs, (user) decisions
+- milestone: T-173
+- why: Several choices change security policy or are the user's to make.
+- summary: Write docs/fork-password-managers.md: which managers to offer, what works as a plain extension today, what needs native messaging, how setup and Settings offer them, and how the built-in WebView2 password saving behaves when a manager is installed. Get the user's decisions on the open points.
+- steps:
+  1. List the candidates: Bitwarden, KeePassXC (KeePassXC-Browser), KeePass 2 (Kee + KeePassRPC), 1Password, Proton Pass, Dashlane, LastPass, NordPass, Keeper, Enpass, RoboForm; for each: Chrome Web Store id, what works without a desktop app, what needs native messaging, licence/cost.
+  2. Read docs/extensions-user-guide.md, docs/windows-extension-qa.md, docs/extension-release-scope.md, docs/security-model.md (extensions, native messaging, password autosave) and crates/zephium-webext-windows.
+  3. Ask the user: which managers setup offers (proposal: Bitwarden, KeePassXC, 1Password, Proton Pass, plus None); whether to turn off WebView2 built-in password saving when a manager is chosen; whether to add native messaging on Windows (security change, needed for KeePassXC and desktop-app unlock).
+  4. Record each decision in the dossier (dossier decide --said-by reynan) and split the implementation tasks if needed.
+- accept: docs/fork-password-managers.md exists and the user's decisions are recorded in the dossier.
+- note (2026-12-01, claude-main): added
+
+### T-175 · Setup step: choose a password manager
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: feature · area: frame/src/features/onboarding
+- milestone: T-173
+- why: The user wants the choice during setup.
+- summary: A new onboarding step after Essentials asks which password manager the person uses (the decided list plus None) and installs the matching extension through the existing Add to Zephium flow, with its permission review.
+- depends: T-174
+- fix: Fork-owned step component in frame/src/features/onboarding/components/steps/, a minimal edit to flow.ts and Onboarding.svelte (step list), texts in all 13 locales, marks from frame/src/features/webext/icons; installing uses the existing store/install domain, never a new install path; skipping leaves nothing installed. Record the edits in the CLAUDE.md fork table.
+- accept: Setup offers the managers, installing one shows the normal permission review and the extension is active after setup; None and Skip install nothing; component tests cover choose, install failure and skip; the onboarding budget change is explained.
+- verify: cmd /c pnpm --dir frame run check
+- note (2026-12-01, claude-main): added
+
+### T-176 · Settings: password manager section
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: frame/src/features/settings, desktop
+- milestone: T-173
+- summary: Settings shows the chosen password manager, lets the person add or change it later, and (if decided) switches off WebView2's own password saving while a manager is active so there are no double save prompts.
+- depends: T-174
+- accept: A manager can be added, changed and removed from Settings; the built-in password saving follows the decided rule; settings component tests cover it.
+- verify: cmd /c pnpm --dir frame run check
+- note (2026-12-01, claude-main): added
+
+### T-177 · Native messaging for reviewed password-manager extensions on Windows
+- status: open
+- owner: —
+- priority: P1 · difficulty: 5 · type: feature · area: crates/zephium-webext-windows, desktop, docs/security-model.md
+- milestone: T-173
+- why: KeePassXC-Browser cannot work at all without it, and desktop-app unlock of Bitwarden and 1Password needs it.
+- summary: Let an allowed password-manager extension talk to its desktop app (KeePassXC, Bitwarden desktop, 1Password desktop) on Windows, which upstream does not support today.
+- depends: T-174
+- problem: docs/extensions-user-guide.md: Native messaging is unavailable on Windows; docs/windows-extension-qa.md lists native messaging and desktop companions as unavailable. It is a security boundary: a page-reachable extension starting a local program.
+- fix: Only after the user approves the security change: a fork-owned host in crates/zephium-webext-windows (or a new fork crate) implementing chrome.runtime.connectNative/sendNativeMessage for an allow-list of extension ids and host names; host manifests read from the registry keys Chrome uses (HKCU then HKLM), allowed_origins checked, absolute program path, explicit environment, no console window, kill-on-close job object, length-prefixed JSON bounded in size and rate, the process ends with the port; a user-visible consent per host; security-model.md and the fork table updated; tests with a fake host.
+- accept: A reviewed extension on the allow-list can exchange messages with a fake native host in tests and with the real KeePassXC proxy by hand; an extension or host not on the list is refused; oversized or malformed messages are refused; the security review is written down.
+- note (2026-12-01, claude-main): added
+
+### T-178 · KeePassXC works in Zephium Custom through KeePassXC-Browser
+- status: open
+- owner: —
+- priority: P1 · difficulty: 4 · type: feature · area: crates/zephium-webext-windows, (user) KeePassXC
+- milestone: T-173
+- why: The user named KeePass as the most important one.
+- summary: Connect KeePassXC-Browser to the KeePassXC desktop app (keepassxc-proxy) so the person can associate the database, fill logins, save new ones, generate passwords and use TOTP in Zephium Custom.
+- depends: T-177
+- fix: Register the KeePassXC native host for Zephium Custom (KeePassXC writes host manifests per browser; check whether Zephium can read the Chrome/Chromium one or needs its own, and document the setup), then qualify by hand with the user's KeePassXC.
+- accept: With KeePassXC running and the browser integration enabled, the person can associate Zephium Custom, fill and save a login and generate a password on a real site; the steps are in the user guide.
+- note (2026-12-01, claude-main): added
+
+### T-179 · KeePass 2 users: check Kee with the KeePassRPC plugin
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · type: chore · area: (user) KeePass 2
+- milestone: T-173
+- why: KeePass users may run KeePass 2 rather than KeePassXC.
+- summary: Classic KeePass 2 (not KeePassXC) connects to its Kee extension through the KeePassRPC plugin over a local WebSocket, not native messaging, so it may work today. Check it and document it.
+- depends: T-174
+- accept: Kee with KeePassRPC is checked in Zephium Custom (connect, fill, save) and the result is in the user guide; keep AdGuard localhost filtering off (LES-010).
+- note (2026-12-01, claude-main): added
+
+### T-180 · Qualify the offered password managers in Zephium Custom on Windows
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: (user) qualification
+- milestone: T-173
+- why: The user needs all functions to work; agents cannot sign in to real accounts.
+- summary: Install each offered manager in Zephium Custom and check sign-in, unlock, fill, save, password generator, TOTP, right-click menu, popup, passkeys, and survival across a restart; record what works and what does not.
+- depends: T-175
+- accept: A table per manager and function is in docs/fork-password-managers.md; every failure has its own task.
+- note (2026-12-01, claude-main): added
 
 ## Done
 
