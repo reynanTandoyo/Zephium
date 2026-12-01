@@ -3091,6 +3091,60 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A table per manager and function is in docs/fork-password-managers.md; every failure has its own task.
 - note (2026-12-01, claude-main): added
 
+### T-194 · Shared size of the Windows window buttons for full-window pages
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: frame/src/shared
+- milestone: T-168
+- why: On Windows the minimize, maximize and close buttons slide into the top-right corner of full-window pages on hover (desktop/src/platform/windows_caption.rs, 3 buttons of 44 px plus 2 x 3 px padding, 32 px high); pages need one shared value to keep that corner clear.
+- summary: One shared constant for the space the Windows window buttons take in the top-right corner, so Mail and Calendar can keep their own buttons out from under them.
+- files: frame/src/shared/lib/caption.ts, frame/src/shared/lib/tests/caption.test.ts
+- read: desktop/src/platform/windows_caption_paint.rs, frame/src/features/newtab/components/NewTab.svelte
+- steps:
+  1. Create frame/src/shared/lib/caption.ts exporting CAPTION_CONTROLS_WIDTH = 138 and CAPTION_HEIGHT = 32 (logical px, from windows_caption_paint.rs: 3 x BUTTON_WIDTH 44 + 2 x PADDING 3, HEIGHT 32) with a doc comment pointing to that file, and captionReserve(isWindows: boolean) returning the width on Windows and 0 elsewhere.
+  2. Unit test: 138 and 32, captionReserve(true) = 138, captionReserve(false) = 0.
+- accept: The module and its unit test exist and pass.
+- verify: cmd /c pnpm --dir frame exec vitest run --project unit src/shared/lib/tests/caption.test.ts
+- note (2026-12-01, claude-main): added
+
+### T-195 · Calendar toolbar: keep New event and the view switch out from under the Windows window buttons
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/calendar
+- milestone: T-168
+- why: Screenshot of the user (2026-12-01): when the pointer reaches the top edge, the window buttons slide into the top-right corner and cover Day/Week/Month/Agenda, refresh and New event, which cannot be clicked until they slide away. Internal pages get only the corner buttons and are not moved down (windows_caption.rs set_page_left); New Tab steps its own button down, the fork's Calendar page does nothing.
+- summary: Make the Calendar page's top bar keep its right end clear of the window buttons on Windows, so New event and the view switch can always be clicked.
+- depends: T-194
+- files: frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/tests/CalendarPage.component.test.ts
+- read: frame/src/shared/lib/caption.ts, frame/src/features/newtab/components/NewTab.svelte (zephium:caption listener), desktop/src/platform/windows_caption.rs
+- steps:
+  1. In CalendarPage.svelte give the toolbar an inline-end padding of captionReserve(IS_WINDOWS) px, so its last button ends left of the window buttons (always, no movement when they appear).
+  2. Make sure the toolbar still fits at the minimum window width (the title may shorten; buttons must not wrap under the corner).
+  3. Component test: with IS_WINDOWS mocked true the toolbar has the reserve, with false it has none.
+  4. Run the calendar component tests and the frame check.
+- accept: On Windows no Calendar toolbar control sits under the 138 x 32 px corner; the component test covers both platforms.
+- verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarPage.component.test.ts
+- note (2026-12-01, claude-main): added
+
+### T-196 · Mail top bar: keep its buttons out from under the Windows window buttons
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/mail
+- milestone: T-168
+- why: Same cause as the Calendar toolbar: the window buttons slide into the top-right corner of full-window pages and cover whatever is there.
+- summary: Make the Mail page keep its top-right corner clear of the window buttons on Windows, so its buttons can always be clicked.
+- depends: T-194
+- files: frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailPage.component.test.ts
+- read: frame/src/shared/lib/caption.ts, frame/src/features/calendar/components/CalendarPage.svelte
+- steps:
+  1. Find the Mail page's top row (toolbar or header) whose right end reaches the window's top-right corner (MailPage.svelte and the components it renders at the top).
+  2. Give that row an inline-end padding of captionReserve(IS_WINDOWS) px, as done for the Calendar toolbar.
+  3. If no Mail control sits in that corner, note it on the task and only add the test.
+  4. Component test for the reserve on Windows and none elsewhere; run the mail component tests and the frame check.
+- accept: On Windows no Mail control sits under the 138 x 32 px corner; the component test covers both platforms.
+- verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/mail
+- note (2026-12-01, claude-main): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
