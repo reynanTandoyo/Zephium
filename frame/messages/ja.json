@@ -2710,6 +2710,7 @@
   "webext_catalog_proton_pass": "パスワードとメールエイリアス",
   "webext_catalog_enpass": "ローカルに保存するパスワードマネージャー",
   "webext_catalog_keepassxc": "KeePassXC の保管庫に接続",
+  "webext_catalog_kee": "KeePassRPC プラグイン経由で KeePass 2 のログイン情報を入力・保存します。",
   "webext_group_language": "文章と言語",
   "webext_catalog_grammarly": "文章作成アシスタント",
   "webext_catalog_google_translate": "どのページも翻訳",

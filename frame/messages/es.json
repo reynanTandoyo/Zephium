@@ -2710,6 +2710,7 @@
   "webext_catalog_proton_pass": "Contraseñas y alias de correo",
   "webext_catalog_enpass": "Gestor de contraseñas con almacenamiento local",
   "webext_catalog_keepassxc": "Conecta con tu bóveda de KeePassXC",
+  "webext_catalog_kee": "Rellena y guarda inicios de sesión de KeePass 2 mediante el complemento KeePassRPC.",
   "webext_group_language": "Escritura e idioma",
   "webext_catalog_grammarly": "Asistente de escritura",
   "webext_catalog_google_translate": "Traduce cualquier página",

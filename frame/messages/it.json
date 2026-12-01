@@ -2710,6 +2710,7 @@
   "webext_catalog_proton_pass": "Password e alias email",
   "webext_catalog_enpass": "Gestore di password con archiviazione locale",
   "webext_catalog_keepassxc": "Collegati al tuo database KeePassXC",
+  "webext_catalog_kee": "Compila e salva gli accessi da KeePass 2 tramite il plugin KeePassRPC.",
   "webext_group_language": "Scrittura e lingua",
   "webext_catalog_grammarly": "Assistente di scrittura",
   "webext_catalog_google_translate": "Traduci qualsiasi pagina",

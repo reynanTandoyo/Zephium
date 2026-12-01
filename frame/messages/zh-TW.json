@@ -2710,6 +2710,7 @@
   "webext_catalog_proton_pass": "密碼與電子郵件別名",
   "webext_catalog_enpass": "本機儲存的密碼管理工具",
   "webext_catalog_keepassxc": "連線至你的 KeePassXC 密碼庫",
+  "webext_catalog_kee": "透過 KeePassRPC 外掛程式填入並儲存 KeePass 2 的登入資料。",
   "webext_group_language": "寫作與語言",
   "webext_catalog_grammarly": "寫作助手",
   "webext_catalog_google_translate": "翻譯任何網頁",

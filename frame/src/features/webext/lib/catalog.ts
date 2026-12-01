@@ -15,6 +15,7 @@ import iconGoogleTranslate from "../icons/google-translate.png";
 import iconGrammarly from "../icons/grammarly.png";
 import iconHypothesis from "../icons/hypothesis.png";
 import iconJSONFormatter from "../icons/json-formatter.png";
+import iconKee from "../icons/kee.png";
 import iconKeePassXCBrowser from "../icons/keepassxc-browser.png";
 import iconKeeper from "../icons/keeper.png";
 import iconLanguageTool from "../icons/languagetool.png";
@@ -130,6 +131,12 @@ export const catalog: CatalogGroup[] = [
         name: "KeePassXC-Browser",
         blurb: m.webext_catalog_keepassxc,
         icon: iconKeePassXCBrowser,
+      },
+      {
+        id: "mmhlniccooihdimnnjhamobppdhaolme",
+        name: "Kee",
+        blurb: m.webext_catalog_kee,
+        icon: iconKee,
       },
     ],
   },

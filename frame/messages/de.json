@@ -2710,6 +2710,7 @@
   "webext_catalog_proton_pass": "Passwörter und E-Mail-Aliasse",
   "webext_catalog_enpass": "Passwort-Manager mit lokaler Speicherung",
   "webext_catalog_keepassxc": "Mit dem KeePassXC-Tresor verbinden",
+  "webext_catalog_kee": "Füllt und speichert Zugangsdaten aus KeePass 2 über das KeePassRPC-Plugin.",
   "webext_group_language": "Schreiben und Sprache",
   "webext_catalog_grammarly": "Schreibassistent",
   "webext_catalog_google_translate": "Jede Seite übersetzen",

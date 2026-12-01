@@ -2710,6 +2710,7 @@
   "webext_catalog_proton_pass": "Паролі й псевдоніми пошти",
   "webext_catalog_enpass": "Менеджер паролів із локальним сховищем",
   "webext_catalog_keepassxc": "Підключення до сховища KeePassXC",
+  "webext_catalog_kee": "Підставляє й зберігає логіни з KeePass 2 через плагін KeePassRPC.",
   "webext_group_language": "Письмо і мова",
   "webext_catalog_grammarly": "Помічник із письма",
   "webext_catalog_google_translate": "Переклад будь-якої сторінки",
