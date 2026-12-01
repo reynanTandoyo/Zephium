@@ -40,6 +40,9 @@ export const SHOTS = {
   import: { scale: 0.7, focus: CENTRE, at: [400, 468] },
   // Crossing to the right and closing in on the dock.
   essentials: { scale: 0.78, focus: [230, 410], at: [846, 560] },
+  // To the right again but higher and further in, clear of the grid of
+  // password managers at the left.
+  passwords: { scale: 0.78, focus: [330, 300], at: [900, 480] },
   // Lowered out of the frame while the launcher has the stage.
   launcher: { scale: 0.7, focus: CENTRE, at: [620, 1180] },
   work: { scale: 0.82, focus: CENTRE, at: [620, 452] },

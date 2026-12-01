@@ -19,10 +19,12 @@
   import { neighbour, position, stepsFor, type Step } from "../lib/flow";
   import { formName, type Box } from "../lib/formation";
   import { keptSites } from "../lib/kept";
+  import { chosen } from "../lib/passwords.svelte";
   import type { Mind } from "../lib/minds";
   import Window from "./Window.svelte";
   import Import from "./steps/Import.svelte";
   import Essentials from "./steps/Essentials.svelte";
+  import Passwords from "./steps/Passwords.svelte";
   import Launcher from "./steps/Launcher.svelte";
   import Models from "./steps/Models.svelte";
 
@@ -187,6 +189,7 @@
 
   const primary = $derived.by((): string => {
     if (step === "import") return imported ? m.onb_continue() : m.onb_skip_step();
+    if (step === "passwords") return chosen() ? m.onb_continue() : m.onb_skip_step();
     if (step === "ai") return mind ? m.onb_continue() : m.onb_not_now();
     if (step === "ready") return m.onb_start();
     return m.onb_continue();
@@ -208,6 +211,7 @@
   const headings: Partial<Record<Step, { title: () => string; body?: () => string }>> = {
     import: { title: m.onb_import_title, body: m.onb_import_body },
     essentials: { title: m.onb_essentials_title, body: m.onb_essentials_body },
+    passwords: { title: m.onb_passwords_title, body: m.onb_passwords_body },
     launcher: { title: m.onb_launcher_title, body: m.onb_launcher_body },
     work: { title: m.onb_work_title, body: m.onb_work_body },
     ai: { title: m.onb_ai_title, body: m.onb_ai_body },
@@ -311,6 +315,8 @@
           <Import />
         {:else if step === "essentials"}
           <Essentials {kept} {landing} flights={() => flights} onfailed={failed} />
+        {:else if step === "passwords"}
+          <Passwords />
         {:else if step === "launcher"}
           <Launcher />
         {:else if step === "ai"}
@@ -586,6 +592,11 @@
   }
 
   .scene[data-scene="essentials"] {
+    inset-block-start: 236px;
+    inset-inline: 142px auto;
+  }
+
+  .scene[data-scene="passwords"] {
     inset-block-start: 236px;
     inset-inline: 142px auto;
   }
