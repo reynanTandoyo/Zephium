@@ -157,7 +157,9 @@
     margin-block-start: 16px;
     overflow: hidden;
     border-radius: var(--radius-card);
-    background: var(--color-card);
+
+    /* Solid: the Work window mock sits behind this step and must not show through. */
+    background: var(--color-surface);
     box-shadow: var(--shadow-raise);
     animation: lift 420ms var(--ease-emphasized) backwards;
   }
