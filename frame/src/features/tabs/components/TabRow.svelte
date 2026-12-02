@@ -231,18 +231,30 @@
     overflow: hidden;
     white-space: nowrap;
     mask-image: var(--mask-fade-end);
-    transition: margin-inline-end var(--motion-fast) var(--ease-out);
+    mask-repeat: no-repeat;
+    mask-position: left;
+    mask-size: calc(100% - var(--label-reserve)) 100%;
+    transition: --label-reserve var(--motion-fast) var(--ease-out);
   }
 
   .tab-label:dir(rtl) {
     mask-image: var(--mask-fade-end-rtl);
+    mask-position: right;
+  }
+
+  /* The label keeps its width (DEC-022): room for the close control is made by
+     shrinking the mask that fades the title's end, not by shrinking the box. */
+  @property --label-reserve {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0;
   }
 
   /* While the close control shows, the title dissolves before it rather than
      running underneath it. */
   .browse-tab:is(:hover, :focus-within) .tab-label,
   :global([data-close-buttons="always"]) .browse-tab:has(.tab-close) .tab-label {
-    margin-inline-end: 22px;
+    --label-reserve: 22px;
   }
 
   .tab-status {

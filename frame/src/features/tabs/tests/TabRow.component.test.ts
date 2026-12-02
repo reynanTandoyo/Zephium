@@ -108,6 +108,45 @@ test("a middle press does not start autoscroll", async () => {
   expect(press(0)).toBe(false);
 });
 
+for (const dir of ["ltr", "rtl"] as const) {
+  test(`hovering a row does not resize its label or move the row (${dir}, long title)`, async () => {
+    document.documentElement.dir = dir;
+    try {
+      const screen = await render(TabRow, {
+        tab: tabFixture({
+          title: "Eine sehr lange deutsche Überschrift, die niemals in die Zeile passt Привет мир",
+        }),
+        active: false,
+        closable: true,
+        splitCandidate: false,
+        onSelect: vi.fn(),
+        onClose: vi.fn(),
+        onContextMenu: vi.fn(),
+        onPointerDown: vi.fn(),
+        onPointerMove: vi.fn(),
+        onPointerUp: vi.fn(),
+        onPointerCancel: vi.fn(),
+      });
+      const row = screen.container.querySelector<HTMLElement>("[data-zephium-tab-id]")!;
+      const label = row.querySelector<HTMLElement>("[data-zephium-tab-label]")!;
+      const box = (element: Element) => {
+        const r = element.getBoundingClientRect();
+        return [r.x, r.y, r.width, r.height];
+      };
+      const before = { row: box(row), label: box(label) };
+      await userEvent.hover(row);
+      await expect
+        .poll(() => getComputedStyle(label).getPropertyValue("--label-reserve").trim())
+        .toBe("22px");
+      await new Promise((done) => setTimeout(done, 300));
+      // The room for the close control is made by the fade, not by width.
+      expect({ row: box(row), label: box(label) }).toEqual(before);
+    } finally {
+      document.documentElement.dir = "ltr";
+    }
+  });
+}
+
 test("a middle-click leaves a pinned row open", async () => {
   const { props, screen } = renderRow(false);
   await userEvent.click((await screen).getByRole("button", { name: "Docs", exact: true }), {
