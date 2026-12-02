@@ -60,6 +60,50 @@ type EventRegistrationToken = i64;
 
 const PARENT_SUBCLASS_ID: u32 = WM_USER + 0x64;
 const MAIN_THREAD_DISPATCHER_SUBCLASS_ID: u32 = WM_USER + 0x66;
+/// Longest a controller creation may pump the host thread before it is
+/// abandoned. A creation whose completion never arrives (destroyed or hidden
+/// parent window, broken browser process) would otherwise block the owning
+/// thread inside `GetMessage` forever.
+const CONTROLLER_CREATION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// [`webview2_com::wait_with_pump`] with a deadline. The thread keeps
+/// dispatching messages while it waits and wakes at least every 50 ms to
+/// re-check the channel and the clock, so a lost completion cannot hold it.
+fn wait_with_pump_until<T>(
+  rx: mpsc::Receiver<T>,
+  timeout: std::time::Duration,
+) -> webview2_com::Result<T> {
+  let deadline = std::time::Instant::now() + timeout;
+  let mut msg = MSG::default();
+  loop {
+    if let Ok(result) = rx.try_recv() {
+      return Ok(result);
+    }
+    let now = std::time::Instant::now();
+    if now >= deadline {
+      return Err(webview2_com::Error::TaskCanceled);
+    }
+    let wait = (deadline - now).min(std::time::Duration::from_millis(50));
+    unsafe {
+      let _ = MsgWaitForMultipleObjectsEx(
+        None,
+        wait.as_millis() as u32,
+        QS_ALLINPUT,
+        MWMO_INPUTAVAILABLE,
+      );
+      while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+        if msg.message == WM_QUIT {
+          // Hand the quit back to the owning loop instead of swallowing it.
+          PostQuitMessage(msg.wParam.0 as i32);
+          return Err(webview2_com::Error::TaskCanceled);
+        }
+        let _ = TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+      }
+    }
+  }
+}
+
 static EXEC_MSG_ID: Lazy<u32> = Lazy::new(|| unsafe { RegisterWindowMessageA(s!("Wry::ExecMsg")) });
 // The message carries a pointer-sized capability, but it is never trusted by
 // itself. Only pointers installed in this registry by `dispatch_handler` may
@@ -1634,7 +1678,7 @@ impl InnerWebView {
       }
     }
 
-    webview2_com::wait_with_pump(rx)?
+    wait_with_pump_until(rx, CONTROLLER_CREATION_TIMEOUT)?
   }
 
   #[allow(clippy::too_many_arguments)]
@@ -4045,5 +4089,24 @@ mod tests {
   #[test]
   fn custom_protocol_stream_read_rejects_a_native_over_bound_count() {
     assert_eq!(bounded_stream_read_len(1_025, 1_024), None);
+  }
+
+  #[test]
+  fn bounded_pump_gives_up_when_the_completion_never_arrives() {
+    let (_tx, rx) = mpsc::channel::<u8>();
+    let started = std::time::Instant::now();
+    let result = wait_with_pump_until(rx, std::time::Duration::from_millis(120));
+    assert!(matches!(result, Err(webview2_com::Error::TaskCanceled)));
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+  }
+
+  #[test]
+  fn bounded_pump_returns_a_completion_that_is_already_there() {
+    let (tx, rx) = mpsc::channel();
+    tx.send(7u8).unwrap();
+    assert!(matches!(
+      wait_with_pump_until(rx, std::time::Duration::from_secs(5)),
+      Ok(7)
+    ));
   }
 }

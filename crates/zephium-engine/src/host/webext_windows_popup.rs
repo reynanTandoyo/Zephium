@@ -286,7 +286,38 @@ impl Drop for PopupWindow {
     }
 }
 
+/// Private message: retire the popup from the top of the message loop.
+const WM_RETIRE_POPUP: u32 = WM_APP + 0x5a;
+
+/// Asks for the popup to be retired. This never tears anything down inline:
+/// the callers are the popup's own window procedure, the owner's subclass and
+/// WebView2 callbacks, and `with_priority` would run the teardown on the spot
+/// whenever the host is idle, destroying the HWND and closing the controller
+/// inside the very call stack that is still using them. Posting returns at
+/// once and the teardown runs from the message loop, outside any of them.
 pub(super) fn close(hwnd: HWND, deactivated: bool) {
+    // SAFETY: posting to a window handle is sound for any value; a stale
+    // handle makes the call fail, which takes the hide path below.
+    let posted = unsafe {
+        PostMessageW(
+            Some(hwnd),
+            WM_RETIRE_POPUP,
+            WPARAM(usize::from(deactivated)),
+            LPARAM(0),
+        )
+    }
+    .is_ok();
+    if !posted {
+        // Never leave a stale popup interactive; the tracked owner and
+        // resource still retire on the next toolbar toggle, profile
+        // retirement or shutdown.
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_HIDE);
+        }
+    }
+}
+
+fn retire(hwnd: HWND, deactivated: bool) {
     if !super::super::dispatch::try_with(move |host| {
         if let Some(popup) = host
             .windows_extensions
@@ -302,9 +333,7 @@ pub(super) fn close(hwnd: HWND, deactivated: bool) {
         }
     }) {
         // Admission is bounded. If teardown cannot enter the host now, hide
-        // immediately; the tracked owner/resource still retires on the next
-        // toolbar toggle, profile retirement or shutdown. Never leave a stale
-        // popup interactive or destroy its HWND behind the controller owner.
+        // immediately.
         unsafe {
             let _ = ShowWindow(hwnd, SW_HIDE);
         }
@@ -323,6 +352,10 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
             return LRESULT(0);
         }
         WM_NCHITTEST => return LRESULT(HTCLIENT as isize),
+        WM_RETIRE_POPUP => {
+            retire(hwnd, wp.0 != 0);
+            return LRESULT(0);
+        }
         WM_CLOSE => {
             close(hwnd, false);
             return LRESULT(0);
@@ -377,6 +410,67 @@ mod tests {
             bottom: y + h,
         }
     }
+    #[test]
+    fn deactivation_and_close_requests_retire_from_the_message_loop() {
+        // SAFETY: a plain owner window and the popup both live on this thread.
+        unsafe {
+            let owner = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                w!("owner"),
+                WS_POPUP,
+                0,
+                0,
+                200,
+                200,
+                None,
+                None,
+                None,
+                None,
+            )
+            .expect("owner window");
+            let popup = PopupWindow::new(
+                owner,
+                Rect {
+                    x: 10.0,
+                    y: 10.0,
+                    width: 20.0,
+                    height: 20.0,
+                },
+            )
+            .expect("popup window");
+            let mut msg = MSG::default();
+            for (message, expected) in [
+                (WM_ACTIVATE, 1usize),
+                (WM_CLOSE, 0usize),
+                (WM_TIMER, 0usize),
+            ] {
+                let wparam = if message == WM_TIMER {
+                    WPARAM(1)
+                } else {
+                    WPARAM(0)
+                };
+                // Sent, not posted: the window procedure runs inline, as it
+                // does for a deactivation inside WebView2's own call stack.
+                SendMessageW(popup.0, message, Some(wparam), Some(LPARAM(0)));
+                assert!(
+                    PeekMessageW(
+                        &mut msg,
+                        Some(popup.0),
+                        WM_RETIRE_POPUP,
+                        WM_RETIRE_POPUP,
+                        PM_REMOVE
+                    )
+                    .as_bool(),
+                    "message {message} must queue the retirement, not run it inline"
+                );
+                assert_eq!(msg.wParam.0, expected);
+            }
+            drop(popup);
+            let _ = DestroyWindow(owner);
+        }
+    }
+
     #[test]
     fn anchors_to_nearest_edge_and_flips_above_at_both_scales() {
         for scale in [1.0, 1.5] {

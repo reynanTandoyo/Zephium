@@ -18,6 +18,10 @@ use zephium_ipc::{ExtensionActionRuntimeView, ExtensionActionView};
 use super::{NativeWork, Shell};
 
 const MAX_PENDING_EXTENSION_ACTIONS: usize = 8;
+/// A native invocation that has not settled by now never will: a popup is
+/// either presented, dispatched or refused within a couple of seconds. Its
+/// slot is reclaimed so lost settlements cannot exhaust the pending bound.
+const PENDING_EXTENSION_ACTION_LIFETIME: std::time::Duration = std::time::Duration::from_secs(30);
 
 pub(super) struct ExtensionActionState {
     snapshots: HashMap<ProfileId, ExtensionActionSnapshot>,
@@ -25,7 +29,7 @@ pub(super) struct ExtensionActionState {
     // remains here until an exact applied result arrives, so the ordinary
     // maintenance tick repairs a dropped callback without a hot timer.
     retry_profiles: zephium_core::extensions::ExtensionActiveProfiles,
-    pending: HashMap<ExtensionActionRequestId, ExtensionActionRequest>,
+    pending: HashMap<ExtensionActionRequestId, (ExtensionActionRequest, std::time::Instant)>,
     next_request_id: Option<u64>,
 }
 
@@ -45,7 +49,21 @@ impl ExtensionActionState {
         self.snapshots.remove(&profile);
         self.retry_profiles.remove(profile);
         self.pending
-            .retain(|_, request| request.runtime().profile() != profile);
+            .retain(|_, (request, _)| request.runtime().profile() != profile);
+    }
+
+    /// Drops invocations whose native settlement never arrived.
+    pub(super) fn expire_stale_invocations(&mut self, now: std::time::Instant) -> usize {
+        let before = self.pending.len();
+        self.pending.retain(|_, (_, admitted)| {
+            now.saturating_duration_since(*admitted) < PENDING_EXTENSION_ACTION_LIFETIME
+        });
+        before - self.pending.len()
+    }
+
+    #[cfg(test)]
+    pub(super) fn pending_invocations(&self) -> usize {
+        self.pending.len()
     }
 
     #[cfg(test)]
@@ -252,7 +270,8 @@ impl ExtensionActionState {
         if self.pending.contains_key(&id) {
             return Err(ExtensionActionRejection::NativeAdmissionFailed);
         }
-        self.pending.insert(id, request.clone());
+        self.pending
+            .insert(id, (request.clone(), std::time::Instant::now()));
         Ok(request)
     }
 
@@ -266,7 +285,7 @@ impl ExtensionActionState {
         request: ExtensionActionRequestId,
         settlement: ExtensionActionSettlement,
     ) -> ExtensionActionInvocationObservation {
-        let Some(pending) = self.pending.remove(&request) else {
+        let Some((pending, _)) = self.pending.remove(&request) else {
             return ExtensionActionInvocationObservation::Stale;
         };
         if pending.runtime().profile() != profile {
@@ -363,6 +382,8 @@ impl Shell {
     /// arrive as invalidations, so with no pending work this is a fixed-size
     /// empty iteration and performs no allocation or dispatch.
     pub(super) fn retry_extension_actions(&mut self) -> NativeWork {
+        self.extension_actions
+            .expire_stale_invocations(std::time::Instant::now());
         let profiles = self.extension_actions.retry_profiles();
         let mut native = NativeWork::default();
         for profile in profiles.iter() {
