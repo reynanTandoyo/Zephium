@@ -123,7 +123,7 @@ async function shoot(name: string) {
 test("Settings → Connections: tools on this Mac and servers, in both themes", async () => {
   await page.viewport(1100, 1180);
   const screen = await render(ConnectionsStage);
-  await expect.element(screen.getByText("Signed in as crynta")).toBeVisible();
+  await expect.element(screen.getByText("Found on this computer").first()).toBeVisible();
   await screen.getByRole("button", { name: "Reconnect" }).first().click();
   await screen.getByRole("button", { name: "Retry" }).click();
   await shoot("settings");
