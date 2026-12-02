@@ -163,7 +163,7 @@
     transition:
       background-color var(--motion-fast) var(--ease-out),
       box-shadow var(--motion-fast) var(--ease-out),
-      scale var(--motion-slow) var(--ease-spring);
+      scale var(--motion-base) var(--ease-spring);
   }
 
   .rail-slot {

@@ -27,7 +27,7 @@
   /* Backwards, not both: a transform held after the entrance would make this
      page the containing block of everything fixed inside it, and Work's panes
      and lifts, placed in window coordinates, would land offset by the column. */
-  animation: stage-in var(--motion-page) var(--ease-emphasized) backwards;
+  animation: stage-in var(--motion-base) var(--ease-emphasized) backwards;
 }
 @keyframes stage-in {
   from {
@@ -123,7 +123,7 @@
 /* A section change lands like a native settings pane: the new content rises
    into place while it fades in, on the same curve as the menus. */
 .settings-view {
-  animation: settings-view-in var(--motion-page) var(--ease-emphasized) both;
+  animation: settings-view-in var(--motion-base) var(--ease-emphasized) both;
 }
 @keyframes settings-view-in {
   from {
