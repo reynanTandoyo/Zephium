@@ -472,7 +472,7 @@
       {#if compact && (inMode || besideRail)}
         {#if !inMode && !(toolPage && !paneled)}<AddressField {compact} /><StoreInstallRail />{/if}
         {#if paneled && IS_WINDOWS}
-          {#if browserPage.currentPage() === "settings"}<ModeTabs compact standalone />{/if}
+          <ModeTabs compact standalone />
           <div class="rail-search"><SidebarSearch /></div>
         {:else if paneled}<ModeTabs compact standalone />{/if}
       {:else if compact}<AddressField {compact} /><StoreInstallRail />
