@@ -3,11 +3,10 @@
 
 use crate::error::{CalendarError, Result};
 use crate::model::{Event, EventStatus, EventTime, TimeKind};
+use crate::rule::RuleSet;
 use jiff::civil::{Date, DateTime, Time, Weekday};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Span, Timestamp};
-use rrule::RRuleSet;
-use std::str::FromStr;
 
 /// Most occurrences produced for one event in one query.
 pub const MAX_OCCURRENCES_PER_EVENT: usize = 1_000;
@@ -126,22 +125,17 @@ fn too_frequent(rule: &str) -> bool {
         })
 }
 
-fn build_set(rule: &str, start: &EventTime) -> Result<RRuleSet> {
+fn build_set(rule: &str, start: &EventTime) -> Result<RuleSet> {
     let rule = normalize_rule(rule, start).ok_or(CalendarError::InvalidInput)?;
     if too_frequent(&rule) {
         return Err(CalendarError::InvalidInput);
     }
-    let dtstart = match &start.kind {
-        TimeKind::Zoned(tz) => format!(
-            "DTSTART;TZID={}:{}",
-            tz.iana_name().unwrap_or("UTC"),
-            start.local.strftime("%Y%m%dT%H%M%S")
-        ),
-        _ => format!("DTSTART:{}Z", start.local.strftime("%Y%m%dT%H%M%S")),
+    let tz = match &start.kind {
+        TimeKind::Zoned(tz) => Some(tz.clone()),
+        _ => None,
     };
-    RRuleSet::from_str(&format!("{dtstart}\nRRULE:{rule}")).map_err(|_| CalendarError::InvalidInput)
+    RuleSet::parse(&rule, start.local, tz).ok_or(CalendarError::InvalidInput)
 }
-
 fn instance_from(start: &EventTime, ts_secs: i64) -> EventTime {
     let instant = Timestamp::from_second(ts_secs).unwrap_or(Timestamp::UNIX_EPOCH);
     match &start.kind {
@@ -159,7 +153,7 @@ fn instance_from(start: &EventTime, ts_secs: i64) -> EventTime {
 
 enum Skip {
     Ended,
-    To(Box<RRuleSet>),
+    To(Box<RuleSet>),
 }
 
 enum SkipUnit {
@@ -379,9 +373,8 @@ pub fn expand(event: &Event, from: Timestamp, to: Timestamp, max: usize) -> Expa
 
 /// Expands `event` for `[from, to)`, producing at most `max` instances and
 /// spending from the shared `walk` budget (decreased by the number of
-/// instances generated). `rrule`'s own empty-period guard (`limit()`) stays
-/// on; when it ends the walk no truncation flag is available because the
-/// crate keeps that flag private.
+/// instances generated). A rule that can never match ends by itself (see
+/// `rule.rs`).
 pub fn expand_within<'a>(
     event: &'a Event,
     from: Timestamp,
@@ -433,18 +426,16 @@ pub fn expand_within<'a>(
                 None => Some(set),
             };
             if let Some(set) = set {
-                let set = set.limit();
                 let budget = (*walk).min(MAX_WALKED_PER_EVENT);
                 let (low, high) = (after.as_second(), before.as_second());
                 let mut walked = 0_usize;
                 let mut found = Vec::new();
-                for generated in &set {
+                for ts in set.iter() {
                     walked += 1;
                     if walked > budget {
                         out.truncated = true;
                         break;
                     }
-                    let ts = generated.timestamp();
                     if ts < low {
                         continue;
                     }

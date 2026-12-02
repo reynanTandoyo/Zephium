@@ -80,6 +80,7 @@ tough = { version = "=0.24.0", default-features = false }
 [patch.crates-io]
 tauri-plugin-updater = { path = "vendor/tauri-plugin-updater" }
 adblock = { path = "vendor/adblock" }
+async-imap = { path = "vendor/async-imap" }
 tao = { path = "vendor/tao" }
 tauri = { path = "vendor/tauri" }
 tauri-runtime-wry = { path = "vendor/tauri-runtime-wry" }
