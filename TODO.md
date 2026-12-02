@@ -3589,10 +3589,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, reynan-claude): added
 
 ### T-213 · Compact rail beside a tool panel: mode icons are cut off and misplaced at the top and a trash-like icon appears
-- status: claimed
+- status: done
 - owner: agent-rail
-- claimed: 2026-12-02T07:48+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 3 · type: bug · area: frame/src/features/sidebar
 - why: The user's screenshot (2026-12-02) of the installed build with the Notes panel open: the vertical mode switch from T-171 shows briefcase and mail clipped at the top edge, a highlighted trash-like icon below them, and the other rail icons look wrongly placed.
 - summary: Find out why the stacked mode switch in the compact rail (ModeWord standalone) is clipped and shows a wrong icon, and fix it so all four modes are fully visible, in order, with the active one highlighted and nothing under the window buttons.
@@ -3602,7 +3600,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Fix it in the owner code: whole column visible, in order, starting below the top inset, the highlight on the active mode, the other rail icons evenly spaced; keep the window-button reserve (T-194) and the stable-frame rule (docs/fork-ui-rules.md).
   4. Add component tests asserting rectangles (every mode button inside the rail, none above its top, none overlapping, active thumb aligned with the active button) and, if a wrong icon was the cause, that each mode renders its own icon.
 - accept: A screenshot-based check and tests show all four mode icons fully visible, in order, with the correct icons and the thumb on the active one, beside the Notes panel and in the full rail; frame checks pass.
+- commit: fb7bac734
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, reynan-claude): added
+- note (2026-12-02, agent-rail): done — Cause: on Windows beside a tool panel SidebarHeader put the 4-mode vertical stack (100 px, T-171) in its 32 px row, centered, so it ran y-26..74 (clipped at top) and the search button of Shell rail-search (y48) lay over the Calendar mark, which looked like a trash can; no delete control exists. Fix: header keeps an empty 56 px cell, Shell renders ModeTabs standalone in the rail column above search (also on settings). Test RailBesidePanel.component.test.ts (rects, order, thumb, 4 distinct marks, one switch). Ran: vitest component project on RailBesidePanel, WindowsChrome, SplitChooser, SidebarLook, features/sidebar (12 files, 80 passed, 1 skipped), eslint, prettier on Windows. svelte-check not clean here only because local paraglide messages.d.ts compiled empty (env). Not run: macOS, native app.
 
 ### T-214 · Work > Connections: stop showing broken-looking warnings for command-line tools that upstream switched off
 - status: done
@@ -3651,10 +3652,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, agent-stable): added
 
 ### T-219 · Work > Connections: a real Connect button for GitHub through the existing MCP server flow
-- status: claimed
+- status: done
 - owner: agent-conn
-- claimed: 2026-12-02T07:57+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 3 · type: feature · area: frame/src/features/settings/components/connections
 - why: The user asked (2026-12-02) for a Connect button and told me to decide the best user experience. CLI execution stays closed (upstream gate), so the real connection is the existing, vault-backed MCP server flow (ServerEditor with presets, OAuth or bearer token in the OS vault, approval before writes).
 - summary: GitHub gets a Connect button that opens Add a server prefilled with GitHub's official MCP server, the row shows the real connection state; Git says it needs no connection; Claude Code points to Settings > AI.
@@ -3666,11 +3665,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Git row: a calm line that Work needs no connection for Git. Claude Code row: a calm line and a link or button that opens Settings > AI where the AI app status lives.
   5. Strings in all 13 locales, i18n regenerated, stable layout (docs/fork-ui-rules.md), component tests (preset, prefilled editor, state mapping, no Connect when connected), frame checks. List what needs a native run and a real GitHub account.
 - accept: GitHub has a working Connect path that stores its token in the vault and shows the real state; nothing claims a connection that does not exist; the CLI gate is unchanged; frame checks pass.
+- commit: cc9107892
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, reynan-claude): added
+- note (2026-12-02, agent-conn): done — GitHub preset (https://api.githubcopilot.com/mcp/, bearer PAT; OAuth needs a host-registered app per github-mcp-server README), Connect opens Add-a-server prefilled, row shows real state, Git/Claude Code lines. Ran: vitest component ConnectionsRelease + ConnectionsGithub (9 passed, Chromium, Windows), eslint, stylelint, prettier on settings and messages. svelte-check not validated in junctioned worktree.
 
 ### T-220 · Settings navigation: Features first, groups follow the feature switches, AI settings get their own group
-- status: open
-- owner: —
+- status: claimed
+- owner: agent-nav
+- claimed: 2026-12-02T07:58+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 3 · type: feature · area: frame/src/features/settings
 - why: DEC-023: the user finds Settings confusing. Features must be on top; when a feature is switched off its settings must disappear from the left navigation (and search); Models, Skills, Memory and Site access are AI settings, not Work settings (2026-12-02 screenshots).
 - summary: Reorder and regroup the settings navigation so it mirrors the feature switches: Features first, then one group per switched-on feature, hiding everything of a switched-off feature.
@@ -3683,8 +3687,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, reynan-claude): added
 
 ### T-221 · Window buttons overlap the top of Settings and other views: reserve the corner in every view
-- status: open
-- owner: —
+- status: claimed
+- owner: agent-caption
+- claimed: 2026-12-02T07:59+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 3 · type: bug · area: frame
 - why: DEC-023: the Windows minimise/maximise/close buttons overlap the Settings page (screenshot 2026-12-02) although they are fine in the browser view; T-194 to T-196 only fixed Mail and Calendar. The rule in docs/fork-ui-rules.md says no view may be overlapped.
 - summary: Make every view, page and dialog keep clear of the window buttons through the shared caption reserve, starting with Settings, and prove it with a test that covers all views.
@@ -3695,6 +3701,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Fix Settings first: its header, the close X, the search field and the page titles must not sit under the buttons; keep the layout stable (docs/fork-ui-rules.md).
   5. Add a component test that mounts each view and asserts nothing interactive or textual intersects the caption rectangle (top 32 px, right 138 px) on Windows and nothing changes elsewhere. Another agent changes the Settings navigation (T-220): stay out of the navigation and catalog files and name any overlap. Run the frame checks; list what needs a native run.
 - accept: No view intersects the window buttons (asserted by a test over all views), Settings is fixed, the reserve comes from one shared mechanism, and the frame checks pass.
+- note (2026-12-02, reynan-claude): added
+
+### T-222 · Appearance: more interface sizes (12 to 18) and eight real open-source interface fonts
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature · area: frame/src/features/settings and styles
+- why: The user asked (2026-12-02): interface size has only three choices (13, 14, 15), make it 12 to 18 or the largest that does not break the browser; the interface font has four styles (System, Rounded, Serif, Mono), make it about eight real open-source fonts.
+- summary: Widen the interface size choices, replace the four generic styles with eight bundled open-source fonts (plus System) that load only when chosen, and explain code font in the settings text.
+- steps:
+  1. Read docs/fork-ui-rules.md, docs/frontend.md, frame/src/features/settings/components/sections/AppearancePage.svelte, appearance/FontPicker.svelte, the look_* strings, frame/src/styles/tokens.css (font and size tokens), the preferences keys for the interface font, interface size and code font (crates/zephium-core/src/preferences.rs allow-list including the retired text size migration test, frame/src/domain/preferences) and frame/bundle-budgets.json plus the CSP in docs/security-model.md and desktop/src/frame_sources.rs (fonts must load from the frame's own origin).
+  2. Sizes: offer 12, 13, 14, 15, 16, 17, 18 px. Measure with real Chromium rectangles at every size and in German, Russian and RTL which sizes keep sidebar rows, menus, Settings, Mail and Calendar toolbars, tab rows and dialogs from clipping, overlapping or growing (rows keep their height, docs/fork-ui-rules.md). Keep only the sizes that do not break the layout; if 17 or 18 break something, either fix the layout or drop the size, and record the measured maximum in the note. Keep the migration of the retired text size and the stored values valid (a stored 13, 14, 15 must still load; unknown values fall back).
+  3. Fonts: replace Rounded/Serif/Mono with eight open-source fonts under the SIL Open Font License or Apache 2.0, chosen for readability and broad script coverage, for example Inter, Source Sans 3, IBM Plex Sans, Atkinson Hyperlegible, Nunito (rounded), Source Serif 4 (serif), JetBrains Mono (mono), Lexend, plus System; confirm each licence and that the files may be redistributed in an installer. Self-host variable WOFF2 subsets (Latin, Latin Extended and Cyrillic; CJK and others fall back to the system font), loaded lazily only when that font is chosen so startup requests and the onboarding and startup budgets do not grow; show each choice in its own face in the picker. Add the licence texts and a notice for every font under the repository's third-party notices (read how other bundled assets keep their notices; AGENTS.md says preserve licences and notices), and update deny or notice checks if they apply. Existing stored values system, rounded, serif, mono must map to a sensible new choice instead of breaking. Keep the picker layout stable (a grid that does not jump).
+  4. Text: say in the Code font description what it is for (code blocks and shortcut keys in Work, Notes and Settings, not web pages) in all 13 locales; add strings for the new fonts; regenerate i18n.
+  5. Tests: size list, font list, stored value migration, lazy load (the font file is requested only after choosing), picker rectangles. Run the frame checks and the budgets; explain any budget change exactly. List what needs a native run (real fonts on Windows).
+- accept: Sizes 12 to 18 (or the measured safe maximum) and eight bundled open-source fonts work, old stored values still load, licences are in the repository, the fonts load lazily, budgets are honest, and the frame checks pass.
 - note (2026-12-02, reynan-claude): added
 
 ## Done
