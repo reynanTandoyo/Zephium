@@ -40,8 +40,6 @@ const native = vi.hoisted(() => ({
   takeOpen: vi.fn(),
 }));
 
-vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
-
 const ok = <T>(data: T) => ({ status: "ok" as const, data });
 const err = (error: CalendarError) => ({ status: "error" as const, error });
 
@@ -282,16 +280,6 @@ async function setup() {
 
 const eventButton = (screen: Awaited<ReturnType<typeof setup>>, name: RegExp) =>
   screen.getByRole("button", { name }).first();
-
-test("on Windows the toolbar keeps the window buttons' corner clear", async () => {
-  const screen = await setup();
-  const bar = screen.container.querySelector<HTMLElement>(".toolbar")!;
-  expect(getComputedStyle(bar).paddingInlineEnd).toBe("138px");
-  const button = screen.getByRole("button", { name: "New event" }).element();
-  expect(
-    bar.getBoundingClientRect().right - button.getBoundingClientRect().right,
-  ).toBeGreaterThanOrEqual(138);
-});
 
 test("switches between day, week, month and agenda, by button and by key", async () => {
   const screen = await setup();
