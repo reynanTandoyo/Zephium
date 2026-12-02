@@ -65,6 +65,7 @@
     UtilityTray,
   } from "$features/sidebar";
   import { IS_WINDOWS } from "$shared/platform";
+  import { CAPTION_HEIGHT } from "$shared/lib/caption";
   import { installChromeMenu } from "$shared/lib/chrome-menu";
   import { tabs } from "$domain/tabs";
   /** The new tab field's menu, kept out of the graph the launcher shares. */
@@ -462,6 +463,7 @@
   data-tauri-drag-region
   class:pb-0={inMode}
   data-caption={IS_WINDOWS || undefined}
+  style:--caption-height={IS_WINDOWS ? `${CAPTION_HEIGHT}px` : undefined}
   data-zephium-active-tab={tabs.activeId() ?? ""}
   data-zephium-surface={browserPage.currentPage() ?? "browse"}
   data-private={incognito || undefined}
