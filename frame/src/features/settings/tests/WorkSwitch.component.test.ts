@@ -42,7 +42,7 @@ afterEach(() => {
 
 const nav = () => page.getByRole("navigation", { name: "Settings" });
 
-test("turning AI off in Features asks first, and Settings keeps only the Work page", async () => {
+test("turning AI off in Features asks first, and Settings drops the AI group and keeps Work", async () => {
   await page.viewport(1280, 860);
   await preferences.init();
   settings.select("features");
@@ -66,16 +66,19 @@ test("turning AI off in Features asks first, and Settings keeps only the Work pa
   await page.getByRole("button", { name: "Turn Off" }).click();
   await expect.element(toggle).toHaveAttribute("aria-checked", "false");
   expect(native.writes).toEqual([["ai.enabled", "false"]]);
-  for (const name of ["Models", "Skills", "Memory", "Site access", "Connections"])
+  for (const name of ["Models", "Skills", "Memory", "Site access"])
     await expect.element(nav().getByRole("button", { name, exact: true })).not.toBeInTheDocument();
   await expect.element(nav().getByRole("button", { name: "Work", exact: true })).toBeVisible();
+  await expect
+    .element(nav().getByRole("button", { name: "Connections", exact: true }))
+    .toBeVisible();
   await expect
     .element(screen.getByRole("switch", { name: "Let Work look at pages" }))
     .not.toBeInTheDocument();
 
-  // A section that left with Work opens the Work page instead.
+  // A page that left with AI opens Features instead.
   settings.select("ai");
-  await expect.element(screen.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Features" })).toBeVisible();
   settings.select("features");
 
   await toggle.click();

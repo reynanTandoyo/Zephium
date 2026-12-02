@@ -69,7 +69,7 @@ const allSections = [
   },
   {
     id: "focus",
-    group: "browser",
+    group: "tools",
     title: m.section_focus,
     description: m.section_focus_description,
     icon: Clock01Icon,
@@ -97,28 +97,28 @@ const allSections = [
   },
   {
     id: "ai",
-    group: "work",
+    group: "ai",
     title: m.section_ai,
     description: m.section_ai_description,
     icon: ChipIcon,
   },
   {
     id: "skills",
-    group: "work",
+    group: "ai",
     title: m.section_skills,
     description: m.section_skills_description,
     icon: Mortarboard02Icon,
   },
   {
     id: "memory",
-    group: "work",
+    group: "ai",
     title: m.section_memory,
     description: m.section_memory_description,
     icon: Brain01Icon,
   },
   {
     id: "sites",
-    group: "work",
+    group: "ai",
     title: m.section_sites,
     description: m.section_sites_description,
     icon: Globe02Icon,
@@ -132,7 +132,7 @@ const allSections = [
   },
   {
     id: "features",
-    group: "app",
+    group: "features",
     title: m.section_features,
     description: m.section_features_description,
     icon: DashboardSquare02Icon,
@@ -161,23 +161,55 @@ const previewSections = new Set<SettingsSection>();
 export const sections = allSections.filter(
   (section) => showPreviews || !previewSections.has(section.id),
 );
-/** Pages that leave with their feature's switch. */
+/** Pages that leave with their feature's switch (DEC-023). Models, Skills,
+ *  Memory and Site access are AI settings; Work and Connections are Work's.
+ *  Features, Browser and App pages are always there. */
 const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
   work: () => preferences.enabled("work"),
+  mcp: () => preferences.enabled("work"),
   focus: () => preferences.enabled("time"),
   ai: preferences.aiEnabled,
   skills: preferences.aiEnabled,
   memory: preferences.aiEnabled,
   sites: preferences.aiEnabled,
-  mcp: preferences.aiEnabled,
+};
+/** Settings rows that belong to a feature, though their page does not:
+ *  they leave search with the switch (the switches themselves stay). */
+const featureFields: Partial<Record<string, () => boolean>> = {
+  "mail.notifications": () => preferences.enabled("mail"),
+  "calendar.reminders": () => preferences.enabled("calendar"),
+  "calendar.default_reminder": () => preferences.enabled("calendar"),
+  "calendar.invitation_decline": () => preferences.enabled("calendar"),
+  "calendar.invitation_cancel": () => preferences.enabled("calendar"),
 };
 export const shownSections = () =>
   sections.filter((section) => featureSections[section.id]?.() ?? true);
+/** The page that shows for a wanted one: the wanted page while it is
+ *  offered, else Features, which is always there. */
+export const effectiveSection = (wanted: SettingsSection) => {
+  const offered = shownSections();
+  return (
+    offered.find((section) => section.id === wanted) ??
+    offered.find((section) => section.id === "features") ??
+    offered[0]!
+  );
+};
+/** Groups in navigation order. Features has no heading: it sits on top. */
 export const groups = [
+  { id: "features", label: null },
   { id: "browser", label: m.settings_browser },
+  { id: "ai", label: m.feature_ai_title },
   { id: "work", label: m.section_work },
+  { id: "tools", label: m.features_tools_group },
   { id: "app", label: m.settings_application },
 ] as const;
+/** The groups that still have a page, with their pages. */
+export const shownGroups = () => {
+  const offered = shownSections();
+  return groups
+    .map((group) => ({ ...group, items: offered.filter((item) => item.group === group.id) }))
+    .filter((group) => group.items.length > 0);
+};
 export function searchSettings(query: string) {
   const words = query.trim().toLocaleLowerCase().split(/\s+/u);
   const matches = (text: string) => words.every((word) => text.toLocaleLowerCase().includes(word));
@@ -185,8 +217,9 @@ export function searchSettings(query: string) {
   const shown = new Set<string>(offered.map((section) => section.id));
   const preferences = Object.entries(fields)
     .filter(
-      ([, field]) =>
+      ([id, field]) =>
         shown.has(field.section) &&
+        (featureFields[id]?.() ?? true) &&
         (showPreviews || !("preview" in field)) &&
         (!("windowsOnly" in field) || IS_WINDOWS) &&
         matches(field.label() + " " + field.description()),
@@ -219,14 +252,15 @@ export function searchSections(query: string) {
       [
         section.title(),
         section.description(),
-        ...Object.values(fields)
+        ...Object.entries(fields)
           .filter(
-            (f) =>
+            ([id, f]) =>
               f.section === section.id &&
+              (featureFields[id]?.() ?? true) &&
               (showPreviews || !("preview" in f)) &&
               (!("windowsOnly" in f) || IS_WINDOWS),
           )
-          .flatMap((f) => [f.label(), f.description()]),
+          .flatMap(([, f]) => [f.label(), f.description()]),
       ]
         .join(" ")
         .toLocaleLowerCase()

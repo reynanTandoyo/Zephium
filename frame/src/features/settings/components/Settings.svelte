@@ -4,7 +4,7 @@
   import * as m from "$shared/i18n/messages";
   import { preferences } from "$domain/preferences";
   import {
-    sections,
+    effectiveSection,
     searchSettings,
     shownSections,
     type SettingsSection,
@@ -34,17 +34,10 @@
     performance: () => import("./sections/PerformancePage.svelte"),
     about: () => import("./sections/AboutPage.svelte"),
   };
-  // A section this build does not offer opens the first one instead; one
-  // that left with Work and AI opens the Work page, where they come back.
+  // A page that is not offered (this build, or its feature is off) opens
+  // Features instead, which is always there.
   let offered = $derived(shownSections());
-  let current = $derived.by(() => {
-    const wanted = sections.find((section) => section.id === state.section());
-    return (
-      offered.find((section) => section === wanted) ??
-      offered.find((section) => wanted?.group === "work" && section.id === "work") ??
-      offered[0]!
-    );
-  });
+  let current = $derived(effectiveSection(state.section()));
   let loader = $derived(current.id in loaders ? loaders[current.id as keyof typeof loaders] : null);
   let results = $derived(searchSettings(state.query()));
   let content: HTMLElement;

@@ -2,6 +2,9 @@ import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { flushSync } from "svelte";
+import { afterEach } from "vitest";
+import { preferences } from "$domain/preferences";
+import { emitNativeEvent } from "$shared/testing/native-events";
 import * as settings from "../lib/settings-state.svelte";
 import "$styles/global.css";
 import SettingsNavigation from "../components/SettingsNavigation.svelte";
@@ -36,10 +39,88 @@ test("the navigation lists the groups and has no account or identity card", asyn
   const groups = [...screen.container.querySelectorAll(".settings-nav-group h2")].map(
     (heading) => heading.textContent,
   );
-  expect(groups).toEqual(["Browser", "Work", "App"]);
+  expect(groups).toEqual(["Browser", "AI", "Work", "Tools", "App"]);
+  // Features sits on top, without a heading of its own.
+  const first = screen.container.querySelector(".settings-nav-item");
+  expect(first?.textContent).toBe("Features");
+  expect(first?.closest(".settings-nav-group")?.querySelector("h2")).toBeNull();
   expect(screen.container.textContent).not.toContain("Plugins");
   expect(screen.container.querySelector(".identity-slot")).toBeNull();
   expect(screen.getByRole("button", { name: /^Sign in/u }).elements()).toHaveLength(0);
   expect(screen.container.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  await screen.unmount();
+});
+
+afterEach(() => preferences.dispose());
+
+const entries = (root: HTMLElement) =>
+  [...root.querySelectorAll(".settings-nav-group")].map((group) => ({
+    heading: group.querySelector("h2")?.textContent ?? null,
+    items: [...group.querySelectorAll(".settings-nav-item")].map((item) => item.textContent),
+  }));
+const flip = (feature: string, on: boolean) => {
+  emitNativeEvent("uiCommand", `preference.${feature}.enabled=${on}`);
+  flushSync();
+};
+
+test("each feature's pages come and go with its switch, the frame staying put", async () => {
+  await page.viewport(400, 900);
+  await preferences.init();
+  settings.select("general");
+  const screen = await render(SettingsNavigation);
+  const root = screen.container;
+  // The test host does not fix the sidebar's height, so only the list's own
+  // height may follow its content; everything else keeps its rectangle.
+  const frame = () =>
+    ["nav", ".settings-panel-header", ".settings-sidebar-search", ".settings-navigation-list"].map(
+      (selector) => {
+        const { x, y, width } = root.querySelector(selector)!.getBoundingClientRect();
+        return { x, y, width };
+      },
+    );
+  const before = frame();
+  const labels = (heading: string) =>
+    entries(root).find((group) => group.heading === heading)?.items;
+
+  expect(labels(null as never)).toEqual(["Features"]);
+  expect(labels("AI")).toEqual(["Models", "Skills", "Memory", "Site access"]);
+  expect(labels("Work")).toEqual(["Work", "Connections"]);
+  expect(labels("Tools")).toEqual(["Time & focus"]);
+
+  flip("ai", false);
+  await expect.poll(() => labels("AI")).toBeUndefined();
+  expect(labels("Work")).toEqual(["Work", "Connections"]);
+  expect(frame()).toEqual(before);
+  flip("ai", true);
+  await expect.poll(() => labels("AI")).toEqual(["Models", "Skills", "Memory", "Site access"]);
+
+  flip("work", false);
+  await expect.poll(() => labels("Work")).toBeUndefined();
+  expect(labels("AI")).toHaveLength(4);
+  flip("time", false);
+  await expect.poll(() => labels("Tools")).toBeUndefined();
+  expect(entries(root).map((group) => group.heading)).toEqual([null, "Browser", "AI", "App"]);
+  expect(frame()).toEqual(before);
+
+  flip("ai", false);
+  await expect
+    .poll(() => entries(root).map((group) => group.heading))
+    .toEqual([null, "Browser", "App"]);
+  expect(frame()).toEqual(before);
+  await screen.unmount();
+});
+
+test("a page that left with its feature shows Features, current in the list", async () => {
+  await page.viewport(400, 900);
+  await preferences.init();
+  settings.select("skills");
+  const screen = await render(SettingsNavigation);
+  const current = () =>
+    [...screen.container.querySelectorAll('[aria-current="page"]')].map((item) => item.textContent);
+  expect(current()).toEqual(["Skills"]);
+  flip("ai", false);
+  await expect.poll(current).toEqual(["Features"]);
+  flip("ai", true);
+  await expect.poll(current).toEqual(["Skills"]);
   await screen.unmount();
 });
