@@ -4094,5 +4094,10 @@
   "mini_open_in_main_hint": "Перенести цю сторінку в Zephium як вкладку",
   "mini_choose_space": "Вибрати простір",
   "command_mini_open_in_main": "Відкрити міні-вікно в Zephium",
-  "command_mini_keep_on_top": "Міні-вікно поверх інших вікон"
+  "command_mini_keep_on_top": "Міні-вікно поверх інших вікон",
+  "settings_passwords_open": "Відкрити",
+  "settings_passwords_pin": "Показувати {name} поруч із кнопкою +",
+  "settings_passwords_open_unavailable": "{name} ще не можна відкрити. Перейдіть на вкладку зі сторінкою й спробуйте знову.",
+  "settings_passwords_where": "Відкрийте його кнопкою поруч із + у списку вкладок або з панелі розширень в адресному рядку.",
+  "onb_passwords_where": "Після додавання його кнопка з’явиться поруч із + у списку вкладок."
 }

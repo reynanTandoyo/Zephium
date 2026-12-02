@@ -4094,5 +4094,10 @@
   "mini_open_in_main_hint": "このページをタブとして Zephium に移動",
   "mini_choose_space": "スペースを選択",
   "command_mini_open_in_main": "ミニウインドウを Zephium で開く",
-  "command_mini_keep_on_top": "ミニウインドウを常に手前に表示"
+  "command_mini_keep_on_top": "ミニウインドウを常に手前に表示",
+  "settings_passwords_open": "開く",
+  "settings_passwords_pin": "{name} を + ボタンの横に表示",
+  "settings_passwords_open_unavailable": "{name} はまだ開けません。ページのタブに切り替えてもう一度お試しください。",
+  "settings_passwords_where": "タブ一覧の + の横にあるボタン、またはアドレス欄の拡張機能トレイから開けます。",
+  "onb_passwords_where": "追加すると、そのボタンがタブ一覧の + の横に表示されます。"
 }

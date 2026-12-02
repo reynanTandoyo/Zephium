@@ -4187,5 +4187,10 @@
   "mini_open_in_main_hint": "Move this page into Zephium as a tab",
   "mini_choose_space": "Choose a space",
   "command_mini_open_in_main": "Open mini window in Zephium",
-  "command_mini_keep_on_top": "Keep mini window on top"
+  "command_mini_keep_on_top": "Keep mini window on top",
+  "settings_passwords_open": "Open",
+  "settings_passwords_pin": "Show {name} beside the + button",
+  "settings_passwords_open_unavailable": "{name} is not ready to open yet. Switch to a page tab and try again.",
+  "settings_passwords_where": "Open it from its button beside the + in the tab list, or from the extensions tray at the address field.",
+  "onb_passwords_where": "Once added, its button sits beside the + in the tab list."
 }

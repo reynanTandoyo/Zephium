@@ -4094,5 +4094,10 @@
   "mini_open_in_main_hint": "Bu sayfayı sekme olarak Zephium'a taşı",
   "mini_choose_space": "Alan seç",
   "command_mini_open_in_main": "Mini pencereyi Zephium'da aç",
-  "command_mini_keep_on_top": "Mini pencereyi üstte tut"
+  "command_mini_keep_on_top": "Mini pencereyi üstte tut",
+  "settings_passwords_open": "Aç",
+  "settings_passwords_pin": "{name} uygulamasını + düğmesinin yanında göster",
+  "settings_passwords_open_unavailable": "{name} henüz açılmaya hazır değil. Bir sayfa sekmesine geçip yeniden deneyin.",
+  "settings_passwords_where": "Sekme listesinde + yanındaki düğmesinden veya adres alanındaki uzantı tepsisinden açın.",
+  "onb_passwords_where": "Eklendikten sonra düğmesi sekme listesinde + yanında yer alır."
 }

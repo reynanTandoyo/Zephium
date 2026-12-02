@@ -7,6 +7,7 @@ const native = vi.hoisted(() => ({
   cancel: vi.fn(),
   list: vi.fn(),
   answer: vi.fn(),
+  setPinned: vi.fn(),
   accessListen: vi.fn(),
 }));
 
@@ -17,6 +18,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     webExtensionConfirm: native.confirm,
     webExtensionCancel: native.cancel,
     webExtensionList: native.list,
+    webExtensionSetPinned: native.setPinned,
     webExtensionAnswerAccess: native.answer,
   });
 });
@@ -46,6 +48,31 @@ beforeEach(() => {
   native.confirm.mockResolvedValue({ status: "ok", data: null });
   native.cancel.mockResolvedValue(undefined);
   native.list.mockResolvedValue({ status: "ok", data: [] });
+  native.setPinned.mockResolvedValue({ status: "ok", data: null });
+});
+
+const BITWARDEN = "nngceckbapebfimnlniiiahkandclblb";
+
+async function addExtension(id: string, update = false) {
+  const webext = await import("../webext.svelte");
+  native.prepare.mockResolvedValue({ status: "ok", data: { ...review("r"), id, update } });
+  native.list.mockResolvedValue({
+    status: "ok",
+    data: [{ id, enabled: true, pinned: false, state: "running" }],
+  });
+  await webext.prepare("tab");
+  await webext.confirm("r");
+}
+
+test("a password manager is pinned once after it is added", async () => {
+  await addExtension(BITWARDEN);
+  expect(native.setPinned).toHaveBeenCalledExactlyOnceWith(BITWARDEN, true);
+});
+
+test("other extensions and updates of a manager are not pinned", async () => {
+  await addExtension("some-other-extension");
+  await addExtension(BITWARDEN, true);
+  expect(native.setPinned).not.toHaveBeenCalled();
 });
 
 test("confirmation identifies the exact displayed review", async () => {

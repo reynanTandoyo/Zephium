@@ -4094,5 +4094,10 @@
   "mini_open_in_main_hint": "Mover esta página para o Zephium como aba",
   "mini_choose_space": "Escolher um espaço",
   "command_mini_open_in_main": "Abrir a minijanela no Zephium",
-  "command_mini_keep_on_top": "Manter a minijanela na frente"
+  "command_mini_keep_on_top": "Manter a minijanela na frente",
+  "settings_passwords_open": "Abrir",
+  "settings_passwords_pin": "Mostrar {name} ao lado do botão +",
+  "settings_passwords_open_unavailable": "{name} ainda não está pronto para abrir. Mude para uma aba de página e tente novamente.",
+  "settings_passwords_where": "Abra pelo botão ao lado do + na lista de abas ou pela bandeja de extensões no campo de endereço.",
+  "onb_passwords_where": "Depois de adicionado, o botão fica ao lado do + na lista de abas."
 }

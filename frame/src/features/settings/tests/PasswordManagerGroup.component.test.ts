@@ -13,6 +13,11 @@ const host = vi.hoisted(() => ({
   openOptions: vi.fn().mockResolvedValue(undefined),
   openUrl: vi.fn().mockResolvedValue({}),
   close: vi.fn().mockResolvedValue(undefined),
+  setPinned: vi.fn().mockResolvedValue(undefined),
+  invoke: vi.fn().mockResolvedValue(undefined),
+  actions: [] as Array<Record<string, unknown>>,
+  profile: { id: "profile-1" } as { id: string } | null,
+  tab: "tab-1" as string | null,
 }));
 
 vi.mock("$domain/webext", () => ({
@@ -21,7 +26,24 @@ vi.mock("$domain/webext", () => ({
     setEnabled: host.setEnabled,
     uninstall: host.uninstall,
     openOptions: host.openOptions,
+    setPinned: host.setPinned,
+    byInstall: (install: string) => host.installed.find((entry) => entry.install_id === install),
+    pinnedCount: () => host.installed.filter((entry) => entry.pinned && entry.enabled).length,
+    MAX_PINNED: 3,
   },
+}));
+vi.mock("$domain/extensions", () => ({
+  PASSWORD_MANAGERS: [
+    { id: "nngceckbapebfimnlniiiahkandclblb", name: "Bitwarden" },
+    { id: "oboonakemofpalcgghocfoadofidjkkk", name: "KeePassXC-Browser" },
+  ],
+  isPasswordManager: (id: string) =>
+    id === "nngceckbapebfimnlniiiahkandclblb" || id === "oboonakemofpalcgghocfoadofidjkkk",
+  passwordManagerListing: (id: string) => `https://chromewebstore.google.com/detail/${id}`,
+  extensions: { activeActions: () => host.actions, invoke: host.invoke },
+}));
+vi.mock("$domain/tabs", () => ({
+  tabs: { profile: () => host.profile, activeId: () => host.tab },
 }));
 vi.mock("$domain/surface", () => ({ surface: { close: host.close } }));
 vi.mock("$shared/ipc/bindings", async () => {
@@ -34,11 +56,16 @@ const view = (id: string, name: string, extra: Record<string, unknown> = {}) => 
   name,
   enabled: true,
   has_options: true,
+  pinned: false,
+  install_id: `install-${id}`,
   ...extra,
 });
 
 beforeEach(() => {
   host.installed = [];
+  host.actions = [];
+  host.profile = { id: "profile-1" };
+  host.tab = "tab-1";
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -46,8 +73,10 @@ test("an installed manager can be switched off, opened and removed after a secon
   host.installed = [view(BITWARDEN, "Bitwarden")];
   const screen = await render(PasswordManagerGroup);
 
-  await expect.element(screen.getByRole("heading", { name: "Bitwarden" })).toBeVisible();
-  await screen.getByRole("switch", { name: "Bitwarden" }).click();
+  await expect
+    .element(screen.getByRole("heading", { name: "Bitwarden", exact: true }))
+    .toBeVisible();
+  await screen.getByRole("switch", { name: "Bitwarden", exact: true }).click();
   expect(host.setEnabled).toHaveBeenCalledWith(BITWARDEN, false);
 
   await screen.getByRole("button", { name: "Options" }).click();
@@ -82,4 +111,65 @@ test("an installed manager is not offered again and KeePassXC explains its limit
     `https://chromewebstore.google.com/detail/${BITWARDEN}`,
     true,
   );
+});
+
+const action = (id: string, enabled = true) => ({
+  runtime: { install_id: `install-${id}`, generation: 1 },
+  revision: "r1",
+  enabled,
+});
+
+test("Open closes Settings, then invokes the manager's action on the active tab", async () => {
+  host.installed = [view(BITWARDEN, "Bitwarden")];
+  host.actions = [action(BITWARDEN)];
+  const screen = await render(PasswordManagerGroup);
+  await screen.getByRole("button", { name: "Open", exact: true }).click();
+  await vi.waitFor(() => expect(host.invoke).toHaveBeenCalled());
+  expect(host.close).toHaveBeenCalled();
+  expect(host.close.mock.invocationCallOrder[0]).toBeLessThan(
+    host.invoke.mock.invocationCallOrder[0] ?? 0,
+  );
+  const call = host.invoke.mock.calls[0] ?? [];
+  expect(call[0]).toBe("profile-1");
+  expect(call[1]).toBe("tab-1");
+  expect(call[2]).toBe(host.actions[0]);
+  expect(call[3]).toBeInstanceOf(DOMRect);
+});
+
+test("Open says so and stays in Settings when the manager has no action to invoke", async () => {
+  host.installed = [view(BITWARDEN, "Bitwarden")];
+  const screen = await render(PasswordManagerGroup);
+  await screen.getByRole("button", { name: "Open", exact: true }).click();
+  await expect.element(screen.getByText(/Bitwarden is not ready to open yet/u)).toBeVisible();
+  expect(host.close).not.toHaveBeenCalled();
+  expect(host.invoke).not.toHaveBeenCalled();
+});
+
+test("the pin switch pins and unpins, and a full row blocks a new pin", async () => {
+  host.installed = [view(BITWARDEN, "Bitwarden")];
+  const screen = await render(PasswordManagerGroup);
+  await screen.getByRole("switch", { name: "Show Bitwarden beside the + button" }).click();
+  expect(host.setPinned).toHaveBeenCalledWith(BITWARDEN, true);
+  await screen.unmount();
+
+  host.installed = [view(BITWARDEN, "Bitwarden", { pinned: true })];
+  const pinned = await render(PasswordManagerGroup);
+  await pinned.getByRole("switch", { name: "Show Bitwarden beside the + button" }).click();
+  expect(host.setPinned).toHaveBeenLastCalledWith(BITWARDEN, false);
+  await pinned.unmount();
+
+  host.installed = [
+    view(BITWARDEN, "Bitwarden"),
+    ...["a", "b", "c"].map((x) => view(`other-${x}`, x, { pinned: true })),
+  ];
+  const full = await render(PasswordManagerGroup);
+  await expect
+    .element(full.getByRole("switch", { name: "Show Bitwarden beside the + button" }))
+    .toBeDisabled();
+});
+
+test("the group says where the manager lives once one is installed", async () => {
+  host.installed = [view(BITWARDEN, "Bitwarden")];
+  const screen = await render(PasswordManagerGroup);
+  await expect.element(screen.getByText(/beside the \+ in the tab list/u)).toBeVisible();
 });
