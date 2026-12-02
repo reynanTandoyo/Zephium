@@ -126,7 +126,11 @@ test("the Calendar page holds accounts, reminders and invitation handling", asyn
   await expect.element(screen.getByRole("button", { name: "Add CalDAV account" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Close" })).not.toBeInTheDocument();
   await expect
-    .element(screen.getByText("Events without a time zone follow this computer’s clock."))
+    .element(
+      screen.getByText(
+        "Events without a time zone follow the zone chosen below, or this computer’s clock.",
+      ),
+    )
     .toBeVisible();
 
   const reminders = screen.getByRole("switch", { name: "Calendar reminders" });

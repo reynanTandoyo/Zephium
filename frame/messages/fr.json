@@ -4114,5 +4114,16 @@
   "section_calendar": "Agenda",
   "section_calendar_description": "Comptes, abonnements, rappels et invitations de l’agenda.",
   "calendar_settings_invitations": "Invitations",
-  "calendar_settings_timezone_note": "Les événements sans fuseau horaire suivent l’horloge de cet ordinateur."
+  "calendar_settings_timezone_note": "Les événements sans fuseau horaire suivent le fuseau choisi ci-dessous, ou l’horloge de cet ordinateur.",
+  "mail_remote_images_title": "Images distantes",
+  "mail_remote_images_help": "Quand les images hébergées sur internet s’affichent dans un message. Zephium les récupère lui-même, uniquement en https et jamais dans une fenêtre privée.",
+  "mail_remote_images_never": "Jamais",
+  "mail_remote_images_ask": "Demander pour chaque message",
+  "mail_remote_images_always": "Toujours",
+  "mail_default_account_title": "Compte par défaut pour les nouveaux messages",
+  "mail_default_account_help": "Les nouveaux messages partent de ce compte, sauf si un seul compte est ouvert. Un compte supprimé est remplacé par le premier.",
+  "mail_default_account_first": "Premier compte",
+  "calendar_time_zone_title": "Fuseau horaire",
+  "calendar_time_zone_help": "Les événements sans fuseau horaire et les heures de rappel utilisent ce fuseau.",
+  "calendar_time_zone_system": "Fuseau horaire de cet ordinateur"
 }

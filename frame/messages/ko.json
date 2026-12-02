@@ -4114,5 +4114,16 @@
   "section_calendar": "캨린더",
   "section_calendar_description": "캨린더의 계정, 구독, 알림, 초대.",
   "calendar_settings_invitations": "초대",
-  "calendar_settings_timezone_note": "시간대가 없는 일정은 이 컴퓨터의 시계를 따릅니다."
+  "calendar_settings_timezone_note": "시간대가 없는 일정은 아래에서 고른 시간대 또는 이 컴퓨터의 시계를 따릅니다.",
+  "mail_remote_images_title": "원격 이미지",
+  "mail_remote_images_help": "인터넷에 있는 이미지를 메시지에 표시하는 시점입니다. Zephium이 직접 가져오며 https로만, 비공개 창에서는 가져오지 않습니다.",
+  "mail_remote_images_never": "안 함",
+  "mail_remote_images_ask": "메시지마다 묻기",
+  "mail_remote_images_always": "항상",
+  "mail_default_account_title": "새 메시지의 기본 계정",
+  "mail_default_account_help": "계정 하나만 열려 있지 않으면 새 메시지는 이 계정으로 시작합니다. 삭제된 계정은 첫 번째 계정으로 대체됩니다.",
+  "mail_default_account_first": "첫 번째 계정",
+  "calendar_time_zone_title": "시간대",
+  "calendar_time_zone_help": "시간대가 없는 일정과 알림 시간은 이 시간대를 사용합니다.",
+  "calendar_time_zone_system": "이 컴퓨터의 시간대"
 }

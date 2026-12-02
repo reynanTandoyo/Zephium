@@ -20,6 +20,9 @@
     >
   </div>
 </SettingsGroup>
+<SettingsGroup title={m.calendar_time_zone_title()}
+  ><PreferenceSelect id="calendar.time_zone" preference="calendar.time_zone" /></SettingsGroup
+>
 <SettingsGroup title={m.calendar_reminders_title()}
   ><PreferenceSwitch id="calendar.reminders" preference="calendar.reminders" /><PreferenceSelect
     id="calendar.default_reminder"

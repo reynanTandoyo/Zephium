@@ -3,11 +3,15 @@
   import { loadMailSettings } from "$features/mail";
   import LazyView from "$shared/ui/LazyView";
   import SettingsGroup from "$shared/ui/SettingsGroup";
+  import PreferenceSelect from "../PreferenceSelect.svelte";
   import PreferenceSwitch from "../PreferenceSwitch.svelte";
 </script>
 
 <SettingsGroup title={m.pref_privacy_notifications()}
   ><PreferenceSwitch id="mail.notifications" preference="mail.notifications" /></SettingsGroup
+>
+<SettingsGroup title={m.mail_remote_images_title()}
+  ><PreferenceSelect id="mail.remote_images" preference="mail.remote_images" /></SettingsGroup
 >
 <SettingsGroup title={m.mail_settings_title()}>
   <div class="body">

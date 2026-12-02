@@ -3,6 +3,7 @@ import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "$styles/global.css";
 import { mailtoInbox } from "$domain/mail";
+import { preferences } from "$domain/preferences";
 import MailPage from "../components/MailPage.svelte";
 import { account, body, failed, folders, message, ok, pageOf } from "./fixtures";
 
@@ -15,6 +16,8 @@ const native = vi.hoisted(() => ({
   send: vi.fn(),
   saveDraft: vi.fn(),
   contacts: vi.fn(),
+  settingGet: vi.fn(),
+  keymap: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -27,13 +30,24 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailSend: native.send,
     mailSaveDraft: native.saveDraft,
     mailContacts: native.contacts,
+    settingGet: native.settingGet,
+    keymapEntries: native.keymap,
   });
 });
 
 afterEach(() => {
   for (const mock of Object.values(native)) mock.mockReset();
   mailtoInbox.take();
+  preferences.dispose();
 });
+
+async function defaultAccount(id: string) {
+  native.settingGet.mockImplementation(async (key: string) =>
+    key === "mail.default_account" ? id : null,
+  );
+  native.keymap.mockResolvedValue([]);
+  await preferences.init();
+}
 
 function start(signature = "") {
   native.accounts.mockResolvedValue(ok([{ ...account, signature }]));
@@ -222,4 +236,33 @@ test("Escape while an input method composes keeps the message open; a plain Esca
   await expect.element(subject).toBeVisible();
   escapeKey(element, false);
   await expect.element(page.getByRole("button", { name: "Send" })).not.toBeInTheDocument();
+});
+
+const home = { ...account, id: "acc-2", display_name: "Home", email: "home@example.org" };
+
+function startTwo() {
+  native.accounts.mockResolvedValue(ok([account, home]));
+  native.folders.mockResolvedValue(ok(folders));
+  native.messages.mockResolvedValue(pageOf([message(1)]));
+  native.contacts.mockResolvedValue(ok([]));
+}
+
+test("a new message starts from the default account when no single account is open", async () => {
+  await defaultAccount("acc-2");
+  startTwo();
+  render(MailPage);
+  await page.getByRole("button", { name: /New message/u }).click();
+  await expect
+    .element(page.getByRole("button", { name: "From" }))
+    .toHaveTextContent("Home <home@example.org>");
+});
+
+test("a default account that no longer exists falls back to the first account", async () => {
+  await defaultAccount("removed-account");
+  startTwo();
+  render(MailPage);
+  await page.getByRole("button", { name: /New message/u }).click();
+  await expect
+    .element(page.getByRole("button", { name: "From" }))
+    .toHaveTextContent("Work <me@example.com>");
 });

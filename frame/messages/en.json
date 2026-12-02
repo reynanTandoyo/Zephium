@@ -4207,5 +4207,16 @@
   "section_calendar": "Calendar",
   "section_calendar_description": "Accounts, subscriptions, reminders and invitations for Calendar.",
   "calendar_settings_invitations": "Invitations",
-  "calendar_settings_timezone_note": "Events without a time zone follow this computer’s clock."
+  "calendar_settings_timezone_note": "Events without a time zone follow the zone chosen below, or this computer’s clock.",
+  "mail_remote_images_title": "Remote images",
+  "mail_remote_images_help": "When pictures hosted on the internet are shown in a message. Zephium fetches them itself, over https only, and never in a private window.",
+  "mail_remote_images_never": "Never",
+  "mail_remote_images_ask": "Ask for each message",
+  "mail_remote_images_always": "Always",
+  "mail_default_account_title": "Default account for new messages",
+  "mail_default_account_help": "New messages start from this account unless a single account is open. A removed account falls back to the first one.",
+  "mail_default_account_first": "First account",
+  "calendar_time_zone_title": "Time zone",
+  "calendar_time_zone_help": "Events without a time zone, and reminder times, use this zone.",
+  "calendar_time_zone_system": "This computer’s time zone"
 }

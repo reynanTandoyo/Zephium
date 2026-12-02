@@ -119,13 +119,14 @@ pub(crate) fn with_floating_zone<R>(zone: TimeZone, f: impl FnOnce() -> R) -> R 
     result
 }
 
-/// A floating wall-clock time as an instant, in the machine's local zone.
+/// A floating wall-clock time as an instant, in the viewer's zone (the chosen one,
+/// else the machine's).
 fn resolve_floating(local: DateTime) -> Timestamp {
     #[cfg(test)]
     if let Some(zone) = FLOATING_ZONE.with(|cell| cell.borrow().clone()) {
         return resolve_local(&zone, local);
     }
-    resolve_with(&TimeZone::system(), local)
+    resolve_with(&crate::tz::viewer_zone(), local)
 }
 
 /// STATUS of an event.

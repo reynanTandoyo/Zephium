@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "$styles/global.css";
+import { preferences } from "$domain/preferences";
 import MailPage from "../components/MailPage.svelte";
 import { account, body, failed, folders, message, ok, pageOf } from "./fixtures";
 
@@ -14,6 +15,8 @@ const native = vi.hoisted(() => ({
   openUrl: vi.fn(),
   attachment: vi.fn(),
   images: vi.fn(),
+  settingGet: vi.fn(),
+  keymap: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -26,12 +29,23 @@ vi.mock("$shared/ipc/bindings", async () => {
     browserOpenUrl: native.openUrl,
     mailAttachment: native.attachment,
     mailFetchRemoteImages: native.images,
+    settingGet: native.settingGet,
+    keymapEntries: native.keymap,
   });
 });
 
 afterEach(() => {
   for (const mock of Object.values(native)) mock.mockReset();
+  preferences.dispose();
 });
+
+async function imagePolicy(value: string) {
+  native.settingGet.mockImplementation(async (key: string) =>
+    key === "mail.remote_images" ? value : null,
+  );
+  native.keymap.mockResolvedValue([]);
+  await preferences.init();
+}
 
 async function openWith(content: Parameters<typeof body>[1]) {
   const header = message(1);
@@ -96,6 +110,35 @@ test("images the backend left out are reported, and http images offer no load", 
   await expect.element(page.getByRole("button", { name: "Load images" })).not.toBeInTheDocument();
   expect(frame()!.getAttribute("srcdoc")).toContain(PIXEL);
   expect(frame()!.getAttribute("srcdoc")).not.toMatch(/b\.example|c\.example/u);
+});
+
+test("with Always, the backend fetch runs on opening and no button is needed", async () => {
+  await imagePolicy("always");
+  native.images.mockResolvedValue(ok([{ url: "https://a.example/a.png", data_url: PIXEL }]));
+  await openWith({ html: '<img src="https://a.example/a.png">' });
+  await vi.waitFor(() => expect(frame()!.getAttribute("srcdoc")).toContain(PIXEL));
+  expect(native.images).toHaveBeenCalledExactlyOnceWith("acc-1", "INBOX", 1, [
+    "https://a.example/a.png",
+  ]);
+});
+
+test("with Always, a refused fetch (private window) is not retried in a loop and keeps the manual button", async () => {
+  await imagePolicy("always");
+  native.images.mockResolvedValue(failed("private"));
+  await openWith({ html: '<img src="https://a.example/a.png">' });
+  await expect.element(page.getByText(/Images could not be loaded/u)).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Load images" })).toBeVisible();
+  expect(native.images).toHaveBeenCalledOnce();
+});
+
+test("with Never, images are never fetched and there is no Load images button", async () => {
+  await imagePolicy("never");
+  await openWith({ html: '<img src="https://a.example/a.png">' });
+  await expect.element(page.getByText("Remote images are blocked.")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Load images" })).not.toBeInTheDocument();
+  await vi.waitFor(() => expect(frame()).not.toBeNull());
+  expect(frame()!.getAttribute("srcdoc")).not.toContain("a.example");
+  expect(native.images).not.toHaveBeenCalled();
 });
 
 test("a message with only http images has nothing to load", async () => {
