@@ -3807,6 +3807,26 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, reynan-claude): added
 - note (2026-12-02, agent-stable): done — Cause: UtilityTray .utilities-panel.ui-disclosure-panel and Menu surface.css .ui-disclosure-panel[data-align=end] have equal specificity, so inset-inline-end -4px vs 0 depended on stylesheet load order; a lazy chunk loaded early flipped it (panel 4px left). Fixed with [data-align] in UtilityTray. Idle prefetch restored in Shell.svelte; SitePanel passes with it (also waits on both edges). First-open gain not measured on a real build (by construction the chunk is already fetched); needs native timing check. frame component tests (chromium, Windows): src/app/browser 34 files pass, tabs, sidebar, address, permissions, blocker, onboarding pass; pnpm --dir frame run check clean. Not run: macOS, native app.
 
+### T-227 · Password manager Open crashed the browser: find the cause and fix it
+- status: claimed
+- owner: agent-popup-crash
+- claimed: 2026-12-02T23:45+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
+- priority: P1 · difficulty: 4 · type: fix · area: crates/zephium-engine
+- why: User: Settings > Privacy > Open on Bitwarden opened a popup in the browser view, then the app froze and had to be killed.
+- summary: Find the native cause of the extension popup freeze and fix it; no Open button until safe.
+- note (2026-12-02, reynan-claude): added
+
+### T-228 · Pinned extensions get a dedicated, clear spot in the left pane (wide and rail), popup looks like the app
+- status: claimed
+- owner: agent-pinned-spot
+- claimed: 2026-12-02T23:45+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
+- priority: P1 · difficulty: 3 · type: feature · area: frame
+- why: User: wants a dedicated icon for the password manager/extensions in the left pane, in a non-confusing place (free space above Essentials was suggested), popup in the same UI spirit.
+- summary: Pinned extension buttons in a fixed slot in the sidebar and rail; pin on by default for password managers; remove the Settings Open button.
+- note (2026-12-02, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
