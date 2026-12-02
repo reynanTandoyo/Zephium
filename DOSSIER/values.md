@@ -40,14 +40,15 @@
 
 ## upstream.analysed-merge-target
 
-- value: a99a6411a
+- value: be3534a48
 - dimensionless: yes
-- valid-from: 2026-11-27T18:08:29+01:00
+- valid-from: 2026-12-02T06:54:11+01:00
 - source: upstream-merge-report.md (rewritten for a99a6411a), merge 70589da69
 - note: upstream/main merged into local main on 2026-11-27; not pushed yet
 - key: yes
 - history: 2026-11-26T23:35:41+01:00 reynan via reynan-claude: set — 9997ed745
 - history: 2026-11-27T18:08:29+01:00 reynan via reynan-claude: set — a99a6411a
+- history: 2026-12-02T06:54:11+01:00 reynan via reynan-claude: set — be3534a48
 
 ## fork.profile-meta-version
 

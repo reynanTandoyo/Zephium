@@ -2039,8 +2039,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w6-cal-invite): done — Added events: Vec<Event> to CachedRecord, populated it from CachedResource.events in service.rs (and parsed once in tests/persist.rs), and updated persist::to_row to compute bounds and UID from record.events instead of calling parse_calendar again. Ran fmt, clippy --no-deps (pass), and tests::persist (4 passed).
 
 ### T-074 · Clean up old worktrees and branches after the batch
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: chore · area: repo (git worktrees, branches)
 - summary: Several leftover checkouts and branches from the November batch are no longer needed. Remove them once the user agrees, to free disk space and avoid confusion.
 - problem: C:\Project\Zephium-baseline is a worktree at 0564fa74a (first fork commit, before the batch) with its own target folder; two locked Orca worktrees sit in C:\Users\tandoyo\orca\workspaces\.orca-preparing (detached at dc16ebd50); branches cli-models, custom and remove-account (2026-11-13) are probably merged into main.
@@ -2050,8 +2050,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Ask the user for the yes to delete the remote branch origin/custom.
   3. With the yes: git push origin --delete custom; then git worktree list and git branch -a show nothing left from the batch.
 - accept: git worktree list shows only worktrees in use; every removed branch was merged into main; the user approved each removal.
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Zephium-baseline worktree removed on 2026-11-25 at the user's request (git worktree remove, then the empty leftover folders with rmdir; about 10.2 GB freed; 0564fa74a is in main, nothing lost; recreate with git worktree add C:\Project\Zephium-baseline 0564fa74a). The two .orca-preparing entries are also gone from git worktree list. Still open: check and delete merged branches cli-models, custom, remove-account.
+- note (2026-12-02, reynan-claude): done — 2026-12-02: removed all agent and merge worktrees (incl. the 47 GB C:\Project\Zephium-merge), deleted the 11 merged local branches, the backup ref and filter-branch refs, ran cargo clean (10.5 GB) after copying the installer to C:\Project\Zephium-installers. Disk 281 GB free. Local branches left: main.
 
 ### T-075 · Run the November mail/calendar batch with Orca workers (waves 1 to 4)
 - status: done
@@ -2715,12 +2717,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w16-fix): done — Fixed all 4 fork-caused failures (commits f8e8d6a8e, b299bb1ae, a6794caa2, 043169101) and verified upstream/env baselines: (1) menu_text Show Mail/Show Calendar: added native_show_mail and native_show_calendar to all 13 frame/messages/*.json (f8e8d6a8e); (2) Shell Mail & AiPageLook: mocked mailAccounts and updated Shell Mail assertion from Coming soon to AccountSetupForm, and updated AiPageLook to open Custom server endpoint menu->Edit instead of removed Add key (b299bb1ae); (3) AddressField: spread real /surface in mock so fork isModePage is present (a6794caa2); OnboardingApp: added missing DEFAULT_ESSENTIALS/catalog URLs to onboarding-tabs.svelte.ts and aligned Essentials step assertions with 7 default kept sites including GitHub (043169101); SemanticMedia passed 10/10 locally (flaky timing failure on pure upstream a99a6411a); (4) zephium-blocker cache/worker tests pass in this worktree (186 unit + 5 integration passed, 1 ignored; fail only in C:\Project\Zephium due to SetFileSecurityW owner change, identical to upstream), and zephium-private-fs fixed_database_refuses_real_reparse_without_touching_target fails identically on pure upstream a99a6411a with Os 1314 symlink privilege (no change). Verified: cargo test -p zephium-desktop --locked --lib (482 passed, 3 ignored), frame check (i18n, svelte-check, tsc6, eslint, stylelint, prettier, knip, 222 unit test files / 1659 tests), Shell (6/6), AiPageLook (1/1), AddressField (18/18), OnboardingApp (11/11), SemanticMedia (10/10), cargo fmt --all -- --check, cargo test -p zephium-blocker --locked.
 
 ### T-168 · Fix the interface problems found in the installed Zephium Custom (2026-12-01)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: frame/src/features/onboarding, frame/src/features/sidebar, essentials
 - goal: The four problems the user saw in the first run of the upgraded Zephium Custom are fixed: the onboarding AI step is readable, the mode switch is readable in the column and fits the compact rail, and the Google essentials open the real app.
 - summary: The user installed the upgraded Zephium Custom and sent four screenshots of things that look broken or ugly.
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-02, reynan-claude): done — Closed: every child task is done (2026-12-02). T-197: merged into main and pushed to origin d5303c672.
 
 ### T-169 · Onboarding AI step: the Work window mock shows through the AI app list
 - status: done
@@ -2841,17 +2845,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): added
 
 ### T-174 · Password managers: design and the user's decisions
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: docs, (user) decisions
 - milestone: T-173
 - goal: The password manager plan is written down and every decision it needs is the user's and recorded.
 - why: Several choices change security policy or are the user's to make.
 - summary: Write docs/fork-password-managers.md: which managers to offer, what works as a plain extension today, what needs native messaging, how setup and Settings offer them, and how the built-in WebView2 password saving behaves when a manager is installed. Get the user's decisions on the open points.
 - accept: docs/fork-password-managers.md exists and the user's decisions are recorded in the dossier.
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, claude-main): 2026-12-01 user decision (DEC-016): offer all popular password managers with a store extension in setup (Bitwarden, 1Password, KeePassXC-Browser, Kee, Proton Pass, Dashlane, LastPass, NordPass, Keeper, Enpass, RoboForm) plus None; not-yet-working ones stay offered and are fixed when reported. Still open: built-in password saving while a manager is active, and native messaging on Windows (needed for KeePassXC and desktop-app unlock).
 - note (2026-12-01, claude-main): split into T-191
+- note (2026-12-02, reynan-claude): done — Closed: every child task is done (2026-12-02). T-197: merged into main and pushed to origin d5303c672.
 
 ### T-191 · Write the password manager guide docs/fork-password-managers.md
 - status: done
@@ -2875,8 +2881,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, agent-pwmgr): done — Wrote docs/fork-password-managers.md (table of 11 managers, setup, Settings, KeePassXC limit, Kee+KeePassRPC, master-password unlock) and CLAUDE.md fork-table row; verify findstr found KeePassRPC. Guide describes the setup step, which lands with T-186.
 
 ### T-175 · Setup step: choose a password manager
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: frame/src/features/onboarding
 - milestone: T-173
 - goal: Setup offers every popular password manager and opens the chosen one's store page at the end, so it can be added with the normal review.
@@ -2885,9 +2891,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - depends: T-174
 - fix: Fork-owned step component in frame/src/features/onboarding/components/steps/, a minimal edit to flow.ts and Onboarding.svelte (step list), texts in all 13 locales, marks from frame/src/features/webext/icons; installing uses the existing store/install domain, never a new install path; skipping leaves nothing installed. Record the edits in the CLAUDE.md fork table.
 - accept: Setup offers the managers, installing one shows the normal permission review and the extension is active after setup; None and Skip install nothing; component tests cover choose, install failure and skip; the onboarding budget change is explained.
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, claude-main): Offer the full list from DEC-016 (all popular managers plus None), grouped or searchable so the step stays short; Kee needs its Chrome Web Store id added to the webext catalog first.
 - note (2026-12-01, claude-main): split into T-181, T-182, T-183, T-184, T-185, T-186, T-187, T-188
+- note (2026-12-02, reynan-claude): done — Closed: every child task is done (2026-12-02). T-197: merged into main and pushed to origin d5303c672.
 
 ### T-181 · Password managers: one shared list of ids, names and store links
 - status: done
@@ -3075,16 +3083,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, agent-pwmgr): done — pnpm --dir frame run build initially failed (onboarding JS 302348 over 279644 + 16384); ran pnpm run budgets (onboarding js +22704, css +1860, reason in commit: inlined icons <4 KB, step, strings, shared list), build then passes. Fork-table row added. budgets also re-recorded small drifts in unrelated entries (mail chunks slightly down, a few +1 byte) as the script writes them.
 
 ### T-176 · Settings: password manager section
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: frame/src/features/settings, desktop
 - milestone: T-173
 - goal: People can see, switch off, change and add their password manager in Settings.
 - summary: Settings shows the chosen password manager, lets the person add or change it later, and (if decided) switches off WebView2's own password saving while a manager is active so there are no double save prompts.
 - depends: T-174
 - accept: A manager can be added, changed and removed from Settings; the built-in password saving follows the decided rule; settings component tests cover it.
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, claude-main): split into T-189, T-190
+- note (2026-12-02, reynan-claude): done — Closed: every child task is done (2026-12-02). T-197: merged into main and pushed to origin d5303c672.
 
 ### T-189 · Settings: password manager group component
 - status: done
@@ -3260,12 +3270,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, agent-winbuttons): done — MailPage sets --caption-reserve (138px on Windows) and the message toolbar (.bar, right column) uses it as inline-end padding; in the narrow layout without a detail column the list head does too. Component test with IS_WINDOWS mocked true. Verified: vitest component src/features/mail 7 files, 69 tests passed (Windows/Chromium, run before final test tweak; MailPage file re-run 11 passed). Non-Windows only covered by caption unit test. Native window not checked.
 
 ### T-197 · Merge the official Zephium changes up to be3534a48 (80 commits)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: repo (upstream merge)
 - goal: Fork main contains upstream/main be3534a48 with every fork addition kept and the account still deleted, all checks green on Windows (apart from the known environment-only failures), and it is pushed to the fork only with the user's yes.
 - summary: Bring in the 80 newest official changes: search-map groundwork, input-method fixes, Alt+D, proxy detection for Work, downloads and settings fixes and 39 dependency updates. Only one file conflicts. Analysis in upstream-merge-report.md.
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-02, reynan-claude): done — Closed: every child task is done (2026-12-02). T-197: merged into main and pushed to origin d5303c672.
 
 ### T-198 · Upstream merge be3534a48: start the merge and remove the account crate again
 - status: done
@@ -3393,8 +3405,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, reynan-claude): done — In C:\Project\Zephium-merge, Windows, Node 24.22.3: cargo fmt --all -- --check OK; cargo clippy --workspace --all-targets --locked -D warnings OK (the 8 engine dead_code errors seen on pre-merge main are gone); cargo test --workspace --exclude zephium-desktop --locked --no-fail-fast: all pass except the FND-027 known failures (zephium-blocker 14 cache + 9 worker tests at cache.rs:1940 SetFileSecurityW, blocker is identical to upstream be3534a48; zephium-private-fs symlink test Os 1314); cargo test -p zephium-desktop --locked --lib OK; cargo deny --locked check OK (exit 0); frame check OK, build OK, check:styles OK, test:component 314/316 with only the known flaky SemanticMedia failure. Not run: macOS, native browser probes, check-security-fork-locks.
 
 ### T-203 · Upstream merge be3534a48: merge into main and push with the user's yes
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 1 · type: chore · area: git (user approval)
 - milestone: T-197
 - why: Only the coordinator merges into main, and pushing needs the user's yes (CLAUDE.md section 4).
@@ -3408,7 +3420,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Ask the user; with their yes run git push origin main. Never push to upstream.
 - accept: main contains be3534a48 and is on GitHub after the user's yes.
 - verify: git merge-base --is-ancestor be3534a48 main
+- commit: d5303c672
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-02, reynan-claude): forced done outside files: .github/workflows/attribution.yml, .github/workflows/ci.yml, .github/workflows/nightly.yml, .github/workflows/release.yml, Cargo.lock, crates/zephium-agentic/Cargo.toml, crates/zephium-agentic/src/agent_policy/images.rs, crates/zephium-agentic/src/agent_provider.rs, crates/zephium-agentic/src/agent_provider/request.rs, crates/zephium-agentic/src/agent_provider/tool.rs, crates/zephium-agentic/src/agent_work_journal.rs, crates/zephium-app/src/work_resources_application.rs, crates/zephium-app/src/work_resources_application_tests.rs, crates/zephium-app/src/work_resources_product.rs, crates/zephium-app/src/work_resources_product_tests.rs, crates/zephium-blocker/fuzz/Cargo.lock, crates/zephium-calendar/Cargo.toml, crates/zephium-core/Cargo.toml, crates/zephium-core/src/accelerator.rs, crates/zephium-core/src/commands.rs, crates/zephium-credentials/Cargo.toml, crates/zephium-engine/Cargo.toml, crates/zephium-mail/Cargo.toml, crates/zephium-map-driver/Cargo.toml, crates/zephium-map-driver/src/driver.rs, crates/zephium-map-driver/src/driver/tests.rs, crates/zephium-map-driver/src/io.rs, crates/zephium-map-driver/src/lib.rs, crates/zephium-map-driver/src/memo.rs, crates/zephium-map-driver/src/page.rs, crates/zephium-map-driver/src/public.rs, crates/zephium-map-driver/src/wire.rs, crates/zephium-map-driver/src/wire/tests.rs, crates/zephium-map/Cargo.toml, crates/zephium-map/src/doc.rs, crates/zephium-map/src/doc/html.rs, crates/zephium-map/src/doc/html/arena.rs, crates/zephium-map/src/doc/html/tests.rs, crates/zephium-map/src/lib.rs, crates/zephium-map/src/session.rs, crates/zephium-map/src/session/memo.rs, crates/zephium-map/src/session/scheduler.rs, crates/zephium-map/src/session/types.rs, crates/zephium-map/src/site.rs, crates/zephium-map/src/site/card.rs, crates/zephium-map/src/site/menus.rs, crates/zephium-map/src/site/menus/editions.rs, crates/zephium-map/src/site/menus/tests.rs, crates/zephium-map/src/site/navigation.rs, crates/zephium-map/src/site/title.rs, crates/zephium-map/tests/card.rs, crates/zephium-map/tests/card_ownership.rs, crates/zephium-map/tests/session.rs, crates/zephium-map/tests/site.rs, crates/zephium-mcp/Cargo.toml, crates/zephium-notes/Cargo.toml, crates/zephium-oauth/Cargo.toml, crates/zephium-store/src/actor/agent_work.rs, crates/zephium-store/src/hub/agent_work.rs, crates/zephium-store/src/hub/agent_work_tests.rs, crates/zephium-webext/Cargo.toml, desktop/Cargo.toml, desktop/Info.plist, desktop/package.json, desktop/src/lib.rs, docs/architecture.md, docs/security-model.md, frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/package.json, frame/src/app/browser/tests/NewTabCustomization.component.test.ts, frame/src/domain/downloads/downloads.svelte.ts, frame/src/domain/downloads/tests/downloads.svelte.test.ts, frame/src/features/address/components/AddressField.svelte, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/Composer.svelte, frame/src/features/bookmarks/components/BookmarksPanel.svelte, frame/src/features/bookmarks/tests/BookmarksPanel.component.test.ts, frame/src/features/downloads/components/DownloadsList.svelte, frame/src/features/downloads/tests/DownloadsList.component.test.ts, frame/src/features/onboarding/components/steps/Import.svelte, frame/src/features/onboarding/components/steps/Launcher.svelte, frame/src/features/onboarding/tests/Import.component.test.ts, frame/src/features/onboarding/tests/Launcher.component.test.ts, frame/src/features/settings/components/LauncherShortcut.svelte, frame/src/features/settings/components/sections/KeyboardPage.svelte, frame/src/features/settings/components/sections/NewTabPage.svelte, frame/src/features/settings/lib/keymap-model.ts, frame/src/features/settings/tests/KeyboardPage.component.test.ts, frame/src/features/settings/tests/LauncherShortcut.component.test.ts, frame/src/features/settings/tests/keymap-model.test.ts, frame/src/features/sidebar/components/Sidebar.svelte, frame/src/features/sidebar/tests/Sidebar.component.test.ts, frame/src/features/tasks/components/TaskComposer.svelte, frame/src/features/tasks/components/TaskDetail.svelte, frame/src/features/tasks/components/TaskRow.svelte, frame/src/features/tasks/tests/Tasks.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/shared/lib/accelerator.ts, frame/src/shared/lib/tests/accelerator.test.ts, pnpm-lock.yaml, pnpm-workspace.yaml, xtask/Cargo.toml, xtask/src/agentic_probe_boundary.rs, xtask/src/main.rs, xtask/src/map_bench/report.rs, xtask/src/map_bench/run.rs, xtask/src/map_bench/run/tests/session.rs, xtask/src/map_bench/score.rs, xtask/src/map_bench/section_flags.rs, xtask/src/map_bench/session.rs, xtask/src/map_bench/session/quality.rs, xtask/src/map_bench/store.rs, xtask/src/map_try.rs, xtask/src/map_try/printer.rs, xtask/src/map_try/printer/tests.rs, xtask/src/map_try/tests.rs
+- note (2026-12-02, reynan-claude): forced done without verify
+- note (2026-12-02, reynan-claude): done — Merged merge/upstream-be3534a48 into main and pushed to origin (reynanTandoyo/Zephium) with the user's explicit yes (2026-12-02): origin/main 0ba8d1a2d..d5303c672, fast-forward. Seven agent branches were merged first (no conflicts). Claude attribution trailers were stripped from the unpushed fork commits before the push (AGENTS.md); upstream commits and their hashes are unchanged (be3534a48 is an ancestor). Nothing pushed to upstream.
 
 ### T-204 · Escape while typing with an input method must not close Mail compose or the Calendar editor
 - status: done
@@ -3483,7 +3500,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, agent-nopw): done — Removed the construction.rs block that enabled WebView2 password autosave and general autofill for non-private tabs; configure() in platform/windows/mod.rs already sets and verifies both off for every view. Added source-guard test webview2_password_saving_and_autofill_are_never_enabled. Verified: cargo fmt check, cargo test -p zephium-engine (2 tests). Clippy -D warnings shows 8 dead-code errors in untouched files. No native run. macOS: nothing to change.
 
 ### T-209 · cargo clippy -p zephium-engine fails on Windows with 8 dead_code errors on main
-- status: open
+- status: dropped
 - owner: —
 - priority: P2 · difficulty: 2 · type: bug · area: crates/zephium-engine
 - why: AGENTS.md requires clippy -D warnings to pass; found while checking T-208 (2026-12-01), the same errors appear on unmodified main.
@@ -3494,6 +3511,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Run cargo clippy -p zephium-engine --locked --all-targets -- -D warnings.
 - accept: clippy for zephium-engine passes on Windows without lint suppression.
 - note (2026-12-01, reynan-claude): added
+- note (2026-12-02, reynan-claude): dropped — Obsolete: cargo clippy --workspace --all-targets --locked -D warnings passes on the merged tree (upstream be3534a48); the 8 engine dead_code errors were fixed upstream.
 
 ## Done
 
