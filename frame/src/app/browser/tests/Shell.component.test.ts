@@ -8,6 +8,7 @@ import { emitNativeEvent } from "$shared/testing/native-events";
 import { tabFixture, revision, spaceFixture } from "$shared/testing/fixtures";
 import { tabs } from "$domain/tabs";
 import { surface } from "$domain/surface";
+import { uiCommands } from "$domain/ui-commands";
 import Shell from "../Shell.svelte";
 
 const native = vi.hoisted(() => ({
@@ -33,6 +34,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   });
 });
 afterEach(() => {
+  uiCommands.dispose();
   surface.dispose();
   tabs.dispose();
   vi.clearAllMocks();
@@ -274,4 +276,57 @@ test("the new tab settings button opens General after another section was select
   await screen.getByRole("button", { name: "Customize New Tab" }).click();
   await expect.poll(() => surface.currentPage()).toBe("settings");
   await expect.element(screen.getByRole("heading", { name: "General", exact: true })).toBeVisible();
+});
+
+for (const mode of ["mail", "calendar", "work"] as const) {
+  test(`Open Location in ${mode} returns to Browse and focuses the address field`, async () => {
+    await surface.init();
+    await uiCommands.init();
+    await tabs.init();
+    const tab = tabFixture({ url: null });
+    emitNativeEvent("itemsChanged", {
+      projection_revision: revision(60),
+      profile: { id: "profile", name: "Personal", kind: "default" },
+      spaces: [spaceFixture("space", "Home")],
+      active_space_id: "space",
+      nodes: [],
+      tabs: [tab],
+      active: tab.id,
+      split_group: null,
+    });
+    const screen = await render(Shell);
+    emitNativeEvent("uiCommand", `browser.${mode}`);
+    await expect.poll(() => surface.currentPage()).toBe(mode);
+    expect(screen.container.querySelector("[data-zephium-address]")).toBeNull();
+    emitNativeEvent("uiCommand", "url.focus");
+    await expect.poll(() => surface.currentPage()).toBeNull();
+    await expect
+      .poll(() => document.activeElement?.hasAttribute("data-zephium-address"))
+      .toBe(true);
+  });
+}
+
+test("Open Location in Browse does not leave the page or ask for a mode change", async () => {
+  await surface.init();
+  await uiCommands.init();
+  await tabs.init();
+  const tab = tabFixture({ url: null });
+  emitNativeEvent("itemsChanged", {
+    projection_revision: revision(61),
+    profile: { id: "profile", name: "Personal", kind: "default" },
+    spaces: [spaceFixture("space", "Home")],
+    active_space_id: "space",
+    nodes: [],
+    tabs: [tab],
+    active: tab.id,
+    split_group: null,
+  });
+  const screen = await render(Shell);
+  const { commands } = await import("$shared/ipc/bindings");
+  const run = vi.spyOn(commands, "runCommand");
+  emitNativeEvent("uiCommand", "url.focus");
+  await expect.poll(() => document.activeElement?.hasAttribute("data-zephium-address")).toBe(true);
+  expect(surface.currentPage()).toBeNull();
+  expect(run).not.toHaveBeenCalled();
+  expect(screen.container.querySelector("[data-zephium-address]")).not.toBeNull();
 });
