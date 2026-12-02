@@ -9,7 +9,7 @@
   import { codeFonts, installedCodeFonts } from "../../lib/code-fonts";
   import * as m from "$shared/i18n/messages";
   import { preferences } from "$domain/preferences";
-  import type { Mode } from "$domain/appearance";
+  import { fonts, type Mode } from "$domain/appearance";
   import Select from "$shared/ui/Select";
   import Switch from "$shared/ui/Switch";
   import Slider from "$shared/ui/Slider";
@@ -98,7 +98,12 @@
   let codeFontOptions = $derived([
     { value: "system", label: m.look_code_system() },
     ...codeFonts
-      .filter(({ id }) => installed.includes(id) || preferences.value("ui.code-font") === id)
+      .filter(
+        ({ id }) =>
+          id === "jetbrains-mono" ||
+          installed.includes(id) ||
+          preferences.value("ui.code-font") === id,
+      )
       .map(({ id, family }) => ({ value: id, label: family })),
   ]);
 </script>
@@ -184,13 +189,9 @@
     <SegmentedControl
       label={m.look_size()}
       size="compact"
-      value={preferences.value("ui.font-size")}
+      value={fonts.canonicalFontSize(preferences.value("ui.font-size"))}
       disabled={preferences.saving()}
-      options={[
-        { value: "13", label: "13" },
-        { value: "14", label: "14" },
-        { value: "15", label: "15" },
-      ]}
+      options={fonts.FONT_SIZES.map((size) => ({ value: size, label: size }))}
       onchange={(v) => void preferences.set("ui.font-size", v)}
     />
   </SettingsRow>

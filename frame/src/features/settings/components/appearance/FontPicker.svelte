@@ -1,21 +1,59 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import * as m from "$shared/i18n/messages";
   import { preferences } from "$domain/preferences";
+  import { fonts } from "$domain/appearance";
 
-  const faces = [
-    { value: "system", label: m.look_font_system },
-    { value: "rounded", label: m.look_font_rounded },
-    { value: "serif", label: m.look_font_serif },
-    { value: "mono", label: m.look_font_mono },
-  ] as const;
+  const SYSTEM =
+    '-apple-system, BlinkMacSystemFont, system-ui, "Segoe UI Variable Text", "Segoe UI", sans-serif';
+  // Each face is named and shown in itself; the names are the fonts' own.
+  const faces: readonly { value: fonts.InterfaceFont; name: () => string; family: string }[] = [
+    { value: "system", name: m.look_font_system, family: SYSTEM },
+    { value: "inter", name: () => "Inter", family: `"Zephium Inter", ${SYSTEM}` },
+    {
+      value: "source-sans",
+      name: () => "Source Sans 3",
+      family: `"Zephium Source Sans 3", ${SYSTEM}`,
+    },
+    {
+      value: "ibm-plex-sans",
+      name: () => "IBM Plex Sans",
+      family: `"Zephium IBM Plex Sans", ${SYSTEM}`,
+    },
+    {
+      value: "atkinson",
+      name: () => "Atkinson Hyperlegible Next",
+      family: `"Zephium Atkinson Hyperlegible Next", ${SYSTEM}`,
+    },
+    { value: "nunito", name: () => "Nunito", family: `"Zephium Nunito", ${SYSTEM}` },
+    {
+      value: "source-serif",
+      name: () => "Source Serif 4",
+      family: `"Zephium Source Serif 4", ui-serif, "Sitka Text", Georgia, serif`,
+    },
+    { value: "lexend", name: () => "Lexend", family: `"Zephium Lexend", ${SYSTEM}` },
+    {
+      value: "jetbrains-mono",
+      name: () => "JetBrains Mono",
+      family: `"Zephium JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace`,
+    },
+  ];
   let group: HTMLDivElement;
+  // A stored id from an earlier release is shown as the face it became.
+  let current = $derived(fonts.canonicalFont(preferences.value("ui.font")));
+
+  // The samples are set in their own faces, so this page asks for each face's
+  // Latin file (tens of KB each) as it opens. Nothing else does.
+  onMount(() => {
+    for (const { value } of faces) void fonts.loadFont(value);
+  });
 
   function key(event: KeyboardEvent) {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
     if (step === undefined) return;
     event.preventDefault();
     const rtl = getComputedStyle(group).direction === "rtl" && event.key.startsWith("Arrow");
-    const index = faces.findIndex((face) => face.value === preferences.value("ui.font"));
+    const index = faces.findIndex((face) => face.value === current);
     const next = faces[(index + (rtl ? -step : step) + faces.length) % faces.length]!;
     void preferences.set("ui.font", next.value);
     group.querySelector<HTMLElement>(`[data-face="${next.value}"]`)?.focus();
@@ -35,7 +73,7 @@
   onkeydown={key}
 >
   {#each faces as face (face.value)}
-    {@const chosen = preferences.value("ui.font") === face.value}
+    {@const chosen = current === face.value}
     <button
       type="button"
       role="radio"
@@ -43,11 +81,12 @@
       aria-checked={chosen}
       tabindex={chosen ? 0 : -1}
       data-face={face.value}
+      title={face.name()}
       disabled={preferences.saving() && !chosen}
       onclick={() => void preferences.set("ui.font", face.value)}
     >
-      <span class="sample" aria-hidden="true">Aa</span>
-      <span class="name">{face.label()}</span>
+      <span class="sample" style:font-family={face.family} aria-hidden="true">Aa</span>
+      <span class="name" style:font-family={face.family}>{face.name()}</span>
     </button>
   {/each}
 </div>
@@ -75,10 +114,12 @@
     line-height: 1.5;
   }
 
+  /* Three columns of fixed-height tiles: the grid has the same rectangles at
+     every interface size and in every language. */
   .faces {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
     padding: 0 18px 18px;
     outline: none;
@@ -101,6 +142,7 @@
     justify-content: center;
     gap: 4px;
     height: 74px;
+    min-width: 0;
     padding: 0;
     border: 0;
     border-radius: var(--radius-row);
@@ -144,31 +186,17 @@
     letter-spacing: -0.01em;
   }
 
-  .face[data-face="system"] .sample {
-    font-family:
-      -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI Variable Text", "Segoe UI", sans-serif;
-  }
-
-  .face[data-face="rounded"] .sample {
-    font-family:
-      ui-rounded,
-      "SF Pro Rounded",
-      -apple-system,
-      "Segoe UI Variable Text",
-      "Segoe UI",
-      sans-serif;
-  }
-
-  .face[data-face="serif"] .sample {
-    font-family: ui-serif, "New York", "Iowan Old Style", "Sitka Text", Georgia, serif;
-  }
-
-  .face[data-face="mono"] .sample {
-    font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  }
-
+  /* One line at every size; a long name ends in an ellipsis rather than
+     growing the tile. */
   .name {
+    box-sizing: border-box;
+    max-inline-size: 100%;
+    padding-inline: 8px;
+    overflow: hidden;
     font-size: var(--text-label);
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .face[aria-checked="true"] .name {

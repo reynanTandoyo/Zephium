@@ -1,23 +1,59 @@
-/* The interface face and size, and the face code is set in. Every face is
-   one the system already has: SF Pro Rounded, New York and SF Mono on a Mac,
-   which a WebView reaches only through the ui-* families. WebView2 does not
-   know those, so Windows falls through to its own faces. */
-:root[data-font="rounded"] {
-  --font-sans:
-    ui-rounded, "SF Pro Rounded", -apple-system, "BlinkMacSystemFont", "Segoe UI Variable Text",
-    "Segoe UI", sans-serif;
+/* The interface face and size, and the face code is set in. A bundled face is
+   open-source and loaded by `domain/appearance/fonts.ts` only once it is
+   chosen. Each falls back to the system faces, which also cover the scripts the
+   bundled subsets leave out (Greek, CJK, Arabic, Hebrew and the rest). */
+:root {
+  --font-system:
+    -apple-system, "BlinkMacSystemFont", system-ui, "Segoe UI Variable Text", "Segoe UI",
+    "Noto Sans", "Cantarell", sans-serif;
+  --font-system-serif: ui-serif, "New York", "Iowan Old Style", "Sitka Text", "Georgia", serif;
+  --font-system-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Menlo", "Consolas", monospace;
 }
 
-:root[data-font="serif"] {
-  --font-sans: ui-serif, "New York", "Iowan Old Style", "Sitka Text", "Georgia", serif;
+:root[data-font="inter"] {
+  --font-sans: "Zephium Inter", var(--font-system);
 }
 
-:root[data-font="mono"] {
-  --font-sans: ui-monospace, "SF Mono", "Cascadia Mono", "Menlo", "Consolas", monospace;
+:root[data-font="source-sans"] {
+  --font-sans: "Zephium Source Sans 3", var(--font-system);
+}
+
+:root[data-font="ibm-plex-sans"] {
+  --font-sans: "Zephium IBM Plex Sans", var(--font-system);
+}
+
+:root[data-font="atkinson"] {
+  --font-sans: "Zephium Atkinson Hyperlegible Next", var(--font-system);
+}
+
+:root[data-font="nunito"] {
+  --font-sans: "Zephium Nunito", var(--font-system);
+}
+
+:root[data-font="source-serif"] {
+  --font-sans: "Zephium Source Serif 4", var(--font-system-serif);
+}
+
+:root[data-font="lexend"] {
+  --font-sans: "Zephium Lexend", var(--font-system);
+}
+
+:root[data-font="jetbrains-mono"] {
+  --font-sans: "Zephium JetBrains Mono", var(--font-system-mono);
 }
 
 /* The chrome's reading sizes step with the body; titles, display type and
-   row heights stay where they are, so a larger size never reflows a row. */
+   row heights stay where they are, so a larger size never reflows a row. 13 is
+   the default and needs no rule. */
+:root[data-font-size="12"] {
+  --text-caption: 10.5px;
+  --text-label: 11.5px;
+  --text-body: 12px;
+  --text-page-body: 12px;
+  --text-page-title: 13px;
+  --sidebar-row-text: 12px;
+}
+
 :root[data-font-size="14"] {
   --text-caption: 11.5px;
   --text-label: 12.5px;
@@ -36,12 +72,41 @@
   --sidebar-row-text: 14.5px;
 }
 
+:root[data-font-size="16"] {
+  --text-caption: 12.5px;
+  --text-label: 13.5px;
+  --text-body: 16px;
+  --text-page-body: 16px;
+  --text-page-title: 17px;
+  --sidebar-row-text: 15px;
+}
+
+:root[data-font-size="17"] {
+  --text-caption: 13px;
+  --text-label: 14px;
+  --text-body: 17px;
+  --text-page-body: 17px;
+  --text-page-title: 18px;
+  --sidebar-row-text: 15.5px;
+}
+
+:root[data-font-size="18"] {
+  --text-caption: 13.5px;
+  --text-label: 14.5px;
+  --text-body: 18px;
+  --text-page-body: 18px;
+  --text-page-title: 19px;
+  --sidebar-row-text: 16px;
+}
+
+/* The code faces. Only JetBrains Mono ships with the app; the others are
+   used when this machine has them. */
 :root[data-code-font="menlo"] {
   --font-mono: "Menlo", ui-monospace, monospace;
 }
 
 :root[data-code-font="jetbrains-mono"] {
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: "Zephium JetBrains Mono", "JetBrains Mono", ui-monospace, monospace;
 }
 
 :root[data-code-font="fira-code"] {
@@ -65,10 +130,26 @@
 }
 
 /* Settings sets its own label size; it steps with the rest. */
+:root[data-font-size="12"] .settings-page {
+  --text-label: 11.5px;
+}
+
 :root[data-font-size="14"] .settings-page {
   --text-label: 12.5px;
 }
 
 :root[data-font-size="15"] .settings-page {
   --text-label: 13px;
+}
+
+:root[data-font-size="16"] .settings-page {
+  --text-label: 13.5px;
+}
+
+:root[data-font-size="17"] .settings-page {
+  --text-label: 14px;
+}
+
+:root[data-font-size="18"] .settings-page {
+  --text-label: 14.5px;
 }

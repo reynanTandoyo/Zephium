@@ -77,7 +77,16 @@
       "../LICENSE": "licenses/Zephium-MPL-2.0.txt",
       "../assets/blocker-seed/v1/LICENSE-CC-BY-SA-3.0.txt": "licenses/blocker/CC-BY-SA-3.0.txt",
       "../assets/blocker-seed/v1/LICENSE-GPL-3.0.txt": "licenses/blocker/GPL-3.0.txt",
-      "../assets/blocker-seed/v1/NOTICE": "licenses/blocker/NOTICE.txt"
+      "../assets/blocker-seed/v1/NOTICE": "licenses/blocker/NOTICE.txt",
+      "../assets/fonts/NOTICE": "licenses/fonts/NOTICE.txt",
+      "../assets/fonts/OFL-inter.txt": "licenses/fonts/OFL-inter.txt",
+      "../assets/fonts/OFL-source-sans-3.txt": "licenses/fonts/OFL-source-sans-3.txt",
+      "../assets/fonts/OFL-ibm-plex-sans.txt": "licenses/fonts/OFL-ibm-plex-sans.txt",
+      "../assets/fonts/OFL-atkinson-hyperlegible-next.txt": "licenses/fonts/OFL-atkinson-hyperlegible-next.txt",
+      "../assets/fonts/OFL-nunito.txt": "licenses/fonts/OFL-nunito.txt",
+      "../assets/fonts/OFL-source-serif-4.txt": "licenses/fonts/OFL-source-serif-4.txt",
+      "../assets/fonts/OFL-jetbrains-mono.txt": "licenses/fonts/OFL-jetbrains-mono.txt",
+      "../assets/fonts/OFL-lexend.txt": "licenses/fonts/OFL-lexend.txt"
     },
     "macOS": {
       "minimumSystemVersion": "14.0"

@@ -8,6 +8,8 @@
   import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
   import * as m from "$shared/i18n/messages";
   import { ALL_INBOXES, displayName, type MailStore, type MailThread } from "$domain/mail";
+  import { fonts } from "$domain/appearance";
+  import { preferences } from "$domain/preferences";
   import { createVirtualWindow } from "$shared/lib/virtual-window.svelte";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
@@ -21,9 +23,16 @@
     onopen: (thread: MailThread) => void;
   } = $props();
 
-  const ROW_HEIGHT = 68;
+  // A row is three lines (name, subject, snippet) at 1.25 plus its padding and
+  // gaps: 68px at the default size and taller as the interface size grows, so
+  // no line is ever squeezed. The window below sums the same heights.
+  const rowHeight = $derived.by(() => {
+    const body = Number(fonts.canonicalFontSize(preferences.value("ui.font-size")));
+    const label = 12 + (body - 13) / 2;
+    return Math.max(68, Math.ceil(18 + 1.25 * (2 * body + label)));
+  });
   const threads = $derived(store.threads);
-  const virtual = createVirtualWindow({ heights: () => threads.map(() => ROW_HEIGHT) });
+  const virtual = createVirtualWindow({ heights: () => threads.map(() => rowHeight) });
   const slice = $derived(virtual.window);
   const visible = $derived(threads.slice(slice.first, slice.last));
   const openKey = $derived(store.open?.row.key ?? null);
@@ -38,7 +47,7 @@
 
   function nearEnd(event: Event) {
     const element = event.currentTarget as HTMLElement;
-    if (element.scrollHeight - element.scrollTop - element.clientHeight < ROW_HEIGHT * 6) {
+    if (element.scrollHeight - element.scrollTop - element.clientHeight < rowHeight * 6) {
       void store.loadMore();
     }
   }
@@ -87,7 +96,7 @@
             role="option"
             aria-selected={isOpen(thread)}
             data-virtual-index={slice.first + offset}
-            style:block-size={`${ROW_HEIGHT}px`}
+            style:block-size={`${rowHeight}px`}
           >
             <button
               type="button"
@@ -185,6 +194,7 @@
     background: transparent;
     color: var(--color-text);
     font: inherit;
+    line-height: 1.25;
     text-align: start;
     cursor: pointer;
     min-inline-size: 0;

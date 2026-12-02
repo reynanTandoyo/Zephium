@@ -169,7 +169,8 @@ def main() -> int:
         "Zephium is licensed under the Mozilla Public License 2.0. It includes the\n"
         "following third-party software, each under its own license. The bundled\n"
         "EasyList, EasyPrivacy and uBlock Origin filter lists are covered by\n"
-        "licenses/blocker/.\n"
+        "licenses/blocker/. The eight bundled interface fonts are under the SIL Open\n"
+        "Font License 1.1; their notice and license texts are in licenses/fonts/.\n"
     )
     apache = (ROOT / "vendor/tauri/LICENSE_APACHE-2.0").read_text(encoding="utf-8").strip()
     mpl = (ROOT / "LICENSE").read_text(encoding="utf-8").strip()
