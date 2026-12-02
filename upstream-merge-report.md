@@ -1,6 +1,6 @@
 # Merging the official Zephium changes into the fork
 
-> **Status (2026-12-01):** analysis only, nothing merged yet. Plan in `TODO.md`: milestone "Merge the official Zephium changes up to be3534a48". The previous merge (`a99a6411a`, milestone `T-141`) is on fork `main` and on GitHub.
+> **Status (2026-12-02):** merged on branch `merge/upstream-be3534a48` (worktree `C:\Project\Zephium-merge`); not yet on fork `main`. The one conflict was resolved as planned (account `Cargo.toml` removed). A second, unplanned fix: upstream pinned `zeroize =1.9.2` and the fork crates `zephium-calendar`, `zephium-mail`, `zephium-oauth` and `desktop` pinned `=1.9.1`, so cargo could not resolve; the four pins now read `=1.9.2` and `Cargo.lock` needed no change. IPC bindings regenerated: no drift. Bundle budgets unchanged. Plan in `TODO.md`: milestone "Merge the official Zephium changes up to be3534a48". The previous merge (`a99a6411a`, milestone `T-141`) is on fork `main` and on GitHub.
 >
 > **User decisions in force** (dossier): DEC-006 fork Mail and Calendar tables live in `fork.sqlite` with their own `FORK_META` list, upstream `META` is taken unchanged; DEC-007 fork vault secrets copied once into the per-identity area; DEC-009 the Zephium account and hosted Zephium AI stay deleted; DEC-002 no fork releases (the updater stays off for `app.zephium.custom`); DEC-013 fork changes stay in fork-owned files.
 

@@ -22,7 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 base64.workspace = true
-zeroize = "=1.9.1"
+zeroize = "=1.9.2"
 url.workspace = true
 ulid.workspace = true
 ring.workspace = true
