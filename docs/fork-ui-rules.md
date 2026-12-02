@@ -48,6 +48,34 @@ the navigation and no result in settings search; switching it on brings them
 back at once. Settings are grouped by what they configure (Browser, AI, Work,
 Mail, Calendar, Tools, App), not by where they were added (DEC-023).
 
+## Notices over the list, not before it
+
+Anything that belongs to the page and is not part of the column's permanent
+layout (a permission question, the hiding picker, the split prompt, a page
+request such as a sign-in or a blocked pop-up) is drawn in a zero-height layer
+(`.notice-layer` in `Shell.svelte`, `.request-layer` in `AddressField.svelte`)
+over the top of what follows. The layer has a surface background and a shadow
+and is hidden while empty. The tab list never moves (T-217). A new notice joins
+one of these layers; do not add a row to the column.
+
+## Deliberate layout animation (T-218)
+
+Three places still animate a layout property. Each was checked and is kept:
+
+- **`.browser-sidebar[data-reshaping]` animates `width`.** The column's width
+  *is* the shape change between the full sidebar and the rail, and the native
+  page morph reads that width every frame to place the page. What the column
+  holds keeps its final width (`.sidebar-columns`), so only the space beside it
+  moves. Replacing it by a transform would leave the native page and the
+  column out of step. Keep, and keep it on `--motion-page`.
+- **Onboarding `Window.svelte` animates `grid-template-columns`.** It is an
+  illustration of that same morph inside the setup story, not a control: the
+  mock window has no neighbours that a user works with, and nothing in it is
+  measured by native code. Keep.
+- **`TabRow` `.tab-label`** no longer animates `margin-inline-end`. The label
+  keeps its width and the end of the title fades earlier when the close control
+  shows (`--label-reserve`, an animated registered length used by the mask).
+
 ## How to check it
 
 - Component tests run in real Chromium, so `getBoundingClientRect()` is real:

@@ -198,13 +198,14 @@ test("the panel is as wide as the field, with two groups divided and every row o
   const field = screen.container
     .querySelector<HTMLElement>(".address-field")!
     .getBoundingClientRect();
-  // Opening scales the panel up from a hair under, so wait for it to settle.
+  // Opening scales the panel up from a hair under, so wait for it to settle on
+  // both edges: a busy main thread (a chunk loading) only delays the end.
   await expect
-    .poll(() => Math.abs(panel.element().getBoundingClientRect().left - field.left))
+    .poll(() => {
+      const box = panel.element().getBoundingClientRect();
+      return Math.max(Math.abs(box.left - field.left), Math.abs(box.right - field.right));
+    })
     .toBeLessThanOrEqual(1);
-  expect(Math.abs(panel.element().getBoundingClientRect().right - field.right)).toBeLessThanOrEqual(
-    1,
-  );
 
   const body = panel.element().querySelector<HTMLElement>("[data-tray-body]")!;
   const line = (row: Element) => (row as HTMLElement).offsetHeight;

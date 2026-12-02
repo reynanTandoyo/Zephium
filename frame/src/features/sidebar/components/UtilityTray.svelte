@@ -126,8 +126,10 @@
 
   /* Under the field, as wide as it and from its edge: the trigger sits a
      field-padding in. The rows need the room: a name, its count and a switch
-     on one line. */
-  :global(.utilities-panel.ui-disclosure-panel) {
+     on one line. The extra attribute out-ranks the Disclosure's own
+     [data-align="end"] rule: with equal weight the winner was whichever
+     stylesheet a lazy chunk happened to load last (T-226). */
+  :global(.utilities-panel.ui-disclosure-panel[data-align]) {
     inset-inline-end: -4px;
     inline-size: var(--address-width, min(304px, var(--sidebar-width, 320px)));
     max-width: none;

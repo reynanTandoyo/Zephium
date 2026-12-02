@@ -262,7 +262,6 @@
   .page-request {
     display: grid;
     gap: 8px;
-    margin-block-start: 8px;
     padding: 10px;
     border-radius: var(--radius-row);
     background: var(--color-fill);

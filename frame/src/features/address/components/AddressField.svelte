@@ -298,7 +298,13 @@
   compact mode it is present and correct but unpainted, and the launcher is the
   visible way to reach it.
 -->
-<form bind:this={form} class="shrink-0" class:pb-2={!compact} onsubmit={submit} role="search">
+<form
+  bind:this={form}
+  class="relative shrink-0"
+  class:pb-2={!compact}
+  onsubmit={submit}
+  role="search"
+>
   <!--
     A refused navigation rings the field, following the shared Field
     convention. The message is announced rather than drawn: a block of text
@@ -505,14 +511,22 @@
     </div>
   {/if}
   {#if failed}<p id="address-error" role="alert" class="sr-only">{m.browser_nav_failed()}</p>{/if}
-  {#if pageRequest && compact}
-    <p class="popup-notice" role="status" title={m.page_request_waiting()}>
-      <Icon icon={Alert02Icon} size={14} />
-    </p>
-  {:else if pageRequest && RequestCard}
-    {#key `${tabs.activeId()}:${pageRequestSerial}:${JSON.stringify(pageRequest)}`}
-      <RequestCard tab={tabs.activeId()!} serial={pageRequestSerial} request={pageRequest} />
-    {/key}
+  <!--
+    A page's request (popup blocked, download, and so on) is drawn over the top
+    of whatever follows the field, never as a row that pushes it (DEC-022).
+  -->
+  {#if pageRequest}
+    <div class="request-layer" data-notice-layer>
+      {#if pageRequest && compact}
+        <p class="popup-notice" role="status" title={m.page_request_waiting()}>
+          <Icon icon={Alert02Icon} size={14} />
+        </p>
+      {:else if pageRequest && RequestCard}
+        {#key `${tabs.activeId()}:${pageRequestSerial}:${JSON.stringify(pageRequest)}`}
+          <RequestCard tab={tabs.activeId()!} serial={pageRequestSerial} request={pageRequest} />
+        {/key}
+      {/if}
+    </div>
   {/if}
 </form>
 
@@ -558,12 +572,27 @@
     color: var(--color-danger);
   }
 
+  .request-layer {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 100%;
+    z-index: 40;
+    border-radius: var(--radius-row);
+    background: var(--color-surface, canvas);
+    box-shadow: var(--shadow-tile);
+  }
+
+  .request-layer:not(:has(> *)) {
+    display: none;
+  }
+
   .popup-notice {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    margin: 8px 0 0;
+    margin: 0;
+    padding-block: 6px;
     color: var(--color-label-secondary);
     font-size: 11px;
   }
