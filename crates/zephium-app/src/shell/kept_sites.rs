@@ -25,12 +25,6 @@ macro_rules! site {
 }
 
 pub(super) const KEPT_SITES: &[KeptSite] = &[
-    site!("gmail", "Gmail", "https://mail.google.com/"),
-    site!(
-        "google-calendar",
-        "Google Calendar",
-        "https://calendar.google.com/"
-    ),
     site!("slack", "Slack", "https://app.slack.com/client"),
     site!("notion", "Notion", "https://www.notion.so/"),
     site!("linear", "Linear", "https://linear.app/"),

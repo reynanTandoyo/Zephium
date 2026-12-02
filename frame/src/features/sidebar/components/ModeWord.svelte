@@ -39,11 +39,29 @@
       seen = next;
     });
   });
+
+  // Arrows walk the column, one stop per mode; a step asks native for that mode,
+  // so the thumb follows once it has moved there.
+  function keydown(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
+    const step =
+      event.key === "ArrowDown" || event.key === "ArrowRight"
+        ? 1
+        : event.key === "ArrowUp" || event.key === "ArrowLeft"
+          ? -1
+          : 0;
+    if (step === 0 || modes.length < 2) return;
+    event.preventDefault();
+    const next = modes[(index + step + modes.length) % modes.length];
+    if (!next) return;
+    chooseMode(next.value);
+    const cells = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(".mode");
+    cells?.[modes.indexOf(next)]?.focus();
+  }
 </script>
 
 <!--
   The rail's modes as one small switch: a mark for each, a thumb under the one
-  you are in that slides across once native has moved there, and a click on
+  you are in that slides down the column once native has moved there, and a click on
   another goes. Names come on hover and to assistive technology.
 -->
 <div
@@ -63,6 +81,7 @@
       aria-pressed={current === mode.value}
       aria-label={nameOf(mode.value, mode.label)}
       title={mode.label}
+      onkeydown={keydown}
       onclick={() => {
         if (current !== mode.value) chooseMode(mode.value);
       }}
@@ -82,7 +101,9 @@
 
     position: relative;
     display: grid;
-    grid-template-columns: repeat(var(--count), var(--cell));
+    grid-template-columns: var(--cell);
+    grid-template-rows: repeat(var(--count), var(--cell));
+    inline-size: max-content;
     gap: 0;
     padding: 2px;
     border-radius: var(--radius-capsule);
@@ -95,18 +116,14 @@
      again on arrival. */
   .thumb {
     position: absolute;
-    inset-block: 2px;
-    inset-inline-start: 2px;
-    inline-size: var(--cell);
+    inset-block-start: 2px;
+    inset-inline: 2px;
+    block-size: var(--cell);
     border-radius: var(--radius-capsule);
     background: var(--row-active);
     box-shadow: var(--shine-top);
-    translate: calc(var(--cell) * var(--index)) 0;
+    translate: 0 calc(var(--cell) * var(--index));
     transition: translate var(--motion-base) var(--ease-spring);
-  }
-
-  :global([dir="rtl"]) .thumb {
-    translate: calc(var(--cell) * var(--index) * -1) 0;
   }
 
   .mode-switch[data-moved="true"] .thumb {
@@ -115,7 +132,7 @@
 
   @keyframes thumb-travel {
     40% {
-      scale: 1.22 0.94;
+      scale: 0.94 1.22;
     }
   }
 

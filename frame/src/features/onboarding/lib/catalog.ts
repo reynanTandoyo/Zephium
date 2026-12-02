@@ -5,8 +5,6 @@ import figma from "../marks/figma.svg";
 import gemini from "../marks/gemini.svg";
 import github from "../marks/github.svg";
 import githubDark from "../marks/github-dark.svg";
-import gmail from "../marks/gmail.svg";
-import googleCalendar from "../marks/google-calendar.svg";
 import linear from "../marks/linear.svg";
 import notion from "../marks/notion.svg";
 import slack from "../marks/slack.svg";
@@ -26,8 +24,6 @@ export type Mark = BrandArt;
 export type Site = { id: string; name: string; mark: Mark };
 
 export const SITES: readonly Site[] = [
-  { id: "gmail", name: "Gmail", mark: { light: gmail } },
-  { id: "google-calendar", name: "Calendar", mark: { light: googleCalendar } },
   { id: "slack", name: "Slack", mark: { light: slack } },
   { id: "notion", name: "Notion", mark: { light: notion } },
   { id: "linear", name: "Linear", mark: { light: linear } },
@@ -61,8 +57,6 @@ export const DEFAULT_ESSENTIALS: readonly string[] = [
  *  are already in Essentials from the projection alone. Must match native's
  *  catalog exactly; its drift test compares the two. */
 export const SITE_URLS: Readonly<Record<string, string>> = {
-  gmail: "https://mail.google.com/",
-  "google-calendar": "https://calendar.google.com/",
   slack: "https://app.slack.com/client",
   whatsapp: "https://web.whatsapp.com/",
   notion: "https://www.notion.so/",

@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
+import { userEvent } from "vitest/browser";
+import { mailUnread } from "$domain/mail";
 import { surface } from "$domain/surface";
 import { preferences } from "$domain/preferences";
 import { emitNativeEvent } from "$shared/testing/native-events";
@@ -124,4 +126,100 @@ test("a mode whose feature is off leaves the switch, and the switch ends below t
   emitNativeEvent("uiCommand", "preference.work.enabled=false");
   emitNativeEvent("uiCommand", "preference.calendar.enabled=false");
   await expect.element(screen.getByRole("radio", { name: "Browse" })).not.toBeInTheDocument();
+});
+
+test("the four segments carry icons only, each named and titled for its mode, equal in width", async () => {
+  await surface.init();
+  const screen = await render(ModeTabs);
+  const widths = new Set<number>();
+  for (const name of ["Browse", "Work", "Mail", "Calendar"]) {
+    const segment = screen.getByRole("radio", { name, exact: true });
+    await expect.element(segment).toHaveAttribute("title", name);
+    const element = segment.element() as HTMLElement;
+    expect(element.querySelector("svg")?.getBoundingClientRect().width).toBe(18);
+    const text = element.querySelector(".text") as HTMLElement;
+    expect(text.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+    widths.add(Math.round(element.getBoundingClientRect().width));
+  }
+  expect(widths.size).toBe(1);
+});
+
+test("the arrow keys move between the four segments and ask native for each", async () => {
+  await surface.init();
+  const screen = await render(ModeTabs);
+  (screen.getByRole("radio", { name: "Browse", exact: true }).element() as HTMLElement).focus();
+  for (const [name, command] of [
+    ["Work", "browser.work"],
+    ["Mail", "browser.mail"],
+    ["Calendar", "browser.calendar"],
+  ] as const) {
+    await userEvent.keyboard("{ArrowRight}");
+    expect(native.run).toHaveBeenLastCalledWith(command);
+    emitNativeEvent("uiCommand", command);
+    await expect
+      .element(screen.getByRole("radio", { name, exact: true }))
+      .toHaveAttribute("aria-checked", "true");
+  }
+});
+
+test("Mail's unread count rides on its segment and is read out", async () => {
+  await surface.init();
+  const screen = await render(ModeTabs);
+  await expect.poll(() => mailUnread.total >= 0).toBe(true);
+  mailUnread.total = 3;
+  await expect.element(screen.getByText("Mail, 3 unread")).toBeInTheDocument();
+  const badge = screen.container.querySelector(".badge") as HTMLElement;
+  const mail = (
+    screen.getByRole("radio", { name: "Mail", exact: true }).element() as HTMLElement
+  ).getBoundingClientRect();
+  const at = badge.getBoundingClientRect();
+  expect(Math.abs(at.left + at.width * 0.7 - mail.right)).toBeLessThan(2);
+});
+
+test("the rail stacks the four modes in one column no wider than a cell", async () => {
+  await surface.init();
+  const screen = await render(ModeTabs, { compact: true });
+  const group = screen.getByRole("group").element() as HTMLElement;
+  const cells: DOMRect[] = [];
+  for (const name of ["Browse", "Work", "Mail", "Calendar"]) {
+    const cell = screen.getByRole("button", { name, exact: true });
+    await expect.element(cell).toHaveAttribute("title", name);
+    cells.push((cell.element() as HTMLElement).getBoundingClientRect());
+  }
+  const bounds = group.getBoundingClientRect();
+  for (const [at, cell] of cells.entries()) {
+    expect(cell.left).toBe(cells[0]?.left);
+    expect(cell.width).toBe(24);
+    if (at > 0) expect(cell.top).toBeGreaterThan(cells[at - 1]?.top ?? 0);
+  }
+  // The switch is one cell wide plus its padding, however many modes it holds.
+  expect(bounds.width).toBeLessThanOrEqual(28);
+  emitNativeEvent("uiCommand", "browser.calendar");
+  const thumb = group.querySelector(".thumb") as HTMLElement;
+  await expect
+    .poll(() => Math.round(thumb.getBoundingClientRect().top - bounds.top))
+    .toBeGreaterThan(60);
+});
+
+test("in the rail the arrow keys walk down and up the modes", async () => {
+  await surface.init();
+  const screen = await render(ModeTabs, { compact: true });
+  (screen.getByRole("button", { name: "Browse", exact: true }).element() as HTMLElement).focus();
+  await userEvent.keyboard("{ArrowDown}");
+  expect(native.run).toHaveBeenLastCalledWith("browser.work");
+  emitNativeEvent("uiCommand", "browser.work");
+  await userEvent.keyboard("{ArrowDown}");
+  expect(native.run).toHaveBeenLastCalledWith("browser.mail");
+  emitNativeEvent("uiCommand", "browser.mail");
+  await userEvent.keyboard("{ArrowUp}");
+  expect(native.run).toHaveBeenLastCalledWith("browser.work");
+});
+
+test("the rail's Mail cell carries the unread count", async () => {
+  await surface.init();
+  const screen = await render(ModeTabs, { compact: true });
+  await expect.poll(() => mailUnread.total >= 0).toBe(true);
+  mailUnread.total = 5;
+  await expect.element(screen.getByRole("button", { name: "Mail, 5 unread" })).toBeVisible();
+  await expect.element(screen.getByText("5", { exact: true })).toBeVisible();
 });

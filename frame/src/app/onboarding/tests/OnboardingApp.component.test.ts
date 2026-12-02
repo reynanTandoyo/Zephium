@@ -287,6 +287,13 @@ test("the first run, from the name in the air to the browser", { timeout: 180_00
   await expect.element(page.getByText("Ollama is running")).toBeVisible();
   await page.getByRole("radio", { name: /A local model/u }).click();
   await expect.element(page.getByRole("button", { name: /^Continue/u })).toBeVisible();
+  await page.getByRole("radio", { name: /Use an AI app on this PC/u }).click();
+  // The AI app list sits over the scene: its ground must be opaque.
+  const list = document.querySelector(".apps");
+  expect(list).not.toBeNull();
+  const ground = getComputedStyle(list as Element).backgroundColor;
+  expect(ground).not.toMatch(/rgba\(.*,\s*0(\.\d+)?\)|transparent/u);
+  await page.getByRole("radio", { name: /A local model/u }).click();
   await capture("10b-ai");
 
   await next();

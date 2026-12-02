@@ -62,6 +62,7 @@
       label={m.ui_mode_work_hint()}
       {options}
       full
+      iconOnly
       size="regular"
       bind:value={() => current, (next) => chooseMode(next)}
     />
@@ -85,6 +86,14 @@
      every band there shares rather than a free-standing control's. */
   .modes :global(.segmented[data-size="regular"]) {
     --seg-radius: var(--radius-row);
+  }
+
+  /* Four segments leave no room for words: the glyphs alone, a step larger than
+     the shared control draws them, each segment keeping its mode name as its
+     accessible name and tooltip. */
+  .modes :global(.segmented .segment svg) {
+    inline-size: 18px;
+    block-size: 18px;
   }
 
   /* The switch's padding is 3px; the segments share the rest equally, so the
