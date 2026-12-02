@@ -1022,3 +1022,18 @@ test("editing all events of a Microsoft series locks times and repeat rule", asy
   expect(sentDraft.rrule).toBeNull();
   expect(sentDraft.recurrence).toBeNull();
 });
+
+test("Escape while an input method composes keeps the side panel open; a plain Escape closes it", async () => {
+  const screen = await setup();
+  await screen.getByRole("button", { name: "New event" }).click();
+  await vi.waitFor(() => expect(screen.container.querySelector(".panel")).not.toBeNull());
+  const send = (init: KeyboardEventInit) =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init }),
+    );
+  send({ isComposing: true });
+  send({ keyCode: 229 });
+  expect(screen.container.querySelector(".panel")).not.toBeNull();
+  send({});
+  await vi.waitFor(() => expect(screen.container.querySelector(".panel")).toBeNull());
+});

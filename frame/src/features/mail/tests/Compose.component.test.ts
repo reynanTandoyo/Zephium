@@ -201,3 +201,25 @@ test("a link that arrives while the draft cannot be saved leaves the message whe
   await expect.element(page.getByLabelText("Subject")).toHaveValue("My own words");
   await expect.element(page.getByRole("alertdialog")).toBeVisible();
 });
+
+function escapeKey(target: Element, composing: boolean) {
+  const event = new KeyboardEvent("keydown", {
+    key: "Escape",
+    isComposing: composing,
+    bubbles: true,
+    cancelable: true,
+  });
+  target.dispatchEvent(event);
+}
+
+test("Escape while an input method composes keeps the message open; a plain Escape closes it", async () => {
+  start();
+  render(MailPage);
+  await page.getByRole("button", { name: /New message/u }).click();
+  const subject = page.getByLabelText("Subject");
+  const element = subject.element();
+  escapeKey(element, true);
+  await expect.element(subject).toBeVisible();
+  escapeKey(element, false);
+  await expect.element(page.getByRole("button", { name: "Send" })).not.toBeInTheDocument();
+});

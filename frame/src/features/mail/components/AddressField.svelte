@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import { isComposing } from "$shared/lib/keyboard";
   import * as m from "$shared/i18n/messages";
   import type { MailContactV1 } from "$shared/ipc/bindings";
   import { completeEntry, ContactSuggester, displayName, parseAddresses } from "$domain/mail";
@@ -54,7 +55,7 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    if (!open) return;
+    if (!open || isComposing(event)) return;
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
