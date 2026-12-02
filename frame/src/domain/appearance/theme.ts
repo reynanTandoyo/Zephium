@@ -2,6 +2,13 @@ import { commands } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 
 import {
+  canonicalFont,
+  canonicalFontSize,
+  isFontReady,
+  loadFont,
+  type InterfaceFont,
+} from "./fonts";
+import {
   DEFAULT_CONTRAST,
   DEFAULT_THEME,
   contrastOf,
@@ -112,9 +119,32 @@ function render() {
     for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
     root.setAttribute("data-palette", "");
   }
-  root.setAttribute("data-font", customization.font);
-  root.setAttribute("data-font-size", customization.fontSize);
-  root.setAttribute("data-code-font", customization.codeFont);
+  applyFace("data-font", canonicalFont(customization.font));
+  root.setAttribute("data-font-size", canonicalFontSize(customization.fontSize));
+  // JetBrains Mono ships with the app; the other code faces are the machine's own.
+  const code = customization.codeFont;
+  if (code === "jetbrains-mono") applyFace("data-code-font", code);
+  else {
+    wanted.delete("data-code-font");
+    root.setAttribute("data-code-font", code);
+  }
+}
+
+const wanted = new Map<string, string>();
+
+/** Sets a face attribute. A bundled face that is not loaded yet leaves the
+ *  previous face showing until it has arrived, so text never flashes in the
+ *  fallback and then jumps. */
+function applyFace(attribute: string, face: InterfaceFont) {
+  const root = document.documentElement;
+  wanted.set(attribute, face);
+  if (isFontReady(face)) {
+    root.setAttribute(attribute, face);
+    return;
+  }
+  void loadFont(face).then(() => {
+    if (wanted.get(attribute) === face) root.setAttribute(attribute, face);
+  });
 }
 
 export function applyLayout(axes: { density: "compact" | "comfortable"; contrast: boolean }) {

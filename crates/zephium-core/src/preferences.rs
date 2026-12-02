@@ -139,6 +139,35 @@ pub const CODE_FONTS: &[&str] = &[
     "consolas",
 ];
 
+/// Interface faces, by id: the system's own, then eight open-source faces the
+/// frame bundles and loads when one is chosen. Mirrors `INTERFACE_FONTS` in
+/// the frame.
+pub const INTERFACE_FONTS: &[&str] = &[
+    "system",
+    "inter",
+    "source-sans",
+    "ibm-plex-sans",
+    "atkinson",
+    "nunito",
+    "source-serif",
+    "lexend",
+    "jetbrains-mono",
+];
+
+/// Interface sizes in px; 13 is the default. Mirrors `FONT_SIZES` in the frame.
+pub const INTERFACE_SIZES: &[&str] = &["12", "13", "14", "15", "16", "17", "18"];
+
+/// The face an earlier release's interface font became (the system's rounded,
+/// serif and monospaced faces are replaced by bundled ones).
+fn retired_font(id: &str) -> Option<&'static str> {
+    match id {
+        "rounded" => Some("nunito"),
+        "serif" => Some("source-serif"),
+        "mono" => Some("jetbrains-mono"),
+        _ => None,
+    }
+}
+
 /// Settings from an earlier release carried into their replacements, as the
 /// writes to make. Run once at startup: each retired value is reset as it is
 /// carried, so a second run finds nothing to do.
@@ -162,6 +191,11 @@ pub fn migrations(stored: impl Fn(&str) -> Option<String>) -> Vec<(&'static str,
         }
         Some("small") => writes.push(("ui.text-size", "default".to_owned())),
         _ => {}
+    }
+    // The system's rounded, serif and monospaced faces are gone; a stored one
+    // becomes the bundled face of the same kind.
+    if let Some(font) = stored("ui.font").as_deref().and_then(retired_font) {
+        writes.push(("ui.font", font.to_owned()));
     }
     // The quick accents are gone; a chosen one becomes the theme's accent.
     if let Some(accent) = stored("ui.accent").as_deref().and_then(retired_accent) {
@@ -251,8 +285,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "ui.window-tint" => value
             .parse::<u8>()
             .is_ok_and(|tint| tint <= 100 && value == tint.to_string()),
-        "ui.font" => matches!(value, "system" | "rounded" | "serif" | "mono"),
-        "ui.font-size" => matches!(value, "13" | "14" | "15"),
+        "ui.font" => INTERFACE_FONTS.contains(&value) || retired_font(value).is_some(),
+        "ui.font-size" => INTERFACE_SIZES.contains(&value),
         "ui.code-font" => CODE_FONTS.contains(&value),
         "ui.theme-contrast" => crate::theme::contrast_allowed(value),
         "tabs.new-position" => matches!(value, "end" | "after-current"),
@@ -614,10 +648,23 @@ mod tests {
         for tint in ["", "-1", "101", "050", "5.5", " 5"] {
             assert!(!value_allowed("ui.window-tint", tint), "{tint:?}");
         }
-        assert!(value_allowed("ui.font", "rounded"));
-        assert!(!value_allowed("ui.font", "comic-sans"));
-        assert!(value_allowed("ui.font-size", "15"));
-        assert!(!value_allowed("ui.font-size", "16"));
+        // Retired ids still load; the migration rewrites them once.
+        for font in ["rounded", "serif", "mono"] {
+            assert!(value_allowed("ui.font", font));
+        }
+        for font in INTERFACE_FONTS {
+            assert!(value_allowed("ui.font", font));
+        }
+        assert_eq!(INTERFACE_FONTS.len(), 9);
+        for font in ["comic-sans", "", "Inter", "inter ", "nunito,serif"] {
+            assert!(!value_allowed("ui.font", font), "{font:?}");
+        }
+        for size in ["12", "13", "14", "15", "16", "17", "18"] {
+            assert!(value_allowed("ui.font-size", size));
+        }
+        for size in ["", "11", "19", "013", "15.5", " 15", "0", "-14"] {
+            assert!(!value_allowed("ui.font-size", size), "{size:?}");
+        }
         assert!(value_allowed("ui.code-font", "jetbrains-mono"));
         assert!(!value_allowed("ui.code-font", "\"Fira Code\", serif"));
     }
@@ -737,6 +784,26 @@ mod tests {
         );
         assert!(carried(&[("ui.text-size", "default")]).is_empty());
         assert!(carried(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_retired_interface_font_becomes_its_bundled_face_once() {
+        assert_eq!(
+            carried(&[("ui.font", "rounded")]),
+            vec![("ui.font", "nunito".to_owned())]
+        );
+        assert_eq!(
+            carried(&[("ui.font", "serif")]),
+            vec![("ui.font", "source-serif".to_owned())]
+        );
+        assert_eq!(
+            carried(&[("ui.font", "mono")]),
+            vec![("ui.font", "jetbrains-mono".to_owned())]
+        );
+        assert!(carried(&[("ui.font", "inter")]).is_empty());
+        assert!(carried(&[("ui.font", "system")]).is_empty());
+        // The migrated value is final: a second run finds nothing to do.
+        assert!(carried(&[("ui.font", "nunito")]).is_empty());
     }
 
     #[test]

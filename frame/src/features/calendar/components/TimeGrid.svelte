@@ -520,7 +520,7 @@
     gap: 1px;
     overflow: hidden;
     box-sizing: border-box;
-    padding: 3px 6px;
+    padding: 2px 6px;
     border: 0;
     border-inline-start: 3px solid var(--event-color);
     border-radius: var(--radius-inset);
@@ -553,8 +553,11 @@
     border-end-start-radius: 0;
   }
 
+  /* A short event is half an hour (24px) tall: its title has to fit in one
+     line of the largest interface size. */
   .title {
     overflow: hidden;
+    line-height: 1.25;
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;

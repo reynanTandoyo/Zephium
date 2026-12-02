@@ -1,0 +1,53 @@
+Zephium bundled interface fonts
+
+Zephium offers eight open-source typefaces for its own interface (Settings >
+Appearance > Interface font). Each is licensed under the SIL Open Font License,
+Version 1.1, whose full text with the copyright line of each font is in the
+OFL-<font>.txt file next to this notice. The fonts are used and redistributed
+unmodified by Zephium: the files are the WOFF2 web subsets (Latin, Latin
+Extended and Cyrillic, weights 400 to 600) that Google Fonts serves for each
+family, downloaded from fonts.gstatic.com. Zephium did not edit, rename or
+re-subset them. They load only when a person picks the font. The CSS family
+names ("Zephium Inter", and so on) are Zephium's own aliases for the files.
+
+Inter
+Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
+Licence text: OFL-inter.txt
+
+Source Sans 3
+Copyright 2010-2024 Adobe (http://www.adobe.com/), with Reserved Font Name
+'Source'. Source is a trademark of Adobe in the United States and/or other
+countries. Licence text: OFL-source-sans-3.txt
+
+IBM Plex Sans
+Copyright (c) 2017 IBM Corp. with Reserved Font Name "Plex"
+Licence text: OFL-ibm-plex-sans.txt
+
+Atkinson Hyperlegible Next
+Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
+(https://github.com/googlefonts/atkinson-hyperlegible-next)
+Licence text: OFL-atkinson-hyperlegible-next.txt
+
+Nunito
+Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+Licence text: OFL-nunito.txt
+
+Source Serif 4
+Copyright 2014 - 2023 Adobe (http://www.adobe.com/), with Reserved Font Name
+'Source'. Source is a trademark of Adobe in the United States and/or other
+countries. Licence text: OFL-source-serif-4.txt
+
+JetBrains Mono
+Copyright 2020 The JetBrains Mono Project Authors
+(https://github.com/JetBrains/JetBrainsMono)
+Licence text: OFL-jetbrains-mono.txt
+
+Lexend
+Copyright 2018 The Lexend Project Authors (https://github.com/googlefonts/lexend),
+with Reserved Font Name "RevReading Lexend".
+Licence text: OFL-lexend.txt
+
+The licence texts were copied unchanged from each font's own repository
+(rsms/inter, adobe-fonts/source-sans, IBM/plex, googlefonts/atkinson-hyperlegible-next,
+googlefonts/nunito, adobe-fonts/source-serif, JetBrains/JetBrainsMono and
+googlefonts/lexend). The fonts are not sold by themselves.

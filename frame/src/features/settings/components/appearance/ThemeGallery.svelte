@@ -179,7 +179,7 @@
   .name {
     max-width: 100%;
     overflow: hidden;
-    line-height: 15px;
+    line-height: max(15px, 1.3em);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

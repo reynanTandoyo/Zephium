@@ -22,7 +22,7 @@
   font: inherit;
   font-size: var(--text-label);
   font-weight: 500;
-  line-height: 16px;
+  line-height: max(16px, 1.3em);
   white-space: nowrap;
   cursor: default;
   /* stylelint-disable-next-line property-no-vendor-prefix */
