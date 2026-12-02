@@ -42,11 +42,23 @@ it("has no Account page: every section belongs to a group", async () => {
   );
 });
 
-it("groups sections as Browser, Work and App with stable ids", async () => {
+it("groups sections as Features, Browser, AI, Work, Tools and App with stable ids", async () => {
   const { groups, sections } = await import("../lib/settings-model");
   const listed = (group: string) =>
     sections.filter((section) => section.group === group).map((section) => section.id);
-  expect(groups.map((group) => group.id)).toEqual(["browser", "work", "app"]);
+  expect(groups.map((group) => group.id)).toEqual([
+    "features",
+    "browser",
+    "ai",
+    "work",
+    "mail",
+    "calendar",
+    "tools",
+    "app",
+  ]);
+  expect(listed("mail")).toEqual(["mail"]);
+  expect(listed("calendar")).toEqual(["calendar"]);
+  expect(listed("features")).toEqual(["features"]);
   expect(listed("browser").filter((id) => id !== "profiles")).toEqual([
     "general",
     "appearance",
@@ -54,13 +66,14 @@ it("groups sections as Browser, Work and App with stable ids", async () => {
     "newtab",
     "search",
     "privacy",
-    "focus",
     "performance",
   ]);
-  expect(listed("work")).toEqual(["work", "ai", "skills", "memory", "sites", "mcp"]);
-  expect(listed("app")).toEqual(["features", "shortcuts", "about"]);
+  expect(listed("ai")).toEqual(["ai", "skills", "memory", "sites"]);
+  expect(listed("work")).toEqual(["work", "mcp"]);
+  expect(listed("tools")).toEqual(["focus"]);
+  expect(listed("app")).toEqual(["shortcuts", "about"]);
+  expect(sections).toHaveLength(new Set(sections.map((section) => section.id)).size);
 });
-
 it("finds every real tab option", async () => {
   const { searchSettings } = await import("../lib/settings-model");
   for (const [query, target] of [
@@ -96,24 +109,84 @@ it("takes each feature's pages out of navigation and search while its switch is 
       },
     };
   });
-  const { shownSections, searchSettings, searchSections } = await import("../lib/settings-model");
+  const model = await import("../lib/settings-model");
+  const { shownSections, shownGroups, effectiveSection, searchSettings, searchSections } = model;
   const shown = () => shownSections().map((section) => section.id);
-  expect(shown()).toEqual(expect.arrayContaining(["work", "ai", "focus", "features"]));
+  const tree = () => shownGroups().map((group) => [group.id, group.items.map((item) => item.id)]);
+  expect(tree()).toEqual([
+    ["features", ["features"]],
+    [
+      "browser",
+      ["general", "appearance", "tabs", "newtab", "search", "privacy", "performance", "profiles"],
+    ],
+    ["ai", ["ai", "skills", "memory", "sites"]],
+    ["work", ["work", "mcp"]],
+    ["mail", ["mail"]],
+    ["calendar", ["calendar"]],
+    ["tools", ["focus"]],
+    ["app", ["shortcuts", "about"]],
+  ]);
+
   off.add("ai");
-  const gone = new Set(["ai", "skills", "memory", "sites", "mcp"]);
-  expect(shown().filter((id) => gone.has(id))).toEqual([]);
-  expect(shown()).toContain("work");
-  for (const query of ["models", "skills", "memory", "site access", "MCP", "API key", "dictation"])
-    expect(searchSettings(query).some((result) => gone.has(result.section))).toBe(false);
-  expect(searchSections("models").some((section) => gone.has(section.id))).toBe(false);
+  const aiPages = new Set(["ai", "skills", "memory", "sites"]);
+  expect(shown().filter((id) => aiPages.has(id))).toEqual([]);
+  expect(shown()).toEqual(expect.arrayContaining(["work", "mcp", "focus"]));
+  expect(tree().map(([id]) => id)).not.toContain("ai");
+  for (const query of ["models", "skills", "memory", "site access", "API key", "dictation"])
+    expect(searchSettings(query).some((result) => aiPages.has(result.section))).toBe(false);
+  expect(searchSections("models").some((section) => aiPages.has(section.id))).toBe(false);
+  expect(effectiveSection("skills").id).toBe("features");
+
+  off.delete("ai");
   off.add("work");
-  off.add("time");
   expect(shown()).not.toContain("work");
-  expect(shown()).not.toContain("focus");
+  expect(shown()).not.toContain("mcp");
+  expect(shown()).toEqual(expect.arrayContaining(["ai", "skills", "memory", "sites"]));
+  expect(tree().map(([id]) => id)).not.toContain("work");
+  expect(searchSettings("connections").some((result) => result.section === "mcp")).toBe(false);
+  expect(effectiveSection("mcp").id).toBe("features");
+
+  off.add("ai");
+  off.add("time");
+  expect(tree()).toEqual([
+    ["features", ["features"]],
+    [
+      "browser",
+      ["general", "appearance", "tabs", "newtab", "search", "privacy", "performance", "profiles"],
+    ],
+    ["mail", ["mail"]],
+    ["calendar", ["calendar"]],
+    ["app", ["shortcuts", "about"]],
+  ]);
+  expect(effectiveSection("focus").id).toBe("features");
+  expect(effectiveSection("general").id).toBe("general");
+  // Features and its switches stay findable, so a feature can be switched back on.
   expect(searchSettings("AI").map((result) => result.target)).toContain("ai.enabled");
+
+  // Mail and Calendar rows leave search with their switches.
+  expect(searchSettings("reminder").some((result) => result.target === "calendar.reminders")).toBe(
+    true,
+  );
+  off.add("calendar");
+  off.add("mail");
+  expect(searchSettings("reminder").some((result) => result.target === "calendar.reminders")).toBe(
+    false,
+  );
+  expect(
+    searchSettings("notifications").some((result) => result.target === "mail.notifications"),
+  ).toBe(false);
+  expect(searchSettings("calendar").map((result) => result.target)).toContain("calendar.enabled");
+  expect(tree().map(([id]) => id)).toEqual(["features", "browser", "app"]);
+  expect(effectiveSection("mail").id).toBe("features");
+  expect(effectiveSection("calendar").id).toBe("features");
+  expect(searchSections("accounts").some((s) => s.id === "mail" || s.id === "calendar")).toBe(
+    false,
+  );
+  off.delete("mail");
+  expect(tree().map(([id]) => id)).toEqual(["features", "browser", "mail", "app"]);
+  expect(effectiveSection("mail").id).toBe("mail");
   vi.doUnmock("$domain/preferences");
 });
-
 it("offers SmartScreen search results only on Windows", async () => {
   for (const windows of [false, true]) {
     vi.resetModules();

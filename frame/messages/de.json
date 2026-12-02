@@ -4108,5 +4108,11 @@
   "settings_passwords_pin": "{name} neben dem + anzeigen",
   "settings_passwords_open_unavailable": "{name} lässt sich noch nicht öffnen. Wechsle zu einem Seitentab und versuche es erneut.",
   "settings_passwords_where": "Öffne ihn über seine Schaltfläche neben dem + in der Tab-Liste oder über die Erweiterungsleiste am Adressfeld.",
-  "onb_passwords_where": "Nach dem Hinzufügen sitzt seine Schaltfläche neben dem + in der Tab-Liste."
+  "onb_passwords_where": "Nach dem Hinzufügen sitzt seine Schaltfläche neben dem + in der Tab-Liste.",
+  "section_mail": "E-Mail",
+  "section_mail_description": "Konten, Signaturen, Regeln und Benachrichtigungen für E-Mail.",
+  "section_calendar": "Kalender",
+  "section_calendar_description": "Konten, Abonnements, Erinnerungen und Einladungen für den Kalender.",
+  "calendar_settings_invitations": "Einladungen",
+  "calendar_settings_timezone_note": "Termine ohne Zeitzone folgen der Uhr dieses Computers."
 }

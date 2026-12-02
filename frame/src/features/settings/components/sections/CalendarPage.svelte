@@ -1,0 +1,43 @@
+<script lang="ts">
+  import * as m from "$shared/i18n/messages";
+  import { loadCalendarSettings } from "$features/calendar";
+  import LazyView from "$shared/ui/LazyView";
+  import SettingsGroup from "$shared/ui/SettingsGroup";
+  import PreferenceSelect from "../PreferenceSelect.svelte";
+  import PreferenceSwitch from "../PreferenceSwitch.svelte";
+</script>
+
+<SettingsGroup
+  title={m.calendar_accounts_title()}
+  description={m.calendar_settings_timezone_note()}
+>
+  <div class="body">
+    <LazyView
+      loader={loadCalendarSettings}
+      loadingLabel={m.surface_loading()}
+      failureLabel={m.surface_render_failed()}
+      retryLabel={m.surface_retry()}>{#snippet children(View)}<View />{/snippet}</LazyView
+    >
+  </div>
+</SettingsGroup>
+<SettingsGroup title={m.calendar_reminders_title()}
+  ><PreferenceSwitch id="calendar.reminders" preference="calendar.reminders" /><PreferenceSelect
+    id="calendar.default_reminder"
+    preference="calendar.default_reminder"
+  /></SettingsGroup
+>
+<SettingsGroup title={m.calendar_settings_invitations()}
+  ><PreferenceSelect
+    id="calendar.invitation_decline"
+    preference="calendar.invitation_decline"
+  /><PreferenceSelect
+    id="calendar.invitation_cancel"
+    preference="calendar.invitation_cancel"
+  /></SettingsGroup
+>
+
+<style>
+  .body {
+    padding: 14px 16px;
+  }
+</style>

@@ -4201,5 +4201,11 @@
   "settings_passwords_pin": "Show {name} beside the + button",
   "settings_passwords_open_unavailable": "{name} is not ready to open yet. Switch to a page tab and try again.",
   "settings_passwords_where": "Open it from its button beside the + in the tab list, or from the extensions tray at the address field.",
-  "onb_passwords_where": "Once added, its button sits beside the + in the tab list."
+  "onb_passwords_where": "Once added, its button sits beside the + in the tab list.",
+  "section_mail": "Mail",
+  "section_mail_description": "Accounts, signatures, rules and notifications for Mail.",
+  "section_calendar": "Calendar",
+  "section_calendar_description": "Accounts, subscriptions, reminders and invitations for Calendar.",
+  "calendar_settings_invitations": "Invitations",
+  "calendar_settings_timezone_note": "Events without a time zone follow this computer’s clock."
 }

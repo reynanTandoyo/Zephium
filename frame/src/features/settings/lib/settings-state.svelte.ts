@@ -35,6 +35,8 @@ const PAGES = [
   "memory",
   "sites",
   "mcp",
+  "mail",
+  "calendar",
   "features",
   "shortcuts",
   "about",

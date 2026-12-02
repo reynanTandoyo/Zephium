@@ -4108,5 +4108,11 @@
   "settings_passwords_pin": "在 + 按钮旁显示 {name}",
   "settings_passwords_open_unavailable": "{name} 暂时无法打开。请切换到网页标签页后重试。",
   "settings_passwords_where": "可从标签列表中 + 旁的按钮，或地址栏旁的扩展程序托盘打开。",
-  "onb_passwords_where": "添加后，其按钮会出现在标签列表的 + 旁。"
+  "onb_passwords_where": "添加后，其按钮会出现在标签列表的 + 旁。",
+  "section_mail": "邮件",
+  "section_mail_description": "邮件的账户、签名、规则和通知。",
+  "section_calendar": "日历",
+  "section_calendar_description": "日历的账户、订阅、提醒和邀请。",
+  "calendar_settings_invitations": "邀请",
+  "calendar_settings_timezone_note": "没有时区的活动按这台电脑的时钟显示。"
 }

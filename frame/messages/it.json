@@ -4108,5 +4108,11 @@
   "settings_passwords_pin": "Mostra {name} accanto al pulsante +",
   "settings_passwords_open_unavailable": "{name} non è ancora pronto per essere aperto. Passa a una scheda di pagina e riprova.",
   "settings_passwords_where": "Aprilo dal suo pulsante accanto al + nell’elenco delle schede, o dal vassoio delle estensioni nel campo indirizzo.",
-  "onb_passwords_where": "Una volta aggiunto, il suo pulsante appare accanto al + nell’elenco delle schede."
+  "onb_passwords_where": "Una volta aggiunto, il suo pulsante appare accanto al + nell’elenco delle schede.",
+  "section_mail": "Posta",
+  "section_mail_description": "Account, firme, regole e notifiche della posta.",
+  "section_calendar": "Calendario",
+  "section_calendar_description": "Account, sottoscrizioni, promemoria e inviti del calendario.",
+  "calendar_settings_invitations": "Inviti",
+  "calendar_settings_timezone_note": "Gli eventi senza fuso orario seguono l’orologio di questo computer."
 }

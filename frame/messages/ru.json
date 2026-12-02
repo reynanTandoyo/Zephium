@@ -4108,5 +4108,11 @@
   "settings_passwords_pin": "Показывать {name} рядом с кнопкой +",
   "settings_passwords_open_unavailable": "{name} пока нельзя открыть. Перейдите на вкладку со страницей и повторите попытку.",
   "settings_passwords_where": "Откройте его кнопкой рядом с + в списке вкладок или из панели расширений в адресной строке.",
-  "onb_passwords_where": "После добавления его кнопка появится рядом с + в списке вкладок."
+  "onb_passwords_where": "После добавления его кнопка появится рядом с + в списке вкладок.",
+  "section_mail": "Почта",
+  "section_mail_description": "Учётные записи, подписи, правила и уведомления почты.",
+  "section_calendar": "Календарь",
+  "section_calendar_description": "Учётные записи, подписки, напоминания и приглашения календаря.",
+  "calendar_settings_invitations": "Приглашения",
+  "calendar_settings_timezone_note": "События без часового пояса следуют часам этого компьютера."
 }

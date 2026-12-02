@@ -4108,5 +4108,11 @@
   "settings_passwords_pin": "{name} uygulamasını + düğmesinin yanında göster",
   "settings_passwords_open_unavailable": "{name} henüz açılmaya hazır değil. Bir sayfa sekmesine geçip yeniden deneyin.",
   "settings_passwords_where": "Sekme listesinde + yanındaki düğmesinden veya adres alanındaki uzantı tepsisinden açın.",
-  "onb_passwords_where": "Eklendikten sonra düğmesi sekme listesinde + yanında yer alır."
+  "onb_passwords_where": "Eklendikten sonra düğmesi sekme listesinde + yanında yer alır.",
+  "section_mail": "E-posta",
+  "section_mail_description": "E-posta için hesaplar, imzalar, kurallar ve bildirimler.",
+  "section_calendar": "Takvim",
+  "section_calendar_description": "Takvim için hesaplar, abonelikler, hatırlatıcılar ve davetler.",
+  "calendar_settings_invitations": "Davetler",
+  "calendar_settings_timezone_note": "Saat dilimi olmayan etkinlikler bu bilgisayarın saatini izler."
 }

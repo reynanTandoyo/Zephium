@@ -4108,5 +4108,11 @@
   "settings_passwords_pin": "在 + 按鈕旁顯示 {name}",
   "settings_passwords_open_unavailable": "{name} 暫時無法開啟。請切換到網頁分頁後再試一次。",
   "settings_passwords_where": "可從分頁列表中 + 旁的按鈕，或網址列旁的擴充功能匣開啟。",
-  "onb_passwords_where": "新增後，其按鈕會出現在分頁列表的 + 旁。"
+  "onb_passwords_where": "新增後，其按鈕會出現在分頁列表的 + 旁。",
+  "section_mail": "郵件",
+  "section_mail_description": "郵件的帳號、簽名、規則與通知。",
+  "section_calendar": "行事曆",
+  "section_calendar_description": "行事曆的帳號、訂閱、提醒與邀請。",
+  "calendar_settings_invitations": "邀請",
+  "calendar_settings_timezone_note": "沒有時區的活動依這台電腦的時鐘顯示。"
 }

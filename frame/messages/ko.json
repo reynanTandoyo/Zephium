@@ -4108,5 +4108,11 @@
   "settings_passwords_pin": "{name}을(를) + 버튼 옆에 표시",
   "settings_passwords_open_unavailable": "{name}을(를) 아직 열 수 없습니다. 페이지 탭으로 전환한 뒤 다시 시도하세요.",
   "settings_passwords_where": "탭 목록의 + 옆 버튼 또는 주소 입력란의 확장 프로그램 트레이에서 열 수 있습니다.",
-  "onb_passwords_where": "추가하면 해당 버튼이 탭 목록의 + 옆에 표시됩니다."
+  "onb_passwords_where": "추가하면 해당 버튼이 탭 목록의 + 옆에 표시됩니다.",
+  "section_mail": "메일",
+  "section_mail_description": "메일의 계정, 서명, 규칙, 알림.",
+  "section_calendar": "캨린더",
+  "section_calendar_description": "캨린더의 계정, 구독, 알림, 초대.",
+  "calendar_settings_invitations": "초대",
+  "calendar_settings_timezone_note": "시간대가 없는 일정은 이 컴퓨터의 시계를 따릅니다."
 }

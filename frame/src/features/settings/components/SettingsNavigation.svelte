@@ -2,7 +2,7 @@
   import * as m from "$shared/i18n/messages";
   import { surface as browser } from "$domain/surface";
   import * as settings from "../lib/settings-state.svelte";
-  import { groups, shownSections } from "../lib/settings-model";
+  import { effectiveSection, shownGroups } from "../lib/settings-model";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
   import { Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons";
@@ -13,7 +13,7 @@
 
   // The current page's plate travels to the next one, as a tab's does.
   let nav = $state<HTMLElement>();
-  let current = $derived(settings.query() ? null : settings.section());
+  let current = $derived(settings.query() ? null : effectiveSection(settings.section()).id);
   let shown: string | null | undefined;
   let origin: Origin | null = null;
   const plate = () => nav?.querySelector<HTMLElement>('[data-plate][aria-current="page"]') ?? null;
@@ -59,13 +59,13 @@
     />
   </div>
   <div class="settings-navigation-list" data-glide-scroller>
-    {#each groups as group (group.id)}<div class="settings-nav-group">
-        <h2>{group.label()}</h2>
-        {#each shownSections().filter((item) => item.group === group.id) as item (item.id)}<button
+    {#each shownGroups() as group (group.id)}<div class="settings-nav-group">
+        {#if group.label}<h2>{group.label()}</h2>{/if}
+        {#each group.items as item (item.id)}<button
             type="button"
             class="settings-nav-item"
             data-plate
-            aria-current={settings.section() === item.id && !settings.query() ? "page" : undefined}
+            aria-current={current === item.id ? "page" : undefined}
             onclick={() => settings.select(item.id)}
             ><Icon icon={item.icon} size={16} /><span>{item.title()}</span></button
           >{/each}

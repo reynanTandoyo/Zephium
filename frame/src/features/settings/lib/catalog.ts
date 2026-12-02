@@ -605,7 +605,7 @@ export const fields = {
     initial: true,
   },
   "mail.notifications": {
-    section: "features",
+    section: "mail",
     label: m.mail_notifications_title,
     description: m.mail_notifications_on,
     initial: true,
@@ -617,13 +617,13 @@ export const fields = {
     initial: true,
   },
   "calendar.reminders": {
-    section: "features",
+    section: "calendar",
     label: m.calendar_reminders_title,
     description: m.calendar_reminders_on,
     initial: true,
   },
   "calendar.default_reminder": {
-    section: "features",
+    section: "calendar",
     label: m.calendar_default_reminder_title,
     description: m.calendar_default_reminder_help,
     initial: "none",
@@ -636,7 +636,7 @@ export const fields = {
     ],
   },
   "calendar.invitation_decline": {
-    section: "features",
+    section: "calendar",
     label: m.calendar_invitation_decline_title,
     description: m.calendar_invitation_decline_help,
     initial: "keep",
@@ -646,7 +646,7 @@ export const fields = {
     ],
   },
   "calendar.invitation_cancel": {
-    section: "features",
+    section: "calendar",
     label: m.calendar_invitation_cancel_title,
     description: m.calendar_invitation_cancel_help,
     initial: "mark",

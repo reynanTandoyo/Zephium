@@ -4108,5 +4108,11 @@
   "settings_passwords_pin": "{name} を + ボタンの横に表示",
   "settings_passwords_open_unavailable": "{name} はまだ開けません。ページのタブに切り替えてもう一度お試しください。",
   "settings_passwords_where": "タブ一覧の + の横にあるボタン、またはアドレス欄の拡張機能トレイから開けます。",
-  "onb_passwords_where": "追加すると、そのボタンがタブ一覧の + の横に表示されます。"
+  "onb_passwords_where": "追加すると、そのボタンがタブ一覧の + の横に表示されます。",
+  "section_mail": "メール",
+  "section_mail_description": "メールのアカウント、署名、ルール、通知。",
+  "section_calendar": "カレンダー",
+  "section_calendar_description": "カレンダーのアカウント、購読、リマインダー、招待。",
+  "calendar_settings_invitations": "招待",
+  "calendar_settings_timezone_note": "タイムゾーンのない予定は、このコンピュータの時計に従います。"
 }
