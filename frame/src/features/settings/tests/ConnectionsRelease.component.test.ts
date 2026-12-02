@@ -65,9 +65,9 @@ test("cancelled OAuth is recoverable and failure is never shown connected", asyn
 test("a found CLI is neutral: path and version, no sign-in claim, no command, no install", async () => {
   for (const status of ["unknown", "signed_out", "signed_in", "ready"] as const) {
     const found = await render(CliRow, {
-      id: "git",
+      id: "codex",
       cli: {
-        id: "git",
+        id: "codex",
         status,
         version: "2.54.0",
         path: "/opt/homebrew/bin/git",
@@ -86,14 +86,14 @@ test("a found CLI is neutral: path and version, no sign-in claim, no command, no
 
 test("a missing CLI says Not installed without an Install button, and keeps the row height", async () => {
   const found = await render(CliRow, {
-    id: "claude",
-    cli: { id: "claude", status: "unknown", version: null, account: null },
+    id: "codex",
+    cli: { id: "codex", status: "unknown", version: null, account: null },
   });
   const foundBox = found.container.querySelector(".cli-row")!.getBoundingClientRect();
   await found.unmount();
   const missing = await render(CliRow, {
-    id: "claude",
-    cli: { id: "claude", status: "missing", version: null, account: null },
+    id: "codex",
+    cli: { id: "codex", status: "missing", version: null, account: null },
   });
   await expect.element(missing.getByText("Not installed")).toBeVisible();
   expect(missing.container.querySelector("button")).toBeNull();

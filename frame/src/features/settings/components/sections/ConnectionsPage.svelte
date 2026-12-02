@@ -10,6 +10,8 @@
   import CliRow from "../connections/CliRow.svelte";
   import ServerEditor from "../connections/ServerEditor.svelte";
   import ServerRow from "../connections/ServerRow.svelte";
+  import { githubServer } from "../../lib/connections";
+  import * as state from "../../lib/settings-state.svelte";
 
   const profile = $derived(tabs.profile());
   let session = $state.raw<ConnectionsSession | null>(null);
@@ -29,6 +31,13 @@
   const servers = $derived(session?.servers ?? []);
   const taken = $derived(servers.map((row) => row.server.id));
   let adding = $state(false);
+  let startPreset = $state<string | null>(null);
+  const github = $derived(githubServer(servers));
+
+  function connectGithub() {
+    startPreset = "GitHub";
+    adding = true;
+  }
 
   async function add(draft: WorkServerDraftV1) {
     if (await session?.save(draft)) adding = false;
@@ -44,6 +53,11 @@
     {#each TOOLS as id (id)}<CliRow
         {id}
         cli={session?.clis?.find((row) => row.id === id) ?? null}
+        server={id === "gh" ? github : null}
+        check={id === "gh" && github ? session?.checks[github.server.id] : undefined}
+        canConnect={id === "gh" && !!session && !adding}
+        onconnect={connectGithub}
+        onopenai={() => state.select("ai")}
       />{/each}
   </SettingsGroup>
 
@@ -62,12 +76,18 @@
           <h3>{m.connections_add_title()}</h3>
           <p>{m.connections_add_desc()}</p>
         </div>
-        {#if !adding}<Button size="compact" disabled={!session} onclick={() => (adding = true)}
-            >{m.connections_add()}</Button
+        {#if !adding}<Button
+            size="compact"
+            disabled={!session}
+            onclick={() => {
+              startPreset = null;
+              adding = true;
+            }}>{m.connections_add()}</Button
           >{/if}
       </div>
       {#if adding}<ServerEditor
           editing={null}
+          preset={startPreset}
           {taken}
           saving={session?.busy === "save"}
           onpreview={(draft) => session?.preview(draft) ?? Promise.resolve(null)}

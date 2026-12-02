@@ -20,8 +20,25 @@ export type ServerForm = {
   env: { name: string; value: string; secret: boolean; held: boolean }[];
 };
 
+/** GitHub's official remote MCP server (github/github-mcp-server). */
+export const GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/";
+
+/** The saved server that talks to GitHub's official MCP address, if any. */
+export function githubServer(rows: readonly WorkServerRowV1[]): WorkServerRowV1 | null {
+  const bare = (url: string) => url.replace(/\/+$/u, "");
+  return (
+    rows.find(
+      (row) =>
+        row.server.transport.kind === "http" &&
+        bare(row.server.transport.url) === bare(GITHUB_MCP_URL),
+    ) ?? null
+  );
+}
+
 /** Servers people add most, with the address their makers publish. */
 export const PRESETS: { name: string; url: string; auth: WorkServerAuthV1 }[] = [
+  // GitHub's remote server takes a personal access token; OAuth needs an app registered by the host.
+  { name: "GitHub", url: GITHUB_MCP_URL, auth: "bearer" },
   { name: "Linear", url: "https://mcp.linear.app/mcp", auth: "oauth" },
   { name: "Notion", url: "https://mcp.notion.com/mcp", auth: "oauth" },
   { name: "Todoist", url: "https://ai.todoist.net/mcp", auth: "oauth" },

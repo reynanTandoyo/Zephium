@@ -1,11 +1,32 @@
 <script lang="ts">
-  import type { WorkCliRowV1 } from "$shared/ipc/bindings";
+  import type { WorkCliRowV1, WorkServerCheckV1, WorkServerRowV1 } from "$shared/ipc/bindings";
+  import Button from "$shared/ui/Button";
   import { serviceKey, serviceMark } from "$domain/connections";
   import Icon from "$shared/ui/Icon";
   import * as m from "$shared/i18n/messages";
 
   /** A tool, or `null` while its status is being asked. */
-  let { id, cli }: { id: "gh" | "git" | "codex" | "claude"; cli: WorkCliRowV1 | null } = $props();
+  let {
+    id,
+    cli,
+    server = null,
+    check,
+    canConnect = false,
+    onconnect,
+    onopenai,
+  }: {
+    id: "gh" | "git" | "codex" | "claude";
+    cli: WorkCliRowV1 | null;
+    /** `gh` only: the saved GitHub server, when there is one. */
+    server?: WorkServerRowV1 | null;
+    /** The last check of that server. */
+    check?: WorkServerCheckV1;
+    canConnect?: boolean;
+    /** `gh` only: open the add-a-server form on GitHub's server. */
+    onconnect?: () => void;
+    /** `claude` only: open Settings > AI. */
+    onopenai?: () => void;
+  } = $props();
 
   const NAME = {
     gh: m.connections_cli_gh,
@@ -24,9 +45,23 @@
    * `work_connections/cli.rs` stays closed), so a tool is only ever reported as
    * found or not installed. Never claim it is signed in, connected or usable.
    */
-  const status = $derived(
-    cli ? (cli.status === "missing" ? null : m.connections_found()) : m.connections_checking(),
-  );
+  const status = $derived.by(() => {
+    if (!cli) return m.connections_checking();
+    if (cli.status === "missing") return null;
+    if (id === "git") return m.connections_git_no_connection();
+    if (id === "claude") return m.connections_claude_in_ai();
+    return m.connections_found();
+  });
+  /** The GitHub server's real state, from its row and last check; never a guess. */
+  const serverState = $derived.by(() => {
+    if (!server) return null;
+    if (!server.server.enabled) return m.connections_off();
+    if (check?.outcome === "ready") return m.connections_state_connected();
+    if (check?.outcome === "sign_in" || check?.outcome === "cancelled")
+      return m.connections_sign_in_needed();
+    if (check) return m.connections_state_unreached();
+    return m.connections_state_unchecked();
+  });
   const missing = $derived(cli?.status === "missing");
 </script>
 
@@ -42,9 +77,14 @@
     </p>
     {#if cli?.path}<p class="path" title={cli.path}>{cli.path}</p>{/if}
   </div>
-  {#if missing}<span class="aside">{m.connections_missing()}</span>{:else if cli?.version}<span
-      class="aside version">{cli.version}</span
-    >{/if}
+  {#if id === "gh"}{#if serverState}<span class="aside" data-state={check?.outcome ?? "none"}
+        >{serverState}</span
+      >{:else}<Button size="compact" disabled={!canConnect} onclick={() => onconnect?.()}
+        >{m.connections_connect()}</Button
+      >{/if}{:else if id === "claude"}<Button size="compact" onclick={() => onopenai?.()}
+      >{m.connections_open_ai()}</Button
+    >{:else if missing}<span class="aside">{m.connections_missing()}</span
+    >{:else if cli?.version}<span class="aside version">{cli.version}</span>{/if}
 </div>
 
 <style>
