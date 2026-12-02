@@ -5,6 +5,7 @@
   let {
     sites,
     above,
+    pins,
     compact = false,
     roomy = false,
     tools = true,
@@ -12,6 +13,8 @@
     sites?: Snippet;
     /** Kept sites that did not fit beside the shelf, in rows over it. */
     above?: Snippet;
+    /** Pinned extension buttons: one fixed row (rail: column) over the kept sites. */
+    pins?: Snippet;
     compact?: boolean;
     /** At rail width with a tool beside it, the profile's stack has room. */
     roomy?: boolean;
@@ -28,6 +31,7 @@
 -->
 <!-- The base of the column settles last, once the list above it has. -->
 <footer class="dock" data-compact={compact} data-cascade style:--cascade={8}>
+  {#if pins}<div class="dock-pins" data-dock-pins>{@render pins()}</div>{/if}
   {#if above}<div class="dock-above" data-under-panel>{@render above()}</div>{/if}
   <!-- In the row the profile leads; down the rail it closes the column. -->
   <div class="dock-base">
@@ -51,6 +55,25 @@
     gap: var(--dock-gap);
     margin-block-start: 8px;
     padding: 0 var(--sidebar-inset) var(--sidebar-inset);
+  }
+
+  /* Pinned extensions: their own row over the kept sites, empty and gone
+     when nothing is pinned. The dock grows upwards, so the kept sites and the
+     shelf never move when it appears; only the tab list's free end gives way. */
+  .dock-pins {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .dock-pins:not(:has(> *)) {
+    display: none;
+  }
+
+  .dock[data-compact="true"] .dock-pins {
+    flex-flow: column nowrap;
+    justify-content: center;
   }
 
   .dock-above {

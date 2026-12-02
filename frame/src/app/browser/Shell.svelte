@@ -564,9 +564,7 @@
               today={tree.today}
               {splitting}
               onSelect={selectTab}
-            >
-              {#snippet extras()}<PinnedExtensions />{/snippet}
-            </SidebarBody>
+            ></SidebarBody>
             <!-- Brief notices and downloads sit at the foot of the column, by the dock. -->
             <SidebarNotice />
             {#if tabs.profile()?.id}<DownloadStatus
@@ -587,6 +585,7 @@
           roomy={besideRail}
           tools={!inMode}
         >
+          {#snippet pins()}<PinnedExtensions compact />{/snippet}
           {#snippet sites()}<EssentialsRail
               entries={railEssentials}
               onSelect={selectTab}
@@ -595,6 +594,7 @@
         <!-- A private window keeps nothing, so it has no tools or kept sites;
              its foot names the scope and closes it. -->
         <PrivateBar />{:else}<Dock>
+          {#snippet pins()}<PinnedExtensions />{/snippet}
           {#snippet above()}
             <div
               class="dock-sites"

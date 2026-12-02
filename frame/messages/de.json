@@ -4101,10 +4101,7 @@
   "mini_choose_space": "Space wählen",
   "command_mini_open_in_main": "Kleines Fenster in Zephium öffnen",
   "command_mini_keep_on_top": "Kleines Fenster im Vordergrund halten",
-  "settings_passwords_open": "Öffnen",
-  "settings_passwords_pin": "{name} neben dem + anzeigen",
-  "settings_passwords_open_unavailable": "{name} lässt sich noch nicht öffnen. Wechsle zu einem Seitentab und versuche es erneut.",
-  "settings_passwords_where": "Öffne ihn über seine Schaltfläche neben dem + in der Tab-Liste oder über die Erweiterungsleiste am Adressfeld.",
+  "settings_passwords_pin": "Schaltfläche in der Seitenleiste anzeigen",
   "onb_passwords_where": "Nach dem Hinzufügen sitzt seine Schaltfläche neben dem + in der Tab-Liste.",
   "section_mail": "E-Mail",
   "section_mail_description": "Konten, Signaturen, Regeln und Benachrichtigungen für E-Mail.",
@@ -4122,5 +4119,9 @@
   "mail_default_account_first": "Erstes Konto",
   "calendar_time_zone_title": "Zeitzone",
   "calendar_time_zone_help": "Termine ohne Zeitzone und Erinnerungszeiten verwenden diese Zone.",
-  "calendar_time_zone_system": "Zeitzone dieses Computers"
+  "calendar_time_zone_system": "Zeitzone dieses Computers",
+  "settings_passwords_use": "{name} verwenden",
+  "settings_passwords_use_desc": "Ausschalten, um es in Zephium nicht mehr zu nutzen, ohne es zu entfernen.",
+  "settings_passwords_pin_label": "Schaltfläche von {name} in der Seitenleiste anzeigen",
+  "settings_passwords_pin_desc": "Zeigt über deinen Essentials eine Schaltfläche, die {name} öffnet. Bis zu {max} Schaltflächen sind möglich."
 }

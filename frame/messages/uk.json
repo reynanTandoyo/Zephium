@@ -4101,10 +4101,7 @@
   "mini_choose_space": "Вибрати простір",
   "command_mini_open_in_main": "Відкрити міні-вікно в Zephium",
   "command_mini_keep_on_top": "Міні-вікно поверх інших вікон",
-  "settings_passwords_open": "Відкрити",
-  "settings_passwords_pin": "Показувати {name} поруч із кнопкою +",
-  "settings_passwords_open_unavailable": "{name} ще не можна відкрити. Перейдіть на вкладку зі сторінкою й спробуйте знову.",
-  "settings_passwords_where": "Відкрийте його кнопкою поруч із + у списку вкладок або з панелі розширень в адресному рядку.",
+  "settings_passwords_pin": "Показувати кнопку на бічній панелі",
   "onb_passwords_where": "Після додавання його кнопка з’явиться поруч із + у списку вкладок.",
   "section_mail": "Пошта",
   "section_mail_description": "Облікові записи, підписи, правила й сповіщення пошти.",
@@ -4122,5 +4119,9 @@
   "mail_default_account_first": "Перший запис",
   "calendar_time_zone_title": "Часовий пояс",
   "calendar_time_zone_help": "Події без часового поясу та час нагадувань використовують цей пояс.",
-  "calendar_time_zone_system": "Часовий пояс цього комп’ютера"
+  "calendar_time_zone_system": "Часовий пояс цього комп’ютера",
+  "settings_passwords_use": "Використовувати {name}",
+  "settings_passwords_use_desc": "Вимкніть, щоб не використовувати його в Zephium, не видаляючи.",
+  "settings_passwords_pin_label": "Показувати кнопку {name} на бічній панелі",
+  "settings_passwords_pin_desc": "Додає над «Основним» кнопку, що відкриває {name}. Можна показати до {max} кнопок."
 }

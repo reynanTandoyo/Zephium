@@ -4101,10 +4101,7 @@
   "mini_choose_space": "スペースを選択",
   "command_mini_open_in_main": "ミニウインドウを Zephium で開く",
   "command_mini_keep_on_top": "ミニウインドウを常に手前に表示",
-  "settings_passwords_open": "開く",
-  "settings_passwords_pin": "{name} を + ボタンの横に表示",
-  "settings_passwords_open_unavailable": "{name} はまだ開けません。ページのタブに切り替えてもう一度お試しください。",
-  "settings_passwords_where": "タブ一覧の + の横にあるボタン、またはアドレス欄の拡張機能トレイから開けます。",
+  "settings_passwords_pin": "サイドバーにボタンを表示",
   "onb_passwords_where": "追加すると、そのボタンがタブ一覧の + の横に表示されます。",
   "section_mail": "メール",
   "section_mail_description": "メールのアカウント、署名、ルール、通知。",
@@ -4122,5 +4119,9 @@
   "mail_default_account_first": "最初のアカウント",
   "calendar_time_zone_title": "タイムゾーン",
   "calendar_time_zone_help": "タイムゾーンのない予定とリマインダーの時刻はこのゾーンを使います。",
-  "calendar_time_zone_system": "このコンピューターのタイムゾーン"
+  "calendar_time_zone_system": "このコンピューターのタイムゾーン",
+  "settings_passwords_use": "{name} を使用",
+  "settings_passwords_use_desc": "オフにすると、削除せずに Zephium での使用だけを止めます。",
+  "settings_passwords_pin_label": "{name} のボタンをサイドバーに表示",
+  "settings_passwords_pin_desc": "エッセンシャルの上に {name} を開くボタンを置きます。表示できるボタンは最大 {max} 個です。"
 }

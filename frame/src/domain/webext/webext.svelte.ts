@@ -101,11 +101,31 @@ export async function answerAccess(allowed: boolean): Promise<void> {
   }
 }
 
+const PIN_MIGRATION_KEY = "zephium.webext.password-managers-pinned";
+
+// Password managers installed before they were pinned on install get their
+// button once. The flag is set first and a storage that cannot hold it skips
+// the step, so a person who unpins later is never pinned again.
+function pinInstalledPasswordManagers(): void {
+  try {
+    if (localStorage.getItem(PIN_MIGRATION_KEY) !== null) return;
+    localStorage.setItem(PIN_MIGRATION_KEY, "1");
+  } catch {
+    return;
+  }
+  for (const extension of installed) {
+    if (extension.enabled && !extension.pinned && isPasswordManager(extension.id)) {
+      void setPinned(extension.id, true);
+    }
+  }
+}
+
 export async function refresh(): Promise<void> {
   const result = await commands.webExtensionList();
   if (result.status === "ok") {
     available = true;
     installed = result.data;
+    pinInstalledPasswordManagers();
     if (settling !== null && named(settling)?.state !== "starting") settling = null;
     // Extensions start in the background after a change; follow them until
     // every one has settled.

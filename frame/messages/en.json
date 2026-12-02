@@ -4194,10 +4194,7 @@
   "mini_choose_space": "Choose a space",
   "command_mini_open_in_main": "Open mini window in Zephium",
   "command_mini_keep_on_top": "Keep mini window on top",
-  "settings_passwords_open": "Open",
-  "settings_passwords_pin": "Show {name} beside the + button",
-  "settings_passwords_open_unavailable": "{name} is not ready to open yet. Switch to a page tab and try again.",
-  "settings_passwords_where": "Open it from its button beside the + in the tab list, or from the extensions tray at the address field.",
+  "settings_passwords_pin": "Show its button in the sidebar",
   "onb_passwords_where": "Once added, its button sits beside the + in the tab list.",
   "section_mail": "Mail",
   "section_mail_description": "Accounts, signatures, rules and notifications for Mail.",
@@ -4215,5 +4212,9 @@
   "mail_default_account_first": "First account",
   "calendar_time_zone_title": "Time zone",
   "calendar_time_zone_help": "Events without a time zone, and reminder times, use this zone.",
-  "calendar_time_zone_system": "This computer’s time zone"
+  "calendar_time_zone_system": "This computer’s time zone",
+  "settings_passwords_use": "Use {name}",
+  "settings_passwords_use_desc": "Turn off to stop using it in Zephium without removing it.",
+  "settings_passwords_pin_label": "Show the {name} button in the sidebar",
+  "settings_passwords_pin_desc": "Puts a button above your Essentials that opens {name}. Up to {max} buttons can be shown."
 }

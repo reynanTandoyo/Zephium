@@ -1,13 +1,7 @@
 <script lang="ts">
   import { commands } from "$shared/ipc/bindings";
-  import {
-    PASSWORD_MANAGERS,
-    extensions,
-    isPasswordManager,
-    passwordManagerListing,
-  } from "$domain/extensions";
+  import { PASSWORD_MANAGERS, isPasswordManager, passwordManagerListing } from "$domain/extensions";
   import { surface } from "$domain/surface";
-  import { tabs } from "$domain/tabs";
   import { webext } from "$domain/webext";
   import Button from "$shared/ui/Button";
   import Select from "$shared/ui/Select";
@@ -44,43 +38,6 @@
     void webext.uninstall(id);
   }
 
-  let openFailure = $state<string | null>(null);
-  let opening = $state<string | null>(null);
-
-  // The popup hangs from the manager's pinned button, else from the tray at
-  // the address field, else from the top of the window.
-  function popupAnchor(installId: string): DOMRect {
-    const target =
-      document.querySelector<HTMLElement>(`[data-pinned-extension="${installId}"]`) ??
-      document.querySelector<HTMLElement>("[data-tray-tools]");
-    return target?.getBoundingClientRect() ?? new DOMRect(window.innerWidth - 120, 8, 32, 32);
-  }
-
-  // Opens the manager's popup on the active tab through the same path as its
-  // pinned button. Settings closes first so the popup is not behind it; with
-  // nothing to open yet (no tab, not started) it says so and stays.
-  async function open(id: string) {
-    if (opening !== null) return;
-    openFailure = null;
-    const profileId = tabs.profile()?.id ?? null;
-    const tabId = tabs.activeId();
-    const action = extensions
-      .activeActions(profileId, tabId)
-      .find((candidate) => webext.byInstall(candidate.runtime.install_id)?.id === id);
-    if (profileId === null || tabId === null || action === undefined || !action.enabled) {
-      openFailure = id;
-      return;
-    }
-    opening = id;
-    try {
-      await surface.close();
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      await extensions.invoke(profileId, tabId, action, popupAnchor(action.runtime.install_id));
-    } finally {
-      opening = null;
-    }
-  }
-
   const canPin = (extension: { pinned: boolean }) =>
     extension.pinned || webext.pinnedCount() < webext.MAX_PINNED;
 
@@ -98,17 +55,11 @@
     <SettingsRow
       settingId="password-manager-{extension.id}"
       title={extension.name}
-      description={extension.id === KEEPASSXC ? m.settings_passwords_keepassxc_note() : undefined}
+      description={extension.id === KEEPASSXC
+        ? m.settings_passwords_keepassxc_note()
+        : m.settings_passwords_use_desc()}
     >
       <div class="controls">
-        {#if extension.enabled}
-          <Button
-            size="compact"
-            variant="primary"
-            disabled={opening !== null}
-            onclick={() => void open(extension.id)}>{m.settings_passwords_open()}</Button
-          >
-        {/if}
         {#if extension.has_options && extension.enabled}
           <Button
             size="compact"
@@ -126,38 +77,31 @@
           >{armed === extension.id ? m.action_remove() : m.webext_remove()}</Button
         >
         <Switch
-          label={extension.name}
+          label={m.settings_passwords_use({ name: extension.name })}
           labelHidden
           checked={extension.enabled}
           onchange={(value) => void webext.setEnabled(extension.id, value)}
         />
       </div>
     </SettingsRow>
-    {#if extension.enabled}
-      <SettingsRow
-        settingId="password-manager-pin-{extension.id}"
-        title={m.settings_passwords_pin({ name: extension.name })}
-        description={openFailure === extension.id
-          ? m.settings_passwords_open_unavailable({ name: extension.name })
-          : !canPin(extension)
-            ? m.webext_pin_full()
-            : undefined}
-      >
-        <Switch
-          label={m.settings_passwords_pin({ name: extension.name })}
-          labelHidden
-          checked={extension.pinned}
-          disabled={!canPin(extension)}
-          onchange={(value) => void webext.setPinned(extension.id, value)}
-        />
-      </SettingsRow>
-    {/if}
-  {/each}
-  {#if installed.length > 0}
-    <SettingsRow settingId="password-manager-where" title={m.settings_passwords_where()}>
-      <span></span>
+    <!-- Always there, off while the manager is off, so no row comes or goes. -->
+    <SettingsRow
+      settingId="password-manager-pin-{extension.id}"
+      title={m.settings_passwords_pin()}
+      description={m.settings_passwords_pin_desc({
+        name: extension.name,
+        max: webext.MAX_PINNED,
+      })}
+    >
+      <Switch
+        label={m.settings_passwords_pin_label({ name: extension.name })}
+        labelHidden
+        checked={extension.pinned}
+        disabled={!extension.enabled || !canPin(extension)}
+        onchange={(value) => void webext.setPinned(extension.id, value)}
+      />
     </SettingsRow>
-  {/if}
+  {/each}
   {#if installed.length === 0}
     <SettingsRow settingId="password-manager-none" title={m.settings_passwords_none_installed()}>
       <span></span>

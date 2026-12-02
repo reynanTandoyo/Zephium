@@ -4101,10 +4101,7 @@
   "mini_choose_space": "스페이스 선택",
   "command_mini_open_in_main": "미니 창을 Zephium에서 열기",
   "command_mini_keep_on_top": "미니 창을 항상 위에 표시",
-  "settings_passwords_open": "열기",
-  "settings_passwords_pin": "{name}을(를) + 버튼 옆에 표시",
-  "settings_passwords_open_unavailable": "{name}을(를) 아직 열 수 없습니다. 페이지 탭으로 전환한 뒤 다시 시도하세요.",
-  "settings_passwords_where": "탭 목록의 + 옆 버튼 또는 주소 입력란의 확장 프로그램 트레이에서 열 수 있습니다.",
+  "settings_passwords_pin": "사이드바에 버튼 표시",
   "onb_passwords_where": "추가하면 해당 버튼이 탭 목록의 + 옆에 표시됩니다.",
   "section_mail": "메일",
   "section_mail_description": "메일의 계정, 서명, 규칙, 알림.",
@@ -4122,5 +4119,9 @@
   "mail_default_account_first": "첫 번째 계정",
   "calendar_time_zone_title": "시간대",
   "calendar_time_zone_help": "시간대가 없는 일정과 알림 시간은 이 시간대를 사용합니다.",
-  "calendar_time_zone_system": "이 컴퓨터의 시간대"
+  "calendar_time_zone_system": "이 컴퓨터의 시간대",
+  "settings_passwords_use": "{name} 사용",
+  "settings_passwords_use_desc": "끄면 삭제하지 않고 Zephium에서만 사용을 중지합니다.",
+  "settings_passwords_pin_label": "사이드바에 {name} 버튼 표시",
+  "settings_passwords_pin_desc": "에센셜 위에 {name}을(를) 여는 버튼을 둡니다. 버튼은 최대 {max}개까지 표시할 수 있습니다."
 }

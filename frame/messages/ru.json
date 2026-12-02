@@ -4101,10 +4101,7 @@
   "mini_choose_space": "Выбрать пространство",
   "command_mini_open_in_main": "Открыть мини-окно в Zephium",
   "command_mini_keep_on_top": "Мини-окно поверх других окон",
-  "settings_passwords_open": "Открыть",
-  "settings_passwords_pin": "Показывать {name} рядом с кнопкой +",
-  "settings_passwords_open_unavailable": "{name} пока нельзя открыть. Перейдите на вкладку со страницей и повторите попытку.",
-  "settings_passwords_where": "Откройте его кнопкой рядом с + в списке вкладок или из панели расширений в адресной строке.",
+  "settings_passwords_pin": "Показывать кнопку на боковой панели",
   "onb_passwords_where": "После добавления его кнопка появится рядом с + в списке вкладок.",
   "section_mail": "Почта",
   "section_mail_description": "Учётные записи, подписи, правила и уведомления почты.",
@@ -4122,5 +4119,9 @@
   "mail_default_account_first": "Первая запись",
   "calendar_time_zone_title": "Часовой пояс",
   "calendar_time_zone_help": "События без часового пояса и время напоминаний используют этот пояс.",
-  "calendar_time_zone_system": "Часовой пояс этого компьютера"
+  "calendar_time_zone_system": "Часовой пояс этого компьютера",
+  "settings_passwords_use": "Использовать {name}",
+  "settings_passwords_use_desc": "Выключите, чтобы не использовать его в Zephium, не удаляя.",
+  "settings_passwords_pin_label": "Показывать кнопку {name} на боковой панели",
+  "settings_passwords_pin_desc": "Добавляет над «Избранным» кнопку, открывающую {name}. Можно показать до {max} кнопок."
 }

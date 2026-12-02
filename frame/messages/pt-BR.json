@@ -4101,10 +4101,7 @@
   "mini_choose_space": "Escolher um espaço",
   "command_mini_open_in_main": "Abrir a minijanela no Zephium",
   "command_mini_keep_on_top": "Manter a minijanela na frente",
-  "settings_passwords_open": "Abrir",
-  "settings_passwords_pin": "Mostrar {name} ao lado do botão +",
-  "settings_passwords_open_unavailable": "{name} ainda não está pronto para abrir. Mude para uma aba de página e tente novamente.",
-  "settings_passwords_where": "Abra pelo botão ao lado do + na lista de abas ou pela bandeja de extensões no campo de endereço.",
+  "settings_passwords_pin": "Mostrar o botão na barra lateral",
   "onb_passwords_where": "Depois de adicionado, o botão fica ao lado do + na lista de abas.",
   "section_mail": "E-mail",
   "section_mail_description": "Contas, assinaturas, regras e notificações do e-mail.",
@@ -4122,5 +4119,9 @@
   "mail_default_account_first": "Primeira conta",
   "calendar_time_zone_title": "Fuso horário",
   "calendar_time_zone_help": "Eventos sem fuso horário e horários de lembretes usam este fuso.",
-  "calendar_time_zone_system": "Fuso horário deste computador"
+  "calendar_time_zone_system": "Fuso horário deste computador",
+  "settings_passwords_use": "Usar {name}",
+  "settings_passwords_use_desc": "Desative para parar de usá-lo no Zephium sem removê-lo.",
+  "settings_passwords_pin_label": "Mostrar o botão de {name} na barra lateral",
+  "settings_passwords_pin_desc": "Coloca acima dos seus Essenciais um botão que abre {name}. Até {max} botões podem ser mostrados."
 }
