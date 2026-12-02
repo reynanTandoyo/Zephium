@@ -38,6 +38,8 @@ vi.mock("$shared/ipc/bindings", async () => {
   });
 });
 
+vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
+
 afterEach(() => {
   for (const mock of Object.values(native)) mock.mockReset();
 });
@@ -119,6 +121,19 @@ test("the list shows sender, subject, snippet and marks, and a click opens the m
     expect(native.setFlags).toHaveBeenCalledWith("acc-1", "INBOX", [1], "seen", true),
   );
   await expect.element(page.getByRole("img", { name: "Unread" })).not.toBeInTheDocument();
+});
+
+test("on Windows the message toolbar keeps the window buttons' corner clear", async () => {
+  withAccount(message(1));
+  await page.viewport(1400, 900);
+  const screen = await render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1/u })).toBeVisible();
+  const bar = screen.container.querySelector<HTMLElement>(".bar")!;
+  expect(getComputedStyle(bar).paddingInlineEnd).toBe("138px");
+  const last = bar.querySelector<HTMLElement>("button:last-of-type")!;
+  expect(
+    bar.getBoundingClientRect().right - last.getBoundingClientRect().right,
+  ).toBeGreaterThanOrEqual(138);
 });
 
 test("conversations are grouped into one row", async () => {

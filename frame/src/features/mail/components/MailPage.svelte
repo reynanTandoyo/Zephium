@@ -37,6 +37,12 @@
   import ReadingPane from "./ReadingPane.svelte";
   import { KEYS, shortcutFor, type MailShortcut } from "../lib/shortcuts";
   import { folderLabel, reasonText, tip } from "../lib/text";
+  import { IS_WINDOWS } from "$shared/platform";
+  import { captionReserve } from "$shared/lib/caption";
+
+  // The Windows window buttons slide into the top-right corner; the top row of
+  // the right-hand column keeps clear of them, always.
+  const reserve = captionReserve(IS_WINDOWS);
 
   const store = new MailStore();
   type View = "mail" | "settings" | "add";
@@ -189,7 +195,11 @@
 <!-- Keys work with focus anywhere on the page, including after the focused row left. -->
 <svelte:window {onkeydown} />
 
-<section class="page" aria-label={m.mode_mail()}>
+<section
+  class="page"
+  aria-label={m.mode_mail()}
+  style:--caption-reserve={reserve ? `${reserve}px` : undefined}
+>
   {#if store.accountsState === "idle" || store.accountsState === "loading"}
     <p class="center" role="status">{m.mail_loading()}</p>
   {:else if store.accountsState === "failed"}
@@ -519,6 +529,7 @@
     flex-wrap: wrap;
     gap: 2px;
     padding: 8px 12px;
+    padding-inline-end: var(--caption-reserve, 12px);
     border-block-end: 1px solid var(--color-border);
   }
 
@@ -594,6 +605,11 @@
 
     .mail[data-detail="true"] .side {
       display: none;
+    }
+
+    /* Without the detail column the list head is the top-right corner. */
+    .mail[data-detail="false"] .list-head {
+      padding-inline-end: var(--caption-reserve, 12px);
     }
 
     .mail[data-detail="true"] {

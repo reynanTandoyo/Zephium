@@ -46,6 +46,8 @@
   } from "$domain/calendar";
   import type { CalendarEventDraftV1 } from "$shared/ipc/bindings";
   import { tabs } from "$domain/tabs";
+  import { IS_WINDOWS } from "$shared/platform";
+  import { captionReserve } from "$shared/lib/caption";
   import { firstDayOfWeek } from "$domain/time";
   import AgendaList from "./AgendaList.svelte";
   import CalendarList from "./CalendarList.svelte";
@@ -67,6 +69,10 @@
   // Weeks start where the locale says (1 is Monday … 7 is Sunday); the date
   // maths counts from Sunday as 0.
   const firstDay = firstDayOfWeek() % 7;
+
+  // The Windows window buttons slide into the top-right corner; keep the
+  // toolbar's last button left of them, always, so nothing moves when they show.
+  const reserve = captionReserve(IS_WINDOWS);
 
   let view = $state<CalendarView>("week");
   let anchor = $state(startOfDay(new Date()));
@@ -373,7 +379,7 @@
   </aside>
 
   <div class="main">
-    <header class="toolbar">
+    <header class="toolbar" style:padding-inline-end={reserve ? `${reserve}px` : undefined}>
       <Button onclick={today}>{m.calendar_today()}</Button>
       <IconButton icon={ArrowLeft01Icon} label={m.calendar_previous()} onclick={() => step(-1)} />
       <IconButton icon={ArrowRight01Icon} label={m.calendar_next()} onclick={() => step(1)} />
