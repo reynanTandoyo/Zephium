@@ -6,6 +6,7 @@ import {
   type WebExtensionView,
 } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
+import { isPasswordManager } from "$domain/extensions";
 
 let available = $state<boolean | null>(null);
 let installed = $state<WebExtensionView[]>([]);
@@ -159,6 +160,12 @@ export async function confirm(reviewId: string): Promise<void> {
     }
     settling = current.id;
     await refresh();
+    // A password manager just added is pinned once, so its button sits
+    // beside the plus at once. Only this install event pins: the pin is the
+    // native flag, so unpinning later is kept and nothing pins it again.
+    if (!current.update && isPasswordManager(current.id) && named(current.id) !== null) {
+      await setPinned(current.id, true);
+    }
   } else if (pendingReview?.review_id === current.review_id) {
     failure = result.error;
   }

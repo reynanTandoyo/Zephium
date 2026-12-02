@@ -4094,5 +4094,10 @@
   "mini_open_in_main_hint": "이 페이지를 Zephium의 탭으로 옮기기",
   "mini_choose_space": "스페이스 선택",
   "command_mini_open_in_main": "미니 창을 Zephium에서 열기",
-  "command_mini_keep_on_top": "미니 창을 항상 위에 표시"
+  "command_mini_keep_on_top": "미니 창을 항상 위에 표시",
+  "settings_passwords_open": "열기",
+  "settings_passwords_pin": "{name}을(를) + 버튼 옆에 표시",
+  "settings_passwords_open_unavailable": "{name}을(를) 아직 열 수 없습니다. 페이지 탭으로 전환한 뒤 다시 시도하세요.",
+  "settings_passwords_where": "탭 목록의 + 옆 버튼 또는 주소 입력란의 확장 프로그램 트레이에서 열 수 있습니다.",
+  "onb_passwords_where": "추가하면 해당 버튼이 탭 목록의 + 옆에 표시됩니다."
 }

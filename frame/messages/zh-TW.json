@@ -4094,5 +4094,10 @@
   "mini_open_in_main_hint": "將此頁面以分頁移入 Zephium",
   "mini_choose_space": "選擇空間",
   "command_mini_open_in_main": "在 Zephium 中開啟迷你視窗",
-  "command_mini_keep_on_top": "讓迷你視窗保持在最上層"
+  "command_mini_keep_on_top": "讓迷你視窗保持在最上層",
+  "settings_passwords_open": "開啟",
+  "settings_passwords_pin": "在 + 按鈕旁顯示 {name}",
+  "settings_passwords_open_unavailable": "{name} 暫時無法開啟。請切換到網頁分頁後再試一次。",
+  "settings_passwords_where": "可從分頁列表中 + 旁的按鈕，或網址列旁的擴充功能匣開啟。",
+  "onb_passwords_where": "新增後，其按鈕會出現在分頁列表的 + 旁。"
 }

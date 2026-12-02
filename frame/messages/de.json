@@ -4094,5 +4094,10 @@
   "mini_open_in_main_hint": "Diese Seite als Tab in Zephium verschieben",
   "mini_choose_space": "Space wählen",
   "command_mini_open_in_main": "Kleines Fenster in Zephium öffnen",
-  "command_mini_keep_on_top": "Kleines Fenster im Vordergrund halten"
+  "command_mini_keep_on_top": "Kleines Fenster im Vordergrund halten",
+  "settings_passwords_open": "Öffnen",
+  "settings_passwords_pin": "{name} neben dem + anzeigen",
+  "settings_passwords_open_unavailable": "{name} lässt sich noch nicht öffnen. Wechsle zu einem Seitentab und versuche es erneut.",
+  "settings_passwords_where": "Öffne ihn über seine Schaltfläche neben dem + in der Tab-Liste oder über die Erweiterungsleiste am Adressfeld.",
+  "onb_passwords_where": "Nach dem Hinzufügen sitzt seine Schaltfläche neben dem + in der Tab-Liste."
 }

@@ -4094,5 +4094,10 @@
   "mini_open_in_main_hint": "Sposta questa pagina in Zephium come scheda",
   "mini_choose_space": "Scegli uno spazio",
   "command_mini_open_in_main": "Apri la mini finestra in Zephium",
-  "command_mini_keep_on_top": "Mantieni la mini finestra in primo piano"
+  "command_mini_keep_on_top": "Mantieni la mini finestra in primo piano",
+  "settings_passwords_open": "Apri",
+  "settings_passwords_pin": "Mostra {name} accanto al pulsante +",
+  "settings_passwords_open_unavailable": "{name} non è ancora pronto per essere aperto. Passa a una scheda di pagina e riprova.",
+  "settings_passwords_where": "Aprilo dal suo pulsante accanto al + nell’elenco delle schede, o dal vassoio delle estensioni nel campo indirizzo.",
+  "onb_passwords_where": "Una volta aggiunto, il suo pulsante appare accanto al + nell’elenco delle schede."
 }

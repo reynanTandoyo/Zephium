@@ -4094,5 +4094,10 @@
   "mini_open_in_main_hint": "Déplacer cette page dans Zephium en onglet",
   "mini_choose_space": "Choisir un espace",
   "command_mini_open_in_main": "Ouvrir la mini-fenêtre dans Zephium",
-  "command_mini_keep_on_top": "Garder la mini-fenêtre au premier plan"
+  "command_mini_keep_on_top": "Garder la mini-fenêtre au premier plan",
+  "settings_passwords_open": "Ouvrir",
+  "settings_passwords_pin": "Afficher {name} à côté du bouton +",
+  "settings_passwords_open_unavailable": "{name} n’est pas encore prêt à s’ouvrir. Passez à un onglet de page et réessayez.",
+  "settings_passwords_where": "Ouvrez-le depuis son bouton à côté du + dans la liste des onglets, ou depuis le plateau des extensions du champ d’adresse.",
+  "onb_passwords_where": "Une fois ajouté, son bouton se place à côté du + dans la liste des onglets."
 }

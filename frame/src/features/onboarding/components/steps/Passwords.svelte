@@ -83,7 +83,7 @@
     {/each}
   </div>
 
-  <p class="note">{m.onb_passwords_after()}</p>
+  <p class="note">{m.onb_passwords_after()} {m.onb_passwords_where()}</p>
   {#if current === KEEPASSXC}
     <p class="note" role="status">{m.onb_passwords_keepassxc_note()}</p>
   {/if}
