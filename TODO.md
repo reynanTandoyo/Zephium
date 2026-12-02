@@ -3555,10 +3555,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, agent-snappy): done — Shortened stage-in, settings-view-in, mode-body-in and press-release scale to --motion-base; idle warm of settings/mail/calendar chunks in Shell.svelte. Ran: prettier, eslint, svelte-check (only env i18n and DownloadsList errors), vitest unit surface+sidebar (9 pass). Component tests started but produced no output, not run. Native feel unverified.
 
 ### T-211 · Password managers: after installing, the person cannot find or open the manager (pin it, add an Open button, say where it is)
-- status: claimed
+- status: done
 - owner: agent-pwopen
-- claimed: 2026-12-02T07:43+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 3 · type: bug · area: frame/src/features/settings and extensions
 - milestone: T-173
 - why: The user installed Bitwarden from the Chrome Web Store; Settings only lets them switch it off, and nothing shows how to open its popup, sign in or use it (2026-12-02).
@@ -3570,13 +3568,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Add one short line in the setup step and in the Settings group saying where the manager lives (the button beside the plus and the tray on the address bar).
   5. Update docs/fork-password-managers.md; add component tests for the Open and Pin buttons and the auto-pin; run the frame checks. List what needs a native run (popup anchoring, real install).
 - accept: After installing a password manager the person sees its button beside the plus, Settings has Open and Pin for each installed manager, the guide says where it is, and the frame checks pass.
+- commit: 1c713c0cb
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, reynan-claude): added
+- note (2026-12-02, agent-pwopen): done — Auto-pin in webext.confirm for listed password managers (not updates); Settings Open + Pin switch + where-line; setup line; 5 msg keys x13 locales; docs updated. Ran: vitest unit webext (10 pass), component PasswordManagerGroup+Passwords (11 pass), frame check: typecheck, eslint, stylelint, prettier, knip, full unit tests 225 files/1677 pass; budgets build (onboarding js 299756 < recorded 302348, file not changed). Not run: native popup anchoring, real install, macOS.
 
 ### T-212 · Stable frame: the Remove from Zephium button pushes the tab list down; audit other views that move their container
-- status: claimed
+- status: done
 - owner: agent-stable
-- claimed: 2026-12-02T07:47+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 3 · type: bug · area: frame
 - why: DEC-022 and docs/fork-ui-rules.md: the user is annoyed that on an extension store page the Remove from Zephium button appears under the address field and shifts the whole tab list down (2026-12-02 screenshots).
 - summary: Make the store install/remove button take a reserved slot or an overlay so nothing moves, then find and fix the other panel, view and mode switches whose container or background moves, resizes or jiggles.
@@ -3586,7 +3585,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Audit the main switch points for container movement: Browse/Work/Mail/Calendar mode switch, sidebar tool panels, Settings pages, onboarding steps, the address tray, the new tab page. Fix the safe ones by keeping one constant container and changing only the inside; list the rest as new tasks with todo add.
   4. Add Chromium component tests that assert unchanged getBoundingClientRect of the container and its siblings before and after each change; run the frame checks.
 - accept: With the button shown or hidden the tab list does not move (asserted by a test), the audit lists every checked switch point with its result, and the frame checks pass.
+- commit: 3c33c63f9
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, reynan-claude): added
+- note (2026-12-02, agent-stable): done — Reserved fixed-size store slot in AddressField (full sidebar) and StoreInstallRail (rail); Remove question swaps in place, install error drawn as overlay. Audit by reading CSS: mode body, settings view, onboarding steps, new tab, tray = content-only motion (ok); follow-ups T-215..T-218. Ran in frame: pnpm run check (typecheck, eslint, stylelint, prettier, knip, unit tests) exit 0; vitest component src/app/browser (incl. new StoreButtonStable, 4 tests in Chromium) and src/features/address, sidebar all passed. Native run not done.
 
 ### T-213 · Compact rail beside a tool panel: mode icons are cut off and misplaced at the top and a trash-like icon appears
 - status: done
@@ -3671,10 +3673,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, agent-conn): done — GitHub preset (https://api.githubcopilot.com/mcp/, bearer PAT; OAuth needs a host-registered app per github-mcp-server README), Connect opens Add-a-server prefilled, row shows real state, Git/Claude Code lines. Ran: vitest component ConnectionsRelease + ConnectionsGithub (9 passed, Chromium, Windows), eslint, stylelint, prettier on settings and messages. svelte-check not validated in junctioned worktree.
 
 ### T-220 · Settings navigation: Features first, groups follow the feature switches, AI settings get their own group
-- status: claimed
+- status: done
 - owner: agent-nav
-- claimed: 2026-12-02T07:58+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 3 · type: feature · area: frame/src/features/settings
 - why: DEC-023: the user finds Settings confusing. Features must be on top; when a feature is switched off its settings must disappear from the left navigation (and search); Models, Skills, Memory and Site access are AI settings, not Work settings (2026-12-02 screenshots).
 - summary: Reorder and regroup the settings navigation so it mirrors the feature switches: Features first, then one group per switched-on feature, hiding everything of a switched-off feature.
@@ -3684,13 +3684,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. A switched-off feature has no group, no entry, and no settings search result; opening a deep link or stored last page of a hidden page falls back to Features (or the first visible page) without an error. Switching a feature on or off updates the navigation at once without moving or jiggling the rest of the list (docs/fork-ui-rules.md: stable frame; keep the container, change only the list).
   4. Keep keyboard navigation, aria roles, RTL and the 13 locales (new group labels in all message catalogs, regenerate i18n). Tests: navigation per feature combination (all on, AI off, Work off, both off), search results, stored last-page fallback, rectangles stable when toggling. Run the frame checks. Another agent works in parallel on the window buttons overlap (T-221) and touches the Settings page header/top area: keep your edits in the navigation and catalog files and name any overlap.
 - accept: Settings show Features first and only the groups of switched-on features; AI pages are their own group; hidden pages fall back safely; tests cover each combination; frame checks pass.
+- commit: 7dfa195da
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, reynan-claude): added
+- note (2026-12-02, agent-nav): done — Nav: Features (no heading), Browser, AI (Models, Skills, Memory, Site access; ai switch), Work (Work, Connections; work switch), Tools (Time & focus; time switch), App. Hidden page/deep link falls back to Features via effectiveSection. Search hides feature pages and mail/calendar rows. Ran: vitest unit src/features/settings (43 pass), component SettingsNavigation/WorkSwitch/SettingsDialog/WorkMemorySkills pass, svelte-check/tsc, eslint, prettier, knip clean on Windows. Not run: macOS, native look.
 
 ### T-221 · Window buttons overlap the top of Settings and other views: reserve the corner in every view
-- status: claimed
+- status: done
 - owner: agent-caption
-- claimed: 2026-12-02T07:59+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 3 · type: bug · area: frame
 - why: DEC-023: the Windows minimise/maximise/close buttons overlap the Settings page (screenshot 2026-12-02) although they are fine in the browser view; T-194 to T-196 only fixed Mail and Calendar. The rule in docs/fork-ui-rules.md says no view may be overlapped.
 - summary: Make every view, page and dialog keep clear of the window buttons through the shared caption reserve, starting with Settings, and prove it with a test that covers all views.
@@ -3701,7 +3702,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Fix Settings first: its header, the close X, the search field and the page titles must not sit under the buttons; keep the layout stable (docs/fork-ui-rules.md).
   5. Add a component test that mounts each view and asserts nothing interactive or textual intersects the caption rectangle (top 32 px, right 138 px) on Windows and nothing changes elsewhere. Another agent changes the Settings navigation (T-220): stay out of the navigation and catalog files and name any overlap. Run the frame checks; list what needs a native run.
 - accept: No view intersects the window buttons (asserted by a test over all views), Settings is fixed, the reserve comes from one shared mechanism, and the frame checks pass.
+- commit: 990057340
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, reynan-claude): added
+- note (2026-12-02, agent-caption): done — One shared rule: Shell sets --caption-height (Windows only) and browser.css gives .stage-column > main (not the new tab) a top inset of 32px minus the 8px gutter, so every page in the stage starts under the buttons. Removed the per-page Mail/Calendar reserves and their tests. New tests CaptionCorner.component.test.ts (Settings, Extensions, Work(stub), Mail, Calendar, History, Downloads, Tasks, Notes, Time: stage top >= 32 and no interactive/text element in top 32 x right 138 at 1400x900) and CaptionCornerOther (macOS: nothing reserved). Verified failing without the CSS (11/12 fail). Ran: vitest component CaptionCorner*, Shell, WindowsLook, MailPage, CalendarPage (74 pass), unit caption; frame typecheck, lint, stylelint, format:check, knip all pass. Not run: native Windows look, macOS.
 
 ### T-222 · Appearance: more interface sizes (12 to 18) and eight real open-source interface fonts
 - status: claimed
@@ -3721,8 +3725,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, reynan-claude): added
 
 ### T-223 · Settings: pages for Mail and Calendar (accounts, notifications, reminders, rules and more), shown only while their feature is on
-- status: open
-- owner: —
+- status: done
+- owner: agent-nav
 - priority: P1 · difficulty: 4 · type: feature · area: frame/src/features/settings, mail and calendar
 - why: The user (2026-12-02): since Mail and Calendar were added they also need their own settings in the Settings page, like Work and AI have.
 - summary: Add a Mail group and a Calendar group to the Settings navigation with real pages that gather today's scattered Mail and Calendar settings, each group visible only while its feature switch is on.
@@ -3735,7 +3739,26 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Private window rule: Mail is blocked while a private window is in front (DEC-008): keep that behaviour for the new pages.
   6. Strings in all 13 locales, i18n regenerated, stable layout (docs/fork-ui-rules.md), the window-button corner reserve (DEC-023). Component tests per page and per switch combination; frame checks. List what needs a real account or a native run.
 - accept: Settings has a Mail and a Calendar group with working pages that reuse the existing components, hidden while their feature is off; tests and the frame checks pass.
+- commit: fcb19965d
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, reynan-claude): added
+- note (2026-12-02, agent-nav): done — Mail and Calendar pages in Settings (groups Mail, Calendar after Work, gated by mail.enabled and calendar.enabled). Mail page: notifications switch, then Mail's own MailSettings (accounts, add, order, signature, aliases, remove, clear stored mail with its cache and vault explanation) and RuleEditor via lazy MailSettingsPage on a store of its own. Calendar page: AccountsPanel (CalDAV, ICS, Google, Microsoft, remove) in a lazy CalendarSettingsPage plus reminders, default reminder, declined and cancelled invitation handling, time zone note. Catalog rows mail.notifications and calendar.* moved from features to mail and calendar sections (they were dead search entries). Private window: backend answers private; the page shows Mail's failure with retry. 6 new strings in 13 locales (real translations, no English placeholders). Budget: new lazy chunks MailSettingsPage 205 KB and CalendarSettingsPage 37 KB recorded via pnpm run budgets; entry browser js rose about 3.6 KB (T-220 and T-223 together). Ran on Windows: unit settings 43, component settings Mail/Calendar pages 4, navigation, WorkSwitch, SettingsDialog, mail and calendar suites, svelte-check, eslint (boundaries), prettier, knip, vite build with budget gate, check:styles. Not run: macOS, real accounts, native look, caption reserve not asserted (inside Settings page owned by T-221).
+
+### T-224 · Mail: a setting for loading remote images (never, ask, always) instead of per message only
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/settings
+- why: Wish from T-223: the Mail settings page has no remote-image choice because only the per-message action exists.
+- summary: Remote images wait for Load images on each message; a default per account needs a preference and a backend check.
+- note (2026-12-02, agent-nav): added
+
+### T-225 · Mail: a default sending account and a time zone choice for Calendar
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/settings
+- why: Wish from T-223: not invented in the UI because the backend has no such setting (floating times follow the machine clock).
+- summary: Settings has no default mail account and no calendar time zone selector; both need model and backend support first.
+- note (2026-12-02, agent-nav): added
 
 ## Done
 
