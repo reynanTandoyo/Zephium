@@ -3632,32 +3632,44 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): verified on the merged tree 3aeb13641 (pushed to origin/main): pnpm frame check passes (svelte-check 0 errors and 0 warnings, eslint, stylelint, prettier, knip, 225 unit files / 1677 tests); frame build and check:styles pass; component tests run per folder with nothing else running: src/app/browser 185 passed, app/onboarding 13, features/settings 217, sidebar 56, mail 70, calendar, onboarding, extensions, webext, essentials, tabs and address all pass. The full test:component run still dies on this PC (the Chromium page closes on WorkLiftLook, see T-202). The installer Zephium Custom_1.0.5_x64-setup-batch2.exe was built from this tree. Not run: macOS, any native window.
 
 ### T-215 · Stable frame: sidebar tool panel and sheet slide in from the side (container with background moves)
-- status: open
-- owner: —
+- status: done
+- owner: agent-stable
 - priority: P2 · difficulty: 2 · type: fix · area: frame
 - why: DEC-022: .sidebar-sheet (translate 20px) and .sidebar-tool-panel (translate -10px) in frame/src/styles/browser.css slide the container that carries the background. Make them fade only or move an inner wrapper. Overlaps T-210 (same keyframes/durations).
+- commit: 2268e19c1
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, agent-stable): added
+- note (2026-12-02, agent-stable): done — Sidebar sheet and tool panel keyframes now fade only (translate removed), 200ms (--motion-base). StableMotion test asserts keyframes and first-frame rects. frame component tests (chromium, Windows): src/app/browser 34 files pass, tabs, sidebar, address, permissions, blocker, onboarding pass; pnpm --dir frame run check clean. Not run: macOS, native app.
 
 ### T-216 · Stable frame: page stage scales 0.985 on every page switch (stage-in)
-- status: open
-- owner: —
+- status: done
+- owner: agent-stable
 - priority: P3 · difficulty: 2 · type: fix · area: frame
 - why: DEC-022: .stage-page in frame/src/styles/browser.css scales the whole page container on mode/page switch; Work already uses fade only. Switch the rest to fade, check native pane rect measuring. Overlaps T-210.
+- commit: 2268e19c1
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, agent-stable): added
+- note (2026-12-02, agent-stable): done — stage-in scale removed; every .stage-page uses stage-fade (so native pane measuring never sees a scale). Test StableMotion. Native check: Work/site pane placement on mode switch. frame component tests (chromium, Windows): src/app/browser 34 files pass, tabs, sidebar, address, permissions, blocker, onboarding pass; pnpm --dir frame run check clean. Not run: macOS, native app.
 
 ### T-217 · Stable frame: rows above the tab list push it (HidingBar, split prompt, page permission, page request card)
-- status: open
-- owner: —
+- status: done
+- owner: agent-stable
 - priority: P2 · difficulty: 3 · type: fix · area: frame
 - why: DEC-022: in frame/src/app/browser/Shell.svelte the HidingBar, the splitting row, SidebarPagePermission and the PageRequestCard in AddressField appear as extra rows above SidebarBody and shift the tab list. Needs a design: a shared reserved notice slot or an overlay layer over the list top. Same pattern was fixed for the extension store button (T-212).
+- commit: f924e5db9
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, agent-stable): added
+- note (2026-12-02, agent-stable): done — HidingBar, SidebarPagePermission, split prompt now in a zero-height .notice-layer over the list top (Shell.svelte); PageRequestCard/popup notice in .request-layer in AddressField. NoticeLayer test: rects of sidebar, field, body, first tab identical before/during/after, LTR+RTL, long host/origin. Cards cover the space bar at the top while shown (z-index 40 over SpaceBar 30). frame component tests (chromium, Windows): src/app/browser 34 files pass, tabs, sidebar, address, permissions, blocker, onboarding pass; pnpm --dir frame run check clean. Not run: macOS, native app.
 
 ### T-218 · Stable frame: sidebar width reshape, onboarding window side column and tab label margin animate layout properties
-- status: open
-- owner: —
+- status: done
+- owner: agent-stable
 - priority: P3 · difficulty: 3 · type: fix · area: frame
 - why: DEC-022: browser.css .browser-sidebar[data-reshaping] animates width (native morph measures it), onboarding Window.svelte animates grid-template-columns between modes, TabRow.svelte .tab-label animates margin-inline-end. Each is deliberate; decide per case whether to keep (document) or replace by transform/opacity of the inside.
+- commit: b2c7f50ea
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, agent-stable): added
+- note (2026-12-02, agent-stable): done — Per case: sidebar width reshape kept (native morph measures it), onboarding Window grid columns kept (illustration, nothing measured), both documented in docs/fork-ui-rules.md; TabRow label margin replaced by an animated mask size (--label-reserve), label rect unchanged on hover, tested LTR/RTL with DE/RU title. frame component tests (chromium, Windows): src/app/browser 34 files pass, tabs, sidebar, address, permissions, blocker, onboarding pass; pnpm --dir frame run check clean. Not run: macOS, native app.
 
 ### T-219 · Work > Connections: a real Connect button for GitHub through the existing MCP server flow
 - status: done
@@ -3772,8 +3784,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, agent-nav): added
 
 ### T-226 · Idle prefetch of the Settings, Mail and Calendar chunks shifts the Site panel by 4 px: find out why before bringing it back
-- status: open
-- owner: —
+- status: claimed
+- owner: agent-stable
+- claimed: 2026-12-02T20:59+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 3 · type: bug · area: frame/src/app/browser
 - why: T-210 added an idle prefetch of the lazy pages in Shell.svelte. On the merged tree SitePanel.component.test.ts (the panel is as wide as the field) failed by 4 px with it and passes without it (bisected against the pre-merge commit e635aa2ba on 2026-12-02). The prefetch was removed from the merge; its benefit was never measured.
 - summary: Something loaded early by the prefetch changes the layout the Site panel is measured against: possibly page styles that leak when Settings, Mail or Calendar load. Find the cause and fix it, because a leak would also affect users who open those pages.
