@@ -11,8 +11,12 @@
   import { reasonText } from "../lib/text";
   import AccountEditor from "./AccountEditor.svelte";
 
-  let { store, onadd, onback }: { store: MailStore; onadd: () => void; onback: () => void } =
-    $props();
+  let {
+    store,
+    onadd,
+    onback,
+    embedded = false,
+  }: { store: MailStore; onadd: () => void; onback?: () => void; embedded?: boolean } = $props();
 
   let confirmingClear = $state(false);
   let clearing = $state(false);
@@ -27,12 +31,14 @@
   }
 </script>
 
-<section class="settings" aria-labelledby="mail-settings-title">
+<section class="settings" class:embedded aria-labelledby="mail-settings-title">
   <header>
-    <h2 id="mail-settings-title">{m.mail_settings_title()}</h2>
+    <h2 id="mail-settings-title" class:hidden={embedded}>{m.mail_settings_title()}</h2>
     <div class="bar">
       <Button variant="primary" onclick={onadd}>{m.mail_settings_add()}</Button>
-      <Button variant="ghost" onclick={onback}>{m.mail_settings_back()}</Button>
+      {#if onback && !embedded}
+        <Button variant="ghost" onclick={onback}>{m.mail_settings_back()}</Button>
+      {/if}
     </div>
   </header>
 
@@ -102,6 +108,17 @@
     margin-inline: auto;
     padding: 24px 16px;
     color: var(--color-text);
+  }
+
+  /* In Settings the page owns the width and padding, and its own heading. */
+  .settings.embedded {
+    inline-size: auto;
+    margin-inline: 0;
+    padding: 0;
+  }
+
+  .hidden {
+    display: none;
   }
 
   header {

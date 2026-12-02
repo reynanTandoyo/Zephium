@@ -31,6 +31,8 @@
     memory: () => import("./sections/MemoryPage.svelte"),
     sites: () => import("./sections/SitesPage.svelte"),
     mcp: () => import("./sections/ConnectionsPage.svelte"),
+    mail: () => import("./sections/MailPage.svelte"),
+    calendar: () => import("./sections/CalendarPage.svelte"),
     performance: () => import("./sections/PerformancePage.svelte"),
     about: () => import("./sections/AboutPage.svelte"),
   };

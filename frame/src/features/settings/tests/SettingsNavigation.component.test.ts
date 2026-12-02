@@ -39,7 +39,7 @@ test("the navigation lists the groups and has no account or identity card", asyn
   const groups = [...screen.container.querySelectorAll(".settings-nav-group h2")].map(
     (heading) => heading.textContent,
   );
-  expect(groups).toEqual(["Browser", "AI", "Work", "Tools", "App"]);
+  expect(groups).toEqual(["Browser", "AI", "Work", "Mail", "Calendar", "Tools", "App"]);
   // Features sits on top, without a heading of its own.
   const first = screen.container.querySelector(".settings-nav-item");
   expect(first?.textContent).toBe("Features");
@@ -99,13 +99,34 @@ test("each feature's pages come and go with its switch, the frame staying put", 
   expect(labels("AI")).toHaveLength(4);
   flip("time", false);
   await expect.poll(() => labels("Tools")).toBeUndefined();
-  expect(entries(root).map((group) => group.heading)).toEqual([null, "Browser", "AI", "App"]);
+  expect(entries(root).map((group) => group.heading)).toEqual([
+    null,
+    "Browser",
+    "AI",
+    "Mail",
+    "Calendar",
+    "App",
+  ]);
   expect(frame()).toEqual(before);
 
   flip("ai", false);
   await expect
     .poll(() => entries(root).map((group) => group.heading))
+    .toEqual([null, "Browser", "Mail", "Calendar", "App"]);
+  expect(labels("Mail")).toEqual(["Mail"]);
+  expect(labels("Calendar")).toEqual(["Calendar"]);
+  expect(frame()).toEqual(before);
+
+  flip("mail", false);
+  await expect.poll(() => labels("Mail")).toBeUndefined();
+  expect(labels("Calendar")).toEqual(["Calendar"]);
+  flip("calendar", false);
+  await expect
+    .poll(() => entries(root).map((group) => group.heading))
     .toEqual([null, "Browser", "App"]);
+  expect(frame()).toEqual(before);
+  flip("mail", true);
+  await expect.poll(() => labels("Mail")).toEqual(["Mail"]);
   expect(frame()).toEqual(before);
   await screen.unmount();
 });

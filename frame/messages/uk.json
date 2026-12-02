@@ -4094,5 +4094,11 @@
   "mini_open_in_main_hint": "Перенести цю сторінку в Zephium як вкладку",
   "mini_choose_space": "Вибрати простір",
   "command_mini_open_in_main": "Відкрити міні-вікно в Zephium",
-  "command_mini_keep_on_top": "Міні-вікно поверх інших вікон"
+  "command_mini_keep_on_top": "Міні-вікно поверх інших вікон",
+  "section_mail": "Пошта",
+  "section_mail_description": "Облікові записи, підписи, правила й сповіщення пошти.",
+  "section_calendar": "Календар",
+  "section_calendar_description": "Облікові записи, підписки, нагадування й запрошення календаря.",
+  "calendar_settings_invitations": "Запрошення",
+  "calendar_settings_timezone_note": "Події без часового поясу йдуть за годинником цього комп’ютера."
 }

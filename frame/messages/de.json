@@ -4094,5 +4094,11 @@
   "mini_open_in_main_hint": "Diese Seite als Tab in Zephium verschieben",
   "mini_choose_space": "Space wählen",
   "command_mini_open_in_main": "Kleines Fenster in Zephium öffnen",
-  "command_mini_keep_on_top": "Kleines Fenster im Vordergrund halten"
+  "command_mini_keep_on_top": "Kleines Fenster im Vordergrund halten",
+  "section_mail": "E-Mail",
+  "section_mail_description": "Konten, Signaturen, Regeln und Benachrichtigungen für E-Mail.",
+  "section_calendar": "Kalender",
+  "section_calendar_description": "Konten, Abonnements, Erinnerungen und Einladungen für den Kalender.",
+  "calendar_settings_invitations": "Einladungen",
+  "calendar_settings_timezone_note": "Termine ohne Zeitzone folgen der Uhr dieses Computers."
 }

@@ -4094,5 +4094,11 @@
   "mini_open_in_main_hint": "이 페이지를 Zephium의 탭으로 옮기기",
   "mini_choose_space": "스페이스 선택",
   "command_mini_open_in_main": "미니 창을 Zephium에서 열기",
-  "command_mini_keep_on_top": "미니 창을 항상 위에 표시"
+  "command_mini_keep_on_top": "미니 창을 항상 위에 표시",
+  "section_mail": "메일",
+  "section_mail_description": "메일의 계정, 서명, 규칙, 알림.",
+  "section_calendar": "캨린더",
+  "section_calendar_description": "캨린더의 계정, 구독, 알림, 초대.",
+  "calendar_settings_invitations": "초대",
+  "calendar_settings_timezone_note": "시간대가 없는 일정은 이 컴퓨터의 시계를 따릅니다."
 }

@@ -4094,5 +4094,11 @@
   "mini_open_in_main_hint": "将此页面作为标签页移入 Zephium",
   "mini_choose_space": "选择空间",
   "command_mini_open_in_main": "在 Zephium 中打开迷你窗口",
-  "command_mini_keep_on_top": "让迷你窗口保持在最前"
+  "command_mini_keep_on_top": "让迷你窗口保持在最前",
+  "section_mail": "邮件",
+  "section_mail_description": "邮件的账户、签名、规则和通知。",
+  "section_calendar": "日历",
+  "section_calendar_description": "日历的账户、订阅、提醒和邀请。",
+  "calendar_settings_invitations": "邀请",
+  "calendar_settings_timezone_note": "没有时区的活动按这台电脑的时钟显示。"
 }

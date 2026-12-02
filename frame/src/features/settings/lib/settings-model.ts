@@ -20,6 +20,8 @@ import {
   Mortarboard02Icon,
   Brain01Icon,
   Plug01Icon,
+  Mail01Icon,
+  Calendar01Icon,
   DashboardSquare02Icon,
 } from "@hugeicons/core-free-icons";
 /** Navigation order: groups in `groups` order, sections within a group as
@@ -124,6 +126,20 @@ const allSections = [
     icon: Globe02Icon,
   },
   {
+    id: "mail",
+    group: "mail",
+    title: m.section_mail,
+    description: m.section_mail_description,
+    icon: Mail01Icon,
+  },
+  {
+    id: "calendar",
+    group: "calendar",
+    title: m.section_calendar,
+    description: m.section_calendar_description,
+    icon: Calendar01Icon,
+  },
+  {
     id: "mcp",
     group: "work",
     title: m.section_mcp,
@@ -167,20 +183,13 @@ export const sections = allSections.filter(
 const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
   work: () => preferences.enabled("work"),
   mcp: () => preferences.enabled("work"),
+  mail: () => preferences.enabled("mail"),
+  calendar: () => preferences.enabled("calendar"),
   focus: () => preferences.enabled("time"),
   ai: preferences.aiEnabled,
   skills: preferences.aiEnabled,
   memory: preferences.aiEnabled,
   sites: preferences.aiEnabled,
-};
-/** Settings rows that belong to a feature, though their page does not:
- *  they leave search with the switch (the switches themselves stay). */
-const featureFields: Partial<Record<string, () => boolean>> = {
-  "mail.notifications": () => preferences.enabled("mail"),
-  "calendar.reminders": () => preferences.enabled("calendar"),
-  "calendar.default_reminder": () => preferences.enabled("calendar"),
-  "calendar.invitation_decline": () => preferences.enabled("calendar"),
-  "calendar.invitation_cancel": () => preferences.enabled("calendar"),
 };
 export const shownSections = () =>
   sections.filter((section) => featureSections[section.id]?.() ?? true);
@@ -200,6 +209,8 @@ export const groups = [
   { id: "browser", label: m.settings_browser },
   { id: "ai", label: m.feature_ai_title },
   { id: "work", label: m.section_work },
+  { id: "mail", label: m.mode_mail },
+  { id: "calendar", label: m.mode_calendar },
   { id: "tools", label: m.features_tools_group },
   { id: "app", label: m.settings_application },
 ] as const;
@@ -217,9 +228,8 @@ export function searchSettings(query: string) {
   const shown = new Set<string>(offered.map((section) => section.id));
   const preferences = Object.entries(fields)
     .filter(
-      ([id, field]) =>
+      ([, field]) =>
         shown.has(field.section) &&
-        (featureFields[id]?.() ?? true) &&
         (showPreviews || !("preview" in field)) &&
         (!("windowsOnly" in field) || IS_WINDOWS) &&
         matches(field.label() + " " + field.description()),
@@ -254,9 +264,8 @@ export function searchSections(query: string) {
         section.description(),
         ...Object.entries(fields)
           .filter(
-            ([id, f]) =>
+            ([, f]) =>
               f.section === section.id &&
-              (featureFields[id]?.() ?? true) &&
               (showPreviews || !("preview" in f)) &&
               (!("windowsOnly" in f) || IS_WINDOWS),
           )

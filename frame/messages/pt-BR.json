@@ -4094,5 +4094,11 @@
   "mini_open_in_main_hint": "Mover esta página para o Zephium como aba",
   "mini_choose_space": "Escolher um espaço",
   "command_mini_open_in_main": "Abrir a minijanela no Zephium",
-  "command_mini_keep_on_top": "Manter a minijanela na frente"
+  "command_mini_keep_on_top": "Manter a minijanela na frente",
+  "section_mail": "E-mail",
+  "section_mail_description": "Contas, assinaturas, regras e notificações do e-mail.",
+  "section_calendar": "Calendário",
+  "section_calendar_description": "Contas, assinaturas de agendas, lembretes e convites do calendário.",
+  "calendar_settings_invitations": "Convites",
+  "calendar_settings_timezone_note": "Eventos sem fuso horário seguem o relógio deste computador."
 }

@@ -15,7 +15,7 @@
   import type { OAuthProviderV1 } from "$shared/ipc/bindings";
   import { faultText, oauthFaultText } from "../lib/format";
 
-  let { onclose }: { onclose: () => void } = $props();
+  let { onclose, embedded = false }: { onclose?: () => void; embedded?: boolean } = $props();
 
   type Step = "list" | "address" | "sign-in" | "subscribe" | "oauth";
   let step = $state<Step>("list");
@@ -130,17 +130,19 @@
   }
 </script>
 
-<section class="accounts" aria-label={m.calendar_accounts_title()}>
-  <header>
-    <h2>{m.calendar_accounts_title()}</h2>
-    <IconButton
-      icon={Cancel01Icon}
-      label={m.calendar_close()}
-      size={14}
-      buttonSize={28}
-      onclick={onclose}
-    />
-  </header>
+<section class="accounts" class:embedded aria-label={m.calendar_accounts_title()}>
+  {#if !embedded}
+    <header>
+      <h2>{m.calendar_accounts_title()}</h2>
+      <IconButton
+        icon={Cancel01Icon}
+        label={m.calendar_close()}
+        size={14}
+        buttonSize={28}
+        onclick={onclose}
+      />
+    </header>
+  {/if}
 
   {#if step === "list"}
     {#if calendar.accounts().length === 0}
@@ -315,6 +317,11 @@
     gap: 12px;
     padding: 16px;
     color: var(--color-text);
+  }
+
+  /* In Settings the page's own group frames it. */
+  .accounts.embedded {
+    padding: 0;
   }
 
   header {

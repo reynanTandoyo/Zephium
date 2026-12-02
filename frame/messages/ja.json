@@ -4094,5 +4094,11 @@
   "mini_open_in_main_hint": "このページをタブとして Zephium に移動",
   "mini_choose_space": "スペースを選択",
   "command_mini_open_in_main": "ミニウインドウを Zephium で開く",
-  "command_mini_keep_on_top": "ミニウインドウを常に手前に表示"
+  "command_mini_keep_on_top": "ミニウインドウを常に手前に表示",
+  "section_mail": "メール",
+  "section_mail_description": "メールのアカウント、署名、ルール、通知。",
+  "section_calendar": "カレンダー",
+  "section_calendar_description": "カレンダーのアカウント、購読、リマインダー、招待。",
+  "calendar_settings_invitations": "招待",
+  "calendar_settings_timezone_note": "タイムゾーンのない予定は、このコンピュータの時計に従います。"
 }

@@ -66,6 +66,15 @@ export const architecture = {
             from: { element: { type: "features", captured: { module: "settings" } } },
             allow: { to: { element: { type: "features", captured: { module: "time" } } } },
           },
+          // Mail's and Calendar's accounts and rules are set in their own Settings pages.
+          {
+            from: { element: { type: "features", captured: { module: "settings" } } },
+            allow: {
+              to: {
+                element: { type: "features", captured: { module: ["mail", "calendar"] } },
+              },
+            },
+          },
           // Page styles are listed and removed where the other per-site choices are.
           {
             from: { element: { type: "features", captured: { module: "settings" } } },

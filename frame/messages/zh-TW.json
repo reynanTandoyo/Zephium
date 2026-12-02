@@ -4094,5 +4094,11 @@
   "mini_open_in_main_hint": "將此頁面以分頁移入 Zephium",
   "mini_choose_space": "選擇空間",
   "command_mini_open_in_main": "在 Zephium 中開啟迷你視窗",
-  "command_mini_keep_on_top": "讓迷你視窗保持在最上層"
+  "command_mini_keep_on_top": "讓迷你視窗保持在最上層",
+  "section_mail": "郵件",
+  "section_mail_description": "郵件的帳號、簽名、規則與通知。",
+  "section_calendar": "行事曆",
+  "section_calendar_description": "行事曆的帳號、訂閱、提醒與邀請。",
+  "calendar_settings_invitations": "邀請",
+  "calendar_settings_timezone_note": "沒有時區的活動依這台電腦的時鐘顯示。"
 }

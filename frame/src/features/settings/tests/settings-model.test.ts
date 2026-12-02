@@ -51,9 +51,13 @@ it("groups sections as Features, Browser, AI, Work, Tools and App with stable id
     "browser",
     "ai",
     "work",
+    "mail",
+    "calendar",
     "tools",
     "app",
   ]);
+  expect(listed("mail")).toEqual(["mail"]);
+  expect(listed("calendar")).toEqual(["calendar"]);
   expect(listed("features")).toEqual(["features"]);
   expect(listed("browser").filter((id) => id !== "profiles")).toEqual([
     "general",
@@ -117,6 +121,8 @@ it("takes each feature's pages out of navigation and search while its switch is 
     ],
     ["ai", ["ai", "skills", "memory", "sites"]],
     ["work", ["work", "mcp"]],
+    ["mail", ["mail"]],
+    ["calendar", ["calendar"]],
     ["tools", ["focus"]],
     ["app", ["shortcuts", "about"]],
   ]);
@@ -148,6 +154,8 @@ it("takes each feature's pages out of navigation and search while its switch is 
       "browser",
       ["general", "appearance", "tabs", "newtab", "search", "privacy", "performance", "profiles"],
     ],
+    ["mail", ["mail"]],
+    ["calendar", ["calendar"]],
     ["app", ["shortcuts", "about"]],
   ]);
   expect(effectiveSection("focus").id).toBe("features");
@@ -168,6 +176,15 @@ it("takes each feature's pages out of navigation and search while its switch is 
     searchSettings("notifications").some((result) => result.target === "mail.notifications"),
   ).toBe(false);
   expect(searchSettings("calendar").map((result) => result.target)).toContain("calendar.enabled");
+  expect(tree().map(([id]) => id)).toEqual(["features", "browser", "app"]);
+  expect(effectiveSection("mail").id).toBe("features");
+  expect(effectiveSection("calendar").id).toBe("features");
+  expect(searchSections("accounts").some((s) => s.id === "mail" || s.id === "calendar")).toBe(
+    false,
+  );
+  off.delete("mail");
+  expect(tree().map(([id]) => id)).toEqual(["features", "browser", "mail", "app"]);
+  expect(effectiveSection("mail").id).toBe("mail");
   vi.doUnmock("$domain/preferences");
 });
 it("offers SmartScreen search results only on Windows", async () => {
