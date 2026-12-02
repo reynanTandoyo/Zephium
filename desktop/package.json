@@ -7,6 +7,6 @@
     "build:custom": "node ../scripts/require-supported-platform.mjs && tauri build --config tauri.custom.conf.json"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "2.12.4"
+    "@tauri-apps/cli": "2.12.6"
   }
 }
