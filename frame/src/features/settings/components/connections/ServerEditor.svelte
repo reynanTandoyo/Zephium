@@ -11,6 +11,7 @@
   import { serviceKey, serviceMark } from "$domain/connections";
   import * as m from "$shared/i18n/messages";
   import {
+    GITHUB_MCP_URL,
     PRESETS,
     draftOf,
     emptyForm,
@@ -23,6 +24,7 @@
 
   let {
     editing,
+    preset: start = null,
     taken,
     saving,
     onsave,
@@ -31,6 +33,8 @@
   }: {
     /** The server being edited, or `null` to add one. */
     editing: WorkServerRowV1 | null;
+    /** A preset name to start from when adding. */
+    preset?: string | null;
     /** Ids other servers already use. */
     taken: readonly string[];
     saving: boolean;
@@ -41,7 +45,13 @@
 
   // The form starts from the row once; later list refreshes don't overwrite typing.
   // svelte-ignore state_referenced_locally
-  let form = $state<ServerForm>(editing ? formOf(editing) : emptyForm());
+  let form = $state<ServerForm>(editing ? formOf(editing) : startForm(start));
+  function startForm(name: string | null): ServerForm {
+    const chosen = PRESETS.find((item) => item.name === name);
+    return chosen
+      ? { ...emptyForm(), name: chosen.name, url: chosen.url, auth: chosen.auth }
+      : emptyForm();
+  }
   let tried = $state(false);
   let checking = $state(false);
   let preview = $state.raw<WorkServerCheckV1 | null>(null);
@@ -189,6 +199,9 @@
         autocomplete="off"
         spellcheck="false"
         placeholder={editing?.secrets.includes("bearer") ? m.connections_token_held() : ""}
+        hint={form.url.trim() === GITHUB_MCP_URL && shown !== "token"
+          ? m.connections_github_token_hint()
+          : undefined}
         bind:value={form.token}
         error={shown === "token" ? FAULTS.token() : undefined}
       />
