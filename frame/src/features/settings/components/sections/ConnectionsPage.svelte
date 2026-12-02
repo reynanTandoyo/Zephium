@@ -11,7 +11,7 @@
   import ServerEditor from "../connections/ServerEditor.svelte";
   import ServerRow from "../connections/ServerRow.svelte";
   import { githubServer } from "../../lib/connections";
-  import * as state from "../../lib/settings-state.svelte";
+  import * as settingsState from "../../lib/settings-state.svelte";
 
   const profile = $derived(tabs.profile());
   let session = $state.raw<ConnectionsSession | null>(null);
@@ -57,7 +57,7 @@
         check={id === "gh" && github ? session?.checks[github.server.id] : undefined}
         canConnect={id === "gh" && !!session && !adding}
         onconnect={connectGithub}
-        onopenai={() => state.select("ai")}
+        onopenai={() => settingsState.select("ai")}
       />{/each}
   </SettingsGroup>
 
