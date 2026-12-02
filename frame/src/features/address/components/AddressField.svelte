@@ -440,56 +440,69 @@
       {#if trailing}{@render trailing(sitePage)}{/if}
     {/if}
   </div>
-  {#if !compact && listedInstalled}
-    {#if removing}
-      <div
-        class="store-remove"
-        role="group"
-        aria-label={m.webext_remove_confirm({ name: listedInstalled.name })}
-      >
-        <span>{m.webext_remove_confirm({ name: listedInstalled.name })}</span>
-        <Button size="compact" variant="secondary" onclick={() => (removing = false)}
-          >{m.webext_keep()}</Button
-        >
+  <!--
+    One slot of fixed size holds the extension store control. It is always
+    there in the full sidebar, so the button appearing, turning into the
+    removal question or leaving moves nothing below it (DEC-022). A refused
+    install is drawn over what follows, not pushed into it.
+  -->
+  {#if !compact}
+    <div class="store-slot">
+      {#if listedInstalled}
+        {#if removing}
+          <div
+            class="store-remove"
+            role="group"
+            aria-label={m.webext_remove_confirm({ name: listedInstalled.name })}
+          >
+            <span title={m.webext_remove_confirm({ name: listedInstalled.name })}
+              >{m.webext_remove_confirm({ name: listedInstalled.name })}</span
+            >
+            <Button size="compact" variant="secondary" onclick={() => (removing = false)}
+              >{m.webext_keep()}</Button
+            >
+            <Button
+              size="compact"
+              variant="danger"
+              onclick={() => {
+                removing = false;
+                if (listedInstalled) void webext.uninstall(listedInstalled.id);
+              }}>{m.webext_remove()}</Button
+            >
+          </div>
+        {:else}
+          <Button
+            variant="secondary"
+            size="compact"
+            class="w-full"
+            data-extension-store-remove
+            onclick={() => (removing = true)}>{m.webext_store_remove()}</Button
+          >
+        {/if}
+      {:else if listedId !== null}
         <Button
+          variant="primary"
           size="compact"
-          variant="danger"
+          class="w-full"
+          pending={webext.isInstalling()}
+          data-extension-store-install
+          title="Install this extension in Zephium"
           onclick={() => {
-            removing = false;
-            if (listedInstalled) void webext.uninstall(listedInstalled.id);
-          }}>{m.webext_remove()}</Button
+            const id = tabs.activeId();
+            if (id !== null) void webext.prepare(id);
+          }}
         >
-      </div>
-    {:else}
-      <Button
-        variant="secondary"
-        size="compact"
-        class="mt-2 w-full"
-        onclick={() => (removing = true)}>{m.webext_store_remove()}</Button
-      >
-    {/if}
-  {:else if !compact && listedId !== null}
-    <Button
-      variant="primary"
-      size="compact"
-      class="mt-2 w-full"
-      pending={webext.isInstalling()}
-      data-extension-store-install
-      title="Install this extension in Zephium"
-      onclick={() => {
-        const id = tabs.activeId();
-        if (id !== null) void webext.prepare(id);
-      }}
-    >
-      {webext.isPreparing()
-        ? "Preparing…"
-        : webext.isInstalling()
-          ? m.webext_store_installing()
-          : m.webext_store_install()}
-    </Button>
-    {#if webext.error() !== null && webext.review() === null}
-      <p class="mt-1 text-[11px] leading-4 text-danger" role="alert">{webext.error()}</p>
-    {/if}
+          {webext.isPreparing()
+            ? "Preparing…"
+            : webext.isInstalling()
+              ? m.webext_store_installing()
+              : m.webext_store_install()}
+        </Button>
+        {#if webext.error() !== null && webext.review() === null}
+          <p class="store-error" role="alert">{webext.error()}</p>
+        {/if}
+      {/if}
+    </div>
   {/if}
   {#if failed}<p id="address-error" role="alert" class="sr-only">{m.browser_nav_failed()}</p>{/if}
   {#if pageRequest && compact}
@@ -504,11 +517,20 @@
 </form>
 
 <style>
+  /* Always this size: 8px of air above the 24px control. */
+  .store-slot {
+    position: relative;
+    box-sizing: border-box;
+    block-size: calc(8px + var(--control-height));
+    padding-block-start: 8px;
+  }
+
   .store-remove {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-block-start: 8px;
+    block-size: var(--control-height);
+    overflow: clip;
     color: var(--color-label-secondary);
     font-size: 11px;
     line-height: 14px;
@@ -517,6 +539,23 @@
   .store-remove > span {
     flex: 1;
     min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .store-error {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 100%;
+    z-index: 1;
+    margin: 4px 0 0;
+    padding: 2px 4px;
+    border-radius: var(--radius-row);
+    background: var(--color-surface, canvas);
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--color-danger);
   }
 
   .popup-notice {

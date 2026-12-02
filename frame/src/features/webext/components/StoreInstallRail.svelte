@@ -40,45 +40,57 @@
   At rail width the address field, and the Add button under it, are hidden;
   on a Web Store listing the rail carries the button instead.
 -->
-{#if installed}
-  {@const name = installed.name}
-  <button
-    type="button"
-    class="install remove"
-    class:armed
-    title={armed ? m.webext_store_remove_again({ name }) : m.webext_store_remove()}
-    aria-label={armed ? m.webext_store_remove_again({ name }) : m.webext_store_remove()}
-    onclick={() => {
-      if (!armed) return void (armed = true);
-      armed = false;
-      void webext.uninstall(installed.id);
-    }}
-  >
-    <Icon icon={Delete02Icon} size={16} />
-  </button>
-{:else if listing}
-  <button
-    type="button"
-    class="install"
-    title={busy ? m.webext_store_installing() : (failure ?? m.webext_store_install())}
-    aria-label={busy ? m.webext_store_installing() : m.webext_store_install()}
-    aria-busy={busy || undefined}
-    disabled={busy}
-    data-extension-store-install
-    onclick={() => {
-      const id = tabs.activeId();
-      if (id !== null) void webext.prepare(id);
-    }}
-  >
-    {#if busy}
-      <span class="spinner" aria-hidden="true"></span>
-    {:else}
-      <Icon icon={Download01Icon} size={16} />
+<!-- The slot is there whether or not the button is, so a Web Store page
+     opening or closing moves nothing below it (DEC-022). -->
+{#if webext.isAvailable()}<div class="slot">
+    {#if installed}
+      {@const name = installed.name}
+      <button
+        type="button"
+        class="install remove"
+        class:armed
+        title={armed ? m.webext_store_remove_again({ name }) : m.webext_store_remove()}
+        aria-label={armed ? m.webext_store_remove_again({ name }) : m.webext_store_remove()}
+        onclick={() => {
+          if (!armed) return void (armed = true);
+          armed = false;
+          void webext.uninstall(installed.id);
+        }}
+      >
+        <Icon icon={Delete02Icon} size={16} />
+      </button>
+    {:else if listing}
+      <button
+        type="button"
+        class="install"
+        title={busy ? m.webext_store_installing() : (failure ?? m.webext_store_install())}
+        aria-label={busy ? m.webext_store_installing() : m.webext_store_install()}
+        aria-busy={busy || undefined}
+        disabled={busy}
+        data-extension-store-install
+        onclick={() => {
+          const id = tabs.activeId();
+          if (id !== null) void webext.prepare(id);
+        }}
+      >
+        {#if busy}
+          <span class="spinner" aria-hidden="true"></span>
+        {:else}
+          <Icon icon={Download01Icon} size={16} />
+        {/if}
+      </button>
     {/if}
-  </button>
-{/if}
+  </div>{/if}
 
 <style>
+  .slot {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    box-sizing: border-box;
+    block-size: calc(var(--row-sidebar) + 8px);
+  }
+
   .install {
     display: grid;
     flex: none;
