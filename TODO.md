@@ -3704,8 +3704,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, reynan-claude): added
 
 ### T-222 · Appearance: more interface sizes (12 to 18) and eight real open-source interface fonts
-- status: open
-- owner: —
+- status: claimed
+- owner: agent-fonts
+- claimed: 2026-12-02T08:07+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P2 · difficulty: 4 · type: feature · area: frame/src/features/settings and styles
 - why: The user asked (2026-12-02): interface size has only three choices (13, 14, 15), make it 12 to 18 or the largest that does not break the browser; the interface font has four styles (System, Rounded, Serif, Mono), make it about eight real open-source fonts.
 - summary: Widen the interface size choices, replace the four generic styles with eight bundled open-source fonts (plus System) that load only when chosen, and explain code font in the settings text.
@@ -3716,6 +3718,23 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Text: say in the Code font description what it is for (code blocks and shortcut keys in Work, Notes and Settings, not web pages) in all 13 locales; add strings for the new fonts; regenerate i18n.
   5. Tests: size list, font list, stored value migration, lazy load (the font file is requested only after choosing), picker rectangles. Run the frame checks and the budgets; explain any budget change exactly. List what needs a native run (real fonts on Windows).
 - accept: Sizes 12 to 18 (or the measured safe maximum) and eight bundled open-source fonts work, old stored values still load, licences are in the repository, the fonts load lazily, budgets are honest, and the frame checks pass.
+- note (2026-12-02, reynan-claude): added
+
+### T-223 · Settings: pages for Mail and Calendar (accounts, notifications, reminders, rules and more), shown only while their feature is on
+- status: open
+- owner: —
+- priority: P1 · difficulty: 4 · type: feature · area: frame/src/features/settings, mail and calendar
+- why: The user (2026-12-02): since Mail and Calendar were added they also need their own settings in the Settings page, like Work and AI have.
+- summary: Add a Mail group and a Calendar group to the Settings navigation with real pages that gather today's scattered Mail and Calendar settings, each group visible only while its feature switch is on.
+- depends: T-220
+- steps:
+  1. Read docs/fork-ui-rules.md, docs/frontend.md, the new Settings navigation from T-220 (feature switches drive the groups), frame/src/features/mail (settings, account setup and editor, rules editor, aliases, clear stored mail, offline, OAuth sign-in fields), frame/src/features/calendar (accounts, editor defaults), docs/fork-oauth.md, the preferences already in the allow-list (mail.enabled, mail.notifications, mail.auth, mail.aliases, mail.rules, mail.account_order, calendar.enabled, calendar.reminders, calendar.default_reminder, calendar.invitation_decline, calendar.invitation_cancel) and frame/src/features/settings/lib/catalog.ts for how pages and search entries are declared.
+  2. Inventory every Mail and Calendar setting that exists today and where it lives (inside the Mail page settings, the Calendar accounts panel, or the generic Settings catalog). Then add a Mail page and a Calendar page to Settings under their own groups, using the existing components instead of copying them (lazy loaded, own chunk, no growth of the settings or startup budget; explain any budget change).
+  3. Mail page: accounts (list, add, edit, remove, order, sign-in state), notifications switch, aliases, rules, remote images behaviour, clear stored mail, and where the cache and vault secrets are described. Calendar page: accounts and subscriptions (CalDAV, ICS, Google, Microsoft), reminders on or off, default reminder, how declined and cancelled invitations are handled, time zone note. Add anything small that is clearly missing and safe (a default account, signature if the model already supports it); do not invent backend features, and list wishes as follow-up tasks with todo add --section Tasks.
+  4. Both groups and their search entries disappear when mail.enabled or calendar.enabled is off (and a stored last page falls back safely), and come back at once when switched on. Keep the existing in-page Mail and Calendar entry points working (a link from the Mail page to the Settings page is fine).
+  5. Private window rule: Mail is blocked while a private window is in front (DEC-008): keep that behaviour for the new pages.
+  6. Strings in all 13 locales, i18n regenerated, stable layout (docs/fork-ui-rules.md), the window-button corner reserve (DEC-023). Component tests per page and per switch combination; frame checks. List what needs a real account or a native run.
+- accept: Settings has a Mail and a Calendar group with working pages that reuse the existing components, hidden while their feature is off; tests and the frame checks pass.
 - note (2026-12-02, reynan-claude): added
 
 ## Done
