@@ -41,7 +41,9 @@ export function audit(root: HTMLElement): Audit {
   if (viewport.scrollWidth > viewport.clientWidth + 1)
     flag("document scrolls sideways", viewport.scrollWidth - viewport.clientWidth);
   for (const el of root.querySelectorAll<HTMLElement>("*")) {
-    if (!visible(el) || el.closest(".sr-only") || el.matches(".stage, .settings-shell")) continue;
+    // Decorative pictures (aria-hidden, such as the theme thumbnails) clip on purpose.
+    if (!visible(el) || el.closest(".sr-only, [aria-hidden=true]")) continue;
+    if (el.matches(".stage, .settings-shell")) continue;
     // Visually hidden text (a clipped 1px box) is for assistive technology.
     const box = el.getBoundingClientRect();
     if (box.width < 2 || box.height < 2) continue;
