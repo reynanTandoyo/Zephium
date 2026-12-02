@@ -23,24 +23,11 @@
 }
 .stage-page {
   height: 100%;
-  transform-origin: 50% 40%;
-  /* Backwards, not both: a transform held after the entrance would make this
-     page the containing block of everything fixed inside it, and Work's panes
-     and lifts, placed in window coordinates, would land offset by the column. */
-  animation: stage-in var(--motion-base) var(--ease-emphasized) backwards;
-}
-@keyframes stage-in {
-  from {
-    opacity: 0;
-    scale: 0.985;
-  }
-}
-
-/* Work places native panes from measured rects, and a scale in flight would be
-   measured: the pane would land off by the amount the page had left to grow,
-   with no resize to say so. Its page only fades. */
-.stage-page[data-page="work"] {
-  animation-name: stage-fade;
+  /* A page only fades (DEC-022, T-216): the container never scales, so native
+     panes placed from measured rects (Work, site views) never see it in flight,
+     and no transform is held that would become the containing block of fixed
+     children. Backwards, not both, for the same reason. */
+  animation: stage-fade var(--motion-base) var(--ease-emphasized) backwards;
 }
 @keyframes stage-fade {
   from {
@@ -901,9 +888,10 @@
 /* Settings is the column's own page: its sections come in from the side the
    tabs leave to. A tool is a sheet beside the rail, a shade raised from the
    column's material with the page's corners, grown out of the rail it was
-   opened from. Transforms and opacity only. */
+   opened from. Opacity only: the container carrying the background never moves (DEC-022,
+   T-215). */
 .sidebar-sheet {
-  animation: sidebar-sheet-in var(--motion-page) var(--ease-emphasized) backwards;
+  animation: sidebar-sheet-in var(--motion-base) var(--ease-emphasized) backwards;
 }
 .sidebar-tool-panel {
   margin-block-end: var(--sidebar-inset);
@@ -912,18 +900,16 @@
   box-shadow:
     var(--shine-top),
     inset 0 0 0 0.5px var(--color-border);
-  animation: sidebar-panel-in var(--motion-page) var(--ease-emphasized) backwards;
+  animation: sidebar-panel-in var(--motion-base) var(--ease-emphasized) backwards;
 }
 @keyframes sidebar-sheet-in {
   from {
     opacity: 0;
-    translate: 20px 0;
   }
 }
 @keyframes sidebar-panel-in {
   from {
     opacity: 0;
-    translate: -10px 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
