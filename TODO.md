@@ -3537,6 +3537,54 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, reynan-claude): added
 - note (2026-12-02, reynan-claude): dropped — Obsolete: cargo clippy --workspace --all-targets --locked -D warnings passes on the merged tree (upstream be3534a48); the 8 engine dead_code errors were fixed upstream.
 
+### T-210 · Clicks feel slow: about half a second before the interface reacts (Essentials, sidebar, mode switch)
+- status: claimed
+- owner: agent-snappy
+- claimed: 2026-12-02T07:39+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
+- priority: P1 · difficulty: 3 · type: bug · area: frame
+- why: The user reports (2026-12-02, installed Zephium Custom) that after clicking something the animation is not snappy: it waits about 0.5 s.
+- summary: Find where the delay between a click and the visible reaction comes from (page transitions of 300-400 ms, lazy chunks, IPC round trips, layout work) and cut it without removing reduced-motion support.
+- steps:
+  1. Read docs/frontend.md and frame/src/styles/tokens.css (motion tokens: instant 70, fast 120, base 200, slow 300, page 400 ms).
+  2. Trace what runs between a click and the first visible change for: an Essentials tile, switching a tab, the Browse/Work/Mail/Calendar mode switch, opening Settings and a sidebar panel. Note every transition, delay, lazy import and awaited IPC call on the path with its duration.
+  3. Fix the safe ones: shorten or remove non-essential waits, start the visible reaction on pointer-down or immediately (optimistic only for pure UI state, never for native success), prefetch lazy chunks on hover or idle, keep prefers-reduced-motion working.
+  4. Add tests where a duration or order is asserted; run frame check and the relevant component tests; list anything that needs a native run.
+- accept: Each traced click path has its measured or token duration written in the task note, waits above about 150 ms that are not needed are removed or justified, and the frame checks pass.
+- note (2026-12-02, reynan-claude): added
+
+### T-211 · Password managers: after installing, the person cannot find or open the manager (pin it, add an Open button, say where it is)
+- status: claimed
+- owner: agent-pwopen
+- claimed: 2026-12-02T07:43+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
+- priority: P1 · difficulty: 3 · type: bug · area: frame/src/features/settings and extensions
+- milestone: T-173
+- why: The user installed Bitwarden from the Chrome Web Store; Settings only lets them switch it off, and nothing shows how to open its popup, sign in or use it (2026-12-02).
+- summary: Extensions open from the tray on the address bar or from a pinned button beside the plus in the tab list, but the password manager setup and Settings never pin the manager or say so.
+- steps:
+  1. Read frame/src/features/extensions (PinnedExtensions, ExtensionActions, ExtensionsSection, popup-hold), frame/src/domain/extensions and frame/src/domain/webext (find how an extension gets pinned) and docs/fork-password-managers.md.
+  2. Pin a password manager automatically when it finishes installing through the Add flow (the person can unpin it), so its button sits beside the plus at once. Do not pin other extensions.
+  3. In Settings > Privacy > Password manager give each installed manager an Open button (closes Settings, then opens its popup on the active tab through the same invoke path as the pinned button) and a Pin/Unpin switch, with strings in all 13 locales.
+  4. Add one short line in the setup step and in the Settings group saying where the manager lives (the button beside the plus and the tray on the address bar).
+  5. Update docs/fork-password-managers.md; add component tests for the Open and Pin buttons and the auto-pin; run the frame checks. List what needs a native run (popup anchoring, real install).
+- accept: After installing a password manager the person sees its button beside the plus, Settings has Open and Pin for each installed manager, the guide says where it is, and the frame checks pass.
+- note (2026-12-02, reynan-claude): added
+
+### T-212 · Stable frame: the Remove from Zephium button pushes the tab list down; audit other views that move their container
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: frame
+- why: DEC-022 and docs/fork-ui-rules.md: the user is annoyed that on an extension store page the Remove from Zephium button appears under the address field and shifts the whole tab list down (2026-12-02 screenshots).
+- summary: Make the store install/remove button take a reserved slot or an overlay so nothing moves, then find and fix the other panel, view and mode switches whose container or background moves, resizes or jiggles.
+- steps:
+  1. Read docs/fork-ui-rules.md, docs/frontend.md, frame/src/features/address/components/AddressField.svelte (about line 468), frame/src/features/webext/components/StoreInstallRail.svelte and frame/src/app/browser/BrowserApp.svelte (about line 153) and the sidebar column in frame/src/features/sidebar.
+  2. Fix the Remove from Zephium / Add to Zephium button so the address field, the button and the tab list keep the same rectangles whether or not the button is shown (reserved slot, overlay or an in-place swap; keep keyboard, focus and the second-click confirmation).
+  3. Audit the main switch points for container movement: Browse/Work/Mail/Calendar mode switch, sidebar tool panels, Settings pages, onboarding steps, the address tray, the new tab page. Fix the safe ones by keeping one constant container and changing only the inside; list the rest as new tasks with todo add.
+  4. Add Chromium component tests that assert unchanged getBoundingClientRect of the container and its siblings before and after each change; run the frame checks.
+- accept: With the button shown or hidden the tab list does not move (asserted by a test), the audit lists every checked switch point with its result, and the frame checks pass.
+- note (2026-12-02, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)

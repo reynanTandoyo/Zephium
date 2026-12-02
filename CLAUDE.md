@@ -21,6 +21,10 @@ Rule precedence, highest first:
 - Read [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) to find the owning folder
   or crate. Then read that owner's code and the docs it points to
   (`docs/architecture.md`, `docs/frontend.md`, `docs/work.md`).
+- Before changing any `frame/` panel, view, mode, toolbar or animation, read
+  [docs/fork-ui-rules.md](docs/fork-ui-rules.md) (DEC-022): the container and
+  background stay constant when views switch or a control appears; only the
+  inside changes, and nothing may push or jiggle its neighbours.
 - Read [TODO.md](TODO.md) to see what is planned or already claimed.
 - Keep each change focused on one problem and inside its owner. Never move
   behaviour across crate or `frame/src` boundaries to make an edit easier.
@@ -134,6 +138,7 @@ Rule precedence, highest first:
 | `crates/zephium-calendar/src/rule.rs` (T-166) | own RRULE generator that replaced the `rrule` crate (and with it `chrono-tz`); used by `recur.rs`. The Calendar backend row's "RRULE expansion" now means this generator |
 | WebView2 password saving off (T-208, DEC-021) | `crates/zephium-engine/src/host/construction.rs`: the fork's `SetIsPasswordAutosaveEnabled(true)` / `SetIsGeneralAutofillEnabled(true)` block for non-private tabs is removed, so `platform/windows/mod.rs` `configure()` (both false, verified for every view) is the only authority. Guard test `webview2_password_saving_and_autofill_are_never_enabled` in `host/tests/mod.rs` |
 | Window buttons, Alt+D and IME Escape (T-194 to T-196, T-204, T-205) | `frame/src/shared/lib/caption.ts` (`CAPTION_CONTROLS_WIDTH` 138, `captionReserve`) used by the Calendar toolbar and the Mail top bar; Escape handlers in `ComposePane.svelte`, `AddressField.svelte` (mail) and `CalendarPage.svelte` ignore a key during composition; `Shell.svelte` handles `url.focus` while a mode page is in front by returning to Browse (DEC-019) |
+| `docs/fork-ui-rules.md` (DEC-022) | the fork's "stable frame" UI rule: when views switch or a control appears, the container and background stay constant and only the inside changes; read from section 1 above |
 | `DOSSIER/` | project knowledge managed by the `dossier` command (decisions, findings, lessons, assumptions, values, glossary, code map); `DOSSIER/.state` holds its history and journal (tracked) and ignores only its lock files through its own `.gitignore` |
 
 Update this table whenever you add a fork-only file or an edit to an
