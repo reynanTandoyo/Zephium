@@ -2054,6 +2054,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Zephium-baseline worktree removed on 2026-11-25 at the user's request (git worktree remove, then the empty leftover folders with rmdir; about 10.2 GB freed; 0564fa74a is in main, nothing lost; recreate with git worktree add C:\Project\Zephium-baseline 0564fa74a). The two .orca-preparing entries are also gone from git worktree list. Still open: check and delete merged branches cli-models, custom, remove-account.
 - note (2026-12-02, reynan-claude): done — 2026-12-02: removed all agent and merge worktrees (incl. the 47 GB C:\Project\Zephium-merge), deleted the 11 merged local branches, the backup ref and filter-branch refs, ran cargo clean (10.5 GB) after copying the installer to C:\Project\Zephium-installers. Disk 281 GB free. Local branches left: main.
+- note (2026-12-02, reynan-claude): 2026-12-02: origin/custom (b9b7a876c, fully contained in main) deleted from the fork with the user's yes. No branch is left from the batch.
 
 ### T-075 · Run the November mail/calendar batch with Orca workers (waves 1 to 4)
 - status: done
@@ -2680,6 +2681,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, claude-main): added
 - note (2026-12-01, agent-deps): RUSTSEC-2026-0441 (pin-utils unmaintained, repo archived 2026-10-01). Only path: async-imap -> zephium-mail. async-imap 0.12.0 (latest) still depends on pin-utils, so no upgrade fixes it. Options: (a) dated deny.toml ignore for RUSTSEC-2026-0441 like upstream's chrono one, removed when async-imap drops pin-utils; (b) wait, leaving cargo deny advisories red; (c) vendor/patch async-imap replacing pin-utils with core::pin::pin! (more maintenance). Needs user decision.
 - note (2026-12-01, agent-deps): done — User chose option (c). Vendored async-imap 0.11.3 in vendor/async-imap (UPSTREAM.md, patch via root [patch.crates-io]); 4 unsafe_pinned! uses replaced by safe Pin::new(&mut self.get_mut().field) (all types Unpin), pin-utils dependency removed. cargo deny --locked check: advisories/bans/licenses/sources ok; cargo test -p zephium-mail --locked 92+28 passed; clippy -D warnings (mail, desktop) and fmt clean. xtask check-security-fork-locks lock step passed, its adblock provenance step fails offline (criterion needs alloca, not in local cache), unrelated.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): cargo xtask check-security-fork-locks exits 0 on main c576156cc after cargo fetch --locked (the earlier offline failure is resolved); cargo deny --locked check exits 0 on the merged tree.
 
 ### T-166 · Handle chrono-tz (unmaintained) that rrule still pulls in after the move to jiff
 - status: done
@@ -2703,6 +2705,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, agent-deps): RUSTSEC-2026-0555 (chrono-tz unmaintained). Only path: rrule 0.14.0 (latest on crates.io) -> zephium-calendar. No newer rrule drops it. Options: (a) replace rrule with the fork's own recur.rs expansion (code work, own RRULE correctness risk); (b) dated deny.toml ignore for RUSTSEC-2026-0555 like upstream's chrono one, removed when rrule moves off chrono-tz. Needs user decision.
 - note (2026-12-01, agent-deps): verify failed — advisories FAILED
 - note (2026-12-01, agent-deps): done — Replaced rrule with own generator crates/zephium-calendar/src/rule.rs; 11 new tests in tests/recur.rs; cargo test -p zephium-calendar --locked 196 passed; fmt and clippy -D warnings clean; cargo deny --locked check advisories ok after T-165 (chrono-tz, rrule, phf gone from Cargo.lock).
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): merged tree d5303c672: cargo test --workspace (incl. zephium-calendar) passes apart from FND-027 failures; cargo deny --locked check exits 0.
 
 ### T-167 · Fix the failures of the final full check after the upstream merge
 - status: done
@@ -2753,6 +2756,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, agent-sidebar): verify failed — operable program or batch file.
 - note (2026-12-01, agent-sidebar): forced done outside files: frame/src/app/onboarding/tests/OnboardingApp.component.test.ts
 - note (2026-12-01, agent-sidebar): done — AI app list (.apps) now uses solid --color-surface instead of translucent --color-card; camera.ts unchanged. Test extended in frame/src/app/onboarding/tests/OnboardingApp.component.test.ts (outside brief file list, step 4 asks for a test, hence --force): selects the AI-app option and asserts list background not transparent. Verified: full frame check via a local pnpm shim (pnpm not installed; runs package.json scripts), plus vitest component src/app/onboarding 11 pass (chromium, Windows). Not verified: look in both themes in the real app.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-170 · Sidebar mode switch: four modes with icon and text are cut to unreadable labels
 - status: done
@@ -2781,6 +2785,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, agent-sidebar): forced done outside files: frame/src/features/sidebar/tests/ModeTabs.component.test.ts
 - note (2026-12-01, agent-sidebar): forced done without verify
 - note (2026-12-01, agent-sidebar): done — ModeTabs passes iconOnly to SegmentedControl (mode name stays as accessible name and title) and sizes glyphs 18px via scoped :global rule (shared control hardcodes 13, not editable here); equal segments, badge formula unchanged. Tests added in sidebar/tests/ModeTabs.component.test.ts (outside file list, step 4; hence --force): four icon-only segments named/titled, equal widths, 18px icons; arrow keys Browse..Calendar; Mail badge text and position. Verified: full frame check run by hand via local pnpm shim (pnpm not installed) exit 0 in 5m45s (the todo verify timeout is 300s, so --no-verify); vitest component src/features/sidebar 53 pass 1 skipped (chromium, Windows). Not verified: look in real app/both themes.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-171 · Compact rail: the mode switch overflows the rail sideways; stack the mode icons vertically
 - status: done
@@ -2807,6 +2812,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, agent-sidebar): forced done outside files: frame/src/features/sidebar/tests/ModeTabs.component.test.ts
 - note (2026-12-01, agent-sidebar): forced done without verify
 - note (2026-12-01, agent-sidebar): done — ModeWord rail switch is now a vertical stack (grid-template-rows, one 24px column, max-content width); thumb translates on the block axis with the travel animation (vertical stretch) and reduced motion kept; RTL translate rule dropped (no inline travel). Arrow Up/Down/Left/Right on a cell asks native for the neighbour (wrapping) and moves focus; titles/aria-labels and Mail count unchanged. Tests added to sidebar/tests/ModeTabs.component.test.ts (outside file list, step 5; hence --force): four cells stacked, same left, 24px wide, group <=28px, thumb moves down to Calendar; arrows; Mail count. Verified: full frame check by hand via local pnpm shim exit 0 (todo verify times out at 300s, hence --no-verify); vitest component src/features/sidebar 56 pass 1 skipped (chromium, Windows). Not verified: standalone placement beside a tool panel and the look in the real rail (not a GUI check I can do); vertical rail height vs. other rail items not checked.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-172 · Remove Gmail and Google Calendar from the Essentials catalog
 - status: done
@@ -2835,6 +2841,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, agent-sidebar): forced done without verify
 - note (2026-12-01, agent-sidebar): done — Removed gmail and google-calendar from KEPT_SITES (kept_sites.rs), SITES/SITE_URLS/imports (catalog.ts), deleted both marks, CLAUDE.md Essentials row updated. A profile already keeping them has plain kept items (no catalog lookup by id for display; kept_site() is only used when keeping from the catalog). No catalog tests referenced them, so none changed. Left in place (outside file list): assets/kept-sites/{gmail,google-calendar}.rgba orphans, and a stale gmail URL in frame/src/app/onboarding/tests/onboarding-tabs.svelte.ts. Verified: cargo test -p zephium-app --locked --lib kept_site (3 pass) and onboarding (17 pass), cargo fmt --check clean (Windows, CARGO_TARGET_DIR outside repo); full frame check by hand via local pnpm shim exit 0 (todo verify timeout 300s -> --no-verify); vitest component src/app/onboarding 11 pass. Cargo clippy not run. macOS untested.
 - note (2026-12-01, agent-sidebar): The T-172 work is in two commits: 3fc809308 (marks deleted) and the one after it (catalog entries, kept_sites.rs, CLAUDE.md); the first git add failed on already-staged deletions
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass. Also cargo test -p zephium-app --lib kept_site and onboarding passed in the task; whole workspace tests pass apart from the FND-027 environment failures.
 
 ### T-173 · Password managers in Zephium Custom (Bitwarden, KeePass and others)
 - status: open
@@ -2879,6 +2886,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-pwmgr): done — Wrote docs/fork-password-managers.md (table of 11 managers, setup, Settings, KeePassXC limit, Kee+KeePassRPC, master-password unlock) and CLAUDE.md fork-table row; verify findstr found KeePassRPC. Guide describes the setup step, which lands with T-186.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-175 · Setup step: choose a password manager
 - status: done
@@ -2921,6 +2929,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): Decisions behind the list: dossier show DEC-016 and DEC-017 (all popular managers; KeePassXC offered but cannot connect yet).
 - note (2026-12-01, agent-pwmgr): verify failed — operable program or batch file.
 - note (2026-12-01, agent-pwmgr): done — Added password-managers.ts (11 managers, isPasswordManager, passwordManagerListing) and unit tests; verify command passes (3 tests).
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-182 · Add Kee (KeePass 2) to the extension catalog
 - status: done
@@ -2944,6 +2953,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-pwmgr): forced done with uncommitted changes: frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json
 - note (2026-12-01, agent-pwmgr): done — Kee entry added after KeePassXC-Browser in the password group (commit 1c7aea16d); icon taken from the 128 px asset inside the store's CRX package (listing page is JS-rendered) and downscaled to 64x64 like the other icons; webext_catalog_kee in 13 locales. frame run check passed at the end of T-190 (knip clean). catalog.test.ts needs no change (does not count entries). Forced only because later tasks' commits also touched messages/*.json.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-183 · Setup: copy the password-manager icons for the setup step
 - status: done
@@ -2966,6 +2976,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-pwmgr): done — Copied the 11 icons unchanged into onboarding/marks/passwords; verified by dir listing.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-184 · Setup: remember which password manager the person chose
 - status: done
@@ -2988,6 +2999,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-pwmgr): done — Added passwords.svelte.ts (chosen/choose/reset, ignores unlisted ids) and 4 unit tests; verify passed.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-185 · Setup: the password manager step component
 - status: done
@@ -3012,6 +3024,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-pwmgr): done — Added steps/Passwords.svelte (radiogroup of 11 managers + None, arrow keys, solid plates, reduced motion), KeePassXC note, messages onb_passwords_none/after/keepassxc_note (plus onb_passwords_title/body, needed for the group label, reused by T-186) in 13 locales; component test 4 passed (Chromium, Windows).
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-186 · Setup: add the password manager step to the setup flow
 - status: done
@@ -3036,6 +3049,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-pwmgr): done — Added step passwords after essentials (flow.ts), SHOTS.passwords (window kept right of the grid: left edge ~643px vs grid right edge ~488px; bottom 683 <= 702 controls line), Onboarding.svelte heading, scene, Continue/Skip bar and left scene layout; flow tests updated (7 steps, 5 without AI). onb_passwords_title/body were already added by T-185. frame run check passed (typecheck, lint, stylelint, prettier, knip, 224 unit files). Not verified: visual look of the step in a real window (no GUI check). OnboardingApp.component.test.ts now fails to load because its tabs mock lacks ZERO_PROJECTION_REVISION; T-187 owns that file and fixes it.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-187 · Setup: open the chosen manager's store page when setup finishes
 - status: done
@@ -3060,6 +3074,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-pwmgr): forced done outside files: frame/src/app/onboarding/tests/OnboardingApp.component.test.ts
 - note (2026-12-01, agent-pwmgr): done — finish() opens passwordManagerListing(chosen) via browserOpenUrl(url, true) only after onfinish() succeeded (setup saved, window handed to the browser), then resets the choice; None/no choice opens nothing; nothing is installed. Forced only because the brief's file list names frame/src/features/onboarding/tests/OnboardingApp.component.test.ts while the real file (and the Verify path) is frame/src/app/onboarding/tests/OnboardingApp.component.test.ts. Test changes: tabs mock gets ZERO_PROJECTION_REVISION, browserOpenUrl mock, walkthrough passes the new step, two new tests (Bitwarden opens listing after finish; None opens nothing), step counts 4->5 in two tests. 13/13 pass (Chromium, Windows). Not verified: real native new-tab activation by browser_open_url.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-188 · Setup password step: budgets and fork table
 - status: done
@@ -3081,6 +3096,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-pwmgr): done — pnpm --dir frame run build initially failed (onboarding JS 302348 over 279644 + 16384); ran pnpm run budgets (onboarding js +22704, css +1860, reason in commit: inlined icons <4 KB, step, strings, shared list), build then passes. Fork-table row added. budgets also re-recorded small drifts in unrelated entries (mail chunks slightly down, a few +1 byte) as the script writes them.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-176 · Settings: password manager section
 - status: done
@@ -3120,6 +3136,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-pwmgr): done — Added PasswordManagerGroup.svelte (installed list with switch, Options, two-click Remove; Add select opens the store listing via browserOpenUrl in a new tab and closes Settings; KeePassXC note), 4 messages x 13 locales, component test 3 passed (Chromium, Windows). Does not refresh webext list itself (BrowserApp keeps it fresh).
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-190 · Settings: show the password manager group on the Privacy page
 - status: done
@@ -3143,6 +3160,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-pwmgr): forced done outside files: frame/src/features/settings/tests/PrivacyPage.component.test.ts
 - note (2026-12-01, agent-pwmgr): done — PasswordManagerGroup rendered before PasskeysGroup on PrivacyPage; fork-table row added. Verify (frame run check) passed: typecheck, lint, stylelint, prettier, knip, 224 unit files/1666 tests. All 45 settings component test files (199 tests) pass on Windows Chromium. FORCED because one file outside the list was changed: PrivacyPage.component.test.ts tabs mock gains ZERO_PROJECTION_REVISION (the new group reaches the extensions domain, which imports it; the page test failed to load without it). Also fixed a strict-indexing typecheck error in Passwords.svelte (T-185) in a separate commit.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-177 · Native messaging for reviewed password-manager extensions on Windows
 - status: dropped
@@ -3222,6 +3240,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-winbuttons): verify failed — operable program or batch file.
 - note (2026-12-01, agent-winbuttons): done — Added caption.ts and unit test (138/32, captionReserve). Verified: vitest --project unit caption.test.ts 2 passed (pnpm absent on host, used a local shim to vitest)
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-195 · Calendar toolbar: keep New event and the view switch out from under the Windows window buttons
 - status: done
@@ -3245,6 +3264,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-winbuttons): done — Toolbar gets padding-inline-end captionReserve(IS_WINDOWS)=138px via style binding; the h1 title shrinks, rows may wrap but every row keeps the reserve. Component test (IS_WINDOWS mocked true): padding 138px and New event ends >=138px left of toolbar edge. Non-Windows case only covered by the caption unit test (browser-mode mock of IS_WINDOWS cannot be flipped per test). Verified: vitest component CalendarPage 37 passed, Windows/Chromium. Not checked: native window.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-196 · Mail top bar: keep its buttons out from under the Windows window buttons
 - status: done
@@ -3268,6 +3288,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, agent-winbuttons): done — MailPage sets --caption-reserve (138px on Windows) and the message toolbar (.bar, right column) uses it as inline-end padding; in the narrow layout without a detail column the list head does too. Component test with IS_WINDOWS mocked true. Verified: vitest component src/features/mail 7 files, 69 tests passed (Windows/Chromium, run before final test tweak; MailPage file re-run 11 passed). Non-Windows only covered by caption unit test. Native window not checked.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-197 · Merge the official Zephium changes up to be3534a48 (80 commits)
 - status: done
@@ -3454,6 +3475,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, agent-ime): stuck — verify failed 3 times: at runDepsStatusCheck (file:///C:/Users/reyna/AppData/Local/node/corepack/v1/pnpm/11.17.0/dist/pnpm.mjs:251287:7)
 - note (2026-12-01, agent-ime): forced done without verify
 - note (2026-12-01, agent-ime): done — Escape during input-method composition no longer closes Mail compose, the address suggestions or the calendar side panel (isComposing, keyCode 229). Verify command skipped by hand: its pnpm start runs pnpm install, which would purge the junctioned node_modules; instead ran pnpm --config.verify-deps-before-run=false --dir frame run check (same script): svelte-check, eslint, stylelint, prettier, knip and 222 unit files / 1659 tests pass. 3 mail/calendar component test files pass on Chromium. No native IME test.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-205 · Check Alt+D in Mail and Calendar
 - status: done
@@ -3481,6 +3503,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, agent-altd): forced done outside files: frame/src/app/browser/Shell.svelte
 - note (2026-12-01, agent-altd): forced done without verify
 - note (2026-12-01, agent-altd): done — Shell.svelte (allowed by DEC-019 note): url.focus in a full-window mode runs browserPage.close() then re-issues url.focus so the Browse address field (or launcher path) takes it; profile/page re-checked after the await. 4 new Shell component tests (mail, calendar, work, Browse unchanged). Verify skipped because pnpm deps check fails in the worktree (node_modules junction); ran vitest directly: Shell.component 10/10; eslint, prettier, svelte-check clean on Windows. Not natively checked.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass.
 
 ### T-208 · Turn off WebView2's own password saving, always
 - status: done
@@ -3498,6 +3521,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-01, reynan-claude): added
 - note (2026-12-01, agent-nopw): done — Removed the construction.rs block that enabled WebView2 password autosave and general autofill for non-private tabs; configure() in platform/windows/mod.rs already sets and verifies both off for every view. Added source-guard test webview2_password_saving_and_autofill_are_never_enabled. Verified: cargo fmt check, cargo test -p zephium-engine (2 tests). Clippy -D warnings shows 8 dead-code errors in untouched files. No native run. macOS: nothing to change.
+- note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): merged tree d5303c672: cargo clippy --workspace --all-targets -D warnings passes (the engine dead_code errors seen before the merge were fixed upstream); cargo test -p zephium-engine ran in the workspace test run with no new failures (only the FND-027 blocker/private-fs environment failures). Native check that no WebView2 save-password prompt appears is still open: use the installer.
 
 ### T-209 · cargo clippy -p zephium-engine fails on Windows with 8 dead_code errors on main
 - status: dropped
