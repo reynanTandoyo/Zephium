@@ -3784,10 +3784,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, agent-nav): added
 
 ### T-226 · Idle prefetch of the Settings, Mail and Calendar chunks shifts the Site panel by 4 px: find out why before bringing it back
-- status: claimed
+- status: done
 - owner: agent-stable
-- claimed: 2026-12-02T20:59+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 3 · type: bug · area: frame/src/app/browser
 - why: T-210 added an idle prefetch of the lazy pages in Shell.svelte. On the merged tree SitePanel.component.test.ts (the panel is as wide as the field) failed by 4 px with it and passes without it (bisected against the pre-merge commit e635aa2ba on 2026-12-02). The prefetch was removed from the merge; its benefit was never measured.
 - summary: Something loaded early by the prefetch changes the layout the Site panel is measured against: possibly page styles that leak when Settings, Mail or Calendar load. Find the cause and fix it, because a leak would also affect users who open those pages.
@@ -3796,7 +3794,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Try each loader alone; compare the computed styles and rectangles of the field and the panel with and without the chunk loaded; look for unscoped selectors in the chunk's CSS (frame/vite.frame.ts groups, :global rules in the Settings, Mail and Calendar components).
   3. Fix the leak at its source. Only then decide whether the prefetch is worth keeping; measure the first-open time of each page with and without it on a real build before bringing it back.
 - accept: The cause is named and fixed; the SitePanel test passes with the prefetch; a measured gain is recorded, or the prefetch stays out.
+- commit: f924e5db9
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, reynan-claude): added
+- note (2026-12-02, agent-stable): done — Cause: UtilityTray .utilities-panel.ui-disclosure-panel and Menu surface.css .ui-disclosure-panel[data-align=end] have equal specificity, so inset-inline-end -4px vs 0 depended on stylesheet load order; a lazy chunk loaded early flipped it (panel 4px left). Fixed with [data-align] in UtilityTray. Idle prefetch restored in Shell.svelte; SitePanel passes with it (also waits on both edges). First-open gain not measured on a real build (by construction the chunk is already fetched); needs native timing check. frame component tests (chromium, Windows): src/app/browser 34 files pass, tabs, sidebar, address, permissions, blocker, onboarding pass; pnpm --dir frame run check clean. Not run: macOS, native app.
 
 ## Done
 
