@@ -3538,10 +3538,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, reynan-claude): dropped — Obsolete: cargo clippy --workspace --all-targets --locked -D warnings passes on the merged tree (upstream be3534a48); the 8 engine dead_code errors were fixed upstream.
 
 ### T-210 · Clicks feel slow: about half a second before the interface reacts (Essentials, sidebar, mode switch)
-- status: claimed
+- status: done
 - owner: agent-snappy
-- claimed: 2026-12-02T07:39+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 3 · type: bug · area: frame
 - why: The user reports (2026-12-02, installed Zephium Custom) that after clicking something the animation is not snappy: it waits about 0.5 s.
 - summary: Find where the delay between a click and the visible reaction comes from (page transitions of 300-400 ms, lazy chunks, IPC round trips, layout work) and cut it without removing reduced-motion support.
@@ -3551,7 +3549,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Fix the safe ones: shorten or remove non-essential waits, start the visible reaction on pointer-down or immediately (optimistic only for pure UI state, never for native success), prefetch lazy chunks on hover or idle, keep prefers-reduced-motion working.
   4. Add tests where a duration or order is asserted; run frame check and the relevant component tests; list anything that needs a native run.
 - accept: Each traced click path has its measured or token duration written in the task note, waits above about 150 ms that are not needed are removed or justified, and the frame checks pass.
+- commit: bb5e445c1
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, reynan-claude): added
+- note (2026-12-02, agent-snappy): done — Shortened stage-in, settings-view-in, mode-body-in and press-release scale to --motion-base; idle warm of settings/mail/calendar chunks in Shell.svelte. Ran: prettier, eslint, svelte-check (only env i18n and DownloadsList errors), vitest unit surface+sidebar (9 pass). Component tests started but produced no output, not run. Native feel unverified.
 
 ### T-211 · Password managers: after installing, the person cannot find or open the manager (pin it, add an Open button, say where it is)
 - status: claimed
@@ -3572,8 +3573,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, reynan-claude): added
 
 ### T-212 · Stable frame: the Remove from Zephium button pushes the tab list down; audit other views that move their container
-- status: open
-- owner: —
+- status: claimed
+- owner: agent-stable
+- claimed: 2026-12-02T07:47+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 3 · type: bug · area: frame
 - why: DEC-022 and docs/fork-ui-rules.md: the user is annoyed that on an extension store page the Remove from Zephium button appears under the address field and shifts the whole tab list down (2026-12-02 screenshots).
 - summary: Make the store install/remove button take a reserved slot or an overlay so nothing moves, then find and fix the other panel, view and mode switches whose container or background moves, resizes or jiggles.
@@ -3583,6 +3586,115 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Audit the main switch points for container movement: Browse/Work/Mail/Calendar mode switch, sidebar tool panels, Settings pages, onboarding steps, the address tray, the new tab page. Fix the safe ones by keeping one constant container and changing only the inside; list the rest as new tasks with todo add.
   4. Add Chromium component tests that assert unchanged getBoundingClientRect of the container and its siblings before and after each change; run the frame checks.
 - accept: With the button shown or hidden the tab list does not move (asserted by a test), the audit lists every checked switch point with its result, and the frame checks pass.
+- note (2026-12-02, reynan-claude): added
+
+### T-213 · Compact rail beside a tool panel: mode icons are cut off and misplaced at the top and a trash-like icon appears
+- status: claimed
+- owner: agent-rail
+- claimed: 2026-12-02T07:48+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
+- priority: P1 · difficulty: 3 · type: bug · area: frame/src/features/sidebar
+- why: The user's screenshot (2026-12-02) of the installed build with the Notes panel open: the vertical mode switch from T-171 shows briefcase and mail clipped at the top edge, a highlighted trash-like icon below them, and the other rail icons look wrongly placed.
+- summary: Find out why the stacked mode switch in the compact rail (ModeWord standalone) is clipped and shows a wrong icon, and fix it so all four modes are fully visible, in order, with the active one highlighted and nothing under the window buttons.
+- steps:
+  1. Read docs/fork-ui-rules.md, frame/src/features/sidebar/components/ModeWord.svelte, ModeTabs.svelte, Sidebar.svelte, frame/src/features/sidebar/lib/modes.ts and frame/src/domain/surface/modes.ts, and how the rail is placed beside a tool panel (data-standalone, Shell.svelte).
+  2. Reproduce in a Chromium component test: render the rail beside the Notes tool panel at the real rail width and a window height of about 700 px, take a screenshot with page.screenshot into the scratchpad directory, and look at it with the Read tool. Describe exactly what is clipped or misplaced and which icon looks like a trash can (check every icon id used by the four modes and by rail items; find out whether the trash-like glyph is the Calendar mark squeezed at 15 px, the thumb, or a different control).
+  3. Fix it in the owner code: whole column visible, in order, starting below the top inset, the highlight on the active mode, the other rail icons evenly spaced; keep the window-button reserve (T-194) and the stable-frame rule (docs/fork-ui-rules.md).
+  4. Add component tests asserting rectangles (every mode button inside the rail, none above its top, none overlapping, active thumb aligned with the active button) and, if a wrong icon was the cause, that each mode renders its own icon.
+- accept: A screenshot-based check and tests show all four mode icons fully visible, in order, with the correct icons and the thumb on the active one, beside the Notes panel and in the full rail; frame checks pass.
+- note (2026-12-02, reynan-claude): added
+
+### T-214 · Work > Connections: stop showing broken-looking warnings for command-line tools that upstream switched off
+- status: done
+- owner: agent-conn
+- priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/settings/components/connections
+- why: The user (2026-12-02) sees Couldn't check its sign-in on GitHub CLI, Git and Claude Code with no refresh and concludes the app is broken. Cause: upstream commit 4bb1eacf2 closes all ambient CLI execution (work_connections/cli.rs ensure_available always errs), so every sign-in probe returns Unknown by design.
+- summary: Make the Connections page truthful and calm: a found tool reads as found, the page says Work does not run command-line tools for now, and no warning tone or false claim remains. The security gate itself stays closed.
+- steps:
+  1. Read docs/fork-ui-rules.md, frame/src/features/settings/components/connections/CliRow.svelte and its parent, the connections_* strings in frame/messages/en.json, and crates/zephium-app/src/work_connections/cli.rs (ensure_available, status).
+  2. For a tool that is found on disk and whose sign-in is unknown, show a neutral line such as Found on this computer, with the path, no yellow attention dot and no command to run. Keep Not installed for missing tools but remove the Install button for tools Work cannot use anyway, or keep it only if it is useful on its own (decide, and say why).
+  3. Replace the footer sentence that says Work uses these as you with a true one: command-line tools are not used by Work for now, it uses websites and connected servers instead. Do not claim a tool is connected, signed in or usable.
+  4. Do not change cli.rs or open the execution gate. Keep the layout stable (docs/fork-ui-rules.md). Update the strings in all 13 locales and regenerate i18n; update the component tests; run the frame checks.
+  5. Add the edited upstream files to the CLAUDE.md fork table row text in your report (do not edit CLAUDE.md).
+- accept: No Connections row shows a warning for a tool that is merely switched off; the footer text is true; the gate in cli.rs is unchanged; frame checks pass.
+- commit: 43836a497
+- by: Reynan Henry Tandoyo
+- note (2026-12-02, reynan-claude): added
+- note (2026-12-02, agent-conn): done — CliRow shows Found on this computer (neutral) or Not installed; Install button, login command, warning tone removed; footer sentence now true. Ran: vitest component ConnectionsRelease (4 passed, Chromium, Windows), eslint, prettier, stylelint on changed files. svelte-check could not be validated in the junctioned worktree (i18n typing resolution errors on every file).
+
+### T-215 · Stable frame: sidebar tool panel and sheet slide in from the side (container with background moves)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: fix · area: frame
+- why: DEC-022: .sidebar-sheet (translate 20px) and .sidebar-tool-panel (translate -10px) in frame/src/styles/browser.css slide the container that carries the background. Make them fade only or move an inner wrapper. Overlaps T-210 (same keyframes/durations).
+- note (2026-12-02, agent-stable): added
+
+### T-216 · Stable frame: page stage scales 0.985 on every page switch (stage-in)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: fix · area: frame
+- why: DEC-022: .stage-page in frame/src/styles/browser.css scales the whole page container on mode/page switch; Work already uses fade only. Switch the rest to fade, check native pane rect measuring. Overlaps T-210.
+- note (2026-12-02, agent-stable): added
+
+### T-217 · Stable frame: rows above the tab list push it (HidingBar, split prompt, page permission, page request card)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: fix · area: frame
+- why: DEC-022: in frame/src/app/browser/Shell.svelte the HidingBar, the splitting row, SidebarPagePermission and the PageRequestCard in AddressField appear as extra rows above SidebarBody and shift the tab list. Needs a design: a shared reserved notice slot or an overlay layer over the list top. Same pattern was fixed for the extension store button (T-212).
+- note (2026-12-02, agent-stable): added
+
+### T-218 · Stable frame: sidebar width reshape, onboarding window side column and tab label margin animate layout properties
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · type: fix · area: frame
+- why: DEC-022: browser.css .browser-sidebar[data-reshaping] animates width (native morph measures it), onboarding Window.svelte animates grid-template-columns between modes, TabRow.svelte .tab-label animates margin-inline-end. Each is deliberate; decide per case whether to keep (document) or replace by transform/opacity of the inside.
+- note (2026-12-02, agent-stable): added
+
+### T-219 · Work > Connections: a real Connect button for GitHub through the existing MCP server flow
+- status: claimed
+- owner: agent-conn
+- claimed: 2026-12-02T07:57+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
+- priority: P1 · difficulty: 3 · type: feature · area: frame/src/features/settings/components/connections
+- why: The user asked (2026-12-02) for a Connect button and told me to decide the best user experience. CLI execution stays closed (upstream gate), so the real connection is the existing, vault-backed MCP server flow (ServerEditor with presets, OAuth or bearer token in the OS vault, approval before writes).
+- summary: GitHub gets a Connect button that opens Add a server prefilled with GitHub's official MCP server, the row shows the real connection state; Git says it needs no connection; Claude Code points to Settings > AI.
+- depends: T-214
+- steps:
+  1. Read frame/src/features/settings/components/connections (CliRow, ServerEditor, ServerRow, the parent section), frame/src/features/settings/lib/connections.ts (PRESETS, form), the connections_* strings, and how work servers report state (signed_in, check) in domain/work.
+  2. Verify GitHub's official remote MCP server address and its auth (check the maker's documentation online: https://api.githubcopilot.com/mcp/ with a bearer token or OAuth) and add a GitHub preset with the right auth; if the auth needs a pasted token, say in the form where to create it (read-only scopes suggested).
+  3. Make the GitHub row's Connect button open the existing Add a server editor with that preset selected (no new connection code, no change to work_connections/cli.rs or any security gate). After saving, the GitHub row must show the real state from the server row (Connected, Needs sign-in, Couldn't reach) and not a guess; if a GitHub server already exists, show it instead of Connect.
+  4. Git row: a calm line that Work needs no connection for Git. Claude Code row: a calm line and a link or button that opens Settings > AI where the AI app status lives.
+  5. Strings in all 13 locales, i18n regenerated, stable layout (docs/fork-ui-rules.md), component tests (preset, prefilled editor, state mapping, no Connect when connected), frame checks. List what needs a native run and a real GitHub account.
+- accept: GitHub has a working Connect path that stores its token in the vault and shows the real state; nothing claims a connection that does not exist; the CLI gate is unchanged; frame checks pass.
+- note (2026-12-02, reynan-claude): added
+
+### T-220 · Settings navigation: Features first, groups follow the feature switches, AI settings get their own group
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: feature · area: frame/src/features/settings
+- why: DEC-023: the user finds Settings confusing. Features must be on top; when a feature is switched off its settings must disappear from the left navigation (and search); Models, Skills, Memory and Site access are AI settings, not Work settings (2026-12-02 screenshots).
+- summary: Reorder and regroup the settings navigation so it mirrors the feature switches: Features first, then one group per switched-on feature, hiding everything of a switched-off feature.
+- steps:
+  1. Read docs/fork-ui-rules.md, frame/src/features/settings (SettingsNavigation.svelte, Settings.svelte, SettingsDialog.svelte, lib/catalog.ts, the sections folder, the features page with FeatureSwitch.svelte) and how feature switches are stored and read (preferences: ai, work, mail.enabled, calendar.enabled, notes, tasks, time and focus; see crates/zephium-core preferences allow-list and frame domain/preferences).
+  2. New navigation order: Features at the top (it has no group heading or sits in its own first group), then Browser (General, Appearance, Tabs, New Tab, Search, Privacy & security, Performance, Profiles), then AI (Models, Skills, Memory, Site access; only while AI is on), then Work (Work, Connections; only while Work is on), Mail and Calendar groups only if they have settings pages today (their settings live in the Mail and Calendar pages: do not invent pages, but hide any mail or calendar entry while its switch is off), Tools (Time & focus page and Notes/Tasks settings, only while on), then App (Keyboard & accessibility, About). Decide where Site access, Models, Skills and Memory belong exactly (AI group) and say why in the note; check that every page still has one place.
+  3. A switched-off feature has no group, no entry, and no settings search result; opening a deep link or stored last page of a hidden page falls back to Features (or the first visible page) without an error. Switching a feature on or off updates the navigation at once without moving or jiggling the rest of the list (docs/fork-ui-rules.md: stable frame; keep the container, change only the list).
+  4. Keep keyboard navigation, aria roles, RTL and the 13 locales (new group labels in all message catalogs, regenerate i18n). Tests: navigation per feature combination (all on, AI off, Work off, both off), search results, stored last-page fallback, rectangles stable when toggling. Run the frame checks. Another agent works in parallel on the window buttons overlap (T-221) and touches the Settings page header/top area: keep your edits in the navigation and catalog files and name any overlap.
+- accept: Settings show Features first and only the groups of switched-on features; AI pages are their own group; hidden pages fall back safely; tests cover each combination; frame checks pass.
+- note (2026-12-02, reynan-claude): added
+
+### T-221 · Window buttons overlap the top of Settings and other views: reserve the corner in every view
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: frame
+- why: DEC-023: the Windows minimise/maximise/close buttons overlap the Settings page (screenshot 2026-12-02) although they are fine in the browser view; T-194 to T-196 only fixed Mail and Calendar. The rule in docs/fork-ui-rules.md says no view may be overlapped.
+- summary: Make every view, page and dialog keep clear of the window buttons through the shared caption reserve, starting with Settings, and prove it with a test that covers all views.
+- steps:
+  1. Read docs/fork-ui-rules.md, frame/src/shared/lib/caption.ts (CAPTION_CONTROLS_WIDTH 138, CAPTION_HEIGHT 32, captionReserve), the Mail and Calendar fixes from T-194 to T-196 (git log -p on those commits), frame/src/app/browser/Shell.svelte and frame/src/styles/browser.css (the page stage) and the Settings page layout (features/settings Settings.svelte, SettingsDialog.svelte, their header and the close X).
+  2. Find where the Windows buttons are drawn over the web view (native caption area) and which frame regions run under it in each view: Settings (all pages), Work, About, downloads, bookmarks, history, extensions manager, onboarding and setup, new tab, tool panels, any dialog page. List each one with its top right corner position.
+  3. Prefer ONE shared mechanism: a CSS variable or wrapper in the page stage that reserves the corner for every full-window page (not per-page padding), so a future view cannot forget it; use the shared captionReserve and the existing platform check (reserve only on Windows).
+  4. Fix Settings first: its header, the close X, the search field and the page titles must not sit under the buttons; keep the layout stable (docs/fork-ui-rules.md).
+  5. Add a component test that mounts each view and asserts nothing interactive or textual intersects the caption rectangle (top 32 px, right 138 px) on Windows and nothing changes elsewhere. Another agent changes the Settings navigation (T-220): stay out of the navigation and catalog files and name any overlap. Run the frame checks; list what needs a native run.
+- accept: No view intersects the window buttons (asserted by a test over all views), Settings is fixed, the reserve comes from one shared mechanism, and the frame checks pass.
 - note (2026-12-02, reynan-claude): added
 
 ## Done

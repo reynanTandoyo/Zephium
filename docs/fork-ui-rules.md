@@ -29,6 +29,25 @@ where they are. Only what is inside changes.**
 - Scrollbars, tooltips, popups and focus rings must not change the size of the
   thing they belong to.
 
+## Window buttons never overlap anything
+
+The Windows minimise, maximise and close buttons sit over the top right corner
+of the window in **every** view, not only the browser view. Every full-window
+page, dialog page and panel (Settings, Mail, Calendar, Work, About, onboarding,
+downloads, any page added later) must reserve that corner (the shared
+`captionReserve` in `frame/src/shared/lib/caption.ts`, T-194) so no control,
+title, toolbar button or text sits under the buttons. A new view is not done
+until a test asserts that nothing in it intersects the caption area, and the
+person has not had to ask (DEC-023).
+
+## Settings only show what is switched on
+
+The settings navigation follows the feature switches (**Settings > Features**,
+listed first). A feature that is switched off has no group, page or entry in
+the navigation and no result in settings search; switching it on brings them
+back at once. Settings are grouped by what they configure (Browser, AI, Work,
+Mail, Calendar, Tools, App), not by where they were added (DEC-023).
+
 ## How to check it
 
 - Component tests run in real Chromium, so `getBoundingClientRect()` is real:
