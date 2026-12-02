@@ -92,6 +92,21 @@
     void browserPage.open("settings");
   }
   // The sidebar's own menu stands where the engine would offer Reload.
+  // The heavy pages load on first use, so the first click on one waits for its
+  // chunk. Fetch them once the window is idle: the click then finds them ready.
+  onMount(() => {
+    const warm = () => {
+      for (const load of [loadSettings, loadMailPage, loadCalendarPage])
+        void load().catch(() => {});
+    };
+    const idle = window.requestIdleCallback;
+    if (typeof idle === "function") {
+      const id = idle.call(window, warm, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(warm, 1500);
+    return () => window.clearTimeout(id);
+  });
   onMount(() =>
     installChromeMenu((event) => {
       if (!(event.target instanceof Element) || !event.target.closest(".browser-sidebar")) return;
@@ -841,7 +856,7 @@
 
   .sidebar-mode-body[data-arriving="true"] {
     /* Release the opacity backdrop root after entry so descendant menus can blur. */
-    animation: mode-body-in var(--motion-slow) var(--ease-emphasized) backwards;
+    animation: mode-body-in var(--motion-base) var(--ease-emphasized) backwards;
   }
 
   @keyframes mode-body-in {
