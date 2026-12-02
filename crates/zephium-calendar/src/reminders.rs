@@ -71,7 +71,7 @@ pub struct Plan {
 /// UTC midnight when local midnight does not exist.
 pub fn day_start(date: Date) -> Timestamp {
     let midnight = date.to_datetime(Time::MIN);
-    TimeZone::system()
+    crate::tz::viewer_zone()
         .to_ambiguous_timestamp(midnight)
         .compatible()
         .unwrap_or_else(|_| {
@@ -146,7 +146,7 @@ pub fn declined_by(attendees: &[crate::model::Person], account_address: Option<&
 /// A short start label for a toast: `HH:MM` on the local day of `now`, else
 /// `YYYY-MM-DD HH:MM`.
 pub fn start_label(start: Timestamp, now: Timestamp) -> String {
-    let tz = TimeZone::system();
+    let tz = crate::tz::viewer_zone();
     let local = start.to_zoned(tz.clone());
     if local.date() == now.to_zoned(tz).date() {
         local.strftime("%H:%M").to_string()

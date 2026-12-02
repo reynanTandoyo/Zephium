@@ -77,6 +77,9 @@ pub const KEYS: &[&str] = &[
     "calendar.default_reminder",
     "calendar.invitation_decline",
     "calendar.invitation_cancel",
+    "mail.remote_images",
+    "mail.default_account",
+    "calendar.time_zone",
 ];
 
 /// SmartScreen ships on. Only an explicit persisted false disables the
@@ -364,6 +367,22 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "calendar.default_reminder" => matches!(value, "none" | "5" | "10" | "15" | "30"),
         "calendar.invitation_decline" => matches!(value, "keep" | "remove"),
         "calendar.invitation_cancel" => matches!(value, "mark" | "remove"),
+        "mail.remote_images" => matches!(value, "never" | "ask" | "always"),
+        // A mail account id (1 to 40 of `[A-Za-z0-9-]`) or empty for the first.
+        "mail.default_account" => {
+            value.len() <= 40
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        }
+        // An IANA zone id (shape only; the calendar resolves it and falls back
+        // to the machine's zone when it is unknown) or empty for the machine's.
+        "calendar.time_zone" => {
+            value.len() <= 64
+                && value.bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'_' | b'-' | b'+')
+                })
+        }
         _ => false,
     }
 }
@@ -500,6 +519,34 @@ mod tests {
                 assert!(!value_allowed(key, value), "{value:?}");
             }
             assert!(!value_allowed(key, &"9".repeat(65)));
+        }
+    }
+
+    #[test]
+    fn mail_and_calendar_choices_are_closed_and_bounded() {
+        for key in [
+            "mail.remote_images",
+            "mail.default_account",
+            "calendar.time_zone",
+        ] {
+            assert!(KEYS.contains(&key), "{key}");
+        }
+        for value in ["never", "ask", "always"] {
+            assert!(value_allowed("mail.remote_images", value));
+        }
+        for value in ["", "Always", "yes", "true", " ask"] {
+            assert!(!value_allowed("mail.remote_images", value), "{value:?}");
+        }
+        assert!(value_allowed("mail.default_account", ""));
+        assert!(value_allowed("mail.default_account", "acc-1"));
+        for value in ["a b", "a\nb", "a/b", "é", &"a".repeat(41)] {
+            assert!(!value_allowed("mail.default_account", value), "{value:?}");
+        }
+        assert!(value_allowed("calendar.time_zone", ""));
+        assert!(value_allowed("calendar.time_zone", "Europe/Berlin"));
+        assert!(value_allowed("calendar.time_zone", "Etc/GMT+5"));
+        for value in ["Europe Berlin", "a\nb", "..\\x", "é", &"A".repeat(65)] {
+            assert!(!value_allowed("calendar.time_zone", value), "{value:?}");
         }
     }
 

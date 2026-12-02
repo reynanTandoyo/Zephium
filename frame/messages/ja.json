@@ -4114,5 +4114,16 @@
   "section_calendar": "カレンダー",
   "section_calendar_description": "カレンダーのアカウント、購読、リマインダー、招待。",
   "calendar_settings_invitations": "招待",
-  "calendar_settings_timezone_note": "タイムゾーンのない予定は、このコンピュータの時計に従います。"
+  "calendar_settings_timezone_note": "タイムゾーンのない予定は、下で選んだゾーンまたはこのコンピューターの時計に従います。",
+  "mail_remote_images_title": "リモート画像",
+  "mail_remote_images_help": "インターネット上の画像をメッセージ内に表示するタイミング。Zephium が自分で取得し、https のみで、プライベートウィンドウでは行いません。",
+  "mail_remote_images_never": "表示しない",
+  "mail_remote_images_ask": "メッセージごとに確認",
+  "mail_remote_images_always": "常に表示",
+  "mail_default_account_title": "新規メッセージの既定のアカウント",
+  "mail_default_account_help": "1 つのアカウントを開いている場合を除き、新規メッセージはこのアカウントから始まります。削除したアカウントは最初のアカウントになります。",
+  "mail_default_account_first": "最初のアカウント",
+  "calendar_time_zone_title": "タイムゾーン",
+  "calendar_time_zone_help": "タイムゾーンのない予定とリマインダーの時刻はこのゾーンを使います。",
+  "calendar_time_zone_system": "このコンピューターのタイムゾーン"
 }

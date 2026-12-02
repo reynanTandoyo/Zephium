@@ -7,7 +7,9 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
   import type { MailFailure, MailStore } from "$domain/mail";
+  import { preferences } from "$domain/preferences";
   import Button from "$shared/ui/Button";
+  import Select from "$shared/ui/Select";
   import { reasonText } from "../lib/text";
   import AccountEditor from "./AccountEditor.svelte";
 
@@ -17,6 +19,17 @@
     onback,
     embedded = false,
   }: { store: MailStore; onadd: () => void; onback?: () => void; embedded?: boolean } = $props();
+
+  // A saved id that no account has any more shows (and acts) as the first account.
+  const defaultId = $derived(
+    store.accounts.some((a) => a.id === preferences.value("mail.default_account"))
+      ? preferences.value("mail.default_account")
+      : "",
+  );
+  const defaultOptions = $derived([
+    { value: "", label: m.mail_default_account_first() },
+    ...store.accounts.map((a) => ({ value: a.id, label: a.display_name || a.email })),
+  ]);
 
   let confirmingClear = $state(false);
   let clearing = $state(false);
@@ -53,6 +66,21 @@
       <AccountEditor {store} {account} {index} count={store.accounts.length} />
     {/each}
   </ul>
+
+  {#if store.accounts.length > 1}
+    <section class="cache" aria-labelledby="mail-default-title">
+      <h3 id="mail-default-title">{m.mail_default_account_title()}</h3>
+      <p class="explain">{m.mail_default_account_help()}</p>
+      <Select
+        label={m.mail_default_account_title()}
+        labelHidden
+        value={defaultId}
+        disabled={preferences.saving()}
+        options={defaultOptions}
+        onchange={(value) => void preferences.set("mail.default_account", value)}
+      />
+    </section>
+  {/if}
 
   <section class="cache" aria-labelledby="mail-cache-title">
     <h3 id="mail-cache-title">{m.mail_settings_cache_title()}</h3>

@@ -1,4 +1,5 @@
 import * as m from "$shared/i18n/messages";
+import { TIME_ZONES, zoneLabel } from "./time-zones";
 export const fields = {
   "privacy.cleanup": {
     preview: true,
@@ -609,6 +610,27 @@ export const fields = {
     label: m.mail_notifications_title,
     description: m.mail_notifications_on,
     initial: true,
+  },
+  "mail.remote_images": {
+    section: "mail",
+    label: m.mail_remote_images_title,
+    description: m.mail_remote_images_help,
+    initial: "ask",
+    options: [
+      { value: "never", label: m.mail_remote_images_never },
+      { value: "ask", label: m.mail_remote_images_ask },
+      { value: "always", label: m.mail_remote_images_always },
+    ],
+  },
+  "calendar.time_zone": {
+    section: "calendar",
+    label: m.calendar_time_zone_title,
+    description: m.calendar_time_zone_help,
+    initial: "",
+    options: [
+      { value: "", label: m.calendar_time_zone_system },
+      ...TIME_ZONES.map((zone) => ({ value: zone, label: () => zoneLabel(zone) })),
+    ],
   },
   "calendar.enabled": {
     section: "features",

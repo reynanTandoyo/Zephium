@@ -4114,5 +4114,16 @@
   "section_calendar": "日历",
   "section_calendar_description": "日历的账户、订阅、提醒和邀请。",
   "calendar_settings_invitations": "邀请",
-  "calendar_settings_timezone_note": "没有时区的活动按这台电脑的时钟显示。"
+  "calendar_settings_timezone_note": "没有时区的日程使用下方选择的时区，或此电脑的时钟。",
+  "mail_remote_images_title": "远程图片",
+  "mail_remote_images_help": "何时在邮件中显示托管在互联网上的图片。Zephium 自行获取，仅通过 https，且从不在隐私窗口中获取。",
+  "mail_remote_images_never": "从不",
+  "mail_remote_images_ask": "每封邮件询问",
+  "mail_remote_images_always": "始终",
+  "mail_default_account_title": "新邮件的默认账户",
+  "mail_default_account_help": "除非只打开了一个账户，新邮件从此账户开始。账户被移除后改用第一个账户。",
+  "mail_default_account_first": "第一个账户",
+  "calendar_time_zone_title": "时区",
+  "calendar_time_zone_help": "没有时区的日程和提醒时间使用此时区。",
+  "calendar_time_zone_system": "此电脑的时区"
 }

@@ -39,6 +39,9 @@ const DISABLED_POLL: std::time::Duration = std::time::Duration::from_secs(10);
 /// `calendar.default_reminder` (minutes, for timed events without an alarm).
 const REMINDERS_SETTING: &str = "calendar.reminders";
 const DEFAULT_REMINDER_SETTING: &str = "calendar.default_reminder";
+/// Setting `calendar.time_zone`: an IANA zone id for floating times and day
+/// starts; empty, missing or unknown keeps the machine's zone.
+const TIME_ZONE_SETTING: &str = "calendar.time_zone";
 /// The feature switch: Calendar is on unless Settings stored an explicit
 /// `false`, `0` or `off` (an unset key is on, as for mail).
 const ENABLED_SETTING: &str = "calendar.enabled";
@@ -139,6 +142,12 @@ fn enabled() -> bool {
     is_enabled(app_setting(ENABLED_SETTING).as_deref())
 }
 
+/// Reads `calendar.time_zone` into the calendar crate. Cheap, so it runs on
+/// every command and scheduler pass and a change applies without a restart.
+fn apply_time_zone() {
+    zephium_calendar::tz::set_preferred(app_setting(TIME_ZONE_SETTING).as_deref());
+}
+
 fn changed(app: &tauri::AppHandle) {
     REPLAN.fetch_add(1, Ordering::AcqRel);
     emit_to_privileged(
@@ -196,6 +205,7 @@ pub(crate) fn install(app: &tauri::AppHandle, data_dir: &std::path::Path) {
                 }
                 continue;
             }
+            apply_time_zone();
             let report = service.sync_due().await;
             if shutdown_started(&app) {
                 return;
@@ -238,6 +248,7 @@ fn spawn_reminders(app: tauri::AppHandle, service: Arc<CalendarService>) {
 /// shows the due ones and saves the ledger when it is due. The result says
 /// what was shown and when to look again.
 fn reminder_pass(service: &CalendarService, ledger: &mut Ledger, now: Timestamp) -> Plan {
+    apply_time_zone();
     let enabled = enabled() && app_setting(REMINDERS_SETTING).as_deref() != Some("false");
     let default = app_setting(DEFAULT_REMINDER_SETTING)
         .and_then(|value| value.parse::<i64>().ok())
@@ -350,6 +361,7 @@ fn service(
     if !enabled() {
         return Err(CalendarError::Unsupported);
     }
+    apply_time_zone();
     app.try_state::<CalendarState>()
         .map(|state| state.0.clone())
         .ok_or(CalendarError::Unsupported)

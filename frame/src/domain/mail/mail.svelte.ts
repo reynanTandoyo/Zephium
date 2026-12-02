@@ -10,6 +10,7 @@ import type {
   MailtoV1,
 } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
+import { preferences } from "$domain/preferences";
 import {
   callMail,
   IMAGES_TIMEOUT,
@@ -838,6 +839,15 @@ export class MailStore {
 
   // Compose -------------------------------------------------------------------
 
+  /**
+   * The account a new message starts from when no single account is open: the
+   * default chosen in Settings, or the first account when that id is empty or
+   * the account has been removed.
+   */
+  private defaultAccount() {
+    return this.account(preferences.value("mail.default_account")) ?? this.accounts[0];
+  }
+
   /** Starts a message; a reply or forward reads the open message. */
   startCompose(mode: ComposeMode): boolean {
     const original = mode === "new" ? undefined : (this.open?.body ?? undefined);
@@ -846,9 +856,9 @@ export class MailStore {
       mode === "new"
         ? this.selection.account !== ALL_INBOXES
           ? this.selection.account
-          : (this.accounts[0]?.id ?? "")
+          : (this.defaultAccount()?.id ?? "")
         : this.open!.row.account;
-    const account = this.account(accountId) ?? this.accounts[0];
+    const account = this.account(accountId) ?? this.defaultAccount();
     if (!account) return false;
     this.compose?.dispose();
     this.compose = new ComposeSession(composeFor(mode, account, original), () => this.accounts);
@@ -900,8 +910,8 @@ export class MailStore {
     const accountId =
       this.selection.account !== ALL_INBOXES
         ? this.selection.account
-        : (this.accounts[0]?.id ?? "");
-    const account = this.account(accountId) ?? this.accounts[0];
+        : (this.defaultAccount()?.id ?? "");
+    const account = this.account(accountId) ?? this.defaultAccount();
     if (!account) return false;
     const blank = composeFor("new", account);
     const text = link.body ? withSignature(`${link.body}\n`, account.signature) : blank.text;

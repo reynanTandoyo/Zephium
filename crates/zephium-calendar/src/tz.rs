@@ -1,7 +1,59 @@
 //! Time-zone names as calendar servers send them: IANA names, Windows names
 //! (Outlook/Exchange) and the `/vendor/Region/City` form.
 
+use std::sync::RwLock;
+
 use jiff::tz::TimeZone;
+
+/// The zone the person chose in Settings (`calendar.time_zone`); `None` keeps
+/// the machine's zone.
+static PREFERRED: RwLock<Option<TimeZone>> = RwLock::new(None);
+
+/// Longest zone id accepted from the setting.
+pub const MAX_ZONE_ID: usize = 64;
+
+/// A zone id that is malformed or not known.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UnknownZone;
+
+/// Reads a `calendar.time_zone` value: empty (or only spaces) means the
+/// machine's zone, otherwise a known IANA id. `Err` carries no detail: a
+/// malformed or unknown id is simply refused.
+pub fn parse_preferred(value: &str) -> Result<Option<TimeZone>, UnknownZone> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let shaped = value.len() <= MAX_ZONE_ID
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'_' | b'-' | b'+'));
+    if !shaped {
+        return Err(UnknownZone);
+    }
+    TimeZone::get(value).map(Some).map_err(|_| UnknownZone)
+}
+
+/// Applies the setting. A missing, empty, malformed or unknown value falls
+/// back to the machine's zone. Returns whether a zone is now preferred.
+pub fn set_preferred(value: Option<&str>) -> bool {
+    let zone = value.and_then(|value| parse_preferred(value).ok().flatten());
+    let chosen = zone.is_some();
+    if let Ok(mut slot) = PREFERRED.write() {
+        *slot = zone;
+    }
+    chosen
+}
+
+/// The zone floating times, day starts and reminder labels use: the chosen
+/// one, else the machine's.
+pub fn viewer_zone() -> TimeZone {
+    PREFERRED
+        .read()
+        .ok()
+        .and_then(|slot| slot.clone())
+        .unwrap_or_else(TimeZone::system)
+}
 
 const WINDOWS_ZONES: &[(&str, &str)] = &[
     ("UTC", "UTC"),
@@ -141,4 +193,39 @@ pub fn resolve(tzid: &str) -> Option<TimeZone> {
         }
     }
     fixed_offset_zone(tzid)
+}
+
+#[cfg(test)]
+mod preferred_tests {
+    use super::*;
+
+    #[test]
+    fn preferred_zone_accepts_known_ids_and_refuses_the_rest() {
+        assert!(parse_preferred("").unwrap().is_none());
+        assert!(parse_preferred("  ").unwrap().is_none());
+        assert!(parse_preferred("Europe/Berlin").unwrap().is_some());
+        assert!(parse_preferred("Mars/Olympus").is_err());
+        assert!(parse_preferred(
+            "Europe/Berlin
+.."
+        )
+        .is_err());
+        assert!(parse_preferred(&"A".repeat(65)).is_err());
+        assert!(parse_preferred("../etc/passwd").is_err());
+    }
+
+    #[test]
+    fn a_chosen_zone_is_used_and_a_bad_one_keeps_the_machine_zone() {
+        assert!(set_preferred(Some("Asia/Tokyo")));
+        assert_eq!(viewer_zone().iana_name(), Some("Asia/Tokyo"));
+        let floating = crate::model::EventTime {
+            kind: crate::model::TimeKind::Floating,
+            local: jiff::civil::date(2026, 1, 15).at(9, 0, 0, 0),
+        };
+        assert_eq!(floating.to_utc().to_string(), "2026-01-15T00:00:00Z");
+        assert!(!set_preferred(Some("Mars/Olympus")));
+        assert!(!set_preferred(Some("")));
+        assert!(!set_preferred(None));
+        assert_eq!(viewer_zone().iana_name(), TimeZone::system().iana_name());
+    }
 }

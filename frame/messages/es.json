@@ -4114,5 +4114,16 @@
   "section_calendar": "Calendario",
   "section_calendar_description": "Cuentas, suscripciones, recordatorios e invitaciones del calendario.",
   "calendar_settings_invitations": "Invitaciones",
-  "calendar_settings_timezone_note": "Los eventos sin zona horaria siguen el reloj de este equipo."
+  "calendar_settings_timezone_note": "Los eventos sin zona horaria siguen la zona elegida abajo o el reloj de este equipo.",
+  "mail_remote_images_title": "Imágenes remotas",
+  "mail_remote_images_help": "Cuándo se muestran en un mensaje las imágenes alojadas en internet. Zephium las descarga por sí mismo, solo por https y nunca en una ventana privada.",
+  "mail_remote_images_never": "Nunca",
+  "mail_remote_images_ask": "Preguntar en cada mensaje",
+  "mail_remote_images_always": "Siempre",
+  "mail_default_account_title": "Cuenta predeterminada para mensajes nuevos",
+  "mail_default_account_help": "Los mensajes nuevos parten de esta cuenta salvo que haya una sola cuenta abierta. Si se elimina la cuenta, se usa la primera.",
+  "mail_default_account_first": "Primera cuenta",
+  "calendar_time_zone_title": "Zona horaria",
+  "calendar_time_zone_help": "Los eventos sin zona horaria y las horas de los recordatorios usan esta zona.",
+  "calendar_time_zone_system": "Zona horaria de este equipo"
 }

@@ -2,8 +2,10 @@
   The reading pane. Plain text is drawn as text. HTML is sanitised first and
   then shown in a sandboxed frame with no scripts, no same-origin access and a
   CSP that allows no network, so it cannot run code or call out. Remote images
-  wait for "Load images", per message: the backend fetches the https ones and
-  they are shown as data URLs, so the frame still never touches the network.
+  wait for "Load images", per message, unless the setting `mail.remote_images`
+  says "always" (the same backend fetch runs on opening) or "never" (no button):
+  the backend fetches the https ones and they are shown as data URLs, so the
+  frame still never touches the network.
   Links never navigate here (the frame has no script to report a click): they
   are listed below the message, and their real target is shown and opened as a
   browser tab on confirmation.
@@ -12,6 +14,7 @@
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
   import { commands } from "$shared/ipc/bindings";
+  import { preferences } from "$domain/preferences";
   import * as m from "$shared/i18n/messages";
   import {
     displayName,
@@ -98,6 +101,17 @@
     if (rendered) void store.loadRemoteImages(rendered.remoteUrls);
   }
 
+  const imagePolicy = $derived(preferences.value("mail.remote_images"));
+
+  // "Always": ask the backend once per opened message. A refusal (a private
+  // window is in front, offline) leaves the state "failed" and is not retried
+  // here; the banner and its button stay for a manual try.
+  $effect(() => {
+    if (imagePolicy !== "always" || !rendered || rendered.remoteUrls.length === 0) return;
+    if (remote?.state !== "idle") return;
+    loadImages();
+  });
+
   /** Opens the shown target as a browser tab; the pane itself never navigates. */
   function openTarget() {
     // A mail address opens Mail's own compose, never another application.
@@ -161,7 +175,7 @@
         {:else}
           <span>{m.mail_images_blocked()}</span>
         {/if}
-        {#if remote?.state !== "ready" && rendered.remoteUrls.length > 0}
+        {#if remote?.state !== "ready" && rendered.remoteUrls.length > 0 && imagePolicy !== "never"}
           <Button size="compact" pending={remote?.state === "loading"} onclick={loadImages}>
             {m.mail_load_images()}
           </Button>

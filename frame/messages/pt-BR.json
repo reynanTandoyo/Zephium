@@ -4114,5 +4114,16 @@
   "section_calendar": "Calendário",
   "section_calendar_description": "Contas, assinaturas de agendas, lembretes e convites do calendário.",
   "calendar_settings_invitations": "Convites",
-  "calendar_settings_timezone_note": "Eventos sem fuso horário seguem o relógio deste computador."
+  "calendar_settings_timezone_note": "Eventos sem fuso horário seguem o fuso escolhido abaixo ou o relógio deste computador.",
+  "mail_remote_images_title": "Imagens remotas",
+  "mail_remote_images_help": "Quando imagens hospedadas na internet aparecem em uma mensagem. O Zephium as busca por conta própria, só por https e nunca em uma janela privada.",
+  "mail_remote_images_never": "Nunca",
+  "mail_remote_images_ask": "Perguntar a cada mensagem",
+  "mail_remote_images_always": "Sempre",
+  "mail_default_account_title": "Conta padrão para novas mensagens",
+  "mail_default_account_help": "Novas mensagens partem desta conta, a menos que apenas uma conta esteja aberta. Uma conta removida é substituída pela primeira.",
+  "mail_default_account_first": "Primeira conta",
+  "calendar_time_zone_title": "Fuso horário",
+  "calendar_time_zone_help": "Eventos sem fuso horário e horários de lembretes usam este fuso.",
+  "calendar_time_zone_system": "Fuso horário deste computador"
 }

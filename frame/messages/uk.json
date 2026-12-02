@@ -4114,5 +4114,16 @@
   "section_calendar": "Календар",
   "section_calendar_description": "Облікові записи, підписки, нагадування й запрошення календаря.",
   "calendar_settings_invitations": "Запрошення",
-  "calendar_settings_timezone_note": "Події без часового поясу йдуть за годинником цього комп’ютера."
+  "calendar_settings_timezone_note": "Події без часового поясу дотримуються поясу, вибраного нижче, або годинника цього комп’ютера.",
+  "mail_remote_images_title": "Віддалені зображення",
+  "mail_remote_images_help": "Коли зображення з інтернету показуються в листі. Zephium завантажує їх сам, лише через https і ніколи в приватному вікні.",
+  "mail_remote_images_never": "Ніколи",
+  "mail_remote_images_ask": "Питати для кожного листа",
+  "mail_remote_images_always": "Завжди",
+  "mail_default_account_title": "Обліковий запис за замовчуванням для нових листів",
+  "mail_default_account_help": "Нові листи створюються з цього запису, якщо не відкрито лише один запис. Видалений запис замінюється першим.",
+  "mail_default_account_first": "Перший запис",
+  "calendar_time_zone_title": "Часовий пояс",
+  "calendar_time_zone_help": "Події без часового поясу та час нагадувань використовують цей пояс.",
+  "calendar_time_zone_system": "Часовий пояс цього комп’ютера"
 }

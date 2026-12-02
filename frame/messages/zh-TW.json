@@ -4114,5 +4114,16 @@
   "section_calendar": "行事曆",
   "section_calendar_description": "行事曆的帳號、訂閱、提醒與邀請。",
   "calendar_settings_invitations": "邀請",
-  "calendar_settings_timezone_note": "沒有時區的活動依這台電腦的時鐘顯示。"
+  "calendar_settings_timezone_note": "沒有時區的行程使用下方選擇的時區，或此電腦的時鐘。",
+  "mail_remote_images_title": "遠端圖片",
+  "mail_remote_images_help": "何時在郵件中顯示託管於網際網路的圖片。Zephium 自行擷取，僅透過 https，且絕不在私密視窗中擷取。",
+  "mail_remote_images_never": "從不",
+  "mail_remote_images_ask": "每封郵件詢問",
+  "mail_remote_images_always": "一律",
+  "mail_default_account_title": "新郵件的預設帳戶",
+  "mail_default_account_help": "除非只開啟了一個帳戶，新郵件會從此帳戶開始。帳戶被移除後改用第一個帳戶。",
+  "mail_default_account_first": "第一個帳戶",
+  "calendar_time_zone_title": "時區",
+  "calendar_time_zone_help": "沒有時區的行程與提醒時間使用此時區。",
+  "calendar_time_zone_system": "此電腦的時區"
 }

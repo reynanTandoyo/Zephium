@@ -4114,5 +4114,16 @@
   "section_calendar": "Takvim",
   "section_calendar_description": "Takvim için hesaplar, abonelikler, hatırlatıcılar ve davetler.",
   "calendar_settings_invitations": "Davetler",
-  "calendar_settings_timezone_note": "Saat dilimi olmayan etkinlikler bu bilgisayarın saatini izler."
+  "calendar_settings_timezone_note": "Saat dilimi olmayan etkinlikler aşağıda seçilen dilimi ya da bu bilgisayarın saatini izler.",
+  "mail_remote_images_title": "Uzak görseller",
+  "mail_remote_images_help": "İnternette barındırılan görsellerin iletide ne zaman gösterileceği. Zephium bunları kendisi, yalnızca https üzerinden ve özel pencerede asla getirmez.",
+  "mail_remote_images_never": "Asla",
+  "mail_remote_images_ask": "Her ileti için sor",
+  "mail_remote_images_always": "Her zaman",
+  "mail_default_account_title": "Yeni iletiler için varsayılan hesap",
+  "mail_default_account_help": "Tek bir hesap açık değilse yeni iletiler bu hesaptan başlar. Kaldırılan hesabın yerine ilk hesap kullanılır.",
+  "mail_default_account_first": "İlk hesap",
+  "calendar_time_zone_title": "Saat dilimi",
+  "calendar_time_zone_help": "Saat dilimi olmayan etkinlikler ve hatırlatıcı saatleri bu dilimi kullanır.",
+  "calendar_time_zone_system": "Bu bilgisayarın saat dilimi"
 }
