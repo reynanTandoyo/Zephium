@@ -5,7 +5,6 @@
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
   import Switch from "$shared/ui/Switch";
-  import FeatureSwitch from "../FeatureSwitch.svelte";
   import WorkWebsiteData from "../WorkWebsiteData.svelte";
   import WorkScreenshotSites from "../WorkScreenshotSites.svelte";
   import * as settings from "../../lib/settings-state.svelte";
@@ -13,7 +12,6 @@
   let regular = $derived(!!profile && profile.kind !== "incognito");
 </script>
 
-<FeatureSwitch feature="work" card />
 {#if preferences.enabled("work") && preferences.aiEnabled()}
   <SettingsGroup title={m.settings_work_privacy()}>
     <SettingsRow
