@@ -93,6 +93,23 @@
     void browserPage.open("settings");
   }
   // The sidebar's own menu stands where the engine would offer Reload.
+  // The heavy pages load on first use, so the first click on one waits for its
+  // chunk. Fetch them once the window is idle: the click then finds them ready.
+  // (Removed in c11c260a7 for a 4px shift of the Site panel; the cause was a
+  // cascade-order tie in UtilityTray, fixed there, T-226.)
+  onMount(() => {
+    const warm = () => {
+      for (const load of [loadSettings, loadMailPage, loadCalendarPage])
+        void load().catch(() => {});
+    };
+    const idle = window.requestIdleCallback;
+    if (typeof idle === "function") {
+      const id = idle.call(window, warm, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(warm, 1500);
+    return () => window.clearTimeout(id);
+  });
   onMount(() =>
     installChromeMenu((event) => {
       if (!(event.target instanceof Element) || !event.target.closest(".browser-sidebar")) return;
@@ -520,16 +537,27 @@
                 </UtilityTray>
               {/snippet}
             </AddressField>
-            <!-- A mode floats its page over the whole window, sidebar included. -->
-            {#if !inMode}<SidebarPagePermission />{/if}
-
-            <HidingBar />
-            {#if splitting}<div class="flex shrink-0 items-center gap-1 px-3 pb-1">
-                <p class="flex-1 text-[12px] text-accent" aria-live="polite">{m.choose_split()}</p>
-                <Button variant="ghost" bind:ref={splitCancel} onclick={() => finishSplit()}
-                  >{m.action_cancel()}</Button
-                >
-              </div>{/if}
+            <!--
+            Notices that belong to the page (a permission question, the hiding
+            picker, the split prompt) are drawn over the top of the tab list in a
+            zero-height layer, never as a row of their own: the list stays where
+            it is while they come and go (DEC-022, T-217).
+          -->
+            <div class="notice-layer" data-notice-layer>
+              <div class="notice-layer-body">
+                <!-- A mode floats its page over the whole window, sidebar included. -->
+                {#if !inMode}<SidebarPagePermission />{/if}
+                <HidingBar />
+                {#if splitting}<div class="flex shrink-0 items-center gap-1 px-3 py-1">
+                    <p class="flex-1 text-[12px] text-accent" aria-live="polite">
+                      {m.choose_split()}
+                    </p>
+                    <Button variant="ghost" bind:ref={splitCancel} onclick={() => finishSplit()}
+                      >{m.action_cancel()}</Button
+                    >
+                  </div>{/if}
+              </div>
+            </div>
             <SidebarBody
               bind:this={sidebarBody}
               pinned={tree.pinned}
@@ -839,6 +867,28 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
+  }
+
+  /* A zero-height anchor between the field and the list: what it holds is laid
+     over the top of the list, so showing or hiding it moves nothing. */
+  .notice-layer {
+    position: relative;
+    z-index: 40;
+    flex: none;
+    block-size: 0;
+  }
+
+  .notice-layer-body {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    border-radius: var(--radius-row);
+    background: var(--color-surface, canvas);
+    box-shadow: var(--shadow-tile);
+  }
+
+  .notice-layer-body:not(:has(> *)) {
+    display: none;
   }
 
   .sidebar-mode-body[data-arriving="true"] {
