@@ -3717,10 +3717,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): verified on the merged tree 3aeb13641 (pushed to origin/main): pnpm frame check passes (svelte-check 0 errors and 0 warnings, eslint, stylelint, prettier, knip, 225 unit files / 1677 tests); frame build and check:styles pass; component tests run per folder with nothing else running: src/app/browser 185 passed, app/onboarding 13, features/settings 217, sidebar 56, mail 70, calendar, onboarding, extensions, webext, essentials, tabs and address all pass. The full test:component run still dies on this PC (the Chromium page closes on WorkLiftLook, see T-202). The installer Zephium Custom_1.0.5_x64-setup-batch2.exe was built from this tree. Not run: macOS, any native window.
 
 ### T-222 · Appearance: more interface sizes (12 to 18) and eight real open-source interface fonts
-- status: claimed
-- owner: agent-fonts
-- claimed: 2026-12-02T08:07+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
+- status: done
+- owner: agent-fonts2
 - priority: P2 · difficulty: 4 · type: feature · area: frame/src/features/settings and styles
 - why: The user asked (2026-12-02): interface size has only three choices (13, 14, 15), make it 12 to 18 or the largest that does not break the browser; the interface font has four styles (System, Rounded, Serif, Mono), make it about eight real open-source fonts.
 - summary: Widen the interface size choices, replace the four generic styles with eight bundled open-source fonts (plus System) that load only when chosen, and explain code font in the settings text.
@@ -3731,8 +3729,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Text: say in the Code font description what it is for (code blocks and shortcut keys in Work, Notes and Settings, not web pages) in all 13 locales; add strings for the new fonts; regenerate i18n.
   5. Tests: size list, font list, stored value migration, lazy load (the font file is requested only after choosing), picker rectangles. Run the frame checks and the budgets; explain any budget change exactly. List what needs a native run (real fonts on Windows).
 - accept: Sizes 12 to 18 (or the measured safe maximum) and eight bundled open-source fonts work, old stored values still load, licences are in the repository, the fonts load lazily, budgets are honest, and the frame checks pass.
+- commit: 72a44d423
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, reynan-claude): added
 - note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): the agent-fonts session ended before finishing and cannot be resumed. Its unfinished work (about 35 uncommitted files, incl. preferences.rs, tauri.conf.json, message catalogs) is still in C:\Project\Zephium\.claude\worktrees\agent-ad67211a22113808b (branch worktree-agent-ad67211a22113808b at b5b6173c6, based on the main before the second batch). Nothing of it is on main. Waiting for the user to decide: restart with a new agent that reviews that work, or start clean.
+- note (2026-12-02, agent-fonts2): forced claim (owner was agent-fonts)
+- note (2026-12-02, agent-fonts2): done — Sizes 12-18 all kept (audited in real Chromium en/ru/de-RTL, sidebar, settings, mail list/compose, calendar grid; mail row height and calendar event padding adapt). 9 fonts (system + 8 OFL woff2 subsets, lazy, license files + installer notice). Old rounded/serif/mono migrate to nunito/source-serif/jetbrains-mono. Code font text explains use. Ran: i18n, svelte-check 0/0, eslint, stylelint, prettier, knip, vitest unit 1682 pass, component settings 49f/223t, mail, calendar, app/browser pass, vite build + budgets (bundle-budgets.json re-recorded: browser +3KB js +2KB css, 8 lazy font sheets), cargo test -p zephium-core preferences, clippy zephium-core -D warnings, fmt check. Native Windows font look not hand checked.
 
 ### T-223 · Settings: pages for Mail and Calendar (accounts, notifications, reminders, rules and more), shown only while their feature is on
 - status: done
@@ -3756,20 +3758,26 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): verified on the merged tree 3aeb13641 (pushed to origin/main): pnpm frame check passes (svelte-check 0 errors and 0 warnings, eslint, stylelint, prettier, knip, 225 unit files / 1677 tests); frame build and check:styles pass; component tests run per folder with nothing else running: src/app/browser 185 passed, app/onboarding 13, features/settings 217, sidebar 56, mail 70, calendar, onboarding, extensions, webext, essentials, tabs and address all pass. The full test:component run still dies on this PC (the Chromium page closes on WorkLiftLook, see T-202). The installer Zephium Custom_1.0.5_x64-setup-batch2.exe was built from this tree. Not run: macOS, any native window.
 
 ### T-224 · Mail: a setting for loading remote images (never, ask, always) instead of per message only
-- status: open
-- owner: —
+- status: done
+- owner: agent-settings2
 - priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/settings
 - why: Wish from T-223: the Mail settings page has no remote-image choice because only the per-message action exists.
 - summary: Remote images wait for Load images on each message; a default per account needs a preference and a backend check.
+- commit: c5225e2ea
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, agent-nav): added
+- note (2026-12-02, agent-settings2): done — mail.remote_images never/ask/always (allow-list, default ask, ReadingPane auto-fetch via existing mail_fetch_remote_images, no button on never); verified: frame check 0/0 + unit 1677, component mail 7 files, settings 48 files, cargo test core+calendar, clippy -D warnings core/calendar/desktop, fmt
 
 ### T-225 · Mail: a default sending account and a time zone choice for Calendar
-- status: open
-- owner: —
+- status: done
+- owner: agent-settings2
 - priority: P3 · difficulty: 2 · type: feature · area: frame/src/features/settings
 - why: Wish from T-223: not invented in the UI because the backend has no such setting (floating times follow the machine clock).
 - summary: Settings has no default mail account and no calendar time zone selector; both need model and backend support first.
+- commit: c5225e2ea
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, agent-nav): added
+- note (2026-12-02, agent-settings2): done — mail.default_account (compose From, falls back to first) and calendar.time_zone (tz::set_preferred/viewer_zone for floating times, day starts, reminder labels; unknown/empty keeps machine zone); tests Rust tz+prefs, component Compose/MailCalendarChoices
 
 ### T-226 · Idle prefetch of the Settings, Mail and Calendar chunks shifts the Site panel by 4 px: find out why before bringing it back
 - status: open
