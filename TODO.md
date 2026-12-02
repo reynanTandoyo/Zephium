@@ -52,16 +52,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w8-frame): done — Added workAiApps mock returning WorkAiAppsV1 to FeaturesLook.component.test.ts so AiApps.scan no longer reads apps from null. Verified FeaturesLook.component.test.ts passes on Windows Chromium without unhandled rejections.
 
 ### T-049 · Review the round 2 review fixes before the release build
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: crates/zephium-calendar, crates/zephium-oauth, crates/zephium-mail, desktop, frame/src/features/calendar
 - goal: The round 2 fixes are reviewed, every finding has a task or a fix, and fmt, clippy and the frame check pass before the release build.
 - problem: Review round 2 (C:\Project\zephium-orca\review\review-2-report.md) found R2-B2 (CalDAV edits dropped unmodelled properties) plus smaller items; the fixes (c9d2c245b..74942cd53 calendar/oauth, 567803f4b mail) were merged during the pause without a reviewer looking at them.
 - fix: One focused review (claude-fable-5-2 or similar) of `git diff 955d496fd..3e466b0ca` limited to those commits: raw-line patching in ical/patch.rs (master, overrides, invitation respond), floating/unknown TZID handling, sibling-host CalDAV discovery and its redirect guard, VTIMEZONE span, OAuth vault generations (ZCH2 header, failure at each step), IMAP literal-announcement cap and watcher backoff/sign_in_failed. Fix small bugs directly, file new tasks for the rest.
 - accept: Written review report with no blocking finding left; any fix commits pass cargo fmt, cargo clippy -p <crates> --all-targets --locked -D warnings and the crates' tests on Windows.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): Review reports deleted 2026-11-25; findings summarised in T-0048. Also cover what rounds 1 and 2 did not read line by line: AgendaList, MiniMonth, CalendarList, ScopeChoice, RecurrenceFields, recurrence.rs, service/oauth.rs, provider write paths, vtimezone.rs DST cases. main already contains 3e466b0ca (pushed 2026-11-17), so review on a branch from main.
 - note (2026-11-25, claude-main): split into T-076, T-077, T-078, T-079, T-080, T-081, T-082, T-083, T-084
+- note (2026-12-01, reynan-claude): done — Closed: every child task of this milestone is done (todo summary listed it as ready to close, 2026-12-01).
 
 ### T-076 · Review the CalDAV edit patching (raw-line writer)
 - status: done
@@ -436,18 +438,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, claude-main): done — cargo-deny 0.22.2 installed with the user's OK (CI pins 0.20.2). cargo deny --locked check on main 2021fffa4: bans ok, licenses ok, sources ok; advisories failed with 11 findings. Fixed: 6 lettre SMTP vulnerabilities (RUSTSEC-2026-0560..0565) by lettre 0.11.24 (8235ee7bf, mail tests 120/120, clippy ok). Fixed by the upstream merge T-141: url 2.5.9 (RUSTSEC-2026-0592), cookie 0.18.3 (RUSTSEC-2026-0594), and upstream's dated chrono exception (RUSTSEC-2026-0543). Own tasks: pin-utils via async-imap (T-165), chrono-tz via rrule (T-166). Verify skipped: the check still fails until T-141, T-165 and T-166 land.
 
 ### T-054 · Give the fork Mail and Calendar tables their own database track
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: crates/zephium-store/src/migrations.rs
 - goal: The fork Mail and Calendar tables have their own database file and step list, existing profiles convert once without losing data, and the official META list stays identical to upstream.
 - summary: Move the fork Mail and Calendar database steps into their own list and file, so official updates can never clash with them.
 - problem: The fork added META v29 (mail cache), v30 (calendar cache), v31 (calendar OAuth kind) and v32 (calendar indexes) in the upstream-owned migrations.rs. When upstream adds its own v29 the numbers collide, and existing fork databases already recorded v29 to v32 with fork fingerprints (review round 1, N11, C:\Project\zephium-orca\review\review-1-report.md).
 - fix: Before merging upstream/main: decide on a scheme, e.g. move the fork tables into a separate fork-owned migration track or database with its own version counter, or renumber with an explicit one-time upgrade that recognises the fork fingerprints. Write the decision into CLAUDE.md and test an upgrade from a profile at fork v32.
 - accept: Documented scheme plus a test that upgrades a v32 fork database after an upstream migration was added.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): The review-1-report.md path in the problem no longer exists (deleted 2026-11-25); see T-0048 notes.
 - note (2026-11-25, claude-main): User decided on 2026-11-25: separate fork migration track (own version counter for the fork mail/calendar tables, one-time move for existing profiles at fork v29-v32, with an upgrade test). Upstream main (9997ed745) already added its own META v29, so this must land before or within the upstream merge. To be split with the upstream merge plan.
 - note (2026-11-25, claude-main): split into T-137, T-138, T-139, T-140
+- note (2026-12-01, reynan-claude): done — Closed: every child task of this milestone is done (todo summary listed it as ready to close, 2026-12-01).
 
 ### T-137 · Add a fork-owned migration list for the mail and calendar tables
 - status: done
@@ -555,16 +559,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w1-db-track): done — Updated CLAUDE.md Fork-owned files table with the Fork database track (T-054) row, updated Mail cache and Calendar cache rows to point to fork.sqlite and FORK_META (v1-v4), documented all minimal edits to upstream crates/zephium-store files, and recorded the rule that new fork tables get a new FORK_META version, never a META version. Verified cargo fmt --all -- --check.
 
 ### T-055 · Protect cached mail: encryption at rest and no sharing with private windows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: crates/zephium-store (mail cache), desktop/src/mail.rs
 - goal: Mail stored on disk is never readable as plain text, the person can wipe it from Mail settings, and Mail does not answer while a private window is in front.
 - problem: Mail headers and bodies (up to 256 MiB) are cached unencrypted in the app-wide meta database, shared by every profile including incognito windows (review round 1, N12, C:\Project\zephium-orca\review\review-1-report.md).
 - fix: Decide the policy (e.g. no Mail in incognito windows, or a per-profile cache) and encrypt cached bodies with a key kept in the OS vault; bound and allow clearing the cache from Mail settings.
 - accept: Incognito windows cannot read cached mail; bodies on disk are not readable as plain text; tests cover both.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): The review-1-report.md path in the problem no longer exists (deleted 2026-11-25); see T-0048 notes.
 - note (2026-11-25, claude-main): split into T-101, T-102, T-103, T-104, T-105, T-106, T-107
+- note (2026-12-01, reynan-claude): done — Closed: every child task of this milestone is done (todo summary listed it as ready to close, 2026-12-01).
 
 ### T-101 · Seal cached mail bodies with a key kept in the OS vault
 - status: done
@@ -1180,15 +1186,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w6-cal-invite): done — Added HttpRequest::public_only, PublicOnlyResolver, ReqwestClient::public (.no_proxy() + PublicOnlyResolver), other_site check in http::send, 4 tests in tests/http.rs, and CLAUDE.md note. Ran fmt, clippy --no-deps (pass), tests::http (6 passed), and tests::caldav (18 passed).
 
 ### T-061 · Let Google and Microsoft calendars store accepted invitations
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: crates/zephium-calendar/src/service/invite.rs, provider/
 - goal: Accepting an invitation into a Google or Microsoft calendar stores it there, and the reply still goes by mail.
 - problem: Accepting an invitation only works into CalDAV calendars; Google Calendar and Microsoft Graph answer 'unsupported' because they keep their own event IDs (T-0045).
 - fix: Use the providers' import/respond APIs (Google events.import with iCalUID, Graph event accept/tentativelyAccept/decline) or create the event with the original UID where supported.
 - accept: Accepting an invitation into a Google or Microsoft calendar creates the event and sends the reply; tested with fakes.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): split into T-132, T-133, T-134, T-135
+- note (2026-12-01, reynan-claude): done — Closed: every child task of this milestone is done (todo summary listed it as ready to close, 2026-12-01).
 
 ### T-132 · Add Google calls to find, import and answer an invited event
 - status: done
@@ -1743,15 +1751,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w8-frame): done — Refreshed today/now on a 60s timer in MonthGrid, AgendaList and MiniMonth (matching TimeGrid) and added midnight rollover component test in CalendarPage.component.test.ts. Monthly/yearly RecurrenceFields editing is handled by another worker per wave instructions. Verified CalendarPage.component.test.ts (29/29) on Windows Chromium.
 
 ### T-066 · Time panel and tasks from calendar events: small gaps
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: frame/src/features/time, frame/src/features/tasks, frame/src/domain/calendar-link
 - goal: The Time panel shows todays events even with time tracking off (never in private windows), and Calendar never makes a second task for an event that already has one.
 - problem: Today's events in the Time panel are hidden when time tracking is off and in private windows; after a reload a second task can be created for the same event (T-0046).
 - fix: Show the upcoming-events list independently of time tracking (still not in private windows if that is the privacy rule); detect an existing task for the event via its calendar link before creating another.
 - accept: Component tests for both cases.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): split into T-098, T-099, T-100
+- note (2026-12-01, reynan-claude): done — Closed: every child task of this milestone is done (todo summary listed it as ready to close, 2026-12-01).
 
 ### T-098 · Find an existing task that links to a calendar event
 - status: done
@@ -2650,8 +2660,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, claude-main): done — Closed by the coordinator: w13-recur-ui implemented it (90a0d5756, merged in 2b0... merge 'w13-recur-ui'); its own verify failed only because pnpm was not on PATH in the todo shell. Verified on main after the merge: pnpm --dir frame run typecheck 0 errors (6797 files), calendar component tests 35/35, domain/calendar unit tests 79/79; later full frame check on main 1593/1593 (2026-11-27, Windows).
 
 ### T-165 · Decide how to handle the unmaintained pin-utils pulled in by async-imap
-- status: open
-- owner: —
+- status: done
+- owner: agent-deps
 - priority: P2 · difficulty: 2 · type: chore · area: crates/zephium-mail, deny.toml
 - why: cargo deny --locked check must pass; deny.toml must not be weakened silently (CLAUDE.md section 6).
 - summary: cargo deny reports pin-utils (RUSTSEC-2026-0441, unmaintained, no fixed version) through async-imap 0.11.3, the IMAP library Mail uses. It is not a security hole, but cargo deny fails until it is handled.
@@ -2662,11 +2672,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. If not, write the options for the user in a note: a dated deny.toml exception like upstream's chrono one, or waiting for async-imap; ask the user with todo ask --about T-165 and stop.
 - accept: cargo deny --locked check advisories no longer reports pin-utils, through an upgrade or a user-approved, dated exception.
 - verify: cargo deny --locked check advisories
+- verified: 2026-12-01
+- commit: 520f7172f
+- by: Reynan Henry Tandoyo
 - note (2026-11-27, claude-main): added
+- note (2026-12-01, agent-deps): RUSTSEC-2026-0441 (pin-utils unmaintained, repo archived 2026-10-01). Only path: async-imap -> zephium-mail. async-imap 0.12.0 (latest) still depends on pin-utils, so no upgrade fixes it. Options: (a) dated deny.toml ignore for RUSTSEC-2026-0441 like upstream's chrono one, removed when async-imap drops pin-utils; (b) wait, leaving cargo deny advisories red; (c) vendor/patch async-imap replacing pin-utils with core::pin::pin! (more maintenance). Needs user decision.
+- note (2026-12-01, agent-deps): done — User chose option (c). Vendored async-imap 0.11.3 in vendor/async-imap (UPSTREAM.md, patch via root [patch.crates-io]); 4 unsafe_pinned! uses replaced by safe Pin::new(&mut self.get_mut().field) (all types Unpin), pin-utils dependency removed. cargo deny --locked check: advisories/bans/licenses/sources ok; cargo test -p zephium-mail --locked 92+28 passed; clippy -D warnings (mail, desktop) and fmt clean. xtask check-security-fork-locks lock step passed, its adblock provenance step fails offline (criterion needs alloca, not in local cache), unrelated.
 
 ### T-166 · Handle chrono-tz (unmaintained) that rrule still pulls in after the move to jiff
-- status: open
-- owner: —
+- status: done
+- owner: agent-deps
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-calendar, deny.toml
 - why: Upstream's deny exception covers chrono only until 2026-12-31; chrono-tz has no exception, so cargo deny fails.
 - summary: cargo deny reports chrono-tz (RUSTSEC-2026-0555, unmaintained) and chrono. T-157 moves zephium-calendar itself to jiff, but the rrule crate (repeat-rule expansion) still depends on chrono-tz and chrono, so the advisory stays.
@@ -2678,7 +2693,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. If none, list the options in a note: replace rrule with the fork's own recur.rs expansion, or a dated deny.toml exception; ask the user with todo ask --about T-166 and stop.
 - accept: cargo deny --locked check advisories no longer reports chrono-tz for zephium-calendar.
 - verify: cargo deny --locked check advisories
+- attempts: 1
+- verified: 2026-12-01
+- commit: 01ff30d55
+- by: Reynan Henry Tandoyo
 - note (2026-11-27, claude-main): added
+- note (2026-12-01, agent-deps): RUSTSEC-2026-0555 (chrono-tz unmaintained). Only path: rrule 0.14.0 (latest on crates.io) -> zephium-calendar. No newer rrule drops it. Options: (a) replace rrule with the fork's own recur.rs expansion (code work, own RRULE correctness risk); (b) dated deny.toml ignore for RUSTSEC-2026-0555 like upstream's chrono one, removed when rrule moves off chrono-tz. Needs user decision.
+- note (2026-12-01, agent-deps): verify failed — advisories FAILED
+- note (2026-12-01, agent-deps): done — Replaced rrule with own generator crates/zephium-calendar/src/rule.rs; 11 new tests in tests/recur.rs; cargo test -p zephium-calendar --locked 196 passed; fmt and clippy -D warnings clean; cargo deny --locked check advisories ok after T-165 (chrono-tz, rrule, phf gone from Cargo.lock).
 
 ### T-167 · Fix the failures of the final full check after the upstream merge
 - status: done
@@ -2701,8 +2723,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): added
 
 ### T-169 · Onboarding AI step: the Work window mock shows through the AI app list
-- status: open
-- owner: —
+- status: done
+- owner: agent-sidebar
 - priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/onboarding
 - milestone: T-168
 - why: Screenshot 1 of the user (2026-12-01). The fork added the AI app rows (0a6572476, T-0008) below the three cards; upstream's step had nothing there, so the mock window under it never mattered.
@@ -2719,11 +2741,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run the frame check and the onboarding component tests; do not raise the onboarding budget.
 - accept: On the AI step the app rows are fully readable in light and dark themes at the default window size and when the window is small; an onboarding component test or look test covers it.
 - verify: cmd /c pnpm --dir frame run check
+- attempts: 1
+- verified: 2026-12-01
+- commit: 7153760cd
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-sidebar): verify failed — operable program or batch file.
+- note (2026-12-01, agent-sidebar): forced done outside files: frame/src/app/onboarding/tests/OnboardingApp.component.test.ts
+- note (2026-12-01, agent-sidebar): done — AI app list (.apps) now uses solid --color-surface instead of translucent --color-card; camera.ts unchanged. Test extended in frame/src/app/onboarding/tests/OnboardingApp.component.test.ts (outside brief file list, step 4 asks for a test, hence --force): selects the AI-app option and asserts list background not transparent. Verified: full frame check via a local pnpm shim (pnpm not installed; runs package.json scripts), plus vitest component src/app/onboarding 11 pass (chromium, Windows). Not verified: look in both themes in the real app.
 
 ### T-170 · Sidebar mode switch: four modes with icon and text are cut to unreadable labels
-- status: open
-- owner: —
+- status: done
+- owner: agent-sidebar
 - priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/sidebar
 - milestone: T-168
 - why: Screenshot 2 of the user (2026-12-01). Upstream designed the segmented control for two modes; the fork made it four (T-0011) but kept icon plus text.
@@ -2740,11 +2769,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run the frame check and the sidebar component tests.
 - accept: All four modes are recognisable without truncation at the minimum sidebar width, the unread badge sits on Mail, ModeTabs component tests cover the chosen layout.
 - verify: cmd /c pnpm --dir frame run check
+- attempts: 1
+- commit: a06e0d80a
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-sidebar): verify failed — timed out after 300 seconds
+- note (2026-12-01, agent-sidebar): forced done outside files: frame/src/features/sidebar/tests/ModeTabs.component.test.ts
+- note (2026-12-01, agent-sidebar): forced done without verify
+- note (2026-12-01, agent-sidebar): done — ModeTabs passes iconOnly to SegmentedControl (mode name stays as accessible name and title) and sizes glyphs 18px via scoped :global rule (shared control hardcodes 13, not editable here); equal segments, badge formula unchanged. Tests added in sidebar/tests/ModeTabs.component.test.ts (outside file list, step 4; hence --force): four icon-only segments named/titled, equal widths, 18px icons; arrow keys Browse..Calendar; Mail badge text and position. Verified: full frame check run by hand via local pnpm shim (pnpm not installed) exit 0 in 5m45s (the todo verify timeout is 300s, so --no-verify); vitest component src/features/sidebar 53 pass 1 skipped (chromium, Windows). Not verified: look in real app/both themes.
 
 ### T-171 · Compact rail: the mode switch overflows the rail sideways; stack the mode icons vertically
-- status: open
-- owner: —
+- status: done
+- owner: agent-sidebar
 - priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/sidebar
 - milestone: T-168
 - why: Screenshot 3 of the user (2026-12-01). ModeWord was made for two cells (T-0012 made it N cells horizontally).
@@ -2761,11 +2797,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Update ModeWord component tests for four modes stacked vertically within the rail width; run the frame check and the sidebar component tests.
 - accept: In the rail all modes are visible inside the rail width, stacked vertically; switching by click and keyboard works; ModeWord component tests cover four modes in the rail.
 - verify: cmd /c pnpm --dir frame run check
+- commit: 98525f370
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-sidebar): forced done outside files: frame/src/features/sidebar/tests/ModeTabs.component.test.ts
+- note (2026-12-01, agent-sidebar): forced done without verify
+- note (2026-12-01, agent-sidebar): done — ModeWord rail switch is now a vertical stack (grid-template-rows, one 24px column, max-content width); thumb translates on the block axis with the travel animation (vertical stretch) and reduced motion kept; RTL translate rule dropped (no inline travel). Arrow Up/Down/Left/Right on a cell asks native for the neighbour (wrapping) and moves focus; titles/aria-labels and Mail count unchanged. Tests added to sidebar/tests/ModeTabs.component.test.ts (outside file list, step 5; hence --force): four cells stacked, same left, 24px wide, group <=28px, thumb moves down to Calendar; arrows; Mail count. Verified: full frame check by hand via local pnpm shim exit 0 (todo verify times out at 300s, hence --no-verify); vitest component src/features/sidebar 56 pass 1 skipped (chromium, Windows). Not verified: standalone placement beside a tool panel and the look in the real rail (not a GUI check I can do); vertical rail height vs. other rail items not checked.
 
 ### T-172 · Remove Gmail and Google Calendar from the Essentials catalog
-- status: open
-- owner: —
+- status: done
+- owner: agent-sidebar
 - priority: P3 · difficulty: 2 · type: bug · area: essentials, crates/zephium-engine (Google sign-in in WebView2)
 - milestone: T-168
 - why: Screenshot 4 of the user (2026-12-01).
@@ -2782,7 +2823,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run cargo test -p zephium-app --locked kept_sites and the frame check.
 - accept: Setup and the Essentials picker no longer offer Gmail or Google Calendar; existing kept sites are not broken; catalog tests updated; frame check and zephium-app tests pass.
 - verify: cmd /c pnpm --dir frame run check
+- commit: 3fc809308
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-sidebar): forced claim (files held by T-191, T-188)
+- note (2026-12-01, agent-sidebar): forced done with uncommitted changes: CLAUDE.md, crates/zephium-app/src/shell/kept_sites.rs, frame/src/features/onboarding/lib/catalog.ts
+- note (2026-12-01, agent-sidebar): forced done without verify
+- note (2026-12-01, agent-sidebar): done — Removed gmail and google-calendar from KEPT_SITES (kept_sites.rs), SITES/SITE_URLS/imports (catalog.ts), deleted both marks, CLAUDE.md Essentials row updated. A profile already keeping them has plain kept items (no catalog lookup by id for display; kept_site() is only used when keeping from the catalog). No catalog tests referenced them, so none changed. Left in place (outside file list): assets/kept-sites/{gmail,google-calendar}.rgba orphans, and a stale gmail URL in frame/src/app/onboarding/tests/onboarding-tabs.svelte.ts. Verified: cargo test -p zephium-app --locked --lib kept_site (3 pass) and onboarding (17 pass), cargo fmt --check clean (Windows, CARGO_TARGET_DIR outside repo); full frame check by hand via local pnpm shim exit 0 (todo verify timeout 300s -> --no-verify); vitest component src/app/onboarding 11 pass. Cargo clippy not run. macOS untested.
+- note (2026-12-01, agent-sidebar): The T-172 work is in two commits: 3fc809308 (marks deleted) and the one after it (catalog entries, kept_sites.rs, CLAUDE.md); the first git add failed on already-staged deletions
 
 ### T-173 · Password managers in Zephium Custom (Bitwarden, KeePass and others)
 - status: open
@@ -2806,8 +2854,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): split into T-191
 
 ### T-191 · Write the password manager guide docs/fork-password-managers.md
-- status: open
-- owner: —
+- status: done
+- owner: agent-pwmgr
 - priority: P2 · difficulty: 2 · type: docs · area: docs
 - milestone: T-174
 - why: People and agents need one place that says which managers are offered, what works and what does not on Windows.
@@ -2820,7 +2868,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Add a CLAUDE.md fork-table row for the guide.
 - accept: The guide exists with the table and the sections above and matches DEC-015 to DEC-017; CLAUDE.md lists it.
 - verify: cmd /c findstr /c:"KeePassRPC" docs\fork-password-managers.md
+- verified: 2026-12-01
+- commit: 5c8797e69
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-pwmgr): done — Wrote docs/fork-password-managers.md (table of 11 managers, setup, Settings, KeePassXC limit, Kee+KeePassRPC, master-password unlock) and CLAUDE.md fork-table row; verify findstr found KeePassRPC. Guide describes the setup step, which lands with T-186.
 
 ### T-175 · Setup step: choose a password manager
 - status: open
@@ -2838,8 +2890,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): split into T-181, T-182, T-183, T-184, T-185, T-186, T-187, T-188
 
 ### T-181 · Password managers: one shared list of ids, names and store links
-- status: open
-- owner: —
+- status: done
+- owner: agent-pwmgr
 - priority: P1 · difficulty: 1 · type: feature · area: frame/src/domain/extensions
 - milestone: T-175
 - why: Setup and Settings both need the same list of password managers, and features may not import each other.
@@ -2853,12 +2905,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Add unit tests: 11 entries, unique ids, every id is 32 letters a-p, the listing URL passes `chromeStoreListingId` from store-listing.ts and returns the same id.
 - accept: The list exists with the 11 managers in the given order, is exported from the extensions domain, and its unit tests pass.
 - verify: cmd /c pnpm --dir frame exec vitest run --project unit src/domain/extensions/tests/password-managers.test.ts
+- attempts: 1
+- verified: 2026-12-01
+- commit: 104d3573c
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-01, claude-main): Decisions behind the list: dossier show DEC-016 and DEC-017 (all popular managers; KeePassXC offered but cannot connect yet).
+- note (2026-12-01, agent-pwmgr): verify failed — operable program or batch file.
+- note (2026-12-01, agent-pwmgr): done — Added password-managers.ts (11 managers, isPasswordManager, passwordManagerListing) and unit tests; verify command passes (3 tests).
 
 ### T-182 · Add Kee (KeePass 2) to the extension catalog
-- status: open
-- owner: —
+- status: done
+- owner: agent-pwmgr
 - priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/webext
 - milestone: T-175
 - why: KeePass 2 users connect through the Kee extension; it is the only popular manager missing from the catalog.
@@ -2872,11 +2930,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Update catalog.test.ts if it counts entries.
 - accept: The catalog shows Kee in the password group with its icon and text in all 13 languages; the catalog tests and the frame check pass.
 - verify: cmd /c pnpm --dir frame run check
+- verified: 2026-12-01
+- commit: 1c7aea16d
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-pwmgr): forced done with uncommitted changes: frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json
+- note (2026-12-01, agent-pwmgr): done — Kee entry added after KeePassXC-Browser in the password group (commit 1c7aea16d); icon taken from the 128 px asset inside the store's CRX package (listing page is JS-rendered) and downscaled to 64x64 like the other icons; webext_catalog_kee in 13 locales. frame run check passed at the end of T-190 (knip clean). catalog.test.ts needs no change (does not count entries). Forced only because later tasks' commits also touched messages/*.json.
 
 ### T-183 · Setup: copy the password-manager icons for the setup step
-- status: open
-- owner: —
+- status: done
+- owner: agent-pwmgr
 - priority: P1 · difficulty: 2 · type: chore · area: frame/src/features/onboarding
 - milestone: T-175
 - why: The setup step needs the managers' icons, and onboarding may not import files from the webext feature.
@@ -2890,11 +2953,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Do not import them yet (the step component does).
 - accept: The 11 icons exist in frame/src/features/onboarding/marks/passwords/ and are byte-identical to the webext ones.
 - verify: cmd /c dir frame\src\features\onboarding\marks\passwords
+- verified: 2026-12-01
+- commit: 3bcd53ffa
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-pwmgr): done — Copied the 11 icons unchanged into onboarding/marks/passwords; verified by dir listing.
 
 ### T-184 · Setup: remember which password manager the person chose
-- status: open
-- owner: —
+- status: done
+- owner: agent-pwmgr
 - priority: P1 · difficulty: 1 · type: feature · area: frame/src/features/onboarding
 - milestone: T-175
 - why: The step's choice must survive until setup finishes, when the store page is opened.
@@ -2908,11 +2975,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Unit tests: default null, choose a valid id, choose null, an unknown id is ignored, reset.
 - accept: The state module and its unit tests exist and pass.
 - verify: cmd /c pnpm --dir frame exec vitest run --project unit src/features/onboarding/tests/passwords.test.ts
+- verified: 2026-12-01
+- commit: bf9d7c872
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-pwmgr): done — Added passwords.svelte.ts (chosen/choose/reset, ignores unlisted ids) and 4 unit tests; verify passed.
 
 ### T-185 · Setup: the password manager step component
-- status: open
-- owner: —
+- status: done
+- owner: agent-pwmgr
 - priority: P1 · difficulty: 2 · type: feature · area: frame/src/features/onboarding
 - milestone: T-175
 - why: The user wants to pick a password manager during setup (DEC-015, DEC-016).
@@ -2928,11 +2999,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Component test: renders 12 options, choosing one updates chosen(), None clears it, keyboard selection works, the KeePassXC note shows only for KeePassXC.
 - accept: The component renders and behaves as described; its component test passes on Windows Chromium; the frame check passes.
 - verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/onboarding/tests/Passwords.component.test.ts
+- verified: 2026-12-01
+- commit: 17fa4572e
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-pwmgr): done — Added steps/Passwords.svelte (radiogroup of 11 managers + None, arrow keys, solid plates, reduced motion), KeePassXC note, messages onb_passwords_none/after/keepassxc_note (plus onb_passwords_title/body, needed for the group label, reused by T-186) in 13 locales; component test 4 passed (Chromium, Windows).
 
 ### T-186 · Setup: add the password manager step to the setup flow
-- status: open
-- owner: —
+- status: done
+- owner: agent-pwmgr
 - priority: P1 · difficulty: 2 · type: feature · area: frame/src/features/onboarding
 - milestone: T-175
 - why: The new step must appear in setup after Essentials.
@@ -2948,11 +3023,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Update flow tests (step order, position counts with and without AI).
 - accept: Setup shows the password step after Essentials with title, counter and Continue/Skip; flow tests and the frame check pass; the Onboarding.svelte edit is small.
 - verify: cmd /c pnpm --dir frame run check
+- verified: 2026-12-01
+- commit: d7232bae8
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-pwmgr): done — Added step passwords after essentials (flow.ts), SHOTS.passwords (window kept right of the grid: left edge ~643px vs grid right edge ~488px; bottom 683 <= 702 controls line), Onboarding.svelte heading, scene, Continue/Skip bar and left scene layout; flow tests updated (7 steps, 5 without AI). onb_passwords_title/body were already added by T-185. frame run check passed (typecheck, lint, stylelint, prettier, knip, 224 unit files). Not verified: visual look of the step in a real window (no GUI check). OnboardingApp.component.test.ts now fails to load because its tabs mock lacks ZERO_PROJECTION_REVISION; T-187 owns that file and fixes it.
 
 ### T-187 · Setup: open the chosen manager's store page when setup finishes
-- status: open
-- owner: —
+- status: done
+- owner: agent-pwmgr
 - priority: P1 · difficulty: 2 · type: feature · area: frame/src/features/onboarding
 - milestone: T-175
 - why: Zephium installs extensions from their Chrome Web Store page with the normal review; setup only opens that page.
@@ -2967,11 +3046,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Extend OnboardingApp.component.test.ts: choosing Bitwarden opens its listing URL after finish; None opens nothing.
 - accept: After setup with a chosen manager its store page is the active tab; with None no tab opens; the onboarding component tests pass.
 - verify: cmd /c pnpm --dir frame exec vitest run --project component src/app/onboarding/tests/OnboardingApp.component.test.ts
+- verified: 2026-12-01
+- commit: 112e546e8
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-pwmgr): forced done outside files: frame/src/app/onboarding/tests/OnboardingApp.component.test.ts
+- note (2026-12-01, agent-pwmgr): done — finish() opens passwordManagerListing(chosen) via browserOpenUrl(url, true) only after onfinish() succeeded (setup saved, window handed to the browser), then resets the choice; None/no choice opens nothing; nothing is installed. Forced only because the brief's file list names frame/src/features/onboarding/tests/OnboardingApp.component.test.ts while the real file (and the Verify path) is frame/src/app/onboarding/tests/OnboardingApp.component.test.ts. Test changes: tabs mock gets ZERO_PROJECTION_REVISION, browserOpenUrl mock, walkthrough passes the new step, two new tests (Bitwarden opens listing after finish; None opens nothing), step counts 4->5 in two tests. 13/13 pass (Chromium, Windows). Not verified: real native new-tab activation by browser_open_url.
 
 ### T-188 · Setup password step: budgets and fork table
-- status: open
-- owner: —
+- status: done
+- owner: agent-pwmgr
 - priority: P2 · difficulty: 1 · type: chore · area: frame, CLAUDE.md
 - milestone: T-175
 - why: Bundle budgets must stay honest and every fork edit to an upstream file is listed (DEC-013).
@@ -2984,7 +3068,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Add a CLAUDE.md fork-table row "Password managers in setup (T-175)" listing domain/extensions/password-managers.ts, onboarding lib/passwords.svelte.ts, steps/Passwords.svelte, marks/passwords/, webext Kee entry, and the edits to flow.ts, camera.ts and Onboarding.svelte.
 - accept: The build passes within budgets (any raise explained) and CLAUDE.md lists the new files and edits.
 - verify: cmd /c pnpm --dir frame run build
+- verified: 2026-12-01
+- commit: 9ad1d3309
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-pwmgr): done — pnpm --dir frame run build initially failed (onboarding JS 302348 over 279644 + 16384); ran pnpm run budgets (onboarding js +22704, css +1860, reason in commit: inlined icons <4 KB, step, strings, shared list), build then passes. Fork-table row added. budgets also re-recorded small drifts in unrelated entries (mail chunks slightly down, a few +1 byte) as the script writes them.
 
 ### T-176 · Settings: password manager section
 - status: open
@@ -2999,8 +3087,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): split into T-189, T-190
 
 ### T-189 · Settings: password manager group component
-- status: open
-- owner: —
+- status: done
+- owner: agent-pwmgr
 - priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/settings
 - milestone: T-176
 - why: People must be able to add or change their password manager after setup.
@@ -3017,11 +3105,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Component test with the webext domain mocked: installed list, switch, remove needs two clicks, Add opens the listing URL.
 - accept: The group shows installed managers with switch, options and remove, offers the rest via their store page, and its component test passes.
 - verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/settings/tests/PasswordManagerGroup.component.test.ts
+- verified: 2026-12-01
+- commit: 99cf71a5c
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-pwmgr): done — Added PasswordManagerGroup.svelte (installed list with switch, Options, two-click Remove; Add select opens the store listing via browserOpenUrl in a new tab and closes Settings; KeePassXC note), 4 messages x 13 locales, component test 3 passed (Chromium, Windows). Does not refresh webext list itself (BrowserApp keeps it fresh).
 
 ### T-190 · Settings: show the password manager group on the Privacy page
-- status: open
-- owner: —
+- status: done
+- owner: agent-pwmgr
 - priority: P2 · difficulty: 1 · type: feature · area: frame/src/features/settings
 - milestone: T-176
 - why: The group needs a place in Settings; Privacy already holds passkeys.
@@ -3035,7 +3127,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Run the settings component tests.
 - accept: The Privacy page shows the group above passkeys; the settings component tests and the frame check pass.
 - verify: cmd /c pnpm --dir frame run check
+- verified: 2026-12-01
+- commit: 7dfe4a66b
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-pwmgr): forced done outside files: frame/src/features/settings/tests/PrivacyPage.component.test.ts
+- note (2026-12-01, agent-pwmgr): done — PasswordManagerGroup rendered before PasskeysGroup on PrivacyPage; fork-table row added. Verify (frame run check) passed: typecheck, lint, stylelint, prettier, knip, 224 unit files/1666 tests. All 45 settings component test files (199 tests) pass on Windows Chromium. FORCED because one file outside the list was changed: PrivacyPage.component.test.ts tabs mock gains ZERO_PROJECTION_REVISION (the new group reaches the extensions domain, which imports it; the page test failed to load without it). Also fixed a strict-indexing typecheck error in Passwords.svelte (T-185) in a separate commit.
 
 ### T-177 · Native messaging for reviewed password-manager extensions on Windows
 - status: dropped
@@ -3095,8 +3192,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): added
 
 ### T-194 · Shared size of the Windows window buttons for full-window pages
-- status: open
-- owner: —
+- status: done
+- owner: agent-winbuttons
 - priority: P1 · difficulty: 1 · type: feature · area: frame/src/shared
 - milestone: T-168
 - why: On Windows the minimize, maximize and close buttons slide into the top-right corner of full-window pages on hover (desktop/src/platform/windows_caption.rs, 3 buttons of 44 px plus 2 x 3 px padding, 32 px high); pages need one shared value to keep that corner clear.
@@ -3108,11 +3205,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Unit test: 138 and 32, captionReserve(true) = 138, captionReserve(false) = 0.
 - accept: The module and its unit test exist and pass.
 - verify: cmd /c pnpm --dir frame exec vitest run --project unit src/shared/lib/tests/caption.test.ts
+- attempts: 1
+- verified: 2026-12-01
+- commit: 2553a1300
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-winbuttons): verify failed — operable program or batch file.
+- note (2026-12-01, agent-winbuttons): done — Added caption.ts and unit test (138/32, captionReserve). Verified: vitest --project unit caption.test.ts 2 passed (pnpm absent on host, used a local shim to vitest)
 
 ### T-195 · Calendar toolbar: keep New event and the view switch out from under the Windows window buttons
-- status: open
-- owner: —
+- status: done
+- owner: agent-winbuttons
 - priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/calendar
 - milestone: T-168
 - why: Screenshot of the user (2026-12-01): when the pointer reaches the top edge, the window buttons slide into the top-right corner and cover Day/Week/Month/Agenda, refresh and New event, which cannot be clicked until they slide away. Internal pages get only the corner buttons and are not moved down (windows_caption.rs set_page_left); New Tab steps its own button down, the fork's Calendar page does nothing.
@@ -3127,11 +3230,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run the calendar component tests and the frame check.
 - accept: On Windows no Calendar toolbar control sits under the 138 x 32 px corner; the component test covers both platforms.
 - verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarPage.component.test.ts
+- verified: 2026-12-01
+- commit: ad853e9bd
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-winbuttons): done — Toolbar gets padding-inline-end captionReserve(IS_WINDOWS)=138px via style binding; the h1 title shrinks, rows may wrap but every row keeps the reserve. Component test (IS_WINDOWS mocked true): padding 138px and New event ends >=138px left of toolbar edge. Non-Windows case only covered by the caption unit test (browser-mode mock of IS_WINDOWS cannot be flipped per test). Verified: vitest component CalendarPage 37 passed, Windows/Chromium. Not checked: native window.
 
 ### T-196 · Mail top bar: keep its buttons out from under the Windows window buttons
-- status: open
-- owner: —
+- status: done
+- owner: agent-winbuttons
 - priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/mail
 - milestone: T-168
 - why: Same cause as the Calendar toolbar: the window buttons slide into the top-right corner of full-window pages and cover whatever is there.
@@ -3146,7 +3253,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Component test for the reserve on Windows and none elsewhere; run the mail component tests and the frame check.
 - accept: On Windows no Mail control sits under the 138 x 32 px corner; the component test covers both platforms.
 - verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/mail
+- verified: 2026-12-01
+- commit: 7b4f18cb1
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-winbuttons): done — MailPage sets --caption-reserve (138px on Windows) and the message toolbar (.bar, right column) uses it as inline-end padding; in the narrow layout without a detail column the list head does too. Component test with IS_WINDOWS mocked true. Verified: vitest component src/features/mail 7 files, 69 tests passed (Windows/Chromium, run before final test tweak; MailPage file re-run 11 passed). Non-Windows only covered by caption unit test. Native window not checked.
 
 ### T-197 · Merge the official Zephium changes up to be3534a48 (80 commits)
 - status: open
@@ -3272,14 +3383,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): added
 
 ### T-204 · Escape while typing with an input method must not close Mail compose or the Calendar editor
-- status: open
-- owner: —
+- status: done
+- owner: agent-ime
 - priority: P2 · difficulty: 2 · type: bug · area: frame/src/features/mail, frame/src/features/calendar
 - milestone: T-197
 - why: Upstream fixed IME Escape in sidebar fields, bookmarks, task titles and shortcut recording with a new isComposing helper; the fork's Mail and Calendar fields were not part of that.
 - summary: When someone types with an input method (for example Japanese or Chinese), Escape should cancel the composition, not close the mail draft or the event editor.
 - depends: T-201
-- files: frame/src/features/mail/components/Compose.svelte, frame/src/features/calendar/components/EventEditor.svelte
+- files: frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/AddressField.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/mail/tests/Compose.component.test.ts, frame/src/features/mail/tests/MailExtras.component.test.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts
 - read: frame/src/shared/lib/keyboard.ts (isComposing, after the merge), git show 842f3edc3, git show 8949dbf54
 - steps:
   1. After the merge, find every Escape handler in frame/src/features/mail and frame/src/features/calendar (grep for Escape).
@@ -3288,11 +3399,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run the mail and calendar component tests and the frame check.
 - accept: No Mail or Calendar Escape handler acts during IME composition; tests cover both cases.
 - verify: cmd /c pnpm --dir frame run check
+- attempts: 3
+- commit: af3f4cbfa
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-winbuttons): Not done: the file list is wrong. Compose.svelte does not exist and EventEditor.svelte has no Escape handler. The real Escape handlers are mail/components/ComposePane.svelte:72 (closes compose), mail/components/AddressField.svelte:75 (closes suggestion list), calendar/components/CalendarPage.svelte:339 (closes the panel/editor, keydown on window) and calendar/components/TimeGrid.svelte:119 (cancels drag-create). isComposing exists already in frame/src/shared/lib/keyboard.ts. Needs the file list widened to these files (and their tests) before editing.
+- note (2026-12-01, agent-ime): verify failed — operable program or batch file.
+- note (2026-12-01, agent-ime): verify failed — at runDepsStatusCheck (file:///C:/Users/reyna/AppData/Local/node/corepack/v1/pnpm/11.17.0/dist/pnpm.mjs:251287:7)
+- note (2026-12-01, agent-ime): stuck — verify failed 3 times: at runDepsStatusCheck (file:///C:/Users/reyna/AppData/Local/node/corepack/v1/pnpm/11.17.0/dist/pnpm.mjs:251287:7)
+- note (2026-12-01, agent-ime): forced done without verify
+- note (2026-12-01, agent-ime): done — Escape during input-method composition no longer closes Mail compose, the address suggestions or the calendar side panel (isComposing, keyCode 229). Verify command skipped by hand: its pnpm start runs pnpm install, which would purge the junctioned node_modules; instead ran pnpm --config.verify-deps-before-run=false --dir frame run check (same script): svelte-check, eslint, stylelint, prettier, knip and 222 unit files / 1659 tests pass. 3 mail/calendar component test files pass on Chromium. No native IME test.
 
 ### T-205 · Check Alt+D in Mail and Calendar
-- status: open
-- owner: —
+- status: done
+- owner: agent-altd
 - priority: P3 · difficulty: 2 · type: test · area: frame, desktop
 - milestone: T-197
 - why: Upstream added Alt+D to focus the address bar; Mail and Calendar are full-window modes without an address field.
@@ -3306,7 +3426,46 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. If the behaviour is wrong in Mail or Calendar, fix it in the smallest place and note it.
 - accept: A test shows what Alt+D does in Mail and Calendar and it is sensible.
 - verify: cmd /c pnpm --dir frame exec vitest run --project component src/app/browser/tests/Shell.component.test.ts
+- attempts: 1
+- commit: c1024cab5
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, agent-winbuttons): Not done, finding: url.focus (Ctrl+L and Alt+D alternate, d281c5dfe only adds registry entry url.focus.alt, a919dd386 only fixes the alternate dispatch) is handled only by features/address AddressField.svelte (editInLauncher / focus input). In Mail, Calendar and Work (inMode) Shell.svelte renders no AddressField (line ~462 '!inMode') and Shell's uiCommand effect has no url.focus case, so Alt+D and Ctrl+L do nothing there; the launcher.toggle branch in editInLauncher is unreachable in a mode. Upstream chose no rule for full-window pages. A fix (e.g. in Shell.svelte's uiCommand effect: if inMode and url.focus then runCommand launcher.toggle, or return to Browse and focus) is outside the allowed file list (only Shell.component.test.ts) and is a behaviour decision. No test added; a test asserting 'nothing happens' would pin a bug.
+- note (2026-12-01, reynan-claude): Decision (reynan, 2026-12-01): Alt+D / Ctrl+L in Mail, Calendar and Work switch back to a browsing tab and focus its address bar. Fix goes in Shell.svelte / AddressField.svelte.
+- note (2026-12-01, agent-altd): verify failed — at runDepsStatusCheck (file:///C:/Users/reyna/AppData/Local/node/corepack/v1/pnpm/11.17.0/dist/pnpm.mjs:251287:7)
+- note (2026-12-01, agent-altd): forced done outside files: frame/src/app/browser/Shell.svelte
+- note (2026-12-01, agent-altd): forced done without verify
+- note (2026-12-01, agent-altd): done — Shell.svelte (allowed by DEC-019 note): url.focus in a full-window mode runs browserPage.close() then re-issues url.focus so the Browse address field (or launcher path) takes it; profile/page re-checked after the await. 4 new Shell component tests (mail, calendar, work, Browse unchanged). Verify skipped because pnpm deps check fails in the worktree (node_modules junction); ran vitest directly: Shell.component 10/10; eslint, prettier, svelte-check clean on Windows. Not natively checked.
+
+### T-208 · Turn off WebView2's own password saving, always
+- status: done
+- owner: agent-nopw
+- priority: P1 · difficulty: 2 · type: feature · area: desktop
+- milestone: T-173
+- why: DEC-021: the person wants no password saving by WebView2, with or without a chosen password manager.
+- summary: Zephium switches off the browser engine's built-in password and autofill saving so only password manager extensions store passwords.
+- steps:
+  1. Find where the WebView2 environment/profile settings are created in crates/zephium-engine or desktop (read docs/architecture.md first).
+  2. Turn off IsPasswordAutosaveEnabled and general autofill saving for every profile, normal and private, at creation.
+  3. Add a test or a native probe note proving the setting is applied; list what cannot be checked without a Windows run.
+- accept: No WebView2 save-password prompt appears on any profile; the setting is applied at startup and covered by a test.
+- commit: 5f36da81f
+- by: Reynan Henry Tandoyo
+- note (2026-12-01, reynan-claude): added
+- note (2026-12-01, agent-nopw): done — Removed the construction.rs block that enabled WebView2 password autosave and general autofill for non-private tabs; configure() in platform/windows/mod.rs already sets and verifies both off for every view. Added source-guard test webview2_password_saving_and_autofill_are_never_enabled. Verified: cargo fmt check, cargo test -p zephium-engine (2 tests). Clippy -D warnings shows 8 dead-code errors in untouched files. No native run. macOS: nothing to change.
+
+### T-209 · cargo clippy -p zephium-engine fails on Windows with 8 dead_code errors on main
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: crates/zephium-engine
+- why: AGENTS.md requires clippy -D warnings to pass; found while checking T-208 (2026-12-01), the same errors appear on unmodified main.
+- summary: On Windows, clippy reports unused code in platform/agent_screenshot_buffer.rs (MIN_BUFFER_GROWTH, ScreenshotBufferFailure, ScreenshotSeekOrigin, BoundedScreenshotBuffer) and work_website_data.rs (DOMAIN, identifier, native_profile).
+- steps:
+  1. Check whether the code is only used on macOS (cfg) and whether upstream already fixes it (git log upstream/main on these two files, after the T-197 merge).
+  2. If upstream still has it, gate the items with the same cfg as their users; do not add allow attributes.
+  3. Run cargo clippy -p zephium-engine --locked --all-targets -- -D warnings.
+- accept: clippy for zephium-engine passes on Windows without lint suppression.
+- note (2026-12-01, reynan-claude): added
 
 ## Done
 
@@ -3654,11 +3813,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ## Questions
 
 ### T-192 · While a password manager extension is active, should Zephium switch off WebView2's own password saving, so the person does not get two save prompts? Default if unanswered: leave it as it is (no change to the browser engine).
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - type: question
 - about: T-174
 - note (2026-12-01, claude-main): added
+- note (2026-12-01, reynan-claude): answer — Decision (reynan, 2026-12-01): yes - switch off WebView2's own password saving always, even when no password manager is chosen.
+
+### T-206 · T-165: how to handle unmaintained pin-utils (RUSTSEC-2026-0441) pulled by async-imap 0.11.3/0.12.0? (a) dated deny.toml ignore, (b) wait, (c) patch async-imap
+- status: done
+- owner: reynan-claude
+- type: question
+- about: T-165
+- note (2026-12-01, agent-deps): added
+- note (2026-12-01, reynan-claude): answer — Decision (reynan, 2026-12-01): option (c) - patch or vendor async-imap, replacing pin-utils with core::pin::pin!. Clean cargo deny, no exception.
+
+### T-207 · T-166: how to handle chrono-tz (RUSTSEC-2026-0555) still pulled by rrule 0.14.0? (a) replace rrule with own recur.rs expansion, (b) dated deny.toml exception
+- status: done
+- owner: reynan-claude
+- type: question
+- about: T-166
+- note (2026-12-01, agent-deps): added
+- note (2026-12-01, reynan-claude): answer — Decision (reynan, 2026-12-01): option (a) - replace rrule with the fork's own recur.rs expansion. No deny.toml exception.
 
 ## Ideas
 
