@@ -20,6 +20,7 @@ const native = vi.hoisted(() => ({
   modelFailure: null as "fault" | "invoke" | null,
   material: "none" as Material,
   discovery: null as Promise<WorkLocalServerV1[]> | null,
+  opened: [] as Array<[string, boolean]>,
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -46,6 +47,10 @@ vi.mock("$shared/ipc/bindings", async () => {
       native.endpoint = base;
       if (native.modelFailure === "invoke") throw new Error("unavailable");
       return { fault: native.modelFailure === "fault" ? "unavailable" : null } as WorkModelsV1;
+    },
+    browserOpenUrl: async (url: string, newTab: boolean) => {
+      native.opened.push([url, newTab]);
+      return { accepted: true, operation_id: null };
     },
     onboardingPlayIntro: async () => {
       native.intro++;
@@ -75,6 +80,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 });
 vi.mock("$domain/tabs", async () => ({
   tabs: (await import("./onboarding-tabs.svelte")).fakeTabs,
+  ZERO_PROJECTION_REVISION: "0".repeat(32),
 }));
 
 let report: ((job: ImportJob) => void) | null = null;
@@ -126,6 +132,7 @@ beforeEach(async () => {
   native.opens = true;
   native.modelFailure = null;
   native.discovery = null;
+  native.opened = [];
   native.material = "none";
   fakeTabs.reset();
   browserImport.provide(importer);
@@ -145,6 +152,8 @@ const settled = () =>
       .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
       .map((animation) => animation.finished.catch(() => undefined)),
   );
+const BITWARDEN_LISTING =
+  "https://chromewebstore.google.com/detail/nngceckbapebfimnlniiiahkandclblb";
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function capture(name: string, { wait = true } = {}) {
@@ -254,6 +263,12 @@ test("the first run, from the name in the air to the browser", { timeout: 180_00
   await expect.element(page.getByRole("button", { name: "Keep GitHub" })).toBeVisible();
 
   await next();
+  await expect.element(page.getByRole("heading", { name: "Bring your passwords." })).toBeVisible();
+  await expect.element(page.getByRole("radio", { name: "Bitwarden" })).toBeVisible();
+  await page.getByRole("radio", { name: "Bitwarden" }).click();
+  await capture("07b-passwords");
+
+  await next();
   await expect
     .element(page.getByRole("heading", { name: "Always a keystroke away." }))
     .toBeVisible();
@@ -309,6 +324,37 @@ test("the first run, from the name in the air to the browser", { timeout: 180_00
   expect(native.endpoint).toBe("http://localhost:11434/v1");
   expect(fakeTabs.opened()).toBe(0);
   await expect.poll(() => document.querySelector(".onboarding")).toBeNull();
+  // The password manager chosen on the way opens its store page, once the
+  // window is the browser's; nothing is installed for the person.
+  await expect.poll(() => native.opened).toEqual([[BITWARDEN_LISTING, true]]);
+});
+
+async function toPasswords() {
+  document.documentElement.dataset.theme = "dark";
+  render(OnboardingApp);
+  await formed();
+  await page.getByRole("button", { name: /Get started/u }).click();
+  await next();
+  await next();
+  await expect.element(page.getByRole("heading", { name: "Bring your passwords." })).toBeVisible();
+}
+
+test("a chosen password manager opens its store page when setup is finished", async () => {
+  await toPasswords();
+  await page.getByRole("radio", { name: "Bitwarden" }).click();
+  await page.getByRole("button", { name: "Skip setup" }).click();
+  await expect.poll(() => native.finished, { timeout: 4000 }).toBe(1);
+  await expect.poll(() => native.opened).toEqual([[BITWARDEN_LISTING, true]]);
+});
+
+test("None, or skipping the step, opens no store page", async () => {
+  await toPasswords();
+  await page.getByRole("radio", { name: "Bitwarden" }).click();
+  await page.getByRole("radio", { name: "None" }).click();
+  await page.getByRole("button", { name: "Skip setup" }).click();
+  await expect.poll(() => native.finished, { timeout: 4000 }).toBe(1);
+  await pause(300);
+  expect(native.opened).toEqual([]);
 });
 
 test(
@@ -386,7 +432,7 @@ for (const failure of ["fault", "invoke"] as const) {
       render(OnboardingApp);
       await formed();
       await page.getByRole("button", { name: /Get started/u }).click();
-      for (let step = 0; step < 4; step++) await next();
+      for (let step = 0; step < 5; step++) await next();
       await page.getByRole("radio", { name: /A local model/u }).click();
       await next();
       await page.getByRole("button", { name: /Start browsing/u }).click();
@@ -417,7 +463,7 @@ for (const result of ["found", "empty", "failed"] as const) {
     render(OnboardingApp);
     await formed();
     await page.getByRole("button", { name: /Get started/u }).click();
-    for (let step = 0; step < 4; step++) await next();
+    for (let step = 0; step < 5; step++) await next();
     await expect.element(page.getByRole("status")).toHaveTextContent("Looking for local models…");
     await expect.element(page.getByRole("status")).toBeVisible();
     await page.getByRole("radio", { name: /A local model/u }).click();

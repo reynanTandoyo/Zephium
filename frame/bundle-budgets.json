@@ -1,13 +1,13 @@
 {
   "onboarding": {
     "onboarding": {
-      "js": 279644,
-      "css": 130271
+      "js": 302348,
+      "css": 132131
     }
   },
   "browser-panel-mini": {
     "browser": {
-      "js": 527286,
+      "js": 527307,
       "css": 159931
     },
     "lazy:app/browser/WorkWorkspace.svelte": {
@@ -15,7 +15,7 @@
       "css": 364
     },
     "lazy:domain/mail/index.ts": {
-      "js": 45021,
+      "js": 44715,
       "css": 0
     },
     "lazy:domain/notes/index.ts": {
@@ -59,7 +59,7 @@
       "css": 978
     },
     "lazy:features/calendar/components/CalendarPage.svelte": {
-      "js": 206862,
+      "js": 206861,
       "css": 27880
     },
     "lazy:features/downloads/components/DownloadsList.svelte": {
@@ -79,15 +79,15 @@
       "css": 0
     },
     "lazy:features/mail/components/InvitationList.svelte": {
-      "js": 21813,
+      "js": 21761,
       "css": 1355
     },
     "lazy:features/mail/components/MailPage.svelte": {
-      "js": 277387,
+      "js": 276939,
       "css": 29099
     },
     "lazy:features/mail/components/RuleEditor.svelte": {
-      "js": 8830,
+      "js": 8812,
       "css": 884
     },
     "lazy:features/media/components/MediaPlayer.svelte": {
@@ -175,8 +175,8 @@
       "css": 379
     },
     "lazy:features/settings/components/sections/PrivacyPage.svelte": {
-      "js": 48986,
-      "css": 5389
+      "js": 52694,
+      "css": 5454
     },
     "lazy:features/settings/components/sections/ProfilesPage.svelte": {
       "js": 24799,
@@ -299,7 +299,7 @@
       "css": 1816
     },
     "lazy:features/webext/components/WebExtensionManager.svelte": {
-      "js": 225507,
+      "js": 229712,
       "css": 14783
     },
     "lazy:features/work/components/AgentLine.svelte": {
@@ -415,11 +415,11 @@
       "css": 6727
     },
     "lazy:features/work/components/WorkCanvas.svelte": {
-      "js": 447612,
+      "js": 447613,
       "css": 123414
     },
     "lazy:features/work/components/WorkEnvironmentWorkspace.svelte": {
-      "js": 581782,
+      "js": 581781,
       "css": 54589
     },
     "lazy:features/work/components/WorkFileInspector.svelte": {

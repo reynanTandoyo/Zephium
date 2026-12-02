@@ -12,11 +12,13 @@
   import SiteData from "../SiteData.svelte";
   import SiteExceptions from "../SiteExceptions.svelte";
   import PasskeysGroup from "../PasskeysGroup.svelte";
+  import PasswordManagerGroup from "../PasswordManagerGroup.svelte";
   import SiteSettings from "../SiteSettings.svelte";
 </script>
 
 <ProtectionControls />
 {#if IS_WINDOWS}<WindowsPrivacy />{/if}
+<PasswordManagerGroup />
 <PasskeysGroup />
 <SettingsGroup title={m.site_settings_title()} description={m.site_settings_help()}>
   <SiteSettings />
