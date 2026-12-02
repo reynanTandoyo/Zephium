@@ -113,6 +113,7 @@
     grid-auto-columns: 1fr;
     box-sizing: border-box;
     min-width: 0;
+
     /* A floor, not a fixed height: at the larger interface sizes the labels
        outgrow the control, which then grows with them. */
     min-height: var(--seg-height);
@@ -176,13 +177,13 @@
     gap: 5px;
     min-width: 0;
     padding-inline: 10px;
-    line-height: 1.3;
     border: 0;
     border-radius: calc(var(--seg-radius) - var(--seg-pad));
     background: transparent;
     color: var(--color-muted);
     font: inherit;
     font-size: var(--text-body);
+    line-height: 1.3;
     font-weight: 500;
     letter-spacing: -0.006em;
     white-space: nowrap;
