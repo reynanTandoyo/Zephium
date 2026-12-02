@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { commands } from "$shared/ipc/bindings";
-  import Button from "$shared/ui/Button";
   import type { WorkCliRowV1 } from "$shared/ipc/bindings";
   import { serviceKey, serviceMark } from "$domain/connections";
   import Icon from "$shared/ui/Icon";
@@ -21,41 +19,14 @@
     codex: m.connections_cli_codex_desc,
     claude: m.connections_cli_claude_desc,
   } as const;
-  /** What the person runs in Terminal to sign in. */
-  const LOGIN = { gh: "gh auth login", git: "", codex: "codex login", claude: "claude auth login" };
-
-  const status = $derived.by(() => {
-    if (!cli) return { tone: "quiet", text: m.connections_checking() };
-    switch (cli.status) {
-      case "signed_in":
-        return {
-          tone: "good",
-          text: cli.account
-            ? m.connections_signed_in_as({ account: cli.account })
-            : m.connections_signed_in(),
-        };
-      case "ready":
-        return {
-          tone: "good",
-          text: cli.account
-            ? m.connections_commits_as({ name: cli.account })
-            : m.connections_ready(),
-        };
-      case "signed_out":
-        return { tone: "attention", text: m.connections_signed_out(), command: LOGIN[id] };
-      case "unknown":
-        return { tone: "attention", text: m.connections_unknown() };
-      default:
-        return null;
-    }
-  });
-  const install = {
-    gh: "https://cli.github.com/",
-    git: "https://git-scm.com/install/mac",
-    codex: "https://developers.openai.com/codex/cli/",
-    claude: "https://code.claude.com/docs/en/setup",
-  };
-  let linkFailed = $state(false);
+  /**
+   * Work does not run command-line tools for now (the backend gate in
+   * `work_connections/cli.rs` stays closed), so a tool is only ever reported as
+   * found or not installed. Never claim it is signed in, connected or usable.
+   */
+  const status = $derived(
+    cli ? (cli.status === "missing" ? null : m.connections_found()) : m.connections_checking(),
+  );
   const missing = $derived(cli?.status === "missing");
 </script>
 
@@ -66,22 +37,14 @@
   <div class="copy">
     <h3>{NAME[id]()}</h3>
     <p>
-      {#if status}<span class="status" data-tone={status.tone}
-          ><span class="dot" aria-hidden="true"></span>{status.text}{#if status.command}&ensp;<code
-              >{status.command}</code
-            >{/if}</span
+      {#if status}<span class="status"><span class="dot" aria-hidden="true"></span>{status}</span
         >{:else}{DOES[id]()}{/if}
     </p>
     {#if cli?.path}<p class="path" title={cli.path}>{cli.path}</p>{/if}
-    {#if linkFailed}<p role="alert">{m.ai_link_failed()}</p>{/if}
   </div>
-  {#if missing}<span class="aside">{m.connections_missing()}</span><Button
-      size="compact"
-      onclick={() =>
-        void commands.browserOpenUrl(install[id], true).catch(() => {
-          linkFailed = true;
-        })}>{m.connections_install()}</Button
-    >{:else if cli?.version}<span class="aside version">{cli.version}</span>{/if}
+  {#if missing}<span class="aside">{m.connections_missing()}</span>{:else if cli?.version}<span
+      class="aside version">{cli.version}</span
+    >{/if}
 </div>
 
 <style>
@@ -148,7 +111,7 @@
   }
 
   .status {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 6px;
   }
@@ -159,23 +122,6 @@
     block-size: 6px;
     border-radius: var(--radius-capsule);
     background: var(--color-faint);
-  }
-
-  .status[data-tone="good"] .dot {
-    background: var(--color-success);
-  }
-
-  .status[data-tone="attention"] .dot {
-    background: var(--color-warning);
-  }
-
-  code {
-    padding: 1px 5px;
-    border-radius: var(--radius-inset);
-    background: var(--color-fill);
-    color: var(--color-text);
-    font-family: var(--font-mono);
-    font-size: var(--text-caption);
   }
 
   .aside {

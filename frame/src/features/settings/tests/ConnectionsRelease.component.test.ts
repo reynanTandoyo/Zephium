@@ -62,23 +62,42 @@ test("cancelled OAuth is recoverable and failure is never shown connected", asyn
   session.dispose();
 });
 
-test("a detected CLI shows its version and exact path; missing tools offer installation", async () => {
-  const found = await render(CliRow, {
-    id: "git",
-    cli: {
+test("a found CLI is neutral: path and version, no sign-in claim, no command, no install", async () => {
+  for (const status of ["unknown", "signed_out", "signed_in", "ready"] as const) {
+    const found = await render(CliRow, {
       id: "git",
-      status: "ready",
-      version: "2.54.0",
-      path: "/opt/homebrew/bin/git",
-      account: null,
-    },
+      cli: {
+        id: "git",
+        status,
+        version: "2.54.0",
+        path: "/opt/homebrew/bin/git",
+        account: status === "signed_in" ? "someone" : null,
+      },
+    });
+    await expect.element(found.getByText("Found on this computer")).toBeVisible();
+    await expect.element(found.getByText("/opt/homebrew/bin/git")).toBeVisible();
+    await expect.element(found.getByText("2.54.0")).toBeVisible();
+    const text = found.container.textContent ?? "";
+    expect(text).not.toMatch(/sign-in|Signed|Ready|Commits as|auth login/);
+    expect(found.container.querySelector("code, button, [data-tone]")).toBeNull();
+    await found.unmount();
+  }
+});
+
+test("a missing CLI says Not installed without an Install button, and keeps the row height", async () => {
+  const found = await render(CliRow, {
+    id: "claude",
+    cli: { id: "claude", status: "unknown", version: null, account: null },
   });
-  await expect.element(found.getByText("/opt/homebrew/bin/git")).toBeVisible();
-  await expect.element(found.getByText("2.54.0")).toBeVisible();
+  const foundBox = found.container.querySelector(".cli-row")!.getBoundingClientRect();
   await found.unmount();
   const missing = await render(CliRow, {
     id: "claude",
     cli: { id: "claude", status: "missing", version: null, account: null },
   });
-  await expect.element(missing.getByRole("button", { name: "Install" })).toBeVisible();
+  await expect.element(missing.getByText("Not installed")).toBeVisible();
+  expect(missing.container.querySelector("button")).toBeNull();
+  const missingBox = missing.container.querySelector(".cli-row")!.getBoundingClientRect();
+  expect(missingBox.height).toBe(foundBox.height);
+  await missing.unmount();
 });
