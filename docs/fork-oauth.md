@@ -9,23 +9,84 @@ IMAP server and a password (for example a company mail server) needs none of
 this: you type the server, your name and your password in Mail setup.
 
 Gmail and Microsoft no longer let apps sign in to mail with just a password.
-They want the app to be *registered*, and Zephium does not ship a registration
-of its own (that would put somebody's secret inside the program). So you
-register a small app **once, in your own account**, and paste its **client ID**
-into Zephium. It takes about ten minutes and costs nothing.
+They want the app to be *registered*.
+
+- **Google: one button.** Zephium has its own Google registration built in
+  (section A0). **Sign in with Google** just works, with nothing to paste.
+- **Microsoft: one button as well.** Zephium has its own Microsoft public
+  client built in (section A0). **Sign in with Microsoft** just works.
+- Anyone may also use their **own** Google or Microsoft registration instead
+  of the built-in ones (sections A and B).
 
 ## What stays where
 
 | Thing | Where it lives |
 | --- | --- |
-| Client ID you paste | Zephium settings (it is not a secret) |
+| Client ID you paste (own client only) | Zephium settings (it is not a secret) |
 | Your password | Never typed into Zephium: you enter it on the Microsoft or Google page in your normal browser |
 | Refresh token (keeps you signed in) | Windows Credential Manager or the macOS Keychain, entry `app.zephium.oauth\|<account id>` |
 | Access token (short-lived) | Memory only, gone when Zephium closes |
 
 Nothing secret is written to the database, a log or a diagnostic report.
 
-## A. Microsoft 365 / Outlook.com
+## A0. Built-in Google and Microsoft sign-in (T-233)
+
+Mail and Calendar offer **Sign in with Google** and **Sign in with Microsoft** as
+single buttons. Behind them are Zephium's own clients:
+
+- The **client ID** is a constant in `desktop/src/oauth_builtin.rs`. An ID is
+  not a secret.
+- The **client secret** is **not in the repository**. Google issues one for
+  desktop clients and asks for it at the token step, although a desktop secret
+  cannot be kept secret in a shipped program (it is not a password). It is
+  still kept out of Git, so it cannot be scraped from the public source and the
+  fork stays free of credentials. It is compiled in at build time from either:
+  1. the git-ignored file `desktop/oauth-builtin.local.json`
+     (`{"google":{"client_id":"...","client_secret":"..."}}`; only the secret is
+     read), or
+  2. the environment variable `ZEPHIUM_GOOGLE_CLIENT_SECRET` at build time (it
+     wins over the file), so a clean checkout or CI can build with it.
+  `desktop/build.rs` reads it (`desktop/oauth_builtin_config.rs`) and never
+  prints it. **A build without either has no built-in client**: the form then
+  asks for a client ID and secret as in section B, and nothing breaks.
+  (Microsoft is unaffected.)
+- The frame only learns *whether* a built-in client exists
+  (`oauth_builtin_providers` returns provider names). The ID and secret never
+  reach it. A blank client ID in `oauth_sign_in` means "use the built-in one" for that
+  provider; a typed ID always wins and keeps the person's own secret.
+- An account made with the built-in client keeps its secret in the OS vault
+  next to its refresh token, like any account, so refreshing a token never
+  reads the compiled-in value. Accounts made with your own client are
+  unchanged.
+- **Use my own client ID** (under the button) opens the client ID (and tenant,
+  or Google secret) fields; what you type wins over the built-in client.
+- **Microsoft** is a *public client* registration (multi-tenant and personal
+  accounts). Its client ID is a constant in `desktop/src/oauth_builtin.rs`;
+  **no secret exists for it**, so nothing is read at build time and every build
+  has it. The tenant stays empty (`common`) unless you open **Use my own client
+  ID** and type one. For personal outlook.com accounts the Exchange IMAP/SMTP
+  permissions are not pre-declared on the registration, so Zephium requests the
+  mail scopes dynamically at sign-in. **The first real Microsoft sign-in is the
+  true test of this**, and it has not been done yet.
+
+How a colleague signs in: install a build that has the secret compiled in, open
+**Mail > Add account** (or Calendar > Accounts), choose **Google**, enter the
+address and press **Sign in with Google**. Approve in the browser.
+
+Google's consent screen:
+
+- While the registration is in **Testing** status, only the **test users** added
+  under *Audience* in the Google Cloud console can sign in, and Google expires
+  the sign-in after **7 days**. Add each colleague's address as a test user.
+- Choose **Publish app** (status *In production*) to stop the 7-day expiry. An
+  unverified app can have at most 100 users until Google verifies it, and every
+  user still sees "Google hasn't verified this app": choose **Advanced > Go to
+  Zephium (unsafe)**. That page is expected until verification (sensitive and
+  restricted scopes such as Gmail need Google's review).
+
+## A. Microsoft 365 / Outlook.com with your own registration
+
+Only needed if you prefer your own registration to the built-in one.
 
 You need a Microsoft account that can open the Entra admin centre. A personal
 Microsoft account works too (Azure signs you up for free).
@@ -60,7 +121,9 @@ Tenant choices in Zephium: leave the tenant empty (it means `common`, any
 account), or type `organizations` (work and school only), `consumers`
 (personal only), a tenant ID or a domain such as `contoso.onmicrosoft.com`.
 
-## B. Gmail
+## B. Gmail with your own registration
+
+Only needed if your build has no built-in Google client, or you prefer your own.
 
 1. Open <https://console.cloud.google.com> and create a project (top bar >
    **New project**), for example `Zephium Mail`.
@@ -88,8 +151,10 @@ account), or type `organizations` (work and school only), `consumers`
 ## C. Where to paste it in Zephium
 
 In **Mail > Add account**, choose **Sign in with Microsoft** or **Sign in with
-Google**, paste the **client ID** (and for Google the client secret, for a
-single-organisation Microsoft registration the tenant), and click **Sign in**.
+Google**. With a built-in client, just click **Sign in with Google** or **Sign in with Microsoft**.
+With your own registration (or Google in a build without the secret), paste the **client
+ID** (and for Google the client secret, for a single-organisation Microsoft
+registration the tenant), and click **Sign in**.
 Your normal browser opens on the Microsoft or Google page. Approve the access;
 the page then says you can close the tab. Zephium finishes the account setup
 (IMAP and SMTP servers are filled in for you).
@@ -172,7 +237,8 @@ All commands are main-window only.
 
 | Command | Purpose |
 | --- | --- |
-| `oauth_sign_in(provider, client_id, tenant, client_secret)` | `provider`: `"microsoft"` or `"google"`; `tenant` and `client_secret` may be `null`. Opens the browser and waits up to 3 minutes. Returns `OAuthGrantV1 { handle, provider, client_id, tenant, expires_in_secs }`. One sign-in at a time (`busy`). |
+| `oauth_builtin_providers()` | Provider names that have a built-in client in this build (`"microsoft"` always, `"google"` when the secret was compiled in). No ID or secret. |
+| `oauth_sign_in(provider, client_id, tenant, client_secret)` | A blank `client_id` uses the built-in client when there is one. `provider`: `"microsoft"` or `"google"`; `tenant` and `client_secret` may be `null`. Opens the browser and waits up to 3 minutes. Returns `OAuthGrantV1 { handle, provider, client_id, tenant, expires_in_secs }`. One sign-in at a time (`busy`). |
 | `oauth_cancel_sign_in()` | Stops the waiting sign-in (`cancelled`). |
 | `oauth_discard_grant(handle)` | Drops an unused handle. |
 | `oauth_sign_out(account)` | Removes the account's refresh token and cached access token. |

@@ -32,5 +32,9 @@ __pycache__/
 # Fork: TODO.md edit lock (see TODO.md)
 /.todo.lock/
 
+<<<<<<< HEAD
 # Fork: built-in OAuth client credentials, never committed (see docs/fork-oauth.md)
+=======
+# Fork: built-in OAuth client secret (T-233), never committed
+>>>>>>> worktree-agent-afa7d156d86b769de
 /desktop/oauth-builtin.local.json

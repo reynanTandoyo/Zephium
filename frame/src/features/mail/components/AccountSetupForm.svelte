@@ -28,6 +28,7 @@
 
   // svelte-ignore state_referenced_locally
   const setup = new AccountSetup(colourSeed);
+  const provider = $derived(setup.oauthProvider === "microsoft" ? "Microsoft" : "Google");
   onDestroy(() => setup.dispose());
 
   const security = [
@@ -104,17 +105,43 @@
 
   {#if setup.oauthProvider}
     <section class="oauth" aria-label={m.mail_oauth_section()}>
-      <p class="note">{m.mail_oauth_help()}</p>
-      <Field
-        label={m.mail_oauth_client_id()}
-        hint={m.mail_oauth_client_id_hint()}
-        autocomplete="off"
-        spellcheck={false}
-        disabled={setup.busy}
-        bind:value={setup.clientId}
-        oninput={() => setup.touched()}
-      />
-      {#if setup.oauthProvider === "microsoft"}
+      <p class="note">
+        {#if setup.usesBuiltIn}
+          {m.mail_oauth_help_builtin({ provider })}
+        {:else if setup.hasBuiltIn}
+          {m.mail_oauth_help_own()}
+        {:else}
+          {m.mail_oauth_help()}
+        {/if}
+      </p>
+      {#if setup.hasBuiltIn}
+        <div class="row">
+          <Button
+            variant="ghost"
+            size="compact"
+            type="button"
+            aria-expanded={setup.ownClient}
+            disabled={setup.busy}
+            onclick={() => setup.setOwnClient(!setup.ownClient)}
+          >
+            {setup.ownClient
+              ? m.mail_oauth_builtin_client({ provider })
+              : m.mail_oauth_own_client()}
+          </Button>
+        </div>
+      {/if}
+      {#if !setup.usesBuiltIn}
+        <Field
+          label={m.mail_oauth_client_id()}
+          hint={m.mail_oauth_client_id_hint()}
+          autocomplete="off"
+          spellcheck={false}
+          disabled={setup.busy}
+          bind:value={setup.clientId}
+          oninput={() => setup.touched()}
+        />
+      {/if}
+      {#if setup.oauthProvider === "microsoft" && !setup.usesBuiltIn}
         <Field
           label={m.mail_oauth_tenant()}
           hint={m.mail_oauth_tenant_hint()}
@@ -123,7 +150,7 @@
           disabled={setup.busy}
           bind:value={setup.tenant}
         />
-      {:else}
+      {:else if !setup.usesBuiltIn}
         <Field
           label={m.mail_oauth_secret()}
           type="password"
