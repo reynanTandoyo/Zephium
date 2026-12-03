@@ -11,7 +11,7 @@
   import * as requests from "../lib/space-requests.svelte";
   import { SpaceFlow } from "../lib/space-flow.svelte";
 
-  /** What the browser sets beside the plus: pinned extensions. */
+  /** Optional extra controls beside the plus (none are set now). */
   let { extras, onOpenChange }: { extras?: Snippet; onOpenChange?: (open: boolean) => void } =
     $props();
 

@@ -181,7 +181,7 @@ export async function confirm(reviewId: string): Promise<void> {
     settling = current.id;
     await refresh();
     // A password manager just added is pinned once, so its button sits
-    // beside the plus at once. Only this install event pins: the pin is the
+    // in the sidebar spot at once. Only this install event pins: the pin is the
     // native flag, so unpinning later is kept and nothing pins it again.
     if (!current.update && isPasswordManager(current.id) && named(current.id) !== null) {
       await setPinned(current.id, true);
