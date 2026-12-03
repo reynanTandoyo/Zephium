@@ -4131,5 +4131,18 @@
   "settings_passwords_use": "使用 {name}",
   "settings_passwords_use_desc": "关闭后将不在 Zephium 中使用它，但不会移除。",
   "settings_passwords_pin_label": "在侧边栏显示 {name} 的按钮",
-  "settings_passwords_pin_desc": "在“精选”上方放置一个打开 {name} 的按钮。最多可显示 {max} 个按钮。"
+  "settings_passwords_pin_desc": "在“精选”上方放置一个打开 {name} 的按钮。最多可显示 {max} 个按钮。",
+  "webext_action_unavailable": "此页面不可用",
+  "section_notifications": "通知",
+  "section_notifications_description": "选择 Zephium 和网站可以显示的提醒",
+  "notifications_master_label": "允许通知",
+  "notifications_master_desc": "关闭以暂停 Zephium 的所有通知",
+  "notifications_sources_title": "来源",
+  "notifications_focus_label": "时间与专注提醒",
+  "notifications_focus_desc": "专注结束与休息提醒",
+  "notifications_work_label": "Work 提醒",
+  "notifications_work_desc": "当助手完成任务或需要你的输入时",
+  "notifications_sites_title": "网站",
+  "notifications_sites_empty": "暂无网站拥有通知权限",
+  "notifications_manage_link": "所有通知设置"
 }

@@ -30,6 +30,7 @@ vi.mock("$domain/tabs", () => ({
 }));
 vi.mock("$domain/webext", () => ({
   webext: {
+    list: () => (native.catalogReady ? [extension] : []),
     byInstall: (install: string) =>
       native.catalogReady && install === action.runtime.install_id ? extension : null,
     pinnedCount: () => 1,
@@ -50,6 +51,7 @@ const action: ExtensionActionView = {
 };
 const extension = {
   id: "extension-install-a",
+  install_id: "install-a",
   name: "Dark Reader",
   enabled: true,
   pinned: true,

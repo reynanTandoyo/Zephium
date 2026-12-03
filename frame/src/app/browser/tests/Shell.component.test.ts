@@ -238,7 +238,7 @@ test("Mail keeps the column as the rail, shows its page, and a tab chosen there 
   await expect
     .element(screen.getByRole("heading", { name: "Add your email account" }))
     .toBeVisible();
-  await expect.poll(() => screen.container.querySelector(".shelf")).toBeNull();
+  await expect.poll(() => screen.container.querySelector(".shelf")).not.toBeNull();
   // The rail carries one cell per mode, and marks the one the window is in.
   await expect
     .element(screen.getByRole("button", { name: "Mail", exact: true }))

@@ -4131,5 +4131,18 @@
   "settings_passwords_use": "{name} kullan",
   "settings_passwords_use_desc": "Kaldırmadan Zephium'da kullanmayı durdurmak için kapatın.",
   "settings_passwords_pin_label": "{name} düğmesini kenar çubuğunda göster",
-  "settings_passwords_pin_desc": "Temeller'in üstüne {name} uzantısını açan bir düğme koyar. En fazla {max} düğme gösterilebilir."
+  "settings_passwords_pin_desc": "Temeller'in üstüne {name} uzantısını açan bir düğme koyar. En fazla {max} düğme gösterilebilir.",
+  "webext_action_unavailable": "Bu sayfada kullanılamıyor",
+  "section_notifications": "Bildirimler",
+  "section_notifications_description": "Zephium ve web sitelerinin gösterebileceği uyarıları seçin",
+  "notifications_master_label": "Bildirimlere izin ver",
+  "notifications_master_desc": "Zephium bildirimlerini duraklatmak için kapatın",
+  "notifications_sources_title": "Kaynaklar",
+  "notifications_focus_label": "Zaman ve odak uyarıları",
+  "notifications_focus_desc": "Oturum sonu ve mola hatırlatıcıları",
+  "notifications_work_label": "Work uyarıları",
+  "notifications_work_desc": "Bir yardımcı bitirdiğinde veya yanıtınızı beklediğinde",
+  "notifications_sites_title": "Siteler",
+  "notifications_sites_empty": "Henüz bildirim izni olan site yok",
+  "notifications_manage_link": "Tüm bildirim ayarları"
 }

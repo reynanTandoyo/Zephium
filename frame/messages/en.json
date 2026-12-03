@@ -4224,5 +4224,18 @@
   "settings_passwords_use": "Use {name}",
   "settings_passwords_use_desc": "Turn off to stop using it in Zephium without removing it.",
   "settings_passwords_pin_label": "Show the {name} button in the sidebar",
-  "settings_passwords_pin_desc": "Puts a button above your Essentials that opens {name}. Up to {max} buttons can be shown."
+  "settings_passwords_pin_desc": "Puts a button above your Essentials that opens {name}. Up to {max} buttons can be shown.",
+  "webext_action_unavailable": "Not available on this page",
+  "section_notifications": "Notifications",
+  "section_notifications_description": "Choose which alerts Zephium and websites can show",
+  "notifications_master_label": "Allow notifications",
+  "notifications_master_desc": "Turn off to pause all notifications from Zephium",
+  "notifications_sources_title": "Sources",
+  "notifications_focus_label": "Time & focus alerts",
+  "notifications_focus_desc": "Session end and break reminders",
+  "notifications_work_label": "Work alerts",
+  "notifications_work_desc": "When a helper finishes or needs your input",
+  "notifications_sites_title": "Sites",
+  "notifications_sites_empty": "No sites have notification permissions yet",
+  "notifications_manage_link": "All notification settings"
 }

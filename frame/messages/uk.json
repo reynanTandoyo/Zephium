@@ -4131,5 +4131,18 @@
   "settings_passwords_use": "Використовувати {name}",
   "settings_passwords_use_desc": "Вимкніть, щоб не використовувати його в Zephium, не видаляючи.",
   "settings_passwords_pin_label": "Показувати кнопку {name} на бічній панелі",
-  "settings_passwords_pin_desc": "Додає над «Основним» кнопку, що відкриває {name}. Можна показати до {max} кнопок."
+  "settings_passwords_pin_desc": "Додає над «Основним» кнопку, що відкриває {name}. Можна показати до {max} кнопок.",
+  "webext_action_unavailable": "Недоступно на цій сторінці",
+  "section_notifications": "Сповіщення",
+  "section_notifications_description": "Виберіть, які сповіщення можуть показувати Zephium і сайти",
+  "notifications_master_label": "Дозволити сповіщення",
+  "notifications_master_desc": "Вимкніть, щоб призупинити всі сповіщення Zephium",
+  "notifications_sources_title": "Джерела",
+  "notifications_focus_label": "Сповіщення часу та фокусу",
+  "notifications_focus_desc": "Нагадування про завершення сесії та перерви",
+  "notifications_work_label": "Сповіщення Work",
+  "notifications_work_desc": "Коли помічник завершує роботу або чекає на відповідь",
+  "notifications_sites_title": "Сайти",
+  "notifications_sites_empty": "Ще немає сайтів із дозволами на сповіщення",
+  "notifications_manage_link": "Усі налаштування сповіщень"
 }

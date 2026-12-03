@@ -611,6 +611,24 @@ export const fields = {
     description: m.mail_notifications_on,
     initial: true,
   },
+  "notifications.enabled": {
+    section: "notifications",
+    label: m.notifications_master_label,
+    description: m.notifications_master_desc,
+    initial: true,
+  },
+  "focus.notifications": {
+    section: "notifications",
+    label: m.notifications_focus_label,
+    description: m.notifications_focus_desc,
+    initial: true,
+  },
+  "work.notifications": {
+    section: "notifications",
+    label: m.notifications_work_label,
+    description: m.notifications_work_desc,
+    initial: true,
+  },
   "mail.remote_images": {
     section: "mail",
     label: m.mail_remote_images_title,

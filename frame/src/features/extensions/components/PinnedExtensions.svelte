@@ -2,6 +2,7 @@
   import { extensions } from "$domain/extensions";
   import { tabs } from "$domain/tabs";
   import { webext } from "$domain/webext";
+  import type { ExtensionActionView } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import ExtensionActionIcon from "./ExtensionActionIcon.svelte";
   import { holdWhilePopupOpen } from "../lib/popup-hold";
@@ -12,21 +13,33 @@
 
   let profileId = $derived(tabs.profile()?.id ?? null);
   let tabId = $derived(tabs.activeId());
-  let pinned = $derived(
-    extensions
-      .activeActions(profileId, tabId)
-      .filter((action) => webext.byInstall(action.runtime.install_id)?.pinned)
-      .slice(0, webext.MAX_PINNED),
-  );
+  let pinned = $derived.by(() => {
+    const actions = new Map(
+      extensions
+        .activeActions(profileId, tabId)
+        .map((action) => [action.runtime.install_id, action]),
+    );
+    return webext
+      .list()
+      .filter((extension) => extension.pinned && extension.enabled)
+      .slice(0, webext.MAX_PINNED)
+      .map((extension) => ({
+        installId: extension.install_id,
+        extension,
+        action: actions.get(extension.install_id) ?? null,
+      }));
+  });
 
-  function invoke(event: MouseEvent, action: (typeof pinned)[number]) {
+  function invoke(event: MouseEvent, action: ExtensionActionView | null) {
+    if (action === null) return;
     const target = event.currentTarget;
     if (profileId === null || tabId === null || !(target instanceof HTMLElement)) return;
     if (action.presents_popup) holdWhilePopupOpen();
     void extensions.invoke(profileId, tabId, action, target.getBoundingClientRect());
   }
 
-  function openMenu(event: MouseEvent, action: (typeof pinned)[number]) {
+  function openMenu(event: MouseEvent, action: ExtensionActionView | null) {
+    if (action === null) return;
     event.preventDefault();
     const target = event.currentTarget;
     if (profileId === null || !(target instanceof HTMLElement)) return;
@@ -36,30 +49,45 @@
 
 <!--
   Pinned extensions have one spot, in the dock over the kept sites (wide: a
-  row, rail: a column), always shown while something is pinned. The tray on
-  the address holds the rest.
+  row, rail: a column), always shown while something is pinned and enabled.
+  When the current page has no toolbar action (e.g. the New Tab), the button
+  stays in place disabled with the extension's own icon and a tooltip so
+  nothing appears or disappears per page. The tray on the address holds the rest.
 -->
 {#if pinned.length > 0}
   <div class="pins" data-compact={compact} role="group" aria-label={m.webext_page_title()}>
-    {#each pinned as action (action.runtime.install_id)}
-      {@const name = action.label || webext.byInstall(action.runtime.install_id)?.name || ""}
+    {#each pinned as entry (entry.installId)}
+      {@const action = entry.action}
+      {@const name = action?.label || entry.extension.name || ""}
+      {@const unavailable = action === null}
+      {@const tooltip = unavailable
+        ? name
+          ? `${name} — ${m.webext_action_unavailable()}`
+          : m.webext_action_unavailable()
+        : name}
       <button
         type="button"
         class="pin"
-        title={name}
+        title={tooltip}
         aria-label={name || m.webext_action()}
-        aria-haspopup={action.presents_popup ? "dialog" : undefined}
-        disabled={!action.enabled || extensions.isInvoking(action.runtime.install_id)}
-        data-pinned-extension={action.runtime.install_id}
+        aria-haspopup={action?.presents_popup ? "dialog" : undefined}
+        disabled={unavailable || !action.enabled || extensions.isInvoking(entry.installId)}
+        data-pinned-extension={entry.installId}
         onclick={(event) => invoke(event, action)}
         oncontextmenu={(event) => openMenu(event, action)}
       >
         <span class="glyph">
-          <ExtensionActionIcon rgba={action.icon_rgba_base64} />
-          {#if action.badge.length > 0}
-            <span aria-hidden="true" class="badge" data-unread={action.unread_badge}>
-              {action.badge}
-            </span>
+          {#if action !== null}
+            <ExtensionActionIcon rgba={action.icon_rgba_base64} />
+            {#if action.badge.length > 0}
+              <span aria-hidden="true" class="badge" data-unread={action.unread_badge}>
+                {action.badge}
+              </span>
+            {/if}
+          {:else if entry.extension.icon}
+            <img src={entry.extension.icon} alt="" class="ext-icon" />
+          {:else}
+            <ExtensionActionIcon rgba={null} />
           {/if}
         </span>
       </button>
@@ -122,9 +150,11 @@
     height: 16px;
   }
 
-  .glyph :global(canvas) {
+  .glyph :global(canvas),
+  .ext-icon {
     width: 16px;
     height: 16px;
+    object-fit: contain;
   }
 
   .badge {

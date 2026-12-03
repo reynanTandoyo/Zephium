@@ -71,7 +71,7 @@ it("groups sections as Features, Browser, AI, Work, Tools and App with stable id
   expect(listed("ai")).toEqual(["ai", "skills", "memory", "sites"]);
   expect(listed("work")).toEqual(["work", "mcp"]);
   expect(listed("tools")).toEqual(["focus"]);
-  expect(listed("app")).toEqual(["shortcuts", "about"]);
+  expect(listed("app")).toEqual(["notifications", "shortcuts", "about"]);
   expect(sections).toHaveLength(new Set(sections.map((section) => section.id)).size);
 });
 it("finds every real tab option", async () => {
@@ -124,7 +124,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
     ["mail", ["mail"]],
     ["calendar", ["calendar"]],
     ["tools", ["focus"]],
-    ["app", ["shortcuts", "about"]],
+    ["app", ["notifications", "shortcuts", "about"]],
   ]);
 
   off.add("ai");
@@ -156,7 +156,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
     ],
     ["mail", ["mail"]],
     ["calendar", ["calendar"]],
-    ["app", ["shortcuts", "about"]],
+    ["app", ["notifications", "shortcuts", "about"]],
   ]);
   expect(effectiveSection("focus").id).toBe("features");
   expect(effectiveSection("general").id).toBe("general");

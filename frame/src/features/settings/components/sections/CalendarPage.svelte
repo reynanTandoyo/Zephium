@@ -5,6 +5,9 @@
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import PreferenceSelect from "../PreferenceSelect.svelte";
   import PreferenceSwitch from "../PreferenceSwitch.svelte";
+  import SettingsRow from "$shared/ui/SettingsRow";
+  import Button from "$shared/ui/Button";
+  import * as state from "../../lib/settings-state.svelte";
 </script>
 
 <SettingsGroup
@@ -27,7 +30,11 @@
   ><PreferenceSwitch id="calendar.reminders" preference="calendar.reminders" /><PreferenceSelect
     id="calendar.default_reminder"
     preference="calendar.default_reminder"
-  /></SettingsGroup
+  /><SettingsRow title={m.notifications_manage_link()}
+    ><Button variant="ghost" size="compact" onclick={() => state.select("notifications")}
+      >{m.section_notifications()}</Button
+    ></SettingsRow
+  ></SettingsGroup
 >
 <SettingsGroup title={m.calendar_settings_invitations()}
   ><PreferenceSelect

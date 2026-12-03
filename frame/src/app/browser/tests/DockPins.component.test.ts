@@ -10,6 +10,14 @@ const native = vi.hoisted(() => ({
 }));
 vi.mock("$domain/webext", () => ({
   webext: {
+    list: () =>
+      native.pinned.map((install) => ({
+        install_id: install,
+        name: `Extension ${install}`,
+        pinned: true,
+        enabled: true,
+        icon: null,
+      })),
     byInstall: (install: string) => ({
       name: `Extension ${install}`,
       pinned: native.pinned.includes(install),
