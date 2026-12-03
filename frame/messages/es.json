@@ -4123,5 +4123,6 @@
   "settings_passwords_use": "Usar {name}",
   "settings_passwords_use_desc": "Desactívalo para dejar de usarlo en Zephium sin quitarlo.",
   "settings_passwords_pin_label": "Mostrar el botón de {name} en la barra lateral",
-  "settings_passwords_pin_desc": "Coloca sobre tus Esenciales un botón que abre {name}. Se pueden mostrar hasta {max} botones."
+  "settings_passwords_pin_desc": "Coloca sobre tus Esenciales un botón que abre {name}. Se pueden mostrar hasta {max} botones.",
+  "webext_action_unavailable": "No disponible en esta página"
 }

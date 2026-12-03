@@ -4123,5 +4123,6 @@
   "settings_passwords_use": "Использовать {name}",
   "settings_passwords_use_desc": "Выключите, чтобы не использовать его в Zephium, не удаляя.",
   "settings_passwords_pin_label": "Показывать кнопку {name} на боковой панели",
-  "settings_passwords_pin_desc": "Добавляет над «Избранным» кнопку, открывающую {name}. Можно показать до {max} кнопок."
+  "settings_passwords_pin_desc": "Добавляет над «Избранным» кнопку, открывающую {name}. Можно показать до {max} кнопок.",
+  "webext_action_unavailable": "Недоступно на этой странице"
 }

@@ -22,6 +22,7 @@ vi.mock("$shared/ipc/bindings", () => ({
 }));
 vi.mock("$domain/webext", () => ({
   webext: {
+    list: () => [...native.extensions.values()],
     byInstall: (install: string) => native.extensions.get(install) ?? null,
     pinnedCount: () => native.pinnedCount,
     MAX_PINNED: 3,

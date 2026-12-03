@@ -42,7 +42,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailAccounts: async () => ({ status: "ok", data: [] }),
     calendarAccounts: async () => ({ status: "ok", data: [] }),
     calendarCalendars: async () => ({ status: "ok", data: [] }),
-    calendarEvents: async () => ({ status: "ok", data: [] }),
+    calendarEvents: async () => ({ status: "ok", data: { occurrences: [], truncated: false } }),
   });
 });
 

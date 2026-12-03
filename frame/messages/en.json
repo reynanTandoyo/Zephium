@@ -4216,5 +4216,6 @@
   "settings_passwords_use": "Use {name}",
   "settings_passwords_use_desc": "Turn off to stop using it in Zephium without removing it.",
   "settings_passwords_pin_label": "Show the {name} button in the sidebar",
-  "settings_passwords_pin_desc": "Puts a button above your Essentials that opens {name}. Up to {max} buttons can be shown."
+  "settings_passwords_pin_desc": "Puts a button above your Essentials that opens {name}. Up to {max} buttons can be shown.",
+  "webext_action_unavailable": "Not available on this page"
 }

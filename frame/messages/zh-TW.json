@@ -4123,5 +4123,6 @@
   "settings_passwords_use": "使用 {name}",
   "settings_passwords_use_desc": "關閉後不會在 Zephium 中使用它，但不會移除。",
   "settings_passwords_pin_label": "在側邊欄顯示 {name} 的按鈕",
-  "settings_passwords_pin_desc": "在「精選」上方放置開啟 {name} 的按鈕。最多可顯示 {max} 個按鈕。"
+  "settings_passwords_pin_desc": "在「精選」上方放置開啟 {name} 的按鈕。最多可顯示 {max} 個按鈕。",
+  "webext_action_unavailable": "此頁面無法使用"
 }
