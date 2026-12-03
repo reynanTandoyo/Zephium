@@ -17,7 +17,7 @@ use zephium_oauth::pkce;
 use zephium_oauth::provider::{ClientConfig, Provider, Purpose};
 use zephium_oauth::vault::OsRefreshVault;
 use zephium_oauth::{BoxFuture, OAuthError};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 /// Grants waiting to be attached to an account.
 const MAX_GRANTS: usize = 4;
@@ -367,21 +367,28 @@ pub(crate) async fn oauth_sign_in(
     purposes: Option<Vec<OAuthPurposeV1>>,
 ) -> Reply<OAuthGrantV1> {
     gate(&caller, "oauth_sign_in")?;
-    let mut client_secret = client_secret.filter(|secret| !secret.trim().is_empty());
+    let client_secret = client_secret
+        .filter(|secret| !secret.trim().is_empty())
+        .map(Zeroizing::new);
+    // T-233: a blank Google client ID means the built-in client, if any.
+    let (client_id, client_secret) = crate::oauth_builtin::resolve(
+        crate::oauth_builtin::built_in(provider),
+        &client_id,
+        client_secret,
+    );
     let outcome = match purposes_of(purposes) {
         Ok(purposes) => {
             sign_in(
                 provider,
                 client_id,
                 tenant,
-                client_secret.as_deref(),
+                client_secret.as_ref().map(|secret| secret.as_str()),
                 &purposes,
             )
             .await
         }
         Err(error) => Err(error),
     };
-    client_secret.zeroize();
     log("sign_in", outcome.is_ok());
     outcome.map_err(Into::into)
 }

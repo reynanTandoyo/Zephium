@@ -104,16 +104,40 @@
 
   {#if setup.oauthProvider}
     <section class="oauth" aria-label={m.mail_oauth_section()}>
-      <p class="note">{m.mail_oauth_help()}</p>
-      <Field
-        label={m.mail_oauth_client_id()}
-        hint={m.mail_oauth_client_id_hint()}
-        autocomplete="off"
-        spellcheck={false}
-        disabled={setup.busy}
-        bind:value={setup.clientId}
-        oninput={() => setup.touched()}
-      />
+      <p class="note">
+        {#if setup.usesBuiltIn}
+          {m.mail_oauth_help_builtin()}
+        {:else if setup.oauthProvider === "google" && setup.builtInGoogle}
+          {m.mail_oauth_help_own()}
+        {:else}
+          {m.mail_oauth_help()}
+        {/if}
+      </p>
+      {#if setup.oauthProvider === "google" && setup.builtInGoogle}
+        <div class="row">
+          <Button
+            variant="ghost"
+            size="compact"
+            type="button"
+            aria-expanded={setup.ownClient}
+            disabled={setup.busy}
+            onclick={() => setup.setOwnClient(!setup.ownClient)}
+          >
+            {setup.ownClient ? m.mail_oauth_builtin_client() : m.mail_oauth_own_client()}
+          </Button>
+        </div>
+      {/if}
+      {#if !setup.usesBuiltIn}
+        <Field
+          label={m.mail_oauth_client_id()}
+          hint={m.mail_oauth_client_id_hint()}
+          autocomplete="off"
+          spellcheck={false}
+          disabled={setup.busy}
+          bind:value={setup.clientId}
+          oninput={() => setup.touched()}
+        />
+      {/if}
       {#if setup.oauthProvider === "microsoft"}
         <Field
           label={m.mail_oauth_tenant()}
@@ -123,7 +147,7 @@
           disabled={setup.busy}
           bind:value={setup.tenant}
         />
-      {:else}
+      {:else if !setup.usesBuiltIn}
         <Field
           label={m.mail_oauth_secret()}
           type="password"

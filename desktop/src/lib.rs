@@ -108,6 +108,7 @@ mod menu_text;
 mod mini;
 mod notes;
 mod oauth;
+mod oauth_builtin;
 #[cfg(target_os = "windows")]
 mod onboarding_host;
 mod overlay;
@@ -2059,6 +2060,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail::mail_clear_cache,
             focus_alerts::mail_notify_new,
             oauth::oauth_sign_in,
+            oauth_builtin::oauth_builtin_providers,
             oauth::oauth_cancel_sign_in,
             oauth::oauth_discard_grant,
             oauth::oauth_sign_out,

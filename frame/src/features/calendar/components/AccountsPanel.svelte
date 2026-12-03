@@ -13,6 +13,7 @@
   import { calendar } from "$domain/calendar";
   import type { CalendarFault, OauthFault } from "$domain/calendar";
   import type { OAuthProviderV1 } from "$shared/ipc/bindings";
+  import { builtInProviders } from "$shared/ipc/oauth-builtin";
   import { faultText, oauthFaultText } from "../lib/format";
 
   let { onclose, embedded = false }: { onclose?: () => void; embedded?: boolean } = $props();
@@ -30,6 +31,15 @@
   let tenant = $state("");
   let clientSecret = $state("");
   let secretCleared = $state(false);
+  // Zephium's own Google client: one button, unless the person opens
+  // "Use my own client ID".
+  let builtInGoogle = $state(false);
+  let ownClient = $state(false);
+  void builtInProviders().then((names) => {
+    builtInGoogle = names.has("google");
+  });
+  const hasBuiltIn = $derived(provider === "google" && builtInGoogle);
+  const usesBuiltIn = $derived(hasBuiltIn && !ownClient);
   let oauthFault = $state<OauthFault | null>(null);
   let fault = $state<CalendarFault | null>(null);
   let finding = $state(false);
@@ -43,6 +53,14 @@
     oauthFault = null;
     password = "";
     clientSecret = "";
+    secretCleared = false;
+    ownClient = false;
+  }
+
+  function toggleOwnClient() {
+    if (adding) return;
+    ownClient = !ownClient;
+    if (!ownClient) clientId = clientSecret = "";
     secretCleared = false;
   }
 
@@ -87,11 +105,18 @@
     event.preventDefault();
     if (adding) return;
     // The secret leaves the form before the call, win or lose.
-    const secret = clientSecret;
+    const secret = usesBuiltIn ? "" : clientSecret;
     clientSecret = "";
     secretCleared = secret !== "";
     oauthFault = null;
-    const result = await calendar.addOauthAccount(provider, clientId, tenant, secret, name);
+    // A blank client ID means the built-in client: native code picks it.
+    const result = await calendar.addOauthAccount(
+      provider,
+      usesBuiltIn ? "" : clientId,
+      tenant,
+      secret,
+      name,
+    );
     if (!result.ok) {
       oauthFault = result.error;
       return;
@@ -231,17 +256,34 @@
         ? m.calendar_oauth_microsoft()
         : m.calendar_oauth_google()}
     >
-      <p class="note">{m.calendar_oauth_help()}</p>
-      <Field
-        label={m.calendar_oauth_client_id()}
-        hint={m.calendar_oauth_client_id_hint()}
-        bind:value={clientId}
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck={false}
-        disabled={adding}
-        required
-      />
+      <p class="note">
+        {#if usesBuiltIn}
+          {m.calendar_oauth_help_builtin()}
+        {:else if hasBuiltIn}
+          {m.calendar_oauth_help_own()}
+        {:else}
+          {m.calendar_oauth_help()}
+        {/if}
+      </p>
+      {#if hasBuiltIn}
+        <div class="actions">
+          <Button aria-expanded={ownClient} disabled={adding} onclick={toggleOwnClient}>
+            {ownClient ? m.calendar_oauth_builtin_client() : m.calendar_oauth_own_client()}
+          </Button>
+        </div>
+      {/if}
+      {#if !usesBuiltIn}
+        <Field
+          label={m.calendar_oauth_client_id()}
+          hint={m.calendar_oauth_client_id_hint()}
+          bind:value={clientId}
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck={false}
+          disabled={adding}
+          required
+        />
+      {/if}
       {#if provider === "microsoft"}
         <Field
           label={m.calendar_oauth_tenant()}
@@ -252,7 +294,7 @@
           spellcheck={false}
           disabled={adding}
         />
-      {:else}
+      {:else if !usesBuiltIn}
         <Field
           label={m.calendar_oauth_secret()}
           hint={secretCleared ? m.calendar_oauth_secret_cleared() : m.calendar_oauth_secret_hint()}

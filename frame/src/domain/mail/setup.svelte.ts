@@ -1,4 +1,5 @@
 import { commands } from "$shared/ipc/bindings";
+import { builtInProviders } from "$shared/ipc/oauth-builtin";
 import type {
   MailAccountV1,
   MailAutoconfigV1,
@@ -94,11 +95,35 @@ export class AccountSetup {
   /** The finished sign-in; its handle is what adds the account. */
   grant = $state.raw<OAuthGrantV1 | null>(null);
   oauthFailure = $state<OAuthFailure | null>(null);
+  /** This copy of Zephium has its own Google client, so one button signs in. */
+  builtInGoogle = $state(false);
+  /** The person opened "Use my own client ID" and types their own. */
+  ownClient = $state(false);
   private generation = 0;
   private lifetime = new AbortController();
 
   constructor(seedColour = 0) {
     this.colour = DEFAULT_COLOURS[seedColour % DEFAULT_COLOURS.length]!;
+    void builtInProviders().then((names) => {
+      this.builtInGoogle = names.has("google");
+    });
+  }
+
+  /** The built-in client is used: no client ID or secret is typed. */
+  get usesBuiltIn() {
+    return this.oauthProvider === "google" && this.builtInGoogle && !this.ownClient;
+  }
+
+  /** Opens or closes "Use my own client ID"; closing forgets what was typed. */
+  setOwnClient(own: boolean) {
+    if (this.busy) return;
+    this.ownClient = own;
+    if (!own) {
+      this.clientId = "";
+      this.clientSecret = "";
+      this.secretCleared = false;
+    }
+    this.touched();
   }
 
   get busy() {
@@ -125,7 +150,7 @@ export class AccountSetup {
     return (
       this.oauthProvider !== null &&
       this.emailValid &&
-      this.clientId.trim().length > 0 &&
+      (this.usesBuiltIn || this.clientId.trim().length > 0) &&
       !this.busy
     );
   }
@@ -153,6 +178,7 @@ export class AccountSetup {
     this.oauthFailure = null;
     this.secretCleared = false;
     this.clientSecret = "";
+    this.ownClient = false;
     this.touched();
     if (provider) {
       this.imap = { ...PROVIDER_SERVERS[provider].imap };
@@ -182,9 +208,11 @@ export class AccountSetup {
     const provider = this.oauthProvider;
     if (!provider || !this.canSignIn) return;
     this.discardGrant();
-    const secret = this.clientSecret.trim();
+    const builtIn = this.usesBuiltIn;
+    const secret = builtIn ? "" : this.clientSecret.trim();
     const request = {
-      clientId: this.clientId.trim(),
+      // Blank means the built-in client: native code picks its ID and secret.
+      clientId: builtIn ? "" : this.clientId.trim(),
       tenant: provider === "microsoft" ? this.tenant.trim() || null : null,
       secret: provider === "google" && secret ? secret : null,
     };

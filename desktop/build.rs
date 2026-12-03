@@ -6,6 +6,7 @@ use tauri_utils::platform::Target;
 #[allow(dead_code)]
 mod foreground_probe_config;
 mod navigation_probe_config;
+mod oauth_builtin_config;
 
 const MAIN_LABEL: &str = "main";
 const LINUX_APP_ID: &str = "app.zephium";
@@ -31,6 +32,7 @@ const LEGAL_RESOURCES: [(&str, &str); 4] = [
 
 fn main() {
     record_source_revision();
+    oauth_builtin_config::emit(Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap_or_default()));
     if let Err(error) = validate_privileged_window_ownership() {
         eprintln!("Tauri privileged-window ownership check failed: {error}");
         std::process::exit(1);

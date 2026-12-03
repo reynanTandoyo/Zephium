@@ -31,3 +31,6 @@ __pycache__/
 
 # Fork: TODO.md edit lock (see TODO.md)
 /.todo.lock/
+
+# Fork: built-in OAuth client secret (T-233), never committed
+/desktop/oauth-builtin.local.json
