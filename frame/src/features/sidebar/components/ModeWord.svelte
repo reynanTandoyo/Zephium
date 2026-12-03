@@ -87,7 +87,7 @@
       }}
       ><Icon
         icon={mode.icon}
-        size={15}
+        size={16}
         strokeWidth={1.7}
       />{#if mode.value === "mail" && badge !== null}<span class="count" aria-hidden="true"
           >{badge}</span
@@ -97,7 +97,9 @@
 
 <style>
   .mode-switch {
-    --cell: 24px;
+    /* Each mode is as big as a tab's tile in the rail, and its mark as big as a
+       tab's (16px), so the four read as part of the same column (DEC-022). */
+    --cell: var(--row-sidebar);
 
     position: relative;
     display: grid;

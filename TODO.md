@@ -3851,6 +3851,56 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-03, reynan-claude): Decision by reynan: option A. The New Tab takes the same shared caption inset as every other page; its own corner step-down is removed so nothing is doubled; add New Tab to the CaptionCorner view list test (sky ground stays full-bleed).
 - note (2026-12-03, reynan-claude): done — Removed the :not([data-zephium-new-tab]) exclusion of the shared caption inset in browser.css; the New Tab pane now starts at 32px like a content view (core layout p + caption). Tests: CaptionCorner New Tab at 1400 and 700px (fail on the old CSS: pane top 8 vs 32; pass now); app/browser component folder 35 files 194 tests passed; stylelint and prettier clean. Not checked natively: the look of the flush search field now 24px lower, and the settings gear step-down on caption hover.
 
+### T-231 · Pinned extension buttons stay visible on every page (greyed out where they cannot open)
+- status: claimed
+- owner: agy-neon
+- claimed: 2026-12-03T22:50+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
+- priority: P1 · difficulty: 3 · type: fix · area: frame/src/features/extensions
+- why: User confirmed: the pinned Bitwarden button shows on a website tab but not on the New Tab, because PinnedExtensions only draws buttons for the active tab's native toolbar actions (activeActions). A password manager must be where the person expects it on every page.
+- summary: Draw pinned and enabled extensions from the installed list; use the tab's action when present, else a disabled button with the extension icon and a tooltip; stable-frame rule: nothing appears or disappears per page.
+- note (2026-12-03, reynan-claude): added
+
+### T-232 · Extension popup window: border, corners and shadow look like Zephium, not like a Windows window
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: fix · area: crates/zephium-engine
+- why: User screenshot of the Bitwarden popup: the border does not look like Zephium. The native popup (webext_windows_popup.rs) uses Windows' standard rounded corners (DWMWCP_ROUND), a fixed dark rim colour (0x3b3838) and the system shadow; the app's cards use --radius-card 18px and --color-border rgb(255 255 255 / 0.07). The contents are the extension's own page and cannot be restyled.
+- summary: Match the popup frame to the app: rim colour from the border tokens (dark and light theme), corner and shadow as close as Windows allows; native hand check needed. User asked only to put it in the todo, not to start.
+- note (2026-12-03, reynan-claude): added
+
+### T-233 · Built-in Google sign-in for Mail and Calendar (Thunderbird-style one button)
+- status: claimed
+- owner: agent-oauth-builtin2
+- claimed: 2026-12-03T22:35+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
+- priority: P1 · difficulty: 3 · type: feature · area: desktop
+- why: User registered a Google desktop OAuth client and wants Sign in with Google to work without pasting a client ID; Microsoft stays user-supplied until a client ID exists. DEC-005 replaced.
+- summary: Built-in Google client: id in code, secret from git-ignored desktop/oauth-builtin.local.json at build time; UI hides the ID/secret fields when built in; override kept; docs and CLAUDE.md updated.
+- note (2026-12-03, reynan-claude): added
+- note (2026-12-03, agent-oauth-builtin2): forced claim (owner was agent-oauth-builtin)
+
+### T-234 · One Google or Microsoft sign-in sets up both Mail and Calendar
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature · area: desktop
+- why: User: sign in once with Google and/or Microsoft and get both the mailbox and the calendar, like Thunderbird. Today Mail and Calendar are separate accounts, each with its own sign-in (docs/fork-oauth.md), and oauth_sign_in asks for mail scopes only; the grant handle works once.
+- summary: One consent for mail and calendar scopes, then create the mail account and the calendar account from the same grant (refresh token stored per account entry). Form switch 'Also add my calendar' on by default, skipped when Calendar is off; Calendar page can offer mail too. Check that Microsoft's per-resource tokens work for Graph after one consent. Builds on the built-in Google/Microsoft client IDs (T-233, DEC-025). Not started: the user said to try later.
+- note (2026-12-03, reynan-claude): added
+- note (2026-12-03, reynan-claude): Scope added by reynan: a Settings > Accounts page (like Android). One entry per Google or Microsoft account with Mail and Calendar switches; it is the single place accounts live. Signing in from Mail mode or the Calendar page creates or reuses the same entry, so an account never shows up twice. Mail and Calendar pages show which account they use and link to Accounts. Design to settle before building: where the page sits in the Settings groups, what happens to existing separate mail and calendar accounts (migrate them into entries), password/IMAP accounts listed there too. Not started.
+- note (2026-12-03, reynan-claude): Decided by reynan: IMAP/password mail accounts are listed on the Accounts page too, in the same single list as Google and Microsoft accounts. Add account works both from Settings > Accounts and from Mail or Calendar mode (one shared form, one list).
+
+### T-235 · Rail: profile and settings stay reachable in every mode (Mail, Calendar too), not only in Browse
+- status: done
+- owner: agy-neon
+- priority: P1 · difficulty: 2 · type: fix · area: frame/src/app/browser
+- why: User: the profile/settings button is gone in the narrow left panel. Cause (from code, not seen live): Shell.svelte passes tools={!inMode} to the compact Dock, so while Mail, Calendar or Work is active the rail shows no profile and tools. Upstream hid them for Work only (Work draws its own); the fork's modes reused the same check.
+- summary: Keep the profile and tools shelf in the rail in Mail and Calendar (Work keeps its own on the canvas); stable-frame rule: the dock must not jump when switching modes; add a rail test per mode and re-run CaptionCorner, RailBesidePanel, StoreButtonStable, DockPins.
+- commit: 8653d26b7
+- by: Reynan Henry Tandoyo
+- note (2026-12-03, reynan-claude): added
+- note (2026-12-03, agy-neon): done — Changed compact Dock tools prop in Shell.svelte from !inMode to !inWork so Mail and Calendar keep the profile/tools shelf in the rail while Work keeps its own on the canvas. Added RailDockModes.component.test.ts asserting shelf presence in Mail/Calendar, identical dock and profile rects across Mail and Calendar, and hidden in Work; updated Shell.component.test.ts. Verified: frame run check (0 errors, 0 warnings, 1686 unit tests), Chromium component tests RailDockModes + Shell (11/11 passed), RailBesidePanel (1/1 passed). Native Windows/macOS live check not run.
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)

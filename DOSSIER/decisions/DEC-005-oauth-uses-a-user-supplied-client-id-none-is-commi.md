@@ -2,7 +2,7 @@
 # DEC-005 · OAuth uses a user-supplied client ID; none is committed
 
 - kind: decision
-- status: approved
+- status: superseded
 - created: 2026-11-26T23:34:13+01:00
 - author: reynan
 - via: reynan-claude
@@ -15,6 +15,8 @@
 - tags: oauth,client-id,gmail,outlook
 - related: ASM-002, FND-014, FND-022
 - distinct: FND-005, FND-006
+- valid-until: 2026-12-03T21:44:46+01:00
+- superseded-by: DEC-025
 - history: 2026-11-26T23:34:13+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:13+01:00 reynan via reynan-claude: approved
 - history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
@@ -23,6 +25,7 @@
 - history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — related FND-022
 - history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-005
 - history: 2026-12-01T21:04:15+01:00 reynan via reynan-claude: changed — distinct FND-006
+- history: 2026-12-03T21:44:46+01:00 reynan via reynan-claude: superseded — by DEC-025
 
 ## Decision
 

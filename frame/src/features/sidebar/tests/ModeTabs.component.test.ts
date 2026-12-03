@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { userEvent } from "vitest/browser";
 import { mailUnread } from "$domain/mail";
@@ -177,6 +177,11 @@ test("Mail's unread count rides on its segment and is read out", async () => {
 });
 
 test("the rail stacks the four modes in one column no wider than a cell", async () => {
+  // A cell is a rail tab's tile (`--row-sidebar`); this file loads no tokens, so
+  // the tile is set here. ModeRailSize.component.test.ts checks it with the real ones.
+  const TILE = 36;
+  document.documentElement.style.setProperty("--row-sidebar", `${TILE}px`);
+  onTestFinished(() => document.documentElement.style.removeProperty("--row-sidebar"));
   await surface.init();
   const screen = await render(ModeTabs, { compact: true });
   const group = screen.getByRole("group").element() as HTMLElement;
@@ -189,11 +194,11 @@ test("the rail stacks the four modes in one column no wider than a cell", async 
   const bounds = group.getBoundingClientRect();
   for (const [at, cell] of cells.entries()) {
     expect(cell.left).toBe(cells[0]?.left);
-    expect(cell.width).toBe(24);
+    expect(cell.width).toBe(TILE);
     if (at > 0) expect(cell.top).toBeGreaterThan(cells[at - 1]?.top ?? 0);
   }
   // The switch is one cell wide plus its padding, however many modes it holds.
-  expect(bounds.width).toBeLessThanOrEqual(28);
+  expect(bounds.width).toBeLessThanOrEqual(TILE + 4);
   emitNativeEvent("uiCommand", "browser.calendar");
   const thumb = group.querySelector(".thumb") as HTMLElement;
   await expect

@@ -31,3 +31,6 @@ __pycache__/
 
 # Fork: TODO.md edit lock (see TODO.md)
 /.todo.lock/
+
+# Fork: built-in OAuth client credentials, never committed (see docs/fork-oauth.md)
+/desktop/oauth-builtin.local.json
