@@ -6,8 +6,8 @@ use std::{cell::Cell, num::NonZeroIsize};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
-    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DwmGetWindowAttribute, DwmSetWindowAttribute, DWMWA_BORDER_COLOR,
+    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
 };
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, GetStockObject, MonitorFromPoint, BLACK_BRUSH, HBRUSH,
@@ -20,6 +20,33 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use zephium_core::geometry::Rect;
 
 pub(super) const BACKGROUND: (u8, u8, u8, u8) = (26, 26, 29, 255);
+
+/// DWM border `COLORREF` (`0x00BBGGRR`) matching Zephium's `--color-border`
+/// token blended over the app surface (dark `#1a1a1d` -> `#2a2a2d`,
+/// light `#f6f6f7` -> `#e6e6e8`).
+pub(super) const fn popup_border_color(dark: bool) -> u32 {
+    if dark {
+        0x002d_2a2a
+    } else {
+        0x00e8_e6e6
+    }
+}
+
+unsafe fn parent_is_dark(parent: HWND) -> bool {
+    let mut dark = 0i32;
+    let ok = DwmGetWindowAttribute(
+        parent,
+        DWMWA_USE_IMMERSIVE_DARK_MODE,
+        std::ptr::from_mut(&mut dark).cast(),
+        std::mem::size_of_val(&dark) as u32,
+    );
+    if ok.is_ok() {
+        dark != 0
+    } else {
+        true
+    }
+}
+
 pub(super) struct PopupWindow(pub(super) HWND, HWND, RECT, Cell<bool>);
 
 impl PopupWindow {
@@ -67,9 +94,10 @@ impl PopupWindow {
             )
             .map_err(|e| e.to_string())?;
             let result = Self(hwnd, parent, anchor, Cell::new(false));
+            let is_dark = parent_is_dark(parent);
             let corner = DWMWCP_ROUND;
-            let dark = 1i32;
-            let border = 0x003b_3838u32; // COLORREF, matching the dark neutral rim.
+            let dark = i32::from(is_dark);
+            let border = popup_border_color(is_dark);
             let _ = DwmSetWindowAttribute(
                 hwnd,
                 DWMWA_WINDOW_CORNER_PREFERENCE,
@@ -507,5 +535,12 @@ mod tests {
             (result.left, result.top, result.right, result.bottom),
             (-1280, 0, 0, 720)
         );
+    }
+
+    #[test]
+    fn popup_border_color_matches_dark_and_light_tokens() {
+        assert_eq!(popup_border_color(true), 0x002d_2a2a);
+        assert_eq!(popup_border_color(false), 0x00e8_e6e6);
+        assert_ne!(popup_border_color(true), popup_border_color(false));
     }
 }
