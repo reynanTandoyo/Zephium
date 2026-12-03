@@ -4124,5 +4124,17 @@
   "settings_passwords_use_desc": "オフにすると、削除せずに Zephium での使用だけを止めます。",
   "settings_passwords_pin_label": "{name} のボタンをサイドバーに表示",
   "settings_passwords_pin_desc": "エッセンシャルの上に {name} を開くボタンを置きます。表示できるボタンは最大 {max} 個です。",
-  "webext_action_unavailable": "このページでは利用できません"
+  "webext_action_unavailable": "このページでは利用できません",
+  "section_notifications": "通知",
+  "section_notifications_description": "Zephium やウェブサイトが表示できる通知を選択します",
+  "notifications_master_label": "通知を許可",
+  "notifications_master_desc": "オフにすると Zephium のすべての通知を一時停止します",
+  "notifications_sources_title": "通知元",
+  "notifications_focus_label": "時間と集中のアラート",
+  "notifications_focus_desc": "セッション終了と休憩のリマインダー",
+  "notifications_work_label": "Work のアラート",
+  "notifications_work_desc": "ヘルパーが完了したときや入力が必要なとき",
+  "notifications_sites_title": "サイト",
+  "notifications_sites_empty": "通知を許可したサイトはまだありません",
+  "notifications_manage_link": "すべての通知設定"
 }

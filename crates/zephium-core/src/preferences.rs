@@ -75,6 +75,9 @@ pub const KEYS: &[&str] = &[
     "mail.notifications",
     "calendar.reminders",
     "calendar.default_reminder",
+    "notifications.enabled",
+    "focus.notifications",
+    "work.notifications",
     "calendar.invitation_decline",
     "calendar.invitation_cancel",
     "mail.remote_images",
@@ -395,6 +398,9 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "privacy.smartscreen"
         | "mail.notifications"
         | "calendar.reminders"
+        | "notifications.enabled"
+        | "focus.notifications"
+        | "work.notifications"
         | "focus.breaks" => {
             matches!(value, "true" | "false")
         }

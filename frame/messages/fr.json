@@ -4124,5 +4124,17 @@
   "settings_passwords_use_desc": "Désactivez pour ne plus l'utiliser dans Zephium sans le supprimer.",
   "settings_passwords_pin_label": "Afficher le bouton de {name} dans la barre latérale",
   "settings_passwords_pin_desc": "Place au-dessus de vos Essentiels un bouton qui ouvre {name}. Jusqu'à {max} boutons peuvent être affichés.",
-  "webext_action_unavailable": "Indisponible sur cette page"
+  "webext_action_unavailable": "Indisponible sur cette page",
+  "section_notifications": "Notifications",
+  "section_notifications_description": "Choisissez les alertes que Zephium et les sites peuvent afficher",
+  "notifications_master_label": "Autoriser les notifications",
+  "notifications_master_desc": "Désactivez pour suspendre toutes les notifications de Zephium",
+  "notifications_sources_title": "Sources",
+  "notifications_focus_label": "Alertes de temps et concentration",
+  "notifications_focus_desc": "Rappels de fin de session et de pause",
+  "notifications_work_label": "Alertes Work",
+  "notifications_work_desc": "Lorsqu'un assistant termine ou attend votre réponse",
+  "notifications_sites_title": "Sites",
+  "notifications_sites_empty": "Aucun site n'a encore d'autorisation de notification",
+  "notifications_manage_link": "Tous les paramètres de notifications"
 }

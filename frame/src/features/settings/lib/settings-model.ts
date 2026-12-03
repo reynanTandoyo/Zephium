@@ -23,6 +23,7 @@ import {
   Mail01Icon,
   Calendar01Icon,
   DashboardSquare02Icon,
+  Notification01Icon,
 } from "@hugeicons/core-free-icons";
 /** Navigation order: groups in `groups` order, sections within a group as
  *  listed here. Ids are deep-link targets, so a rename changes titles only. */
@@ -152,6 +153,13 @@ const allSections = [
     title: m.section_features,
     description: m.section_features_description,
     icon: DashboardSquare02Icon,
+  },
+  {
+    id: "notifications",
+    group: "app",
+    title: m.section_notifications,
+    description: m.section_notifications_description,
+    icon: Notification01Icon,
   },
   {
     id: "shortcuts",

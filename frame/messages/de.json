@@ -4124,5 +4124,17 @@
   "settings_passwords_use_desc": "Ausschalten, um es in Zephium nicht mehr zu nutzen, ohne es zu entfernen.",
   "settings_passwords_pin_label": "Schaltfläche von {name} in der Seitenleiste anzeigen",
   "settings_passwords_pin_desc": "Zeigt über deinen Essentials eine Schaltfläche, die {name} öffnet. Bis zu {max} Schaltflächen sind möglich.",
-  "webext_action_unavailable": "Auf dieser Seite nicht verfügbar"
+  "webext_action_unavailable": "Auf dieser Seite nicht verfügbar",
+  "section_notifications": "Benachrichtigungen",
+  "section_notifications_description": "Wählen Sie, welche Hinweise Zephium und Websites anzeigen dürfen",
+  "notifications_master_label": "Benachrichtigungen erlauben",
+  "notifications_master_desc": "Deaktivieren, um alle Benachrichtigungen von Zephium zu pausieren",
+  "notifications_sources_title": "Quellen",
+  "notifications_focus_label": "Zeit- und Fokus-Hinweise",
+  "notifications_focus_desc": "Hinweise zu Sitzungsende und Pausen",
+  "notifications_work_label": "Work-Hinweise",
+  "notifications_work_desc": "Wenn ein Helfer fertig ist oder Ihre Eingabe braucht",
+  "notifications_sites_title": "Websites",
+  "notifications_sites_empty": "Noch keine Websites mit Benachrichtigungsberechtigungen",
+  "notifications_manage_link": "Alle Benachrichtigungseinstellungen"
 }

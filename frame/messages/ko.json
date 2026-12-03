@@ -4124,5 +4124,17 @@
   "settings_passwords_use_desc": "끄면 삭제하지 않고 Zephium에서만 사용을 중지합니다.",
   "settings_passwords_pin_label": "사이드바에 {name} 버튼 표시",
   "settings_passwords_pin_desc": "에센셜 위에 {name}을(를) 여는 버튼을 둡니다. 버튼은 최대 {max}개까지 표시할 수 있습니다.",
-  "webext_action_unavailable": "이 페이지에서 사용할 수 없음"
+  "webext_action_unavailable": "이 페이지에서 사용할 수 없음",
+  "section_notifications": "알림",
+  "section_notifications_description": "Zephium과 웹사이트가 표시할 알림을 선택합니다",
+  "notifications_master_label": "알림 허용",
+  "notifications_master_desc": "끄면 Zephium의 모든 알림이 일시 중지됩니다",
+  "notifications_sources_title": "출처",
+  "notifications_focus_label": "시간 및 집중 알림",
+  "notifications_focus_desc": "세션 종료 및 휴식 알림",
+  "notifications_work_label": "Work 알림",
+  "notifications_work_desc": "도우미가 완료되었거나 입력이 필요할 때",
+  "notifications_sites_title": "사이트",
+  "notifications_sites_empty": "아직 알림 권한이 있는 사이트가 없습니다",
+  "notifications_manage_link": "모든 알림 설정"
 }
