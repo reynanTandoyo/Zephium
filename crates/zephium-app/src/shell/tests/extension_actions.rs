@@ -192,6 +192,32 @@ fn newest_exact_action_snapshot_replaces_and_failures_retain() {
             reason: zephium_core::extensions::ExtensionActionRejection::TabDiscarded,
         }
     );
+    // A settlement the native side never delivers must not hold its slot.
+    let lost = shell
+        .invoke_extension_action(runtime, ExtensionActionRevision::INITIAL, anchor)
+        .unwrap();
+    assert_eq!(shell.extension_actions.pending_invocations(), 1);
+    assert_eq!(
+        shell
+            .extension_actions
+            .expire_stale_invocations(std::time::Instant::now()),
+        0
+    );
+    assert_eq!(
+        shell.extension_actions.expire_stale_invocations(
+            std::time::Instant::now() + std::time::Duration::from_secs(31)
+        ),
+        1
+    );
+    assert_eq!(shell.extension_actions.pending_invocations(), 0);
+    assert_eq!(
+        shell.extension_actions.settle_invocation(
+            profile,
+            lost,
+            zephium_core::extensions::ExtensionActionSettlement::Dispatched,
+        ),
+        ExtensionActionInvocationObservation::Stale
+    );
     shell.handle(Command::Engine(EngineEvent::ExtensionActionsInvalidated {
         profile,
     }));
