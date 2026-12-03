@@ -294,6 +294,11 @@ export const commands = {
 	 *  `purposes` says what the grant may be used for: `None` or empty means mail.
 	 */
 	oauthSignIn: (provider: OAuthProviderV1, clientId: string, tenant: string | null, clientSecret: string | null, purposes: OAuthPurposeV1[] | null) => typedError<OAuthGrantV1, OAuthErrorV1>(__TAURI_INVOKE("oauth_sign_in", { provider, clientId, tenant, clientSecret, purposes })),
+	/**
+	 *  Which providers have a built-in client in this build. Names only: neither
+	 *  the ID nor the secret ever reaches the frame.
+	 */
+	oauthBuiltinProviders: () => __TAURI_INVOKE<OAuthProviderV1[]>("oauth_builtin_providers"),
 	/**  Stops a sign-in that is waiting for the browser (the person gave up). */
 	oauthCancelSignIn: () => typedError<null, OAuthErrorV1>(__TAURI_INVOKE("oauth_cancel_sign_in")),
 	/**  Throws away a grant that was not attached to an account. */

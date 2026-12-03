@@ -95,8 +95,8 @@ export class AccountSetup {
   /** The finished sign-in; its handle is what adds the account. */
   grant = $state.raw<OAuthGrantV1 | null>(null);
   oauthFailure = $state<OAuthFailure | null>(null);
-  /** This copy of Zephium has its own Google client, so one button signs in. */
-  builtInGoogle = $state(false);
+  /** Providers with a client built into this copy of Zephium: one button signs in. */
+  builtIn = $state.raw<readonly OAuthProviderV1[]>([]);
   /** The person opened "Use my own client ID" and types their own. */
   ownClient = $state(false);
   private generation = 0;
@@ -105,13 +105,18 @@ export class AccountSetup {
   constructor(seedColour = 0) {
     this.colour = DEFAULT_COLOURS[seedColour % DEFAULT_COLOURS.length]!;
     void builtInProviders().then((names) => {
-      this.builtInGoogle = names.has("google");
+      this.builtIn = [...names];
     });
   }
 
-  /** The built-in client is used: no client ID or secret is typed. */
+  /** The chosen provider has a built-in client. */
+  get hasBuiltIn() {
+    return this.oauthProvider !== null && this.builtIn.includes(this.oauthProvider);
+  }
+
+  /** The built-in client is used: no client ID, tenant or secret is typed. */
   get usesBuiltIn() {
-    return this.oauthProvider === "google" && this.builtInGoogle && !this.ownClient;
+    return this.hasBuiltIn && !this.ownClient;
   }
 
   /** Opens or closes "Use my own client ID"; closing forgets what was typed. */
@@ -121,6 +126,7 @@ export class AccountSetup {
     if (!own) {
       this.clientId = "";
       this.clientSecret = "";
+      this.tenant = "";
       this.secretCleared = false;
     }
     this.touched();
@@ -213,7 +219,7 @@ export class AccountSetup {
     const request = {
       // Blank means the built-in client: native code picks its ID and secret.
       clientId: builtIn ? "" : this.clientId.trim(),
-      tenant: provider === "microsoft" ? this.tenant.trim() || null : null,
+      tenant: provider === "microsoft" && !builtIn ? this.tenant.trim() || null : null,
       secret: provider === "google" && secret ? secret : null,
     };
     this.clientSecret = "";

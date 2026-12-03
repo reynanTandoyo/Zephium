@@ -107,3 +107,19 @@ test("Microsoft keeps its client ID and tenant even with a built-in Google clien
     .element(page.getByRole("button", { name: "Use my own client ID" }))
     .not.toBeInTheDocument();
 });
+
+test("with a built-in Microsoft client the client and tenant fields hide and sign-in is blank", async () => {
+  native.builtIn.mockResolvedValue(["microsoft"]);
+  native.signIn.mockResolvedValue({ status: "error", error: "cancelled" });
+  render(AccountsPanel, {});
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await expect.element(page.getByText(/Zephium has its own Microsoft sign-in/u)).toBeVisible();
+  await expect.element(page.getByLabelText("Client ID")).not.toBeInTheDocument();
+  await expect.element(page.getByLabelText("Tenant (optional)")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).last().click();
+  await vi.waitFor(() => expect(native.signIn).toHaveBeenCalledTimes(1));
+  expect(native.signIn.mock.calls[0]?.[0]).toBe("microsoft");
+  expect(native.signIn.mock.calls[0]?.[1]).toBe("");
+  await page.getByRole("button", { name: "Use my own client ID" }).click();
+  await expect.element(page.getByLabelText("Tenant (optional)")).toBeVisible();
+});

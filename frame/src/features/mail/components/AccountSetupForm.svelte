@@ -28,6 +28,7 @@
 
   // svelte-ignore state_referenced_locally
   const setup = new AccountSetup(colourSeed);
+  const provider = $derived(setup.oauthProvider === "microsoft" ? "Microsoft" : "Google");
   onDestroy(() => setup.dispose());
 
   const security = [
@@ -106,14 +107,14 @@
     <section class="oauth" aria-label={m.mail_oauth_section()}>
       <p class="note">
         {#if setup.usesBuiltIn}
-          {m.mail_oauth_help_builtin()}
-        {:else if setup.oauthProvider === "google" && setup.builtInGoogle}
+          {m.mail_oauth_help_builtin({ provider })}
+        {:else if setup.hasBuiltIn}
           {m.mail_oauth_help_own()}
         {:else}
           {m.mail_oauth_help()}
         {/if}
       </p>
-      {#if setup.oauthProvider === "google" && setup.builtInGoogle}
+      {#if setup.hasBuiltIn}
         <div class="row">
           <Button
             variant="ghost"
@@ -123,7 +124,9 @@
             disabled={setup.busy}
             onclick={() => setup.setOwnClient(!setup.ownClient)}
           >
-            {setup.ownClient ? m.mail_oauth_builtin_client() : m.mail_oauth_own_client()}
+            {setup.ownClient
+              ? m.mail_oauth_builtin_client({ provider })
+              : m.mail_oauth_own_client()}
           </Button>
         </div>
       {/if}
@@ -138,7 +141,7 @@
           oninput={() => setup.touched()}
         />
       {/if}
-      {#if setup.oauthProvider === "microsoft"}
+      {#if setup.oauthProvider === "microsoft" && !setup.usesBuiltIn}
         <Field
           label={m.mail_oauth_tenant()}
           hint={m.mail_oauth_tenant_hint()}

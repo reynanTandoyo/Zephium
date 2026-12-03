@@ -32,7 +32,9 @@ const LEGAL_RESOURCES: [(&str, &str); 4] = [
 
 fn main() {
     record_source_revision();
-    oauth_builtin_config::emit(Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap_or_default()));
+    oauth_builtin_config::emit(Path::new(
+        &env::var("CARGO_MANIFEST_DIR").unwrap_or_default(),
+    ));
     if let Err(error) = validate_privileged_window_ownership() {
         eprintln!("Tauri privileged-window ownership check failed: {error}");
         std::process::exit(1);

@@ -33,12 +33,13 @@
   let secretCleared = $state(false);
   // Zephium's own Google client: one button, unless the person opens
   // "Use my own client ID".
-  let builtInGoogle = $state(false);
+  let builtIn = $state.raw<readonly OAuthProviderV1[]>([]);
   let ownClient = $state(false);
   void builtInProviders().then((names) => {
-    builtInGoogle = names.has("google");
+    builtIn = [...names];
   });
-  const hasBuiltIn = $derived(provider === "google" && builtInGoogle);
+  const hasBuiltIn = $derived(builtIn.includes(provider));
+  const providerName = $derived(provider === "microsoft" ? "Microsoft" : "Google");
   const usesBuiltIn = $derived(hasBuiltIn && !ownClient);
   let oauthFault = $state<OauthFault | null>(null);
   let fault = $state<CalendarFault | null>(null);
@@ -60,7 +61,7 @@
   function toggleOwnClient() {
     if (adding) return;
     ownClient = !ownClient;
-    if (!ownClient) clientId = clientSecret = "";
+    if (!ownClient) clientId = clientSecret = tenant = "";
     secretCleared = false;
   }
 
@@ -113,7 +114,7 @@
     const result = await calendar.addOauthAccount(
       provider,
       usesBuiltIn ? "" : clientId,
-      tenant,
+      usesBuiltIn ? "" : tenant,
       secret,
       name,
     );
@@ -258,7 +259,7 @@
     >
       <p class="note">
         {#if usesBuiltIn}
-          {m.calendar_oauth_help_builtin()}
+          {m.calendar_oauth_help_builtin({ provider: providerName })}
         {:else if hasBuiltIn}
           {m.calendar_oauth_help_own()}
         {:else}
@@ -268,7 +269,9 @@
       {#if hasBuiltIn}
         <div class="actions">
           <Button aria-expanded={ownClient} disabled={adding} onclick={toggleOwnClient}>
-            {ownClient ? m.calendar_oauth_builtin_client() : m.calendar_oauth_own_client()}
+            {ownClient
+              ? m.calendar_oauth_builtin_client({ provider: providerName })
+              : m.calendar_oauth_own_client()}
           </Button>
         </div>
       {/if}
@@ -284,7 +287,7 @@
           required
         />
       {/if}
-      {#if provider === "microsoft"}
+      {#if provider === "microsoft" && !usesBuiltIn}
         <Field
           label={m.calendar_oauth_tenant()}
           hint={m.calendar_oauth_tenant_hint()}

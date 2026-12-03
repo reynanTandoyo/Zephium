@@ -1,12 +1,13 @@
-//! Fork-owned (T-233, DEC-025): the built-in Google client for Mail and
-//! Calendar sign-in.
+//! Fork-owned (T-233, DEC-025): the built-in Google and Microsoft clients for
+//! Mail and Calendar sign-in.
 //!
-//! The client ID of Zephium's Google "Desktop app" registration is a constant
-//! here (an ID is not a secret). The client secret is never in the source: the
+//! The client IDs of Zephium's Google "Desktop app" and Microsoft public-client
+//! registrations are constants here (an ID is not a secret). The client secret is never in the source: the
 //! build reads it from the git-ignored `desktop/oauth-builtin.local.json` or
 //! the `ZEPHIUM_GOOGLE_CLIENT_SECRET` variable (`../oauth_builtin_config.rs`)
-//! and compiles it in. Without it a build has no built-in client and the
-//! person supplies their own, as before. Microsoft has no built-in client.
+//! and compiles it in. Without it a build has no built-in Google client and the
+//! person supplies their own, as before. The Microsoft client is public: it
+//! has no secret and is always built in.
 //!
 //! An account made with the built-in client stores its secret in the OS vault
 //! next to its refresh token, exactly like one made with the person's own
@@ -24,6 +25,10 @@ mod config;
 const GOOGLE_CLIENT_ID: &str =
     "121027207736-dlm1claan60ia88s348smn2h8k74cioj.apps.googleusercontent.com";
 
+/// Zephium's Microsoft public-client ID (multi-tenant and personal accounts).
+/// Not a secret, and no secret exists for it.
+const MICROSOFT_CLIENT_ID: &str = "67f44f39-c00c-4204-945f-9dd078ce128e";
+
 /// Compiled in by `build.rs`; `None` when the build had no secret.
 const GOOGLE_CLIENT_SECRET: Option<&str> = option_env!("ZEPHIUM_GOOGLE_CLIENT_SECRET");
 
@@ -31,7 +36,7 @@ const GOOGLE_CLIENT_SECRET: Option<&str> = option_env!("ZEPHIUM_GOOGLE_CLIENT_SE
 #[derive(Clone, Copy)]
 pub(crate) struct BuiltIn {
     id: &'static str,
-    secret: &'static str,
+    secret: Option<&'static str>,
 }
 
 impl std::fmt::Debug for BuiltIn {
@@ -47,13 +52,20 @@ impl std::fmt::Debug for BuiltIn {
 pub(crate) fn built_in(provider: OAuthProviderV1) -> Option<BuiltIn> {
     match provider {
         OAuthProviderV1::Google => of(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET),
-        OAuthProviderV1::Microsoft => None,
+        OAuthProviderV1::Microsoft => public(MICROSOFT_CLIENT_ID),
     }
 }
 
 fn of(id: &'static str, secret: Option<&'static str>) -> Option<BuiltIn> {
     let secret = secret.filter(|secret| zephium_oauth::provider::client_secret_ok(secret))?;
-    (!id.trim().is_empty()).then_some(BuiltIn { id, secret })
+    (!id.trim().is_empty()).then_some(BuiltIn {
+        id,
+        secret: Some(secret),
+    })
+}
+
+fn public(id: &'static str) -> Option<BuiltIn> {
+    (!id.trim().is_empty()).then_some(BuiltIn { id, secret: None })
 }
 
 /// The client a sign-in uses: `(client id, client secret)`.
@@ -70,7 +82,7 @@ pub(crate) fn resolve(
     match built_in {
         Some(own) if client_id.is_empty() || (client_id == own.id && client_secret.is_none()) => (
             own.id.to_owned(),
-            Some(Zeroizing::new(own.secret.to_owned())),
+            own.secret.map(|secret| Zeroizing::new(secret.to_owned())),
         ),
         _ => (client_id.to_owned(), client_secret),
     }
@@ -84,7 +96,7 @@ pub(crate) fn oauth_builtin_providers(caller: WebviewWindow) -> Vec<OAuthProvide
     if !authorize(&caller, CallerPolicy::Main, "oauth_builtin_providers") {
         return Vec::new();
     }
-    [OAuthProviderV1::Google]
+    [OAuthProviderV1::Google, OAuthProviderV1::Microsoft]
         .into_iter()
         .filter(|provider| built_in(*provider).is_some())
         .collect()
@@ -143,7 +155,10 @@ mod tests {
     #[test]
     fn without_a_built_in_client_nothing_changes() {
         assert_eq!(shown(&resolve(None, "  ", None)), ("", None));
-        assert_eq!(shown(&resolve(None, " mine ", typed("s"))), ("mine", Some("s")));
+        assert_eq!(
+            shown(&resolve(None, " mine ", typed("s"))),
+            ("mine", Some("s"))
+        );
     }
 
     #[test]
@@ -152,7 +167,21 @@ mod tests {
         assert!(of(ID, Some("")).is_none());
         assert!(of(ID, Some("has space")).is_none());
         assert!(of("", Some(SECRET)).is_none());
-        assert!(built_in(OAuthProviderV1::Microsoft).is_none());
+    }
+
+    #[test]
+    fn microsoft_is_always_built_in_without_a_secret() {
+        let ms = built_in(OAuthProviderV1::Microsoft).expect("built in");
+        assert_eq!(ms.id, MICROSOFT_CLIENT_ID);
+        assert!(ms.secret.is_none());
+        assert_eq!(
+            shown(&resolve(Some(ms), "", None)),
+            (MICROSOFT_CLIENT_ID, None)
+        );
+        assert_eq!(
+            shown(&resolve(Some(ms), "mine", typed("x"))),
+            ("mine", Some("x"))
+        );
     }
 
     #[test]
@@ -164,7 +193,8 @@ mod tests {
     }
 
     #[test]
-    fn the_constant_id_is_a_google_client_id_and_never_a_secret() {
+    fn the_constant_ids_are_ids_and_never_secrets() {
+        assert_eq!(MICROSOFT_CLIENT_ID.len(), 36);
         assert!(GOOGLE_CLIENT_ID.ends_with(".apps.googleusercontent.com"));
         assert!(!GOOGLE_CLIENT_ID.contains("GOCSPX"));
     }
@@ -180,7 +210,10 @@ mod tests {
 
     #[test]
     fn the_built_in_state_serialises_as_names_only() {
-        let names: Vec<OAuthProviderV1> = vec![OAuthProviderV1::Google];
-        assert_eq!(serde_json::to_string(&names).unwrap(), "[\"google\"]");
+        let names = vec![OAuthProviderV1::Google, OAuthProviderV1::Microsoft];
+        assert_eq!(
+            serde_json::to_string(&names).unwrap(),
+            "[\"google\",\"microsoft\"]"
+        );
     }
 }

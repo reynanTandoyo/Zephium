@@ -105,6 +105,23 @@ test("Microsoft is unchanged even when Google has a built-in client", async () =
     .not.toBeInTheDocument();
 });
 
+test("with a built-in Microsoft client the client and tenant fields hide and one button signs in", async () => {
+  native.builtIn.mockResolvedValue(["microsoft"]);
+  native.signIn.mockResolvedValue(failed("cancelled"));
+  render(AccountSetupForm, { onadded: vi.fn() });
+  await page.getByRole("button", { name: "Microsoft 365 / Outlook" }).click();
+  await expect.element(page.getByText(/Zephium has its own Microsoft sign-in/u)).toBeVisible();
+  await expect.element(page.getByLabelText("Client ID")).not.toBeInTheDocument();
+  await expect.element(page.getByLabelText("Tenant (optional)")).not.toBeInTheDocument();
+  await page.getByLabelText("Email address").fill("me@outlook.com");
+  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  expect(native.signIn).toHaveBeenCalledExactlyOnceWith("microsoft", "", null, null, ["mail"]);
+  // The disclosure brings the fields back.
+  await page.getByRole("button", { name: "Use my own client ID" }).click();
+  await expect.element(page.getByLabelText("Client ID")).toBeVisible();
+  await expect.element(page.getByLabelText("Tenant (optional)")).toBeVisible();
+});
+
 test("a failed ask for built-in clients falls back to the own-client form", async () => {
   native.builtIn.mockRejectedValue(new Error("no"));
   render(AccountSetupForm, { onadded: vi.fn() });
