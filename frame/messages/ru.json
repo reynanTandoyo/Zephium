@@ -4102,7 +4102,7 @@
   "command_mini_open_in_main": "Открыть мини-окно в Zephium",
   "command_mini_keep_on_top": "Мини-окно поверх других окон",
   "settings_passwords_pin": "Показывать кнопку на боковой панели",
-  "onb_passwords_where": "После добавления его кнопка появится рядом с + в списке вкладок.",
+  "onb_passwords_where": "После добавления его кнопка появится над вашими Essentials в боковой панели.",
   "section_mail": "Почта",
   "section_mail_description": "Учётные записи, подписи, правила и уведомления почты.",
   "section_calendar": "Календарь",

@@ -4102,7 +4102,7 @@
   "command_mini_open_in_main": "Mini pencereyi Zephium'da aç",
   "command_mini_keep_on_top": "Mini pencereyi üstte tut",
   "settings_passwords_pin": "Düğmesini kenar çubuğunda göster",
-  "onb_passwords_where": "Eklendikten sonra düğmesi sekme listesinde + yanında yer alır.",
+  "onb_passwords_where": "Eklendikten sonra düğmesi kenar çubuğunda Essentials alanınızın üstünde yer alır.",
   "section_mail": "E-posta",
   "section_mail_description": "E-posta için hesaplar, imzalar, kurallar ve bildirimler.",
   "section_calendar": "Takvim",

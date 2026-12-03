@@ -65,7 +65,7 @@ test("an installed manager can be switched off, configured and removed after a s
   const screen = await render(PasswordManagerGroup);
 
   await expect
-    .element(screen.getByRole("heading", { name: "Bitwarden", exact: true }))
+    .element(screen.getByRole("heading", { name: "Use Bitwarden", exact: true }))
     .toBeVisible();
   await screen.getByRole("switch", { name: "Use Bitwarden", exact: true }).click();
   expect(host.setEnabled).toHaveBeenCalledWith(BITWARDEN, false);

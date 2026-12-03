@@ -4102,7 +4102,7 @@
   "command_mini_open_in_main": "Ouvrir la mini-fenêtre dans Zephium",
   "command_mini_keep_on_top": "Garder la mini-fenêtre au premier plan",
   "settings_passwords_pin": "Afficher son bouton dans la barre latérale",
-  "onb_passwords_where": "Une fois ajouté, son bouton se place à côté du + dans la liste des onglets.",
+  "onb_passwords_where": "Une fois ajouté, son bouton se place au-dessus de vos Essentials dans la barre latérale.",
   "section_mail": "Courrier",
   "section_mail_description": "Comptes, signatures, règles et notifications du courrier.",
   "section_calendar": "Agenda",

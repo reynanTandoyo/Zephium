@@ -4195,7 +4195,7 @@
   "command_mini_open_in_main": "Open mini window in Zephium",
   "command_mini_keep_on_top": "Keep mini window on top",
   "settings_passwords_pin": "Show its button in the sidebar",
-  "onb_passwords_where": "Once added, its button sits beside the + in the tab list.",
+  "onb_passwords_where": "Once added, its button sits above your Essentials in the sidebar.",
   "section_mail": "Mail",
   "section_mail_description": "Accounts, signatures, rules and notifications for Mail.",
   "section_calendar": "Calendar",

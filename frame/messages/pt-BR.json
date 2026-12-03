@@ -4102,7 +4102,7 @@
   "command_mini_open_in_main": "Abrir a minijanela no Zephium",
   "command_mini_keep_on_top": "Manter a minijanela na frente",
   "settings_passwords_pin": "Mostrar o botão na barra lateral",
-  "onb_passwords_where": "Depois de adicionado, o botão fica ao lado do + na lista de abas.",
+  "onb_passwords_where": "Depois de adicionado, o botão fica acima dos seus Essentials na barra lateral.",
   "section_mail": "E-mail",
   "section_mail_description": "Contas, assinaturas, regras e notificações do e-mail.",
   "section_calendar": "Calendário",

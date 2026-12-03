@@ -54,7 +54,7 @@
   {#each installed as extension (extension.id)}
     <SettingsRow
       settingId="password-manager-{extension.id}"
-      title={extension.name}
+      title={m.settings_passwords_use({ name: extension.name })}
       description={extension.id === KEEPASSXC
         ? m.settings_passwords_keepassxc_note()
         : m.settings_passwords_use_desc()}

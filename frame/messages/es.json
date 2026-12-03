@@ -4102,7 +4102,7 @@
   "command_mini_open_in_main": "Abrir la ventana pequeña en Zephium",
   "command_mini_keep_on_top": "Mantener la ventana pequeña encima",
   "settings_passwords_pin": "Mostrar su botón en la barra lateral",
-  "onb_passwords_where": "Una vez añadido, su botón aparece junto al + en la lista de pestañas.",
+  "onb_passwords_where": "Una vez añadido, su botón aparece sobre tus Essentials en la barra lateral.",
   "section_mail": "Correo",
   "section_mail_description": "Cuentas, firmas, reglas y notificaciones del correo.",
   "section_calendar": "Calendario",

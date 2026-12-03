@@ -50,12 +50,12 @@ None, or skipping the step, opens nothing.
 ## Changing in Settings
 
 **Settings > Privacy > Password manager** lists the managers that are installed,
-each with **Open**, an on/off switch, **Options** and **Remove** (a second click
-confirms, because removal deletes the extension's data), and a second row with
-a switch to show or hide the manager's button beside the plus. **Open** closes
-Settings and opens the manager's popup on the active tab, through the same path
-as its button; if the manager has nothing to open yet (no page tab in front, or
-it is still starting) the row says so and Settings stays. Below that, a list of the
+each as a row "Use <name>" with an on/off switch, **Options** (when it has any)
+and **Remove** (a second click confirms, because removal deletes the extension's
+data), and a second row "Show its button in the sidebar" with a switch. That
+row is always there and only disabled while the manager is off, so nothing
+moves. There is no Open button: the manager is opened from its sidebar button
+(an Open button here froze the app). Below that, a list of the
 managers that are not installed with an **Add** button, which opens the store
 page in a new tab and closes Settings. The review is the same as in setup.
 
@@ -79,21 +79,24 @@ Kee from Zephium (Settings or setup) and follow Kee's own pairing steps.
 A password manager is an ordinary extension with a toolbar button. Zephium has no
 toolbar, so the button sits in two places:
 
-- **Beside the plus** that opens a new tab, at the head of the tab list. A
-  manager is **pinned there automatically** the moment it finishes installing
-  through the Add flow (only password managers from the list are pinned; other
-  extensions are not). The row of pinned buttons shows when the pointer is in the
-  tab column.
+- **In the pinned spot of the sidebar**: a row directly above the Essentials at
+  the foot of the wide sidebar, and a column directly above the Essentials in the
+  compact rail. The row exists only while something is pinned and the dock grows
+  upwards, so the Essentials never move. A manager is **pinned automatically**
+  the moment it finishes installing through the Add flow, and managers that were
+  already installed unpinned are pinned once at startup (a stored flag, so a
+  later unpin is respected). Other extensions are not pinned automatically.
 - **In the extensions tray** that hangs from the address field, one row per
   extension with a pin icon. Unpin the manager there (or with the switch in
   Settings) and it stays unpinned: the pin is the saved native flag and is only
   set once, at install. At most three extensions can be pinned.
 
-To open it: click its button beside the plus, or its row in the tray, or
-**Settings > Privacy > Password manager > Open**. The popup is where the person
-signs in (the manager's own sign-in or master password, which only the popup
-asks for) and where the vault, fill and generate live. Setup tells the person
-the same: after adding, the button is beside the plus.
+To open it: click its sidebar button or its row in the tray. The popup is the
+extension's own page in a native window; the frame cannot restyle it, only the
+button it hangs from (app tokens). The popup is where the person signs in (the
+manager's own sign-in or master password, which only the popup asks for) and
+where the vault, fill and generate live. Setup tells the person the same: after
+adding, the button is above the Essentials.
 
 ## Unlocking
 
@@ -107,10 +110,10 @@ example) needs native messaging and is not available on Windows for now.
 - `frame/src/domain/extensions/password-managers.ts`: the list, store links
 - `frame/src/features/onboarding/components/steps/Passwords.svelte`: setup step
 - `frame/src/features/settings/components/PasswordManagerGroup.svelte`: Settings
-  (Open, pin switch)
+  (use switch, pin switch, Options, Remove)
 - `frame/src/domain/webext/webext.svelte.ts` (`confirm`): pins a manager after install
 - `frame/src/features/extensions/components/{PinnedExtensions,ExtensionActions}.svelte`:
-  the button beside the plus and the tray
+  the sidebar button and the tray
 - `frame/src/features/webext/lib/catalog.ts`: the extension catalog entries
 - [docs/extensions-user-guide.md](extensions-user-guide.md) and
   [docs/windows-extension-qa.md](windows-extension-qa.md) for extensions in general

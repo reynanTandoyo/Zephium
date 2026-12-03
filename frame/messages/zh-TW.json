@@ -4102,7 +4102,7 @@
   "command_mini_open_in_main": "在 Zephium 中開啟迷你視窗",
   "command_mini_keep_on_top": "讓迷你視窗保持在最上層",
   "settings_passwords_pin": "在側邊欄顯示其按鈕",
-  "onb_passwords_where": "新增後，其按鈕會出現在分頁列表的 + 旁。",
+  "onb_passwords_where": "新增後，其按鈕會出現在側邊欄 Essentials 的上方。",
   "section_mail": "郵件",
   "section_mail_description": "郵件的帳號、簽名、規則與通知。",
   "section_calendar": "行事曆",

@@ -4102,7 +4102,7 @@
   "command_mini_open_in_main": "ミニウインドウを Zephium で開く",
   "command_mini_keep_on_top": "ミニウインドウを常に手前に表示",
   "settings_passwords_pin": "サイドバーにボタンを表示",
-  "onb_passwords_where": "追加すると、そのボタンがタブ一覧の + の横に表示されます。",
+  "onb_passwords_where": "追加すると、そのボタンがサイドバーの Essentials の上に表示されます。",
   "section_mail": "メール",
   "section_mail_description": "メールのアカウント、署名、ルール、通知。",
   "section_calendar": "カレンダー",

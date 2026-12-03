@@ -4102,7 +4102,7 @@
   "command_mini_open_in_main": "미니 창을 Zephium에서 열기",
   "command_mini_keep_on_top": "미니 창을 항상 위에 표시",
   "settings_passwords_pin": "사이드바에 버튼 표시",
-  "onb_passwords_where": "추가하면 해당 버튼이 탭 목록의 + 옆에 표시됩니다.",
+  "onb_passwords_where": "추가하면 해당 버튼이 사이드바의 Essentials 위에 표시됩니다.",
   "section_mail": "메일",
   "section_mail_description": "메일의 계정, 서명, 규칙, 알림.",
   "section_calendar": "캨린더",

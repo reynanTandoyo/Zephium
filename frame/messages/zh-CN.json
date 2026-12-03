@@ -4102,7 +4102,7 @@
   "command_mini_open_in_main": "在 Zephium 中打开迷你窗口",
   "command_mini_keep_on_top": "让迷你窗口保持在最前",
   "settings_passwords_pin": "在侧边栏显示其按钮",
-  "onb_passwords_where": "添加后，其按钮会出现在标签列表的 + 旁。",
+  "onb_passwords_where": "添加后，其按钮会出现在侧边栏 Essentials 的上方。",
   "section_mail": "邮件",
   "section_mail_description": "邮件的账户、签名、规则和通知。",
   "section_calendar": "日历",

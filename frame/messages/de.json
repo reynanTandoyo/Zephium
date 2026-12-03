@@ -4102,7 +4102,7 @@
   "command_mini_open_in_main": "Kleines Fenster in Zephium öffnen",
   "command_mini_keep_on_top": "Kleines Fenster im Vordergrund halten",
   "settings_passwords_pin": "Schaltfläche in der Seitenleiste anzeigen",
-  "onb_passwords_where": "Nach dem Hinzufügen sitzt seine Schaltfläche neben dem + in der Tab-Liste.",
+  "onb_passwords_where": "Nach dem Hinzufügen sitzt seine Schaltfläche über deinen Essentials in der Seitenleiste.",
   "section_mail": "E-Mail",
   "section_mail_description": "Konten, Signaturen, Regeln und Benachrichtigungen für E-Mail.",
   "section_calendar": "Kalender",
