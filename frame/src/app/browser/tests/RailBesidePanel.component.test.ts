@@ -1,4 +1,5 @@
 import "$styles/global.css";
+import "$styles/browser.css";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
@@ -80,6 +81,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  delete document.documentElement.dataset.density;
   await cleanup();
   tools.close();
   sidebar.holdShown(false);
@@ -132,4 +134,80 @@ test("beside the Notes panel the rail's four modes stand whole, in order, above 
   // The switch is there once, not also in the header row.
   expect(header.querySelector(".mode-switch")).toBeNull();
   expect(screen.container.querySelectorAll(".mode-switch")).toHaveLength(1);
+});
+
+test("rail mode pill and search tile match rail tab tiles, fit centred in 56px, and stay still on mode switch", async () => {
+  tools.open("notes");
+  const screen = await render(Shell);
+  const rail = screen.container.querySelector<HTMLElement>(".sidebar-tool-rail")!;
+  const pill = screen.container.querySelector<HTMLElement>(".mode-switch")!;
+  const modes = [...screen.container.querySelectorAll<HTMLElement>(".mode-switch .mode")];
+  const search = screen.container.querySelector<HTMLElement>(".rail-search .icon-button")!;
+  const railTab = screen.container.querySelector<HTMLElement>(".rail-item")!;
+
+  expect(rail.getBoundingClientRect().width).toBeCloseTo(56, 0);
+
+  const tabRect = railTab.getBoundingClientRect();
+  const searchRect = search.getBoundingClientRect();
+  expect(searchRect.width).toBeCloseTo(tabRect.width, 0);
+  expect(searchRect.height).toBeCloseTo(tabRect.height, 0);
+  expect(getComputedStyle(search).borderRadius).toBe(getComputedStyle(railTab).borderRadius);
+
+  const searchMark = search.querySelector("svg")!.getBoundingClientRect();
+  expect(searchMark.width).toBeCloseTo(16, 0);
+  expect(searchMark.height).toBeCloseTo(16, 0);
+
+  // Mode pill (cell + padding) and search tile fit and are centred in the 56px rail.
+  const railRect = rail.getBoundingClientRect();
+  const pillRect = pill.getBoundingClientRect();
+  expect(pillRect.width).toBeLessThanOrEqual(railRect.width);
+  expect(pillRect.left - railRect.left).toBeCloseTo(railRect.right - pillRect.right, 0);
+  expect(searchRect.left - railRect.left).toBeCloseTo(railRect.right - searchRect.right, 0);
+
+  // Compact density in browser.css sets --row-sidebar to 32px inside .browser-sidebar.
+  document.documentElement.dataset.density = "compact";
+  for (const mode of modes) {
+    const box = mode.getBoundingClientRect();
+    expect(box.width).toBeCloseTo(32, 0);
+    expect(box.height).toBeCloseTo(32, 0);
+  }
+  const compactSearch = search.getBoundingClientRect();
+  expect(compactSearch.width).toBeCloseTo(32, 0);
+  expect(compactSearch.height).toBeCloseTo(32, 0);
+});
+
+test("in the compact rail, switching modes keeps the rail column and mode cells still", async () => {
+  sidebar.setMode("compact");
+  const screen = await render(Shell);
+  const pill = screen.container.querySelector<HTMLElement>(".mode-switch")!;
+  const modes = [...screen.container.querySelectorAll<HTMLElement>(".mode-switch .mode")];
+  expect(modes).toHaveLength(4);
+
+  const snapshot = () => [
+    pill.getBoundingClientRect(),
+    ...modes.map((m) => m.getBoundingClientRect()),
+  ];
+  const before = snapshot();
+  emitNativeEvent("uiCommand", "browser.work");
+  await expect
+    .element(screen.getByRole("button", { name: "Work", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  const afterWork = snapshot();
+  for (let i = 0; i < before.length; i++) {
+    expect(afterWork[i]!.top).toBeCloseTo(before[i]!.top, 0);
+    expect(afterWork[i]!.left).toBeCloseTo(before[i]!.left, 0);
+    expect(afterWork[i]!.width).toBeCloseTo(before[i]!.width, 0);
+    expect(afterWork[i]!.height).toBeCloseTo(before[i]!.height, 0);
+  }
+
+  emitNativeEvent("uiCommand", "browser.return");
+  await expect
+    .element(screen.getByRole("button", { name: "Browse", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+  const afterBrowse = snapshot();
+  for (let i = 0; i < before.length; i++) {
+    expect(afterBrowse[i]!.top).toBeCloseTo(before[i]!.top, 0);
+    expect(afterBrowse[i]!.left).toBeCloseTo(before[i]!.left, 0);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 50));
 });
