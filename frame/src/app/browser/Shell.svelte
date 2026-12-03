@@ -862,6 +862,12 @@
     margin-block: 8px 14px;
   }
 
+  .rail-search :global(.icon-button) {
+    width: var(--row-sidebar);
+    height: var(--row-sidebar);
+    border-radius: var(--radius-row);
+  }
+
   .sidebar-mode-body {
     display: flex;
     flex: 1;

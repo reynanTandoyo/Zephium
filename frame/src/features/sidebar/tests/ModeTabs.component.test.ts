@@ -181,7 +181,9 @@ test("the rail stacks the four modes in one column no wider than a cell", async 
   // the tile is set here. ModeRailSize.component.test.ts checks it with the real ones.
   const TILE = 36;
   document.documentElement.style.setProperty("--row-sidebar", `${TILE}px`);
-  onTestFinished(() => document.documentElement.style.removeProperty("--row-sidebar"));
+  onTestFinished(() => {
+    document.documentElement.style.removeProperty("--row-sidebar");
+  });
   await surface.init();
   const screen = await render(ModeTabs, { compact: true });
   const group = screen.getByRole("group").element() as HTMLElement;
