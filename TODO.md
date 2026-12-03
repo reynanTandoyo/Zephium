@@ -3901,6 +3901,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-03, reynan-claude): added
 - note (2026-12-03, agy-neon): done — Changed compact Dock tools prop in Shell.svelte from !inMode to !inWork so Mail and Calendar keep the profile/tools shelf in the rail while Work keeps its own on the canvas. Added RailDockModes.component.test.ts asserting shelf presence in Mail/Calendar, identical dock and profile rects across Mail and Calendar, and hidden in Work; updated Shell.component.test.ts. Verified: frame run check (0 errors, 0 warnings, 1686 unit tests), Chromium component tests RailDockModes + Shell (11/11 passed), RailBesidePanel (1/1 passed). Native Windows/macOS live check not run.
 
+### T-236 · Rail: the four mode icons and the search button are as big as a rail tab tile
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: fix · area: frame/src/features/sidebar
+- why: User (asked several times): the stacked mode icons at the top of the narrow rail look small and ugly; make each icon as big as a tab's tile in the rail (the Bitwarden tab tile), and the magnifier (search) button the same size.
+- summary: ModeWord cells use --row-sidebar with 16px marks (already committed as WIP); make the rail search button the same tile and check the rail width, the caption corner and the stable-frame rule.
+- note (2026-12-03, reynan-claude): added
+
+### T-237 · Tabs: long tab names scroll like a bus or airport sign
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · type: feature · area: frame/src/features/tabs
+- why: User: when a tab name is too long, make it move left and wrap around like a bus or airport display, but not constantly: wait about 1 second, move/wrap, wait again.
+- summary: Marquee on the tab label in the expanded sidebar: pause 1s, scroll left at a calm speed, wrap with a gap, pause. Recommended scope: on hover/focus and on the active tab only; reduced motion keeps today's fade; the label's box never changes size (stable frame).
+- note (2026-12-03, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
