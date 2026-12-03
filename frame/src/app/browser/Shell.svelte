@@ -583,7 +583,7 @@
           />{/if}<PrivateReturn compact /><UpdateNotice view="glyph" onabout={openAbout} /><Dock
           compact
           roomy={besideRail}
-          tools={!inMode}
+          tools={!inWork}
         >
           {#snippet pins()}<PinnedExtensions compact />{/snippet}
           {#snippet sites()}<EssentialsRail
