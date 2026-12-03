@@ -16,6 +16,7 @@
   import AudioControl from "$shared/ui/AudioControl";
   import { tabs } from "$domain/tabs";
   import { closeOnMiddleClick } from "../lib/middle-click";
+  import { MARQUEE_GAP_PX, planMarquee, type MarqueePlan } from "../lib/marquee";
 
   let {
     cascade = 0,
@@ -65,6 +66,80 @@
   // supplies no icon, and the row should say which.
   let fallback = $derived(tabFallbackIcon(tab.content));
   let indent = $derived(grouped ? 8 : 8 + Math.min(depth, 8) * 13);
+
+  let labelEl = $state<HTMLSpanElement | null>(null);
+  let trackEl = $state<HTMLSpanElement | null>(null);
+  let hovered = $state(false);
+  let focused = $state(false);
+  let reducedMotion = $state(false);
+  let marqueePlan = $state<MarqueePlan | null>(null);
+  let marqueeActive = $derived(marqueePlan?.active === true);
+  let engaged = $derived(active || hovered || focused);
+
+  $effect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reducedMotion = media.matches;
+    const onChange = (event: MediaQueryListEvent) => {
+      reducedMotion = event.matches;
+    };
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  });
+
+  $effect(() => {
+    const title = tab.title;
+    if (!engaged || reducedMotion || !labelEl || !title) {
+      marqueePlan = null;
+      return;
+    }
+    const label = labelEl;
+
+    const measure = () => {
+      const boxWidth = label.clientWidth;
+      const textWidth = label.scrollWidth;
+      const rtl = getComputedStyle(label).direction === "rtl";
+      const plan = planMarquee({
+        textWidth,
+        boxWidth,
+        gapPx: MARQUEE_GAP_PX,
+        rtl,
+        active: true,
+        reducedMotion: false,
+      });
+      marqueePlan = plan.active ? plan : null;
+    };
+
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(label);
+
+    return () => {
+      observer?.disconnect();
+      marqueePlan = null;
+    };
+  });
+
+  $effect(() => {
+    const plan = marqueePlan;
+    const track = trackEl;
+    if (!plan || !plan.active || !track || typeof track.animate !== "function") return;
+    const animation = track.animate(
+      [
+        { transform: "translate3d(0, 0, 0)", offset: 0 },
+        { transform: "translate3d(0, 0, 0)", offset: plan.pauseFraction },
+        { transform: `translate3d(${plan.signedDistancePx}px, 0, 0)`, offset: 1 },
+      ],
+      {
+        duration: plan.cycleMs,
+        iterations: Infinity,
+        easing: "linear",
+      },
+    );
+    return () => {
+      animation.cancel();
+    };
+  });
 </script>
 
 <li
@@ -80,6 +155,14 @@
   data-split-candidate={splitCandidate}
   data-cascade={cascade < CASCADE_ROWS || undefined}
   style:--cascade={cascade}
+  onpointerenter={() => (hovered = true)}
+  onpointerleave={() => (hovered = false)}
+  onfocusin={() => (focused = true)}
+  onfocusout={(event) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      focused = false;
+    }
+  }}
 >
   <button
     type="button"
@@ -105,7 +188,19 @@
       {fallback}
       notched={!!tab.audio}
     />
-    <span data-zephium-tab-label class="tab-label">{tab.title}</span>
+    <span
+      class="tab-label-host"
+      data-marquee={marqueeActive || undefined}
+      style:--marquee-gap={`${MARQUEE_GAP_PX}px`}
+    >
+      <span data-zephium-tab-label class="tab-label" bind:this={labelEl}>{tab.title}</span>
+      {#if marqueeActive}
+        <span class="tab-label-track" bind:this={trackEl} aria-hidden="true">
+          <span class="tab-label-text">{tab.title}</span>
+          <span class="tab-label-text">{tab.title}</span>
+        </span>
+      {/if}
+    </span>
   </button>
   {#if tab.audio}
     <AudioControl
@@ -225,7 +320,8 @@
     always applied — on a short title the gradient falls past the last glyph,
     so it costs nothing and needs no overflow measurement.
   */
-  .tab-label {
+  .tab-label-host {
+    position: relative;
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -237,23 +333,55 @@
     transition: --label-reserve var(--motion-fast) var(--ease-out);
   }
 
+  .tab-label {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    mask-image: var(--mask-fade-end);
+    mask-repeat: no-repeat;
+    mask-position: left;
+    mask-size: calc(100% - var(--label-reserve)) 100%;
+    transition: --label-reserve var(--motion-fast) var(--ease-out);
+  }
+
+  .tab-label-host:dir(rtl),
   .tab-label:dir(rtl) {
     mask-image: var(--mask-fade-end-rtl);
     mask-position: right;
+  }
+
+  .tab-label-host[data-marquee="true"] .tab-label {
+    color: transparent;
+  }
+
+  .tab-label-track {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--marquee-gap, 32px);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .tab-label-text {
+    flex: none;
+    white-space: nowrap;
   }
 
   /* The label keeps its width (DEC-022): room for the close control is made by
      shrinking the mask that fades the title's end, not by shrinking the box. */
   @property --label-reserve {
     syntax: "<length>";
-    inherits: false;
+    inherits: true;
     initial-value: 0;
   }
 
   /* While the close control shows, the title dissolves before it rather than
      running underneath it. */
-  .browse-tab:is(:hover, :focus-within) .tab-label,
-  :global([data-close-buttons="always"]) .browse-tab:has(.tab-close) .tab-label {
+  .browse-tab:is(:hover, :focus-within) .tab-label-host,
+  :global([data-close-buttons="always"]) .browse-tab:has(.tab-close) .tab-label-host {
     --label-reserve: 22px;
   }
 
