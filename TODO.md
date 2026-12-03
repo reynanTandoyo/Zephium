@@ -3852,33 +3852,37 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-03, reynan-claude): done — Removed the :not([data-zephium-new-tab]) exclusion of the shared caption inset in browser.css; the New Tab pane now starts at 32px like a content view (core layout p + caption). Tests: CaptionCorner New Tab at 1400 and 700px (fail on the old CSS: pane top 8 vs 32; pass now); app/browser component folder 35 files 194 tests passed; stylelint and prettier clean. Not checked natively: the look of the flush search field now 24px lower, and the settings gear step-down on caption hover.
 
 ### T-231 · Pinned extension buttons stay visible on every page (greyed out where they cannot open)
-- status: claimed
+- status: done
 - owner: agy-neon
-- claimed: 2026-12-03T22:50+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 3 · type: fix · area: frame/src/features/extensions
 - why: User confirmed: the pinned Bitwarden button shows on a website tab but not on the New Tab, because PinnedExtensions only draws buttons for the active tab's native toolbar actions (activeActions). A password manager must be where the person expects it on every page.
 - summary: Draw pinned and enabled extensions from the installed list; use the tab's action when present, else a disabled button with the extension icon and a tooltip; stable-frame rule: nothing appears or disappears per page.
+- commit: 29adc2325
+- by: Reynan Henry Tandoyo
 - note (2026-12-03, reynan-claude): added
+- note (2026-12-03, agy-neon): done — Updated PinnedExtensions.svelte to derive pinned buttons from webext.list() (pinned and enabled, up to MAX_PINNED) and pair each with activeActions on the current tab; when no action exists (e.g. New Tab), renders a disabled button with the extension icon and webext_action_unavailable tooltip (added to all 13 locales). Updated PinnedExtensions, ExtensionButtonMenu, MacExtensionButtonMenu, and DockPins component tests with rect stability assertion. Verified: frame run check (0 errors, 0 warnings, 1686 unit tests), Chromium component tests src/features/extensions (5/5 files, 25/25 tests) and DockPins (7/7 tests). Native Windows/macOS live check not run.
 
 ### T-232 · Extension popup window: border, corners and shadow look like Zephium, not like a Windows window
-- status: open
-- owner: —
+- status: claimed
+- owner: agy-neon
+- claimed: 2026-12-03T23:05+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 2 · type: fix · area: crates/zephium-engine
 - why: User screenshot of the Bitwarden popup: the border does not look like Zephium. The native popup (webext_windows_popup.rs) uses Windows' standard rounded corners (DWMWCP_ROUND), a fixed dark rim colour (0x3b3838) and the system shadow; the app's cards use --radius-card 18px and --color-border rgb(255 255 255 / 0.07). The contents are the extension's own page and cannot be restyled.
 - summary: Match the popup frame to the app: rim colour from the border tokens (dark and light theme), corner and shadow as close as Windows allows; native hand check needed. User asked only to put it in the todo, not to start.
 - note (2026-12-03, reynan-claude): added
 
 ### T-233 · Built-in Google sign-in for Mail and Calendar (Thunderbird-style one button)
-- status: claimed
+- status: done
 - owner: agent-oauth-builtin2
-- claimed: 2026-12-03T22:35+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 3 · type: feature · area: desktop
 - why: User registered a Google desktop OAuth client and wants Sign in with Google to work without pasting a client ID; Microsoft stays user-supplied until a client ID exists. DEC-005 replaced.
 - summary: Built-in Google client: id in code, secret from git-ignored desktop/oauth-builtin.local.json at build time; UI hides the ID/secret fields when built in; override kept; docs and CLAUDE.md updated.
+- commit: ca6480f6a
+- by: Reynan Henry Tandoyo
 - note (2026-12-03, reynan-claude): added
 - note (2026-12-03, agent-oauth-builtin2): forced claim (owner was agent-oauth-builtin)
+- note (2026-12-03, agent-oauth-builtin2): done — Built-in Google (secret compiled in from git-ignored desktop/oauth-builtin.local.json or env ZEPHIUM_GOOGLE_CLIENT_SECRET, absent = old behaviour) and Microsoft (public client, always built in) clients; oauth_builtin_providers command; blank client id uses built-in, typed id wins; Mail and Calendar forms hide ID/secret/tenant behind Use my own client ID; 13 locales; docs/fork-oauth.md. Verified: cargo fmt, clippy -p zephium-desktop -D warnings, desktop lib oauth tests 18 pass, pnpm frame check (svelte-check, eslint, prettier, knip, unit 1686 pass), component tests src/features/mail 83 pass and src/features/calendar 46 pass. Not verified: real Google or Microsoft sign-in, macOS.
 
 ### T-234 · One Google or Microsoft sign-in sets up both Mail and Calendar
 - status: open
@@ -3902,16 +3906,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-03, agy-neon): done — Changed compact Dock tools prop in Shell.svelte from !inMode to !inWork so Mail and Calendar keep the profile/tools shelf in the rail while Work keeps its own on the canvas. Added RailDockModes.component.test.ts asserting shelf presence in Mail/Calendar, identical dock and profile rects across Mail and Calendar, and hidden in Work; updated Shell.component.test.ts. Verified: frame run check (0 errors, 0 warnings, 1686 unit tests), Chromium component tests RailDockModes + Shell (11/11 passed), RailBesidePanel (1/1 passed). Native Windows/macOS live check not run.
 
 ### T-236 · Rail: the four mode icons and the search button are as big as a rail tab tile
-- status: open
-- owner: —
+- status: claimed
+- owner: agy-rail
+- claimed: 2026-12-03T22:57+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P2 · difficulty: 2 · type: fix · area: frame/src/features/sidebar
 - why: User (asked several times): the stacked mode icons at the top of the narrow rail look small and ugly; make each icon as big as a tab's tile in the rail (the Bitwarden tab tile), and the magnifier (search) button the same size.
 - summary: ModeWord cells use --row-sidebar with 16px marks (already committed as WIP); make the rail search button the same tile and check the rail width, the caption corner and the stable-frame rule.
 - note (2026-12-03, reynan-claude): added
 
 ### T-237 · Tabs: long tab names scroll like a bus or airport sign
-- status: open
-- owner: —
+- status: claimed
+- owner: agy-marquee
+- claimed: 2026-12-03T22:57+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 3 · type: feature · area: frame/src/features/tabs
 - why: User: when a tab name is too long, make it move left and wrap around like a bus or airport display, but not constantly: wait about 1 second, move/wrap, wait again.
 - summary: Marquee on the tab label in the expanded sidebar: pause 1s, scroll left at a calm speed, wrap with a gap, pause. Recommended scope: on hover/focus and on the active tab only; reduced motion keeps today's fade; the label's box never changes size (stable frame).
