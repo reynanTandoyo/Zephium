@@ -4101,11 +4101,8 @@
   "mini_choose_space": "選擇空間",
   "command_mini_open_in_main": "在 Zephium 中開啟迷你視窗",
   "command_mini_keep_on_top": "讓迷你視窗保持在最上層",
-  "settings_passwords_open": "開啟",
-  "settings_passwords_pin": "在 + 按鈕旁顯示 {name}",
-  "settings_passwords_open_unavailable": "{name} 暫時無法開啟。請切換到網頁分頁後再試一次。",
-  "settings_passwords_where": "可從分頁列表中 + 旁的按鈕，或網址列旁的擴充功能匣開啟。",
-  "onb_passwords_where": "新增後，其按鈕會出現在分頁列表的 + 旁。",
+  "settings_passwords_pin": "在側邊欄顯示其按鈕",
+  "onb_passwords_where": "新增後，其按鈕會出現在側邊欄 Essentials 的上方。",
   "section_mail": "郵件",
   "section_mail_description": "郵件的帳號、簽名、規則與通知。",
   "section_calendar": "行事曆",
@@ -4122,5 +4119,9 @@
   "mail_default_account_first": "第一個帳戶",
   "calendar_time_zone_title": "時區",
   "calendar_time_zone_help": "沒有時區的行程與提醒時間使用此時區。",
-  "calendar_time_zone_system": "此電腦的時區"
+  "calendar_time_zone_system": "此電腦的時區",
+  "settings_passwords_use": "使用 {name}",
+  "settings_passwords_use_desc": "關閉後不會在 Zephium 中使用它，但不會移除。",
+  "settings_passwords_pin_label": "在側邊欄顯示 {name} 的按鈕",
+  "settings_passwords_pin_desc": "在「精選」上方放置開啟 {name} 的按鈕。最多可顯示 {max} 個按鈕。"
 }

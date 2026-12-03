@@ -7,6 +7,9 @@
   import { holdWhilePopupOpen } from "../lib/popup-hold";
   import { openButtonMenu } from "../lib/button-menu";
 
+  // `compact` is the rail: the same buttons stacked in a column.
+  let { compact = false }: { compact?: boolean } = $props();
+
   let profileId = $derived(tabs.profile()?.id ?? null);
   let tabId = $derived(tabs.activeId());
   let pinned = $derived(
@@ -32,11 +35,12 @@
 </script>
 
 <!--
-  Pinned extensions keep their buttons at the head of the tab list, beside
-  the plus; the tray on the address holds the rest.
+  Pinned extensions have one spot, in the dock over the kept sites (wide: a
+  row, rail: a column), always shown while something is pinned. The tray on
+  the address holds the rest.
 -->
 {#if pinned.length > 0}
-  <div class="pins" role="group" aria-label={m.webext_page_title()}>
+  <div class="pins" data-compact={compact} role="group" aria-label={m.webext_page_title()}>
     {#each pinned as action (action.runtime.install_id)}
       {@const name = action.label || webext.byInstall(action.runtime.install_id)?.name || ""}
       <button
@@ -64,32 +68,18 @@
 {/if}
 
 <style>
-  /* Beside the plus that opens a tab, in the row's own shape, and shown as
-     the address tray's glyph is: with the pointer in the column after a
-     beat, at once over the row or with one of them in hand. */
+  /* A fixed row (the rail: a column) of buttons that never fades or moves. */
   .pins {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
     align-items: center;
     gap: 2px;
-    opacity: 0;
-    transition: opacity var(--motion-slow) var(--ease-smooth);
+    min-inline-size: 0;
   }
 
-  .pins:focus-within {
-    opacity: 1;
-  }
-
-  :global(.browser-sidebar[data-pointer-in="true"]) .pins {
-    opacity: 1;
-    transition-delay: 120ms;
-  }
-
-  :global(.browser-sidebar[data-peek]) .pins,
-  :global(.browser-sidebar[data-pointer-in="true"] .space-bar:hover) .pins,
-  :global(.browser-sidebar[data-pointer-in="true"] .new-tab-slot:hover) .pins {
-    opacity: 1;
-    transition-delay: 0ms;
+  .pins[data-compact="true"] {
+    flex-flow: column nowrap;
   }
 
   .pin {

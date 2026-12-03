@@ -15,9 +15,6 @@ const host = vi.hoisted(() => ({
   close: vi.fn().mockResolvedValue(undefined),
   setPinned: vi.fn().mockResolvedValue(undefined),
   invoke: vi.fn().mockResolvedValue(undefined),
-  actions: [] as Array<Record<string, unknown>>,
-  profile: { id: "profile-1" } as { id: string } | null,
-  tab: "tab-1" as string | null,
 }));
 
 vi.mock("$domain/webext", () => ({
@@ -40,10 +37,7 @@ vi.mock("$domain/extensions", () => ({
   isPasswordManager: (id: string) =>
     id === "nngceckbapebfimnlniiiahkandclblb" || id === "oboonakemofpalcgghocfoadofidjkkk",
   passwordManagerListing: (id: string) => `https://chromewebstore.google.com/detail/${id}`,
-  extensions: { activeActions: () => host.actions, invoke: host.invoke },
-}));
-vi.mock("$domain/tabs", () => ({
-  tabs: { profile: () => host.profile, activeId: () => host.tab },
+  extensions: { invoke: host.invoke },
 }));
 vi.mock("$domain/surface", () => ({ surface: { close: host.close } }));
 vi.mock("$shared/ipc/bindings", async () => {
@@ -63,20 +57,17 @@ const view = (id: string, name: string, extra: Record<string, unknown> = {}) => 
 
 beforeEach(() => {
   host.installed = [];
-  host.actions = [];
-  host.profile = { id: "profile-1" };
-  host.tab = "tab-1";
 });
 afterEach(() => vi.clearAllMocks());
 
-test("an installed manager can be switched off, opened and removed after a second click", async () => {
+test("an installed manager can be switched off, configured and removed after a second click", async () => {
   host.installed = [view(BITWARDEN, "Bitwarden")];
   const screen = await render(PasswordManagerGroup);
 
   await expect
-    .element(screen.getByRole("heading", { name: "Bitwarden", exact: true }))
+    .element(screen.getByRole("heading", { name: "Use Bitwarden", exact: true }))
     .toBeVisible();
-  await screen.getByRole("switch", { name: "Bitwarden", exact: true }).click();
+  await screen.getByRole("switch", { name: "Use Bitwarden", exact: true }).click();
   expect(host.setEnabled).toHaveBeenCalledWith(BITWARDEN, false);
 
   await screen.getByRole("button", { name: "Options" }).click();
@@ -113,48 +104,25 @@ test("an installed manager is not offered again and KeePassXC explains its limit
   );
 });
 
-const action = (id: string, enabled = true) => ({
-  runtime: { install_id: `install-${id}`, generation: 1 },
-  revision: "r1",
-  enabled,
-});
-
-test("Open closes Settings, then invokes the manager's action on the active tab", async () => {
-  host.installed = [view(BITWARDEN, "Bitwarden")];
-  host.actions = [action(BITWARDEN)];
+test("there is no Open button: the pinned button in the sidebar is the way in", async () => {
+  host.installed = [view(BITWARDEN, "Bitwarden", { pinned: true })];
   const screen = await render(PasswordManagerGroup);
-  await screen.getByRole("button", { name: "Open", exact: true }).click();
-  await vi.waitFor(() => expect(host.invoke).toHaveBeenCalled());
-  expect(host.close).toHaveBeenCalled();
-  expect(host.close.mock.invocationCallOrder[0]).toBeLessThan(
-    host.invoke.mock.invocationCallOrder[0] ?? 0,
-  );
-  const call = host.invoke.mock.calls[0] ?? [];
-  expect(call[0]).toBe("profile-1");
-  expect(call[1]).toBe("tab-1");
-  expect(call[2]).toBe(host.actions[0]);
-  expect(call[3]).toBeInstanceOf(DOMRect);
-});
-
-test("Open says so and stays in Settings when the manager has no action to invoke", async () => {
-  host.installed = [view(BITWARDEN, "Bitwarden")];
-  const screen = await render(PasswordManagerGroup);
-  await screen.getByRole("button", { name: "Open", exact: true }).click();
-  await expect.element(screen.getByText(/Bitwarden is not ready to open yet/u)).toBeVisible();
-  expect(host.close).not.toHaveBeenCalled();
+  await expect.element(screen.getByRole("button", { name: "Options" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Open", exact: true }).elements()).toHaveLength(0);
   expect(host.invoke).not.toHaveBeenCalled();
+  expect(host.close).not.toHaveBeenCalled();
 });
 
 test("the pin switch pins and unpins, and a full row blocks a new pin", async () => {
   host.installed = [view(BITWARDEN, "Bitwarden")];
   const screen = await render(PasswordManagerGroup);
-  await screen.getByRole("switch", { name: "Show Bitwarden beside the + button" }).click();
+  await screen.getByRole("switch", { name: "Show the Bitwarden button in the sidebar" }).click();
   expect(host.setPinned).toHaveBeenCalledWith(BITWARDEN, true);
   await screen.unmount();
 
   host.installed = [view(BITWARDEN, "Bitwarden", { pinned: true })];
   const pinned = await render(PasswordManagerGroup);
-  await pinned.getByRole("switch", { name: "Show Bitwarden beside the + button" }).click();
+  await pinned.getByRole("switch", { name: "Show the Bitwarden button in the sidebar" }).click();
   expect(host.setPinned).toHaveBeenLastCalledWith(BITWARDEN, false);
   await pinned.unmount();
 
@@ -164,12 +132,30 @@ test("the pin switch pins and unpins, and a full row blocks a new pin", async ()
   ];
   const full = await render(PasswordManagerGroup);
   await expect
-    .element(full.getByRole("switch", { name: "Show Bitwarden beside the + button" }))
+    .element(full.getByRole("switch", { name: "Show the Bitwarden button in the sidebar" }))
     .toBeDisabled();
 });
 
-test("the group says where the manager lives once one is installed", async () => {
+test("each switch says what it does, with no paragraph row of its own", async () => {
   host.installed = [view(BITWARDEN, "Bitwarden")];
   const screen = await render(PasswordManagerGroup);
-  await expect.element(screen.getByText(/beside the \+ in the tab list/u)).toBeVisible();
+  await expect
+    .element(
+      screen.getByText(
+        /Puts a button above your Essentials that opens Bitwarden\. Up to 3 buttons/u,
+      ),
+    )
+    .toBeVisible();
+});
+
+test("a disabled manager keeps its pin row, switched off, so no row comes or goes", async () => {
+  host.installed = [view(BITWARDEN, "Bitwarden", { enabled: false, pinned: true })];
+  const screen = await render(PasswordManagerGroup);
+  await expect
+    .element(screen.getByRole("switch", { name: "Show the Bitwarden button in the sidebar" }))
+    .toBeDisabled();
+  await expect.element(screen.getByText("Show its button in the sidebar")).toBeVisible();
+  await expect
+    .element(screen.getByText("Turn off to stop using it in Zephium without removing it."))
+    .toBeVisible();
 });

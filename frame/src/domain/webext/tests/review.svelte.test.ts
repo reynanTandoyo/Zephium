@@ -75,6 +75,77 @@ test("other extensions and updates of a manager are not pinned", async () => {
   expect(native.setPinned).not.toHaveBeenCalled();
 });
 
+function stubStorage(initial: Record<string, string> = {}) {
+  const values = new Map(Object.entries(initial));
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+  });
+  return values;
+}
+
+const listed = (id: string, pinned: boolean, enabled = true) => ({
+  status: "ok" as const,
+  data: [{ id, enabled, pinned, state: "running" }],
+});
+
+test("an installed password manager that is not pinned is pinned once, a later unpin is kept", async () => {
+  stubStorage();
+  native.list.mockResolvedValue(listed(BITWARDEN, false));
+  const webext = await import("../webext.svelte");
+  await webext.refresh();
+  expect(native.setPinned).toHaveBeenCalledExactlyOnceWith(BITWARDEN, true);
+
+  // The person unpins it; the next list never pins it again, even in a new run.
+  native.setPinned.mockClear();
+  await webext.refresh();
+  vi.resetModules();
+  const again = await import("../webext.svelte");
+  await again.refresh();
+  expect(native.setPinned).not.toHaveBeenCalled();
+});
+
+test("the migration leaves pinned, disabled and other extensions alone", async () => {
+  stubStorage();
+  native.list.mockResolvedValue({
+    status: "ok",
+    data: [
+      { id: BITWARDEN, enabled: true, pinned: true, state: "running" },
+      { id: "some-other-extension", enabled: true, pinned: false, state: "running" },
+    ],
+  });
+  const webext = await import("../webext.svelte");
+  await webext.refresh();
+  expect(native.setPinned).not.toHaveBeenCalled();
+});
+
+test("without storage to remember it the migration pins nothing", async () => {
+  vi.stubGlobal("localStorage", {
+    getItem: () => {
+      throw new Error("blocked");
+    },
+    setItem: () => {
+      throw new Error("blocked");
+    },
+  });
+  native.list.mockResolvedValue(listed(BITWARDEN, false));
+  const webext = await import("../webext.svelte");
+  await webext.refresh();
+  expect(native.setPinned).not.toHaveBeenCalled();
+});
+
+test("the pin switch path pins and unpins through the native flag", async () => {
+  const webext = await import("../webext.svelte");
+  native.list.mockResolvedValue(listed(BITWARDEN, false));
+  await webext.refresh();
+  await webext.setPinned(BITWARDEN, true);
+  expect(webext.named(BITWARDEN)?.pinned).toBe(true);
+  expect(webext.pinnedCount()).toBe(1);
+  await webext.setPinned(BITWARDEN, false);
+  expect(native.setPinned).toHaveBeenLastCalledWith(BITWARDEN, false);
+  expect(webext.pinnedCount()).toBe(0);
+});
+
 test("confirmation identifies the exact displayed review", async () => {
   const webext = await import("../webext.svelte");
   native.prepare.mockResolvedValue({ status: "ok", data: review("review-a") });

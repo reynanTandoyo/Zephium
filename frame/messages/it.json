@@ -4101,11 +4101,8 @@
   "mini_choose_space": "Scegli uno spazio",
   "command_mini_open_in_main": "Apri la mini finestra in Zephium",
   "command_mini_keep_on_top": "Mantieni la mini finestra in primo piano",
-  "settings_passwords_open": "Apri",
-  "settings_passwords_pin": "Mostra {name} accanto al pulsante +",
-  "settings_passwords_open_unavailable": "{name} non è ancora pronto per essere aperto. Passa a una scheda di pagina e riprova.",
-  "settings_passwords_where": "Aprilo dal suo pulsante accanto al + nell’elenco delle schede, o dal vassoio delle estensioni nel campo indirizzo.",
-  "onb_passwords_where": "Una volta aggiunto, il suo pulsante appare accanto al + nell’elenco delle schede.",
+  "settings_passwords_pin": "Mostra il suo pulsante nella barra laterale",
+  "onb_passwords_where": "Una volta aggiunto, il suo pulsante appare sopra i tuoi Essentials nella barra laterale.",
   "section_mail": "Posta",
   "section_mail_description": "Account, firme, regole e notifiche della posta.",
   "section_calendar": "Calendario",
@@ -4122,5 +4119,9 @@
   "mail_default_account_first": "Primo account",
   "calendar_time_zone_title": "Fuso orario",
   "calendar_time_zone_help": "Gli eventi senza fuso orario e gli orari dei promemoria usano questo fuso.",
-  "calendar_time_zone_system": "Fuso orario di questo computer"
+  "calendar_time_zone_system": "Fuso orario di questo computer",
+  "settings_passwords_use": "Usa {name}",
+  "settings_passwords_use_desc": "Disattiva per non usarlo più in Zephium senza rimuoverlo.",
+  "settings_passwords_pin_label": "Mostra il pulsante di {name} nella barra laterale",
+  "settings_passwords_pin_desc": "Mette sopra i tuoi Essenziali un pulsante che apre {name}. Si possono mostrare fino a {max} pulsanti."
 }

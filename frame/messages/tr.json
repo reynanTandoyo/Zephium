@@ -4101,11 +4101,8 @@
   "mini_choose_space": "Alan seç",
   "command_mini_open_in_main": "Mini pencereyi Zephium'da aç",
   "command_mini_keep_on_top": "Mini pencereyi üstte tut",
-  "settings_passwords_open": "Aç",
-  "settings_passwords_pin": "{name} uygulamasını + düğmesinin yanında göster",
-  "settings_passwords_open_unavailable": "{name} henüz açılmaya hazır değil. Bir sayfa sekmesine geçip yeniden deneyin.",
-  "settings_passwords_where": "Sekme listesinde + yanındaki düğmesinden veya adres alanındaki uzantı tepsisinden açın.",
-  "onb_passwords_where": "Eklendikten sonra düğmesi sekme listesinde + yanında yer alır.",
+  "settings_passwords_pin": "Düğmesini kenar çubuğunda göster",
+  "onb_passwords_where": "Eklendikten sonra düğmesi kenar çubuğunda Essentials alanınızın üstünde yer alır.",
   "section_mail": "E-posta",
   "section_mail_description": "E-posta için hesaplar, imzalar, kurallar ve bildirimler.",
   "section_calendar": "Takvim",
@@ -4122,5 +4119,9 @@
   "mail_default_account_first": "İlk hesap",
   "calendar_time_zone_title": "Saat dilimi",
   "calendar_time_zone_help": "Saat dilimi olmayan etkinlikler ve hatırlatıcı saatleri bu dilimi kullanır.",
-  "calendar_time_zone_system": "Bu bilgisayarın saat dilimi"
+  "calendar_time_zone_system": "Bu bilgisayarın saat dilimi",
+  "settings_passwords_use": "{name} kullan",
+  "settings_passwords_use_desc": "Kaldırmadan Zephium'da kullanmayı durdurmak için kapatın.",
+  "settings_passwords_pin_label": "{name} düğmesini kenar çubuğunda göster",
+  "settings_passwords_pin_desc": "Temeller'in üstüne {name} uzantısını açan bir düğme koyar. En fazla {max} düğme gösterilebilir."
 }

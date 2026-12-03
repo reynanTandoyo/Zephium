@@ -4101,11 +4101,8 @@
   "mini_choose_space": "选择空间",
   "command_mini_open_in_main": "在 Zephium 中打开迷你窗口",
   "command_mini_keep_on_top": "让迷你窗口保持在最前",
-  "settings_passwords_open": "打开",
-  "settings_passwords_pin": "在 + 按钮旁显示 {name}",
-  "settings_passwords_open_unavailable": "{name} 暂时无法打开。请切换到网页标签页后重试。",
-  "settings_passwords_where": "可从标签列表中 + 旁的按钮，或地址栏旁的扩展程序托盘打开。",
-  "onb_passwords_where": "添加后，其按钮会出现在标签列表的 + 旁。",
+  "settings_passwords_pin": "在侧边栏显示其按钮",
+  "onb_passwords_where": "添加后，其按钮会出现在侧边栏 Essentials 的上方。",
   "section_mail": "邮件",
   "section_mail_description": "邮件的账户、签名、规则和通知。",
   "section_calendar": "日历",
@@ -4122,5 +4119,9 @@
   "mail_default_account_first": "第一个账户",
   "calendar_time_zone_title": "时区",
   "calendar_time_zone_help": "没有时区的日程和提醒时间使用此时区。",
-  "calendar_time_zone_system": "此电脑的时区"
+  "calendar_time_zone_system": "此电脑的时区",
+  "settings_passwords_use": "使用 {name}",
+  "settings_passwords_use_desc": "关闭后将不在 Zephium 中使用它，但不会移除。",
+  "settings_passwords_pin_label": "在侧边栏显示 {name} 的按钮",
+  "settings_passwords_pin_desc": "在“精选”上方放置一个打开 {name} 的按钮。最多可显示 {max} 个按钮。"
 }

@@ -4101,11 +4101,8 @@
   "mini_choose_space": "Elegir un espacio",
   "command_mini_open_in_main": "Abrir la ventana pequeña en Zephium",
   "command_mini_keep_on_top": "Mantener la ventana pequeña encima",
-  "settings_passwords_open": "Abrir",
-  "settings_passwords_pin": "Mostrar {name} junto al botón +",
-  "settings_passwords_open_unavailable": "{name} aún no está listo para abrirse. Cambia a una pestaña de página e inténtalo de nuevo.",
-  "settings_passwords_where": "Ábrelo desde su botón junto al + en la lista de pestañas, o desde la bandeja de extensiones del campo de dirección.",
-  "onb_passwords_where": "Una vez añadido, su botón aparece junto al + en la lista de pestañas.",
+  "settings_passwords_pin": "Mostrar su botón en la barra lateral",
+  "onb_passwords_where": "Una vez añadido, su botón aparece sobre tus Essentials en la barra lateral.",
   "section_mail": "Correo",
   "section_mail_description": "Cuentas, firmas, reglas y notificaciones del correo.",
   "section_calendar": "Calendario",
@@ -4122,5 +4119,9 @@
   "mail_default_account_first": "Primera cuenta",
   "calendar_time_zone_title": "Zona horaria",
   "calendar_time_zone_help": "Los eventos sin zona horaria y las horas de los recordatorios usan esta zona.",
-  "calendar_time_zone_system": "Zona horaria de este equipo"
+  "calendar_time_zone_system": "Zona horaria de este equipo",
+  "settings_passwords_use": "Usar {name}",
+  "settings_passwords_use_desc": "Desactívalo para dejar de usarlo en Zephium sin quitarlo.",
+  "settings_passwords_pin_label": "Mostrar el botón de {name} en la barra lateral",
+  "settings_passwords_pin_desc": "Coloca sobre tus Esenciales un botón que abre {name}. Se pueden mostrar hasta {max} botones."
 }
