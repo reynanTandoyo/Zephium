@@ -161,6 +161,40 @@ const VIEWS: { name: string; command: string; marker: string }[] = [
   { name: "Time", command: "browser.time", marker: ".stage-page button, .stage-page h1" },
 ];
 
+// DEC-024: the New Tab takes the same inset as every other page, at a wide and a
+// narrow window. These run first: they need a tab with no address and a stage
+// that no earlier test has navigated.
+for (const width of [1400, 700]) {
+  test(`New Tab keeps the window buttons' corner clear at ${width}px`, async () => {
+    await page.viewport(width, 900);
+    await surface.init();
+    await tabs.init();
+    const fresh = tabFixture({ url: null, title: "", projection_revision: revision(70) });
+    emitNativeEvent("itemsChanged", {
+      projection_revision: revision(70),
+      profile: { id: "profile", name: "Personal", kind: "default" },
+      spaces: [],
+      active_space_id: null,
+      nodes: [],
+      tabs: [fresh],
+      active: fresh.id,
+      split_group: null,
+    });
+    const screen = await render(Shell);
+    await expect
+      .poll(() => screen.container.querySelector("[data-zephium-new-tab] .content-pane"), {
+        timeout: 8000,
+      })
+      .not.toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const pane = screen.container.querySelector<HTMLElement>(
+      "[data-zephium-new-tab] .content-pane",
+    )!;
+    expect(pane.getBoundingClientRect().top).toBeGreaterThanOrEqual(CAPTION_HEIGHT);
+    expect(inCorner(document.body)).toEqual([]);
+  });
+}
+
 for (const view of VIEWS) {
   test(`${view.name} keeps the Windows window buttons' corner clear`, async () => {
     const screen = await openShell(view.command);

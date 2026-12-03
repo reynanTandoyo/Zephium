@@ -977,10 +977,11 @@
    over the window's top right corner, 32px tall. Every page the frame draws in
    the stage starts below them, so no page, title, toolbar or dialog has to
    remember the corner (DEC-023). The shell sets `--caption-height` on Windows
-   only; elsewhere the variable is unset and nothing moves. The new tab keeps
-   its own corner (it steps down as the host reveals the buttons). The inset is
-   constant, so the page does not move when the buttons appear or go. */
-.shell[data-caption] .stage-column > main:not([data-zephium-new-tab]) {
+   only; elsewhere the variable is unset and nothing moves. The new tab takes
+   the same inset (DEC-024): it occupies the rect a content view does, which
+   core lays out below the buttons. The inset is constant, so the page does not
+   move when the buttons appear or go. */
+.shell[data-caption] .stage-column > main {
   padding-block-start: max(0px, calc(var(--caption-height, 0px) - 0.5rem));
 }
 
