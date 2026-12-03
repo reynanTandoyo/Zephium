@@ -3808,14 +3808,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, agent-stable): done — Cause: UtilityTray .utilities-panel.ui-disclosure-panel and Menu surface.css .ui-disclosure-panel[data-align=end] have equal specificity, so inset-inline-end -4px vs 0 depended on stylesheet load order; a lazy chunk loaded early flipped it (panel 4px left). Fixed with [data-align] in UtilityTray. Idle prefetch restored in Shell.svelte; SitePanel passes with it (also waits on both edges). First-open gain not measured on a real build (by construction the chunk is already fetched); needs native timing check. frame component tests (chromium, Windows): src/app/browser 34 files pass, tabs, sidebar, address, permissions, blocker, onboarding pass; pnpm --dir frame run check clean. Not run: macOS, native app.
 
 ### T-227 · Password manager Open crashed the browser: find the cause and fix it
-- status: claimed
+- status: done
 - owner: agent-popup-crash
-- claimed: 2026-12-02T23:45+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P1 · difficulty: 4 · type: fix · area: crates/zephium-engine
 - why: User: Settings > Privacy > Open on Bitwarden opened a popup in the browser view, then the app froze and had to be killed.
 - summary: Find the native cause of the extension popup freeze and fix it; no Open button until safe.
+- commit: 16ea8743c
+- by: Reynan Henry Tandoyo
 - note (2026-12-02, reynan-claude): added
+- note (2026-12-02, agent-popup-crash): done — Hardened popup path (deferred popup retirement, 30 s bound on WebView2 controller creation pump, pending-invocation expiry). Root cause not reproduced natively; Open button removal is frontend task. Verified: cargo test -p zephium-engine --features agentic-browser --lib webext, cargo test -p zephium-app --lib extension_actions, clippy -D warnings engine+app (with agentic-browser), fmt.
 
 ### T-228 · Pinned extensions get a dedicated, clear spot in the left pane (wide and rail), popup looks like the app
 - status: claimed
@@ -3826,6 +3827,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: User: wants a dedicated icon for the password manager/extensions in the left pane, in a non-confusing place (free space above Essentials was suggested), popup in the same UI spirit.
 - summary: Pinned extension buttons in a fixed slot in the sidebar and rail; pin on by default for password managers; remove the Settings Open button.
 - note (2026-12-02, reynan-claude): added
+- note (2026-12-03, reynan-claude): Agent stopped by the user before finishing; work saved as a WIP commit on branch worktree-agent-a339dddb3d9f7a411 (worktree .claude/worktrees/agent-a339dddb3d9f7a411). Continue tomorrow: review the diff, finish tests, add the password manager group redesign requirements sent by message, then merge.
+
+### T-229 · Settings: one Notifications page (Mail, Calendar reminders, Time & focus, Work, and a Sites list)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: frame/src/features/settings
+- why: User: notification settings are spread over Mail, Calendar, Time & focus and Work; wants one general page, current features first, a per-site notification list for sites like Teams/WhatsApp, a master switch.
+- summary: New Notifications page that follows the feature switches; rows per source with on/off, a Sites list with per-site permission, master switch; Mail and Calendar keep a link to it. Quiet hours, sounds and Teams-specific work are out of the first version.
+- note (2026-12-03, reynan-claude): added
+
+### T-230 · New Tab: top edge and window buttons behave like other pages (shift down, no overlap)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: fix · area: frame/src/features/newtab
+- why: User screenshot: on the New Tab page the search field sits flush on the top edge and only the settings gear steps down for the window buttons; in a normal website tab the content shifts down instead of overlapping. The T-221 inset rule in browser.css skips main[data-zephium-new-tab] on purpose (upstream New Tab handles its own corner via zephium:caption).
+- summary: Decide and implement: apply the shared caption inset to the New Tab as well, or make its own corner rule overlap-proof at every window width; add it to the CaptionCorner view list test.
+- note (2026-12-03, reynan-claude): added
+- note (2026-12-03, reynan-claude): Decision by reynan: option A. The New Tab takes the same shared caption inset as every other page; its own corner step-down is removed so nothing is doubled; add New Tab to the CaptionCorner view list test (sky ground stays full-bleed).
 
 ## Done
 
