@@ -211,3 +211,24 @@ test("in the compact rail, switching modes keeps the rail column and mode cells 
   }
   await new Promise((resolve) => setTimeout(resolve, 50));
 });
+
+test("switching to Work while a tool panel is open keeps one mode switch without a 162px rail jump", async () => {
+  tools.open("notes");
+  const screen = await render(Shell);
+  const firstTab = screen.container.querySelector<HTMLElement>(".rail-item")!;
+  const beforeTabTop = firstTab.getBoundingClientRect().top;
+  expect(screen.container.querySelectorAll(".mode-switch")).toHaveLength(1);
+
+  emitNativeEvent("uiCommand", "browser.work");
+  await expect
+    .element(screen.getByRole("button", { name: "Work", exact: true }))
+    .toHaveAttribute("aria-pressed", "true");
+
+  // Never duplicates the mode switch (once in compact header, once in body),
+  // eliminating the 162px jump when switching to Work while a tool panel is open.
+  expect(screen.container.querySelectorAll(".mode-switch")).toHaveLength(1);
+  const afterTabTop = screen.container
+    .querySelector<HTMLElement>(".rail-item")!
+    .getBoundingClientRect().top;
+  expect(Math.abs(afterTabTop - beforeTabTop)).toBeLessThan(80);
+});
