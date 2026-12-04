@@ -1716,6 +1716,47 @@ pub enum BlockerSiteAction {
     RemoveHide { id: String },
 }
 
+/// Category of a blocked item displayed in the Privacy Protection view (`T-253`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockedKindView {
+    Ad,
+    Tracker,
+    Script,
+    Element,
+}
+
+/// Domain-only blocked item entry (never contains full URLs, paths, or queries).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct BlockedItemView {
+    pub domain: String,
+    pub kind: BlockedKindView,
+    pub source_list: String,
+    pub rule: Option<String>,
+    pub count: u32,
+}
+
+/// Aggregated blocked counts by category.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct ProtectionCountsView {
+    pub total: u32,
+    pub ads: u32,
+    pub trackers: u32,
+    pub scripts: u32,
+    pub elements: u32,
+}
+
+/// Bounded Protection view snapshot for the focused page and cumulative session.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct ProtectionSummaryView {
+    pub site: Option<String>,
+    pub page_counts: ProtectionCountsView,
+    pub total_counts: ProtectionCountsView,
+    pub page_items: Vec<BlockedItemView>,
+    pub recent_items: Vec<BlockedItemView>,
+    pub paused: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct BlockerStatusView {
     pub site: Option<Box<BlockerSiteView>>,

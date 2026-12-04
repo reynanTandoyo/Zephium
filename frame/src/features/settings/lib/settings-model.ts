@@ -31,14 +31,14 @@ import {
 const allSections = [
   {
     id: "general",
-    group: "browser",
+    group: "app",
     title: m.section_general,
     description: m.section_general_description,
     icon: Settings01Icon,
   },
   {
     id: "appearance",
-    group: "browser",
+    group: "app",
     title: m.section_appearance,
     description: m.section_appearance_description,
     icon: PaintBoardIcon,
@@ -66,7 +66,7 @@ const allSections = [
   },
   {
     id: "privacy",
-    group: "browser",
+    group: "app",
     title: m.section_privacy,
     description: m.section_privacy_description,
     icon: Shield01Icon,
@@ -80,14 +80,14 @@ const allSections = [
   },
   {
     id: "performance",
-    group: "browser",
+    group: "app",
     title: m.section_performance,
     description: m.section_performance_description,
     icon: DashboardSpeed01Icon,
   },
   {
     id: "profiles",
-    group: "browser",
+    group: "app",
     title: m.section_profiles,
     description: m.section_profiles_description,
     icon: UserMultiple02Icon,
@@ -228,16 +228,17 @@ export const effectiveSection = (wanted: SettingsSection) => {
     offered[0]!
   );
 };
-/** Groups in navigation order. Features has no heading: it sits on top. */
+/** Groups in navigation order. Features has no heading: it sits on top,
+ *  followed by App-level settings and then Browser-specific settings (T-251). */
 export const groups = [
   { id: "features", label: null },
+  { id: "app", label: m.settings_application },
   { id: "browser", label: m.settings_browser },
   { id: "ai", label: m.feature_ai_title },
   { id: "work", label: m.section_work },
   { id: "mail", label: m.mode_mail },
   { id: "calendar", label: m.mode_calendar },
   { id: "tools", label: m.features_tools_group },
-  { id: "app", label: m.settings_application },
 ] as const;
 /** The groups that still have a page, with their pages. */
 export const shownGroups = () => {

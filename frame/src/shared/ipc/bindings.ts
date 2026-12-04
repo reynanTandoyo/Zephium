@@ -574,6 +574,7 @@ export const commands = {
 	sitePermissionSet: (origin: string, kind: SitePermissionKindView, decision: "allow" | "block" | null, scheme: string | null) => __TAURI_INVOKE<OperationAdmission>("site_permission_set", { origin, kind, decision, scheme }),
 	blockerStatus: () => typedError<BlockerStatusView, null>(__TAURI_INVOKE("blocker_status")),
 	blockerStats: (profile: string) => typedError<BlockerStatsView, null>(__TAURI_INVOKE("blocker_stats", { profile })),
+	blockerProtectionSummary: (site: string | null) => __TAURI_INVOKE<ProtectionSummaryView>("blocker_protection_summary", { site }),
 	blockerSetEnabled: (enabled: boolean) => __TAURI_INVOKE<OperationAdmission>("blocker_set_enabled", { enabled }),
 	blockerSiteChange: (context: BlockerSiteContext, action: BlockerSiteAction) => __TAURI_INVOKE<OperationAdmission>("blocker_site_change", { context, action }),
 	blockerPicker: (context: BlockerSiteContext, action: BlockerPickerAction) => typedError<{
@@ -583,6 +584,27 @@ export const commands = {
 } | null, null>(__TAURI_INVOKE("blocker_picker", { context, action })),
 	blockerRetry: (failedGeneration: string) => __TAURI_INVOKE<OperationAdmission>("blocker_retry", { failedGeneration }),
 	blockerRefreshSources: () => __TAURI_INVOKE<OperationAdmission>("blocker_refresh_sources"),
+	pdfOpenDialog: () => typedError<{
+	document_id: string,
+	filename: string,
+	byte_len: number,
+	can_save_in_place: boolean,
+} | null, string>(__TAURI_INVOKE("pdf_open_dialog")),
+	pdfReadChunk: (documentId: string, offset: number, len: number) => __TAURI_INVOKE<{
+	document_id: string,
+	offset: number,
+	total_bytes: number,
+	base64: string,
+	done: boolean,
+} | null>("pdf_read_chunk", { documentId, offset, len }),
+	pdfSave: (documentId: string, base64Bytes: string) => typedError<boolean, string>(__TAURI_INVOKE("pdf_save", { documentId, base64Bytes })),
+	pdfSaveAs: (filename: string, base64Bytes: string) => typedError<boolean, string>(__TAURI_INVOKE("pdf_save_as", { filename, base64Bytes })),
+	pdfClose: (documentId: string) => __TAURI_INVOKE<boolean>("pdf_close", { documentId }),
+	pdfExtractText: (documentId: string) => __TAURI_INVOKE<{
+	document_id: string,
+	text: string,
+	truncated: boolean,
+} | null>("pdf_extract_text", { documentId }),
 	profilesDelete: (profile: string) => __TAURI_INVOKE<OperationAdmission>("profiles_delete", { profile }),
 	profilesGet: () => typedError<{
 	current: string | null,
@@ -926,6 +948,18 @@ export type AboutInfo = {
 	os: string,
 	arch: string,
 };
+
+/**  Domain-only blocked item entry (never contains full URLs, paths, or queries). */
+export type BlockedItemView = {
+	domain: string,
+	kind: BlockedKindView,
+	source_list: string,
+	rule: string | null,
+	count: number,
+};
+
+/**  Category of a blocked item displayed in the Privacy Protection view (`T-253`). */
+export type BlockedKindView = "ad" | "tracker" | "script" | "element";
 
 /**
  *  Stable diagnostics classification. Native/parser text and filter content
@@ -3390,6 +3424,27 @@ export type PanelState = {
 	mini: boolean,
 };
 
+export type PdfChunkView = {
+	document_id: string,
+	offset: number,
+	total_bytes: number,
+	base64: string,
+	done: boolean,
+};
+
+export type PdfDocumentMetaView = {
+	document_id: string,
+	filename: string,
+	byte_len: number,
+	can_save_in_place: boolean,
+};
+
+export type PdfTextExtractView = {
+	document_id: string,
+	text: string,
+	truncated: boolean,
+};
+
 export type PersonalHideView = {
 	id: string,
 	label: string,
@@ -3453,6 +3508,25 @@ export type ProfilesView = {
 	 */
 	private_tabs?: number | null,
 	profiles: ProfileEntryView[],
+};
+
+/**  Aggregated blocked counts by category. */
+export type ProtectionCountsView = {
+	total: number,
+	ads: number,
+	trackers: number,
+	scripts: number,
+	elements: number,
+};
+
+/**  Bounded Protection view snapshot for the focused page and cumulative session. */
+export type ProtectionSummaryView = {
+	site: string | null,
+	page_counts: ProtectionCountsView,
+	total_counts: ProtectionCountsView,
+	page_items: BlockedItemView[],
+	recent_items: BlockedItemView[],
+	paused: boolean,
 };
 
 /**  Why a recorded shortcut was not taken. */

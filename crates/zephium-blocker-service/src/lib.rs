@@ -15,7 +15,6 @@ use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-#[cfg(any(feature = "tuf", test))]
 use zephium_blocker::PolicyCatalog;
 use zephium_blocker::{
     CatalogPreparationOutcome, CatalogReplacementDispatch, CompiledArtifactCacheConfig,
@@ -44,6 +43,8 @@ pub use release_seed::{
     ReleaseSeedError, ReleaseSeedManifest,
 };
 pub use zephium_blocker_update::{LicensePolicy, UpdateLimits};
+#[cfg(feature = "official-https")]
+pub use zephium_blocker_update::{OptionalListCache, OptionalListSelection};
 
 const NORMAL_REFRESH_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const EXPIRY_REFRESH_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
@@ -101,6 +102,11 @@ pub struct ManagedBlocker {
     /// with this manifest started here; a retry of the same list keeps it.
     page_activity: Arc<PageActivity>,
     candidate_quiet_wait: Mutex<Option<([u8; 32], Instant)>>,
+    /// Base official/seed catalog used when composing user-selected optional lists.
+    base_catalog: Mutex<PolicyCatalog>,
+    /// Runtime HTTPS cache for user-selected optional lists (never bundled).
+    #[cfg(feature = "official-https")]
+    optional_cache: Option<OptionalListCache>,
 }
 
 const STARTUP_CANDIDATE_YIELD: Duration = Duration::from_secs(10);
@@ -306,6 +312,9 @@ impl ManagedBlocker {
             startup_candidate_yield: None,
             page_activity: PageActivity::shared(),
             candidate_quiet_wait: Mutex::new(None),
+            base_catalog: Mutex::new(PolicyCatalog::eager(StaticPolicyCatalog::empty())),
+            #[cfg(feature = "official-https")]
+            optional_cache: None,
         }))
     }
 
@@ -322,6 +331,7 @@ impl ManagedBlocker {
         artifact_cache: CompiledArtifactCacheConfig,
     ) -> std::io::Result<Arc<Self>> {
         let identity = seed.identity;
+        let base_catalog = seed.catalog.clone();
         let compiler = WorkerBlocker::start_with_policy_catalog(seed.catalog, artifact_cache)?;
         let mut state = ServiceState {
             snapshot: BlockerCatalogSnapshot::not_configured(),
@@ -359,6 +369,9 @@ impl ManagedBlocker {
             startup_candidate_yield: None,
             page_activity: PageActivity::shared(),
             candidate_quiet_wait: Mutex::new(None),
+            base_catalog: Mutex::new(base_catalog),
+            #[cfg(feature = "official-https")]
+            optional_cache: None,
         }))
     }
 
@@ -379,6 +392,7 @@ impl ManagedBlocker {
         let compile_marker = source_cache.join(COMPILE_MARKER);
         let crashed_compile = std::fs::read_to_string(&compile_marker).ok();
         let _ = std::fs::remove_file(&compile_marker);
+        let optional_cache = OptionalListCache::new(&source_cache);
         let updater = match CatalogUpdateWorker::start_official(source_cache, fallback) {
             Ok(updater) => updater,
             Err(_) => {
@@ -394,6 +408,7 @@ impl ManagedBlocker {
         let (initial_status, initial, candidate) = updater.observe_and_take_catalogs();
         let initial =
             initial.expect("official worker always supplies its selected offline current");
+        let base_catalog = initial.catalog.clone();
         let compiler =
             match WorkerBlocker::start_with_policy_catalog(initial.catalog, artifact_cache) {
                 Ok(compiler) => compiler,
@@ -451,7 +466,54 @@ impl ManagedBlocker {
             startup_candidate_yield,
             page_activity: PageActivity::shared(),
             candidate_quiet_wait: Mutex::new(None),
+            base_catalog: Mutex::new(base_catalog),
+            optional_cache: Some(optional_cache),
         }))
+    }
+
+    /// Applies the user's optional-list selection on top of the active base
+    /// catalog in the single built-in blocker engine, and spawns a bounded
+    /// background HTTPS refresh if any enabled optional list is missing/stale.
+    #[cfg(feature = "official-https")]
+    pub fn apply_optional_lists(self: &Arc<Self>, selection: OptionalListSelection) -> bool {
+        if self.sealed.load(Ordering::Acquire) {
+            return false;
+        }
+        let Some(cache) = self.optional_cache.clone() else {
+            return false;
+        };
+        let extra = cache.load_cached_sources(selection);
+        let applied = self.replace_with_optional_sources(extra);
+        if !selection.is_empty() {
+            let service = Arc::clone(self);
+            let _ = thread::Builder::new()
+                .name("zephium-blocker-optional".into())
+                .spawn(move || {
+                    let report = cache.refresh_enabled_blocking(selection, false);
+                    if report.updated > 0 && !service.sealed.load(Ordering::Acquire) {
+                        let refreshed = cache.load_cached_sources(selection);
+                        let _ = service.replace_with_optional_sources(refreshed);
+                    }
+                });
+        }
+        applied
+    }
+
+    #[cfg(feature = "official-https")]
+    fn replace_with_optional_sources(&self, extra: Vec<zephium_blocker::PolicySource>) -> bool {
+        let base = self
+            .base_catalog
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        let Ok(static_base) = base.load_static() else {
+            return false;
+        };
+        let combined = static_base.with_extra_sources(extra).unwrap_or(static_base);
+        matches!(
+            self.compiler.replace_catalog(combined, Box::new(|| {})),
+            CatalogReplacementDispatch::Scheduled
+        )
     }
 
     /// Starts the authenticated updater, recovers its durable current package,
@@ -472,6 +534,7 @@ impl ManagedBlocker {
             || PolicyCatalog::eager(StaticPolicyCatalog::empty()),
             |value| value.catalog.clone(),
         );
+        let base_catalog = catalog.clone();
         let compiler = match WorkerBlocker::start_with_policy_catalog(catalog, artifact_cache) {
             Ok(compiler) => compiler,
             Err(error) => {
@@ -521,6 +584,9 @@ impl ManagedBlocker {
             startup_candidate_yield: None,
             page_activity: PageActivity::shared(),
             candidate_quiet_wait: Mutex::new(None),
+            base_catalog: Mutex::new(base_catalog),
+            #[cfg(feature = "official-https")]
+            optional_cache: None,
         }))
     }
 

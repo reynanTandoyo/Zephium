@@ -14,6 +14,7 @@ mod conditions;
 mod cosmetics;
 mod limits;
 mod priority;
+pub mod protection;
 mod report;
 mod rules;
 mod scriptlets;
@@ -35,6 +36,10 @@ pub use cosmetics::{
     CosmeticReport,
 };
 pub use limits::{CompileLimitValues, CompileLimits, LimitConfigurationError};
+pub use protection::{
+    sanitize_domain, BlockedItemRecord, BlockedKind, ProtectionCounts, ProtectionRecorder,
+    ProtectionSnapshot,
+};
 pub use report::{
     CompilationReport, InputDropCount, InputDropReason, RuntimeCoverage, SourceReport,
     WebKitCoverage, WebKitDropCount, WebKitDropReason,

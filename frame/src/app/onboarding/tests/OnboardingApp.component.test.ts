@@ -269,6 +269,10 @@ test("the first run, from the name in the air to the browser", { timeout: 180_00
   await capture("07b-passwords");
 
   await next();
+  await expect.element(page.getByRole("heading", { name: "Add a browser VPN" })).toBeVisible();
+  await expect.element(page.getByRole("radio", { name: "Proton VPN" })).toBeVisible();
+
+  await next();
   await expect
     .element(page.getByRole("heading", { name: "Always a keystroke away." }))
     .toBeVisible();

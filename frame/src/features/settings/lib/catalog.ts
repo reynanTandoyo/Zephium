@@ -761,6 +761,42 @@ export const fields = {
       { value: "never", label: m.permissions_choice_never },
     ],
   },
+  "blocker.list.annoyances": {
+    section: "privacy",
+    label: m.blocker_list_annoyances,
+    description: m.blocker_list_annoyances_desc,
+    initial: false,
+  },
+  "blocker.list.cookies": {
+    section: "privacy",
+    label: m.blocker_list_cookies,
+    description: m.blocker_list_cookies_desc,
+    initial: false,
+  },
+  "blocker.list.social": {
+    section: "privacy",
+    label: m.blocker_list_social,
+    description: m.blocker_list_social_desc,
+    initial: false,
+  },
+  "blocker.list.malware": {
+    section: "privacy",
+    label: m.blocker_list_malware,
+    description: m.blocker_list_malware_desc,
+    initial: false,
+  },
+  "blocker.list.adguard_extra": {
+    section: "privacy",
+    label: m.blocker_list_adguard_extra,
+    description: m.blocker_list_adguard_extra_desc,
+    initial: false,
+  },
+  "blocker.list.ublock_extra": {
+    section: "privacy",
+    label: m.blocker_list_ublock_extra,
+    description: m.blocker_list_ublock_extra_desc,
+    initial: false,
+  },
   "mail.remote_images": {
     section: "mail",
     label: m.mail_remote_images_title,

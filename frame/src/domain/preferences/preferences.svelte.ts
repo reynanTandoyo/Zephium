@@ -96,6 +96,12 @@ const defaults = {
   "permissions.default.popups": "ask",
   "permissions.default.downloads": "ask",
   "permissions.default.app_links": "ask",
+  "blocker.list.annoyances": "false",
+  "blocker.list.cookies": "false",
+  "blocker.list.social": "false",
+  "blocker.list.malware": "false",
+  "blocker.list.adguard_extra": "false",
+  "blocker.list.ublock_extra": "false",
 } as const;
 export type PreferenceKey = keyof typeof defaults;
 // WebKitGTK admits 32 requests per context; lazy modules must not lose that race.
