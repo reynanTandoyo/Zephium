@@ -22,7 +22,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ## Tasks
 
 ### T-0002 · Launch `pnpm dev` and confirm "Zephium Dev" starts
-- status: open
+- status: dropped
 - owner: —
 - priority: P2 · difficulty: 2 · area: desktop, frame
 - steps:
@@ -31,6 +31,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Check the window appears and a page loads; close it.
   4. Write the result as a note on this task.
 - note (2026-11-13, migrated): Must not touch the installed Zephium or its profile.
+- note (2026-12-04, reynan-claude): dropped — User decided: no pnpm dev check; they test with the compiled Zephium Custom installer.
 
 ### T-0004 · Decide on fork releases for colleague updates
 - status: dropped
@@ -3832,12 +3833,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-03, agent-pinned-spot2): done — Pinned spot = row/column above Essentials in dock (wide+rail), settings group redesigned, Open removed, one-time pin migration. Verified: frame check 0/0, vitest component settings, app/browser+sidebar+dock, extensions+webext, unit webext. Native hand check pending.
 
 ### T-229 · Settings: one Notifications page (Mail, Calendar reminders, Time & focus, Work, and a Sites list)
-- status: open
-- owner: —
+- status: done
+- owner: agy-neon
 - priority: P2 · difficulty: 3 · type: feature · area: frame/src/features/settings
 - why: User: notification settings are spread over Mail, Calendar, Time & focus and Work; wants one general page, current features first, a per-site notification list for sites like Teams/WhatsApp, a master switch.
 - summary: New Notifications page that follows the feature switches; rows per source with on/off, a Sites list with per-site permission, master switch; Mail and Calendar keep a link to it. Quiet hours, sounds and Teams-specific work are out of the first version.
+- commit: 21a78a3b7
+- by: Reynan Henry Tandoyo
 - note (2026-12-03, reynan-claude): added
+- note (2026-12-03, agy-neon): done — Added Settings > Notifications page (NotificationsPage.svelte) in the App group with master switch (notifications.enabled), feature-gated source switches (mail.notifications, calendar.reminders, calendar.default_reminder, focus.notifications, work.notifications), and a Sites list backed by sitePermissions (kind=notifications). Added allow-list keys in crates/zephium-core/src/preferences.rs, link rows on MailPage and CalendarPage, 12 i18n keys across all 13 locales, and NotificationsPage.component.test.ts. Verified: cargo fmt, cargo clippy -p zephium-core --locked --all-targets -- -D warnings, cargo test -p zephium-core --locked preferences (22/22), frame typecheck/eslint/stylelint/prettier/knip, settings-model unit test (14/14), Chromium component tests NotificationsPage (1/1) and MailCalendarPages (4/4). Native Windows/macOS live check not run.
 
 ### T-230 · New Tab: top edge and window buttons behave like other pages (shift down, no overlap)
 - status: done
@@ -3863,14 +3867,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-03, agy-neon): done — Updated PinnedExtensions.svelte to derive pinned buttons from webext.list() (pinned and enabled, up to MAX_PINNED) and pair each with activeActions on the current tab; when no action exists (e.g. New Tab), renders a disabled button with the extension icon and webext_action_unavailable tooltip (added to all 13 locales). Updated PinnedExtensions, ExtensionButtonMenu, MacExtensionButtonMenu, and DockPins component tests with rect stability assertion. Verified: frame run check (0 errors, 0 warnings, 1686 unit tests), Chromium component tests src/features/extensions (5/5 files, 25/25 tests) and DockPins (7/7 tests). Native Windows/macOS live check not run.
 
 ### T-232 · Extension popup window: border, corners and shadow look like Zephium, not like a Windows window
-- status: claimed
+- status: done
 - owner: agy-neon
-- claimed: 2026-12-03T23:05+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 2 · type: fix · area: crates/zephium-engine
 - why: User screenshot of the Bitwarden popup: the border does not look like Zephium. The native popup (webext_windows_popup.rs) uses Windows' standard rounded corners (DWMWCP_ROUND), a fixed dark rim colour (0x3b3838) and the system shadow; the app's cards use --radius-card 18px and --color-border rgb(255 255 255 / 0.07). The contents are the extension's own page and cannot be restyled.
 - summary: Match the popup frame to the app: rim colour from the border tokens (dark and light theme), corner and shadow as close as Windows allows; native hand check needed. User asked only to put it in the todo, not to start.
+- commit: 10955770a
+- by: Reynan Henry Tandoyo
 - note (2026-12-03, reynan-claude): added
+- note (2026-12-03, agy-neon): done — Updated crates/zephium-engine/src/host/webext_windows_popup.rs to query parent DWMWA_USE_IMMERSIVE_DARK_MODE and set DWMWA_BORDER_COLOR from Zephium --color-border tokens (0x002d_2a2a dark, 0x00e8_e6e6 light) while preserving DWMWCP_ROUND and WM_RETIRE_POPUP hardening. Verified: cargo fmt --all -- --check, cargo clippy -p zephium-engine --features agentic-browser --locked --all-targets -- -D warnings, cargo test -p zephium-engine --features agentic-browser --locked --lib popup (12/12 passed). Native Windows live visual check not run; macOS not applicable.
 
 ### T-233 · Built-in Google sign-in for Mail and Calendar (Thunderbird-style one button)
 - status: done
@@ -3885,14 +3890,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-03, agent-oauth-builtin2): done — Built-in Google (secret compiled in from git-ignored desktop/oauth-builtin.local.json or env ZEPHIUM_GOOGLE_CLIENT_SECRET, absent = old behaviour) and Microsoft (public client, always built in) clients; oauth_builtin_providers command; blank client id uses built-in, typed id wins; Mail and Calendar forms hide ID/secret/tenant behind Use my own client ID; 13 locales; docs/fork-oauth.md. Verified: cargo fmt, clippy -p zephium-desktop -D warnings, desktop lib oauth tests 18 pass, pnpm frame check (svelte-check, eslint, prettier, knip, unit 1686 pass), component tests src/features/mail 83 pass and src/features/calendar 46 pass. Not verified: real Google or Microsoft sign-in, macOS.
 
 ### T-234 · One Google or Microsoft sign-in sets up both Mail and Calendar
-- status: open
-- owner: —
+- status: done
+- owner: claude-t234
 - priority: P2 · difficulty: 4 · type: feature · area: desktop
 - why: User: sign in once with Google and/or Microsoft and get both the mailbox and the calendar, like Thunderbird. Today Mail and Calendar are separate accounts, each with its own sign-in (docs/fork-oauth.md), and oauth_sign_in asks for mail scopes only; the grant handle works once.
 - summary: One consent for mail and calendar scopes, then create the mail account and the calendar account from the same grant (refresh token stored per account entry). Form switch 'Also add my calendar' on by default, skipped when Calendar is off; Calendar page can offer mail too. Check that Microsoft's per-resource tokens work for Graph after one consent. Builds on the built-in Google/Microsoft client IDs (T-233, DEC-025). Not started: the user said to try later.
+- commit: ebbfc532a
+- by: Reynan Henry Tandoyo
 - note (2026-12-03, reynan-claude): added
 - note (2026-12-03, reynan-claude): Scope added by reynan: a Settings > Accounts page (like Android). One entry per Google or Microsoft account with Mail and Calendar switches; it is the single place accounts live. Signing in from Mail mode or the Calendar page creates or reuses the same entry, so an account never shows up twice. Mail and Calendar pages show which account they use and link to Accounts. Design to settle before building: where the page sits in the Settings groups, what happens to existing separate mail and calendar accounts (migrate them into entries), password/IMAP accounts listed there too. Not started.
 - note (2026-12-03, reynan-claude): Decided by reynan: IMAP/password mail accounts are listed on the Accounts page too, in the same single list as Google and Microsoft accounts. Add account works both from Settings > Accounts and from Mail or Calendar mode (one shared form, one list).
+- note (2026-12-04, claude-t234): Built on branch worktree-agent-a52710beaadea72c8 (commits 1f706bb26, ebbfc532a). Done: grant handle works once per purpose (oauth.rs take_grant_for), shared AddAccountForm (Settings, Mail, Calendar) with Also add my calendar/mail switches, Settings > Accounts list (under Features, follows mail/calendar switches), stale Zephium account sentences removed in profiles_list_note and profiles_delete_body. Verified: frame check green (1714 unit), Chromium component folders accounts, mail, calendar, settings, app/browser (per file; a single combined app/browser run aborts on a Playwright route.fulfill unhandled rejection), cargo fmt, clippy -D warnings, 21 oauth tests. Not verified: real sign-in. Bundle budgets re-recorded with bundle script; CalendarSettingsPage and AccountsPanel grew because the form carries the mail setup strings and logic.
+- note (2026-12-04, claude-t234): done — One Google or Microsoft sign-in creates mail and calendar accounts (grant used once per purpose), shared add form in Settings/Mail/Calendar, Settings > Accounts unified list with switches, stale profiles sentences removed. Verified with fakes: frame check, Chromium component folders, clippy, oauth tests. Real sign-in unverified.
 
 ### T-235 · Rail: profile and settings stay reachable in every mode (Mail, Calendar too), not only in Browse
 - status: done
@@ -3906,24 +3915,182 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-03, agy-neon): done — Changed compact Dock tools prop in Shell.svelte from !inMode to !inWork so Mail and Calendar keep the profile/tools shelf in the rail while Work keeps its own on the canvas. Added RailDockModes.component.test.ts asserting shelf presence in Mail/Calendar, identical dock and profile rects across Mail and Calendar, and hidden in Work; updated Shell.component.test.ts. Verified: frame run check (0 errors, 0 warnings, 1686 unit tests), Chromium component tests RailDockModes + Shell (11/11 passed), RailBesidePanel (1/1 passed). Native Windows/macOS live check not run.
 
 ### T-236 · Rail: the four mode icons and the search button are as big as a rail tab tile
-- status: claimed
+- status: done
 - owner: agy-rail
-- claimed: 2026-12-03T22:57+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P2 · difficulty: 2 · type: fix · area: frame/src/features/sidebar
 - why: User (asked several times): the stacked mode icons at the top of the narrow rail look small and ugly; make each icon as big as a tab's tile in the rail (the Bitwarden tab tile), and the magnifier (search) button the same size.
 - summary: ModeWord cells use --row-sidebar with 16px marks (already committed as WIP); make the rail search button the same tile and check the rail width, the caption corner and the stable-frame rule.
+- commit: b61c24804
+- by: Reynan Henry Tandoyo
 - note (2026-12-03, reynan-claude): added
+- note (2026-12-03, agy-rail): done — Completed T-236 on branch agy-rail (commit b61c24804, building on WIP 453a94872). Sized .rail-search .icon-button in Shell.svelte to --row-sidebar and --radius-row (matching .rail-item, 16px mark). Fixed ModeTabs.component.test.ts onTestFinished return type. Verified on Windows host with pnpm --dir frame run check (0 errors, 0 warnings, 1686/1686 unit tests), typecheck/lint/stylelint/format:check on final diff, and Chromium component tests: src/features/sidebar (9/9, 59 passed, 1 skipped), src/app/browser (36/38, 203 passed, 2 skipped, incl. RailBesidePanel and CaptionCorner), src/features/dock (2/2, 10/10), src/features/extensions (5/5, 24/24), src/features/webext (3/3, 16/16), src/features/settings (52/52, 228/228). Added T-238 for pre-existing 162px jump when switching to Work while a tool panel is open. Not verified: native Windows WebView2 app run and macOS WebKit.
 
 ### T-237 · Tabs: long tab names scroll like a bus or airport sign
-- status: claimed
+- status: done
 - owner: agy-marquee
-- claimed: 2026-12-03T22:57+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 3 · type: feature · area: frame/src/features/tabs
 - why: User: when a tab name is too long, make it move left and wrap around like a bus or airport display, but not constantly: wait about 1 second, move/wrap, wait again.
 - summary: Marquee on the tab label in the expanded sidebar: pause 1s, scroll left at a calm speed, wrap with a gap, pause. Recommended scope: on hover/focus and on the active tab only; reduced motion keeps today's fade; the label's box never changes size (stable frame).
+- commit: a035ff233
+- by: Reynan Henry Tandoyo
 - note (2026-12-03, reynan-claude): added
+- note (2026-12-03, agy-marquee): done — Added pure marquee timing module (frame/src/features/tabs/lib/marquee.ts) with unit tests, integrated WAAPI transform marquee into TabRow.svelte (active/hover/focus only, 1s pause + 36px/s wrap with 32px gap, ResizeObserver, RTL, reduced-motion, stable frame preserving [data-zephium-tab-label] sentinel), and added Chromium component tests (TabRowMarquee.component.test.ts). Verified on Windows: lint, stylelint, format:check, knip, unit tests (227 files, 1693 tests), and Chromium component tests for src/features/tabs (11/11, 100 tests), src/app/browser (36/36 + 2 skipped), src/features/sidebar, src/features/dock, src/features/extensions, src/features/webext, src/features/settings (52/52). svelte-check had 0 errors/warnings in touched files (1 pre-existing error in src/features/sidebar/tests/ModeTabs.component.test.ts:184). Not verified: native Windows WebView2 app run and macOS WebKit.
+
+### T-238 · Rail beside tool panel jumps 162px down when switching to Work mode
+- status: done
+- owner: agy-main
+- priority: P3 · difficulty: 2 · type: fix · area: frame/src/features/sidebar
+- why: Observed in RailBesidePanel component test: when a tool panel (e.g. Notes) is open and browser.work is emitted, the sidebar header grows by 162px and pushes .sidebar-tool-rail down.
+- summary: Keep .sidebar-tool-rail at a constant vertical position when switching to Work while a tool panel is open.
+- by: Reynan Henry Tandoyo
+- note (2026-12-03, agy-rail): added
+- note (2026-12-04, agy-main): done — Fixed Shell.svelte paneled condition to exclude inMode (matching Sidebar.svelte) so switching to Work while a tool panel is open no longer duplicates ModeTabs or causes a 162px jump. Added regression test in RailBesidePanel.component.test.ts (4/4 pass on Chromium).
+
+### T-239 · Sidebar: fix typecheck error in ModeTabs.component.test.ts
+- status: done
+- owner: agy-main
+- priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/sidebar
+- summary: svelte-check fails with 1 error at frame/src/features/sidebar/tests/ModeTabs.component.test.ts:184:24 (Type 'string' is not assignable to type 'Awaitable<void>'), blocking frame run check.
+- by: Reynan Henry Tandoyo
+- note (2026-12-03, agy-marquee): added
+- note (2026-12-04, agy-main): done — Verified ModeTabs.component.test.ts passes svelte-check (0 errors, 0 warnings) and all 13 Chromium component tests pass.
+
+### T-240 · Mail and Calendar pages show which account they use and link to Settings > Accounts
+- status: done
+- owner: agy-main
+- priority: P3 · difficulty: 2 · type: feature · area: frame
+- why: T-234 note: Mail and Calendar pages should name the account they use and link to the Accounts page. Not done in T-234.
+- summary: Show the account in use on the Mail and Calendar pages with a link to Settings > Accounts.
+- by: Reynan Henry Tandoyo
+- note (2026-12-04, claude-t234): added
+- note (2026-12-04, agy-main): done — Passed openAccountsSettings from Shell.svelte to MailPage.svelte and CalendarPage.svelte and rendered the active account with a Settings > Accounts link button in both sidebars. Verified: frame check/styles/build.
+
+### T-241 · Fix failing desktop test svelte_chrome_keeps_the_synchronous_presentation_contract (timeout: matches out:)
+- status: done
+- owner: agy-main
+- priority: P2 · difficulty: 1 · type: bug · area: desktop
+- why: desktop/src/lib.rs asserts the shell source has no out: but the idle prefetch option timeout: contains it; fails on main without T-234 changes.
+- summary: Make the guard test look for the Svelte out: directive, not the substring in timeout:.
+- by: Reynan Henry Tandoyo
+- note (2026-12-04, claude-t234): added
+- note (2026-12-04, agy-main): done — Updated svelte_chrome_keeps_the_synchronous_presentation_contract in desktop/src/lib.rs to check for Svelte out: directive rather than matching timeout:. Verified: cargo test -p zephium-desktop --locked svelte_chrome_keeps_the_synchronous_presentation_contract passed.
+
+### T-242 · Verify one-sign-in mail and calendar against real Google and Microsoft with the built-in clients
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: desktop
+- why: T-234 was verified with fakes only. Needs a live sign-in per provider: consent lists both scopes, Graph token refresh works, Microsoft app registration has Calendars.ReadWrite.
+- summary: Live check of the combined sign-in and calendar add.
+- note (2026-12-04, claude-t234): added
+
+### T-243 · Google sign-in in the built installer fails: first try waits on the browser, second says Sign-in failed: Mail is busy (find the real cause, then fix)
+- status: done
+- owner: agy-main
+- priority: P1 · difficulty: 3 · type: bug · area: mail
+- by: Reynan Henry Tandoyo
+- note (2026-12-04, reynan-claude): added
+- note (2026-12-04, agy-main): done — Root causes fixed: Windows ShellExecuteW ran on Tokio worker without STA COM init; serial loopback stalled on preconnect sockets and was IPv4-only; waiting() leaked on drop/cancel; Zephium-tab switch unmounted AddAccountForm and cancelled sign-in. Verified on Windows: zephium-oauth 51/51, desktop oauth tests, clippy -D warnings, frame check/build, AddAccountForm 10/10. Native live Google sign-in still needs T-242.
+
+### T-244 · Sign-in: Cancel and any failed or timed-out sign-in must clear the waiting slot (desktop/src/oauth.rs waiting()); sign-in already running needs its own message, not the Mail busy text
+- status: done
+- owner: agy-main
+- priority: P1 · difficulty: 2 · type: bug · area: mail
+- by: Reynan Henry Tandoyo
+- note (2026-12-04, reynan-claude): added
+- note (2026-12-04, agy-main): done — Added RAII WaitingGuard and immediate slot release in oauth_cancel_sign_in (desktop/src/oauth.rs), cancellable token exchange in zephium-oauth/src/flow.rs, immediate form reset in AccountSetup.cancelSignIn, and dedicated mail_oauth_error_busy message across all 13 locales. Verified: desktop oauth::tests, zephium-oauth 51/51, setup.svelte.test.ts 25/25.
+
+### T-245 · Write sign-in diagnostics to a log file in the profile folder: failure category only (denied, rejected, timeout, redirect, busy, network), never an ID, address, token or URL; show the category on screen
+- status: done
+- owner: agy-main
+- priority: P1 · difficulty: 2 · type: feature · area: mail
+- by: Reynan Henry Tandoyo
+- note (2026-12-04, reynan-claude): added
+- note (2026-12-04, reynan-claude): User wants everything logged to a plain text file saved in the profile folder (not only sign-in): startup, sign-in steps, mail and calendar sync errors, crashes. Rotate by size, never log passwords, tokens, client secrets, mail text, full URLs or addresses. A Settings button to open the log folder.
+- note (2026-12-04, reynan-claude): Scope confirmed by user: the log covers EVERYTHING that happens in the whole browser (tabs, navigation, downloads, extensions, Work, Mail, Calendar, sign-in, native host, panics), with errors especially; not only email/calendar login. Still never: passwords, tokens, secrets, page content, full URLs, mail text.
+- note (2026-12-04, agy-main): done — Added fork-owned desktop/src/diagnostics_log.rs mirroring all write_diagnostic() calls to size-rotated zephium-diagnostics.log in diagnostics::log_dir() with URL/email/secret redaction, logged OAuth failure category in desktop/src/oauth.rs, and displayed failure category in AddAccountForm.svelte; Settings > About already exposes Show logs (diagnosticsShowLogs). Verified: desktop diagnostics_log::tests 3/3, clippy -D warnings, frame check/build.
+
+### T-246 · Sign-in when no other browser exists or Zephium is the default browser: open the provider page in a Zephium tab (loopback redirect still works), clear message if nothing can open
+- status: done
+- owner: agy-main
+- priority: P2 · difficulty: 3 · type: feature · area: mail
+- by: Reynan Henry Tandoyo
+- note (2026-12-04, reynan-claude): added
+- note (2026-12-04, agy-main): done — Added ConsentOpener in desktop/src/oauth.rs using default_browser::is_default_blocking() to open consent URL in a Zephium tab when Zephium is default browser or system browser fails, BrowserUnavailable error + 13-locale message, and AccountSetup.suspend()/resume() to keep in-flight sign-in across page switch. Verified: zephium-oauth 51/51, desktop oauth tests, export_typescript_bindings, frame check/build.
+
+### T-247 · Settings > Accounts look like the Android account list: one plain row per account (provider mark, address, small provider/type line such as Google, Microsoft, Password IMAP), a row at the very end "Add account" with a plus; per-account Mail and Calendar switches open in the account's own detail view, not on the list row
+- status: done
+- owner: agy-main
+- priority: P2 · difficulty: 2 · type: feature · area: settings
+- by: Reynan Henry Tandoyo
+- note (2026-12-04, reynan-claude): added
+- note (2026-12-04, reynan-claude): User screenshot of the built Settings > Accounts (no accounts yet): it shows the full Add an account form inline, a copy of the Mail login space. Wanted instead: always the list layout like the Android settings, even when empty (just the Add account row); the form opens only after clicking Add account (own view or dialog, Back returns to the list); an account row opens its detail view.
+- note (2026-12-04, agy-main): done — Redesigned AccountsList.svelte to Android-style plain account rows with provider mark, address, provider/type line, Add account plus row at bottom (even when empty), and per-account detail view for Mail/Calendar switches and removal. Verified: AccountsList.component.test.ts 6/6 on Chromium, frame check/styles/build.
+
+### T-248 · Settings: move Notifications into the Features group, directly above Accounts (user: it is too low and hard to find); search and feature gating unchanged
+- status: done
+- owner: agy-main
+- priority: P2 · difficulty: 1 · type: chore · area: settings
+- by: Reynan Henry Tandoyo
+- note (2026-12-04, reynan-claude): added
+- note (2026-12-04, agy-main): done — Moved notifications section into features group directly above accounts in settings-model.ts and updated settings-model.test.ts (14/14 pass) and NotificationsPage.component.test.ts (1/1 pass).
+
+### T-249 · Settings: own Permissions page near the top (Features group, under Notifications): per kind (camera, microphone, location, notifications, popups, and the other kinds the engine supports) the default Allow / Ask / Never, plus a link to the per-site list; today only per-site entries exist inside Privacy & security
+- status: done
+- owner: agy-main
+- priority: P2 · difficulty: 3 · type: feature · area: settings
+- by: Reynan Henry Tandoyo
+- note (2026-12-04, reynan-claude): added
+- note (2026-12-04, agy-main): done — Added PermissionsPage.svelte in Features group under Notifications with Allow/Ask/Never default selectors for all 12 engine permission kinds (validated in zephium-core/src/preferences.rs, defaults in preferences.svelte.ts, searchable in catalog.ts, 13 locales) plus Manage sites link to Privacy. Verified: zephium-core preferences 22/22, settings-model 14/14, PermissionsPage.component.test.ts 1/1 on Chromium.
+
+### T-250 · VPN in the browser, like the password managers: offer the most popular VPNs (setup step and a Settings group) that install through the normal extension review; first find out whether Zephium's extension support allows the proxy API VPN extensions need (chrome.proxy), and which popular VPNs ship a Chrome extension that works without the desktop app (Proton VPN, NordVPN, Surfshark, Windscribe, TunnelBear, PIA, Cloudflare WARP has none); write docs/fork-vpn.md with the qualified list
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature · area: webext
+- note (2026-12-04, reynan-claude): added
+
+### T-251 · Settings grouping: app-level pages (Privacy & security, Performance, Profiles, General, Appearance, Keyboard & accessibility, About) move to the top as the app's own group; the Browser group keeps only what concerns browsing the internet (Tabs, New Tab, Search, Site access, Permissions, Downloads and similar); decide each page with the user first, keep DEC-023 feature gating and search
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: chore · area: settings
+- note (2026-12-04, reynan-claude): added
+
+### T-252 · Privacy: more blocking choices on top of the built-in engine (one engine, more lists, no second blocker): optional lists the user switches on (annoyances, cookie notices, social widgets, malware domains, AdGuard and uBlock extra lists), loaded from the publishers at runtime like the current lists; first check what the engine and docs/adblock.md cannot do today (procedural cosmetics, tracking-parameter removal, response CSP) and list the gaps
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature · area: blocker
+- note (2026-12-04, reynan-claude): added
+- note (2026-12-04, reynan-claude): Licensing plan (user: do whatever works): one engine, extra lists fetched at runtime from the publishers, own code only, never paste uBlock Origin or AdGuard code. For every optional list record its licence in docs/adblock.md and the third-party notices the way the current lists are, and keep lists out of the installer. Only list gaps the engine cannot cover; do not build a second blocker.
+
+### T-253 · Privacy: Protection view that shows what is blocked and why: counts per page and in total, kind (ad, tracker, script, element), which list or rule matched, domain, and an allow-on-this-site button; first find out what the engine can report
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: blocker
+- note (2026-12-04, reynan-claude): added
+
+### T-254 · Check whether blocker extensions (AdGuard, uBlock Origin Lite) install and work in Zephium (needs declarativeNetRequest); write the result in docs, no code unless it works
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: blocker
+- note (2026-12-04, reynan-claude): added
+
+### T-255 · Hand check sleeping tabs on Windows: an idle tab frees its memory and wakes on click without losing its page or form text; check the Performance page options (dim icon, resource limits) do what they say
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: tabs
+- note (2026-12-04, reynan-claude): added
+
+### T-256 · Launcher gets more results, nothing else changes: search every Settings page and setting by name, more browser commands (pin tab, mode switches, Work actions), kept sites even when not open, an ask-AI row. HARD RULE: the Launcher keeps its look, feel, speed, keys, ranking and behaviour exactly as today; only add result sources and rows behind the current sections and caps; existing launcher tests must pass unchanged and a before/after rect and behaviour test is required
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature · area: search
+- note (2026-12-04, reynan-claude): added
+
+### T-257 · Own PDF reader and tools: replace WebView2's built-in PDF viewer (Save/Save As/Print are hidden today, no tools) with a Zephium viewer built on PDF.js (Apache-2.0) in the privileged frame, then tools on top: highlight, draw, text notes, form fill, sign, search, thumbnails, bookmarks, merge, split, reorder, rotate, delete pages, compress, extract images, PDF to image, protect/unlock; processing local only via permissively licensed libraries (pdf-lib MIT, qpdf Apache-2.0 or pdfium BSD), no upload, no GPL code; first design the plan: how a PDF navigation reaches the viewer, where the bytes live, security (malicious PDF, DEC security-model.md), save and print through the host, Work and Ask-AI can read the PDF
+- status: open
+- owner: —
+- priority: P2 · difficulty: 5 · type: feature · area: pdf
+- note (2026-12-04, reynan-claude): added
+- note (2026-12-04, reynan-claude): User: add all the good tools. Extra wishes: (1) per-PDF paper toggle, light (white paper, black text) and dark (black paper, white text), only for the current PDF, never the whole browser; remember the choice per PDF; (2) a dedicated group for PDF tabs in the tab list so they do not clutter normal website tabs (auto-collected, collapsible, follows DEC-022 stable frame: no jumping when a PDF opens or closes, and the rail too). Plan first, then build in steps: viewer and reading, marking, page tools, Zephium extras.
 
 ## Done
 
