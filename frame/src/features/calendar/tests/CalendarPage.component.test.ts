@@ -730,23 +730,34 @@ async function openAccounts(screen: Awaited<ReturnType<typeof setup>>) {
   await screen.getByRole("button", { name: "Accounts" }).first().click();
 }
 
+// Calendar's "Add Google or Microsoft account" is the one shared account form. It
+// starts on Google and also offers the mailbox; these tests follow the calendar
+// half, so the mailbox switch goes off.
+async function openProviderForm(screen: Awaited<ReturnType<typeof setup>>) {
+  await openAccounts(screen);
+  await screen.getByRole("button", { name: "Add Google or Microsoft account" }).click();
+  await screen.getByRole("switch", { name: "Also add my mail" }).click();
+}
+
 test("signs in with Google, clears the secret on submit and adds the account", async () => {
   const screen = await setup();
-  await openAccounts(screen);
-  await screen.getByRole("button", { name: "Sign in with Google" }).click();
+  await openProviderForm(screen);
   await expect.element(screen.getByText(/docs\/fork-oauth\.md/u)).toBeVisible();
 
   await screen.getByLabelText("Client ID").fill("client-123");
   const secret = screen.getByLabelText("Client secret (optional)");
   await expect.element(secret).toHaveAttribute("type", "password");
   await secret.fill("shh-secret");
-  await screen.getByLabelText("Name").fill("Gmail");
+  await screen.getByLabelText("Display name").fill("Gmail");
   await screen.getByRole("button", { name: "Sign in with Google" }).last().click();
 
-  await vi.waitFor(() => expect(native.addOauth).toHaveBeenCalledTimes(1));
+  // Signed in; no servers to test for a calendar alone, so the account can be added.
+  await expect.element(screen.getByRole("button", { name: "Add account" })).toBeEnabled();
   expect(native.signIn).toHaveBeenCalledWith("google", "client-123", null, "shh-secret", [
     "calendar",
   ]);
+  await screen.getByRole("button", { name: "Add account" }).click();
+  await vi.waitFor(() => expect(native.addOauth).toHaveBeenCalledTimes(1));
   expect(native.addOauth).toHaveBeenCalledWith("grant-1", "Gmail");
   expect(document.body.innerHTML).not.toContain("shh-secret");
   // The account is listed once native has it, with its kind.
@@ -757,15 +768,16 @@ test("signs in with Google, clears the secret on submit and adds the account", a
 test("a refused account discards the grant and keeps the form with its reason, secret cleared", async () => {
   native.addOauth.mockResolvedValue(err("unauthorized"));
   const screen = await setup();
-  await openAccounts(screen);
-  await screen.getByRole("button", { name: "Sign in with Google" }).click();
+  await openProviderForm(screen);
   await screen.getByLabelText("Client ID").fill("client-123");
   const secret = screen.getByLabelText("Client secret (optional)");
   await secret.fill("shh-secret");
   await screen.getByRole("button", { name: "Sign in with Google" }).last().click();
+  await expect.element(screen.getByRole("button", { name: "Add account" })).toBeEnabled();
+  await screen.getByRole("button", { name: "Add account" }).click();
 
   await vi.waitFor(() => expect(native.discard).toHaveBeenCalledWith("grant-1"));
-  await expect.element(screen.getByRole("alert")).toBeVisible();
+  await expect.element(screen.getByText(/The calendar could not be added/u)).toBeVisible();
   await expect.element(secret).toHaveValue("");
   await expect.element(screen.getByText(/cleared after it was sent/u)).toBeVisible();
 });
@@ -774,8 +786,8 @@ test("Microsoft asks for a tenant, warns about single occurrences, and a cancell
   let release!: (value: unknown) => void;
   native.signIn.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
   const screen = await setup();
-  await openAccounts(screen);
-  await screen.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await openProviderForm(screen);
+  await screen.getByRole("button", { name: "Microsoft 365 / Outlook" }).click();
   await expect.element(screen.getByLabelText("Tenant (optional)")).toBeVisible();
   await expect.element(screen.getByLabelText("Client secret (optional)")).not.toBeInTheDocument();
   await expect.element(screen.getByText(/one reminder per event/u)).toBeVisible();

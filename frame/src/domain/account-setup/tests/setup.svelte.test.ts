@@ -1,5 +1,18 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { account } from "./fixtures";
+import type { MailAccountV1 } from "$shared/ipc/bindings";
+
+const account = (id = "a1"): MailAccountV1 => ({
+  id,
+  display_name: `Account ${id}`,
+  email: `${id}@example.com`,
+  imap: { host: "imap.example.com", port: 993, security: "tls" },
+  smtp: { host: "smtp.example.com", port: 465, security: "tls" },
+  username: `${id}@example.com`,
+  colour: "#3366cc",
+  signature: "",
+  save_sent_copy: true,
+  sign_in_failed: false,
+});
 
 const host = vi.hoisted(() => ({
   auto: vi.fn(),
@@ -8,6 +21,7 @@ const host = vi.hoisted(() => ({
   signIn: vi.fn(),
   cancel: vi.fn(),
   discard: vi.fn(),
+  addCalendar: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -18,6 +32,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     oauthSignIn: host.signIn,
     oauthCancelSignIn: host.cancel,
     oauthDiscardGrant: host.discard,
+    calendarAddOauthAccount: host.addCalendar,
   });
 });
 
@@ -34,6 +49,7 @@ afterEach(() => {
   host.signIn.mockReset();
   host.cancel.mockReset();
   host.discard.mockReset();
+  host.addCalendar.mockReset();
 });
 
 const found = () =>
@@ -122,7 +138,7 @@ test("the password is sent once and cleared after submitting, success or not", a
   setup.password = "secret2";
   await setup.runTest();
   host.add.mockReturnValueOnce(ok(account("a1")));
-  expect((await setup.add())?.id).toBe("a1");
+  expect((await setup.add())?.mail?.id).toBe("a1");
   expect(setup.password).toBe("");
   expect(setup.passwordCleared).toBe(false);
 });
@@ -153,6 +169,16 @@ const grant = (over = {}) => ({
   client_id: "id.apps.googleusercontent.com",
   tenant: null,
   expires_in_secs: 600,
+  ...over,
+});
+
+const calendarAccount = (over = {}) => ({
+  id: "c1",
+  kind: "google" as const,
+  name: "me@gmail.com",
+  server_url: "https://www.googleapis.com/calendar/v3",
+  username: "me@gmail.com",
+  oauth: { client_id: "id.apps.googleusercontent.com", tenant: null },
   ...over,
 });
 
@@ -193,7 +219,7 @@ test("signing in sends the typed values, clears the secret at once, then tests w
     "id.apps.googleusercontent.com",
     null,
     "s3cret",
-    ["mail"],
+    ["mail", "calendar"],
   );
   expect(setup.secretCleared).toBe(true);
   expect(setup.grant?.handle).toBe("h1");
@@ -216,16 +242,20 @@ test("a tenant goes to Microsoft only, and a secret to Google only", async () =>
   setup.tenant = " contoso ";
   setup.clientSecret = "ignored";
   await setup.signIn();
-  expect(host.signIn).toHaveBeenCalledWith("microsoft", "abc", "contoso", null, ["mail"]);
+  expect(host.signIn).toHaveBeenCalledWith("microsoft", "abc", "contoso", null, [
+    "mail",
+    "calendar",
+  ]);
 });
 
 test("the account is added with the grant and no password, and the grant is then spent", async () => {
   host.signIn.mockReturnValue(ok(grant()));
   host.test.mockReturnValue(ok({ imap: null, smtp: null }));
   host.add.mockReturnValue(ok(account("a1")));
+  host.addCalendar.mockReturnValue(ok(calendarAccount()));
   const setup = google();
   await setup.signIn();
-  expect((await setup.add())?.id).toBe("a1");
+  expect((await setup.add())?.mail?.id).toBe("a1");
   expect(host.add.mock.calls[0]![0]).toMatchObject({ password: "", oauth_grant: "h1" });
   expect(setup.grant).toBeNull();
   expect(host.discard).not.toHaveBeenCalled();
@@ -300,4 +330,160 @@ test("leaving the form during a sign-in cancels it and wipes the secret", () => 
   setup.dispose();
   expect(host.cancel).toHaveBeenCalledTimes(1);
   expect(setup.clientSecret).toBe("");
+});
+
+// One sign-in, two accounts (T-234) ----------------------------------------------
+
+test("one Google sign-in asks for mail and calendar once and adds both accounts from the same grant", async () => {
+  host.signIn.mockReturnValue(ok(grant()));
+  host.test.mockReturnValue(ok({ imap: null, smtp: null }));
+  host.add.mockReturnValue(ok(account("a1")));
+  host.addCalendar.mockReturnValue(ok(calendarAccount()));
+  const setup = google();
+  expect(setup.purposes).toEqual(["mail", "calendar"]);
+  await setup.signIn();
+  const added = await setup.add();
+  expect(added).toEqual({
+    mail: account("a1"),
+    calendar: calendarAccount(),
+    calendarFailure: null,
+  });
+  // Mail first, with the typed address as the calendar's name; both used handle h1.
+  expect(host.add.mock.calls[0]![0]).toMatchObject({ oauth_grant: "h1" });
+  expect(host.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", "me@gmail.com");
+  expect(host.add.mock.invocationCallOrder[0]!).toBeLessThan(
+    host.addCalendar.mock.invocationCallOrder[0]!,
+  );
+  expect(setup.grant).toBeNull();
+  expect(setup.partial).toBeNull();
+  expect(host.discard).not.toHaveBeenCalled();
+});
+
+test("switching the calendar off asks for mail only and never touches the calendar", async () => {
+  host.signIn.mockReturnValue(ok(grant()));
+  host.test.mockReturnValue(ok({ imap: null, smtp: null }));
+  host.add.mockReturnValue(ok(account("a1")));
+  const setup = google();
+  expect(setup.showCalendarSwitch).toBe(true);
+  expect(setup.showMailSwitch).toBe(false);
+  setup.setWantCalendar(false);
+  expect(setup.purposes).toEqual(["mail"]);
+  await setup.signIn();
+  expect(host.signIn).toHaveBeenCalledWith("google", "id.apps.googleusercontent.com", null, null, [
+    "mail",
+  ]);
+  expect((await setup.add())?.mail?.id).toBe("a1");
+  expect(host.addCalendar).not.toHaveBeenCalled();
+});
+
+test("a password mailbox never offers or adds a calendar", async () => {
+  host.auto.mockReturnValue(found());
+  const setup = new AccountSetup();
+  setup.email = "me@example.com";
+  expect(setup.calendarOn).toBe(false);
+  expect(setup.showCalendarSwitch).toBe(false);
+  expect(setup.purposes).toEqual(["mail"]);
+});
+
+test("the calendar failing after the mailbox was stored keeps the mailbox, says so and frees the grant", async () => {
+  host.signIn.mockReturnValue(ok(grant()));
+  host.test.mockReturnValue(ok({ imap: null, smtp: null }));
+  host.add.mockReturnValue(ok(account("a1")));
+  host.addCalendar.mockReturnValue(err("unsupported"));
+  host.discard.mockReturnValue(ok(null));
+  const setup = google();
+  await setup.signIn();
+  const added = await setup.add();
+  expect(added).toEqual({ mail: account("a1"), calendar: null, calendarFailure: "unsupported" });
+  expect(setup.calendarFailure).toBe("unsupported");
+  expect(setup.partial).toEqual(added);
+  expect(host.discard).toHaveBeenCalledExactlyOnceWith("h1");
+  expect(setup.grant).toBeNull();
+});
+
+test("a refused mailbox frees the grant the calendar was still waiting for", async () => {
+  host.signIn.mockReturnValue(ok(grant()));
+  host.test.mockReturnValue(ok({ imap: null, smtp: null }));
+  host.add.mockReturnValue(err("busy"));
+  host.discard.mockReturnValue(ok(null));
+  const setup = google();
+  await setup.signIn();
+  expect(await setup.add()).toBeNull();
+  expect(host.addCalendar).not.toHaveBeenCalled();
+  expect(host.discard).toHaveBeenCalledExactlyOnceWith("h1");
+  expect(setup.failure).toBe("busy");
+});
+
+test("Calendar's own form signs in for the calendar alone, needs no address and tests nothing", async () => {
+  host.signIn.mockReturnValue(ok(grant()));
+  host.addCalendar.mockReturnValue(ok(calendarAccount()));
+  const setup = new AccountSetup(0, { focus: "calendar", mail: false });
+  // Starts on a provider: Calendar has no password sign-in.
+  expect(setup.oauthProvider).toBe("google");
+  expect(setup.mailOn).toBe(false);
+  expect(setup.purposes).toEqual(["calendar"]);
+  setup.clientId = "id.apps.googleusercontent.com";
+  expect(setup.canSignIn).toBe(true);
+  await setup.signIn();
+  expect(host.signIn).toHaveBeenCalledWith("google", "id.apps.googleusercontent.com", null, null, [
+    "calendar",
+  ]);
+  // No servers to test: the grant is enough.
+  expect(host.test).not.toHaveBeenCalled();
+  expect(setup.canAdd).toBe(true);
+  const added = await setup.add();
+  expect(added?.calendar?.id).toBe("c1");
+  expect(added?.mail).toBeNull();
+  expect(host.add).not.toHaveBeenCalled();
+  expect(host.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", null);
+});
+
+test("a calendar-only sign-in that the backend refuses adds nothing and reports why", async () => {
+  host.signIn.mockReturnValue(ok(grant()));
+  host.addCalendar.mockReturnValue(err("network"));
+  host.discard.mockReturnValue(ok(null));
+  const setup = new AccountSetup(0, { focus: "calendar", mail: false });
+  setup.clientId = "id";
+  await setup.signIn();
+  expect(await setup.add()).toBeNull();
+  expect(setup.calendarFailure).toBe("network");
+  expect(setup.partial).toBeNull();
+  expect(host.discard).toHaveBeenCalledExactlyOnceWith("h1");
+});
+
+test("Calendar's form can also add the mailbox, and the last half left on cannot be turned off", async () => {
+  const setup = new AccountSetup(0, { focus: "calendar" });
+  expect(setup.showMailSwitch).toBe(true);
+  expect(setup.showCalendarSwitch).toBe(false);
+  expect(setup.purposes).toEqual(["mail", "calendar"]);
+  setup.setWantMail(false);
+  expect(setup.purposes).toEqual(["calendar"]);
+  setup.setWantMail(true);
+  const any = new AccountSetup(0, { focus: "any", provider: "microsoft" });
+  expect(any.showMailSwitch && any.showCalendarSwitch).toBe(true);
+  any.setWantCalendar(false);
+  // Mail is the only half left: it stays on.
+  any.setWantMail(false);
+  expect(any.purposes).toEqual(["mail"]);
+});
+
+test("a locked setup adds only what is missing and keeps its switches hidden", async () => {
+  host.signIn.mockReturnValue(ok(grant({ provider: "microsoft" })));
+  host.test.mockReturnValue(ok({ imap: null, smtp: null }));
+  host.add.mockReturnValue(ok(account("a1")));
+  const setup = new AccountSetup(0, {
+    focus: "any",
+    provider: "microsoft",
+    email: "me@outlook.com",
+    mail: true,
+    calendar: false,
+    lock: true,
+  });
+  expect(setup.showMailSwitch || setup.showCalendarSwitch).toBe(false);
+  expect(setup.purposes).toEqual(["mail"]);
+  expect(setup.email).toBe("me@outlook.com");
+  setup.clientId = "abc";
+  await setup.signIn();
+  await setup.add();
+  expect(host.addCalendar).not.toHaveBeenCalled();
 });

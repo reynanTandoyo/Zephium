@@ -424,7 +424,8 @@ pub(crate) async fn calendar_add_oauth_account(
     name: Option<String>,
 ) -> Result<CalendarAccountV1, CalendarError> {
     let service = service(&app, &caller, "calendar_add_oauth_account")?;
-    let grant = crate::oauth::take_grant(&grant).ok_or(CalendarError::InvalidInput)?;
+    let grant = crate::oauth::take_grant_for(&grant, zephium_oauth::provider::Purpose::Calendar)
+        .ok_or(CalendarError::InvalidInput)?;
     let account = service.add_oauth_account(&grant, name.as_deref()).await?;
     changed(&app);
     tauri::async_runtime::spawn(async move {

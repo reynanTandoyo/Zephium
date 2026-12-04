@@ -58,7 +58,7 @@ it("groups sections as Features, Browser, AI, Work, Tools and App with stable id
   ]);
   expect(listed("mail")).toEqual(["mail"]);
   expect(listed("calendar")).toEqual(["calendar"]);
-  expect(listed("features")).toEqual(["features"]);
+  expect(listed("features")).toEqual(["features", "accounts"]);
   expect(listed("browser").filter((id) => id !== "profiles")).toEqual([
     "general",
     "appearance",
@@ -114,7 +114,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
   const shown = () => shownSections().map((section) => section.id);
   const tree = () => shownGroups().map((group) => [group.id, group.items.map((item) => item.id)]);
   expect(tree()).toEqual([
-    ["features", ["features"]],
+    ["features", ["features", "accounts"]],
     [
       "browser",
       ["general", "appearance", "tabs", "newtab", "search", "privacy", "performance", "profiles"],
@@ -149,7 +149,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
   off.add("ai");
   off.add("time");
   expect(tree()).toEqual([
-    ["features", ["features"]],
+    ["features", ["features", "accounts"]],
     [
       "browser",
       ["general", "appearance", "tabs", "newtab", "search", "privacy", "performance", "profiles"],
@@ -182,9 +182,19 @@ it("takes each feature's pages out of navigation and search while its switch is 
   expect(searchSections("accounts").some((s) => s.id === "mail" || s.id === "calendar")).toBe(
     false,
   );
+  // One list for both features: Accounts follows Mail or Calendar, whichever is on (T-234).
+  expect(shown()).not.toContain("accounts");
+  expect(effectiveSection("accounts").id).toBe("features");
+  expect(searchSections("accounts").some((section) => section.id === "accounts")).toBe(false);
   off.delete("mail");
   expect(tree().map(([id]) => id)).toEqual(["features", "browser", "mail", "app"]);
   expect(effectiveSection("mail").id).toBe("mail");
+  expect(effectiveSection("accounts").id).toBe("accounts");
+  off.add("mail");
+  off.delete("calendar");
+  expect(tree().map(([id]) => id)).toEqual(["features", "browser", "calendar", "app"]);
+  off.delete("mail");
+  off.add("calendar");
   vi.doUnmock("$domain/preferences");
 });
 it("offers SmartScreen search results only on Windows", async () => {

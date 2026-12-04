@@ -21,7 +21,7 @@
   import Settings02Icon from "@hugeicons/core-free-icons/Settings02Icon";
   import SpamIcon from "@hugeicons/core-free-icons/SpamIcon";
   import * as m from "$shared/i18n/messages";
-  import type { MailAccountV1 } from "$shared/ipc/bindings";
+  import type { AddedAccounts } from "$domain/account-setup";
   import { mailtoInbox, MailStore, type MailRow, type MailThread } from "$domain/mail";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
@@ -29,7 +29,7 @@
   import Menu from "$shared/ui/Menu";
   import type { MenuEntry } from "$shared/ui/Menu";
   import SearchField from "$shared/ui/SearchField";
-  import AccountSetupForm from "./AccountSetupForm.svelte";
+  import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
   import FolderTree from "./FolderTree.svelte";
   import MailSettings from "./MailSettings.svelte";
@@ -114,8 +114,9 @@
     void store.search("");
   }
 
-  async function added(account: MailAccountV1) {
-    await store.accountAdded(account);
+  async function added(accounts: AddedAccounts) {
+    // The calendar half of the same sign-in reports itself through Calendar's own events.
+    if (accounts.mail) await store.accountAdded(accounts.mail);
     view = "mail";
   }
 
@@ -199,9 +200,10 @@
     </div>
   {:else if showSetup}
     <div class="scroll">
-      <AccountSetupForm
+      <AddAccountForm
         colourSeed={store.accounts.length}
-        onadded={(account) => void added(account)}
+        options={{ focus: "mail" }}
+        onadded={(accounts) => void added(accounts)}
         oncancel={store.accounts.length ? () => (view = "mail") : undefined}
       />
     </div>

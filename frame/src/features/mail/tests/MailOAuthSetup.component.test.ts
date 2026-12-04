@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "$styles/global.css";
-import AccountSetupForm from "../components/AccountSetupForm.svelte";
+import { AddAccountForm as AccountSetupForm } from "$features/accounts";
 import { account, failed, ok } from "./fixtures";
 
 const native = vi.hoisted(() => ({
@@ -11,6 +11,7 @@ const native = vi.hoisted(() => ({
   discard: vi.fn(),
   test: vi.fn(),
   add: vi.fn(),
+  addCalendar: vi.fn(),
   autoconfig: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
@@ -21,6 +22,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     oauthDiscardGrant: native.discard,
     mailTestAccount: native.test,
     mailAddAccount: native.add,
+    calendarAddOauthAccount: native.addCalendar,
     mailAutoconfig: native.autoconfig,
   });
 });
@@ -28,6 +30,15 @@ vi.mock("$shared/ipc/bindings", async () => {
 afterEach(() => {
   for (const mock of Object.values(native)) mock.mockReset();
 });
+
+const calendarAccount = {
+  id: "c1",
+  kind: "microsoft" as const,
+  name: "me@contoso.com",
+  server_url: "https://graph.microsoft.com/v1.0",
+  username: "me@contoso.com",
+  oauth: { client_id: "abc-123", tenant: "contoso" },
+};
 
 const grant = (over = {}) => ({
   handle: "grant-1",
@@ -60,6 +71,7 @@ test("signing in, testing and adding goes through the grant and never a password
   native.signIn.mockResolvedValue(ok(grant({ provider: "microsoft", tenant: "contoso" })));
   native.test.mockResolvedValue(ok({ imap: null, smtp: null }));
   native.add.mockResolvedValue(ok(account));
+  native.addCalendar.mockResolvedValue(ok(calendarAccount));
   render(AccountSetupForm, { onadded: added });
   await page.getByRole("button", { name: "Microsoft 365 / Outlook" }).click();
   await page.getByLabelText("Email address").fill("me@contoso.com");
@@ -69,6 +81,7 @@ test("signing in, testing and adding goes through the grant and never a password
   await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
   expect(native.signIn).toHaveBeenCalledExactlyOnceWith("microsoft", "abc-123", "contoso", null, [
     "mail",
+    "calendar",
   ]);
   await expect.element(page.getByText(/Your password never passed through Zephium/u)).toBeVisible();
   await expect.element(page.getByText("Both servers accepted the connection.")).toBeVisible();
@@ -79,7 +92,15 @@ test("signing in, testing and adding goes through the grant and never a password
     oauth_grant: "grant-1",
     imap: { host: "outlook.office365.com" },
   });
-  await vi.waitFor(() => expect(added).toHaveBeenCalledWith(account));
+  // The same grant then adds the calendar (Calendar is on by default).
+  await vi.waitFor(() =>
+    expect(added).toHaveBeenCalledWith({
+      mail: account,
+      calendar: calendarAccount,
+      calendarFailure: null,
+    }),
+  );
+  expect(native.addCalendar).toHaveBeenCalledExactlyOnceWith("grant-1", "me@contoso.com");
 });
 
 test("a Google client secret is never echoed and is cleared once the sign-in starts", async () => {
@@ -98,7 +119,7 @@ test("a Google client secret is never echoed and is cleared once the sign-in sta
     "id.apps.googleusercontent.com",
     null,
     "top-secret",
-    ["mail"],
+    ["mail", "calendar"],
   );
   await expect.element(secret).toHaveValue("");
   await expect.element(page.getByText(/The secret was cleared/u)).toBeVisible();

@@ -32,9 +32,17 @@ afterEach(() => {
   for (const mock of Object.values(native)) mock.mockReset();
 });
 
-async function openGoogle() {
+// Calendar's "Add Google or Microsoft account" opens the one shared account form.
+// It starts on Google and also adds the mailbox; these tests are about the
+// calendar half, so the mailbox switch goes off first.
+async function openForm() {
   render(AccountsPanel, {});
-  await page.getByRole("button", { name: "Sign in with Google" }).click();
+  await page.getByRole("button", { name: "Add Google or Microsoft account" }).click();
+  await page.getByRole("switch", { name: "Also add my mail" }).click();
+}
+
+async function openGoogle() {
+  await openForm();
 }
 
 test("with a built-in Google client the form has no client fields and signs in blank", async () => {
@@ -99,8 +107,8 @@ test("without a built-in client the Google fields stay and there is no disclosur
 
 test("Microsoft keeps its client ID and tenant even with a built-in Google client", async () => {
   native.builtIn.mockResolvedValue(["google"]);
-  render(AccountsPanel, {});
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await openForm();
+  await page.getByRole("button", { name: "Microsoft 365 / Outlook" }).click();
   await expect.element(page.getByLabelText("Client ID")).toBeVisible();
   await expect.element(page.getByLabelText("Tenant (optional)")).toBeVisible();
   await expect
@@ -111,8 +119,8 @@ test("Microsoft keeps its client ID and tenant even with a built-in Google clien
 test("with a built-in Microsoft client the client and tenant fields hide and sign-in is blank", async () => {
   native.builtIn.mockResolvedValue(["microsoft"]);
   native.signIn.mockResolvedValue({ status: "error", error: "cancelled" });
-  render(AccountsPanel, {});
-  await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+  await openForm();
+  await page.getByRole("button", { name: "Microsoft 365 / Outlook" }).click();
   await expect.element(page.getByText(/Zephium has its own Microsoft sign-in/u)).toBeVisible();
   await expect.element(page.getByLabelText("Client ID")).not.toBeInTheDocument();
   await expect.element(page.getByLabelText("Tenant (optional)")).not.toBeInTheDocument();
@@ -122,4 +130,27 @@ test("with a built-in Microsoft client the client and tenant fields hide and sig
   expect(native.signIn.mock.calls[0]?.[1]).toBe("");
   await page.getByRole("button", { name: "Use my own client ID" }).click();
   await expect.element(page.getByLabelText("Tenant (optional)")).toBeVisible();
+});
+
+test("by default one sign-in asks for mail and calendar and needs the address", async () => {
+  native.builtIn.mockResolvedValue(["google"]);
+  native.signIn.mockResolvedValue({ status: "error", error: "cancelled" });
+  render(AccountsPanel, {});
+  await page.getByRole("button", { name: "Add Google or Microsoft account" }).click();
+  // Google is chosen, there is no password sign-in in Calendar, and the mailbox is on.
+  await expect.element(page.getByRole("button", { name: "Password" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("switch", { name: "Also add my mail" })).toBeChecked();
+  await expect
+    .element(page.getByRole("switch", { name: "Also add my calendar" }))
+    .not.toBeInTheDocument();
+  const signIn = page.getByRole("button", { name: "Sign in with Google" });
+  await expect.element(signIn).toBeDisabled();
+  await page.getByLabelText("Email address").fill("me@gmail.com");
+  await signIn.click();
+  await vi.waitFor(() =>
+    expect(native.signIn).toHaveBeenCalledExactlyOnceWith("google", "", null, null, [
+      "mail",
+      "calendar",
+    ]),
+  );
 });

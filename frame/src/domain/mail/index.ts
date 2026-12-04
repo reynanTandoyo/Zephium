@@ -1,12 +1,11 @@
 export { MailStore, ALL_INBOXES } from "./mail.svelte";
 export { mailUnread, badgeText } from "./unread.svelte";
-export { AccountSetup } from "./setup.svelte";
 export { ContactSuggester } from "./contacts.svelte";
 export { MailRules, MAX_NEEDLE, MAX_RULES, ruleProblem } from "./rules.svelte";
 export { mailtoInbox } from "./mailto.svelte";
 export type { ComposeSession } from "./compose.svelte";
 export { callCalendar, callMail, READ_TIMEOUT, SLOW_TIMEOUT, WRITE_TIMEOUT } from "./call";
-export type { CalendarFailure, MailFailure, OAuthFailure } from "./call";
+export type { CalendarFailure, MailFailure } from "./call";
 export type { MailRow, MailThread } from "./thread";
 export { completeEntry, displayName, formatAddresses, parseAddresses } from "./address";
 export { inlineImageUrl, linkify, mailFrameDocument, sanitizeMailHtml } from "./sanitize";

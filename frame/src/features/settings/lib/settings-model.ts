@@ -24,6 +24,7 @@ import {
   Calendar01Icon,
   DashboardSquare02Icon,
   Notification01Icon,
+  UserAccountIcon,
 } from "@hugeicons/core-free-icons";
 /** Navigation order: groups in `groups` order, sections within a group as
  *  listed here. Ids are deep-link targets, so a rename changes titles only. */
@@ -155,6 +156,13 @@ const allSections = [
     icon: DashboardSquare02Icon,
   },
   {
+    id: "accounts",
+    group: "features",
+    title: m.section_accounts,
+    description: m.section_accounts_description,
+    icon: UserAccountIcon,
+  },
+  {
     id: "notifications",
     group: "app",
     title: m.section_notifications,
@@ -193,6 +201,8 @@ const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
   mcp: () => preferences.enabled("work"),
   mail: () => preferences.enabled("mail"),
   calendar: () => preferences.enabled("calendar"),
+  // One list for both, so it stays while either one is switched on (T-234).
+  accounts: () => preferences.enabled("mail") || preferences.enabled("calendar"),
   focus: () => preferences.enabled("time"),
   ai: preferences.aiEnabled,
   skills: preferences.aiEnabled,
