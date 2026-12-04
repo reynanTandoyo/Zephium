@@ -38,6 +38,7 @@ const PAGES = [
   "mail",
   "calendar",
   "notifications",
+  "permissions",
   "features",
   "accounts",
   "shortcuts",

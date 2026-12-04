@@ -4267,5 +4267,17 @@
   "accounts_list_note": "Switch Mail or Calendar off to remove just that part from this computer. A Google or Microsoft account can serve both.",
   "accounts_page_note": "Every mail and calendar account in one place. Add one with Google or Microsoft to get both with a single sign-in.",
   "section_accounts": "Accounts",
-  "section_accounts_description": "Mail and calendar accounts, Google, Microsoft and password mailboxes, in one list."
+  "section_accounts_description": "Mail and calendar accounts, Google, Microsoft and password mailboxes, in one list.",
+  "mail_oauth_error_busy": "Another sign-in is already in progress.",
+  "mail_oauth_error_browser_unavailable": "Could not open a browser to sign in.",
+  "section_permissions": "Permissions",
+  "section_permissions_description": "Choose default permissions for sites and manage per-site exceptions.",
+  "permissions_defaults_title": "Default permissions",
+  "permissions_default_desc": "Default behaviour when a site requests this permission.",
+  "permissions_choice_allow": "Allow",
+  "permissions_choice_ask": "Ask",
+  "permissions_choice_never": "Never",
+  "permissions_per_site_title": "Per-site permissions",
+  "permissions_per_site_desc": "Review or change permissions granted to individual websites.",
+  "permissions_per_site_open": "Manage sites"
 }

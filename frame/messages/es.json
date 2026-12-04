@@ -4174,5 +4174,17 @@
   "accounts_list_note": "Desactiva Correo o Calendario para quitar solo esa parte de este equipo. Una cuenta de Google o Microsoft puede servir para ambos.",
   "accounts_page_note": "Todas las cuentas de correo y calendario en un solo lugar. Añade una con Google o Microsoft para tener ambos con un solo inicio de sesión.",
   "section_accounts": "Cuentas",
-  "section_accounts_description": "Cuentas de correo y calendario, de Google, Microsoft y buzones con contraseña, en una sola lista."
+  "section_accounts_description": "Cuentas de correo y calendario, de Google, Microsoft y buzones con contraseña, en una sola lista.",
+  "mail_oauth_error_busy": "Ya hay otro inicio de sesión en curso.",
+  "mail_oauth_error_browser_unavailable": "No se pudo abrir un navegador para iniciar sesión.",
+  "section_permissions": "Permisos",
+  "section_permissions_description": "Elige los permisos predeterminados para sitios y gestiona excepciones.",
+  "permissions_defaults_title": "Permisos predeterminados",
+  "permissions_default_desc": "Comportamiento predeterminado cuando un sitio solicita este permiso.",
+  "permissions_choice_allow": "Permitir",
+  "permissions_choice_ask": "Preguntar",
+  "permissions_choice_never": "Nunca",
+  "permissions_per_site_title": "Permisos por sitio",
+  "permissions_per_site_desc": "Revisa o cambia los permisos concedidos a sitios individuales.",
+  "permissions_per_site_open": "Gestionar sitios"
 }

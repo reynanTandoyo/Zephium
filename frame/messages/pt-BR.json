@@ -4174,5 +4174,17 @@
   "accounts_list_note": "Desative E-mail ou Calendário para remover só essa parte deste computador. Uma conta Google ou Microsoft pode servir para os dois.",
   "accounts_page_note": "Todas as contas de e-mail e calendário em um só lugar. Adicione uma com Google ou Microsoft para ter os dois com uma única entrada.",
   "section_accounts": "Contas",
-  "section_accounts_description": "Contas de e-mail e calendário, Google, Microsoft e caixas com senha, em uma só lista."
+  "section_accounts_description": "Contas de e-mail e calendário, Google, Microsoft e caixas com senha, em uma só lista.",
+  "mail_oauth_error_busy": "Outro início de sessão já está em andamento.",
+  "mail_oauth_error_browser_unavailable": "Não foi possível abrir um navegador para entrar.",
+  "section_permissions": "Permissões",
+  "section_permissions_description": "Escolha permissões padrão para sites e gerencie exceções por site.",
+  "permissions_defaults_title": "Permissões padrão",
+  "permissions_default_desc": "Comportamento padrão quando um site solicita esta permissão.",
+  "permissions_choice_allow": "Permitir",
+  "permissions_choice_ask": "Perguntar",
+  "permissions_choice_never": "Nunca",
+  "permissions_per_site_title": "Permissões por site",
+  "permissions_per_site_desc": "Revise ou altere permissões concedidas a sites individuais.",
+  "permissions_per_site_open": "Gerenciar sites"
 }

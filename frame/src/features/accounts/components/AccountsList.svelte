@@ -1,19 +1,27 @@
 <!--
-  Settings > Accounts (T-234): every mail and calendar account in one list,
-  Google, Microsoft and password mailboxes alike, a Mail and a Calendar switch
-  on each. Switching a half off removes just that half from this computer (a
-  confirmation covers the row, so the list never moves); switching one on for
-  a Google or Microsoft account signs in again for the missing half. "Add
-  account" swaps the list for the shared form inside the same container.
+  Settings > Accounts (T-234, T-247): Android-style account list — one plain
+  row per account (provider mark, address, provider/type line) with an "Add
+  account" row with a plus at the end, even when the list is empty. Clicking an
+  account opens its detail view (per-account Mail/Calendar switches and Remove)
+  inside the same container; clicking "Add account" opens the shared form with
+  Cancel/Back returning to the list.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import {
+    Add01Icon,
+    ArrowLeft02Icon,
+    ArrowRight01Icon,
+    Calendar01Icon,
+    Mail01Icon,
+  } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import { AccountDirectory, canAddCalendar, canAddMail } from "$domain/accounts";
   import type { AccountEntry, EntryKind } from "$domain/accounts";
   import type { AddedAccounts, SetupOptions } from "$domain/account-setup";
   import { preferences } from "$domain/preferences";
   import Button from "$shared/ui/Button";
+  import Icon from "$shared/ui/Icon";
   import Switch from "$shared/ui/Switch";
   import { faultText } from "../lib/text";
   import AddAccountForm from "./AddAccountForm.svelte";
@@ -29,10 +37,17 @@
 
   type Confirm = { key: string; half: "mail" | "calendar" | "all" };
   let confirming = $state<Confirm | null>(null);
+  let selectedKey = $state<string | null>(null);
   let adding = $state<SetupOptions | null>(null);
   let notice = $state<string | null>(null);
   /** A switch holds its own position; a refused or cancelled change re-reads the truth. */
   let revision = $state(0);
+
+  const selectedEntry = $derived(
+    selectedKey === null
+      ? null
+      : (directory.entries.find((entry) => entry.key === selectedKey) ?? null),
+  );
 
   const kindLabel = (kind: EntryKind) =>
     kind === "google"
@@ -45,8 +60,18 @@
             ? m.accounts_kind_caldav()
             : m.accounts_kind_feed();
 
-  const meta = (entry: AccountEntry) =>
-    entry.address ? `${kindLabel(entry.kind)} · ${entry.address}` : kindLabel(entry.kind);
+  const rowTitle = (entry: AccountEntry) => entry.address || entry.name;
+
+  function openDetail(entry: AccountEntry) {
+    notice = null;
+    confirming = null;
+    selectedKey = entry.key;
+  }
+
+  function backToList() {
+    confirming = null;
+    selectedKey = null;
+  }
 
   function toggleMail(entry: AccountEntry, on: boolean) {
     notice = null;
@@ -90,6 +115,7 @@
     if (mailDone && choice.half !== "mail" && entry.calendar) await directory.removeCalendar(entry);
     confirming = null;
     revision += 1;
+    if (mailDone && choice.half === "all") selectedKey = null;
   }
 
   const confirmText = (entry: AccountEntry, half: Confirm["half"]) =>
@@ -101,6 +127,7 @@
 
   function added(result: AddedAccounts) {
     adding = null;
+    selectedKey = null;
     notice = result.calendarFailure ? null : m.accounts_added();
     void directory.load();
   }
@@ -108,14 +135,50 @@
   const fault = $derived(directory.changeFault ?? directory.mailFault ?? directory.calendarFault);
 </script>
 
+{#snippet providerMark(kind: EntryKind)}
+  <span class="mark" data-kind={kind} aria-hidden="true">
+    {#if kind === "google"}
+      <svg viewBox="0 0 24 24" width="20" height="20" focusable="false">
+        <path
+          fill="#4285F4"
+          d="M21.8 12.23c0-.68-.06-1.36-.18-2.02H12v3.83h5.5a4.7 4.7 0 0 1-2.04 3.08v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.45Z"
+        />
+        <path
+          fill="#34A853"
+          d="M12 22c2.76 0 5.08-.91 6.77-2.47l-3.3-2.56c-.92.62-2.09.98-3.47.98-2.67 0-4.93-1.8-5.74-4.22H2.85v2.64A10.22 10.22 0 0 0 12 22Z"
+        />
+        <path
+          fill="#FBBC05"
+          d="M6.26 13.73a6.14 6.14 0 0 1 0-3.46V7.63H2.85a10.22 10.22 0 0 0 0 8.74l3.41-2.64Z"
+        />
+        <path
+          fill="#EA4335"
+          d="M12 6.05c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.07 2.99 14.76 2 12 2a10.22 10.22 0 0 0-9.15 5.63l3.41 2.64C7.07 7.85 9.33 6.05 12 6.05Z"
+        />
+      </svg>
+    {:else if kind === "microsoft"}
+      <svg viewBox="0 0 24 24" width="18" height="18" focusable="false">
+        <rect x="2" y="2" width="9.2" height="9.2" fill="#F25022" />
+        <rect x="12.8" y="2" width="9.2" height="9.2" fill="#7FBA00" />
+        <rect x="2" y="12.8" width="9.2" height="9.2" fill="#00A4EF" />
+        <rect x="12.8" y="12.8" width="9.2" height="9.2" fill="#FFB900" />
+      </svg>
+    {:else if kind === "imap"}
+      <Icon icon={Mail01Icon} size={18} />
+    {:else}
+      <Icon icon={Calendar01Icon} size={18} />
+    {/if}
+  </span>
+{/snippet}
+
 <div class="accounts">
-  {#if adding || (directory.state === "ready" && directory.entries.length === 0 && !directory.mailFault && !directory.calendarFault)}
+  {#if adding}
     <AddAccountForm
       embedded
       colourSeed={directory.entries.length}
-      options={adding ?? { focus: "any" }}
+      options={adding}
       onadded={added}
-      oncancel={directory.entries.length > 0 || adding ? () => (adding = null) : undefined}
+      oncancel={() => (adding = null)}
     />
   {:else if directory.state === "idle" || directory.state === "loading"}
     <p class="note" role="status">{m.accounts_loading()}</p>
@@ -124,85 +187,132 @@
       <p>{m.accounts_read_failed()}</p>
       <Button onclick={() => void directory.load()}>{m.mail_retry()}</Button>
     </div>
+  {:else if selectedEntry}
+    <div class="detail" data-kind={selectedEntry.kind}>
+      <div class="detail-bar">
+        <Button variant="ghost" size="compact" onclick={backToList}>
+          <Icon icon={ArrowLeft02Icon} size={15} />
+          {m.ui_back()}
+        </Button>
+      </div>
+      <div class="detail-head">
+        {@render providerMark(selectedEntry.kind)}
+        <div class="who">
+          <strong>{rowTitle(selectedEntry)}</strong>
+          <span class="meta">
+            {selectedEntry.address && selectedEntry.name !== selectedEntry.address
+              ? `${selectedEntry.name} · ${kindLabel(selectedEntry.kind)}`
+              : kindLabel(selectedEntry.kind)}
+          </span>
+        </div>
+      </div>
+      <div class="detail-body">
+        {#key revision}
+          {#if mailOn}
+            <div class="detail-row">
+              <Switch
+                label={m.accounts_mail()}
+                checked={selectedEntry.mail !== null}
+                disabled={directory.changing ||
+                  (selectedEntry.mail === null && !canAddMail(selectedEntry))}
+                onchange={(on) => toggleMail(selectedEntry, on)}
+              />
+            </div>
+          {/if}
+          {#if calendarOn}
+            <div class="detail-row">
+              <Switch
+                label={m.accounts_calendar()}
+                checked={selectedEntry.calendar !== null}
+                disabled={directory.changing ||
+                  (selectedEntry.calendar === null && !canAddCalendar(selectedEntry))}
+                onchange={(on) => toggleCalendar(selectedEntry, on)}
+              />
+            </div>
+          {/if}
+        {/key}
+        <div class="detail-actions">
+          <Button
+            variant="danger"
+            size="compact"
+            disabled={directory.changing}
+            onclick={() => (confirming = { key: selectedEntry.key, half: "all" })}
+          >
+            {m.accounts_remove()}
+          </Button>
+        </div>
+        {#if confirming?.key === selectedEntry.key}
+          {@const choice = confirming}
+          <div class="confirm" role="alertdialog" aria-label={m.accounts_remove()}>
+            <p>{confirmText(selectedEntry, choice.half)}</p>
+            <div class="actions">
+              <Button
+                variant="danger"
+                size="compact"
+                pending={directory.changing}
+                onclick={() => void confirmed(selectedEntry, choice)}
+              >
+                {m.accounts_remove()}
+              </Button>
+              <Button
+                size="compact"
+                disabled={directory.changing}
+                onclick={() => {
+                  confirming = null;
+                  revision += 1;
+                }}
+              >
+                {m.mail_settings_cancel()}
+              </Button>
+            </div>
+          </div>
+        {/if}
+      </div>
+      <p class="status" role="status" aria-live="polite">
+        {#if fault}{m.accounts_problem({ reason: faultText(fault) })}{:else if notice}{notice}{/if}
+      </p>
+    </div>
   {:else}
     <ul class="list">
       {#each directory.entries as entry (entry.key)}
         <li class="entry" data-kind={entry.kind}>
-          <div class="who">
-            <strong>{entry.name}</strong>
-            <span class="meta">{meta(entry)}</span>
-          </div>
-          <div class="switches">
-            {#key revision}
-              {#if mailOn}
-                <Switch
-                  label={m.accounts_mail()}
-                  checked={entry.mail !== null}
-                  disabled={directory.changing || (entry.mail === null && !canAddMail(entry))}
-                  onchange={(on) => toggleMail(entry, on)}
-                />
-              {/if}
-              {#if calendarOn}
-                <Switch
-                  label={m.accounts_calendar()}
-                  checked={entry.calendar !== null}
-                  disabled={directory.changing ||
-                    (entry.calendar === null && !canAddCalendar(entry))}
-                  onchange={(on) => toggleCalendar(entry, on)}
-                />
-              {/if}
-            {/key}
-            <Button
-              variant="ghost"
-              size="compact"
-              disabled={directory.changing}
-              onclick={() => (confirming = { key: entry.key, half: "all" })}
-            >
-              {m.accounts_remove()}
-            </Button>
-          </div>
-          {#if confirming?.key === entry.key}
-            {@const choice = confirming}
-            <div class="confirm" role="alertdialog" aria-label={m.accounts_remove()}>
-              <p>{confirmText(entry, choice.half)}</p>
-              <div class="actions">
-                <Button
-                  variant="danger"
-                  size="compact"
-                  pending={directory.changing}
-                  onclick={() => void confirmed(entry, choice)}
-                >
-                  {m.accounts_remove()}
-                </Button>
-                <Button
-                  size="compact"
-                  disabled={directory.changing}
-                  onclick={() => {
-                    confirming = null;
-                    revision += 1;
-                  }}
-                >
-                  {m.mail_settings_cancel()}
-                </Button>
-              </div>
-            </div>
-          {/if}
+          <button
+            type="button"
+            class="row-button"
+            disabled={directory.changing}
+            onclick={() => openDetail(entry)}
+          >
+            {@render providerMark(entry.kind)}
+            <span class="who">
+              <strong>{rowTitle(entry)}</strong>
+              <span class="meta">{kindLabel(entry.kind)}</span>
+            </span>
+            <span class="chevron" aria-hidden="true">
+              <Icon icon={ArrowRight01Icon} size={16} />
+            </span>
+          </button>
         </li>
       {/each}
+      <li class="entry add-entry">
+        <button
+          type="button"
+          class="row-button add-row"
+          disabled={directory.changing}
+          onclick={() => (adding = { focus: "any" })}
+        >
+          <span class="mark add-mark" aria-hidden="true">
+            <Icon icon={Add01Icon} size={18} />
+          </span>
+          <span class="who">
+            <strong>{m.accounts_add()}</strong>
+          </span>
+        </button>
+      </li>
     </ul>
-    <!-- Always there, so a message arriving never moves the button under it. -->
+    <!-- Always there, so a message arriving never moves what follows. -->
     <p class="status" role="status" aria-live="polite">
       {#if fault}{m.accounts_problem({ reason: faultText(fault) })}{:else if notice}{notice}{/if}
     </p>
-    <div class="footer">
-      <Button
-        variant="primary"
-        disabled={directory.changing}
-        onclick={() => (adding = { focus: "any" })}
-      >
-        {m.accounts_add()}
-      </Button>
-    </div>
     <p class="note">{m.accounts_list_note()}</p>
   {/if}
 </div>
@@ -218,7 +328,7 @@
 
   .list {
     display: grid;
-    gap: 8px;
+    gap: 2px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -226,27 +336,67 @@
 
   .entry {
     position: relative;
+    min-inline-size: 0;
+  }
+
+  .row-button {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 8px 16px;
+    gap: 12px;
+    inline-size: 100%;
     box-sizing: border-box;
-    min-block-size: 72px;
+    min-block-size: 56px;
     padding: 8px 12px;
+    border: 0;
     border-radius: var(--radius-row);
+    background: transparent;
+    color: var(--color-text);
+    text-align: start;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-out);
+  }
+
+  .row-button:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
+
+  .row-button:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .row-button:hover:not(:disabled) {
     background: var(--color-fill);
+  }
+
+  .mark {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    inline-size: 32px;
+    block-size: 32px;
+    border-radius: 999px;
+    background: var(--color-fill);
+    color: var(--color-text);
+  }
+
+  .add-mark {
+    background: transparent;
+    color: var(--color-muted);
   }
 
   .who {
     display: grid;
-    flex: 1 1 180px;
+    flex: 1 1 0;
     min-inline-size: 0;
   }
 
   strong {
     overflow: hidden;
     font-size: var(--text-body);
-    font-weight: 600;
+    font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -259,14 +409,49 @@
     white-space: nowrap;
   }
 
-  .switches {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 16px;
+  .chevron {
+    display: inline-flex;
+    flex: none;
+    color: var(--color-muted);
   }
 
-  /* Covers its row exactly: the row and the rows after it keep their rectangles. */
+  .detail {
+    display: grid;
+    gap: 12px;
+  }
+
+  .detail-bar {
+    display: flex;
+    align-items: center;
+  }
+
+  .detail-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 4px 8px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .detail-body {
+    position: relative;
+    display: grid;
+    gap: 12px;
+    padding: 4px 0;
+  }
+
+  .detail-row {
+    display: flex;
+    align-items: center;
+    min-block-size: 40px;
+  }
+
+  .detail-actions {
+    display: flex;
+    padding-top: 8px;
+  }
+
+  /* Covers the detail controls: nothing above or below moves when confirming. */
   .confirm {
     position: absolute;
     inset: 0;
@@ -275,9 +460,9 @@
     align-items: center;
     gap: 6px 12px;
     box-sizing: border-box;
-    padding: 6px 12px;
+    padding: 10px 12px;
     overflow: auto;
-    border-radius: inherit;
+    border-radius: var(--radius-row);
     background: var(--color-surface);
     box-shadow: var(--shadow-card);
   }
@@ -303,14 +488,16 @@
     line-height: 1.5;
   }
 
-  .footer {
-    display: flex;
-  }
-
   .note {
     margin: 0;
     color: var(--color-muted);
     font-size: var(--text-label);
     line-height: 1.5;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .row-button {
+      transition: none;
+    }
   }
 </style>

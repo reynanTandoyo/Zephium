@@ -4174,5 +4174,17 @@
   "accounts_list_note": "Disattiva Posta o Calendario per rimuovere solo quella parte da questo computer. Un account Google o Microsoft può servire per entrambi.",
   "accounts_page_note": "Tutti gli account di posta e calendario in un unico posto. Aggiungine uno con Google o Microsoft per avere entrambi con un solo accesso.",
   "section_accounts": "Account",
-  "section_accounts_description": "Account di posta e calendario, Google, Microsoft e caselle con password, in un unico elenco."
+  "section_accounts_description": "Account di posta e calendario, Google, Microsoft e caselle con password, in un unico elenco.",
+  "mail_oauth_error_busy": "Un altro accesso è già in corso.",
+  "mail_oauth_error_browser_unavailable": "Impossibile aprire un browser per accedere.",
+  "section_permissions": "Autorizzazioni",
+  "section_permissions_description": "Scegli le autorizzazioni predefinite per i siti e gestisci le eccezioni.",
+  "permissions_defaults_title": "Autorizzazioni predefinite",
+  "permissions_default_desc": "Comportamento predefinito quando un sito richiede questa autorizzazione.",
+  "permissions_choice_allow": "Consenti",
+  "permissions_choice_ask": "Chiedi",
+  "permissions_choice_never": "Mai",
+  "permissions_per_site_title": "Autorizzazioni per sito",
+  "permissions_per_site_desc": "Rivedi o modifica le autorizzazioni concesse ai singoli siti.",
+  "permissions_per_site_open": "Gestisci siti"
 }

@@ -4174,5 +4174,17 @@
   "accounts_list_note": "Вимкніть Пошту або Календар, щоб прибрати з цього комп’ютера лише цю частину. Обліковий запис Google або Microsoft може працювати з обома.",
   "accounts_page_note": "Усі облікові записи пошти й календаря в одному місці. Додайте запис через Google або Microsoft, щоб отримати обидва одним входом.",
   "section_accounts": "Облікові записи",
-  "section_accounts_description": "Облікові записи пошти й календаря: Google, Microsoft і скриньки з паролем в одному списку."
+  "section_accounts_description": "Облікові записи пошти й календаря: Google, Microsoft і скриньки з паролем в одному списку.",
+  "mail_oauth_error_busy": "Інший вхід уже триває.",
+  "mail_oauth_error_browser_unavailable": "Не вдалося відкрити браузер для входу.",
+  "section_permissions": "Дозволи",
+  "section_permissions_description": "Виберіть типові дозволи для сайтів і керуйте винятками.",
+  "permissions_defaults_title": "Типові дозволи",
+  "permissions_default_desc": "Типова поведінка, коли сайт запитує цей дозвіл.",
+  "permissions_choice_allow": "Дозволити",
+  "permissions_choice_ask": "Запитувати",
+  "permissions_choice_never": "Ніколи",
+  "permissions_per_site_title": "Дозволи для сайтів",
+  "permissions_per_site_desc": "Перегляньте або змініть дозволи окремих вебсайтів.",
+  "permissions_per_site_open": "Керувати сайтами"
 }

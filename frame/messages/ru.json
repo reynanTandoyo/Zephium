@@ -4174,5 +4174,17 @@
   "accounts_list_note": "Отключите Почту или Календарь, чтобы убрать с этого компьютера только эту часть. Учётная запись Google или Microsoft может работать с обеими.",
   "accounts_page_note": "Все учётные записи почты и календаря в одном месте. Добавьте запись через Google или Microsoft, чтобы получить и то и другое одним входом.",
   "section_accounts": "Учётные записи",
-  "section_accounts_description": "Учётные записи почты и календаря: Google, Microsoft и ящики с паролем в одном списке."
+  "section_accounts_description": "Учётные записи почты и календаря: Google, Microsoft и ящики с паролем в одном списке.",
+  "mail_oauth_error_busy": "Другой вход уже выполняется.",
+  "mail_oauth_error_browser_unavailable": "Не удалось открыть браузер для входа.",
+  "section_permissions": "Разрешения",
+  "section_permissions_description": "Задайте разрешения по умолчанию и управляйте исключениями для сайтов.",
+  "permissions_defaults_title": "Разрешения по умолчанию",
+  "permissions_default_desc": "Поведение по умолчанию при запросе этого разрешения сайтом.",
+  "permissions_choice_allow": "Разрешить",
+  "permissions_choice_ask": "Спрашивать",
+  "permissions_choice_never": "Никогда",
+  "permissions_per_site_title": "Разрешения для сайтов",
+  "permissions_per_site_desc": "Просмотр и изменение разрешений отдельных веб-сайтов.",
+  "permissions_per_site_open": "Управление сайтами"
 }

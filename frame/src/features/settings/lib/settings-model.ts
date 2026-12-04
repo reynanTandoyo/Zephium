@@ -156,18 +156,25 @@ const allSections = [
     icon: DashboardSquare02Icon,
   },
   {
+    id: "notifications",
+    group: "features",
+    title: m.section_notifications,
+    description: m.section_notifications_description,
+    icon: Notification01Icon,
+  },
+  {
+    id: "permissions",
+    group: "features",
+    title: m.section_permissions,
+    description: m.section_permissions_description,
+    icon: Shield01Icon,
+  },
+  {
     id: "accounts",
     group: "features",
     title: m.section_accounts,
     description: m.section_accounts_description,
     icon: UserAccountIcon,
-  },
-  {
-    id: "notifications",
-    group: "app",
-    title: m.section_notifications,
-    description: m.section_notifications_description,
-    icon: Notification01Icon,
   },
   {
     id: "shortcuts",

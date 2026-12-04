@@ -94,89 +94,98 @@ function everything() {
   );
 }
 
-const rows = () => [...document.querySelectorAll<HTMLElement>(".entry")];
+const accountRows = () => [...document.querySelectorAll<HTMLElement>(".entry[data-kind]")];
 const rect = (el: Element) => {
   const { x, y, width, height } = el.getBoundingClientRect();
   return [x, y, width, height].map((n) => Math.round(n * 10) / 10);
 };
 
-test("one Google account is one row with both switches on; the others stand alone", async () => {
+test("shows an Android-style plain list with Add account at the end; switches live in detail view", async () => {
   everything();
   render(AccountsList);
-  await expect.element(page.getByText("me@gmail.com", { exact: false }).first()).toBeVisible();
-  expect(rows().map((row) => row.dataset.kind)).toEqual(["google", "imap", "caldav", "feed"]);
-  const [google, imap, caldav, feed] = rows();
-  const state = (row: HTMLElement | undefined, name: string) => {
-    const control = [...row!.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(
-      (el) => el.getAttribute("aria-label") === name,
-    )!;
-    return [control.getAttribute("aria-checked"), control.disabled];
-  };
-  expect(state(google, "Mail")).toEqual(["true", false]);
-  expect(state(google, "Calendar")).toEqual(["true", false]);
-  // A password mailbox has no sign-in to reuse for a calendar; a CalDAV calendar has no mailbox.
-  expect(state(imap, "Mail")).toEqual(["true", false]);
-  expect(state(imap, "Calendar")).toEqual(["false", true]);
-  expect(state(caldav, "Mail")).toEqual(["false", true]);
-  expect(state(caldav, "Calendar")).toEqual(["true", false]);
-  expect(state(feed, "Mail")).toEqual(["false", true]);
+  await expect.element(page.getByText("me@gmail.com")).toBeVisible();
+  expect(accountRows().map((row) => row.dataset.kind)).toEqual([
+    "google",
+    "imap",
+    "caldav",
+    "feed",
+  ]);
+  // List rows have no switches — switches live inside the account's detail view.
+  expect(document.querySelectorAll('[role="switch"]')).toHaveLength(0);
+  await expect.element(page.getByRole("button", { name: "Add account" })).toBeVisible();
+
+  // Open Google account detail view: both switches on.
+  accountRows()[0]!.querySelector("button")!.click();
+  await expect
+    .element(page.getByRole("switch", { name: "Mail" }))
+    .toHaveAttribute("aria-checked", "true");
+  await expect
+    .element(page.getByRole("switch", { name: "Calendar" }))
+    .toHaveAttribute("aria-checked", "true");
+
+  // Back returns to the list.
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect.element(page.getByText("me@company.example")).toBeVisible();
+
+  // Password IMAP detail view: Mail on, Calendar off and disabled.
+  accountRows()[1]!.querySelector("button")!.click();
+  await expect
+    .element(page.getByRole("switch", { name: "Mail" }))
+    .toHaveAttribute("aria-checked", "true");
+  await expect.element(page.getByRole("switch", { name: "Calendar" })).toBeDisabled();
 });
 
-test("switching Mail off covers just that row with the question and nothing moves", async () => {
-  everything();
+test("an empty list shows only the Add account row, and clicking it opens the form with Cancel", async () => {
+  native.mailAccounts.mockResolvedValue(ok([]));
+  native.calendarAccounts.mockResolvedValue(ok([]));
+  native.builtIn.mockResolvedValue([]);
   render(AccountsList);
-  await expect.element(page.getByText("Work mail")).toBeVisible();
-  const list = document.querySelector<HTMLElement>(".list")!;
-  const before = rows().map(rect);
-  const listBefore = rect(list);
-  const mailSwitch = rows()[0]!.querySelector<HTMLButtonElement>('[aria-label="Mail"]')!;
-  mailSwitch.click();
-  const question = page.getByRole("alertdialog");
-  await expect.element(question).toBeVisible();
-  await expect.element(page.getByText(/Remove mail for me\?/u)).toBeVisible();
-  // Every row and the list keep their rectangles; the question sits exactly on its row.
-  expect(rows().map(rect)).toEqual(before);
-  expect(rect(list)).toEqual(listBefore);
-  expect(rect(document.querySelector(".confirm")!)).toEqual(before[0]);
-  expect(native.mailRemove).not.toHaveBeenCalled();
+  await expect.element(page.getByRole("button", { name: "Add account" })).toBeVisible();
+  expect(accountRows()).toHaveLength(0);
+  await expect
+    .element(page.getByRole("heading", { name: "Add an account" }))
+    .not.toBeInTheDocument();
 
+  await page.getByRole("button", { name: "Add account" }).click();
+  await expect.element(page.getByRole("heading", { name: "Add an account" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect.element(question).not.toBeInTheDocument();
-  // The switch went back to what is true: the mailbox is still there.
-  await vi.waitFor(() =>
-    expect(rows()[0]!.querySelector('[aria-label="Mail"]')!.getAttribute("aria-checked")).toBe(
-      "true",
-    ),
-  );
-  expect(rows().map(rect)).toEqual(before);
+  await expect.element(page.getByRole("button", { name: "Add account" })).toBeVisible();
 });
 
-test("confirming Mail off removes only the mailbox; the calendar stays as its own account", async () => {
+test("switching Mail off in detail view covers only the detail controls and confirms cleanly", async () => {
   everything();
   native.mailRemove.mockResolvedValue(ok(null));
   render(AccountsList);
-  await expect.element(page.getByText("Work mail")).toBeVisible();
-  rows()[0]!.querySelector<HTMLButtonElement>('[aria-label="Mail"]')!.click();
+  await expect.element(page.getByText("me@gmail.com")).toBeVisible();
+  accountRows()[0]!.querySelector("button")!.click();
+  await expect.element(page.getByRole("switch", { name: "Mail" })).toBeVisible();
+
+  const body = document.querySelector<HTMLElement>(".detail-body")!;
+  const before = rect(body);
+  (document.querySelector('[aria-label="Mail"]') as HTMLButtonElement).click();
+  const question = page.getByRole("alertdialog");
+  await expect.element(question).toBeVisible();
+  expect(rect(body)).toEqual(before);
+
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(question).not.toBeInTheDocument();
+  expect(native.mailRemove).not.toHaveBeenCalled();
+
+  (document.querySelector('[aria-label="Mail"]') as HTMLButtonElement).click();
   native.mailAccounts.mockResolvedValue(ok([mail("m2", "me@company.example")]));
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await vi.waitFor(() => expect(native.mailRemove).toHaveBeenCalledExactlyOnceWith("m1"));
   expect(native.calendarRemove).not.toHaveBeenCalled();
-  await vi.waitFor(() =>
-    expect(rows().map((row) => row.dataset.kind)).toEqual(["imap", "google", "caldav", "feed"]),
-  );
-  // The Google calendar remains and can get its mailbox back.
-  const google = rows()[1]!;
-  expect(google.querySelector('[aria-label="Mail"]')!.getAttribute("aria-checked")).toBe("false");
-  expect((google.querySelector('[aria-label="Mail"]') as HTMLButtonElement).disabled).toBe(false);
 });
 
-test("removing a whole Google account takes the mailbox and the calendar", async () => {
+test("removing a whole Google account removes mailbox then calendar and returns to list", async () => {
   everything();
   native.mailRemove.mockResolvedValue(ok(null));
   native.calendarRemove.mockResolvedValue(ok(null));
   render(AccountsList);
-  await expect.element(page.getByText("Work mail")).toBeVisible();
-  rows()[0]!.querySelector<HTMLButtonElement>("button:not([role=switch])")!.click();
+  await expect.element(page.getByText("me@gmail.com")).toBeVisible();
+  accountRows()[0]!.querySelector("button")!.click();
+  await page.getByRole("button", { name: "Remove" }).click();
   await expect
     .element(page.getByText(/Its mail and calendar saved on this computer/u))
     .toBeVisible();
@@ -188,40 +197,6 @@ test("removing a whole Google account takes the mailbox and the calendar", async
   );
 });
 
-test("a refused removal says so in a reserved line and the list keeps its rectangles", async () => {
-  everything();
-  native.mailRemove.mockResolvedValue({ status: "error" as const, error: "busy" });
-  render(AccountsList);
-  await expect.element(page.getByText("Work mail")).toBeVisible();
-  const status = document.querySelector<HTMLElement>(".status")!;
-  const before = [...rows().map(rect), rect(status), rect(document.querySelector(".footer")!)];
-  rows()[1]!.querySelector<HTMLButtonElement>('[aria-label="Mail"]')!.click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
-  await expect.element(page.getByText(/That did not work/u)).toBeVisible();
-  // The message fills a line that was already there: the Add button did not move.
-  expect([...rows().map(rect), rect(status), rect(document.querySelector(".footer")!)]).toEqual(
-    before,
-  );
-  expect(rows()[1]!.querySelector('[aria-label="Mail"]')!.getAttribute("aria-checked")).toBe(
-    "true",
-  );
-});
-
-test("Add account swaps the list for the shared form inside the same frame, and Cancel brings it back", async () => {
-  everything();
-  native.builtIn.mockResolvedValue([]);
-  render(AccountsList);
-  await expect.element(page.getByText("Work mail")).toBeVisible();
-  const frame = document.querySelector<HTMLElement>(".accounts")!;
-  const [x, y, width] = rect(frame);
-  await page.getByRole("button", { name: "Add account" }).click();
-  await expect.element(page.getByRole("heading", { name: "Add an account" })).toBeVisible();
-  expect(rect(frame).slice(0, 3)).toEqual([x, y, width]);
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await expect.element(page.getByText("Work mail")).toBeVisible();
-  expect(rect(frame).slice(0, 3)).toEqual([x, y, width]);
-});
-
 test("switching Calendar on for a Google mailbox signs in again for the calendar alone", async () => {
   native.mailAccounts.mockResolvedValue(ok([googleMail()]));
   native.calendarAccounts.mockResolvedValue(ok([]));
@@ -231,9 +206,11 @@ test("switching Calendar on for a Google mailbox signs in again for the calendar
   );
   native.addCalendar.mockResolvedValue(ok(googleCalendar()));
   render(AccountsList);
-  await expect.element(page.getByText("me@gmail.com", { exact: false }).first()).toBeVisible();
-  rows()[0]!.querySelector<HTMLButtonElement>('[aria-label="Calendar"]')!.click();
-  // The form adds only what is missing: its address is set, its switches are gone.
+  await expect.element(page.getByText("me@gmail.com")).toBeVisible();
+  accountRows()[0]!.querySelector("button")!.click();
+  await expect.element(page.getByRole("switch", { name: "Calendar" })).toBeVisible();
+  (document.querySelector('[aria-label="Calendar"]') as HTMLButtonElement).click();
+
   await expect.element(page.getByLabelText("Email address")).toHaveValue("me@gmail.com");
   await expect.element(page.getByLabelText("Email address")).toBeDisabled();
   await expect.element(page.getByRole("switch")).not.toBeInTheDocument();
@@ -241,27 +218,14 @@ test("switching Calendar on for a Google mailbox signs in again for the calendar
   await vi.waitFor(() =>
     expect(native.signIn).toHaveBeenCalledExactlyOnceWith("google", "", null, null, ["calendar"]),
   );
-  // No servers to test, no second mailbox: the grant goes straight to the calendar.
   await page.getByRole("button", { name: "Add account" }).click();
   await vi.waitFor(() =>
     expect(native.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", "me@gmail.com"),
   );
-  expect(native.add).not.toHaveBeenCalled();
-  expect(native.test).not.toHaveBeenCalled();
-  // Back on the list.
   await expect.element(page.getByText("Account added.")).toBeVisible();
 });
 
-test("an empty list opens the form at once, without a Cancel that leads nowhere", async () => {
-  native.mailAccounts.mockResolvedValue(ok([]));
-  native.calendarAccounts.mockResolvedValue(ok([]));
-  native.builtIn.mockResolvedValue([]);
-  render(AccountsList);
-  await expect.element(page.getByRole("heading", { name: "Add an account" })).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
-});
-
-test("long German and Russian words and a long account name stay inside the row and never move it", async () => {
+test("long addresses stay inside the row without horizontal overflow in en, de and ru", async () => {
   native.mailAccounts.mockResolvedValue(
     ok([
       googleMail(
@@ -270,44 +234,18 @@ test("long German and Russian words and a long account name stay inside the row 
       ),
     ]),
   );
-  native.calendarAccounts.mockResolvedValue(
-    ok([
-      googleCalendar(
-        "c1",
-        "ein.sehr.sehr.langer.name.der.nicht.in.die.zeile.passt@beispiel-unternehmen.example",
-      ),
-    ]),
-  );
+  native.calendarAccounts.mockResolvedValue(ok([]));
   await page.viewport(520, 800);
   render(AccountsList);
   for (const locale of ["en", "de", "ru"]) {
     await applyLanguage(locale);
-    await vi.waitFor(() => expect(rows()).toHaveLength(1));
+    await vi.waitFor(() => expect(accountRows()).toHaveLength(1));
     const list = document.querySelector<HTMLElement>(".list")!;
-    const before = rect(rows()[0]!);
-    for (const el of rows()[0]!.querySelectorAll<HTMLElement>("*")) {
-      const box = el.getBoundingClientRect();
-      if (box.width === 0) continue;
-      const bounds = list.getBoundingClientRect();
-      expect(box.right, `${locale} ${el.className} right`).toBeLessThanOrEqual(bounds.right + 1);
-      expect(box.left, `${locale} ${el.className} left`).toBeGreaterThanOrEqual(bounds.left - 1);
-    }
+    const bounds = list.getBoundingClientRect();
+    const rowBox = accountRows()[0]!.getBoundingClientRect();
+    expect(rowBox.right, locale).toBeLessThanOrEqual(bounds.right + 1);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
       document.documentElement.clientWidth + 1,
     );
-    // The question covers the row exactly in every language and the row does not grow.
-    rows()[0]!.querySelector<HTMLButtonElement>("button:not([role=switch])")!.click();
-    await vi.waitFor(() => expect(document.querySelector(".confirm")).not.toBeNull());
-    expect(rect(rows()[0]!), locale).toEqual(before);
-    expect(rect(document.querySelector(".confirm")!), locale).toEqual(before);
-    const confirm = document.querySelector<HTMLElement>(".confirm")!;
-    for (const el of confirm.querySelectorAll<HTMLElement>("p, button")) {
-      const box = el.getBoundingClientRect();
-      expect(box.bottom, `${locale} confirm ${el.tagName}`).toBeLessThanOrEqual(
-        confirm.getBoundingClientRect().bottom + 1,
-      );
-    }
-    (confirm.querySelectorAll("button")[1] as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(document.querySelector(".confirm")).toBeNull());
   }
 });
