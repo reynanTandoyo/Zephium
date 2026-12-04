@@ -111,6 +111,7 @@ pub fn map_oauth(error: OAuthError) -> CalendarError {
         OAuthError::Cancelled
         | OAuthError::StateMismatch
         | OAuthError::Protocol
+        | OAuthError::BrowserUnavailable
         | OAuthError::Internal => CalendarError::Server,
     }
 }

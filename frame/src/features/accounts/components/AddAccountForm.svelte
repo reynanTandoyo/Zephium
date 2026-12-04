@@ -37,9 +37,9 @@
   } = $props();
 
   // svelte-ignore state_referenced_locally
-  const setup = new AccountSetup(colourSeed, options);
+  const setup = AccountSetup.resume(colourSeed, options);
   const provider = $derived(setup.oauthProvider === "microsoft" ? "Microsoft" : "Google");
-  onDestroy(() => setup.dispose());
+  onDestroy(() => setup.suspend());
 
   const security = [
     { value: "tls", label: m.mail_setup_tls() },
@@ -226,7 +226,7 @@
       </div>
       {#if setup.oauthFailure}
         <p class="problem" role="alert">
-          {m.mail_oauth_failed({ reason: oauthReasonText(setup.oauthFailure) })}
+          {m.mail_oauth_failed({ reason: oauthReasonText(setup.oauthFailure) })} ({setup.oauthFailure})
         </p>
       {:else if setup.grant}
         <p class="good" role="status">{m.mail_oauth_signed_in()}</p>

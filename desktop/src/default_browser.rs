@@ -43,6 +43,12 @@ fn status() -> DefaultBrowserStatus {
     }
 }
 
+/// Whether Zephium is currently the system's default browser. May read the
+/// registry or launch a helper, so call off the UI/async reactor thread.
+pub(crate) fn is_default_blocking() -> bool {
+    status().is_default
+}
+
 /// Reading the answer can mean a registry walk or a child process, so it never
 /// runs on the thread that serves the window.
 async fn read_status() -> DefaultBrowserStatus {

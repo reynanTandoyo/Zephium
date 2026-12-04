@@ -2723,7 +2723,7 @@ export type NoteTarget = {
 export type NotesChanged = NoteChanges;
 
 /**  Why an OAuth command failed. A closed set: no server or browser text. */
-export type OAuthErrorV1 = "invalid_input" | "cancelled" | "timeout" | "offline" | "denied" | "state_mismatch" | "protocol" | "rejected" | "sign_in_required" | "credentials" | "busy" | "unsupported" | "internal";
+export type OAuthErrorV1 = "invalid_input" | "cancelled" | "timeout" | "offline" | "denied" | "state_mismatch" | "protocol" | "rejected" | "sign_in_required" | "credentials" | "busy" | "unsupported" | "browser_unavailable" | "internal";
 
 /**
  *  The result of a completed sign-in. The handle is opaque and single-use:

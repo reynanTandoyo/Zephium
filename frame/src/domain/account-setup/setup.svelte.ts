@@ -74,6 +74,21 @@ const PROVIDER_SERVERS: Record<OAuthProviderV1, { imap: EndpointForm; smtp: Endp
 
 const DEFAULT_COLOURS = ["#3b6fd4", "#2f9e6e", "#c2573a", "#8a5bd6", "#b8860b", "#c2417b"];
 
+/**
+ * Keeps an in-flight or just-finished OAuth sign-in alive across a page switch
+ * (e.g. when Zephium opens the provider consent page in a Browse tab, which
+ * unmounts Settings / Mail / Calendar until the user returns; T-246).
+ */
+let retainedSignIn: AccountSetup | null = null;
+
+function retainSignIn(setup: AccountSetup) {
+  retainedSignIn = setup;
+}
+
+function releaseSignIn(setup: AccountSetup) {
+  if (retainedSignIn === setup) retainedSignIn = null;
+}
+
 const endpointOf = (form: EndpointForm): MailEndpointV1 | null => {
   const port = Number(form.port);
   const host = form.host.trim();
@@ -156,6 +171,24 @@ export class AccountSetup {
     void builtInProviders().then((names) => {
       this.builtIn = [...names];
     });
+  }
+
+  /**
+   * Resumes a sign-in that stayed alive while the person signed in inside a
+   * Zephium tab, or creates a fresh form when none matches.
+   */
+  static resume(seedColour = 0, options: SetupOptions = {}): AccountSetup {
+    const focus = options.focus ?? "mail";
+    if (
+      retainedSignIn &&
+      retainedSignIn.focus === focus &&
+      (retainedSignIn.phase === "signing_in" || retainedSignIn.grant !== null)
+    ) {
+      const resumed = retainedSignIn;
+      retainedSignIn = null;
+      return resumed;
+    }
+    return new AccountSetup(seedColour, options);
   }
 
   /** The feature switches: a feature that is off is never part of a setup. */
@@ -367,9 +400,13 @@ export class AccountSetup {
     if (this.mailOn) await this.runTest();
   }
 
-  /** Stops a sign-in that is waiting for the browser; `signIn` then settles as cancelled. */
+  /** Stops a sign-in that is waiting for the browser and lets the person retry at once. */
   cancelSignIn() {
     if (this.phase !== "signing_in") return;
+    this.generation++;
+    this.phase = "form";
+    this.oauthFailure = null;
+    releaseSignIn(this);
     try {
       void Promise.resolve(commands.oauthCancelSignIn()).catch(() => {});
     } catch {
@@ -545,7 +582,23 @@ export class AccountSetup {
     }
   }
 
+  /**
+   * Called when the form component unmounts: wipes any typed secrets at once,
+   * and keeps an in-flight OAuth sign-in alive across a page switch (e.g. when
+   * Zephium opens the consent page in a Browse tab, T-246).
+   */
+  suspend() {
+    this.password = "";
+    this.clientSecret = "";
+    if (this.phase === "signing_in") {
+      retainSignIn(this);
+      return;
+    }
+    this.dispose();
+  }
+
   dispose() {
+    releaseSignIn(this);
     this.cancelSignIn();
     this.generation++;
     this.lifetime.abort();

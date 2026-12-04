@@ -7,6 +7,7 @@
 //! memory. Nothing secret is returned, logged or stored in the database.
 use super::*;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
@@ -47,7 +48,29 @@ pub(crate) enum OAuthErrorV1 {
     Credentials,
     Busy,
     Unsupported,
+    BrowserUnavailable,
     Internal,
+}
+
+impl OAuthErrorV1 {
+    pub(crate) fn category(self) -> &'static str {
+        match self {
+            Self::InvalidInput => "invalid_input",
+            Self::Cancelled => "cancelled",
+            Self::Timeout => "timeout",
+            Self::Offline => "offline",
+            Self::Denied => "denied",
+            Self::StateMismatch => "state_mismatch",
+            Self::Protocol => "protocol",
+            Self::Rejected => "rejected",
+            Self::SignInRequired => "sign_in_required",
+            Self::Credentials => "credentials",
+            Self::Busy => "busy",
+            Self::Unsupported => "unsupported",
+            Self::BrowserUnavailable => "browser_unavailable",
+            Self::Internal => "internal",
+        }
+    }
 }
 
 impl From<OAuthError> for OAuthErrorV1 {
@@ -65,6 +88,7 @@ impl From<OAuthError> for OAuthErrorV1 {
             OAuthError::Credentials => Self::Credentials,
             OAuthError::Busy => Self::Busy,
             OAuthError::Unsupported => Self::Unsupported,
+            OAuthError::BrowserUnavailable => Self::BrowserUnavailable,
             OAuthError::Internal => Self::Internal,
         }
     }
@@ -207,38 +231,91 @@ impl HttpClient for ReqwestHttp {
     }
 }
 
-/// Opens the consent page in the system's default browser.
-struct SystemBrowser;
+/// Opens the consent page in the system's default browser, or falls back to a
+/// Zephium tab when Zephium itself is the default browser or no other browser
+/// can open the link (T-243, T-246).
+struct ConsentOpener {
+    app: tauri::AppHandle,
+    prefer_zephium_tab: bool,
+}
 
-impl BrowserOpener for SystemBrowser {
+fn consent_url_ok(url: &str) -> bool {
+    url.starts_with("https://") && !url.contains(['\0', '\r', '\n'])
+}
+
+impl BrowserOpener for ConsentOpener {
     fn open(&self, url: &str) -> bool {
         // Only the HTTPS consent page the oauth crate built is ever opened.
-        if !url.starts_with("https://") || url.contains(['\0', '\r', '\n']) {
+        if !consent_url_ok(url) {
             return false;
         }
-        open_in_system_browser(url)
+        if !self.prefer_zephium_tab && open_in_system_browser(url) {
+            write_diagnostic(format_args!("oauth: step=open_browser via=system ok=true"));
+            return true;
+        }
+        let via = if self.prefer_zephium_tab {
+            "zephium_tab_default"
+        } else {
+            "zephium_tab_fallback"
+        };
+        let ok = open_in_zephium_tab(&self.app, url);
+        write_diagnostic(format_args!("oauth: step=open_browser via={via} ok={ok}"));
+        ok
     }
+}
+
+fn open_in_zephium_tab(app: &tauri::AppHandle, url: &str) -> bool {
+    if !consent_url_ok(url) || !zephium_core::navigation::is_allowed_str(url) {
+        return false;
+    }
+    let Some(shell) = app.try_state::<Handle>() else {
+        return false;
+    };
+    let dispatched = shell.dispatch(Command::OpenExternal(vec![url.to_owned()]));
+    if dispatched {
+        if let Some(window) = app.get_webview_window(MAIN_LABEL) {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }
+    dispatched
 }
 
 #[cfg(target_os = "windows")]
 fn open_in_system_browser(url: &str) -> bool {
     use windows::core::PCWSTR;
+    use windows::Win32::System::Com::{
+        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+    };
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
     let wide: Vec<u16> = url.encode_utf16().chain([0]).collect();
-    // SAFETY: a NUL-terminated https URL for the plain "open" verb;
-    // ShellExecute reports success as any value above 32.
-    let result = unsafe {
-        ShellExecuteW(
-            None,
-            windows::core::w!("open"),
-            PCWSTR(wide.as_ptr()),
-            None,
-            None,
-            SW_SHOWNORMAL,
-        )
-    };
-    result.0 as isize > 32
+    // ShellExecuteW requires STA COM on the calling thread and may block on
+    // shell extensions; run it on a short-lived dedicated thread so the Tokio
+    // worker is never blocked and COM is always initialized properly.
+    std::thread::spawn(move || {
+        // SAFETY: STA COM initialization paired with CoUninitialize on this
+        // thread when it succeeds, followed by a NUL-terminated https URL for
+        // the plain "open" verb. ShellExecute reports success as > 32.
+        unsafe {
+            let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+            let result = ShellExecuteW(
+                None,
+                windows::core::w!("open"),
+                PCWSTR(wide.as_ptr()),
+                None,
+                None,
+                SW_SHOWNORMAL,
+            );
+            if com.is_ok() {
+                CoUninitialize();
+            }
+            result.0 as isize > 32
+        }
+    })
+    .join()
+    .unwrap_or(false)
 }
 
 #[cfg(target_os = "macos")]
@@ -394,14 +471,73 @@ pub(crate) fn peek_grant(
         })
 }
 
-fn waiting() -> &'static Mutex<Option<Arc<Notify>>> {
-    static WAITING: OnceLock<Mutex<Option<Arc<Notify>>>> = OnceLock::new();
+struct WaitingSlot {
+    id: u64,
+    cancel: Arc<Notify>,
+}
+
+fn waiting() -> &'static Mutex<Option<WaitingSlot>> {
+    static WAITING: OnceLock<Mutex<Option<WaitingSlot>>> = OnceLock::new();
     WAITING.get_or_init(|| Mutex::new(None))
+}
+
+fn next_waiting_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Clears the waiting slot when a sign-in finishes, fails, times out, or is
+/// dropped (T-244). Only removes its own `id`, so a late drop after a cancel
+/// never disturbs a newer sign-in.
+struct WaitingGuard(u64);
+
+impl Drop for WaitingGuard {
+    fn drop(&mut self) {
+        let mut slot = waiting().lock().unwrap_or_else(|e| e.into_inner());
+        if slot.as_ref().is_some_and(|current| current.id == self.0) {
+            *slot = None;
+        }
+    }
+}
+
+fn acquire_waiting() -> Result<(WaitingGuard, Arc<Notify>), OAuthError> {
+    let mut slot = waiting().lock().unwrap_or_else(|e| e.into_inner());
+    if slot.is_some() {
+        return Err(OAuthError::Busy);
+    }
+    let id = next_waiting_id();
+    let cancel = Arc::new(Notify::new());
+    *slot = Some(WaitingSlot {
+        id,
+        cancel: cancel.clone(),
+    });
+    Ok((WaitingGuard(id), cancel))
+}
+
+fn cancel_waiting() -> bool {
+    let slot = waiting().lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(slot) = slot {
+        slot.cancel.notify_waiters();
+        true
+    } else {
+        false
+    }
 }
 
 fn log(command: &str, ok: bool) {
     // Codes only: never a client ID, address, token or URL.
     write_diagnostic(format_args!("oauth: command={command} ok={ok}"));
+}
+
+fn log_outcome(command: &str, error: Option<OAuthErrorV1>) {
+    // Failure category only: never a client ID, address, token or URL (T-245).
+    match error {
+        None => write_diagnostic(format_args!("oauth: command={command} ok=true")),
+        Some(error) => write_diagnostic(format_args!(
+            "oauth: command={command} ok=false category={}",
+            error.category()
+        )),
+    }
 }
 
 fn gate(caller: &WebviewWindow, command: &'static str) -> Reply<()> {
@@ -440,9 +576,18 @@ pub(crate) async fn oauth_sign_in(
         &client_id,
         client_secret,
     );
+    let prefer_zephium_tab =
+        tauri::async_runtime::spawn_blocking(crate::default_browser::is_default_blocking)
+            .await
+            .unwrap_or(false);
+    let opener = ConsentOpener {
+        app: caller.app_handle().clone(),
+        prefer_zephium_tab,
+    };
     let outcome = match purposes_of(purposes) {
         Ok(purposes) => {
             sign_in(
+                &opener,
                 provider,
                 client_id,
                 tenant,
@@ -453,11 +598,13 @@ pub(crate) async fn oauth_sign_in(
         }
         Err(error) => Err(error),
     };
-    log("sign_in", outcome.is_ok());
-    outcome.map_err(Into::into)
+    let outcome: Reply<OAuthGrantV1> = outcome.map_err(Into::into);
+    log_outcome("sign_in", outcome.as_ref().err().copied());
+    outcome
 }
 
 async fn sign_in(
+    opener: &dyn BrowserOpener,
     provider: OAuthProviderV1,
     client_id: String,
     tenant: Option<String>,
@@ -474,18 +621,11 @@ async fn sign_in(
             .then_some(tenant)
             .flatten(),
     };
-    let cancel = Arc::new(Notify::new());
-    {
-        let mut slot = waiting().lock().unwrap_or_else(|e| e.into_inner());
-        if slot.is_some() {
-            return Err(OAuthError::Busy);
-        }
-        *slot = Some(cancel.clone());
-    }
+    let (_guard, cancel) = acquire_waiting()?;
     let http = ReqwestHttp::new();
-    let result = flow::sign_in(
+    let grant = flow::sign_in(
         &http,
-        &SystemBrowser,
+        opener,
         SignInRequest {
             config: &config,
             client_secret,
@@ -494,9 +634,7 @@ async fn sign_in(
         },
         &cancel,
     )
-    .await;
-    *waiting().lock().unwrap_or_else(|e| e.into_inner()) = None;
-    let grant = result?;
+    .await?;
     let expires = u32::try_from(GRANT_TTL.as_secs()).unwrap_or(u32::MAX);
     let handle = keep_grant(grant)?;
     Ok(OAuthGrantV1 {
@@ -513,10 +651,10 @@ async fn sign_in(
 #[specta::specta]
 pub(crate) fn oauth_cancel_sign_in(caller: WebviewWindow) -> Reply<()> {
     gate(&caller, "oauth_cancel_sign_in")?;
-    if let Some(cancel) = waiting().lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        cancel.notify_one();
-    }
-    log("cancel_sign_in", true);
+    let cancelled = cancel_waiting();
+    write_diagnostic(format_args!(
+        "oauth: command=cancel_sign_in active={cancelled}"
+    ));
     Ok(())
 }
 
@@ -638,9 +776,30 @@ mod tests {
 
     #[test]
     fn the_browser_opener_refuses_non_https_urls() {
-        assert!(!SystemBrowser.open("http://example.com/"));
-        assert!(!SystemBrowser.open("file:///c:/windows/system32/calc.exe"));
-        assert!(!SystemBrowser.open("https://example.com/\r\nx"));
+        assert!(!consent_url_ok("http://example.com/"));
+        assert!(!consent_url_ok("file:///c:/windows/system32/calc.exe"));
+        assert!(!consent_url_ok("https://example.com/\r\nx"));
+        assert!(consent_url_ok(
+            "https://accounts.google.com/o/oauth2/v2/auth"
+        ));
+    }
+
+    #[test]
+    fn waiting_slot_clears_on_drop_and_cancel_frees_for_retry() {
+        let _ = cancel_waiting();
+        let (first_guard, _first_cancel) = acquire_waiting().expect("first slot");
+        assert_eq!(acquire_waiting().err(), Some(OAuthError::Busy));
+        // Dropping the guard clears the slot (even without cancel).
+        drop(first_guard);
+        let (second_guard, _second_cancel) = acquire_waiting().expect("slot free after drop");
+        // Cancel immediately frees the slot for a retry.
+        assert!(cancel_waiting());
+        let (third_guard, _third_cancel) = acquire_waiting().expect("slot free after cancel");
+        // Dropping the cancelled guard must not disturb the newer sign-in.
+        drop(second_guard);
+        assert_eq!(acquire_waiting().err(), Some(OAuthError::Busy));
+        drop(third_guard);
+        assert!(!cancel_waiting());
     }
 
     #[test]
@@ -687,6 +846,14 @@ mod tests {
         assert_eq!(
             OAuthErrorV1::from(OAuthError::StateMismatch),
             OAuthErrorV1::StateMismatch
+        );
+        assert_eq!(
+            OAuthErrorV1::from(OAuthError::BrowserUnavailable),
+            OAuthErrorV1::BrowserUnavailable
+        );
+        assert_eq!(
+            OAuthErrorV1::BrowserUnavailable.category(),
+            "browser_unavailable"
         );
     }
 }

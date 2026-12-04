@@ -8,6 +8,7 @@
 
 use std::time::Duration;
 
+use futures::stream::{FuturesUnordered, StreamExt};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
@@ -25,7 +26,7 @@ pub const MAX_STATE_BYTES: usize = 256;
 /// How long one connection may take to send its request head.
 pub const READ_TIMEOUT: Duration = Duration::from_secs(5);
 /// Connections served before the sign-in gives up.
-pub const MAX_CONNECTIONS: usize = 8;
+pub const MAX_CONNECTIONS: usize = 16;
 
 /// What the redirect said.
 #[derive(Debug, Eq, PartialEq)]
@@ -90,6 +91,7 @@ pub fn parse_request(head: &[u8], port: u16) -> Parsed {
     // names are served, which also defeats DNS rebinding.
     let host_ok = header_value(&headers, "host").is_some_and(|host| {
         host == format!("127.0.0.1:{port}")
+            || host == format!("[::1]:{port}")
             || host.eq_ignore_ascii_case(&format!("localhost:{port}"))
     });
     if !host_ok {
@@ -199,15 +201,56 @@ async fn read_head(stream: &mut TcpStream) -> Option<Vec<u8>> {
     .flatten()
 }
 
-/// A bound loopback listener.
+/// A bound loopback listener (IPv4, plus best-effort IPv6 on the same port so
+/// `http://localhost:<port>/` works without IPv6 fallback delay on Windows).
 #[derive(Debug)]
 pub struct Loopback {
     listener: TcpListener,
+    listener_v6: Option<TcpListener>,
     port: u16,
 }
 
+async fn accept_any(v4: &TcpListener, v6: Option<&TcpListener>) -> std::io::Result<TcpStream> {
+    match v6 {
+        Some(v6) => tokio::select! {
+            res = v4.accept() => res.map(|(stream, _)| stream),
+            res = v6.accept() => res.map(|(stream, _)| stream),
+        },
+        None => v4.accept().await.map(|(stream, _)| stream),
+    }
+}
+
+async fn handle_connection(
+    mut stream: TcpStream,
+    port: u16,
+    expected_state: String,
+) -> Option<Result<Zeroizing<String>>> {
+    let Some(head) = read_head(&mut stream).await else {
+        respond(&mut stream, 400).await;
+        return None;
+    };
+    match parse_request(&head, port) {
+        Parsed::Ignore(status) => {
+            respond(&mut stream, status).await;
+            None
+        }
+        Parsed::Callback(callback) => {
+            if !same(&callback.state, &expected_state) {
+                respond(&mut stream, 400).await;
+                return None;
+            }
+            respond(&mut stream, 200).await;
+            Some(match callback.outcome {
+                Outcome::Code(code) => Ok(Zeroizing::new(code)),
+                Outcome::Denied => Err(OAuthError::Denied),
+            })
+        }
+    }
+}
+
 impl Loopback {
-    /// Binds `127.0.0.1` on a random free port. Never a wildcard address.
+    /// Binds `127.0.0.1` on a random free port (and best-effort `[::1]` on the
+    /// same port). Never a wildcard address.
     pub async fn bind() -> Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", 0))
             .await
@@ -216,7 +259,12 @@ impl Loopback {
             .local_addr()
             .map_err(|_| OAuthError::Internal)?
             .port();
-        Ok(Self { listener, port })
+        let listener_v6 = TcpListener::bind(("::1", port)).await.ok();
+        Ok(Self {
+            listener,
+            listener_v6,
+            port,
+        })
     }
 
     /// The port.
@@ -241,11 +289,13 @@ impl Loopback {
     /// Waits for the redirect and returns its code. Gives up after `wait`
     /// ([`OAuthError::Timeout`]), on `cancel` ([`OAuthError::Cancelled`]),
     /// after [`MAX_CONNECTIONS`] connections without a redirect
-    /// ([`OAuthError::Protocol`]). A redirect with another `state` (a stray
-    /// request, another sign-in) is answered 400 and does not end this one: it
-    /// counts against the connection limit and the overall wait, so a local
-    /// process that finds the port cannot cancel the sign-in. Consumes the
-    /// listener: the port closes when this returns.
+    /// ([`OAuthError::Protocol`]). Accepted connections are served concurrently
+    /// so an idle browser preconnect socket never stalls the real callback.
+    /// A redirect with another `state` (a stray request, another sign-in) is
+    /// answered 400 and does not end this one: it counts against the connection
+    /// limit and the overall wait, so a local process that finds the port
+    /// cannot cancel the sign-in. Consumes the listener: the port closes when
+    /// this returns.
     pub async fn receive(
         self,
         expected_state: &str,
@@ -253,37 +303,38 @@ impl Loopback {
         cancel: &Notify,
     ) -> Result<Zeroizing<String>> {
         let deadline = Instant::now() + wait;
-        for _ in 0..MAX_CONNECTIONS {
-            let mut stream = tokio::select! {
+        let mut accepted_count = 0usize;
+        let mut in_flight = FuturesUnordered::new();
+        loop {
+            if accepted_count >= MAX_CONNECTIONS && in_flight.is_empty() {
+                return Err(OAuthError::Protocol);
+            }
+            tokio::select! {
                 () = cancel.notified() => return Err(OAuthError::Cancelled),
-                accepted = timeout_at(deadline, self.listener.accept()) => {
+                Some(outcome) = in_flight.next(), if !in_flight.is_empty() => {
+                    if let Some(result) = outcome {
+                        return result;
+                    }
+                }
+                accepted = timeout_at(deadline, accept_any(&self.listener, self.listener_v6.as_ref())), if accepted_count < MAX_CONNECTIONS => {
                     match accepted {
                         Err(_) => return Err(OAuthError::Timeout),
                         Ok(Err(_)) => continue,
-                        Ok(Ok((stream, _))) => stream,
+                        Ok(Ok(stream)) => {
+                            accepted_count += 1;
+                            in_flight.push(handle_connection(
+                                stream,
+                                self.port,
+                                expected_state.to_owned(),
+                            ));
+                        }
                     }
                 }
-            };
-            let Some(head) = read_head(&mut stream).await else {
-                respond(&mut stream, 400).await;
-                continue;
-            };
-            match parse_request(&head, self.port) {
-                Parsed::Ignore(status) => respond(&mut stream, status).await,
-                Parsed::Callback(callback) => {
-                    if !same(&callback.state, expected_state) {
-                        respond(&mut stream, 400).await;
-                        continue;
-                    }
-                    respond(&mut stream, 200).await;
-                    return match callback.outcome {
-                        Outcome::Code(code) => Ok(Zeroizing::new(code)),
-                        Outcome::Denied => Err(OAuthError::Denied),
-                    };
+                () = tokio::time::sleep_until(deadline), if accepted_count >= MAX_CONNECTIONS => {
+                    return Err(OAuthError::Timeout);
                 }
             }
         }
-        Err(OAuthError::Protocol)
     }
 }
 
@@ -537,5 +588,37 @@ mod tests {
         assert!(same("abc", "abc"));
         assert!(!same("abc", "abd"));
         assert!(!same("abc", "abcd"));
+    }
+
+    #[test]
+    fn accepts_ipv6_loopback_host_header() {
+        let parsed = parse_request(&get("/?code=v6&state=s", "[::1]:5000"), 5000);
+        assert_eq!(
+            parsed,
+            Parsed::Callback(Callback {
+                state: "s".into(),
+                outcome: Outcome::Code("v6".into())
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn an_idle_preconnect_socket_does_not_stall_the_callback() {
+        let loopback = Loopback::bind().await.unwrap();
+        let port = loopback.port();
+        let cancel = Notify::new();
+        let host = format!("127.0.0.1:{port}");
+        let client = async {
+            // Hold a silent socket open (as Chromium preconnect does) while
+            // sending the real redirect on a second socket.
+            let _idle = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            send(port, &get("/?code=fast&state=s", &host)).await
+        };
+        let (result, reply) = tokio::join!(
+            loopback.receive("s", Duration::from_secs(3), &cancel),
+            client
+        );
+        assert!(reply.starts_with("HTTP/1.1 200"));
+        assert_eq!(&*result.unwrap(), "fast");
     }
 }

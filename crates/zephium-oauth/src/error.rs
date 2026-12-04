@@ -42,6 +42,9 @@ pub enum OAuthError {
     /// The platform has no vault.
     #[error("unsupported")]
     Unsupported,
+    /// Neither the system browser nor an in-app tab could open the sign-in page.
+    #[error("browser unavailable")]
+    BrowserUnavailable,
     /// A local failure that is none of the above.
     #[error("internal")]
     Internal,
