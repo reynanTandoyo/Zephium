@@ -95,6 +95,12 @@ pub const KEYS: &[&str] = &[
     "permissions.default.popups",
     "permissions.default.downloads",
     "permissions.default.app_links",
+    "blocker.list.annoyances",
+    "blocker.list.cookies",
+    "blocker.list.social",
+    "blocker.list.malware",
+    "blocker.list.adguard_extra",
+    "blocker.list.ublock_extra",
 ];
 
 /// SmartScreen ships on. Only an explicit persisted false disables the
@@ -413,6 +419,12 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "notifications.enabled"
         | "focus.notifications"
         | "work.notifications"
+        | "blocker.list.annoyances"
+        | "blocker.list.cookies"
+        | "blocker.list.social"
+        | "blocker.list.malware"
+        | "blocker.list.adguard_extra"
+        | "blocker.list.ublock_extra"
         | "focus.breaks" => {
             matches!(value, "true" | "false")
         }

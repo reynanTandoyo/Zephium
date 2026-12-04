@@ -226,6 +226,11 @@ impl PolicyCatalog {
             }
         }
     }
+
+    /// Loads the static source catalog for composition with optional sources.
+    pub fn load_static(&self) -> Result<StaticPolicyCatalog, BlockerCompileFailure> {
+        self.load()
+    }
 }
 
 impl StaticPolicyCatalog {
@@ -280,6 +285,18 @@ impl StaticPolicyCatalog {
     /// rather than pretending an empty policy provides protection.
     pub fn empty() -> Self {
         Self::default()
+    }
+
+    /// Returns a validated catalog combining these base sources with additional
+    /// optional sources (preserving all resource and rule limits).
+    pub fn with_extra_sources(&self, extra: Vec<PolicySource>) -> Result<Self, CatalogError> {
+        if extra.is_empty() {
+            return Ok(self.clone());
+        }
+        let mut combined = Vec::with_capacity(self.sources.len() + extra.len());
+        combined.extend(self.sources.iter().cloned());
+        combined.extend(extra);
+        Self::new(combined)
     }
 
     fn instantiate(&self) -> Vec<FilterSource> {

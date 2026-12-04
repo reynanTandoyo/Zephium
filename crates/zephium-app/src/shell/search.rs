@@ -343,7 +343,8 @@ impl Shell {
                 self.operation_set_app_setting("appearance".into(), id[6..].into())
             }
             SearchAction::RunCommand { id }
-                if matches!(id.as_str(), "split.choose" | "sidebar.toggleCompact") =>
+                if matches!(id.as_str(), "split.choose" | "sidebar.toggleCompact")
+                    || id.starts_with("settings.section.") =>
             {
                 (self.emit)(Projection::UiCommand(id));
                 operation_result(OperationOutcome::Applied, OperationReason::MutationApplied)
@@ -506,7 +507,7 @@ impl Shell {
                     .filter(|_| matches!(scope, SearchScope::All | SearchScope::Commands))
                     .filter(|c| {
                         c.id != "launcher.toggle"
-                            && !matches!(c.group, commands::Group::Work | commands::Group::Keys)
+                            && !matches!(c.group, commands::Group::Keys)
                             && commands::feature_of(c.id).is_none_or(|feature| {
                                 zephium_core::preferences::feature_enabled(
                                     |key| self.store.app_setting(key),
@@ -515,7 +516,7 @@ impl Shell {
                             })
                     })
                     .filter(|c| c.title.to_lowercase().contains(&needle))
-                    .take(3)
+                    .take(5)
                     .map(|c| SearchResult {
                         kind: "command".into(),
                         title: c.title.into(),
@@ -524,6 +525,43 @@ impl Shell {
                         action: SearchAction::RunCommand { id: c.id.into() },
                     }),
             );
+
+            // T-281: offer kept sites (Essentials catalog) even when not open,
+            // deduplicated against open tabs and placed behind them.
+            if !self.search_is_newtab() && matches!(scope, SearchScope::All) && !needle.is_empty() {
+                let open_hosts: std::collections::HashSet<String> = results
+                    .iter()
+                    .filter(|r| r.kind == "tab")
+                    .map(|r| r.detail.to_ascii_lowercase())
+                    .collect();
+                results.extend(
+                    kept_sites::KEPT_SITES
+                        .iter()
+                        .filter(|site| {
+                            site.title.to_ascii_lowercase().contains(&needle)
+                                || site.url.to_ascii_lowercase().contains(&needle)
+                        })
+                        .filter(|site| {
+                            url::Url::parse(site.url)
+                                .ok()
+                                .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+                                .is_none_or(|host| {
+                                    let bare = host.strip_prefix("www.").unwrap_or(&host);
+                                    !open_hosts.contains(&host) && !open_hosts.contains(bare)
+                                })
+                        })
+                        .take(2)
+                        .map(|site| SearchResult {
+                            kind: "bookmark".into(),
+                            title: site.title.into(),
+                            detail: site.url.into(),
+                            icon: self.icon_ref_for_url(self.search_surface(), profile, site.url),
+                            action: SearchAction::OpenUrl {
+                                url: site.url.into(),
+                            },
+                        }),
+                );
+            }
 
             // Caps belong to `publish_search`, which alone sees the merged
             // set. Trimming here would discard a local match before a late

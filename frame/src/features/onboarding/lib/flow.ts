@@ -1,11 +1,12 @@
 export type Step =
-  "welcome" | "import" | "essentials" | "passwords" | "launcher" | "work" | "ai" | "ready";
+  "welcome" | "import" | "essentials" | "passwords" | "vpn" | "launcher" | "work" | "ai" | "ready";
 
 export const STEPS: readonly Step[] = [
   "welcome",
   "import",
   "essentials",
   "passwords",
+  "vpn",
   "launcher",
   "work",
   "ai",

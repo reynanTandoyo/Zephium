@@ -42,37 +42,36 @@ it("has no Account page: every section belongs to a group", async () => {
   );
 });
 
-it("groups sections as Features, Browser, AI, Work, Tools and App with stable ids", async () => {
+it("groups sections as Features, App, Browser, AI, Work, Mail, Calendar and Tools with stable ids", async () => {
   const { groups, sections } = await import("../lib/settings-model");
   const listed = (group: string) =>
     sections.filter((section) => section.group === group).map((section) => section.id);
   expect(groups.map((group) => group.id)).toEqual([
     "features",
+    "app",
     "browser",
     "ai",
     "work",
     "mail",
     "calendar",
     "tools",
-    "app",
   ]);
   expect(listed("mail")).toEqual(["mail"]);
   expect(listed("calendar")).toEqual(["calendar"]);
   expect(listed("features")).toEqual(["features", "notifications", "permissions", "accounts"]);
-  expect(listed("browser").filter((id) => id !== "profiles")).toEqual([
+  expect(listed("app")).toEqual([
     "general",
     "appearance",
-    "tabs",
-    "newtab",
-    "search",
     "privacy",
     "performance",
+    "profiles",
+    "shortcuts",
+    "about",
   ]);
+  expect(listed("browser")).toEqual(["tabs", "newtab", "search"]);
   expect(listed("ai")).toEqual(["ai", "skills", "memory", "sites"]);
   expect(listed("work")).toEqual(["work", "mcp"]);
   expect(listed("tools")).toEqual(["focus"]);
-  expect(listed("features")).toEqual(["features", "notifications", "permissions", "accounts"]);
-  expect(listed("app")).toEqual(["shortcuts", "about"]);
   expect(sections).toHaveLength(new Set(sections.map((section) => section.id)).size);
 });
 it("finds every real tab option", async () => {
@@ -116,16 +115,13 @@ it("takes each feature's pages out of navigation and search while its switch is 
   const tree = () => shownGroups().map((group) => [group.id, group.items.map((item) => item.id)]);
   expect(tree()).toEqual([
     ["features", ["features", "notifications", "permissions", "accounts"]],
-    [
-      "browser",
-      ["general", "appearance", "tabs", "newtab", "search", "privacy", "performance", "profiles"],
-    ],
+    ["app", ["general", "appearance", "privacy", "performance", "profiles", "shortcuts", "about"]],
+    ["browser", ["tabs", "newtab", "search"]],
     ["ai", ["ai", "skills", "memory", "sites"]],
     ["work", ["work", "mcp"]],
     ["mail", ["mail"]],
     ["calendar", ["calendar"]],
     ["tools", ["focus"]],
-    ["app", ["shortcuts", "about"]],
   ]);
 
   off.add("ai");
@@ -151,13 +147,10 @@ it("takes each feature's pages out of navigation and search while its switch is 
   off.add("time");
   expect(tree()).toEqual([
     ["features", ["features", "notifications", "permissions", "accounts"]],
-    [
-      "browser",
-      ["general", "appearance", "tabs", "newtab", "search", "privacy", "performance", "profiles"],
-    ],
+    ["app", ["general", "appearance", "privacy", "performance", "profiles", "shortcuts", "about"]],
+    ["browser", ["tabs", "newtab", "search"]],
     ["mail", ["mail"]],
     ["calendar", ["calendar"]],
-    ["app", ["shortcuts", "about"]],
   ]);
   expect(effectiveSection("focus").id).toBe("features");
   expect(effectiveSection("general").id).toBe("general");
@@ -177,7 +170,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
     searchSettings("notifications").some((result) => result.target === "mail.notifications"),
   ).toBe(false);
   expect(searchSettings("calendar").map((result) => result.target)).toContain("calendar.enabled");
-  expect(tree().map(([id]) => id)).toEqual(["features", "browser", "app"]);
+  expect(tree().map(([id]) => id)).toEqual(["features", "app", "browser"]);
   expect(effectiveSection("mail").id).toBe("features");
   expect(effectiveSection("calendar").id).toBe("features");
   expect(searchSections("accounts").some((s) => s.id === "mail" || s.id === "calendar")).toBe(
@@ -188,12 +181,12 @@ it("takes each feature's pages out of navigation and search while its switch is 
   expect(effectiveSection("accounts").id).toBe("features");
   expect(searchSections("accounts").some((section) => section.id === "accounts")).toBe(false);
   off.delete("mail");
-  expect(tree().map(([id]) => id)).toEqual(["features", "browser", "mail", "app"]);
+  expect(tree().map(([id]) => id)).toEqual(["features", "app", "browser", "mail"]);
   expect(effectiveSection("mail").id).toBe("mail");
   expect(effectiveSection("accounts").id).toBe("accounts");
   off.add("mail");
   off.delete("calendar");
-  expect(tree().map(([id]) => id)).toEqual(["features", "browser", "calendar", "app"]);
+  expect(tree().map(([id]) => id)).toEqual(["features", "app", "browser", "calendar"]);
   off.delete("mail");
   off.add("calendar");
   vi.doUnmock("$domain/preferences");

@@ -13,6 +13,8 @@ mod manifest;
 mod official;
 #[cfg(feature = "official-https")]
 mod official_store;
+#[cfg(feature = "official-https")]
+pub mod optional_lists;
 mod types;
 
 #[cfg(any(feature = "tuf", feature = "official-https"))]
@@ -54,6 +56,10 @@ pub use types::{RepositoryConfig, RepositoryId};
 mod catalog_worker;
 #[cfg(any(feature = "tuf", feature = "official-https"))]
 pub use catalog_worker::CatalogUpdateWorker;
+#[cfg(feature = "official-https")]
+pub use optional_lists::{
+    OptionalListCache, OptionalListSelection, OptionalRefreshReport, MAX_OPTIONAL_LIST_BYTES,
+};
 
 #[cfg(not(any(feature = "tuf", feature = "official-https")))]
 mod disabled_worker {

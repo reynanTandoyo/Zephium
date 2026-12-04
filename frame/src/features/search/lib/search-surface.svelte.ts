@@ -29,6 +29,14 @@ export type Destination = {
 /** Short confirmation of something done without leaving the launcher. */
 export type SurfaceNotice = "opened" | "copied" | "answer";
 
+export type ExtraLauncherRow = {
+  id: string;
+  title: string;
+  section: ResultSection;
+  icon?: IconSvgElement | null;
+  run: () => void | Promise<void>;
+};
+
 export type SurfaceRow = {
   id: string;
   title: string;
@@ -40,6 +48,8 @@ export type SurfaceRow = {
   keys?: string[];
   /** Set on the row that answers arithmetic typed into the field. */
   calculation?: Calculation;
+  /** Optional local action for extra launcher rows (Settings, Ask AI; T-256). */
+  onRun?: () => void | Promise<void>;
 };
 
 /** Shared behaviour for both search hosts. The floating launcher and the New
@@ -56,6 +66,8 @@ export function createSearchSurface(options: {
   captureKeys?: string[];
   /** The presentation offers only sites: no destinations and no capture. */
   sitesOnly?: () => boolean;
+  /** Optional extra result rows appended behind native sections and caps (T-256). */
+  extraRows?: (query: string) => ExtraLauncherRow[];
 }) {
   const anchored = options.tabId !== null;
 
@@ -175,6 +187,20 @@ export function createSearchSurface(options: {
       icon: destination.icon,
       keys: destination.keys,
     })),
+    ...(query.trim() && !anchored && !options.sitesOnly?.() && options.extraRows
+      ? options
+          .extraRows(query.trim())
+          .slice(0, 4)
+          .map((extra) => ({
+            id: extra.id,
+            title: extra.title,
+            section: extra.section,
+            result: null,
+            tool: null,
+            icon: extra.icon ?? null,
+            onRun: extra.run,
+          }))
+      : []),
     // Anything typed can become a task, last so it never displaces the page or
     // search the line most often means.
     ...(query.trim() && !anchored && !options.sitesOnly?.() && options.onCapture
@@ -253,6 +279,11 @@ export function createSearchSurface(options: {
       options.onTool(row.tool);
       return;
     }
+    if (row.onRun) {
+      fulfilled = true;
+      await row.onRun();
+      return;
+    }
     const expected = controller?.context();
     if (!row.result || !expected) return;
     // A mini window's launcher opens only in the foreground, as native does.
@@ -290,7 +321,7 @@ export function createSearchSurface(options: {
    *  for the answer rather than doing nothing. */
   /** A destination, a capture or an answer does not depend on native. */
   const local = (row: SurfaceRow) =>
-    !!row.tool || row.id === CAPTURE_ID || row.id === CALCULATION_ID;
+    !!row.tool || !!row.onRun || row.id === CAPTURE_ID || row.id === CALCULATION_ID;
 
   function activate(row: SurfaceRow, background = false) {
     background = foregroundOnly(background);

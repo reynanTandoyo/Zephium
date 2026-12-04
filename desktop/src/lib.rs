@@ -117,6 +117,7 @@ mod page_assist;
 mod page_source;
 #[cfg(target_os = "macos")]
 mod panel;
+mod pdf;
 mod platform;
 mod presence;
 mod private_window;
@@ -2182,11 +2183,18 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             site_permission_set,
             blocker_status,
             blocker_stats,
+            blocker_protection_summary,
             blocker_set_enabled,
             blocker_site_change,
             blocker_picker,
             blocker_retry,
             blocker_refresh_sources,
+            pdf::pdf_open_dialog,
+            pdf::pdf_read_chunk,
+            pdf::pdf_save,
+            pdf::pdf_save_as,
+            pdf::pdf_close,
+            pdf::pdf_extract_text,
             profiles_delete,
             profiles::profiles_get,
             profiles::profiles_create,
@@ -3032,6 +3040,53 @@ fn tabs_bootstrap(caller: WebviewWindow, shell: State<'_, Handle>) {
     shell.dispatch(Command::Bootstrap);
     // Fork: the default Essentials, once per install (a no-op afterwards).
     shell.dispatch(Command::SeedDefaultEssentials);
+}
+
+static PROTECTION_RECORDER: OnceLock<zephium_blocker::ProtectionRecorder> = OnceLock::new();
+
+fn protection_recorder() -> &'static zephium_blocker::ProtectionRecorder {
+    PROTECTION_RECORDER.get_or_init(zephium_blocker::ProtectionRecorder::new)
+}
+
+#[tauri::command]
+#[specta::specta]
+fn blocker_protection_summary(
+    caller: WebviewWindow,
+    site: Option<String>,
+) -> zephium_ipc::ProtectionSummaryView {
+    if !authorize(&caller, CallerPolicy::Main, "blocker_protection_summary") {
+        return zephium_ipc::ProtectionSummaryView::default();
+    }
+    let snap = protection_recorder().snapshot(site.as_deref());
+    let map_kind = |kind: zephium_blocker::BlockedKind| match kind {
+        zephium_blocker::BlockedKind::Ad => zephium_ipc::BlockedKindView::Ad,
+        zephium_blocker::BlockedKind::Tracker => zephium_ipc::BlockedKindView::Tracker,
+        zephium_blocker::BlockedKind::Script => zephium_ipc::BlockedKindView::Script,
+        zephium_blocker::BlockedKind::Element => zephium_ipc::BlockedKindView::Element,
+    };
+    let map_counts =
+        |counts: zephium_blocker::ProtectionCounts| zephium_ipc::ProtectionCountsView {
+            total: u32::try_from(counts.total).unwrap_or(u32::MAX),
+            ads: u32::try_from(counts.ads).unwrap_or(u32::MAX),
+            trackers: u32::try_from(counts.trackers).unwrap_or(u32::MAX),
+            scripts: u32::try_from(counts.scripts).unwrap_or(u32::MAX),
+            elements: u32::try_from(counts.elements).unwrap_or(u32::MAX),
+        };
+    let map_item = |item: zephium_blocker::BlockedItemRecord| zephium_ipc::BlockedItemView {
+        domain: item.domain,
+        kind: map_kind(item.kind),
+        source_list: item.source_list,
+        rule: item.rule,
+        count: item.count,
+    };
+    zephium_ipc::ProtectionSummaryView {
+        site: snap.site,
+        page_counts: map_counts(snap.page_counts),
+        total_counts: map_counts(snap.total_counts),
+        page_items: snap.page_items.into_iter().map(map_item).collect(),
+        recent_items: snap.recent_items.into_iter().map(map_item).collect(),
+        paused: false,
+    }
 }
 
 static BLOCKER_STATS_QUERY_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
@@ -4153,6 +4208,8 @@ fn apply_native_materials(app: &tauri::AppHandle, mode: &str) {
         }
     }
 }
+
+static MANAGED_BLOCKER: OnceLock<Arc<ManagedBlocker>> = OnceLock::new();
 
 pub(crate) fn app_setting(key: &str) -> Option<String> {
     APP_STORE.get().and_then(|store| store.app_setting(key))
@@ -5660,6 +5717,21 @@ fn setting_set(
                     )
                 })
                 .unwrap_or_else(|_| rejected_operation());
+        }
+        if key.starts_with("blocker.list.") {
+            let changed_key = key.clone();
+            let changed_value = value.clone();
+            if let Some(blocker) = MANAGED_BLOCKER.get().cloned() {
+                let selection =
+                    zephium_blocker_service::OptionalListSelection::from_preferences(|pref_key| {
+                        if pref_key == changed_key {
+                            changed_value == "true"
+                        } else {
+                            app_setting(pref_key).as_deref() == Some("true")
+                        }
+                    });
+                let _ = blocker.apply_optional_lists(selection);
+            }
         }
         return dispatch_operation(&app, &shell, Command::SetAppSetting { key, value });
     }
@@ -7980,6 +8052,14 @@ fn finish_browser_setup(
                 "failed to start managed content-policy service: {error}"
             ))
         })?;
+    let _ = MANAGED_BLOCKER.set(blocker.clone());
+    let startup_optional =
+        zephium_blocker_service::OptionalListSelection::from_preferences(|pref_key| {
+            app_setting(pref_key).as_deref() == Some("true")
+        });
+    if !startup_optional.is_empty() {
+        let _ = blocker.apply_optional_lists(startup_optional);
+    }
     let startup_blocker = app
         .try_state::<StartupBlocker>()
         .ok_or_else(|| std::io::Error::other("startup blocker cleanup owner is unavailable"))?;

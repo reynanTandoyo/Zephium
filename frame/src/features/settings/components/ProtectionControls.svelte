@@ -6,6 +6,8 @@
   import SettingsRow from "$shared/ui/SettingsRow";
   import Switch from "$shared/ui/Switch";
   import Button from "$shared/ui/Button";
+  import PreferenceSwitch from "./PreferenceSwitch.svelte";
+  import ProtectionView from "./ProtectionView.svelte";
 
   let status = $derived(blocker.status());
   let busy = $state(false);
@@ -83,7 +85,15 @@
     >
   {/if}
   {#if message}<p class="feedback" role="status">{message}</p>{/if}
+  <PreferenceSwitch id="blocker.list.annoyances" preference="blocker.list.annoyances" />
+  <PreferenceSwitch id="blocker.list.cookies" preference="blocker.list.cookies" />
+  <PreferenceSwitch id="blocker.list.social" preference="blocker.list.social" />
+  <PreferenceSwitch id="blocker.list.malware" preference="blocker.list.malware" />
+  <PreferenceSwitch id="blocker.list.adguard_extra" preference="blocker.list.adguard_extra" />
+  <PreferenceSwitch id="blocker.list.ublock_extra" preference="blocker.list.ublock_extra" />
 </SettingsGroup>
+
+<ProtectionView />
 
 <style>
   .feedback {

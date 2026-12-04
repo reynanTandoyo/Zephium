@@ -87,6 +87,84 @@ impl OfficialFilter {
     }
 }
 
+/// User-selected optional filter lists fetched at runtime over HTTPS.
+///
+/// None of these lists are bundled into the application installer.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum OptionalFilter {
+    /// Fanboy's Annoyance List.
+    Annoyances,
+    /// EasyList Cookie List.
+    Cookies,
+    /// Fanboy's Social Blocking List.
+    Social,
+    /// Online Malicious URL Blocklist (URLHaus).
+    Malware,
+    /// AdGuard Tracking Protection filter list.
+    AdguardExtra,
+    /// uBlock Origin extra annoyances filter list.
+    UblockExtra,
+}
+
+impl OptionalFilter {
+    /// Every optional source, in deterministic catalog order.
+    pub const ALL: [Self; 6] = [
+        Self::Annoyances,
+        Self::Cookies,
+        Self::Social,
+        Self::Malware,
+        Self::AdguardExtra,
+        Self::UblockExtra,
+    ];
+
+    /// Fixed canonical HTTPS URL. No caller-controlled URL is accepted.
+    pub const fn url(self) -> &'static str {
+        match self {
+            Self::Annoyances => "https://easylist.to/easylist/fanboy-annoyance.txt",
+            Self::Cookies => "https://easylist-downloads.adblockplus.org/easylist-cookie.txt",
+            Self::Social => "https://easylist.to/easylist/fanboy-social.txt",
+            Self::Malware => {
+                "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-online.txt"
+            }
+            Self::AdguardExtra => "https://filters.adtidy.org/extension/ublock/filters/3.txt",
+            Self::UblockExtra => {
+                "https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt"
+            }
+        }
+    }
+
+    /// Stable source identifier, as compiled.
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Annoyances => "optional-annoyances",
+            Self::Cookies => "optional-cookies",
+            Self::Social => "optional-social",
+            Self::Malware => "optional-malware",
+            Self::AdguardExtra => "optional-adguard-extra",
+            Self::UblockExtra => "optional-ublock-extra",
+        }
+    }
+
+    /// Corresponding persisted boolean preference key.
+    pub const fn preference_key(self) -> &'static str {
+        match self {
+            Self::Annoyances => "blocker.list.annoyances",
+            Self::Cookies => "blocker.list.cookies",
+            Self::Social => "blocker.list.social",
+            Self::Malware => "blocker.list.malware",
+            Self::AdguardExtra => "blocker.list.adguard_extra",
+            Self::UblockExtra => "blocker.list.ublock_extra",
+        }
+    }
+
+    /// Resolves a preference key to its optional filter, if any.
+    pub fn from_preference_key(key: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|filter| filter.preference_key() == key)
+    }
+}
+
 /// Bounded publisher cache validators, never browsing or profile identifiers.
 #[derive(Clone, Debug, Default)]
 pub struct FilterValidators {
@@ -152,9 +230,27 @@ impl OfficialFilterClient {
         source: OfficialFilter,
         cached: Option<&FilterValidators>,
     ) -> Result<FilterResponse, FilterFetchFailure> {
+        self.fetch_url(source.url(), cached).await
+    }
+
+    /// Fetches one user-enabled optional filter list over HTTPS with the same
+    /// strict size, redirect, and header bounds as official lists.
+    pub async fn fetch_optional(
+        &self,
+        source: OptionalFilter,
+        cached: Option<&FilterValidators>,
+    ) -> Result<FilterResponse, FilterFetchFailure> {
+        self.fetch_url(source.url(), cached).await
+    }
+
+    async fn fetch_url(
+        &self,
+        url: &'static str,
+        cached: Option<&FilterValidators>,
+    ) -> Result<FilterResponse, FilterFetchFailure> {
         let mut request = self
             .0
-            .get(source.url())
+            .get(url)
             .header(ACCEPT, "text/plain")
             .header(ACCEPT_ENCODING, "identity");
         if let Some(cached) = cached {
@@ -167,7 +263,7 @@ impl OfficialFilterClient {
             }
         }
         let response = request.send().await.map_err(|_| FAILURE)?;
-        if response.url().as_str() != source.url() {
+        if response.url().as_str() != url {
             return Err(FAILURE);
         }
         if response.status() == StatusCode::NOT_MODIFIED {
@@ -285,5 +381,22 @@ mod tests {
             Some("202611030030")
         );
         assert_eq!(version_from_date("yesterday"), None);
+    }
+
+    #[test]
+    fn optional_filters_have_https_urls_and_unique_ids() {
+        let mut ids = std::collections::HashSet::new();
+        for filter in OptionalFilter::ALL {
+            assert!(filter.url().starts_with("https://"));
+            assert!(ids.insert(filter.id()));
+            assert_eq!(
+                OptionalFilter::from_preference_key(filter.preference_key()),
+                Some(filter)
+            );
+        }
+        assert_eq!(
+            OptionalFilter::from_preference_key("blocker.list.unknown"),
+            None
+        );
     }
 }

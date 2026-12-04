@@ -13,12 +13,14 @@
   import SiteExceptions from "../SiteExceptions.svelte";
   import PasskeysGroup from "../PasskeysGroup.svelte";
   import PasswordManagerGroup from "../PasswordManagerGroup.svelte";
+  import VpnGroup from "../VpnGroup.svelte";
   import SiteSettings from "../SiteSettings.svelte";
 </script>
 
 <ProtectionControls />
 {#if IS_WINDOWS}<WindowsPrivacy />{/if}
 <PasswordManagerGroup />
+<VpnGroup />
 <PasskeysGroup />
 <SettingsGroup title={m.site_settings_title()} description={m.site_settings_help()}>
   <SiteSettings />

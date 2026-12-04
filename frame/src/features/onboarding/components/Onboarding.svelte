@@ -3,7 +3,7 @@
   import { CheckListIcon, Note01Icon, PuzzleIcon, Shield01Icon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import { browserImport } from "$domain/browser-import";
-  import { passwordManagerListing } from "$domain/extensions";
+  import { passwordManagerListing, vpnExtensionListing } from "$domain/extensions";
   import { tabs } from "$domain/tabs";
   import { preferences } from "$domain/preferences";
   import { commands, type WorkLocalServerV1 } from "$shared/ipc/bindings";
@@ -21,11 +21,13 @@
   import { formName, type Box } from "../lib/formation";
   import { keptSites } from "../lib/kept";
   import { chosen, reset as resetPassword } from "../lib/passwords.svelte";
+  import { chosen as chosenVpn, reset as resetVpn } from "../lib/vpn.svelte";
   import type { Mind } from "../lib/minds";
   import Window from "./Window.svelte";
   import Import from "./steps/Import.svelte";
   import Essentials from "./steps/Essentials.svelte";
   import Passwords from "./steps/Passwords.svelte";
+  import Vpn from "./steps/Vpn.svelte";
   import Launcher from "./steps/Launcher.svelte";
   import Models from "./steps/Models.svelte";
 
@@ -191,6 +193,9 @@
       if (manager)
         void commands.browserOpenUrl(passwordManagerListing(manager), true).catch(() => {});
       resetPassword();
+      const vpn = chosenVpn();
+      if (vpn) void commands.browserOpenUrl(vpnExtensionListing(vpn), true).catch(() => {});
+      resetVpn();
       return;
     }
     leaving = false;
@@ -200,6 +205,7 @@
   const primary = $derived.by((): string => {
     if (step === "import") return imported ? m.onb_continue() : m.onb_skip_step();
     if (step === "passwords") return chosen() ? m.onb_continue() : m.onb_skip_step();
+    if (step === "vpn") return chosenVpn() ? m.onb_continue() : m.onb_skip_step();
     if (step === "ai") return mind ? m.onb_continue() : m.onb_not_now();
     if (step === "ready") return m.onb_start();
     return m.onb_continue();
@@ -222,6 +228,7 @@
     import: { title: m.onb_import_title, body: m.onb_import_body },
     essentials: { title: m.onb_essentials_title, body: m.onb_essentials_body },
     passwords: { title: m.onb_passwords_title, body: m.onb_passwords_body },
+    vpn: { title: m.onb_vpn_title, body: m.onb_vpn_lead },
     launcher: { title: m.onb_launcher_title, body: m.onb_launcher_body },
     work: { title: m.onb_work_title, body: m.onb_work_body },
     ai: { title: m.onb_ai_title, body: m.onb_ai_body },
@@ -327,6 +334,8 @@
           <Essentials {kept} {landing} flights={() => flights} onfailed={failed} />
         {:else if step === "passwords"}
           <Passwords />
+        {:else if step === "vpn"}
+          <Vpn />
         {:else if step === "launcher"}
           <Launcher />
         {:else if step === "ai"}
@@ -606,7 +615,8 @@
     inset-inline: 142px auto;
   }
 
-  .scene[data-scene="passwords"] {
+  .scene[data-scene="passwords"],
+  .scene[data-scene="vpn"] {
     inset-block-start: 236px;
     inset-inline: 142px auto;
   }

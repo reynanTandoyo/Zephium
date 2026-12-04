@@ -4,10 +4,17 @@
 
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import { Globe02Icon, Search01Icon } from "@hugeicons/core-free-icons";
+  import {
+    Globe02Icon,
+    Search01Icon,
+    Settings01Icon,
+    SparklesIcon,
+  } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import type { PanelState, ToolKind } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
+  import { preferences } from "$domain/preferences";
+  import { searchLauncherSettings } from "../lib/settings-index";
   import Icon from "$shared/ui/Icon";
   import FavIcon from "$shared/ui/FavIcon";
   import { favicons } from "$domain/favicons";
@@ -18,6 +25,7 @@
   import {
     createSearchSurface,
     type Destination,
+    type ExtraLauncherRow,
     type SurfaceRow,
   } from "../lib/search-surface.svelte";
 
@@ -26,6 +34,7 @@
     onTool = () => {},
     onDismiss = () => {},
     onCapture,
+    extraRows,
     hidden = [],
     destinations = launcherDestinations((kind) => !hidden.includes(kind)),
   }: {
@@ -36,6 +45,8 @@
     onDismiss?: () => void;
     /** Saves the typed line as a task; resolves to the saved title, or null. */
     onCapture?: (text: string) => Promise<string | null>;
+    /** Extra launcher rows appended behind existing sections and caps (T-256). */
+    extraRows?: (query: string) => ExtraLauncherRow[];
     /** Destinations whose feature is switched off. */
     hidden?: readonly string[];
     destinations?: Destination[];
@@ -49,11 +60,42 @@
     capture: IS_MAC ? ["⌥", "↵"] : ["Alt", "↵"],
   };
 
+  function defaultExtraRows(query: string): ExtraLauncherRow[] {
+    const out: ExtraLauncherRow[] = [];
+    for (const hit of searchLauncherSettings(query).slice(0, 3)) {
+      out.push({
+        id: `setting:${hit.id}`,
+        title: `${m.settings_title()}: ${hit.label()}`,
+        section: "commands",
+        icon: Settings01Icon,
+        run: async () => {
+          await commands.runCommand(`settings.section.${hit.section}`).catch(() => {});
+          await commands.runCommand("browser.settings").catch(() => {});
+          onDismiss();
+        },
+      });
+    }
+    if (preferences.aiEnabled()) {
+      out.push({
+        id: "ask-ai",
+        title: `${m.section_ai()}: ${query}`,
+        section: "commands",
+        icon: SparklesIcon,
+        run: async () => {
+          await commands.runCommand("browser.work").catch(() => {});
+          onDismiss();
+        },
+      });
+    }
+    return out;
+  }
+
   const surface = createSearchSurface({
     tabId: null,
     destinations: untrack(() => destinations),
     onTool: (tool) => onTool(tool),
     onCapture: untrack(() => onCapture),
+    extraRows: (query) => (extraRows ? extraRows(query) : defaultExtraRows(query)),
     captureKeys: keys.capture,
     sitesOnly: () => !!context?.mini,
   });

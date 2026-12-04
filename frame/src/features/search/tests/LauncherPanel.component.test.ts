@@ -898,3 +898,49 @@ test("launcher exposes the prefix shortcut and clears it with empty Backspace", 
   await expect.element(field).toHaveValue("");
   expect(screen.container.querySelector("[data-shortcut]")).toBeNull();
 });
+
+test("extra Launcher sources sit behind existing sections without altering field rect or primary ranking (T-256)", async () => {
+  const ran: string[] = [];
+  const extraRows = (q: string) => [
+    {
+      id: "setting:appearance",
+      title: `Settings: Appearance`,
+      section: "commands" as const,
+      run: () => {
+        ran.push(`settings:${q}`);
+      },
+    },
+    {
+      id: "ask-ai",
+      title: `AI: ${q}`,
+      section: "commands" as const,
+      run: () => {
+        ran.push(`ai:${q}`);
+      },
+    },
+  ];
+  const screen = await render(LauncherPanel, { props: { context, destinations, extraRows } });
+  const field = screen.getByRole("combobox");
+  const beforeField = (field.element() as HTMLElement).getBoundingClientRect();
+
+  await field.fill("appearance");
+  await reply("appearance", [
+    search("appearance"),
+    visit("Appearance Guide", "https://docs.example/a"),
+  ]);
+
+  const options = [...screen.container.querySelectorAll<HTMLElement>('[role="option"]')];
+  // Primary typed search and history remain ahead of extra rows.
+  expect(options[0]?.textContent).toContain("appearance");
+  expect(options[1]?.textContent).toContain("Appearance Guide");
+  expect(options.some((el) => el.textContent?.includes("Settings: Appearance"))).toBe(true);
+  expect(options.some((el) => el.textContent?.includes("AI: appearance"))).toBe(true);
+  // Field geometry is unchanged.
+  const afterField = (field.element() as HTMLElement).getBoundingClientRect();
+  expect(afterField.width).toBeCloseTo(beforeField.width, 0);
+  expect(afterField.height).toBeCloseTo(beforeField.height, 0);
+
+  // Clicking an extra row runs its local action directly.
+  await screen.getByRole("option", { name: /Settings: Appearance/u }).click();
+  expect(ran).toEqual(["settings:appearance"]);
+});
