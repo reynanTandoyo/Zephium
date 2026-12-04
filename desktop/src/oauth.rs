@@ -271,6 +271,11 @@ pub(crate) fn token_manager() -> Arc<TokenManager> {
 struct Pending {
     grant: Grant,
     created: Instant,
+    /// Purposes of the grant no account has taken yet. One sign-in can
+    /// create a mail account and a calendar account (T-234): each takes the
+    /// grant once for its own purpose, and the handle is gone when the last
+    /// purpose is taken.
+    remaining: Vec<Purpose>,
 }
 
 fn grants() -> &'static Mutex<HashMap<String, Pending>> {
@@ -299,35 +304,94 @@ fn keep_grant(grant: Grant) -> Result<String, OAuthError> {
             map.remove(&oldest);
         }
     }
+    let remaining = grant.purposes.clone();
     map.insert(
         handle.clone(),
         Pending {
             grant,
             created: Instant::now(),
+            remaining,
         },
     );
     Ok(handle)
 }
 
-/// Consumes a grant handle. A handle works once.
+/// Drops a grant handle whatever is left of it.
 pub(crate) fn take_grant(handle: &str) -> Option<Grant> {
     let mut map = lock_grants();
     purge(&mut map);
     map.remove(handle).map(|pending| pending.grant)
 }
 
-/// The sign-in's configuration and a copy of its access token, without
-/// consuming the handle (used to test an account before it is saved).
-pub(crate) fn peek_grant(handle: &str) -> Option<(ClientConfig, Zeroizing<String>)> {
+/// The grant for one purpose. A handle works once per purpose it was asked
+/// for: an account takes it for mail, another for calendar, and a second take
+/// for the same purpose, or a purpose the sign-in did not ask for, finds
+/// nothing (and consumes nothing).
+///
+/// The copy handed out names only that purpose. Its access token is kept only
+/// when it was issued for that purpose (the sign-in's first one): Microsoft
+/// issues a token per resource, so for any other purpose the copy carries an
+/// already-expired token and the first request refreshes with the right scope.
+pub(crate) fn take_grant_for(handle: &str, purpose: Purpose) -> Option<Grant> {
+    let mut map = lock_grants();
+    purge(&mut map);
+    let pending = map.get_mut(handle)?;
+    let at = pending.remaining.iter().position(|left| *left == purpose)?;
+    pending.remaining.remove(at);
+    let grant = copy_for(&pending.grant, purpose);
+    if pending.remaining.is_empty() {
+        map.remove(handle);
+    }
+    Some(grant)
+}
+
+fn copy_for(grant: &Grant, purpose: Purpose) -> Grant {
+    let issued_for = grant.purposes.first() == Some(&purpose);
+    Grant {
+        config: grant.config.clone(),
+        client_secret: grant.client_secret.clone(),
+        access_token: grant.access_token.clone(),
+        refresh_token: grant.refresh_token.clone(),
+        lifetime: if issued_for {
+            grant.lifetime
+        } else {
+            Duration::ZERO
+        },
+        purposes: vec![purpose],
+    }
+}
+
+/// Who a sign-in handle stands for, while `purpose` is still untaken.
+pub(crate) fn grant_config(handle: &str, purpose: Purpose) -> Option<ClientConfig> {
     let mut map = lock_grants();
     purge(&mut map);
     let pending = map.get(handle)?;
-    (pending.created.elapsed() + Duration::from_secs(60) < pending.grant.lifetime).then(|| {
-        (
-            pending.grant.config.clone(),
-            pending.grant.access_token.clone(),
-        )
-    })
+    pending
+        .remaining
+        .contains(&purpose)
+        .then(|| pending.grant.config.clone())
+}
+
+/// The sign-in's configuration and a copy of its access token, without
+/// consuming the handle (used to test an account before it is saved). The
+/// token serves `purpose` only when the sign-in's first purpose was that one
+/// and nothing has taken it yet.
+pub(crate) fn peek_grant(
+    handle: &str,
+    purpose: Purpose,
+) -> Option<(ClientConfig, Zeroizing<String>)> {
+    let mut map = lock_grants();
+    purge(&mut map);
+    let pending = map.get(handle)?;
+    (pending.grant.purposes.first() == Some(&purpose)
+        && pending.remaining.contains(&purpose)
+        && pending.created.elapsed() + Duration::from_secs(60) < pending.grant.lifetime)
+        .then(|| {
+            (
+                pending.grant.config.clone(),
+                pending.grant.access_token.clone(),
+            )
+        })
 }
 
 fn waiting() -> &'static Mutex<Option<Arc<Notify>>> {
@@ -484,6 +548,10 @@ mod tests {
     use super::*;
 
     fn grant(lifetime: u64) -> Grant {
+        grant_for(lifetime, vec![Purpose::Mail])
+    }
+
+    fn grant_for(lifetime: u64, purposes: Vec<Purpose>) -> Grant {
         Grant {
             config: ClientConfig {
                 provider: Provider::Google,
@@ -494,14 +562,14 @@ mod tests {
             access_token: Zeroizing::new("AT".into()),
             refresh_token: Zeroizing::new("RT".into()),
             lifetime: Duration::from_secs(lifetime),
-            purposes: vec![Purpose::Mail],
+            purposes,
         }
     }
 
     #[test]
     fn grant_handles_are_single_use_and_bounded() {
         let handle = keep_grant(grant(3600)).unwrap();
-        assert!(peek_grant(&handle).is_some());
+        assert!(peek_grant(&handle, Purpose::Mail).is_some());
         assert!(take_grant(&handle).is_some());
         assert!(take_grant(&handle).is_none());
         assert!(take_grant("not-a-handle").is_none());
@@ -516,9 +584,55 @@ mod tests {
     }
 
     #[test]
+    fn one_sign_in_serves_a_mail_and_a_calendar_account_once_each() {
+        let handle = keep_grant(grant_for(3600, vec![Purpose::Mail, Purpose::Calendar])).unwrap();
+        // Mail first: its token was issued for mail and is kept.
+        let mail = take_grant_for(&handle, Purpose::Mail).unwrap();
+        assert_eq!(mail.purposes, vec![Purpose::Mail]);
+        assert_eq!(mail.lifetime, Duration::from_secs(3600));
+        assert_eq!(&*mail.refresh_token, "RT");
+        // The mail purpose is spent; the handle still serves calendar.
+        assert!(take_grant_for(&handle, Purpose::Mail).is_none());
+        assert!(grant_config(&handle, Purpose::Mail).is_none());
+        assert!(grant_config(&handle, Purpose::Calendar).is_some());
+        // The calendar copy does not claim the mail token: it is already
+        // expired, so the first Graph request refreshes with calendar scopes.
+        let calendar = take_grant_for(&handle, Purpose::Calendar).unwrap();
+        assert_eq!(calendar.purposes, vec![Purpose::Calendar]);
+        assert_eq!(calendar.lifetime, Duration::ZERO);
+        assert_eq!(&*calendar.refresh_token, "RT");
+        // Both taken: the handle is gone.
+        assert!(take_grant_for(&handle, Purpose::Calendar).is_none());
+        assert!(take_grant(&handle).is_none());
+    }
+
+    #[test]
+    fn a_purpose_the_sign_in_did_not_ask_for_takes_nothing() {
+        let handle = keep_grant(grant(3600)).unwrap();
+        assert!(take_grant_for(&handle, Purpose::Calendar).is_none());
+        assert!(grant_config(&handle, Purpose::Calendar).is_none());
+        // The refusal consumed nothing.
+        assert!(take_grant_for(&handle, Purpose::Mail).is_some());
+        assert!(take_grant_for("not-a-handle", Purpose::Mail).is_none());
+    }
+
+    #[test]
+    fn calendar_can_go_first_and_the_second_take_gets_an_expired_token() {
+        let handle = keep_grant(grant_for(3600, vec![Purpose::Calendar, Purpose::Mail])).unwrap();
+        // The access token belongs to calendar, so it cannot test a mail login.
+        assert!(peek_grant(&handle, Purpose::Mail).is_none());
+        assert!(peek_grant(&handle, Purpose::Calendar).is_some());
+        let mail = take_grant_for(&handle, Purpose::Mail).unwrap();
+        assert_eq!(mail.lifetime, Duration::ZERO);
+        let calendar = take_grant_for(&handle, Purpose::Calendar).unwrap();
+        assert_eq!(calendar.lifetime, Duration::from_secs(3600));
+        assert!(take_grant(&handle).is_none());
+    }
+
+    #[test]
     fn an_expiring_access_token_is_not_offered_for_testing() {
         let handle = keep_grant(grant(30)).unwrap();
-        assert!(peek_grant(&handle).is_none());
+        assert!(peek_grant(&handle, Purpose::Mail).is_none());
         drop(take_grant(&handle));
     }
 

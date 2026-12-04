@@ -24,6 +24,7 @@ use zephium_mail::smtp::LettreSender;
 use zephium_mail::transport::TlsConnectorImpl;
 use zephium_mail::vault::{OsVault, PasswordVault};
 use zephium_mail::{BoxFuture, MailError};
+use zephium_oauth::provider::Purpose;
 use zephium_store::mail_cache::{
     CacheResult, MailAccountRecord, MailFolderRecord, MailMessageRecord,
 };
@@ -1941,7 +1942,7 @@ pub(crate) async fn mail_autoconfig(
 
 /// The auth kind a sign-in handle stands for, without consuming it.
 fn auth_from_grant(handle: &str) -> Result<AuthKind, MailError> {
-    let (config, _) = oauth::peek_grant(handle).ok_or(MailError::InvalidInput)?;
+    let config = oauth::grant_config(handle, Purpose::Mail).ok_or(MailError::InvalidInput)?;
     Ok(AuthKind::Oauth {
         provider: config.provider,
         client_id: config.client_id,
@@ -1983,7 +1984,8 @@ pub(crate) async fn mail_test_account(
             Some(handle) => {
                 let auth = auth_from_grant(handle)?;
                 let candidate = account_from_new(&account, "test".to_owned(), auth);
-                let (_, token) = oauth::peek_grant(handle).ok_or(MailError::InvalidInput)?;
+                let (_, token) =
+                    oauth::peek_grant(handle, Purpose::Mail).ok_or(MailError::InvalidInput)?;
                 runtime()
                     .engine
                     .test_credential(&candidate, &Credential::Bearer(token))
@@ -2044,7 +2046,8 @@ async fn add_account(
     match &input.oauth_grant {
         Some(handle) => {
             // The refresh token goes straight to the OS vault.
-            let grant = oauth::take_grant(handle).ok_or(MailError::InvalidInput)?;
+            let grant =
+                oauth::take_grant_for(handle, Purpose::Mail).ok_or(MailError::InvalidInput)?;
             oauth::token_manager().adopt(&account.id, &grant).await?;
             if !set_auth(&account.id, Some(account.auth.clone())) {
                 let _ = oauth::token_manager().sign_out(&account.id).await;
@@ -2126,7 +2129,8 @@ pub(crate) async fn mail_update_account(
             mail::clean_aliases(&account.email, list)?;
         }
         if let Some(handle) = &update.oauth_grant {
-            let grant = oauth::take_grant(handle).ok_or(MailError::InvalidInput)?;
+            let grant =
+                oauth::take_grant_for(handle, Purpose::Mail).ok_or(MailError::InvalidInput)?;
             oauth::token_manager().adopt(&account.id, &grant).await?;
             if !set_auth(&account.id, Some(account.auth.clone())) {
                 return Err(MailError::Busy);
