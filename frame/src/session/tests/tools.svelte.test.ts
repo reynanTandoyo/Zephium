@@ -7,7 +7,13 @@ const host = vi.hoisted(() => ({
   listener: null as ((event: { payload: string }) => void) | null,
   listen: vi.fn(),
 }));
-vi.mock("$domain/surface", () => ({ surface: { currentPage: () => host.page, open: host.open } }));
+vi.mock("$domain/surface", () => ({
+  surface: {
+    currentPage: () => host.page,
+    open: host.open,
+    isModePage: (page: string | null) => page === "work" || page === "mail" || page === "calendar",
+  },
+}));
 vi.mock("../sidebar-mode.svelte", () => ({ setPanelExtent: host.extent }));
 vi.mock("$shared/ipc/native-events", () => ({ events: { uiCommand: { listen: host.listen } } }));
 beforeEach(() => {
@@ -68,4 +74,65 @@ it("releases a subscription that resolves after disposal", async () => {
   finish(host.stop);
   await pending;
   expect(host.stop).toHaveBeenCalledOnce();
+});
+
+it.each(["mail", "calendar", "work", "settings"])(
+  "Ask from %s stays on the page and lies over it",
+  async (page) => {
+    const tools = await import("../tools.svelte");
+    await tools.init();
+    host.page = page;
+    tools.open("ai");
+    expect(host.open).not.toHaveBeenCalled();
+    expect(tools.activeTool()).toBe("ai");
+    expect(tools.overPage()).toBe(true);
+    expect(host.extent).toHaveBeenLastCalledWith(0);
+    host.listener?.({ payload: "tool.ai" });
+    expect(tools.activeTool()).toBeNull();
+    expect(tools.overPage()).toBe(false);
+    expect(host.open).not.toHaveBeenCalled();
+    tools.dispose();
+  },
+);
+it("Ask in Browse is unchanged and not over a page", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  tools.open("ai");
+  expect(tools.overPage()).toBe(false);
+  expect(host.extent).toHaveBeenLastCalledWith(372);
+  host.listener?.({ payload: "tool.ai" });
+  expect(tools.activeTool()).toBeNull();
+  tools.dispose();
+});
+it("Ask follows the page between a mode and Browse and keeps open between modes", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "mail";
+  tools.open("ai");
+  tools.followPage(true);
+  expect(tools.overPage()).toBe(true);
+  tools.followPage(false);
+  expect(tools.overPage()).toBe(false);
+  expect(host.extent).toHaveBeenLastCalledWith(372);
+  expect(tools.activeTool()).toBe("ai");
+  tools.dispose();
+});
+it("other tools from Mail still queue Browse", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "mail";
+  tools.open("notes");
+  expect(host.open).toHaveBeenCalledWith(null);
+  expect(tools.activeTool()).toBeNull();
+  expect(tools.overPage()).toBe(false);
+  tools.dispose();
+});
+it("a page command does not close Ask lying over a mode", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "mail";
+  tools.open("ai");
+  host.listener?.({ payload: "browser.settings" });
+  expect(tools.activeTool()).toBe("ai");
+  tools.dispose();
 });
