@@ -58,7 +58,7 @@ it("groups sections as Features, Browser, AI, Work, Tools and App with stable id
   ]);
   expect(listed("mail")).toEqual(["mail"]);
   expect(listed("calendar")).toEqual(["calendar"]);
-  expect(listed("features")).toEqual(["features", "accounts"]);
+  expect(listed("features")).toEqual(["features", "notifications", "permissions", "accounts"]);
   expect(listed("browser").filter((id) => id !== "profiles")).toEqual([
     "general",
     "appearance",
@@ -71,7 +71,8 @@ it("groups sections as Features, Browser, AI, Work, Tools and App with stable id
   expect(listed("ai")).toEqual(["ai", "skills", "memory", "sites"]);
   expect(listed("work")).toEqual(["work", "mcp"]);
   expect(listed("tools")).toEqual(["focus"]);
-  expect(listed("app")).toEqual(["notifications", "shortcuts", "about"]);
+  expect(listed("features")).toEqual(["features", "notifications", "permissions", "accounts"]);
+  expect(listed("app")).toEqual(["shortcuts", "about"]);
   expect(sections).toHaveLength(new Set(sections.map((section) => section.id)).size);
 });
 it("finds every real tab option", async () => {
@@ -114,7 +115,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
   const shown = () => shownSections().map((section) => section.id);
   const tree = () => shownGroups().map((group) => [group.id, group.items.map((item) => item.id)]);
   expect(tree()).toEqual([
-    ["features", ["features", "accounts"]],
+    ["features", ["features", "notifications", "permissions", "accounts"]],
     [
       "browser",
       ["general", "appearance", "tabs", "newtab", "search", "privacy", "performance", "profiles"],
@@ -124,7 +125,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
     ["mail", ["mail"]],
     ["calendar", ["calendar"]],
     ["tools", ["focus"]],
-    ["app", ["notifications", "shortcuts", "about"]],
+    ["app", ["shortcuts", "about"]],
   ]);
 
   off.add("ai");
@@ -149,14 +150,14 @@ it("takes each feature's pages out of navigation and search while its switch is 
   off.add("ai");
   off.add("time");
   expect(tree()).toEqual([
-    ["features", ["features", "accounts"]],
+    ["features", ["features", "notifications", "permissions", "accounts"]],
     [
       "browser",
       ["general", "appearance", "tabs", "newtab", "search", "privacy", "performance", "profiles"],
     ],
     ["mail", ["mail"]],
     ["calendar", ["calendar"]],
-    ["app", ["notifications", "shortcuts", "about"]],
+    ["app", ["shortcuts", "about"]],
   ]);
   expect(effectiveSection("focus").id).toBe("features");
   expect(effectiveSection("general").id).toBe("general");

@@ -92,6 +92,10 @@
     handleNativeSection("settings.section.about");
     void browserPage.open("settings");
   }
+  function openAccountsSettings() {
+    handleNativeSection("settings.section.accounts");
+    void browserPage.open("settings");
+  }
   // The sidebar's own menu stands where the engine would offer Reload.
   // The heavy pages load on first use, so the first click on one waits for its
   // chunk. Fetch them once the window is idle: the click then finds them ready.
@@ -247,9 +251,11 @@
   // is the compact rail there, with no address field, and tabs open over it.
   let inMode = $derived(browserPage.isModePage(browserPage.currentPage()));
   let mode = $derived(browserPage.modeOf(browserPage.currentPage()));
-  // Settings stands beside the rail the way a tool panel does.
+  // Settings stands beside the rail the way a tool panel does. In a full-window
+  // mode (Work, Mail, Calendar), the tool panel is hidden (same condition as
+  // Sidebar.svelte) so the rail does not duplicate the compact header's switch.
   let paneled = $derived(
-    toolHost.activeTool() !== null || browserPage.currentPage() === "settings",
+    (!inMode && toolHost.activeTool() !== null) || browserPage.currentPage() === "settings",
   );
   // A tool in full keeps the same rail beside its page, under the window's
   // own head, as Work does.
@@ -771,7 +777,9 @@
                     loadingLabel={m.surface_loading()}
                     failureLabel={m.surface_render_failed()}
                     retryLabel={m.surface_retry()}
-                    >{#snippet children(View)}<View />{/snippet}</LazyView
+                    >{#snippet children(View)}<View
+                        onopenaccounts={openAccountsSettings}
+                      />{/snippet}</LazyView
                   >{/key}
               {:else if browserPage.currentPage() === "calendar"}
                 {#key tabs.profile()?.id}<LazyView
@@ -779,7 +787,9 @@
                     loadingLabel={m.surface_loading()}
                     failureLabel={m.surface_render_failed()}
                     retryLabel={m.surface_retry()}
-                    >{#snippet children(View)}<View />{/snippet}</LazyView
+                    >{#snippet children(View)}<View
+                        onopenaccounts={openAccountsSettings}
+                      />{/snippet}</LazyView
                   >{/key}
               {:else if browserPage.currentPage() === "notes"}
                 {#key tabs.profile()?.id}<LazyView

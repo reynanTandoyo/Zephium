@@ -84,6 +84,18 @@ const defaults = {
   "work.favourite-models": "",
   "zoom.default": "100",
   "privacy.smartscreen": "true",
+  "permissions.default.camera": "ask",
+  "permissions.default.microphone": "ask",
+  "permissions.default.geolocation": "ask",
+  "permissions.default.notifications": "ask",
+  "permissions.default.clipboard_read": "ask",
+  "permissions.default.midi": "ask",
+  "permissions.default.sensors": "ask",
+  "permissions.default.local_fonts": "ask",
+  "permissions.default.automatic_downloads": "ask",
+  "permissions.default.popups": "ask",
+  "permissions.default.downloads": "ask",
+  "permissions.default.app_links": "ask",
 } as const;
 export type PreferenceKey = keyof typeof defaults;
 // WebKitGTK admits 32 requests per context; lazy modules must not lose that race.

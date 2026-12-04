@@ -83,6 +83,18 @@ pub const KEYS: &[&str] = &[
     "mail.remote_images",
     "mail.default_account",
     "calendar.time_zone",
+    "permissions.default.camera",
+    "permissions.default.microphone",
+    "permissions.default.geolocation",
+    "permissions.default.notifications",
+    "permissions.default.clipboard_read",
+    "permissions.default.midi",
+    "permissions.default.sensors",
+    "permissions.default.local_fonts",
+    "permissions.default.automatic_downloads",
+    "permissions.default.popups",
+    "permissions.default.downloads",
+    "permissions.default.app_links",
 ];
 
 /// SmartScreen ships on. Only an explicit persisted false disables the
@@ -408,6 +420,18 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "calendar.invitation_decline" => matches!(value, "keep" | "remove"),
         "calendar.invitation_cancel" => matches!(value, "mark" | "remove"),
         "mail.remote_images" => matches!(value, "never" | "ask" | "always"),
+        "permissions.default.camera"
+        | "permissions.default.microphone"
+        | "permissions.default.geolocation"
+        | "permissions.default.notifications"
+        | "permissions.default.clipboard_read"
+        | "permissions.default.midi"
+        | "permissions.default.sensors"
+        | "permissions.default.local_fonts"
+        | "permissions.default.automatic_downloads"
+        | "permissions.default.popups"
+        | "permissions.default.downloads"
+        | "permissions.default.app_links" => matches!(value, "allow" | "ask" | "never"),
         // A mail account id (1 to 40 of `[A-Za-z0-9-]`) or empty for the first.
         "mail.default_account" => {
             value.len() <= 40

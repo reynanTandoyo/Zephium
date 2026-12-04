@@ -24,6 +24,7 @@
     privacy: () => import("./sections/PrivacyPage.svelte"),
     shortcuts: () => import("./sections/KeyboardPage.svelte"),
     notifications: () => import("./sections/NotificationsPage.svelte"),
+    permissions: () => import("./sections/PermissionsPage.svelte"),
     features: () => import("./sections/FeaturesPage.svelte"),
     accounts: () => import("./sections/AccountsPage.svelte"),
     focus: () => import("./sections/FocusPage.svelte"),

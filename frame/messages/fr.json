@@ -4174,5 +4174,17 @@
   "accounts_list_note": "Désactivez E-mail ou Agenda pour retirer seulement cette partie de cet ordinateur. Un compte Google ou Microsoft peut servir aux deux.",
   "accounts_page_note": "Tous les comptes e-mail et agenda au même endroit. Ajoutez-en un avec Google ou Microsoft pour avoir les deux avec une seule connexion.",
   "section_accounts": "Comptes",
-  "section_accounts_description": "Comptes e-mail et agenda, Google, Microsoft et boîtes avec mot de passe, dans une seule liste."
+  "section_accounts_description": "Comptes e-mail et agenda, Google, Microsoft et boîtes avec mot de passe, dans une seule liste.",
+  "mail_oauth_error_busy": "Une autre connexion est déjà en cours.",
+  "mail_oauth_error_browser_unavailable": "Impossible d’ouvrir un navigateur pour se connecter.",
+  "section_permissions": "Autorisations",
+  "section_permissions_description": "Définir les autorisations par défaut des sites et gérer les exceptions.",
+  "permissions_defaults_title": "Autorisations par défaut",
+  "permissions_default_desc": "Comportement par défaut lorsqu’un site demande cette autorisation.",
+  "permissions_choice_allow": "Autoriser",
+  "permissions_choice_ask": "Demander",
+  "permissions_choice_never": "Jamais",
+  "permissions_per_site_title": "Autorisations par site",
+  "permissions_per_site_desc": "Consulter ou modifier les autorisations accordées à chaque site.",
+  "permissions_per_site_open": "Gérer les sites"
 }

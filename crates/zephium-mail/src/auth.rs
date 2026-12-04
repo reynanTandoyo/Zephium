@@ -155,7 +155,9 @@ impl From<OAuthError> for MailError {
             | OAuthError::StateMismatch
             | OAuthError::Rejected
             | OAuthError::SignInRequired => Self::AuthFailed,
-            OAuthError::Cancelled | OAuthError::Internal => Self::Internal,
+            OAuthError::Cancelled | OAuthError::BrowserUnavailable | OAuthError::Internal => {
+                Self::Internal
+            }
         }
     }
 }

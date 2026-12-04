@@ -184,7 +184,7 @@ pub async fn sign_in(
         &pkce::challenge(&verifier),
     )?;
     if !opener.open(&url) {
-        return Err(OAuthError::Internal);
+        return Err(OAuthError::BrowserUnavailable);
     }
     let code = loopback.receive(&state, request.wait, cancel).await?;
     let form = exchange_form(
@@ -194,9 +194,11 @@ pub async fn sign_in(
         &redirect_uri,
         &verifier,
     );
-    let response = http
-        .post_form(&request.config.token_endpoint(), form)
-        .await?;
+    let token_endpoint = request.config.token_endpoint();
+    let response = tokio::select! {
+        () = cancel.notified() => return Err(OAuthError::Cancelled),
+        result = http.post_form(&token_endpoint, form) => result?,
+    };
     let tokens = parse_response(&response)?;
     // Without a refresh token the sign-in would not outlive the access token.
     let refresh_token = tokens.refresh_token.ok_or(OAuthError::Protocol)?;
@@ -508,5 +510,76 @@ mod tests {
         let google: std::collections::HashMap<_, _> = google.into_iter().collect();
         assert_eq!(google["client_secret"], "sec");
         assert!(!google.contains_key("scope"));
+    }
+
+    #[tokio::test]
+    async fn opener_failure_returns_browser_unavailable() {
+        struct Closed;
+        impl BrowserOpener for Closed {
+            fn open(&self, _: &str) -> bool {
+                false
+            }
+        }
+        let http = FakeHttp::default();
+        let cfg = config(Provider::Google);
+        let result = sign_in(
+            &http,
+            &Closed,
+            SignInRequest {
+                config: &cfg,
+                client_secret: None,
+                purposes: &[Purpose::Mail],
+                wait: Duration::from_secs(2),
+            },
+            &Notify::new(),
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), OAuthError::BrowserUnavailable);
+    }
+
+    #[tokio::test]
+    async fn cancel_aborts_even_during_token_exchange() {
+        struct HangingHttp {
+            started: std::sync::Arc<Notify>,
+        }
+        impl HttpClient for HangingHttp {
+            fn post_form<'a>(
+                &'a self,
+                _url: &'a str,
+                _form: Vec<(String, String)>,
+            ) -> crate::BoxFuture<'a, Result<crate::http::HttpResponse>> {
+                self.started.notify_one();
+                Box::pin(std::future::pending())
+            }
+        }
+        let started = std::sync::Arc::new(Notify::new());
+        let http = HangingHttp {
+            started: started.clone(),
+        };
+        let browser = Browser {
+            reply_state: None,
+            seen: Mutex::new(None),
+        };
+        let cancel = std::sync::Arc::new(Notify::new());
+        let cancel_trigger = cancel.clone();
+        let trigger = tokio::spawn(async move {
+            started.notified().await;
+            cancel_trigger.notify_waiters();
+        });
+        let cfg = config(Provider::Google);
+        let result = sign_in(
+            &http,
+            &browser,
+            SignInRequest {
+                config: &cfg,
+                client_secret: None,
+                purposes: &[Purpose::Mail],
+                wait: Duration::from_secs(5),
+            },
+            &cancel,
+        )
+        .await;
+        let _ = trigger.await;
+        assert_eq!(result.unwrap_err(), OAuthError::Cancelled);
     }
 }

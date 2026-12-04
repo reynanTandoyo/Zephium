@@ -4174,5 +4174,17 @@
   "accounts_list_note": "關閉郵件或行事曆，只會從此電腦移除該部分。一個 Google 或 Microsoft 帳戶可同時用於兩者。",
   "accounts_page_note": "所有郵件和行事曆帳戶集中在一處。使用 Google 或 Microsoft 新增帳戶，一次登入即可同時取得兩者。",
   "section_accounts": "帳戶",
-  "section_accounts_description": "郵件和行事曆帳戶（Google、Microsoft 和密碼信箱）列在同一個清單中。"
+  "section_accounts_description": "郵件和行事曆帳戶（Google、Microsoft 和密碼信箱）列在同一個清單中。",
+  "mail_oauth_error_busy": "另一個登入已在進行中。",
+  "mail_oauth_error_browser_unavailable": "無法開啟瀏覽器進行登入。",
+  "section_permissions": "權限",
+  "section_permissions_description": "選擇網站的預設權限並管理個別網站的例外設定。",
+  "permissions_defaults_title": "預設權限",
+  "permissions_default_desc": "網站要求此權限時的預設行為。",
+  "permissions_choice_allow": "允許",
+  "permissions_choice_ask": "詢問",
+  "permissions_choice_never": "永不",
+  "permissions_per_site_title": "各網站權限",
+  "permissions_per_site_desc": "檢視或變更授予個別網站的權限。",
+  "permissions_per_site_open": "管理網站"
 }

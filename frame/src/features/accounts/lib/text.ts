@@ -60,7 +60,9 @@ export function oauthReasonText(error: OAuthFailure): string {
     case "offline":
       return m.mail_error_offline();
     case "busy":
-      return m.mail_error_busy();
+      return m.mail_oauth_error_busy();
+    case "browser_unavailable":
+      return m.mail_oauth_error_browser_unavailable();
     case "credentials":
       return m.mail_error_credentials();
     case "unavailable":
