@@ -76,6 +76,7 @@ mod data_export;
 mod default_browser;
 mod diagnostic_report;
 mod diagnostics;
+mod diagnostics_log;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod edge_reach;
 mod external_links;
@@ -856,22 +857,36 @@ pub(crate) fn write_diagnostic(arguments: std::fmt::Arguments<'_>) {
     // `eprintln!` panics when stderr writes fail. Several callers are native
     // Objective-C/COM/GTK callbacks where unwinding is forbidden, so keep
     // diagnostics best-effort and make failure unobservable to control flow.
+    let (millis, session, pid) = diagnostic_stamp();
     let stderr = std::io::stderr();
     let mut stderr = stderr.lock();
-    write_diagnostic_to(&mut stderr, arguments);
+    write_diagnostic_stamped(&mut stderr, millis, session, pid, arguments);
+    diagnostics_log::append(millis, session, pid, arguments);
 }
 
-fn write_diagnostic_to(writer: &mut dyn std::io::Write, arguments: std::fmt::Arguments<'_>) {
+fn diagnostic_stamp() -> (u128, u128, u32) {
     static SESSION_STARTED: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |time| time.as_millis());
-    let session = SESSION_STARTED.get_or_init(|| millis);
-    let _ = write!(
-        writer,
-        "ts_ms={millis} session={session}-{} ",
-        std::process::id()
-    );
+    let session = *SESSION_STARTED.get_or_init(|| millis);
+    (millis, session, std::process::id())
+}
+
+#[cfg(test)]
+fn write_diagnostic_to(writer: &mut dyn std::io::Write, arguments: std::fmt::Arguments<'_>) {
+    let (millis, session, pid) = diagnostic_stamp();
+    write_diagnostic_stamped(writer, millis, session, pid, arguments);
+}
+
+fn write_diagnostic_stamped(
+    writer: &mut dyn std::io::Write,
+    millis: u128,
+    session: u128,
+    pid: u32,
+    arguments: std::fmt::Arguments<'_>,
+) {
+    let _ = write!(writer, "ts_ms={millis} session={session}-{pid} ");
     let _ = writer.write_fmt(arguments);
     let _ = writer.write_all(b"\n");
 }
@@ -10363,7 +10378,12 @@ mod tests {
             .contains(r#"if (!tab || tab.url || (tab.content ?? "web") !== "web") return false;"#));
         assert!(shell.contains("data-zephium-surface="));
         assert!(!shell.contains("transition:"));
-        assert!(!shell.contains("out:"));
+        // Match the Svelte `out:` directive, not identifiers such as `timeout:`.
+        assert!(!shell.match_indices("out:").any(|(index, _)| {
+            index == 0
+                || (!shell.as_bytes()[index - 1].is_ascii_alphanumeric()
+                    && shell.as_bytes()[index - 1] != b'_')
+        }));
 
         for sentinel in [
             "data-zephium-tab-id",
