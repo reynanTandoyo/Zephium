@@ -1,33 +1,43 @@
 <!--
-  Adding a mail account: address and password (or a sign-in with Microsoft or
-  Google in the system browser, with the client ID the person registered),
-  servers found or typed by hand, a test of both servers, then the account.
-  The password and a client secret stay in the setup object only until they
-  are submitted and are never shown again.
+  The one form that adds an account, in Settings > Accounts, in Mail and in
+  Calendar (T-234): address and password for an ordinary mailbox, or a sign-in
+  with Microsoft or Google in the system browser. One Microsoft or Google
+  sign-in sets up the mailbox and the calendar together (a switch each, shown
+  only while that feature is on). Servers are found or typed by hand, both are
+  tested, then the accounts are stored. The password and a client secret stay
+  in the setup object only until they are submitted and are never shown again.
 -->
 <script lang="ts">
   import { onDestroy } from "svelte";
   import * as m from "$shared/i18n/messages";
-  import type { MailAccountV1, MailSecurityV1 } from "$shared/ipc/bindings";
-  import { AccountSetup } from "$domain/mail";
+  import type { MailSecurityV1 } from "$shared/ipc/bindings";
+  import { AccountSetup } from "$domain/account-setup";
+  import type { AddedAccounts, SetupOptions } from "$domain/account-setup";
   import Button from "$shared/ui/Button";
   import Field from "$shared/ui/Field";
   import Select from "$shared/ui/Select";
-  import { oauthReasonText, reasonText } from "../lib/text";
+  import Switch from "$shared/ui/Switch";
+  import { calendarReasonText, oauthReasonText, reasonText } from "../lib/text";
 
   let {
     colourSeed = 0,
+    options = {},
+    embedded = false,
     onadded,
     oncancel,
   }: {
     /** Picks the account's starting colour, so each new account differs. */
     colourSeed?: number;
-    onadded: (account: MailAccountV1) => void;
+    /** Where the form is used and what it starts with (see `SetupOptions`). */
+    options?: SetupOptions;
+    /** Inside a Settings group, which already frames and pads it. */
+    embedded?: boolean;
+    onadded: (added: AddedAccounts) => void;
     oncancel?: () => void;
   } = $props();
 
   // svelte-ignore state_referenced_locally
-  const setup = new AccountSetup(colourSeed);
+  const setup = new AccountSetup(colourSeed, options);
   const provider = $derived(setup.oauthProvider === "microsoft" ? "Microsoft" : "Google");
   onDestroy(() => setup.dispose());
 
@@ -37,21 +47,25 @@
   ];
 
   const methods = $derived([
-    { value: null, label: m.mail_setup_method_password() },
+    // Calendar has no password sign-in; a CalDAV calendar is added in Calendar.
+    ...(setup.focus === "calendar" ? [] : [{ value: null, label: m.mail_setup_method_password() }]),
     { value: "microsoft" as const, label: m.mail_oauth_microsoft() },
     { value: "google" as const, label: m.mail_oauth_google() },
   ]);
   const oauth = $derived(setup.oauthProvider !== null);
+  const mailOn = $derived(setup.mailOn);
 
   async function add() {
-    const account = await setup.add();
-    if (account) onadded(account);
+    const added = await setup.add();
+    // A calendar that failed after the mailbox was stored stays on screen to be read.
+    if (added && !added.calendarFailure) onadded(added);
   }
 </script>
 
 <form
   class="setup"
-  aria-labelledby="mail-setup-title"
+  class:embedded
+  aria-labelledby="account-setup-title"
   onsubmit={(event) => {
     event.preventDefault();
     if (setup.canAdd) void add();
@@ -60,8 +74,12 @@
     else if (!oauth && setup.canDetect && !setup.serversReady) void setup.detect();
   }}
 >
-  <h2 id="mail-setup-title">{m.mail_setup_title()}</h2>
-  <p class="intro">{m.mail_setup_intro()}</p>
+  <h2 id="account-setup-title">
+    {setup.focus === "mail" ? m.mail_setup_title() : m.accounts_add_title()}
+  </h2>
+  <p class="intro">
+    {setup.focus === "mail" ? m.mail_setup_intro() : m.accounts_add_intro()}
+  </p>
 
   <div class="methods" role="group" aria-label={m.mail_setup_method()}>
     {#each methods as method (method.value)}
@@ -77,14 +95,17 @@
   </div>
 
   <div class="fields">
-    <Field
-      label={m.mail_setup_email()}
-      type="email"
-      autocomplete="email"
-      spellcheck={false}
-      bind:value={setup.email}
-      oninput={() => setup.touched()}
-    />
+    {#if mailOn || setup.showMailSwitch || (setup.locked && options.email)}
+      <Field
+        label={m.mail_setup_email()}
+        type="email"
+        autocomplete="email"
+        spellcheck={false}
+        disabled={!mailOn || (setup.locked && options.email !== undefined)}
+        bind:value={setup.email}
+        oninput={() => setup.touched()}
+      />
+    {/if}
     {#if !oauth}
       <Field
         label={m.mail_setup_password()}
@@ -105,6 +126,28 @@
 
   {#if setup.oauthProvider}
     <section class="oauth" aria-label={m.mail_oauth_section()}>
+      {#if setup.showMailSwitch || setup.showCalendarSwitch}
+        <div class="halves">
+          {#if setup.showMailSwitch}
+            <Switch
+              label={m.accounts_also_mail()}
+              description={m.accounts_also_mail_hint()}
+              checked={setup.mailOn}
+              disabled={setup.busy || (setup.mailOn && !setup.calendarOn)}
+              onchange={(on) => setup.setWantMail(on)}
+            />
+          {/if}
+          {#if setup.showCalendarSwitch}
+            <Switch
+              label={m.accounts_also_calendar()}
+              description={m.accounts_also_calendar_hint()}
+              checked={setup.calendarOn}
+              disabled={setup.busy || (setup.calendarOn && !setup.mailOn)}
+              onchange={(on) => setup.setWantCalendar(on)}
+            />
+          {/if}
+        </div>
+      {/if}
       <p class="note">
         {#if setup.usesBuiltIn}
           {m.mail_oauth_help_builtin({ provider })}
@@ -188,7 +231,10 @@
       {:else if setup.grant}
         <p class="good" role="status">{m.mail_oauth_signed_in()}</p>
       {/if}
-      <p class="note">{m.mail_oauth_servers()}</p>
+      {#if mailOn || setup.showMailSwitch}<p class="note">{m.mail_oauth_servers()}</p>{/if}
+      {#if setup.oauthProvider === "microsoft" && (setup.calendarOn || setup.showCalendarSwitch)}
+        <p class="note">{m.calendar_oauth_microsoft_note()}</p>
+      {/if}
     </section>
   {/if}
 
@@ -286,6 +332,15 @@
     {#if setup.failure}
       <p class="problem" role="alert">{reasonText(setup.failure)}</p>
     {/if}
+    {#if setup.calendarFailure}
+      <p class="problem" role="alert">
+        {setup.partial
+          ? m.accounts_calendar_failed_after_mail({
+              reason: calendarReasonText(setup.calendarFailure),
+            })
+          : m.accounts_calendar_failed({ reason: calendarReasonText(setup.calendarFailure) })}
+      </p>
+    {/if}
     {#if setup.test}
       {#if setup.tested}
         <p class="good">{m.mail_setup_test_ok()}</p>
@@ -304,16 +359,28 @@
     {/if}
   </div>
 
-  {#if oauth || setup.serversReady || setup.manual}
+  {#if setup.partial}
     <div class="row">
       <Button
+        variant="primary"
         type="button"
-        disabled={!setup.canTest}
-        pending={setup.phase === "testing"}
-        onclick={() => void setup.runTest()}
+        onclick={() => setup.partial && onadded(setup.partial)}
       >
-        {setup.phase === "testing" ? m.mail_setup_testing() : m.mail_setup_test()}
+        {m.accounts_done()}
       </Button>
+    </div>
+  {:else if oauth || setup.serversReady || setup.manual}
+    <div class="row">
+      {#if mailOn || setup.showMailSwitch}
+        <Button
+          type="button"
+          disabled={!setup.canTest}
+          pending={setup.phase === "testing"}
+          onclick={() => void setup.runTest()}
+        >
+          {setup.phase === "testing" ? m.mail_setup_testing() : m.mail_setup_test()}
+        </Button>
+      {/if}
       <Button
         variant="primary"
         type="submit"
@@ -343,6 +410,12 @@
     margin-inline: auto;
     padding: 32px 16px;
     color: var(--color-text);
+  }
+
+  .setup.embedded {
+    inline-size: 100%;
+    margin-inline: 0;
+    padding: 0;
   }
 
   h2 {
@@ -375,6 +448,11 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+  }
+
+  .halves {
+    display: grid;
+    gap: 8px;
   }
 
   .oauth {

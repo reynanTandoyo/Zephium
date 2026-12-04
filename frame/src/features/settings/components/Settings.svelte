@@ -25,6 +25,7 @@
     shortcuts: () => import("./sections/KeyboardPage.svelte"),
     notifications: () => import("./sections/NotificationsPage.svelte"),
     features: () => import("./sections/FeaturesPage.svelte"),
+    accounts: () => import("./sections/AccountsPage.svelte"),
     focus: () => import("./sections/FocusPage.svelte"),
     work: () => import("./sections/WorkPage.svelte"),
     ai: () => import("./sections/AiPage.svelte"),

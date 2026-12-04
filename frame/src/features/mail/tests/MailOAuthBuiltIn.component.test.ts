@@ -3,7 +3,7 @@ import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "$styles/global.css";
 import { resetBuiltInProviders } from "$shared/ipc/oauth-builtin";
-import AccountSetupForm from "../components/AccountSetupForm.svelte";
+import { AddAccountForm as AccountSetupForm } from "$features/accounts";
 import { failed } from "./fixtures";
 
 const native = vi.hoisted(() => ({
@@ -42,7 +42,10 @@ test("with a built-in Google client one button signs in and no client fields sho
   await expect.element(signIn).toBeEnabled();
   await signIn.click();
   // A blank client ID and no secret: native code supplies the built-in client.
-  expect(native.signIn).toHaveBeenCalledExactlyOnceWith("google", "", null, null, ["mail"]);
+  expect(native.signIn).toHaveBeenCalledExactlyOnceWith("google", "", null, null, [
+    "mail",
+    "calendar",
+  ]);
 });
 
 test("Use my own client ID opens the fields and the typed client is sent instead", async () => {
@@ -63,7 +66,7 @@ test("Use my own client ID opens the fields and the typed client is sent instead
     "mine.apps.googleusercontent.com",
     null,
     "mine-secret",
-    ["mail"],
+    ["mail", "calendar"],
   );
   expect(document.body.textContent).not.toContain("mine-secret");
 });
@@ -79,7 +82,10 @@ test("closing the own-client disclosure forgets what was typed and returns to th
   await page.getByRole("button", { name: "Use Zephium's Google sign-in" }).click();
   await expect.element(page.getByLabelText("Client ID")).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Sign in with Google" }).click();
-  expect(native.signIn).toHaveBeenCalledExactlyOnceWith("google", "", null, null, ["mail"]);
+  expect(native.signIn).toHaveBeenCalledExactlyOnceWith("google", "", null, null, [
+    "mail",
+    "calendar",
+  ]);
 });
 
 test("without a built-in client the Google fields and the original help stay", async () => {
@@ -115,7 +121,10 @@ test("with a built-in Microsoft client the client and tenant fields hide and one
   await expect.element(page.getByLabelText("Tenant (optional)")).not.toBeInTheDocument();
   await page.getByLabelText("Email address").fill("me@outlook.com");
   await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
-  expect(native.signIn).toHaveBeenCalledExactlyOnceWith("microsoft", "", null, null, ["mail"]);
+  expect(native.signIn).toHaveBeenCalledExactlyOnceWith("microsoft", "", null, null, [
+    "mail",
+    "calendar",
+  ]);
   // The disclosure brings the fields back.
   await page.getByRole("button", { name: "Use my own client ID" }).click();
   await expect.element(page.getByLabelText("Client ID")).toBeVisible();

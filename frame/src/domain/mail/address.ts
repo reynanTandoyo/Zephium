@@ -1,8 +1,6 @@
 import type { MailAddressV1 } from "$shared/ipc/bindings";
 
-const SIMPLE_ADDRESS = /^[^\s@<>(),;:"[\]\\]+@[^\s@<>(),;:"[\]\\]+\.[^\s@<>(),;:"[\]\\]+$/u;
-
-export const isEmailAddress = (value: string) => value.length <= 254 && SIMPLE_ADDRESS.test(value);
+import { isEmailAddress } from "$shared/lib/email";
 
 /** `Name <a@b.c>` or `a@b.c`, as shown and as quoted in replies. */
 export function formatAddress(address: MailAddressV1): string {

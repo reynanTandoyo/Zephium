@@ -1,8 +1,9 @@
 <!--
-  Accounts: add a CalDAV account (address, then sign-in), sign in with Microsoft
-  or Google, subscribe to an ICS address, remove an account. A password or
-  client secret lives in this form only while it is typed: it is cleared the
-  moment it is submitted, and never shown or kept.
+  Accounts: add a CalDAV account (address, then sign-in), subscribe to an ICS
+  address, remove an account. A Google or Microsoft account is added with the
+  shared account form (the same one Mail and Settings use), which can add the
+  mailbox from the same sign-in. A password lives in the CalDAV form only while
+  it is typed: it is cleared the moment it is submitted, and never shown or kept.
 -->
 <script lang="ts">
   import { Cancel01Icon } from "@hugeicons/core-free-icons";
@@ -11,14 +12,13 @@
   import Field from "$shared/ui/Field";
   import IconButton from "$shared/ui/IconButton";
   import { calendar } from "$domain/calendar";
-  import type { CalendarFault, OauthFault } from "$domain/calendar";
-  import type { OAuthProviderV1 } from "$shared/ipc/bindings";
-  import { builtInProviders } from "$shared/ipc/oauth-builtin";
-  import { faultText, oauthFaultText } from "../lib/format";
+  import type { CalendarFault } from "$domain/calendar";
+  import { AddAccountForm } from "$features/accounts";
+  import { faultText } from "../lib/format";
 
   let { onclose, embedded = false }: { onclose?: () => void; embedded?: boolean } = $props();
 
-  type Step = "list" | "address" | "sign-in" | "subscribe" | "oauth";
+  type Step = "list" | "address" | "sign-in" | "subscribe" | "provider";
   let step = $state<Step>("list");
   let address = $state("");
   let serverUrl = $state("");
@@ -26,22 +26,6 @@
   let password = $state("");
   let name = $state("");
   let feedUrl = $state("");
-  let provider = $state<OAuthProviderV1>("microsoft");
-  let clientId = $state("");
-  let tenant = $state("");
-  let clientSecret = $state("");
-  let secretCleared = $state(false);
-  // Zephium's own Google client: one button, unless the person opens
-  // "Use my own client ID".
-  let builtIn = $state.raw<readonly OAuthProviderV1[]>([]);
-  let ownClient = $state(false);
-  void builtInProviders().then((names) => {
-    builtIn = [...names];
-  });
-  const hasBuiltIn = $derived(builtIn.includes(provider));
-  const providerName = $derived(provider === "microsoft" ? "Microsoft" : "Google");
-  const usesBuiltIn = $derived(hasBuiltIn && !ownClient);
-  let oauthFault = $state<OauthFault | null>(null);
   let fault = $state<CalendarFault | null>(null);
   let finding = $state(false);
   let removing = $state<string | null>(null);
@@ -51,23 +35,7 @@
   function go(next: Step) {
     step = next;
     fault = null;
-    oauthFault = null;
     password = "";
-    clientSecret = "";
-    secretCleared = false;
-    ownClient = false;
-  }
-
-  function toggleOwnClient() {
-    if (adding) return;
-    ownClient = !ownClient;
-    if (!ownClient) clientId = clientSecret = tenant = "";
-    secretCleared = false;
-  }
-
-  function goOauth(next: OAuthProviderV1) {
-    go("oauth");
-    provider = next;
   }
 
   async function find(event: SubmitEvent) {
@@ -99,30 +67,6 @@
       return;
     }
     address = serverUrl = username = name = "";
-    go("list");
-  }
-
-  async function signInOauth(event: SubmitEvent) {
-    event.preventDefault();
-    if (adding) return;
-    // The secret leaves the form before the call, win or lose.
-    const secret = usesBuiltIn ? "" : clientSecret;
-    clientSecret = "";
-    secretCleared = secret !== "";
-    oauthFault = null;
-    // A blank client ID means the built-in client: native code picks it.
-    const result = await calendar.addOauthAccount(
-      provider,
-      usesBuiltIn ? "" : clientId,
-      usesBuiltIn ? "" : tenant,
-      secret,
-      name,
-    );
-    if (!result.ok) {
-      oauthFault = result.error;
-      return;
-    }
-    clientId = tenant = name = "";
     go("list");
   }
 
@@ -207,8 +151,7 @@
     <div class="actions">
       <Button variant="primary" onclick={() => go("address")}>{m.calendar_add_caldav()}</Button>
       <Button onclick={() => go("subscribe")}>{m.calendar_add_subscription()}</Button>
-      <Button onclick={() => goOauth("microsoft")}>{m.calendar_oauth_microsoft()}</Button>
-      <Button onclick={() => goOauth("google")}>{m.calendar_oauth_google()}</Button>
+      <Button onclick={() => go("provider")}>{m.accounts_add_provider()}</Button>
     </div>
   {:else if step === "address"}
     <form onsubmit={find} aria-label={m.calendar_add_caldav()}>
@@ -250,90 +193,17 @@
         <Button disabled={adding} onclick={() => go("address")}>{m.calendar_back()}</Button>
       </div>
     </form>
-  {:else if step === "oauth"}
-    <form
-      onsubmit={signInOauth}
-      aria-label={provider === "microsoft"
-        ? m.calendar_oauth_microsoft()
-        : m.calendar_oauth_google()}
-    >
-      <p class="note">
-        {#if usesBuiltIn}
-          {m.calendar_oauth_help_builtin({ provider: providerName })}
-        {:else if hasBuiltIn}
-          {m.calendar_oauth_help_own()}
-        {:else}
-          {m.calendar_oauth_help()}
-        {/if}
-      </p>
-      {#if hasBuiltIn}
-        <div class="actions">
-          <Button aria-expanded={ownClient} disabled={adding} onclick={toggleOwnClient}>
-            {ownClient
-              ? m.calendar_oauth_builtin_client({ provider: providerName })
-              : m.calendar_oauth_own_client()}
-          </Button>
-        </div>
-      {/if}
-      {#if !usesBuiltIn}
-        <Field
-          label={m.calendar_oauth_client_id()}
-          hint={m.calendar_oauth_client_id_hint()}
-          bind:value={clientId}
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck={false}
-          disabled={adding}
-          required
-        />
-      {/if}
-      {#if provider === "microsoft" && !usesBuiltIn}
-        <Field
-          label={m.calendar_oauth_tenant()}
-          hint={m.calendar_oauth_tenant_hint()}
-          bind:value={tenant}
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck={false}
-          disabled={adding}
-        />
-      {:else if !usesBuiltIn}
-        <Field
-          label={m.calendar_oauth_secret()}
-          hint={secretCleared ? m.calendar_oauth_secret_cleared() : m.calendar_oauth_secret_hint()}
-          type="password"
-          bind:value={clientSecret}
-          autocomplete="off"
-          disabled={adding}
-          oninput={() => (secretCleared = false)}
-        />
-      {/if}
-      <Field
-        label={m.calendar_field_name()}
-        bind:value={name}
-        autocomplete="off"
-        disabled={adding}
-      />
-      {#if provider === "microsoft"}<p class="note">{m.calendar_oauth_microsoft_note()}</p>{/if}
-      {#if oauthFault}
-        {@const text = oauthFaultText(oauthFault)}
-        {#if text}<p class="error" role="alert">{text}</p>{/if}
-      {/if}
-      <div class="actions">
-        <Button type="submit" variant="primary" pending={adding}>
-          {adding
-            ? m.calendar_oauth_signing_in()
-            : provider === "microsoft"
-              ? m.calendar_oauth_microsoft()
-              : m.calendar_oauth_google()}
-        </Button>
-        {#if adding}
-          <Button onclick={() => calendar.cancelSignIn()}>{m.calendar_oauth_cancel()}</Button>
-        {:else}
-          <Button onclick={() => go("list")}>{m.calendar_cancel()}</Button>
-        {/if}
-      </div>
-    </form>
+  {:else if step === "provider"}
+    <AddAccountForm
+      embedded
+      colourSeed={calendar.accounts().length}
+      options={{ focus: "calendar" }}
+      onadded={() => {
+        go("list");
+        void calendar.refresh();
+      }}
+      oncancel={() => go("list")}
+    />
   {:else}
     <form onsubmit={subscribe} aria-label={m.calendar_add_subscription()}>
       <Field

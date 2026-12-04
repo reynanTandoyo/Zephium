@@ -71,9 +71,20 @@ export const architecture = {
             from: { element: { type: "features", captured: { module: "settings" } } },
             allow: {
               to: {
-                element: { type: "features", captured: { module: ["mail", "calendar"] } },
+                element: {
+                  type: "features",
+                  captured: { module: ["mail", "calendar", "accounts"] },
+                },
               },
             },
+          },
+          // One shared account form and list (T-234): Mail and Calendar add accounts
+          // with it, and Mail's failure words live beside it.
+          {
+            from: {
+              element: { type: "features", captured: { module: ["mail", "calendar"] } },
+            },
+            allow: { to: { element: { type: "features", captured: { module: "accounts" } } } },
           },
           // Page styles are listed and removed where the other per-site choices are.
           {

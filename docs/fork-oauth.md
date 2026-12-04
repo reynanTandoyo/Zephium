@@ -189,6 +189,46 @@ both: the sign-in takes a list of purposes, and Microsoft grants mail and
 calendar together (its access tokens are still issued per resource, so the
 Graph token comes from a refresh with the calendar scopes).
 
+### One sign-in for mail and calendar (T-234)
+
+The Add account form (Settings > Accounts, Mail and Calendar all show the same
+one) signs in once with Google or Microsoft and then creates **both** accounts
+from that one consent:
+
+1. `oauth_sign_in` is asked for `["mail", "calendar"]`, so the consent page lists
+   the mail and the calendar permission together.
+2. `mail_add_account` takes the handle for its purpose and stores the refresh
+   token under the mail account's vault entry.
+3. `calendar_add_oauth_account` takes the **same** handle for the calendar
+   purpose and stores a copy of the refresh token under the calendar account's
+   entry. The two accounts never share an entry, as before.
+
+The form shows an "Also add my calendar" switch (on by default) when Calendar is
+switched on in Settings > Features, and, from Calendar, an "Also add my mail"
+switch. A feature that is off is never part of the sign-in. A password mailbox
+has no calendar half.
+
+A handle works **once per purpose** it was asked for and is gone when the last
+purpose is taken (or after ten minutes). The access token inside it was issued
+for the sign-in's first purpose only. The second account therefore gets an
+already-expired copy and refreshes on first use with its own scopes. That is
+what makes Microsoft work: its tokens are per resource, so the Graph token
+cannot come from the mail token. Google's one token covers both and is simply
+refreshed once more.
+
+If the mailbox is stored and the calendar then fails (for example the Google
+Calendar API is not enabled for the client, or Microsoft's `Calendars.ReadWrite`
+was refused), the mailbox stays, the form says so, and the calendar can be added
+later from Settings > Accounts, which signs in again for the missing half only.
+
+Settings > Accounts lists every mailbox and calendar in one list. A Google or
+Microsoft mailbox and the calendar of the same provider and address are one
+entry (matched on the calendar's signed-in address, else its name). Password
+mailboxes, CalDAV calendars and ICS feeds stand alone. Switching a half off
+removes just that half from this computer (nothing is deleted on the server);
+switching one on for a Google or Microsoft account opens the form for the
+missing half.
+
 ## Removing access
 
 - In Zephium, removing the mail account deletes its entry from the Credential
@@ -238,7 +278,7 @@ All commands are main-window only.
 | Command | Purpose |
 | --- | --- |
 | `oauth_builtin_providers()` | Provider names that have a built-in client in this build (`"microsoft"` always, `"google"` when the secret was compiled in). No ID or secret. |
-| `oauth_sign_in(provider, client_id, tenant, client_secret)` | A blank `client_id` uses the built-in client when there is one. `provider`: `"microsoft"` or `"google"`; `tenant` and `client_secret` may be `null`. Opens the browser and waits up to 3 minutes. Returns `OAuthGrantV1 { handle, provider, client_id, tenant, expires_in_secs }`. One sign-in at a time (`busy`). |
+| `oauth_sign_in(provider, client_id, tenant, client_secret, purposes)` | `purposes` is `["mail"]`, `["calendar"]` or both (none means mail). A blank `client_id` uses the built-in client when there is one. `provider`: `"microsoft"` or `"google"`; `tenant` and `client_secret` may be `null`. Opens the browser and waits up to 3 minutes. Returns `OAuthGrantV1 { handle, provider, client_id, tenant, expires_in_secs }`. One sign-in at a time (`busy`). |
 | `oauth_cancel_sign_in()` | Stops the waiting sign-in (`cancelled`). |
 | `oauth_discard_grant(handle)` | Drops an unused handle. |
 | `oauth_sign_out(account)` | Removes the account's refresh token and cached access token. |
@@ -254,8 +294,10 @@ present only for OAuth accounts. `MailNewAccountV1.oauth_grant` and
 `unsupported`, `internal`). When a refresh token has been revoked, mail
 commands fail with `auth_failed`: the interface should offer *Sign in again*.
 
-Handles live in memory only, work once, expire after ten minutes and at most
-four are kept.
+Handles live in memory only, work once per purpose they were asked for (a
+mail and a calendar account may each take the same handle once, T-234), expire
+after ten minutes and at most four are kept. A handle used for a purpose it
+was not asked for is refused and not consumed.
 
 ### Calendars (T-0040)
 
@@ -300,8 +342,9 @@ The other `calendar_*` commands work unchanged on these accounts.
   local fake IMAP server.
 - Microsoft tokens are per resource. The Graph (calendar) token is obtained
   by refreshing the refresh token with `Purpose::Calendar`, which needs
-  `Calendars.ReadWrite` consented at sign-in. `oauth_sign_in` currently asks
-  for mail scopes only; it needs a `purposes` argument before a calendar
-  account can be added.
+  `Calendars.ReadWrite` consented at sign-in, so the app registration must have
+  that permission. Whether Zephium's own Microsoft and Google registrations
+  grant mail and calendar together has not been tried against the real
+  providers (T-234 was verified with fakes only).
 - Linux has no vault and no browser opener: OAuth commands report
   `unsupported` or fail to open the page there (Linux is not supported).

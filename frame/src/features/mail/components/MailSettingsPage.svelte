@@ -7,10 +7,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import * as m from "$shared/i18n/messages";
-  import type { MailAccountV1 } from "$shared/ipc/bindings";
   import { MailStore } from "$domain/mail";
+  import type { AddedAccounts } from "$domain/account-setup";
   import Button from "$shared/ui/Button";
-  import AccountSetupForm from "./AccountSetupForm.svelte";
+  import { AddAccountForm } from "$features/accounts";
   import MailSettings from "./MailSettings.svelte";
 
   const store = new MailStore();
@@ -23,8 +23,8 @@
 
   const showSetup = $derived(adding || store.accounts.length === 0);
 
-  async function added(account: MailAccountV1) {
-    await store.accountAdded(account);
+  async function added(accounts: AddedAccounts) {
+    if (accounts.mail) await store.accountAdded(accounts.mail);
     adding = false;
   }
 </script>
@@ -38,9 +38,11 @@
       <Button onclick={() => void store.loadAccounts()}>{m.mail_retry()}</Button>
     </div>
   {:else if showSetup}
-    <AccountSetupForm
+    <AddAccountForm
+      embedded
       colourSeed={store.accounts.length}
-      onadded={(account) => void added(account)}
+      options={{ focus: "mail" }}
+      onadded={(accounts) => void added(accounts)}
       oncancel={store.accounts.length ? () => (adding = false) : undefined}
     />
   {:else}

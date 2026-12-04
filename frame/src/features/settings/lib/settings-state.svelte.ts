@@ -39,6 +39,7 @@ const PAGES = [
   "calendar",
   "notifications",
   "features",
+  "accounts",
   "shortcuts",
   "about",
 ] as const satisfies readonly SettingsSection[];

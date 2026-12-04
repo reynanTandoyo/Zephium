@@ -1,6 +1,8 @@
 import { commands } from "$shared/ipc/bindings";
 import { builtInProviders } from "$shared/ipc/oauth-builtin";
+import { preferences } from "$domain/preferences";
 import type {
+  CalendarAccountV1,
   MailAccountV1,
   MailAutoconfigV1,
   MailEndpointV1,
@@ -10,22 +12,51 @@ import type {
   OAuthGrantV1,
   OAuthProviderV1,
 } from "$shared/ipc/bindings";
-import { isEmailAddress } from "./address";
+import { isEmailAddress } from "$shared/lib/email";
 import {
+  callCalendar,
   callMail,
   callOAuth,
   READ_TIMEOUT,
   SIGN_IN_TIMEOUT,
   SLOW_TIMEOUT,
+  type CalendarFailure,
   type MailFailure,
   type OAuthFailure,
-} from "./call";
+} from "$shared/lib/native-call";
 
 /**
  * Where the form is: typing, looking servers up, checking them, signing in at
  * the provider's page in the system browser, or adding.
  */
 export type SetupPhase = "form" | "detecting" | "testing" | "adding" | "signing_in";
+
+/**
+ * Where the form is used. Mail and Calendar start from their own page and
+ * always add their own kind; Settings > Accounts (`any`) offers either.
+ */
+export type AccountFocus = "mail" | "calendar" | "any";
+
+/** What a finished setup created. */
+export type AddedAccounts = {
+  mail: MailAccountV1 | null;
+  calendar: CalendarAccountV1 | null;
+  /** The calendar half failed after the mail half was stored (or alone). */
+  calendarFailure: CalendarFailure | null;
+};
+
+/** How a form starts: its focus, and an account that is already half set up. */
+export type SetupOptions = {
+  focus?: AccountFocus;
+  /** Start with this sign-in provider chosen. */
+  provider?: OAuthProviderV1;
+  /** The address of an account that exists on the other side already. */
+  email?: string;
+  /** Add this kind (the switches are then fixed: the form adds what is missing). */
+  mail?: boolean;
+  calendar?: boolean;
+  lock?: boolean;
+};
 
 type EndpointForm = { host: string; port: string; security: MailSecurityV1 };
 
@@ -99,14 +130,92 @@ export class AccountSetup {
   builtIn = $state.raw<readonly OAuthProviderV1[]>([]);
   /** The person opened "Use my own client ID" and types their own. */
   ownClient = $state(false);
+  /** "Also add my calendar" / "Also add my mail": what one sign-in sets up. */
+  wantMail = $state(true);
+  wantCalendar = $state(true);
+  /** The switches are fixed: the form adds only what the account lacks. */
+  readonly locked: boolean;
+  readonly focus: AccountFocus;
+  /** The calendar half failed; the mail half, if any, is stored. */
+  calendarFailure = $state<CalendarFailure | null>(null);
+  /** Mail stored but the calendar did not: nothing more to type, only to read and close. */
+  partial = $state.raw<AddedAccounts | null>(null);
   private generation = 0;
   private lifetime = new AbortController();
 
-  constructor(seedColour = 0) {
+  constructor(seedColour = 0, options: SetupOptions = {}) {
     this.colour = DEFAULT_COLOURS[seedColour % DEFAULT_COLOURS.length]!;
+    this.focus = options.focus ?? "mail";
+    this.locked = options.lock === true;
+    this.wantMail = options.mail ?? true;
+    this.wantCalendar = options.calendar ?? true;
+    if (options.email) this.email = options.email;
+    // Calendar has no password sign-in of its own: it starts on a provider.
+    const provider = options.provider ?? (this.focus === "calendar" ? "google" : null);
+    if (provider) this.chooseProvider(provider);
     void builtInProviders().then((names) => {
       this.builtIn = [...names];
     });
+  }
+
+  /** The feature switches: a feature that is off is never part of a setup. */
+  private get mailFeature() {
+    return preferences.enabled("mail");
+  }
+  private get calendarFeature() {
+    return preferences.enabled("calendar");
+  }
+
+  /** The mailbox is added. A password account is always mail. */
+  get mailOn() {
+    if (this.oauthProvider === null) return true;
+    if (this.focus === "mail") return true;
+    return this.mailFeature && this.wantMail;
+  }
+
+  /** The calendar is added from the same sign-in (Google and Microsoft only). */
+  get calendarOn() {
+    if (this.oauthProvider === null) return false;
+    if (this.focus === "calendar") return true;
+    return this.calendarFeature && this.wantCalendar;
+  }
+
+  /** "Also add my calendar": shown while Calendar is on and this is not Calendar's own form. */
+  get showCalendarSwitch() {
+    return (
+      this.oauthProvider !== null &&
+      !this.locked &&
+      this.focus !== "calendar" &&
+      this.calendarFeature
+    );
+  }
+
+  /** "Also add my mail": the same from Calendar's form or Settings. */
+  get showMailSwitch() {
+    return this.oauthProvider !== null && !this.locked && this.focus !== "mail" && this.mailFeature;
+  }
+
+  /** Turns the calendar half on or off. The last half left on cannot be turned off. */
+  setWantCalendar(on: boolean) {
+    if (this.busy) return;
+    if (!on && !this.mailOn) return;
+    this.wantCalendar = on;
+    this.touched();
+  }
+
+  setWantMail(on: boolean) {
+    if (this.busy) return;
+    if (!on && !this.calendarOn) return;
+    this.wantMail = on;
+    this.touched();
+  }
+
+  /** What the sign-in asks permission for. */
+  get purposes(): ("mail" | "calendar")[] {
+    return [
+      ...(this.mailOn ? (["mail"] as const) : []),
+      ...(this.calendarOn ? (["calendar"] as const) : []),
+    ];
   }
 
   /** The chosen provider has a built-in client. */
@@ -155,15 +264,19 @@ export class AccountSetup {
   get canSignIn() {
     return (
       this.oauthProvider !== null &&
-      this.emailValid &&
+      (this.emailValid || !this.mailOn) &&
       (this.usesBuiltIn || this.clientId.trim().length > 0) &&
       !this.busy
     );
   }
   get canTest() {
-    return this.emailValid && this.credentialReady && this.serversReady && !this.busy;
+    return (
+      this.mailOn && this.emailValid && this.credentialReady && this.serversReady && !this.busy
+    );
   }
   get canAdd() {
+    // A calendar-only sign-in has no servers to test: the grant is enough.
+    if (!this.mailOn) return this.grant !== null && !this.busy;
     return this.canTest && this.tested;
   }
 
@@ -231,7 +344,13 @@ export class AccountSetup {
     const generation = this.generation;
     const outcome = await callOAuth(
       () =>
-        commands.oauthSignIn(provider, request.clientId, request.tenant, request.secret, ["mail"]),
+        commands.oauthSignIn(
+          provider,
+          request.clientId,
+          request.tenant,
+          request.secret,
+          this.purposes,
+        ),
       SIGN_IN_TIMEOUT,
       this.lifetime.signal,
     );
@@ -245,7 +364,7 @@ export class AccountSetup {
     }
     this.grant = outcome.value;
     // Both servers are tried with the new access token before anything is stored.
-    await this.runTest();
+    if (this.mailOn) await this.runTest();
   }
 
   /** Stops a sign-in that is waiting for the browser; `signIn` then settles as cancelled. */
@@ -340,34 +459,90 @@ export class AccountSetup {
     else this.test = outcome.value;
   }
 
-  /** Stores the account. The password is cleared here either way. */
-  async add(): Promise<MailAccountV1 | null> {
+  /**
+   * Stores what the form set up: the mailbox, then (from the same sign-in) the
+   * calendar. The password is cleared here either way. A calendar that could
+   * not be added after the mailbox was stored is reported in `calendarFailure`
+   * and in the returned value; the mailbox stays.
+   */
+  async add(): Promise<AddedAccounts | null> {
     if (!this.canAdd) return null;
-    const account = this.payload();
-    if (!account) return null;
+    const mailAccount = this.mailOn ? this.payload() : null;
+    if (this.mailOn && !mailAccount) return null;
     this.phase = "adding";
     this.failure = null;
+    this.calendarFailure = null;
     const generation = this.generation;
-    const outcome = await callMail(
-      () => commands.mailAddAccount(account),
-      SLOW_TIMEOUT,
-      this.lifetime.signal,
-    );
-    // The password was handed over; it is not kept whatever happens next.
-    this.password = "";
-    account.password = "";
-    // A grant is single-use: the account took it, or it is spent and the person signs in again.
+    const handle = this.grant?.handle ?? null;
+    const wantCalendar = this.calendarOn && handle !== null;
+    let mail: MailAccountV1 | null = null;
+    if (mailAccount) {
+      const outcome = await callMail(
+        () => commands.mailAddAccount(mailAccount),
+        SLOW_TIMEOUT,
+        this.lifetime.signal,
+      );
+      // The password was handed over; it is not kept whatever happens next.
+      this.password = "";
+      mailAccount.password = "";
+      if (generation !== this.generation || outcome.ok === "aborted") {
+        this.grant = null;
+        return null;
+      }
+      if (!outcome.ok) {
+        // The sign-in is spent for this attempt: sign in again.
+        this.spend(wantCalendar ? handle : null);
+        this.phase = "form";
+        this.failure = outcome.error;
+        this.test = null;
+        this.passwordCleared = true;
+        return null;
+      }
+      mail = outcome.value;
+      this.passwordCleared = false;
+    }
+    let calendar: CalendarAccountV1 | null = null;
+    let calendarFailure: CalendarFailure | null = null;
+    if (wantCalendar && handle) {
+      const name = this.displayName.trim() || this.email.trim() || null;
+      const outcome = await callCalendar(
+        () => commands.calendarAddOauthAccount(handle, name),
+        SLOW_TIMEOUT,
+        this.lifetime.signal,
+      );
+      if (generation !== this.generation || outcome.ok === "aborted") {
+        this.grant = null;
+        return null;
+      }
+      if (outcome.ok) calendar = outcome.value;
+      else {
+        calendarFailure = outcome.error;
+        // Nothing waits for the ten minutes of an unused handle to run out.
+        this.spend(handle);
+      }
+    }
+    // A grant is spent: each account took its share, or the person signs in again.
     this.grant = null;
-    if (generation !== this.generation || outcome.ok === "aborted") return null;
     this.phase = "form";
-    if (!outcome.ok) {
-      this.failure = outcome.error;
+    this.calendarFailure = calendarFailure;
+    const added = { mail, calendar, calendarFailure };
+    if (mail === null && calendar === null) {
       this.test = null;
-      this.passwordCleared = true;
       return null;
     }
-    this.passwordCleared = false;
-    return outcome.value;
+    if (calendarFailure !== null) this.partial = added;
+    return added;
+  }
+
+  /** The grant is no longer usable here; throw what is left of it away. */
+  private spend(handle: string | null) {
+    this.grant = null;
+    if (!handle) return;
+    try {
+      void Promise.resolve(commands.oauthDiscardGrant(handle)).catch(() => {});
+    } catch {
+      // The handle expires after ten minutes.
+    }
   }
 
   dispose() {
