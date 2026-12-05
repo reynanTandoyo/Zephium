@@ -252,6 +252,21 @@ test("a narrow pane keeps the field inside the page", async () => {
   await capture(screen, "narrow");
 });
 
+test("the New Tab settings have no clock format row: the time format lives in General", async () => {
+  native.settings = {};
+  await preferences.init();
+  const { loadSettings, handleNativeSection } = await import("$features/settings");
+  const { default: Settings } = await loadSettings();
+  handleNativeSection("settings.section.newtab");
+  const settings = await render(Settings);
+  await expect
+    .element(settings.getByRole("switch", { name: "Show the time", exact: true }))
+    .toBeVisible();
+  expect(settings.container.querySelector('[data-setting="ntp.clock-format"]')).toBeNull();
+  await expect.element(settings.getByText("Clock format", { exact: true })).not.toBeInTheDocument();
+  settings.unmount();
+});
+
 test.each(["zephium", "paper", "nord", "dracula", "catppuccin"])(
   "the new tab in both modes with %s",
   async (id) => {

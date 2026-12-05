@@ -289,17 +289,6 @@ export const fields = {
     description: m.pref_ntp_clock_help,
     initial: true,
   },
-  "ntp.clock-format": {
-    section: "newtab",
-    label: m.pref_ntp_clock_format,
-    description: m.pref_ntp_clock_format_help,
-    initial: "system",
-    options: [
-      { value: "system", label: m.pref_ntp_clock_format_option_0 },
-      { value: "12h", label: m.pref_ntp_clock_format_option_1 },
-      { value: "24h", label: m.pref_ntp_clock_format_option_2 },
-    ],
-  },
   "ntp.tasks": {
     section: "newtab",
     label: m.pref_ntp_tasks,
