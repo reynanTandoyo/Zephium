@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-svelte";
+import { cleanup, render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import type {
   CalendarAccountV1,
@@ -267,6 +267,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Unmount first: vitest-browser-svelte only unmounts in the next test's
+  // beforeEach, and a page still mounted here answers the view reset below by
+  // loading this test's events into the store after dispose(); the next test
+  // then asks for the same range and is shown those leftover events.
+  cleanup();
   eventOpen.clear();
   calendar.setView("week");
   calendar.setAnchor(startOfDay(new Date()));
