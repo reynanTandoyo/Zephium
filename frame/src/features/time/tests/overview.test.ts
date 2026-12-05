@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { localDay } from "$domain/time";
 import { columns, comparison, dailyAverage, describeBucket, totals } from "../lib/overview";
+import type { PreferenceFixture } from "$shared/testing/preferences.svelte";
+
+const prefs = vi.hoisted(() => ({ state: null as unknown as PreferenceFixture }));
+
+vi.mock("$domain/preferences", async () => {
+  const { PreferenceFixture } = await import("$shared/testing/preferences.svelte");
+  prefs.state = new PreferenceFixture();
+  return { preferences: prefs.state };
+});
 
 const bucket = (browse: number, work = 0) => ({ browse, work });
 
@@ -37,5 +46,15 @@ describe("readout", () => {
     const last = describeBucket(day, 23);
     expect(last).not.toMatch(/2000/u);
     expect(describeBucket(day, 14)).not.toMatch(/2000/u);
+  });
+
+  it("names hours in the time format chosen in Settings", () => {
+    const day = { span: "day" as const, start: 0 };
+    prefs.state.values["ui.time-format"] = "12h";
+    expect(describeBucket(day, 14)).toMatch(/^2\s?–\s?3\sPM$/u);
+    prefs.state.values["ui.time-format"] = "24h";
+    expect(describeBucket(day, 14)).toMatch(/^14\s?–\s?15$/u);
+    expect(describeBucket(day, 23)).toMatch(/^23\s?–\s?00$/u);
+    prefs.state.reset();
   });
 });

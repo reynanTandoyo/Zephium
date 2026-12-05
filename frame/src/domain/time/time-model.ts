@@ -1,4 +1,5 @@
 import type { TimeCall } from "$shared/ipc/bindings";
+import { timeOptions } from "./clock-format";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -135,9 +136,12 @@ export function weekdayShort(day: number): string {
   return new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(dateOfDay(day));
 }
 
-/** An hour of the day as the locale writes it: "9 AM", "21". */
+/** An hour of the day as the locale writes it ("9 AM", "21"), in the time
+ *  format chosen in Settings > General. */
 export function hourLabel(hour: number): string {
-  return new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(new Date(2000, 0, 1, hour));
+  return new Intl.DateTimeFormat(undefined, { hour: "numeric", ...timeOptions() }).format(
+    new Date(2000, 0, 1, hour),
+  );
 }
 
 export function dayLabel(day: number): string {
