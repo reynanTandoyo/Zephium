@@ -12,11 +12,13 @@ import { uiCommands } from "$domain/ui-commands";
 import { preferences } from "$domain/preferences";
 import * as toolHost from "$session/tools.svelte";
 import Shell from "../Shell.svelte";
+import { preloadWorkStage } from "./work-stage";
 
 // T-433: in Mail, Calendar, Work and Settings the Ask panel is a sheet over the
 // start of the stage. The page beneath keeps its box (DEC-022).
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
 vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"));
+await preloadWorkStage();
 vi.mock("$shared/ipc/bindings", async (original) => {
   const real = await original<typeof import("$shared/ipc/bindings")>();
   const { models } = await import("$shared/testing/work-models");

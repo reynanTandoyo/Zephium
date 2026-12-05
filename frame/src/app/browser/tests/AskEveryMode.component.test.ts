@@ -12,6 +12,7 @@ import { uiCommands } from "$domain/ui-commands";
 import { preferences } from "$domain/preferences";
 import * as toolHost from "$session/tools.svelte";
 import Shell from "../Shell.svelte";
+import { preloadWorkStage } from "./work-stage";
 
 // T-434: the person opens Ask with its command (tool.ai) in every place the
 // browser has: Mail, Calendar, Work, Settings, a New Tab and a PDF tab. The
@@ -27,6 +28,7 @@ const native = vi.hoisted(() => ({
 }));
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
 vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"));
+await preloadWorkStage();
 vi.mock("$shared/ipc/bindings", async (original) => {
   const real = await original<typeof import("$shared/ipc/bindings")>();
   const { models } = await import("$shared/testing/work-models");

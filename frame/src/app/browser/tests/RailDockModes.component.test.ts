@@ -11,6 +11,7 @@ import { uiCommands } from "$domain/ui-commands";
 import * as sidebar from "$session/sidebar-mode.svelte";
 import * as tools from "$session/tools.svelte";
 import Shell from "../Shell.svelte";
+import { preloadWorkStage } from "./work-stage";
 
 const native = vi.hoisted(() => ({
   run: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
@@ -21,6 +22,7 @@ const native = vi.hoisted(() => ({
 
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
 vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"));
+await preloadWorkStage();
 vi.mock("$features/tools", () => ({ loadToolSlot: () => import("./SplitToolStub.svelte") }));
 vi.mock("$shared/lib/motion", async (original) => ({
   ...(await original<typeof import("$shared/lib/motion")>()),

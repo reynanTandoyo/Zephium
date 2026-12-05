@@ -10,6 +10,7 @@ import { tabs } from "$domain/tabs";
 import { surface } from "$domain/surface";
 import { uiCommands } from "$domain/ui-commands";
 import Shell from "../Shell.svelte";
+import { preloadWorkStage } from "./work-stage";
 
 const native = vi.hoisted(() => ({
   activate: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
@@ -18,6 +19,7 @@ const native = vi.hoisted(() => ({
 // The new tab is drawn here as on macOS; NewTabMaterial covers Windows' caption band.
 vi.mock("$shared/platform", () => ({ IS_MAC: true, IS_WINDOWS: false }));
 vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"));
+await preloadWorkStage();
 
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
