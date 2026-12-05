@@ -698,7 +698,8 @@ async fn body(reply: &Reply) -> End {
         text: prompt::SYSTEM.to_owned(),
         cache: true,
     }];
-    let tools = if model.entry.supports.tools {
+    // Once a conversation has held mail, every turn is answered in text only.
+    let tools = if model.entry.supports.tools && !reply.service.held_mail(&reply.conversation) {
         tools::definitions()
     } else {
         Vec::new()

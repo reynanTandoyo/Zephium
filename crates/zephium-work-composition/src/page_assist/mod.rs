@@ -174,6 +174,11 @@ struct Live {
     touched: u64,
     /// App and model id of the last reply that started, when known.
     model: Option<(String, String)>,
+    /// Mail was attached at some point. Sticky until the conversation goes:
+    /// every later turn runs without tools, because anything the mail said
+    /// is untrusted and must not reach a tool through a follow-up question.
+    /// Memory only; a conversation holding mail is never saved.
+    held_mail: bool,
 }
 
 struct PickRecord {
@@ -433,6 +438,7 @@ impl PageAssist {
                 links: HashSet::new(),
                 touched: now,
                 model: None,
+                held_mail: false,
             },
         );
         state.current.insert(space.to_owned(), id.clone());
@@ -782,6 +788,12 @@ impl PageAssist {
                 if live.links.len() < MAX_LINKS {
                     live.links.insert(link);
                 }
+            }
+            if admitted
+                .iter()
+                .any(|attachment| matches!(attachment, Admitted::Mail { .. }))
+            {
+                live.held_mail = true;
             }
             let mut events = live
                 .conversation
@@ -1273,6 +1285,7 @@ impl PageAssist {
                     links: HashSet::new(),
                     touched: 0,
                     model: None,
+                    held_mail: false,
                 },
             );
         }
@@ -1309,6 +1322,13 @@ impl PageAssist {
             self.ports().chat_meta.forget(&profile, conversation);
         }
         deleted
+    }
+
+    /// Whether `conversation` ever held mail, so its turns run without tools.
+    fn held_mail(&self, conversation: &str) -> bool {
+        self.state().live.get(conversation).is_some_and(|live| {
+            live.held_mail || zephium_page_assist::conversation::has_mail(live.conversation.view())
+        })
     }
 
     /// Whether `conversation` is a saved conversation of `profile`. A private
