@@ -1993,14 +1993,34 @@ fn the_eleventh_pin_is_refused_and_unpinning_frees_a_place() {
 
 #[tokio::test]
 async fn a_private_tab_saves_nothing_so_it_cannot_be_renamed_or_pinned() {
-    let h = harness(vec![say("Hidden.")]);
+    let h = harness(vec![say("Hidden."), say("Hidden.")]);
+    let open_id = h.conversation().await;
+    // The panel in front of a private tab gets no conversation, so a question
+    // from it is refused and nothing is saved.
     h.page.lock().facts.get_mut(TAB).unwrap().private = true;
-    let _ = h.ask("Secret", false).await;
+    assert!(h.ask("Secret", false).await.is_err());
+    // A page attachment from a tab that turned private is refused outright.
+    let attached = h
+        .service
+        .ask(PageAssistAskV1 {
+            space: SPACE.into(),
+            conversation: open_id.clone(),
+            text: "Secret".into(),
+            suggestion: None,
+            attachments: vec![PageAssistAttachV1::Page { tab: TAB.into() }],
+        })
+        .await
+        .map(|_| ());
+    assert_eq!(attached, Err(PageAssistFaultV1::Private));
     h.settle().await;
+    assert!(
+        h.store.0.lock().unwrap().is_empty(),
+        "no conversation saved"
+    );
+    assert!(h.meta.0.lock().unwrap().is_empty(), "no label recorded");
     assert!(h.service.history(SPACE).conversations.is_empty());
-    let id = h.conversation().await;
-    assert!(!h.service.rename(SPACE, &id, "Name"));
-    assert!(!h.service.pin(SPACE, &id, true));
+    assert!(!h.service.rename(SPACE, &open_id, "Name"));
+    assert!(!h.service.pin(SPACE, &open_id, true));
 }
 
 #[tokio::test]
