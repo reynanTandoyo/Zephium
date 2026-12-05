@@ -3,8 +3,11 @@
   checkbox. The checkbox follows what native says: a refused change snaps back.
 -->
 <script lang="ts">
+  import { ArrowDown01Icon, ArrowRight01Icon, LockIcon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
-  import { calendar } from "$domain/calendar";
+  import Icon from "$shared/ui/Icon";
+  import { tooltip } from "$shared/ui/Tooltip";
+  import { calendar, calendarFold } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
   import { faultText, safeColor } from "../lib/format";
 
@@ -20,6 +23,10 @@
       .filter((group) => group.calendars.length > 0),
   );
 
+  function listId(accountId: string): string {
+    return `calendar-account-list-${accountId}`;
+  }
+
   async function toggle(event: Event, id: string, visible: boolean) {
     const box = event.currentTarget as HTMLInputElement;
     fault = null;
@@ -34,9 +41,26 @@
 <section class="calendars" aria-label={m.calendar_calendars()}>
   <h2>{m.calendar_calendars()}</h2>
   {#each groups as group (group.account.id)}
+    {@const collapsed = calendarFold.isCollapsed(group.account.id)}
     <div class="group">
-      <h3>{group.account.name}</h3>
-      <ul>
+      <h3>
+        <button
+          type="button"
+          class="account-toggle"
+          aria-expanded={!collapsed}
+          aria-controls={listId(group.account.id)}
+          aria-label={collapsed
+            ? m.calendar_account_expand({ name: group.account.name })
+            : m.calendar_account_collapse({ name: group.account.name })}
+          onclick={() => calendarFold.toggle(group.account.id)}
+        >
+          <span class="chevron" aria-hidden="true">
+            <Icon icon={collapsed ? ArrowRight01Icon : ArrowDown01Icon} size={12} />
+          </span>
+          <span class="account-name">{group.account.name}</span>
+        </button>
+      </h3>
+      <ul id={listId(group.account.id)} hidden={collapsed}>
         {#each group.calendars as entry (entry.id)}
           <li style:--calendar-color={safeColor(entry.color)}>
             <label>
@@ -47,7 +71,12 @@
                 onchange={(event) => void toggle(event, entry.id, event.currentTarget.checked)}
               />
               <span class="name">{entry.name}</span>
-              {#if entry.read_only}<span class="lock">{m.calendar_read_only()}</span>{/if}
+              {#if entry.read_only}
+                <span class="lock" use:tooltip={{ label: m.calendar_read_only() }}>
+                  <Icon icon={LockIcon} size={13} />
+                  <span class="sr-only">{m.calendar_read_only()}</span>
+                </span>
+              {/if}
             </label>
           </li>
         {/each}
@@ -60,8 +89,13 @@
 <style>
   .calendars {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     color: var(--color-text);
+  }
+
+  .group {
+    min-inline-size: 0;
   }
 
   h2 {
@@ -72,19 +106,66 @@
 
   h3 {
     margin: 0 0 2px;
-    overflow: hidden;
-    color: var(--color-muted);
     font-size: var(--text-caption);
     font-weight: 500;
+  }
+
+  .account-toggle {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    inline-size: 100%;
+    min-inline-size: 0;
+    padding: 2px 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-muted);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .account-toggle:hover {
+    color: var(--color-text);
+  }
+
+  .account-toggle:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  .chevron {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    inline-size: 14px;
+    block-size: 14px;
+  }
+
+  .account-name {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   ul {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  ul[hidden] {
+    display: none;
+  }
+
+  li {
+    min-inline-size: 0;
   }
 
   label {
@@ -118,8 +199,25 @@
   }
 
   .lock {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    inline-size: 16px;
+    block-size: 16px;
     color: var(--color-faint);
-    font-size: var(--text-caption);
+  }
+
+  .sr-only {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    white-space: nowrap;
+    clip-path: inset(50%);
   }
 
   .error {
