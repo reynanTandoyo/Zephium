@@ -1175,6 +1175,7 @@ pub(crate) async fn page_assist_ask(
                 valid_tab(tab)
             }
             PageAssistAttachV1::Element { tab, pick } => valid_tab(tab) && valid_id(pick),
+            PageAssistAttachV1::Mail { scope, refs } => mail_refs_ok(*scope, refs),
         });
     if !valid_space(&request.space)
         || !valid_id(&request.conversation)

@@ -463,6 +463,8 @@ impl Reply {
                             PageAssistAttachmentV1::Page { tab, host, .. }
                             | PageAssistAttachmentV1::Selection { tab, host, .. }
                             | PageAssistAttachmentV1::Element { tab, host, .. } => (tab, host),
+                            // Mail names no tab or site.
+                            PageAssistAttachmentV1::Mail { .. } => continue,
                         };
                         if let Some(site) = site_of(Some(&format!("https://{host}"))) {
                             sites.insert((tab.clone(), site));

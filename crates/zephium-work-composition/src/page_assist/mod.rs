@@ -549,6 +549,9 @@ impl PageAssist {
             PageAssistAttachV1::Page { tab }
             | PageAssistAttachV1::Element { tab, .. }
             | PageAssistAttachV1::Selection { tab } => tab.clone(),
+            // Mail is admitted by its own path (T-447). Until it lands, nothing
+            // reads mail through this service.
+            PageAssistAttachV1::Mail { .. } => return Err(PageAssistFaultV1::Unavailable),
         };
         let facts = self
             .ports()
@@ -621,6 +624,7 @@ impl PageAssist {
                     },
                 )
             }
+            PageAssistAttachV1::Mail { .. } => return Err(PageAssistFaultV1::Unavailable),
         })
     }
 

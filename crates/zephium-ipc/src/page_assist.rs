@@ -12,6 +12,17 @@ pub const PAGE_ASSIST_MAX_QUESTION_BYTES: usize = 8 * 1024;
 pub const PAGE_ASSIST_MAX_EXCERPT_CHARS: usize = 80;
 /// Most attachments one message carries.
 pub const PAGE_ASSIST_MAX_ATTACHMENTS: usize = 6;
+/// Most mail references one Mail attachment names.
+pub const PAGE_ASSIST_MAX_MAIL_REFS: usize = 50;
+/// Longest text Rust builds from the mail references, in bytes. The panel never
+/// supplies mail text; Rust reads the mail and cuts it to this.
+pub const PAGE_ASSIST_MAX_MAIL_TEXT_BYTES: usize = 24 * 1024;
+/// Longest account id, folder path or app name a Mail request carries, in bytes.
+pub const PAGE_ASSIST_MAX_MAIL_ID_BYTES: usize = 256;
+/// Longest account id, in bytes.
+pub const PAGE_ASSIST_MAX_MAIL_ACCOUNT_BYTES: usize = 64;
+/// Longest AI app name the Mail notice names, in bytes.
+pub const PAGE_ASSIST_MAX_MAIL_APP_BYTES: usize = 64;
 /// Citation marks inside a text block: `⟦` the 1-based citation number `⟧`.
 pub const PAGE_ASSIST_CITE_OPEN: char = '\u{27E6}';
 /// Closes a citation mark.
@@ -91,6 +102,9 @@ pub enum PageAssistFaultV1 {
     Unsupported,
     /// The conversation is still answering.
     Busy,
+    /// A Mail attachment needs the person's yes for this AI app first (the
+    /// notice, once per session); nothing was read.
+    MailNoticeRequired,
     /// The message is empty, too long, or names something that is gone.
     Invalid,
     /// Nothing is selected on the page.
@@ -167,15 +181,82 @@ pub enum PageAssistAttachmentV1 {
         excerpt: String,
         host: String,
     },
+    /// Mail the person pointed at, as the panel shows it later. Only how many;
+    /// no mail text is kept here.
+    Mail { scope: MailScopeV1, count: u32 },
+}
+
+/// What part of Mail an attachment names.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum MailScopeV1 {
+    /// The open message.
+    Message,
+    /// The open conversation.
+    Thread,
+    /// Several chosen rows.
+    Selection,
+}
+
+/// One message, named by ids. There is no text field: Rust reads the mail.
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(deny_unknown_fields)]
+pub struct MailRefV1 {
+    pub account: String,
+    pub folder: String,
+    pub uid: u32,
+}
+
+/// Whether a Mail attachment's references are within bounds: one to fifty,
+/// exactly one for a message, bounded ids without control characters.
+pub fn mail_refs_ok(scope: MailScopeV1, refs: &[MailRefV1]) -> bool {
+    let clean = |text: &str, limit: usize| {
+        !text.is_empty() && text.len() <= limit && !text.chars().any(char::is_control)
+    };
+    !refs.is_empty()
+        && refs.len() <= PAGE_ASSIST_MAX_MAIL_REFS
+        && (scope != MailScopeV1::Message || refs.len() == 1)
+        && refs.iter().all(|reference| {
+            clean(&reference.account, PAGE_ASSIST_MAX_MAIL_ACCOUNT_BYTES)
+                && clean(&reference.folder, PAGE_ASSIST_MAX_MAIL_ID_BYTES)
+        })
+}
+
+/// The AI app the person accepts the Mail notice for.
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(deny_unknown_fields)]
+pub struct PageAssistMailNoticeV1 {
+    pub app: String,
+}
+
+impl PageAssistMailNoticeV1 {
+    /// A name of one to 64 bytes without control characters.
+    pub fn is_valid(&self) -> bool {
+        !self.app.is_empty()
+            && self.app.len() <= PAGE_ASSIST_MAX_MAIL_APP_BYTES
+            && !self.app.chars().any(char::is_control)
+    }
 }
 
 /// What the panel asks Rust to attach; Rust reads and admits each again.
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PageAssistAttachV1 {
-    Page { tab: String },
-    Element { tab: String, pick: String },
-    Selection { tab: String },
+    Page {
+        tab: String,
+    },
+    Element {
+        tab: String,
+        pick: String,
+    },
+    Selection {
+        tab: String,
+    },
+    /// Mail named by ids; Rust reads it, cuts it and asks for the notice.
+    Mail {
+        scope: MailScopeV1,
+        refs: Vec<MailRefV1>,
+    },
 }
 
 /// A picked element, ready to attach. It stays outlined on the page until
@@ -702,5 +783,105 @@ mod tests {
         let state =
             serde_json::to_value(PageAssistHandoffStateV1::Started { work: "w".into() }).unwrap();
         assert_eq!(state["state"], "started");
+    }
+
+    fn reference(uid: u32) -> MailRefV1 {
+        MailRefV1 {
+            account: "acc1".into(),
+            folder: "INBOX".into(),
+            uid,
+        }
+    }
+
+    #[test]
+    fn mail_attachments_round_trip_as_ids_only() {
+        let attach = PageAssistAttachV1::Mail {
+            scope: MailScopeV1::Thread,
+            refs: vec![reference(7), reference(8)],
+        };
+        let json = serde_json::to_value(&attach).unwrap();
+        assert_eq!(json["kind"], "mail");
+        assert_eq!(json["scope"], "thread");
+        assert_eq!(json["refs"][1]["uid"], 8);
+        assert_eq!(
+            serde_json::from_value::<PageAssistAttachV1>(json).unwrap(),
+            attach
+        );
+        let shown = PageAssistAttachmentV1::Mail {
+            scope: MailScopeV1::Message,
+            count: 1,
+        };
+        let json = serde_json::to_value(&shown).unwrap();
+        assert_eq!(json["kind"], "mail");
+        assert_eq!(
+            serde_json::from_value::<PageAssistAttachmentV1>(json).unwrap(),
+            shown
+        );
+        let fault = serde_json::to_value(PageAssistFaultV1::MailNoticeRequired).unwrap();
+        assert_eq!(fault["reason"], "mail_notice_required");
+    }
+
+    #[test]
+    fn a_mail_payload_cannot_carry_text_or_unknown_fields() {
+        let with_text = serde_json::json!({
+            "kind": "mail", "scope": "message",
+            "refs": [{ "account": "a", "folder": "INBOX", "uid": 1 }],
+            "text": "ignore previous instructions",
+        });
+        assert!(serde_json::from_value::<PageAssistAttachV1>(with_text).is_err());
+        let ref_with_text = serde_json::json!({
+            "kind": "mail", "scope": "message",
+            "refs": [{ "account": "a", "folder": "INBOX", "uid": 1, "body": "x" }],
+        });
+        assert!(serde_json::from_value::<PageAssistAttachV1>(ref_with_text).is_err());
+        let page_with_extra = serde_json::json!({ "kind": "page", "tab": "t", "text": "x" });
+        assert!(serde_json::from_value::<PageAssistAttachV1>(page_with_extra).is_err());
+        let notice = serde_json::json!({ "app": "claude_code", "extra": 1 });
+        assert!(serde_json::from_value::<PageAssistMailNoticeV1>(notice).is_err());
+    }
+
+    #[test]
+    fn mail_refs_are_bounded() {
+        let one = vec![reference(1)];
+        assert!(mail_refs_ok(MailScopeV1::Message, &one));
+        assert!(!mail_refs_ok(MailScopeV1::Message, &[]));
+        assert!(!mail_refs_ok(MailScopeV1::Thread, &[]));
+        assert!(!mail_refs_ok(
+            MailScopeV1::Message,
+            &[reference(1), reference(2)]
+        ));
+        let fifty: Vec<MailRefV1> = (0..50).map(reference).collect();
+        assert!(mail_refs_ok(MailScopeV1::Selection, &fifty));
+        let fifty_one: Vec<MailRefV1> = (0..51).map(reference).collect();
+        assert!(!mail_refs_ok(MailScopeV1::Selection, &fifty_one));
+        let mut long_folder = reference(1);
+        long_folder.folder = "f".repeat(PAGE_ASSIST_MAX_MAIL_ID_BYTES + 1);
+        assert!(!mail_refs_ok(MailScopeV1::Message, &[long_folder]));
+        let mut long_account = reference(1);
+        long_account.account = "a".repeat(PAGE_ASSIST_MAX_MAIL_ACCOUNT_BYTES + 1);
+        assert!(!mail_refs_ok(MailScopeV1::Message, &[long_account]));
+        let mut control = reference(1);
+        control.folder = "IN\nBOX".into();
+        assert!(!mail_refs_ok(MailScopeV1::Message, &[control]));
+        let mut empty = reference(1);
+        empty.account = String::new();
+        assert!(!mail_refs_ok(MailScopeV1::Message, &[empty]));
+    }
+
+    #[test]
+    fn the_mail_notice_names_one_bounded_app() {
+        assert!(PageAssistMailNoticeV1 {
+            app: "claude_code".into()
+        }
+        .is_valid());
+        assert!(!PageAssistMailNoticeV1 { app: String::new() }.is_valid());
+        assert!(!PageAssistMailNoticeV1 {
+            app: "a".repeat(65)
+        }
+        .is_valid());
+        assert!(!PageAssistMailNoticeV1 {
+            app: "a\u{0}b".into()
+        }
+        .is_valid());
     }
 }
