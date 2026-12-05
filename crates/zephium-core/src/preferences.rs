@@ -101,6 +101,8 @@ pub const KEYS: &[&str] = &[
     "blocker.list.malware",
     "blocker.list.adguard_extra",
     "blocker.list.ublock_extra",
+    "ui.time-format",
+    "ui.week-start",
 ];
 
 /// SmartScreen ships on. Only an explicit persisted false disables the
@@ -231,6 +233,13 @@ pub fn migrations(stored: impl Fn(&str) -> Option<String>) -> Vec<(&'static str,
         }
         writes.push(("ui.accent", "graphite".to_owned()));
     }
+    if stored("ui.time-format").is_none() {
+        if let Some(format) = stored("ui.newtab-clock-format") {
+            if value_allowed("ui.time-format", &format) {
+                writes.push(("ui.time-format", format));
+            }
+        }
+    }
     writes
 }
 
@@ -299,6 +308,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
                         .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
         }
         "ui.newtab-clock-format" => matches!(value, "system" | "12h" | "24h"),
+        "ui.time-format" => matches!(value, "system" | "12h" | "24h"),
+        "ui.week-start" => matches!(value, "system" | "sunday" | "monday" | "saturday"),
         "ui.tab-layout" => matches!(value, "vertical" | "horizontal"),
         "ui.language" => LANGUAGES.contains(&value),
         "ui.density" => matches!(value, "comfortable" | "compact"),
@@ -627,6 +638,26 @@ mod tests {
     }
 
     #[test]
+    fn time_format_and_week_start_are_closed() {
+        for key in ["ui.time-format", "ui.week-start"] {
+            assert!(KEYS.contains(&key), "{key}");
+        }
+        for value in ["system", "12h", "24h"] {
+            assert!(value_allowed("ui.time-format", value), "{value:?}");
+        }
+        let long = "a".repeat(256);
+        for value in ["", "13h", "24H", "System", " 12h", long.as_str()] {
+            assert!(!value_allowed("ui.time-format", value), "{value:?}");
+        }
+        for value in ["system", "sunday", "monday", "saturday"] {
+            assert!(value_allowed("ui.week-start", value), "{value:?}");
+        }
+        for value in ["", "Monday", "tuesday", "friday", "0", "1", long.as_str()] {
+            assert!(!value_allowed("ui.week-start", value), "{value:?}");
+        }
+    }
+
+    #[test]
     fn settings_are_closed_and_values_are_bounded() {
         assert!(value_allowed("sidebar.mode", "compact"));
         assert!(KEYS.contains(&"sidebar.width"));
@@ -893,6 +924,32 @@ mod tests {
         assert!(carried(&[("ui.font", "system")]).is_empty());
         // The migrated value is final: a second run finds nothing to do.
         assert!(carried(&[("ui.font", "nunito")]).is_empty());
+    }
+
+    #[test]
+    fn newtab_clock_format_migrates_to_shared_time_format_once() {
+        assert_eq!(
+            carried(&[("ui.newtab-clock-format", "system")]),
+            vec![("ui.time-format", "system".to_owned())]
+        );
+        assert_eq!(
+            carried(&[("ui.newtab-clock-format", "12h")]),
+            vec![("ui.time-format", "12h".to_owned())]
+        );
+        assert_eq!(
+            carried(&[("ui.newtab-clock-format", "24h")]),
+            vec![("ui.time-format", "24h".to_owned())]
+        );
+        // Once ui.time-format is stored, migration does not run again.
+        assert!(
+            carried(&[("ui.newtab-clock-format", "24h"), ("ui.time-format", "12h")]).is_empty()
+        );
+        assert!(
+            carried(&[("ui.newtab-clock-format", "24h"), ("ui.time-format", "24h")]).is_empty()
+        );
+        // Invalid legacy values are refused.
+        assert!(carried(&[("ui.newtab-clock-format", "13h")]).is_empty());
+        assert!(carried(&[("ui.newtab-clock-format", "")]).is_empty());
     }
 
     #[test]
