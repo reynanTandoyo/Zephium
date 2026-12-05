@@ -1,10 +1,12 @@
 <!--
   The folders of every account: "All inboxes" first, then each account with
   its special-use folders before the rest, and unread counts. A folder also
-  accepts dropped messages.
+  accepts dropped messages. Each account header folds its folders away; the
+  fold is remembered per account (folderFold).
 -->
 <script lang="ts">
   import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
+  import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
   import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
   import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
   import InboxIcon from "@hugeicons/core-free-icons/InboxIcon";
@@ -15,7 +17,7 @@
   import type { IconSvgElement } from "@hugeicons/svelte";
   import type { MailFolderRoleV1, MailFolderV1 } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
-  import { ALL_INBOXES, type MailStore } from "$domain/mail";
+  import { ALL_INBOXES, folderFold, type MailStore } from "$domain/mail";
   import Icon from "$shared/ui/Icon";
   import { folderLabel } from "../lib/text";
 
@@ -41,6 +43,7 @@
   };
 
   let dropTarget = $state<string | null>(null);
+  const uid = $props.id();
 
   const selected = (account: string, path: string) =>
     store.selection.account === account && store.selection.folder === path;
@@ -85,47 +88,67 @@
       >{/if}
   </button>
 
-  {#each store.accounts as account (account.id)}
+  {#each store.accounts as account, index (account.id)}
+    {@const collapsed = folderFold.isCollapsed(account.id)}
+    {@const listId = `${uid}-folders-${index}`}
     <section class="account" aria-label={account.display_name}>
       <h3>
-        <span class="dot" style:background={account.colour} aria-hidden="true"></span>
-        <span class="who">{account.display_name}</span>
-      </h3>
-      {#if account.sign_in_failed}
-        <p class="failed" role="status">{m.mail_sign_in_failed()}</p>
-      {/if}
-      {#if store.folderFailures.includes(account.id)}
-        <p class="failed" role="status">{m.mail_folders_failed()}</p>
-      {/if}
-      {#each store.foldersOf(account.id) as folder (folder.path)}
         <button
           type="button"
-          class="folder"
-          class:drop={dropTarget === `${account.id}/${folder.path}`}
-          aria-current={selected(account.id, folder.path) ? "page" : undefined}
-          onclick={() => {
-            void store.select(account.id, folder.path);
-            onselect?.();
-          }}
-          ondragover={(event) => {
-            if (!acceptsDrop(event)) return;
-            event.preventDefault();
-            dropTarget = `${account.id}/${folder.path}`;
-          }}
-          ondragleave={() => (dropTarget = null)}
-          ondrop={(event) => drop(event, account.id, folder)}
+          class="account-toggle"
+          aria-expanded={!collapsed}
+          aria-controls={listId}
+          aria-label={collapsed
+            ? m.mail_account_expand({ name: account.display_name })
+            : m.mail_account_collapse({ name: account.display_name })}
+          onclick={() => folderFold.toggleAccount(account.id)}
         >
-          <Icon icon={icons[folder.role]} size={16} />
-          <span class="name">{folderLabel(folder)}</span>
-          {#if folder.unread > 0}<span
-              class="count"
-              aria-label={m.mail_folder_unread({ count: folder.unread })}>{folder.unread}</span
-            >{/if}
+          <span class="chevron" aria-hidden="true"><Icon icon={ArrowDown01Icon} size={12} /></span>
+          <span class="dot" style:background={account.colour} aria-hidden="true"></span>
+          <span class="who">{account.display_name}</span>
         </button>
-      {/each}
+      </h3>
+      <div class="folders" id={listId} hidden={collapsed}>
+        {#if account.sign_in_failed}
+          <p class="failed" role="status">{m.mail_sign_in_failed()}</p>
+        {/if}
+        {#if store.folderFailures.includes(account.id)}
+          <p class="failed" role="status">{m.mail_folders_failed()}</p>
+        {/if}
+        {#each store.foldersOf(account.id) as folder (folder.path)}
+          {@render folderRow(account.id, folder)}
+        {/each}
+      </div>
     </section>
   {/each}
 </nav>
+
+{#snippet folderRow(account: string, folder: MailFolderV1)}
+  <button
+    type="button"
+    class="folder"
+    class:drop={dropTarget === `${account}/${folder.path}`}
+    aria-current={selected(account, folder.path) ? "page" : undefined}
+    onclick={() => {
+      void store.select(account, folder.path);
+      onselect?.();
+    }}
+    ondragover={(event) => {
+      if (!acceptsDrop(event)) return;
+      event.preventDefault();
+      dropTarget = `${account}/${folder.path}`;
+    }}
+    ondragleave={() => (dropTarget = null)}
+    ondrop={(event) => drop(event, account, folder)}
+  >
+    <Icon icon={icons[folder.role]} size={16} />
+    <span class="name">{folderLabel(folder)}</span>
+    {#if folder.unread > 0}<span
+        class="count"
+        aria-label={m.mail_folder_unread({ count: folder.unread })}>{folder.unread}</span
+      >{/if}
+  </button>
+{/snippet}
 
 <style>
   .tree {
@@ -143,18 +166,73 @@
     margin-block-start: 12px;
   }
 
+  .folders {
+    display: grid;
+    gap: 2px;
+    min-inline-size: 0;
+  }
+
+  .folders[hidden] {
+    display: none;
+  }
+
   h3 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
     margin: 0;
-    padding: 4px 10px;
     color: var(--color-faint);
     font-size: var(--text-caption);
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     min-inline-size: 0;
+  }
+
+  /* The header row keeps one height folded or not: only the chevron turns. */
+  .account-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    inline-size: 100%;
+    min-inline-size: 0;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: var(--radius-control-compact);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: start;
+    text-transform: inherit;
+    cursor: pointer;
+  }
+
+  .account-toggle:hover {
+    background: var(--color-fill-hover);
+    color: var(--color-muted);
+  }
+
+  .account-toggle:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
+
+  .chevron {
+    display: inline-flex;
+    flex: none;
+    transition: transform var(--motion-fast) var(--ease-out);
+  }
+
+  .account-toggle[aria-expanded="false"] .chevron {
+    transform: rotate(-90deg);
+  }
+
+  .account-toggle[aria-expanded="false"]:dir(rtl) .chevron {
+    transform: rotate(90deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chevron {
+      transition: none;
+    }
   }
 
   .who {
