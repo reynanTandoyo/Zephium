@@ -37,6 +37,7 @@
     more = [],
     moreLabel,
     onmore,
+    closeLabel,
     caption = true,
     scrolls = true,
     children,
@@ -66,6 +67,8 @@
     more?: MenuEntry[];
     moreLabel?: string;
     onmore?: (id: string) => void;
+    /** Names the row that closes the tool; it is the only Close in the menu. */
+    closeLabel?: string;
     /** A finished tool does not describe itself as a layout study. */
     caption?: boolean;
     /** Set false when the view owns a scroller of its own, so the frame does
@@ -88,7 +91,12 @@
           },
         ]
       : []),
-    { kind: "item", id: "frame:close", label: m.tool_close(), icon: Cancel01Icon },
+    {
+      kind: "item",
+      id: "frame:close",
+      label: closeLabel ?? m.tool_close(),
+      icon: Cancel01Icon,
+    },
   ]);
   function chose(id: string) {
     if (id === "frame:expand") onexpand?.();

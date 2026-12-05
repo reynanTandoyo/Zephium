@@ -10,11 +10,13 @@
   let {
     tool = "ai",
     labels,
+    closeLabel,
     width = 372,
     onclose = () => {},
   }: {
     tool?: ToolKind;
     labels: { styles: string; models: string; remove: string };
+    closeLabel?: string;
     width?: number;
     onclose?: () => void;
   } = $props();
@@ -43,6 +45,7 @@
     edit={(patch) => Object.assign(draft, patch)}
     {onclose}
     more={entries}
+    {closeLabel}
     onmore={() => {}}
     caption={false}
   />

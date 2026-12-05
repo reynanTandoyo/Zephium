@@ -11,7 +11,6 @@
   import type { MenuEntry } from "$shared/ui/Menu";
   import { AssistSession } from "../lib/assist-session.svelte";
   import {
-    Cancel01Icon,
     Clock01Icon,
     Delete02Icon,
     PaintBoardIcon,
@@ -32,6 +31,7 @@
       more?: MenuEntry[];
       moreLabel?: string;
       onmore?: (id: string) => void;
+      closeLabel?: string;
       footer?: Snippet;
       children?: Snippet;
     }
@@ -117,20 +117,11 @@
       danger: true,
       disabled: empty,
     },
-    { kind: "separator" as const },
-    {
-      kind: "item" as const,
-      id: "close",
-      label: m.assist_menu_close(),
-      icon: Cancel01Icon,
-      hint: "esc",
-    },
   ]);
 
   function choose(id: string) {
     if (id === "history" || id === "styles") view = id;
     else if (id === "models") void commands.runCommand("settings.ai").catch(() => {});
-    else if (id === "close") viewProps.onclose();
     else if (id === "delete") {
       view = "thread";
       void session?.deleteCurrent();
@@ -160,6 +151,7 @@
     more={entries}
     moreLabel={m.assist_more()}
     onmore={choose}
+    closeLabel={m.assist_menu_close()}
   >
     {#snippet actions()}
       <IconButton

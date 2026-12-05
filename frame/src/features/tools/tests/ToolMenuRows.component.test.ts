@@ -158,3 +158,22 @@ test("the keyboard opens, walks and closes the menu and returns to the trigger",
   expect(document.activeElement).toBe(trigger);
   expect(menu.dataset.open).toBe("false");
 });
+
+test("other tools still end with Close tool; the Ask menu has one row named Close", async () => {
+  const names = async (props: Record<string, unknown>) => {
+    const screen = await render(MenuHost, { labels: LABELS.en, ...props });
+    await userEvent.click(screen.container.querySelector<HTMLButtonElement>(".tool-overflow")!);
+    await settle();
+    const labels = [...screen.container.querySelectorAll(".tool-more .ui-menu-item")].map((row) =>
+      row.querySelector("span:not(.ui-menu-icon)")!.textContent!.trim(),
+    );
+    await cleanup();
+    return labels;
+  };
+  expect((await names({ tool: "notes" })).filter((name) => name.startsWith("Close"))).toEqual([
+    "Close tool",
+  ]);
+  expect(
+    (await names({ tool: "ai", closeLabel: "Close" })).filter((name) => name.startsWith("Close")),
+  ).toEqual(["Close"]);
+});
