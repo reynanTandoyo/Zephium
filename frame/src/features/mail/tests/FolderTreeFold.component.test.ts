@@ -11,7 +11,8 @@ import { account, folders } from "./fixtures";
 
 // The folder list folds each account away by its header (T-333): only the
 // folded account's folders go, its header keeps its box, nothing above moves
-// and the fold survives a remount.
+// and the fold survives a remount. Gmail labels sit under one Labels row
+// after the system folders (T-334).
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   const { ok, pageOf } = await import("./fixtures");
@@ -32,9 +33,15 @@ const second: MailAccountV1 = {
   colour: "#d43b6f",
 };
 
+// Document coordinates: a page scroll (focus moving into view) is no move.
 const rect = (el: Element) => {
   const { x, y, width, height } = el.getBoundingClientRect();
-  return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
+  return {
+    x: Math.round(x + window.scrollX),
+    y: Math.round(y + window.scrollY),
+    width: Math.round(width),
+    height: Math.round(height),
+  };
 };
 
 const frame = () => new Promise((done) => requestAnimationFrame(() => done(null)));
@@ -82,7 +89,9 @@ afterEach(async () => {
 });
 
 test("collapsing an account hides only its folders and moves nothing above it", async () => {
-  const { screen, nav, toggles, listOf, visibleFolders } = await mount(storeWith([account, second]));
+  const { screen, nav, toggles, listOf, visibleFolders } = await mount(
+    storeWith([account, second]),
+  );
   await frame();
   const [work, personal] = toggles();
   const allInboxes = nav.firstElementChild as HTMLElement;
@@ -147,9 +156,7 @@ test("the fold is saved and comes back after a remount", async () => {
   expect(personal!.getAttribute("aria-expanded")).toBe("false");
   expect(again.visibleFolders(personal!)).toBe(0);
   expect(again.visibleFolders(work!)).toBe(folders.length);
-  expect((again.nav.firstElementChild as HTMLElement).textContent).toContain(
-    m.mail_all_inboxes(),
-  );
+  expect((again.nav.firstElementChild as HTMLElement).textContent).toContain(m.mail_all_inboxes());
   await again.screen.unmount();
 });
 
@@ -194,6 +201,7 @@ test("long German and Russian names stay in the header box in dark and light", a
       colours[tag] = getComputedStyle(toggle!).color;
       toggle!.click();
       await screen.unmount();
+      screen.container.remove();
       resetFold();
     }
   }
@@ -246,4 +254,159 @@ test("the headers work with the keyboard alone and focus stays visible and insid
   inside();
   expect(focused().classList.contains("folder")).toBe(true);
   await screen.unmount();
+});
+
+// --- Labels (T-334) -------------------------------------------------------
+
+const gmailFolder = (path: string, role: MailFolderV1["role"], unread = 0): MailFolderV1 => ({
+  path,
+  name: path.split("/").pop()!,
+  delimiter: "/",
+  role,
+  unread,
+  total: unread,
+  selectable: true,
+});
+
+const gmail: MailFolderV1[] = [
+  gmailFolder("INBOX", "inbox", 2),
+  gmailFolder("[Gmail]/Drafts", "drafts"),
+  gmailFolder("[Gmail]/Sent Mail", "sent"),
+  gmailFolder("[Gmail]/All Mail", "archive"),
+  gmailFolder("[Gmail]/Spam", "junk"),
+  gmailFolder("[Gmail]/Trash", "trash"),
+  ...Array.from({ length: 12 }, (_, i) => gmailFolder(`Label ${i + 1}`, "other", i < 3 ? 1 : 0)),
+];
+
+function labelsOf(nav: HTMLElement) {
+  const toggle = nav.querySelector<HTMLButtonElement>(".labels-toggle")!;
+  const list = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+  const shown = () =>
+    [...list.querySelectorAll<HTMLElement>(".folder")].filter(
+      (el) => el.getBoundingClientRect().height > 0,
+    ).length;
+  return { toggle, list, shown };
+}
+
+test("Gmail labels are folded under one Labels row and open without moving what is above", async () => {
+  const { screen, nav, toggles } = await mount(storeWith([account, second], [gmail, folders]));
+  await frame();
+  const { toggle, list, shown } = labelsOf(nav);
+  expect(nav.querySelectorAll(".labels-toggle")).toHaveLength(1);
+  expect(toggle.textContent).toContain(m.mail_labels_group());
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(list.hidden).toBe(true);
+  expect(shown()).toBe(0);
+  // The unread mail of the hidden labels shows on the row.
+  expect(toggle.querySelector(".count")?.textContent).toBe("3");
+  // The six system folders come first, before the Labels row.
+  const rows = [...toggles()[0]!.closest("section")!.querySelectorAll<HTMLElement>(".folder")];
+  expect(rows.indexOf(toggle)).toBe(6);
+
+  const firstSystem = rows[0]!;
+  const before = {
+    nav: rect(nav),
+    toggle: rect(toggle),
+    system: rect(firstSystem),
+    next: rect(toggles()[1]!),
+  };
+  toggle.click();
+  await frame();
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(shown()).toBe(12);
+  expect(toggle.querySelector(".count")).toBeNull();
+  expect(rect(nav)).toEqual(before.nav);
+  expect(rect(toggle)).toEqual(before.toggle);
+  expect(rect(firstSystem)).toEqual(before.system);
+  const next = rect(toggles()[1]!);
+  expect(next.y).toBeGreaterThan(before.next.y);
+  expect({ ...next, y: 0 }).toEqual({ ...before.next, y: 0 });
+  expect(folderFold.isLabelsOpen(account.id)).toBe(true);
+
+  toggle.click();
+  await frame();
+  expect(shown()).toBe(0);
+  expect(rect(toggles()[1]!)).toEqual(before.next);
+  await screen.unmount();
+});
+
+test("a selected label keeps the group open and an account without labels has no Labels row", async () => {
+  const store = storeWith([account, second], [gmail, folders]);
+  const { screen, nav } = await mount(store);
+  await frame();
+  // Only the Gmail account has a Labels row.
+  expect(nav.querySelectorAll(".labels-toggle")).toHaveLength(1);
+  const { toggle, shown } = labelsOf(nav);
+  expect(shown()).toBe(0);
+
+  store.selection = { account: account.id, folder: "Label 7" };
+  await frame();
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(toggle.getAttribute("aria-disabled")).toBe("true");
+  expect(shown()).toBe(12);
+  const selected = nav.querySelector<HTMLElement>('[aria-current="page"]')!;
+  expect(selected.textContent).toContain("Label 7");
+  expect(selected.getBoundingClientRect().height).toBeGreaterThan(0);
+
+  // Clicking cannot hide the selected label.
+  toggle.click();
+  await frame();
+  expect(shown()).toBe(12);
+  expect(folderFold.isLabelsOpen(account.id)).toBe(false);
+
+  store.selection = { account: account.id, folder: "INBOX" };
+  await frame();
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(toggle.hasAttribute("aria-disabled")).toBe(false);
+  expect(shown()).toBe(0);
+  await screen.unmount();
+});
+
+test("the Labels row fits in German and Russian, in dark and light, and works by keyboard", async () => {
+  const colours: Record<string, string> = {};
+  for (const locale of ["de", "ru"]) {
+    for (const look of ["dark", "light"]) {
+      await applyLanguage(locale);
+      document.documentElement.dataset.theme = look;
+      const tag = `${locale}/${look}`;
+      const { screen, nav, toggles } = await mount(storeWith([account, second], [gmail, folders]));
+      await frame();
+      const { toggle, shown } = labelsOf(nav);
+      expect(toggle.textContent, tag).toContain(m.mail_labels_group());
+      const box = rect(nav);
+      const row = rect(toggle);
+      expect(row.x, tag).toBeGreaterThanOrEqual(box.x);
+      expect(row.x + row.width, tag).toBeLessThanOrEqual(box.x + box.width);
+      const name = toggle.querySelector<HTMLElement>(".name")!;
+      const nameBox = rect(name);
+      expect(nameBox.x + nameBox.width, tag).toBeLessThanOrEqual(row.x + row.width);
+      expect(
+        name.scrollWidth <= name.clientWidth || getComputedStyle(name).textOverflow === "ellipsis",
+        tag,
+      ).toBe(true);
+      colours[tag] = getComputedStyle(toggle).color;
+
+      // Keyboard alone: Tab reaches the row after the six system folders.
+      toggles()[0]!.focus();
+      for (let i = 0; i < 7; i++) await userEvent.keyboard("{Tab}");
+      expect(document.activeElement, tag).toBe(toggle);
+      expect(toggle.matches(":focus-visible"), tag).toBe(true);
+      await userEvent.keyboard("{Enter}");
+      expect(shown(), tag).toBe(12);
+      expect(rect(toggle), tag).toEqual(row);
+      await userEvent.keyboard(" ");
+      expect(shown(), tag).toBe(0);
+      await userEvent.keyboard("{Escape}");
+      await userEvent.keyboard("{ArrowDown}");
+      expect(document.activeElement, tag).toBe(toggle);
+      await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+      expect(nav.contains(document.activeElement), tag).toBe(true);
+      expect(rect(nav), tag).toEqual(box);
+      await screen.unmount();
+      screen.container.remove();
+      resetFold();
+    }
+  }
+  expect(colours["de/dark"]).not.toBe(colours["de/light"]);
+  expect(colours["ru/dark"]).not.toBe(colours["ru/light"]);
 });

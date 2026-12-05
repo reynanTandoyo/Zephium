@@ -17,7 +17,7 @@
   import type { IconSvgElement } from "@hugeicons/svelte";
   import type { MailFolderRoleV1, MailFolderV1 } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
-  import { ALL_INBOXES, folderFold, type MailStore } from "$domain/mail";
+  import { ALL_INBOXES, folderFold, splitFolders, type MailStore } from "$domain/mail";
   import Icon from "$shared/ui/Icon";
   import { folderLabel } from "../lib/text";
 
@@ -91,6 +91,11 @@
   {#each store.accounts as account, index (account.id)}
     {@const collapsed = folderFold.isCollapsed(account.id)}
     {@const listId = `${uid}-folders-${index}`}
+    {@const labelsId = `${uid}-labels-${index}`}
+    {@const groups = splitFolders(store.foldersOf(account.id))}
+    {@const labelSelected =
+      store.selection.account === account.id &&
+      groups.labels.some((folder) => folder.path === store.selection.folder)}
     <section class="account" aria-label={account.display_name}>
       <h3>
         <button
@@ -115,9 +120,37 @@
         {#if store.folderFailures.includes(account.id)}
           <p class="failed" role="status">{m.mail_folders_failed()}</p>
         {/if}
-        {#each store.foldersOf(account.id) as folder (folder.path)}
+        {#each groups.system as folder (folder.path)}
           {@render folderRow(account.id, folder)}
         {/each}
+        {#if groups.labels.length > 0}
+          {@const labelsShown = labelSelected || folderFold.isLabelsOpen(account.id)}
+          {@const hiddenUnread = groups.labels.reduce((sum, folder) => sum + folder.unread, 0)}
+          <!-- A selected label is never hidden: the group stays open while it is. -->
+          <button
+            type="button"
+            class="folder labels-toggle"
+            aria-expanded={labelsShown}
+            aria-controls={labelsId}
+            aria-disabled={labelSelected ? "true" : undefined}
+            onclick={() => {
+              if (!labelSelected) folderFold.toggleLabels(account.id);
+            }}
+          >
+            <span class="chevron" aria-hidden="true"><Icon icon={ArrowDown01Icon} size={16} /></span
+            >
+            <span class="name">{m.mail_labels_group()}</span>
+            {#if !labelsShown && hiddenUnread > 0}<span
+                class="count"
+                aria-label={m.mail_folder_unread({ count: hiddenUnread })}>{hiddenUnread}</span
+              >{/if}
+          </button>
+          <div class="folders" id={labelsId} hidden={!labelsShown}>
+            {#each groups.labels as folder (folder.path)}
+              {@render folderRow(account.id, folder)}
+            {/each}
+          </div>
+        {/if}
       </div>
     </section>
   {/each}
@@ -221,12 +254,20 @@
     transition: transform var(--motion-fast) var(--ease-out);
   }
 
-  .account-toggle[aria-expanded="false"] .chevron {
+  [aria-expanded="false"] > .chevron {
     transform: rotate(-90deg);
   }
 
-  .account-toggle[aria-expanded="false"]:dir(rtl) .chevron {
+  [aria-expanded="false"]:dir(rtl) > .chevron {
     transform: rotate(90deg);
+  }
+
+  .labels-toggle {
+    color: var(--color-muted);
+  }
+
+  .labels-toggle[aria-disabled="true"] {
+    cursor: default;
   }
 
   @media (prefers-reduced-motion: reduce) {
