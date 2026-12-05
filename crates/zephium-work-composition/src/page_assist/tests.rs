@@ -344,10 +344,13 @@ impl Clock for RealClock {
     }
 }
 
-struct Switch(AtomicBool);
+struct Switch(AtomicBool, AtomicBool);
 impl Settings for Switch {
     fn ai_enabled(&self, _profile: &ProfileId) -> bool {
         self.0.load(Ordering::Acquire)
+    }
+    fn keep_attachments(&self) -> bool {
+        self.1.load(Ordering::Acquire)
     }
 }
 
@@ -663,7 +666,7 @@ fn harness_with(turns: Vec<Turn>, tools: bool) -> Harness {
         dropped: Arc::new(AtomicBool::new(false)),
     });
     let sink = Arc::new(Sink::default());
-    let ai = Arc::new(Switch(AtomicBool::new(true)));
+    let ai = Arc::new(Switch(AtomicBool::new(true), AtomicBool::new(false)));
     let tabs = Arc::new(FakeTabs(Mutex::default(), page.clone(), Mutex::default()));
     let work = Arc::new(FakeWork::default());
     let store = Arc::new(Store::default());
@@ -1998,6 +2001,83 @@ async fn a_private_tab_saves_nothing_so_it_cannot_be_renamed_or_pinned() {
     let id = h.conversation().await;
     assert!(!h.service.rename(SPACE, &id, "Name"));
     assert!(!h.service.pin(SPACE, &id, true));
+}
+
+#[tokio::test]
+async fn saved_copies_drop_selection_text_unless_the_person_keeps_it() {
+    let h = harness(vec![say("Ok."), say("Again.")]);
+    h.page.lock().selection = Some("attached text".into());
+    let conversation = h.conversation().await;
+    let (_, task) = h
+        .service
+        .ask(PageAssistAskV1 {
+            space: SPACE.into(),
+            conversation: conversation.clone(),
+            text: "Read this".into(),
+            suggestion: None,
+            attachments: vec![PageAssistAttachV1::Selection {
+                tab: "tab-2".into(),
+            }],
+        })
+        .await
+        .unwrap();
+    tokio::spawn(task);
+    h.settle().await;
+    let saved = h.store.load(&profile(), &conversation).unwrap();
+    assert!(saved.contains("Read this"));
+    assert!(saved.contains("example.com") || saved.contains("ycombinator.com"));
+    assert!(
+        !saved.contains("attached text"),
+        "the default drops the quoted text"
+    );
+    let live =
+        serde_json::to_string(h.service.state().live[&conversation].conversation.view()).unwrap();
+    assert!(live.contains("attached text"), "the live copy is unchanged");
+    h.ai.1.store(true, Ordering::Release);
+    h.service.persist(&conversation);
+    let saved = h.store.load(&profile(), &conversation).unwrap();
+    assert!(
+        saved.contains("attached text"),
+        "kept when the person chose to"
+    );
+    // A reopened saved chat shows the label without the text.
+    h.ai.1.store(false, Ordering::Release);
+    h.service.persist(&conversation);
+    assert!(h.service.new_conversation(SPACE));
+    h.service.state().live.remove(&conversation);
+    assert!(h.service.open(SPACE, &conversation));
+    let status = h.service.status(SPACE, Some(TAB)).await;
+    let text = serde_json::to_string(&status.conversation).unwrap();
+    assert!(!text.contains("attached text"));
+}
+
+#[tokio::test]
+async fn a_conversation_with_mail_is_never_saved_again() {
+    let h = harness(vec![say("Ok.")]);
+    h.ask("Plain question", false).await.unwrap();
+    h.settle().await;
+    let conversation = h.conversation().await;
+    let before = h.store.load(&profile(), &conversation).unwrap();
+    {
+        let mut state = h.service.state();
+        let live = state.live.get_mut(&conversation).unwrap();
+        live.conversation.say(
+            "MAIL-WORDS summary of the letter",
+            None,
+            vec![PageAssistAttachmentV1::Mail {
+                scope: MailScopeV1::Message,
+                count: 1,
+            }],
+            None,
+        );
+    }
+    h.service.persist(&conversation);
+    let after = h.store.load(&profile(), &conversation).unwrap();
+    assert_eq!(
+        before, after,
+        "nothing made from mail reaches the saved copy"
+    );
+    assert!(!after.contains("MAIL-WORDS"));
 }
 
 #[test]

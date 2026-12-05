@@ -1288,6 +1288,7 @@ impl PageAssist {
     }
 
     fn persist(&self, conversation: &str) {
+        let keep_text = self.ports().settings.keep_attachments();
         let stored = {
             let state = self.state();
             let Some(live) = state.live.get(conversation) else {
@@ -1297,7 +1298,19 @@ impl PageAssist {
                 return;
             }
             let view = live.conversation.view();
-            let body = stored_body(view, MAX_CHAT_BODY_BYTES);
+            // Nothing made from mail is saved in chat history (T-492): the
+            // person's words, the attachment and the answers all stay here.
+            if zephium_page_assist::conversation::has_mail(view) {
+                return;
+            }
+            let cut;
+            let kept = if keep_text {
+                view
+            } else {
+                cut = zephium_page_assist::conversation::without_attachment_text(view);
+                &cut
+            };
+            let body = stored_body(kept, MAX_CHAT_BODY_BYTES);
             let model = live.model.clone();
             (
                 model,

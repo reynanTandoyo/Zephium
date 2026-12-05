@@ -377,6 +377,11 @@ pub trait Settings: Send + Sync {
     fn reduce_motion(&self) -> bool {
         false
     }
+    /// The person chose to keep the text of attachments in saved
+    /// conversations (`assist.keep_attachments`); off unless set.
+    fn keep_attachments(&self) -> bool {
+        false
+    }
 }
 
 /// What a handoff asks to bring along, in the model's words.

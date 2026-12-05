@@ -695,8 +695,11 @@ mod product {
         }
     }
 
-    struct Switches(tauri::AppHandle);
+    struct Switches(tauri::AppHandle, Arc<zephium_store::SqliteStore>);
     impl Settings for Switches {
+        fn keep_attachments(&self) -> bool {
+            self.1.app_setting("assist.keep_attachments").as_deref() == Some("true")
+        }
         fn ai_enabled(&self, _profile: &ProfileId) -> bool {
             self.0
                 .try_state::<keymap::Keymap>()
@@ -1152,7 +1155,7 @@ mod product {
             models: Arc::new(Models),
             events: Arc::new(Events(app.clone())),
             clock: Arc::new(Monotonic(Instant::now())),
-            settings: Arc::new(Switches(app.clone())),
+            settings: Arc::new(Switches(app.clone(), store.clone())),
             work: Arc::new(DesktopHandoff(app.clone())),
             styles: Arc::new(SettingStyles(store.clone())),
             conversations: Arc::new(Chats(store.clone())),
