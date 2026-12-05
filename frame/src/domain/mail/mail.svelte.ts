@@ -4,6 +4,8 @@ import type {
   MailAccountV1,
   MailBodyV1,
   MailChanged,
+  MailDeleteImpactV1,
+  MailErrorV1,
   MailFlagV1,
   MailFolderRoleV1,
   MailFolderV1,
@@ -59,6 +61,7 @@ type MailNotice = {
     | "flag"
     | "move"
     | "copy"
+    | "folder"
     | "delete"
     | "archive"
     | "junk"
@@ -807,6 +810,148 @@ export class MailStore {
     if (outcome.ok === "aborted") return { ok: false, error: "unavailable" };
     if (!outcome.ok && unreachable(outcome.error)) this.cut = true;
     return outcome;
+  }
+
+  // Folders (T-357) -----------------------------------------------------------
+
+  /** System folders (any role) can be neither renamed, moved nor deleted. */
+  isProtected(folder: MailFolderV1) {
+    return folder.role !== "other";
+  }
+
+  /** The delimiter of an account's folder, else the account's, else `/`. */
+  private delimiterOf(account: string, path: string) {
+    const folders = this.folders[account] ?? [];
+    return (
+      folders.find((folder) => folder.path === path)?.delimiter ??
+      folders.find((folder) => folder.delimiter)?.delimiter ??
+      "/"
+    );
+  }
+
+  private parentOf(account: string, path: string): string | null {
+    const delimiter = this.delimiterOf(account, path);
+    const at = path.lastIndexOf(delimiter);
+    return at > 0 ? path.slice(0, at) : null;
+  }
+
+  private leafOf(account: string, path: string) {
+    const delimiter = this.delimiterOf(account, path);
+    return path.slice(path.lastIndexOf(delimiter) + delimiter.length);
+  }
+
+  /**
+   * Runs one folder command; on success the account's folders are read again
+   * and the answer comes back wrapped (a command may answer `null`), else null.
+   */
+  private async folderCommand<T>(
+    account: string,
+    run: () => Promise<{ status: "ok"; data: T } | { status: "error"; error: MailErrorV1 }>,
+  ): Promise<{ value: T } | null> {
+    const outcome = await callMail(run, WRITE_TIMEOUT, this.lifetime.signal);
+    if (outcome.ok === "aborted") return null;
+    if (!outcome.ok) {
+      this.failedAction("folder", outcome.error);
+      return null;
+    }
+    await this.loadFolders(account);
+    return { value: outcome.value };
+  }
+
+  /** The selection followed a folder from `from` to `to` (a rename or move). */
+  private followFolder(account: string, from: string, to: string) {
+    if (this.selection.account !== account) return;
+    const current = this.selection.folder;
+    const delimiter = this.delimiterOf(account, to);
+    if (current !== from && !current.startsWith(from + delimiter)) return;
+    this.selection = { account, folder: to + current.slice(from.length) };
+    void this.loadList();
+  }
+
+  /** Creates a folder under `parent` (or at the top) and returns its path. */
+  async createFolder(account: string, parent: string | null, name: string) {
+    const created = await this.folderCommand(account, () =>
+      commands.mailCreateFolder(account, parent, name),
+    );
+    return created?.value ?? null;
+  }
+
+  /** Renames a folder in place; the selection follows it. Returns the new path. */
+  async renameFolder(account: string, path: string, newName: string) {
+    const parent = this.parentOf(account, path);
+    const renamed = await this.folderCommand(account, () =>
+      commands.mailRenameFolder(account, path, parent, newName),
+    );
+    if (renamed !== null) this.followFolder(account, path, renamed.value);
+    return renamed?.value ?? null;
+  }
+
+  /** Moves a folder under `newParent` (or to the top), keeping its name. */
+  async moveFolder(account: string, path: string, newParent: string | null) {
+    const leaf = this.leafOf(account, path);
+    const moved = await this.folderCommand(account, () =>
+      commands.mailRenameFolder(account, path, newParent, leaf),
+    );
+    if (moved !== null) this.followFolder(account, path, moved.value);
+    return moved?.value ?? null;
+  }
+
+  /** What deleting a folder would remove, for the confirmation to name. */
+  async deleteImpact(account: string, path: string): Promise<MailOutcome<MailDeleteImpactV1>> {
+    const outcome = await callMail(
+      () => commands.mailFolderDeleteImpact(account, path),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return { ok: false, error: "unavailable" };
+    return outcome;
+  }
+
+  /**
+   * Deletes a folder (and the folders below it when `withSubfolders`, after
+   * the person confirmed the impact). A selected folder inside it gives way
+   * to the account's Inbox.
+   */
+  async deleteFolder(account: string, path: string, withSubfolders = false) {
+    const done = await this.folderCommand(account, () =>
+      commands.mailDeleteFolder(account, path, withSubfolders),
+    );
+    if (done === null) return false;
+    const delimiter = this.delimiterOf(account, path);
+    const current = this.selection.folder;
+    if (
+      this.selection.account === account &&
+      (current === path || current.startsWith(path + delimiter))
+    ) {
+      await this.select(account, this.inboxOf(account)?.path ?? "INBOX");
+    }
+    return true;
+  }
+
+  /** Marks every message of a folder read; returns how many were marked. */
+  async markFolderRead(account: string, path: string) {
+    const marked = await this.folderCommand(account, () =>
+      commands.mailMarkFolderRead(account, path),
+    );
+    if (marked !== null && this.showsFolder(account, path)) void this.loadList(true);
+    return marked?.value ?? null;
+  }
+
+  /**
+   * Empties Trash or Junk. `expectedCount` is what the person confirmed; the
+   * backend refuses when the folder holds more by then. Returns how many went.
+   */
+  async emptyFolder(account: string, path: string, expectedCount: number) {
+    const removed = await this.folderCommand(account, () =>
+      commands.mailEmptyFolder(account, path, expectedCount),
+    );
+    if (removed !== null && this.showsFolder(account, path)) void this.loadList(true);
+    return removed?.value ?? null;
+  }
+
+  /** The list shows this folder now (on its own or as an inbox of all inboxes). */
+  private showsFolder(account: string, path: string) {
+    return this.sources().some((source) => source.account === account && source.folder === path);
   }
 
   /** Moves to the account's folder with this role, or says there is none. */

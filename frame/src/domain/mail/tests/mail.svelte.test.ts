@@ -21,6 +21,12 @@ const host = vi.hoisted(() => ({
   parse: vi.fn(),
   copy: vi.fn(),
   source: vi.fn(),
+  createFolder: vi.fn(),
+  renameFolder: vi.fn(),
+  deleteFolder: vi.fn(),
+  impact: vi.fn(),
+  markRead: vi.fn(),
+  empty: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -41,6 +47,12 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailParseMailto: host.parse,
     mailCopy: host.copy,
     mailSource: host.source,
+    mailCreateFolder: host.createFolder,
+    mailRenameFolder: host.renameFolder,
+    mailDeleteFolder: host.deleteFolder,
+    mailFolderDeleteImpact: host.impact,
+    mailMarkFolderRead: host.markRead,
+    mailEmptyFolder: host.empty,
   });
 });
 vi.mock("$shared/ipc/native-events", () => ({
@@ -792,5 +804,125 @@ test("view source returns the text and its cut mark, and a missing message fails
   host.source.mockReturnValueOnce(err("offline"));
   expect(await store.source(row)).toEqual({ ok: false, error: "offline" });
   expect(store.offline).toBe(true);
+  store.dispose();
+});
+
+// Folder actions (T-357) -----------------------------------------------------
+
+/** One account with nested labels, and the store showing `Projects/Alpha`. */
+async function inFolder(selected = "Projects/Alpha") {
+  host.accounts.mockReturnValue(ok([account("a1")]));
+  host.folders.mockReturnValue(
+    ok([
+      folder("INBOX", "inbox"),
+      folder("Sent", "sent"),
+      folder("Trash", "trash", 3),
+      folder("Projects"),
+      folder("Projects/Alpha"),
+    ]),
+  );
+  host.messages.mockReturnValue(page([message(4)]));
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", selected);
+  host.folders.mockClear();
+  host.messages.mockClear();
+  return store;
+}
+
+test("each folder command calls its binding and reads the folders again after success", async () => {
+  const store = await inFolder("INBOX");
+  host.createFolder.mockReturnValueOnce(ok("Projects/Beta"));
+  expect(await store.createFolder("a1", "Projects", "Beta")).toBe("Projects/Beta");
+  expect(host.createFolder).toHaveBeenCalledWith("a1", "Projects", "Beta");
+  expect(host.folders).toHaveBeenCalledTimes(1);
+
+  host.renameFolder.mockReturnValueOnce(ok("Projects/Gamma"));
+  expect(await store.renameFolder("a1", "Projects/Alpha", "Gamma")).toBe("Projects/Gamma");
+  // A rename keeps the folder under its parent.
+  expect(host.renameFolder).toHaveBeenLastCalledWith("a1", "Projects/Alpha", "Projects", "Gamma");
+
+  host.renameFolder.mockReturnValueOnce(ok("Alpha"));
+  expect(await store.moveFolder("a1", "Projects/Alpha", null)).toBe("Alpha");
+  // A move keeps the name and changes the parent.
+  expect(host.renameFolder).toHaveBeenLastCalledWith("a1", "Projects/Alpha", null, "Alpha");
+
+  host.impact.mockReturnValueOnce(ok({ messages: 12, subfolders: 1 }));
+  expect(await store.deleteImpact("a1", "Projects")).toEqual({
+    ok: true,
+    value: { messages: 12, subfolders: 1 },
+  });
+  host.deleteFolder.mockReturnValueOnce(ok(null));
+  expect(await store.deleteFolder("a1", "Projects", true)).toBe(true);
+  expect(host.deleteFolder).toHaveBeenCalledWith("a1", "Projects", true);
+
+  host.markRead.mockReturnValueOnce(ok(5));
+  expect(await store.markFolderRead("a1", "INBOX")).toBe(5);
+  expect(host.markRead).toHaveBeenCalledWith("a1", "INBOX");
+  host.empty.mockReturnValueOnce(ok(3));
+  expect(await store.emptyFolder("a1", "Trash", 3)).toBe(3);
+  expect(host.empty).toHaveBeenCalledWith("a1", "Trash", 3);
+  expect(host.folders).toHaveBeenCalledTimes(6);
+  expect(store.notice).toBeNull();
+  store.dispose();
+});
+
+test("the selection follows a renamed or moved folder and its subfolders", async () => {
+  const store = await inFolder();
+  host.renameFolder.mockReturnValueOnce(ok("Projects/Gamma"));
+  await store.renameFolder("a1", "Projects/Alpha", "Gamma");
+  expect(store.selection).toEqual({ account: "a1", folder: "Projects/Gamma" });
+  await vi.waitFor(() =>
+    expect(host.messages).toHaveBeenLastCalledWith("a1", "Projects/Gamma", {
+      before_uid: null,
+      limit: 50,
+    }),
+  );
+  // Moving the parent carries the selected child along.
+  host.renameFolder.mockReturnValueOnce(ok("Archive/Projects"));
+  await store.moveFolder("a1", "Projects", "Archive");
+  expect(store.selection).toEqual({ account: "a1", folder: "Archive/Projects/Gamma" });
+  store.dispose();
+});
+
+test("deleting the selected folder or its parent selects the account's Inbox", async () => {
+  const store = await inFolder();
+  host.deleteFolder.mockReturnValueOnce(ok(null));
+  await store.deleteFolder("a1", "Projects", true);
+  expect(store.selection).toEqual({ account: "a1", folder: "INBOX" });
+  store.dispose();
+
+  const other = await inFolder();
+  host.deleteFolder.mockReturnValueOnce(ok(null));
+  // Deleting a folder that is not selected leaves the selection alone.
+  await other.deleteFolder("a1", "Sent");
+  expect(other.selection).toEqual({ account: "a1", folder: "Projects/Alpha" });
+  other.dispose();
+});
+
+test("a refused folder command keeps the folders and the selection and says why", async () => {
+  const store = await inFolder();
+  host.renameFolder.mockReturnValueOnce(err("server_rejected"));
+  expect(await store.renameFolder("a1", "Projects/Alpha", "Gamma")).toBeNull();
+  expect(store.selection).toEqual({ account: "a1", folder: "Projects/Alpha" });
+  expect(store.notice).toEqual({ action: "folder", error: "server_rejected" });
+  expect(host.folders).not.toHaveBeenCalled();
+  host.deleteFolder.mockReturnValueOnce(err("invalid_input"));
+  expect(await store.deleteFolder("a1", "Projects/Alpha")).toBe(false);
+  expect(store.selection).toEqual({ account: "a1", folder: "Projects/Alpha" });
+  host.empty.mockReturnValueOnce(err("offline"));
+  expect(await store.emptyFolder("a1", "Trash", 3)).toBeNull();
+  expect(store.offline).toBe(true);
+  expect(store.foldersOf("a1").map((f) => f.path)).toContain("Projects/Alpha");
+  store.dispose();
+});
+
+test("system folders are protected and labels are not", async () => {
+  const store = await inFolder();
+  const byPath = (path: string) => store.foldersOf("a1").find((f) => f.path === path)!;
+  expect(store.isProtected(byPath("INBOX"))).toBe(true);
+  expect(store.isProtected(byPath("Sent"))).toBe(true);
+  expect(store.isProtected(byPath("Trash"))).toBe(true);
+  expect(store.isProtected(byPath("Projects/Alpha"))).toBe(false);
   store.dispose();
 });
