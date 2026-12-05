@@ -216,9 +216,72 @@
   color: var(--color-text);
 }
 
-/* The tool's More menu: its own actions, then the page and closing. */
+/* The tool's More menu: its own actions, then the page and closing. It ends at
+   the trigger's edge and never grows past the panel it opens from. */
 .ui-disclosure-panel.tool-more[data-align] {
-  min-width: 208px;
+  min-inline-size: 208px;
+  inline-size: max-content;
+  max-inline-size: min(280px, calc(100vw - 24px));
+}
+
+/* Every row is one left-aligned line: the icon column, the label (cut with an
+   ellipsis when a long German or Russian name does not fit) and an optional
+   hint at the end. Hover, focus and press use the profile menu's fills. */
+.tool-more .ui-menu-item {
+  inline-size: 100%;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.tool-more .ui-menu-item > span:not(.ui-menu-icon, .tool-more-hint) {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-more .tool-more-hint {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: 12px;
+  color: var(--color-faint);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-more .ui-menu-item:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--row-active);
+}
+
+.tool-more .ui-menu-item:not(:disabled):is(:hover, :focus-visible) .tool-more-hint {
+  color: var(--color-muted);
+}
+
+.tool-more .ui-menu-item:not(:disabled):active {
+  background: var(--row-pressed);
+}
+
+.tool-more .ui-menu-item:not(:disabled):is(:hover, :focus-visible) .ui-menu-icon {
+  color: var(--color-text);
+}
+
+.tool-more .ui-menu-item[data-danger]:not(:disabled):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--color-danger) 16%, transparent);
+}
+
+.tool-more .ui-menu-item[data-danger],
+.tool-more .ui-menu-item[data-danger] .ui-menu-icon,
+.tool-more .ui-menu-item[data-danger]:not(:disabled):is(:hover, :focus-visible) .ui-menu-icon {
+  color: var(--color-danger);
+}
+
+.tool-more .ui-menu-item:disabled {
+  opacity: 0.45;
 }
 
 .tool-more-rule {

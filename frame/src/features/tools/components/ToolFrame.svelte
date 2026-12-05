@@ -134,10 +134,13 @@
             class="ui-menu-item"
             data-danger={entry.danger || undefined}
             disabled={entry.disabled}
+            title={entry.label}
             onclick={() => chose(entry.id)}
             >{#if entry.icon}<span class="ui-menu-icon" aria-hidden="true"
                 ><Icon icon={entry.icon} size={15} /></span
-              >{/if}<span>{entry.label}</span></button
+              >{/if}<span>{entry.label}</span>{#if entry.hint}<span class="tool-more-hint"
+                >{entry.hint}</span
+              >{/if}</button
           >{/if}{/each}
     </Disclosure>
   </header>
