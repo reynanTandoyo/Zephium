@@ -1,6 +1,7 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
+  import { tooltip } from "$shared/ui/Tooltip";
   import { surface } from "$domain/surface";
   import { untrack } from "svelte";
   import { chooseMode, modeOptions } from "../lib/modes";
@@ -80,7 +81,7 @@
       class="mode"
       aria-pressed={current === mode.value}
       aria-label={nameOf(mode.value, mode.label)}
-      title={mode.label}
+      use:tooltip={{ label: mode.label }}
       onkeydown={keydown}
       onclick={() => {
         if (current !== mode.value) chooseMode(mode.value);

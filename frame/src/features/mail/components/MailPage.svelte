@@ -18,7 +18,6 @@
   import MailRemove01Icon from "@hugeicons/core-free-icons/MailRemove01Icon";
   import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
   import Refresh01Icon from "@hugeicons/core-free-icons/Refresh01Icon";
-  import Settings02Icon from "@hugeicons/core-free-icons/Settings02Icon";
   import SpamIcon from "@hugeicons/core-free-icons/SpamIcon";
   import * as m from "$shared/i18n/messages";
   import type { AddedAccounts } from "$domain/account-setup";
@@ -38,7 +37,8 @@
   import { KEYS, shortcutFor, type MailShortcut } from "../lib/shortcuts";
   import { folderLabel, reasonText, tip } from "../lib/text";
 
-  let { onopenaccounts }: { onopenaccounts?: () => void } = $props();
+  // Kept for the account right-click menu (T-366); not rendered (T-335).
+  let { onopenaccounts: _onopenaccounts }: { onopenaccounts?: () => void } = $props();
 
   const store = new MailStore();
   type View = "mail" | "settings" | "add";
@@ -187,11 +187,6 @@
   }
 
   const selectedRows = (): MailRow[] => (row ? [row] : []);
-  const activeAccount = $derived(
-    store.accounts.find((account) => account.id === store.selection?.account) ??
-      store.accounts[0] ??
-      null,
-  );
 </script>
 
 <!-- Keys work with focus anywhere on the page, including after the focused row left. -->
@@ -232,27 +227,13 @@
           </Button>
         </div>
         <FolderTree {store} ondropmessages={dropped} />
-        {#if activeAccount}
-          <div class="account-strip">
-            <span class="account-name" title={activeAccount.email}>{activeAccount.email}</span>
-            {#if onopenaccounts}
-              <Button variant="ghost" size="compact" onclick={onopenaccounts}>
-                {m.section_accounts()}
-              </Button>
-            {/if}
-          </div>
-        {/if}
+        <!-- Accounts and Settings live in the profile menu (T-335); only sync stays. -->
         <div class="side-foot">
           <IconButton
             icon={Refresh01Icon}
             label={tip(m.mail_sync(), KEYS.sync)}
             pending={store.syncing}
             onclick={() => void store.sync()}
-          />
-          <IconButton
-            icon={Settings02Icon}
-            label={m.mail_settings_open()}
-            onclick={() => (view = "settings")}
           />
         </div>
       </aside>
@@ -484,24 +465,6 @@
     justify-content: space-between;
     padding: 8px;
     border-block-start: 1px solid var(--color-border);
-  }
-
-  .account-strip {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    padding: 6px 8px;
-    border-block-start: 1px solid var(--color-border);
-    min-inline-size: 0;
-  }
-
-  .account-name {
-    overflow: hidden;
-    color: var(--color-muted);
-    font-size: var(--text-label);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .listcol {

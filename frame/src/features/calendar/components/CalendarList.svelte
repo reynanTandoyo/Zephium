@@ -60,8 +60,13 @@
 <style>
   .calendars {
     display: grid;
+    min-inline-size: 0;
     gap: 8px;
     color: var(--color-text);
+  }
+
+  .group {
+    min-inline-size: 0;
   }
 
   h2 {
@@ -82,14 +87,20 @@
 
   ul {
     display: grid;
+    min-inline-size: 0;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
+  li {
+    min-inline-size: 0;
+  }
+
   label {
     display: flex;
     align-items: center;
+    min-inline-size: 0;
     gap: 8px;
     min-block-size: 28px;
     font-size: var(--text-label);

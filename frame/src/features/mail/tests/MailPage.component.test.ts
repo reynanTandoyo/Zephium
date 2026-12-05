@@ -207,14 +207,14 @@ test("shortcut keys act on the open message and tooltips name them", async () =>
   );
 });
 
-test("a clicked new-mail toast leaves Mail settings for the inboxes", async () => {
+// Mail settings are no longer opened from the folder column (T-335), so the
+// toast is checked from another folder: it returns to the combined inbox.
+test("a clicked new-mail toast returns from another folder to the inboxes", async () => {
   withAccount(message(1));
   render(MailPage);
-  await page.getByRole("button", { name: "Mail settings" }).click();
-  await expect.element(page.getByRole("heading", { name: "Mail settings" })).toBeVisible();
+  await page.getByRole("button", { name: "Sent", exact: true }).click();
+  await expect.element(page.getByRole("heading", { name: "Sent" })).toBeVisible();
   emitNativeEvent("mailShowInbox", { version: 1 });
-  await expect
-    .element(page.getByRole("heading", { name: "Mail settings" }))
-    .not.toBeInTheDocument();
+  await expect.element(page.getByRole("heading", { name: "All inboxes" })).toBeVisible();
   await expect.element(page.getByText("Subject 1")).toBeVisible();
 });

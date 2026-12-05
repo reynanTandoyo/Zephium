@@ -6,6 +6,7 @@
   import { profiles } from "$domain/profiles";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
+  import { tooltip } from "$shared/ui/Tooltip";
 
   let { compact = false }: { compact?: boolean } = $props();
   onMount(() => {
@@ -27,7 +28,13 @@
   {#if compact}
     <IconButton icon={IncognitoIcon} {label} size={16} onclick={show} />
   {:else}
-    <button type="button" class="private-return" title={label} aria-label={label} onclick={show}>
+    <button
+      type="button"
+      class="private-return"
+      use:tooltip={{ label }}
+      aria-label={label}
+      onclick={show}
+    >
       <Icon icon={IncognitoIcon} size={15} />
       <span class="text">{m.private_return()}</span>
       <span class="count" aria-hidden="true">{count}</span>

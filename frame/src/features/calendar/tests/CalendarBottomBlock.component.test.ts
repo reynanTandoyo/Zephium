@@ -143,6 +143,11 @@ for (const theme of ["dark", "light"] as const) {
       const mainRect = rect(main);
       expect(Math.round(sidebarRect.width)).toBe(232);
       expect(mainRect.x).toBeGreaterThanOrEqual(sidebarRect.x + sidebarRect.width - 1);
+      expect(sidebar.scrollWidth).toBeLessThanOrEqual(Math.ceil(sidebarRect.width) + 1);
+      for (const el of sidebar.querySelectorAll(".calendars h3, .calendars .name")) {
+        const r = el.getBoundingClientRect();
+        expect(r.right).toBeLessThanOrEqual(sidebarRect.x + sidebarRect.width + 1);
+      }
     });
   }
 }

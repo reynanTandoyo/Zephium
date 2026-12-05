@@ -42,6 +42,15 @@ pub struct SendOutcome {
     pub saved_copy: bool,
 }
 
+/// What deleting a folder takes with it, for the confirmation.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DeleteImpact {
+    /// Messages in the folder and in every folder below it.
+    pub messages: u32,
+    /// Folders below it, at any depth.
+    pub subfolders: u32,
+}
+
 /// What testing an account's two servers found. `None` means it worked.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AccountTest {
@@ -95,6 +104,64 @@ macro_rules! with_session {
             }
         }
     }};
+}
+
+/// The longest name of one folder level, in characters.
+pub const MAX_FOLDER_LEAF_CHARS: usize = 255;
+
+/// The most of a message's source [`MailEngine::raw_source`] returns, in bytes.
+pub const MAX_SOURCE_BYTES: usize = 512 * 1024;
+
+/// A message's text for "View source": invalid UTF-8 replaced, cut at
+/// [`MAX_SOURCE_BYTES`]; the flag says whether it was cut.
+fn source_text(raw: &[u8]) -> (String, bool) {
+    let end = raw.len().min(MAX_SOURCE_BYTES);
+    (
+        String::from_utf8_lossy(&raw[..end]).into_owned(),
+        raw.len() > MAX_SOURCE_BYTES,
+    )
+}
+
+/// The delimiter used when the server announced none.
+const DEFAULT_DELIMITER: char = '/';
+
+/// A folder level the person typed: trimmed, 1 to 255 characters, no control
+/// characters and no delimiter (that would make it two levels).
+fn leaf_name(name: &str, delimiter: char) -> Result<&str> {
+    let leaf = name.trim();
+    let count = leaf.chars().count();
+    if count == 0
+        || count > MAX_FOLDER_LEAF_CHARS
+        || leaf.chars().any(char::is_control)
+        || leaf.contains(delimiter)
+    {
+        return Err(MailError::InvalidInput);
+    }
+    Ok(leaf)
+}
+
+/// `path` is `ancestor` itself or lies below it.
+fn within(path: &str, ancestor: &str, delimiter: char) -> bool {
+    path.strip_prefix(ancestor)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(delimiter))
+}
+
+/// INBOX and the special-use folders are never renamed, moved or deleted.
+fn protected(folder: &Folder) -> bool {
+    folder.role != FolderRole::Other || folder.path.eq_ignore_ascii_case("INBOX")
+}
+
+fn delimiter_near(folders: &[Folder], near: Option<&Folder>) -> char {
+    near.and_then(|folder| folder.delimiter)
+        .or_else(|| folders.iter().find_map(|folder| folder.delimiter))
+        .unwrap_or(DEFAULT_DELIMITER)
+}
+
+fn find<'a>(folders: &'a [Folder], path: &str) -> Result<&'a Folder> {
+    folders
+        .iter()
+        .find(|folder| folder.path == path)
+        .ok_or(MailError::NotFound)
 }
 
 fn now() -> i64 {
@@ -291,6 +358,36 @@ impl MailEngine {
             .move_messages(folder, uids, dest))
     }
 
+    /// Copies messages to another folder; the originals stay.
+    pub async fn copy_messages(
+        &self,
+        account: &Account,
+        folder: &str,
+        uids: &[u32],
+        destination: &str,
+    ) -> Result<()> {
+        if folder == destination {
+            return Err(MailError::InvalidInput);
+        }
+        with_session!(self, account, |session| session.copy_messages(
+            folder,
+            uids,
+            destination
+        ))
+    }
+
+    /// The message as sent (RFC 822 text) for "View source": invalid UTF-8
+    /// replaced, cut at [`MAX_SOURCE_BYTES`]; the flag is true when cut.
+    pub async fn raw_source(
+        &self,
+        account: &Account,
+        folder: &str,
+        uid: u32,
+    ) -> Result<(String, bool)> {
+        let raw = with_session!(self, account, |session| session.fetch_raw(folder, uid))?;
+        Ok(source_text(&raw))
+    }
+
     /// Deletes messages: into Trash, or for good when already in Trash.
     ///
     /// When the account has no recognised Trash folder nothing is removed and
@@ -325,6 +422,149 @@ impl MailEngine {
         query: &str,
     ) -> Result<Vec<MessageHeader>> {
         with_session!(self, account, |session| session.search(folder, query))
+    }
+
+    /// Creates the folder `name` at the top level or under `parent`, and
+    /// returns its full path. The name is one level (see [`MAX_FOLDER_LEAF_CHARS`]);
+    /// a missing parent is [`MailError::NotFound`].
+    pub async fn create_folder(
+        &self,
+        account: &Account,
+        parent: Option<&str>,
+        name: &str,
+    ) -> Result<String> {
+        let folders = with_session!(self, account, |session| session.list_folders(false))?;
+        let parent = parent.map(|path| find(&folders, path)).transpose()?;
+        let delimiter = delimiter_near(&folders, parent);
+        let leaf = leaf_name(name, delimiter)?;
+        let path = match parent {
+            Some(parent) => format!("{}{delimiter}{leaf}", parent.path),
+            None => leaf.to_owned(),
+        };
+        let target = path.as_str();
+        with_session!(self, account, |session| session.create_folder(target))?;
+        Ok(path)
+    }
+
+    /// Renames the folder at `path` to `new_name` and puts it under
+    /// `new_parent` (`None` is the top level; pass the current parent to only
+    /// rename). Returns the new path. INBOX, special-use folders and folders
+    /// holding one are refused, as is a move into the folder itself or below it.
+    pub async fn rename_folder(
+        &self,
+        account: &Account,
+        path: &str,
+        new_parent: Option<&str>,
+        new_name: &str,
+    ) -> Result<String> {
+        let folders = with_session!(self, account, |session| session.list_folders(false))?;
+        let source = find(&folders, path)?;
+        let delimiter = delimiter_near(&folders, Some(source));
+        if folders
+            .iter()
+            .any(|folder| within(&folder.path, path, delimiter) && protected(folder))
+        {
+            return Err(MailError::InvalidInput);
+        }
+        let leaf = leaf_name(new_name, delimiter)?;
+        let target = match new_parent {
+            Some(parent) if within(parent, path, delimiter) => {
+                return Err(MailError::InvalidInput);
+            }
+            Some(parent) => format!("{}{delimiter}{leaf}", find(&folders, parent)?.path),
+            None => leaf.to_owned(),
+        };
+        if target == path {
+            return Ok(target);
+        }
+        let to = target.as_str();
+        with_session!(self, account, |session| session.rename_folder(path, to))?;
+        Ok(target)
+    }
+
+    /// The folder at `path` and every folder below it, deepest first, once
+    /// none of them is INBOX or a special-use folder.
+    async fn deletable(&self, account: &Account, path: &str) -> Result<Vec<Folder>> {
+        let folders = with_session!(self, account, |session| session.list_folders(false))?;
+        let delimiter = delimiter_near(&folders, Some(find(&folders, path)?));
+        let mut doomed: Vec<Folder> = folders
+            .into_iter()
+            .filter(|folder| within(&folder.path, path, delimiter))
+            .collect();
+        if doomed.iter().any(protected) {
+            return Err(MailError::InvalidInput);
+        }
+        let depth = |folder: &Folder| folder.path.matches(delimiter).count();
+        doomed.sort_by(|a, b| depth(b).cmp(&depth(a)).then_with(|| a.path.cmp(&b.path)));
+        Ok(doomed)
+    }
+
+    /// How many messages and subfolders deleting `path` would remove.
+    pub async fn delete_impact(&self, account: &Account, path: &str) -> Result<DeleteImpact> {
+        let doomed = self.deletable(account, path).await?;
+        let mut messages = 0u32;
+        for folder in doomed.iter().filter(|folder| folder.selectable) {
+            let at = folder.path.as_str();
+            let count = with_session!(self, account, |session| session.message_count(at))?;
+            messages = messages.saturating_add(count);
+        }
+        let subfolders = u32::try_from(doomed.len().saturating_sub(1)).unwrap_or(u32::MAX);
+        Ok(DeleteImpact {
+            messages,
+            subfolders,
+        })
+    }
+
+    /// Deletes a user folder with its messages. INBOX, special-use folders
+    /// and folders holding one are refused before anything is sent; a folder
+    /// with subfolders is deleted (deepest first) only with `with_subfolders`.
+    pub async fn delete_folder(
+        &self,
+        account: &Account,
+        path: &str,
+        with_subfolders: bool,
+    ) -> Result<()> {
+        let doomed = self.deletable(account, path).await?;
+        if doomed.len() > 1 && !with_subfolders {
+            return Err(MailError::InvalidInput);
+        }
+        for folder in &doomed {
+            let at = folder.path.as_str();
+            with_session!(self, account, |session| session.delete_folder(at))?;
+        }
+        Ok(())
+    }
+
+    /// Marks every message of a folder read; returns how many changed.
+    pub async fn mark_folder_read(&self, account: &Account, folder: &str) -> Result<u32> {
+        with_session!(self, account, |session| session.mark_all_seen(folder))
+    }
+
+    /// Removes every message of the Trash or Junk folder for good and returns
+    /// how many went. Only a folder the server itself marked `\Trash` or
+    /// `\Junk` (SPECIAL-USE) is emptied, never one whose role was guessed from
+    /// its name, and only while it still holds `expected_count` messages (the
+    /// count the person confirmed); anything else is [`MailError::InvalidInput`]
+    /// before a message is touched.
+    pub async fn empty_folder(
+        &self,
+        account: &Account,
+        folder: &str,
+        expected_count: u32,
+    ) -> Result<u32> {
+        let folders = with_session!(self, account, |session| session.list_folders(false))?;
+        let target = find(&folders, folder)?;
+        let emptiable = matches!(target.role, FolderRole::Trash | FolderRole::Junk)
+            && target.special_use
+            && target.selectable;
+        if !emptiable {
+            return Err(MailError::InvalidInput);
+        }
+        let count = with_session!(self, account, |session| session.message_count(folder))?;
+        if count != expected_count {
+            return Err(MailError::InvalidInput);
+        }
+        with_session!(self, account, |session| session.empty_folder(folder))
     }
 
     async fn role_path(&self, account: &Account, role: FolderRole) -> Result<Option<String>> {
