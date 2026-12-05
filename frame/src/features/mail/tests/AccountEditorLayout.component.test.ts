@@ -71,3 +71,40 @@ test("colour field has a visible label and aligns with Display name in en, de, r
     }
   }
 });
+
+test("display name shows derived placeholder when stored as email and never saves the raw address", async () => {
+  const emailAsName = {
+    ...account,
+    email: "reynan.tandoyo@gmail.com",
+    display_name: "reynan.tandoyo@gmail.com",
+  };
+  const store = makeStore(emailAsName);
+  render(MailSettings, { store, onadd: vi.fn(), onclose: vi.fn() });
+  const input = page.getByLabelText("Display name");
+  await expect.element(input).toHaveValue("");
+  await expect.element(input).toHaveAttribute("placeholder", "Reynan Tandoyo");
+
+  await input.fill("Reynan T.");
+  await page.getByRole("button", { name: "Save" }).click();
+  expect(store.updateAccount).toHaveBeenLastCalledWith(
+    expect.objectContaining({ display_name: "Reynan T." }),
+  );
+});
+
+test("clearing an existing display name saves the derived name instead of the raw address", async () => {
+  const named = {
+    ...account,
+    email: "reynan.tandoyo@gmail.com",
+    display_name: "Custom Name",
+  };
+  const store = makeStore(named);
+  render(MailSettings, { store, onadd: vi.fn(), onclose: vi.fn() });
+  const input = page.getByLabelText("Display name");
+  await expect.element(input).toHaveValue("Custom Name");
+
+  await input.fill("");
+  await page.getByRole("button", { name: "Save" }).click();
+  expect(store.updateAccount).toHaveBeenLastCalledWith(
+    expect.objectContaining({ display_name: "Reynan Tandoyo" }),
+  );
+});
