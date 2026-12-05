@@ -6,7 +6,7 @@ import { applyLanguage } from "$shared/lib/locale.svelte";
 import { loadCalendarPage } from "$features/calendar";
 import { SettingsNavigation } from "$features/settings";
 import { SidebarSearch } from "$features/sidebar";
-import { hideTooltip } from "../index";
+import { hideTooltip } from "$shared/ui/Tooltip";
 
 const ok = <T>(data: T) => ({ status: "ok" as const, data });
 
