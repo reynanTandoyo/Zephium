@@ -4,6 +4,17 @@
   slot creates (drag to size it); a drag on an event moves it. Nothing is saved
   here: the page owns the editor and the native call.
 -->
+<script lang="ts" module>
+  /** The new event being drafted in the editor, drawn but not yet saved. */
+  export type Placeholder = {
+    start: Date;
+    end: Date;
+    allDay: boolean;
+    title: string;
+    color: string | null;
+  };
+</script>
+
 <script lang="ts">
   import { onMount } from "svelte";
   import * as m from "$shared/i18n/messages";
@@ -33,6 +44,7 @@
     events,
     writable,
     selected,
+    placeholder = null,
     onselect,
     oncreate,
     onmove,
@@ -42,6 +54,8 @@
     /** Some calendar accepts new events. */
     writable: boolean;
     selected: string | null;
+    /** The new event open in the editor, shown until the editor closes. */
+    placeholder?: Placeholder | null;
     onselect: (event: PlacedEvent) => void;
     oncreate: (start: Date, end: Date) => void;
     onmove: (event: PlacedEvent, start: Date) => void;
@@ -202,6 +216,31 @@
     );
   }
 
+  const clockMinutes = (date: Date) => date.getHours() * 60 + date.getMinutes();
+
+  /** Where the placeholder falls on `day`: timed parts are cut at the day's
+   *  edges, an all-day placeholder covers whole days (its end is exclusive). */
+  function placeholderOn(
+    day: Date,
+  ): { allDay: true } | { allDay: false; from: number; to: number } | null {
+    if (!placeholder) return null;
+    const { start, end } = placeholder;
+    if (placeholder.allDay) {
+      const covered = dayNumber(day) >= dayNumber(start) && dayNumber(day) < dayNumber(end);
+      return covered ? { allDay: true } : null;
+    }
+    const startsHere = sameDay(start, day);
+    if (
+      !startsHere &&
+      (start.getTime() > at(day, 0).getTime() || end.getTime() <= at(day, 0).getTime())
+    )
+      return null;
+    const from = startsHere ? clockMinutes(start) : 0;
+    const to = sameDay(end, day) ? clockMinutes(end) : 1440;
+    return { allDay: false, from, to };
+  }
+  const ghosts = $derived(days.map((day) => placeholderOn(day)));
+
   const pick = (event: PlacedEvent) => {
     if (!suppressClick) onselect(event);
   };
@@ -289,6 +328,23 @@
             {#each hours as hour (hour)}
               <div class="line" style:top="{top(hour * 60)}px"></div>
             {/each}
+            {#if ghosts[index] && placeholder}
+              {@const ghost = ghosts[index]}
+              <!-- The unsaved event: drawn only, never focused or pressed. -->
+              <div
+                class={ghost.allDay ? "placeholder all-day" : "event placeholder"}
+                aria-hidden="true"
+                style:top={ghost.allDay ? undefined : `${top(ghost.from)}px`}
+                style:height={ghost.allDay
+                  ? undefined
+                  : `${Math.max(top(ghost.to - ghost.from), 4)}px`}
+                style:--event-color={safeColor(placeholder.color)}
+              >
+                {#if placeholder.title}
+                  <span class="title">{placeholder.title}</span>
+                {/if}
+              </div>
+            {/if}
             {#if creating && creating.index === index}
               <div
                 class="slot"
@@ -553,6 +609,38 @@
     border-end-start-radius: 0;
   }
 
+  /* The unsaved new event: dashed and translucent in its calendar's colour.
+     The all-day one sits at the top of its day column, sticky while the hours
+     scroll, so no banner row has to appear and nothing below it moves. */
+  .placeholder {
+    z-index: 2;
+    box-sizing: border-box;
+    overflow: hidden;
+    border: 1px dashed var(--event-color);
+    border-inline-start: 3px solid var(--event-color);
+    border-radius: var(--radius-inset);
+    background: color-mix(in srgb, var(--event-color) 35%, transparent);
+    color: var(--color-text);
+    font-size: var(--text-caption);
+    pointer-events: none;
+  }
+
+  .event.placeholder {
+    inset-inline: 2px;
+    box-shadow: none;
+    cursor: default;
+  }
+
+  .placeholder.all-day {
+    position: sticky;
+    inset-block-start: 2px;
+    display: flex;
+    align-items: center;
+    block-size: 22px;
+    margin-inline: 2px;
+    padding: 0 6px;
+  }
+
   /* A short event is half an hour (24px) tall: its title has to fit in one
      line of the largest interface size. */
   .title {
@@ -565,6 +653,10 @@
 
   .time {
     color: var(--color-muted);
+  }
+
+  .placeholder .title {
+    min-inline-size: 0;
   }
 
   .event[data-selected],
@@ -602,6 +694,10 @@
     .event,
     .chip {
       border: 1px solid CanvasText;
+    }
+
+    .placeholder {
+      border: 1px dashed CanvasText;
     }
   }
 </style>

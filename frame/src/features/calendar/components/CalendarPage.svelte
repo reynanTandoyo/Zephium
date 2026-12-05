@@ -23,11 +23,13 @@
   import IconButton from "$shared/ui/IconButton";
   import SegmentedControl from "$shared/ui/SegmentedControl";
   import {
+    addDays,
     calendar,
     editPolicy,
     eventOpen,
     linkId,
     parseCalendarTime,
+    parseDayKey,
     taskInputOf,
     formForSlot,
     formFromEvent,
@@ -54,7 +56,7 @@
   import MiniMonth from "./MiniMonth.svelte";
   import MonthGrid from "./MonthGrid.svelte";
   import ScopeChoice from "./ScopeChoice.svelte";
-  import TimeGrid from "./TimeGrid.svelte";
+  import TimeGrid, { type Placeholder } from "./TimeGrid.svelte";
   import { faultText, viewTitle } from "../lib/format";
   import { withUniqueIds } from "../lib/keys";
 
@@ -177,6 +179,15 @@
   function draftEvent(start: Date, end: Date, allDay = false) {
     if (panel?.kind === "editor" && panel.editing === null) {
       panelFault = null;
+      const next = formForSlot(panel.form.calendarId, start, end, allDay);
+      panel.form = {
+        ...panel.form,
+        allDay: next.allDay,
+        startDate: next.startDate,
+        startTime: next.startTime,
+        endDate: next.endDate,
+        endTime: next.endTime,
+      };
       panel.slot = { seq: (panel.slot?.seq ?? 0) + 1, start, end, allDay };
       return;
     }
@@ -191,6 +202,35 @@
       slot: { seq: 0, start, end, allDay },
     };
   }
+
+  const minutesOf = (text: string): number | null => {
+    const match = /^(\d{2}):(\d{2})$/u.exec(text);
+    if (!match) return null;
+    const [hours, minutes] = [Number(match[1]), Number(match[2])];
+    return hours < 24 && minutes < 60 ? hours * 60 + minutes : null;
+  };
+
+  /** The new event being drafted, drawn on the grid while its editor is open;
+   *  null for an existing event or a range the editor would refuse. */
+  const placeholder = $derived.by((): Placeholder | null => {
+    if (panel?.kind !== "editor" || panel.editing !== null) return null;
+    const form = panel.form;
+    const first = parseDayKey(form.startDate);
+    const last = parseDayKey(form.endDate);
+    if (!first || !last) return null;
+    const color = calendar.calendars().find((entry) => entry.id === form.calendarId)?.color ?? null;
+    const base = { title: form.summary.trim(), color };
+    if (form.allDay) {
+      const end = addDays(last, 1);
+      return end.getTime() > first.getTime() ? { ...base, start: first, end, allDay: true } : null;
+    }
+    const from = minutesOf(form.startTime);
+    const to = minutesOf(form.endTime);
+    if (from === null || to === null) return null;
+    const start = new Date(first.getFullYear(), first.getMonth(), first.getDate(), 0, from);
+    const end = new Date(last.getFullYear(), last.getMonth(), last.getDate(), 0, to);
+    return end.getTime() >= start.getTime() ? { ...base, start, end, allDay: false } : null;
+  });
 
   /** An hour starting at the next full hour, on the day being viewed. */
   function createNow() {
@@ -469,6 +509,7 @@
           events={placed}
           writable={writable.length > 0}
           selected={selectedId}
+          {placeholder}
           onselect={show}
           oncreate={draftEvent}
           onmove={move}

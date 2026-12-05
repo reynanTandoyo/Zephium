@@ -41,6 +41,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     calendarSetVisible: async () => ok(null),
     calendarSync: async () => ok({ outcomes: [] }),
     calendarTakeOpenRequest: async () => ok(null),
+    calendarCreateEvent: async () => ok({ calendar_id: "work", uid: "new-event" }),
   });
 });
 
@@ -70,14 +71,14 @@ function expectTextFits(el: HTMLElement): void {
   expect(fits || ellipsis, `"${el.textContent?.trim()}" overflows its box`).toBe(true);
 }
 
-async function mount() {
+async function mount(columnCount = 7) {
   await page.viewport(1400, 900);
   const host = document.createElement("div");
   host.style.width = "1100px";
   host.style.height = "720px";
   document.body.append(host);
   const screen = await render(CalendarPage, { target: host });
-  await vi.waitFor(() => expect(host.querySelectorAll(".column").length).toBe(7));
+  await vi.waitFor(() => expect(host.querySelectorAll(".column").length).toBe(columnCount));
   const columns = Array.from(host.querySelectorAll<HTMLElement>(".column"));
   return { host, screen, columns };
 }
@@ -241,5 +242,147 @@ describe("CalendarPage new event slot updates", () => {
         host.remove();
       }
     }
+  });
+});
+
+/** The placeholder drawn in `column`, if any. */
+const ghostIn = (column: Element) => column.querySelector<HTMLElement>(".placeholder");
+const ghosts = (host: Element) => host.querySelectorAll(".placeholder");
+
+describe("CalendarPage new event placeholder", () => {
+  it("is drawn at the slot, follows the next slot and leaves the grid unmoved", async () => {
+    const { host, screen, columns } = await mount();
+    const [, col1, , col3] = columns as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const line = col1.querySelectorAll<HTMLElement>(".line")[8]!;
+    // Clicks may scroll the hours; measure in the scrolled content's terms.
+    const scroller = host.querySelector<HTMLElement>(".scroll")!;
+    const gridRect = (el: Element): Box => {
+      const box = rect(el);
+      return { ...box, y: box.y + scroller.scrollTop };
+    };
+    // The panel takes its place beside the grid when it opens; the grid
+    // with the panel closed is the baseline for after it closes.
+    const closed = [col1, col3, line].map(gridRect);
+    expect(ghosts(host).length).toBe(0);
+
+    // 394 px snaps to 08:15 (396 px), one hour (48 px) long.
+    await page.elementLocator(col1).click({ position: { x: 20, y: 394 } });
+    await expect.element(editorForm(screen)).toBeVisible();
+    await vi.waitFor(() => expect(ghostIn(col1)).not.toBeNull());
+    const ghost = ghostIn(col1)!;
+    expect(ghost.getAttribute("aria-hidden")).toBe("true");
+    expect(getComputedStyle(ghost).pointerEvents).toBe("none");
+    expect(getComputedStyle(ghost).borderTopStyle).toBe("dashed");
+    const before = [col1, col3, line].map(gridRect);
+    let box = rect(ghost);
+    const column = rect(col1);
+    expect(box.y - column.y).toBeCloseTo(396, 0);
+    expect(box.height).toBeCloseTo(48, 0);
+    expect(box.x).toBeGreaterThanOrEqual(column.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(column.x + column.width + 0.5);
+    // An empty title draws no label.
+    expect(ghost.textContent?.trim()).toBe("");
+    [col1, col3, line].map(gridRect).forEach((after, i) => expectSameRect(before[i]!, after));
+
+    // The next press moves it to the other day at 10:00.
+    await page.elementLocator(col3).click({ position: { x: 20, y: 480 } });
+    await vi.waitFor(() => expect(ghostIn(col3)).not.toBeNull());
+    expect(ghostIn(col1)).toBeNull();
+    box = rect(ghostIn(col3)!);
+    expect(box.y - rect(col3).y).toBeCloseTo(480, 0);
+    expect(ghosts(host).length).toBe(1);
+    [col1, col3, line].map(gridRect).forEach((after, i) => expectSameRect(before[i]!, after));
+
+    // Escape, Cancel and Save each remove it.
+    await userEvent.keyboard("{Escape}");
+    await expect.element(editorForm(screen)).not.toBeInTheDocument();
+    expect(ghosts(host).length).toBe(0);
+
+    await page.elementLocator(col1).click({ position: { x: 20, y: 480 } });
+    await vi.waitFor(() => expect(ghosts(host).length).toBe(1));
+    await screen.getByRole("button", { name: m.calendar_cancel() }).last().click();
+    await expect.element(editorForm(screen)).not.toBeInTheDocument();
+    expect(ghosts(host).length).toBe(0);
+
+    await page.elementLocator(col1).click({ position: { x: 20, y: 480 } });
+    await vi.waitFor(() => expect(ghosts(host).length).toBe(1));
+    await screen.getByLabelText(m.calendar_field_title()).fill("Saved");
+    await screen.getByRole("button", { name: m.calendar_save() }).click();
+    await expect.element(editorForm(screen)).not.toBeInTheDocument();
+    expect(ghosts(host).length).toBe(0);
+    [col1, col3, line].map(gridRect).forEach((after, i) => expectSameRect(closed[i]!, after));
+
+    screen.unmount();
+  });
+
+  it("is drawn in the day view with a 15 minute snap", async () => {
+    calendar.setView("day");
+    const { host, screen, columns } = await mount(1);
+    const col = columns[0]!;
+    // 610 px is 12:42.5, snapped to 12:45 (612 px).
+    await page.elementLocator(col).click({ position: { x: 40, y: 610 } });
+    await expect.element(editorForm(screen)).toBeVisible();
+    await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("12:45");
+    await vi.waitFor(() => expect(ghostIn(col)).not.toBeNull());
+    expect(rect(ghostIn(col)!).y - rect(col).y).toBeCloseTo(612, 0);
+    const before = rect(col);
+    await page.elementLocator(col).click({ position: { x: 40, y: 700 } });
+    await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("14:30");
+    expect(rect(ghostIn(col)!).y - rect(col).y).toBeCloseTo(696, 0);
+    expectSameRect(before, rect(col));
+    await userEvent.keyboard("{Escape}");
+    expect(ghosts(host).length).toBe(0);
+    screen.unmount();
+  });
+
+  it("stays inside its column in de and ru, dark and light", async () => {
+    for (const theme of ["dark", "light"] as const) {
+      document.documentElement.dataset.theme = theme;
+      for (const lang of ["de", "ru"] as const) {
+        await applyLanguage(lang);
+        const { host, screen, columns } = await mount();
+        const col = columns[2]!;
+        await page.elementLocator(col).click({ position: { x: 20, y: 576 } });
+        await expect.element(editorForm(screen)).toBeVisible();
+        await vi.waitFor(() => expect(ghostIn(col)).not.toBeNull());
+        const before = rect(col);
+        const box = rect(ghostIn(col)!);
+        expect(box.x).toBeGreaterThanOrEqual(before.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(before.x + before.width + 0.5);
+        expect(box.height).toBeCloseTo(48, 0);
+        // The calendar colour shows through its translucent fill.
+        expect(getComputedStyle(ghostIn(col)!).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+        await page.elementLocator(columns[4]!).click({ position: { x: 20, y: 624 } });
+        await vi.waitFor(() => expect(ghostIn(columns[4]!)).not.toBeNull());
+        expect(ghostIn(col)).toBeNull();
+        expectSameRect(before, rect(col));
+        await userEvent.keyboard("{Escape}");
+        expect(ghosts(host).length).toBe(0);
+        screen.unmount();
+        host.remove();
+      }
+    }
+  });
+
+  it("appears for New event opened by keyboard and is never focused", async () => {
+    const { host, screen } = await mount();
+    const trigger = screen.getByRole("button", { name: m.calendar_new_event() });
+    await expect.element(trigger).toBeEnabled();
+    (trigger.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(editorForm(screen)).toBeVisible();
+    await vi.waitFor(() => expect(ghosts(host).length).toBe(1));
+
+    const panelEl = host.querySelector<HTMLElement>("aside.panel")!;
+    for (const key of ["{Tab}", "{Tab}", "{Shift>}{Tab}{/Shift}"]) {
+      await userEvent.keyboard(key);
+      expect(panelEl.contains(document.activeElement)).toBe(true);
+      expect((document.activeElement as HTMLElement).closest(".placeholder")).toBeNull();
+    }
+    await userEvent.keyboard("{Escape}");
+    await expect.element(editorForm(screen)).not.toBeInTheDocument();
+    expect(ghosts(host).length).toBe(0);
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger.element()));
+    screen.unmount();
   });
 });
