@@ -7,6 +7,7 @@ import type {
   MailFlagV1,
   MailFolderRoleV1,
   MailFolderV1,
+  MailSourceV1,
   MailtoV1,
 } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
@@ -54,7 +55,17 @@ const noRemote = (): RemoteImages => ({ state: "idle", images: {}, error: null }
 
 /** An action that could not be completed, shown until dismissed. */
 type MailNotice = {
-  action: "flag" | "move" | "delete" | "archive" | "junk" | "sync" | "open" | "account" | "order";
+  action:
+    | "flag"
+    | "move"
+    | "copy"
+    | "delete"
+    | "archive"
+    | "junk"
+    | "sync"
+    | "open"
+    | "account"
+    | "order";
   error: MailFailure | "no_folder";
 };
 
@@ -743,6 +754,59 @@ export class MailStore {
     }
     this.markPending(movable, false);
     return allOk;
+  }
+
+  /**
+   * Copies the rows into a folder of their own account (T-356), one command
+   * per source folder. The rows stay where they are; nothing is shown as
+   * copied before the server answered. Rows of another account cannot be
+   * copied there: that is refused before anything is sent.
+   */
+  async copy(rows: readonly MailRow[], destination: { account: string; folder: string }) {
+    if (!rows.length) return true;
+    if (rows.some((row) => row.account !== destination.account)) {
+      this.notice = { action: "copy", error: "invalid_input" };
+      return false;
+    }
+    const copyable = rows.filter((row) => row.folder !== destination.folder);
+    if (!copyable.length) return true;
+    this.markPending(copyable, true);
+    let allOk = true;
+    for (const group of this.grouped(copyable)) {
+      const outcome = await callMail(
+        () =>
+          commands.mailCopy(
+            group.account,
+            group.folder,
+            group.rows.map((r) => r.message.uid),
+            destination.folder,
+          ),
+        WRITE_TIMEOUT,
+        this.lifetime.signal,
+      );
+      if (outcome.ok === "aborted") return false;
+      if (!outcome.ok) {
+        allOk = false;
+        this.failedAction("copy", outcome.error);
+      }
+    }
+    this.markPending(copyable, false);
+    return allOk;
+  }
+
+  /**
+   * A message's raw source for "View source" (T-356): the text, cut by the
+   * backend at its bound and marked when it was, or why it could not be read.
+   */
+  async source(row: MailRow): Promise<MailOutcome<MailSourceV1>> {
+    const outcome = await callMail(
+      () => commands.mailSource(row.account, row.folder, row.message.uid),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return { ok: false, error: "unavailable" };
+    if (!outcome.ok && unreachable(outcome.error)) this.cut = true;
+    return outcome;
   }
 
   /** Moves to the account's folder with this role, or says there is none. */

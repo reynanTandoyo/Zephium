@@ -19,6 +19,8 @@ const host = vi.hoisted(() => ({
   images: vi.fn(),
   order: vi.fn(),
   parse: vi.fn(),
+  copy: vi.fn(),
+  source: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -37,6 +39,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailFetchRemoteImages: host.images,
     mailSetAccountOrder: host.order,
     mailParseMailto: host.parse,
+    mailCopy: host.copy,
+    mailSource: host.source,
   });
 });
 vi.mock("$shared/ipc/native-events", () => ({
@@ -710,5 +714,83 @@ test("a second start refreshes quietly and keeps view, searchText, listScroll an
   expect(store.view).toBe("settings");
   expect(store.searchText).toBe("invoice");
   expect(store.listScroll).toBe(240);
+  store.dispose();
+});
+
+// Copy and view source (T-356) ----------------------------------------------
+
+test("copy sends one command per source folder and keeps the rows where they are", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  const inbox = store.rows.filter((r) => r.account === "a1");
+  const fromWork = { ...inbox[0]!, key: "a1/Work/5", folder: "Work", message: message(5) };
+  host.copy.mockReturnValue(ok(null));
+  let release!: (value: unknown) => void;
+  host.copy.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
+  const done = store.copy([...inbox, fromWork], { account: "a1", folder: "Archive" });
+  // Pending while the server works; nothing claims the copy yet.
+  expect(store.isPending(inbox[0]!.key)).toBe(true);
+  release({ status: "ok", data: null });
+  expect(await done).toBe(true);
+  expect(host.copy).toHaveBeenCalledTimes(2);
+  expect(host.copy).toHaveBeenNthCalledWith(1, "a1", "INBOX", [2, 1], "Archive");
+  expect(host.copy).toHaveBeenNthCalledWith(2, "a1", "Work", [5], "Archive");
+  expect(store.pending).toEqual([]);
+  expect(store.rows).toHaveLength(3);
+  expect(store.notice).toBeNull();
+  store.dispose();
+});
+
+test("a refused copy keeps every row and says why", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  const inbox = store.rows.filter((r) => r.account === "a1");
+  host.copy.mockReturnValueOnce(err("server_rejected"));
+  expect(await store.copy(inbox, { account: "a1", folder: "Work" })).toBe(false);
+  expect(store.rows).toHaveLength(3);
+  expect(store.pending).toEqual([]);
+  expect(store.notice).toEqual({ action: "copy", error: "server_rejected" });
+  store.dispose();
+});
+
+test("rows of another account or already in the folder are not sent", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  // Rows from two accounts cannot go to one account's folder: refused before sending.
+  expect(await store.copy(store.rows, { account: "a1", folder: "Work" })).toBe(false);
+  expect(store.notice).toEqual({ action: "copy", error: "invalid_input" });
+  expect(host.copy).not.toHaveBeenCalled();
+  // Copying into the folder the rows are in sends nothing.
+  store.dismissNotice();
+  const inbox = store.rows.filter((r) => r.account === "a1");
+  expect(await store.copy(inbox, { account: "a1", folder: "INBOX" })).toBe(true);
+  expect(await store.copy([], { account: "a1", folder: "Work" })).toBe(true);
+  expect(host.copy).not.toHaveBeenCalled();
+  expect(store.notice).toBeNull();
+  store.dispose();
+});
+
+test("view source returns the text and its cut mark, and a missing message fails", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  const row = store.rows.find((r) => r.message.uid === 2)!;
+  host.source.mockReturnValueOnce(ok({ text: "From: a@example.com\r\n\r\nHi", truncated: true }));
+  expect(await store.source(row)).toEqual({
+    ok: true,
+    value: { text: "From: a@example.com\r\n\r\nHi", truncated: true },
+  });
+  expect(host.source).toHaveBeenCalledWith("a1", "INBOX", 2);
+  host.source.mockReturnValueOnce(err("not_found"));
+  expect(await store.source(row)).toEqual({ ok: false, error: "not_found" });
+  // Reading is not an action on the list: no notice, no offline mark.
+  expect(store.notice).toBeNull();
+  expect(store.offline).toBe(false);
+  host.source.mockReturnValueOnce(err("offline"));
+  expect(await store.source(row)).toEqual({ ok: false, error: "offline" });
+  expect(store.offline).toBe(true);
   store.dispose();
 });
