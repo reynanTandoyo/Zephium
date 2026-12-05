@@ -929,6 +929,27 @@ impl ImapSession {
         result
     }
 
+    /// Deletes one folder and its messages. A `NO` comes back as
+    /// [`MailError::ServerRejected`].
+    pub async fn delete_folder(&mut self, path: &str) -> Result<()> {
+        let wire = wire_name(path)?;
+        // The selected folder may be the one that goes.
+        self.selected = None;
+        self.arm(MAX_REPLY_BYTES);
+        let result = bounded(self.session.delete(&wire)).await;
+        self.drain_unsolicited();
+        result
+    }
+
+    /// How many messages a folder holds (`STATUS (MESSAGES)`).
+    pub async fn message_count(&mut self, path: &str) -> Result<u32> {
+        let wire = wire_name(path)?;
+        self.arm(MAX_REPLY_BYTES);
+        let result = bounded(self.session.status(&wire, "(MESSAGES)")).await;
+        self.drain_unsolicited();
+        Ok(result?.exists)
+    }
+
     /// Waits on IDLE in `folder` until the server reports a change, the renewal
     /// interval passes, or `stop` is notified. Returns the session for reuse.
     pub async fn watch(mut self, folder: &str, stop: &Notify) -> Result<(Self, WatchOutcome)> {

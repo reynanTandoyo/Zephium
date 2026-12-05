@@ -42,6 +42,15 @@ pub struct SendOutcome {
     pub saved_copy: bool,
 }
 
+/// What deleting a folder takes with it, for the confirmation.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DeleteImpact {
+    /// Messages in the folder and in every folder below it.
+    pub messages: u32,
+    /// Folders below it, at any depth.
+    pub subfolders: u32,
+}
+
 /// What testing an account's two servers found. `None` means it worked.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AccountTest {
@@ -428,6 +437,59 @@ impl MailEngine {
         let to = target.as_str();
         with_session!(self, account, |session| session.rename_folder(path, to))?;
         Ok(target)
+    }
+
+    /// The folder at `path` and every folder below it, deepest first, once
+    /// none of them is INBOX or a special-use folder.
+    async fn deletable(&self, account: &Account, path: &str) -> Result<Vec<Folder>> {
+        let folders = with_session!(self, account, |session| session.list_folders(false))?;
+        let delimiter = delimiter_near(&folders, Some(find(&folders, path)?));
+        let mut doomed: Vec<Folder> = folders
+            .into_iter()
+            .filter(|folder| within(&folder.path, path, delimiter))
+            .collect();
+        if doomed.iter().any(protected) {
+            return Err(MailError::InvalidInput);
+        }
+        let depth = |folder: &Folder| folder.path.matches(delimiter).count();
+        doomed.sort_by(|a, b| depth(b).cmp(&depth(a)).then_with(|| a.path.cmp(&b.path)));
+        Ok(doomed)
+    }
+
+    /// How many messages and subfolders deleting `path` would remove.
+    pub async fn delete_impact(&self, account: &Account, path: &str) -> Result<DeleteImpact> {
+        let doomed = self.deletable(account, path).await?;
+        let mut messages = 0u32;
+        for folder in doomed.iter().filter(|folder| folder.selectable) {
+            let at = folder.path.as_str();
+            let count = with_session!(self, account, |session| session.message_count(at))?;
+            messages = messages.saturating_add(count);
+        }
+        let subfolders = u32::try_from(doomed.len().saturating_sub(1)).unwrap_or(u32::MAX);
+        Ok(DeleteImpact {
+            messages,
+            subfolders,
+        })
+    }
+
+    /// Deletes a user folder with its messages. INBOX, special-use folders
+    /// and folders holding one are refused before anything is sent; a folder
+    /// with subfolders is deleted (deepest first) only with `with_subfolders`.
+    pub async fn delete_folder(
+        &self,
+        account: &Account,
+        path: &str,
+        with_subfolders: bool,
+    ) -> Result<()> {
+        let doomed = self.deletable(account, path).await?;
+        if doomed.len() > 1 && !with_subfolders {
+            return Err(MailError::InvalidInput);
+        }
+        for folder in &doomed {
+            let at = folder.path.as_str();
+            with_session!(self, account, |session| session.delete_folder(at))?;
+        }
+        Ok(())
     }
 
     async fn role_path(&self, account: &Account, role: FolderRole) -> Result<Option<String>> {
