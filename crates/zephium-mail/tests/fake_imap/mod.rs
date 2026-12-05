@@ -80,6 +80,8 @@ pub struct State {
     pub silent_on: Option<&'static str>,
     /// Answer SELECT/EXAMINE with a hostile NO.
     pub refuse_select: bool,
+    /// Optional artificial latency (ms) before each server answer.
+    pub latency_ms: u64,
 }
 
 pub fn simple(from: &str, subject: &str, body: &str) -> Vec<u8> {
@@ -125,6 +127,13 @@ impl FakeConnector {
     }
     pub fn log(&self) -> Vec<String> {
         self.state.lock().unwrap().log.clone()
+    }
+    pub fn latency(&self, ms: u64) -> &Self {
+        self.state.lock().unwrap().latency_ms = ms;
+        self
+    }
+    pub fn connections(&self) -> usize {
+        self.connects.load(Ordering::SeqCst)
     }
 }
 
@@ -192,12 +201,20 @@ async fn serve(
 ) {
     let (reader, mut w) = tokio::io::split(io);
     let mut r = BufReader::new(reader);
+    let initial_delay = state.lock().unwrap().latency_ms;
+    if initial_delay > 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(initial_delay)).await;
+    }
     let _ = w.write_all(b"* OK fake ready\r\n").await;
     let mut selected: Option<String> = None;
     loop {
         let mut line = String::new();
         if r.read_line(&mut line).await.unwrap_or(0) == 0 {
             return;
+        }
+        let delay = state.lock().unwrap().latency_ms;
+        if delay > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
         }
         if generation.load(Ordering::SeqCst) != born {
             return;
