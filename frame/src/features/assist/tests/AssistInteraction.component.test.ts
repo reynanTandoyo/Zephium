@@ -159,6 +159,8 @@ test("Escape closes the panel when chrome focus is outside its content", async (
   const onclose = vi.fn();
   native.status = status();
   const screen = await render(PanelStage, { profile: PROFILE, onclose });
+  // The frame loads on demand, as it does in the sidebar.
+  await expect.element(screen.getByRole("textbox", { name: "Ask Zephium…" })).toBeVisible();
   const outside = document.createElement("button");
   screen.container.append(outside);
   outside.focus();
