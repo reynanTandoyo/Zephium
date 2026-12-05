@@ -787,8 +787,8 @@ async fn a_trash_folder_with_a_local_name_is_found_without_special_use() {
             .iter_mut()
             .find(|folder| folder.name == "Trash")
             .unwrap();
-        trash.name = "Papierkorb";
-        trash.wire = "Papierkorb";
+        trash.name = "Papierkorb".into();
+        trash.wire = "Papierkorb".into();
         trash.attrs = r"\HasNoChildren";
     }
     let a = account(false);

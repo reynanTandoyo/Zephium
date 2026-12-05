@@ -25,18 +25,18 @@ pub struct Msg {
 
 #[derive(Clone, Debug)]
 pub struct FolderData {
-    pub name: &'static str,
-    pub wire: &'static str,
+    pub name: String,
+    pub wire: String,
     pub attrs: &'static str,
     pub msgs: Vec<Msg>,
     pub next_uid: u32,
 }
 
 impl FolderData {
-    pub fn new(name: &'static str, wire: &'static str, attrs: &'static str) -> Self {
+    pub fn new(name: impl Into<String>, wire: impl Into<String>, attrs: &'static str) -> Self {
         Self {
-            name,
-            wire,
+            name: name.into(),
+            wire: wire.into(),
             attrs,
             msgs: Vec::new(),
             next_uid: 1,
@@ -69,6 +69,8 @@ pub enum Hostile {
     LyingSize,
     /// `BODY[]` announces a literal of 512 MiB and never sends it.
     HugeAnnounce,
+    /// `DELETE` of a folder that still holds messages answers `NO`.
+    RefuseNonEmptyDelete,
 }
 
 #[derive(Default)]
@@ -80,6 +82,8 @@ pub struct State {
     pub silent_on: Option<&'static str>,
     /// Answer SELECT/EXAMINE with a hostile NO.
     pub refuse_select: bool,
+    /// A command verb (`CREATE`, `RENAME`, `DELETE`) the server answers `NO`.
+    pub refuse_verb: Option<&'static str>,
     /// Optional artificial latency (ms) before each server answer.
     pub latency_ms: u64,
 }
@@ -134,6 +138,132 @@ impl FakeConnector {
     }
     pub fn connections(&self) -> usize {
         self.connects.load(Ordering::SeqCst)
+    }
+    /// Makes the server answer `NO` to every command with this verb.
+    pub fn refuse(&self, verb: &'static str) -> &Self {
+        self.state.lock().unwrap().refuse_verb = Some(verb);
+        self
+    }
+    pub fn hostile(&self, mode: Hostile) -> &Self {
+        self.state.lock().unwrap().hostile = mode;
+        self
+    }
+    /// The wire names the server lists now, in `LIST` order.
+    pub fn wires(&self) -> Vec<String> {
+        let state = self.state.lock().unwrap();
+        state.folders.iter().map(|f| f.wire.clone()).collect()
+    }
+}
+
+/// The delimiter the fake announces in every `LIST` line.
+pub const DELIMITER: char = '/';
+
+/// The mailbox arguments after the verb: quoted strings (with `\"` and `\\`
+/// escapes) or atoms, as a client sends them.
+fn args_of(rest: &str) -> Vec<String> {
+    let tail = rest.split_once(' ').map_or("", |(_, tail)| tail);
+    let mut out = Vec::new();
+    let mut chars = tail.chars().peekable();
+    while let Some(&c) = chars.peek() {
+        if c == ' ' {
+            chars.next();
+            continue;
+        }
+        let mut word = String::new();
+        if c == '"' {
+            chars.next();
+            while let Some(c) = chars.next() {
+                match c {
+                    '\\' => word.extend(chars.next()),
+                    '"' => break,
+                    c => word.push(c),
+                }
+            }
+        } else {
+            while let Some(&c) = chars.peek() {
+                if c == ' ' {
+                    break;
+                }
+                word.push(c);
+                chars.next();
+            }
+        }
+        out.push(word);
+    }
+    out
+}
+
+fn is_inbox(wire: &str) -> bool {
+    wire.eq_ignore_ascii_case("INBOX")
+}
+
+fn display_name(wire: &str) -> String {
+    zephium_mail::utf7::decode(wire).unwrap_or_else(|| wire.to_owned())
+}
+
+/// `CREATE`, `RENAME` and `DELETE` against the folder list, as a server
+/// answers them: `Ok` with the text for a tagged `OK`, `Err` with the text for
+/// a tagged `NO`.
+fn change_folders(
+    state: &mut State,
+    verb: &str,
+    args: &[String],
+) -> std::result::Result<&'static str, &'static str> {
+    if state.refuse_verb.is_some_and(|v| v == verb) {
+        return Err("[CANNOT] SERVER-SECRET-TEXT refused");
+    }
+    let exists = |state: &State, wire: &str| state.folders.iter().any(|f| f.wire == wire);
+    match verb {
+        "CREATE" => {
+            let wire = args.first().map_or("", |w| w.trim_end_matches(DELIMITER));
+            if wire.is_empty() || is_inbox(wire) || exists(state, wire) {
+                return Err("[ALREADYEXISTS] SERVER-SECRET-TEXT exists");
+            }
+            state
+                .folders
+                .push(FolderData::new(display_name(wire), wire, "\\HasNoChildren"));
+            Ok("created")
+        }
+        "RENAME" => {
+            let (Some(from), Some(to)) = (args.first(), args.get(1)) else {
+                return Err("SERVER-SECRET-TEXT bad arguments");
+            };
+            if is_inbox(from) || !exists(state, from) {
+                return Err("[NONEXISTENT] SERVER-SECRET-TEXT no such mailbox");
+            }
+            if to.is_empty() || is_inbox(to) || exists(state, to) {
+                return Err("[ALREADYEXISTS] SERVER-SECRET-TEXT exists");
+            }
+            let below = format!("{from}{DELIMITER}");
+            for folder in &mut state.folders {
+                let renamed = if folder.wire == *from {
+                    to.clone()
+                } else if let Some(child) = folder.wire.strip_prefix(&below) {
+                    format!("{to}{DELIMITER}{child}")
+                } else {
+                    continue;
+                };
+                folder.name = display_name(&renamed);
+                folder.wire = renamed;
+            }
+            Ok("renamed")
+        }
+        "DELETE" => {
+            let wire = args.first().map_or("", String::as_str);
+            let Some(at) = state.folders.iter().position(|f| f.wire == wire) else {
+                return Err("[NONEXISTENT] SERVER-SECRET-TEXT no such mailbox");
+            };
+            if is_inbox(wire) {
+                return Err("[CANNOT] SERVER-SECRET-TEXT inbox stays");
+            }
+            if state.hostile == Hostile::RefuseNonEmptyDelete && !state.folders[at].msgs.is_empty()
+            {
+                return Err("[INUSE] SERVER-SECRET-TEXT folder not empty");
+            }
+            state.folders.remove(at);
+            Ok("deleted")
+        }
+        _ => Err("SERVER-SECRET-TEXT unknown"),
     }
 }
 
@@ -312,6 +442,14 @@ async fn serve(
                     );
                 }
                 ok(&mut out, "done");
+            }
+            "CREATE" | "RENAME" | "DELETE" => {
+                let args = args_of(rest);
+                let mut s = state.lock().unwrap();
+                match change_folders(&mut s, &verb, &args) {
+                    Ok(text) => ok(&mut out, text),
+                    Err(text) => out.extend_from_slice(format!("{tag} NO {text}\r\n").as_bytes()),
+                }
             }
             "STATUS" => {
                 let name = rest.split(' ').nth(1).unwrap_or("");
@@ -594,5 +732,100 @@ async fn serve(
         if w.write_all(&out).await.is_err() {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod folder_change_tests {
+    use super::*;
+
+    fn state() -> State {
+        State {
+            folders: standard_folders(),
+            ..State::default()
+        }
+    }
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|a| (*a).to_owned()).collect()
+    }
+
+    #[test]
+    fn reads_quoted_and_atom_arguments() {
+        assert_eq!(
+            args_of(r#"RENAME "Sent Items" "A \"b\" c\\d""#),
+            ["Sent Items", r#"A "b" c\d"#]
+        );
+        assert_eq!(args_of("DELETE Trash"), ["Trash"]);
+        assert!(args_of("CREATE").is_empty());
+    }
+
+    #[test]
+    fn create_adds_a_listed_folder_and_refuses_duplicates() {
+        let mut s = state();
+        assert!(change_folders(&mut s, "CREATE", &args(&["Projects/New"])).is_ok());
+        assert!(s.folders.iter().any(|f| f.wire == "Projects/New"));
+        assert!(change_folders(&mut s, "CREATE", &args(&["Projects/New"])).is_err());
+        assert!(change_folders(&mut s, "CREATE", &args(&["inbox"])).is_err());
+        assert!(change_folders(&mut s, "CREATE", &args(&[""])).is_err());
+        assert!(change_folders(&mut s, "CREATE", &args(&["Entw&APw-rfe2"])).is_ok());
+        let made = s
+            .folders
+            .iter()
+            .find(|f| f.wire == "Entw&APw-rfe2")
+            .unwrap();
+        assert_eq!(made.name, "Entwürfe2");
+    }
+
+    #[test]
+    fn rename_moves_children_and_refuses_bad_targets() {
+        let mut s = state();
+        change_folders(&mut s, "CREATE", &args(&["Projects/A"])).unwrap();
+        change_folders(&mut s, "CREATE", &args(&["Projects/A/B"])).unwrap();
+        change_folders(&mut s, "CREATE", &args(&["ProjectsX"])).unwrap();
+        assert!(change_folders(&mut s, "RENAME", &args(&["Projects", "Work"])).is_ok());
+        let wires: Vec<_> = s.folders.iter().map(|f| f.wire.as_str()).collect();
+        assert!(wires.contains(&"Work"));
+        assert!(wires.contains(&"Work/A"));
+        assert!(wires.contains(&"Work/A/B"));
+        assert!(
+            wires.contains(&"ProjectsX"),
+            "a sibling with the same prefix stays"
+        );
+        assert!(change_folders(&mut s, "RENAME", &args(&["Missing", "X"])).is_err());
+        assert!(change_folders(&mut s, "RENAME", &args(&["Work", "Trash"])).is_err());
+        assert!(change_folders(&mut s, "RENAME", &args(&["INBOX", "Old"])).is_err());
+        assert!(change_folders(&mut s, "RENAME", &args(&["Work"])).is_err());
+    }
+
+    #[test]
+    fn delete_removes_and_honours_the_hostile_switch() {
+        let mut s = state();
+        s.folders
+            .iter_mut()
+            .find(|f| f.wire == "Archive")
+            .unwrap()
+            .add(&[], b"x");
+        assert!(change_folders(&mut s, "DELETE", &args(&["INBOX"])).is_err());
+        assert!(change_folders(&mut s, "DELETE", &args(&["Missing"])).is_err());
+        s.hostile = Hostile::RefuseNonEmptyDelete;
+        assert!(change_folders(&mut s, "DELETE", &args(&["Archive"])).is_err());
+        assert!(change_folders(&mut s, "DELETE", &args(&["Trash"])).is_ok());
+        s.hostile = Hostile::None;
+        assert!(change_folders(&mut s, "DELETE", &args(&["Archive"])).is_ok());
+        assert!(!s
+            .folders
+            .iter()
+            .any(|f| f.wire == "Archive" || f.wire == "Trash"));
+    }
+
+    #[test]
+    fn a_refused_verb_answers_no_and_changes_nothing() {
+        let mut s = state();
+        s.refuse_verb = Some("CREATE");
+        let before = s.folders.len();
+        assert!(change_folders(&mut s, "CREATE", &args(&["New"])).is_err());
+        assert_eq!(s.folders.len(), before);
+        assert!(change_folders(&mut s, "DELETE", &args(&["Trash"])).is_ok());
     }
 }
