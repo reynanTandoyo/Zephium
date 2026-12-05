@@ -19,6 +19,14 @@ const host = vi.hoisted(() => ({
   images: vi.fn(),
   order: vi.fn(),
   parse: vi.fn(),
+  copy: vi.fn(),
+  source: vi.fn(),
+  createFolder: vi.fn(),
+  renameFolder: vi.fn(),
+  deleteFolder: vi.fn(),
+  impact: vi.fn(),
+  markRead: vi.fn(),
+  empty: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -37,6 +45,14 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailFetchRemoteImages: host.images,
     mailSetAccountOrder: host.order,
     mailParseMailto: host.parse,
+    mailCopy: host.copy,
+    mailSource: host.source,
+    mailCreateFolder: host.createFolder,
+    mailRenameFolder: host.renameFolder,
+    mailDeleteFolder: host.deleteFolder,
+    mailFolderDeleteImpact: host.impact,
+    mailMarkFolderRead: host.markRead,
+    mailEmptyFolder: host.empty,
   });
 });
 vi.mock("$shared/ipc/native-events", () => ({
@@ -710,5 +726,320 @@ test("a second start refreshes quietly and keeps view, searchText, listScroll an
   expect(store.view).toBe("settings");
   expect(store.searchText).toBe("invoice");
   expect(store.listScroll).toBe(240);
+  store.dispose();
+});
+
+// Copy and view source (T-356) ----------------------------------------------
+
+test("copy sends one command per source folder and keeps the rows where they are", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  const inbox = store.rows.filter((r) => r.account === "a1");
+  const fromWork = { ...inbox[0]!, key: "a1/Work/5", folder: "Work", message: message(5) };
+  host.copy.mockReturnValue(ok(null));
+  let release!: (value: unknown) => void;
+  host.copy.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
+  const done = store.copy([...inbox, fromWork], { account: "a1", folder: "Archive" });
+  // Pending while the server works; nothing claims the copy yet.
+  expect(store.isPending(inbox[0]!.key)).toBe(true);
+  release({ status: "ok", data: null });
+  expect(await done).toBe(true);
+  expect(host.copy).toHaveBeenCalledTimes(2);
+  expect(host.copy).toHaveBeenNthCalledWith(1, "a1", "INBOX", [2, 1], "Archive");
+  expect(host.copy).toHaveBeenNthCalledWith(2, "a1", "Work", [5], "Archive");
+  expect(store.pending).toEqual([]);
+  expect(store.rows).toHaveLength(3);
+  expect(store.notice).toBeNull();
+  store.dispose();
+});
+
+test("a refused copy keeps every row and says why", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  const inbox = store.rows.filter((r) => r.account === "a1");
+  host.copy.mockReturnValueOnce(err("server_rejected"));
+  expect(await store.copy(inbox, { account: "a1", folder: "Work" })).toBe(false);
+  expect(store.rows).toHaveLength(3);
+  expect(store.pending).toEqual([]);
+  expect(store.notice).toEqual({ action: "copy", error: "server_rejected" });
+  store.dispose();
+});
+
+test("rows of another account or already in the folder are not sent", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  // Rows from two accounts cannot go to one account's folder: refused before sending.
+  expect(await store.copy(store.rows, { account: "a1", folder: "Work" })).toBe(false);
+  expect(store.notice).toEqual({ action: "copy", error: "invalid_input" });
+  expect(host.copy).not.toHaveBeenCalled();
+  // Copying into the folder the rows are in sends nothing.
+  store.dismissNotice();
+  const inbox = store.rows.filter((r) => r.account === "a1");
+  expect(await store.copy(inbox, { account: "a1", folder: "INBOX" })).toBe(true);
+  expect(await store.copy([], { account: "a1", folder: "Work" })).toBe(true);
+  expect(host.copy).not.toHaveBeenCalled();
+  expect(store.notice).toBeNull();
+  store.dispose();
+});
+
+test("view source returns the text and its cut mark, and a missing message fails", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  const row = store.rows.find((r) => r.message.uid === 2)!;
+  host.source.mockReturnValueOnce(ok({ text: "From: a@example.com\r\n\r\nHi", truncated: true }));
+  expect(await store.source(row)).toEqual({
+    ok: true,
+    value: { text: "From: a@example.com\r\n\r\nHi", truncated: true },
+  });
+  expect(host.source).toHaveBeenCalledWith("a1", "INBOX", 2);
+  host.source.mockReturnValueOnce(err("not_found"));
+  expect(await store.source(row)).toEqual({ ok: false, error: "not_found" });
+  // Reading is not an action on the list: no notice, no offline mark.
+  expect(store.notice).toBeNull();
+  expect(store.offline).toBe(false);
+  host.source.mockReturnValueOnce(err("offline"));
+  expect(await store.source(row)).toEqual({ ok: false, error: "offline" });
+  expect(store.offline).toBe(true);
+  store.dispose();
+});
+
+// Folder actions (T-357) -----------------------------------------------------
+
+/** One account with nested labels, and the store showing `Projects/Alpha`. */
+async function inFolder(selected = "Projects/Alpha") {
+  host.accounts.mockReturnValue(ok([account("a1")]));
+  host.folders.mockReturnValue(
+    ok([
+      folder("INBOX", "inbox"),
+      folder("Sent", "sent"),
+      folder("Trash", "trash", 3),
+      folder("Projects"),
+      folder("Projects/Alpha"),
+    ]),
+  );
+  host.messages.mockReturnValue(page([message(4)]));
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", selected);
+  host.folders.mockClear();
+  host.messages.mockClear();
+  return store;
+}
+
+test("each folder command calls its binding and reads the folders again after success", async () => {
+  const store = await inFolder("INBOX");
+  host.createFolder.mockReturnValueOnce(ok("Projects/Beta"));
+  expect(await store.createFolder("a1", "Projects", "Beta")).toBe("Projects/Beta");
+  expect(host.createFolder).toHaveBeenCalledWith("a1", "Projects", "Beta");
+  expect(host.folders).toHaveBeenCalledTimes(1);
+
+  host.renameFolder.mockReturnValueOnce(ok("Projects/Gamma"));
+  expect(await store.renameFolder("a1", "Projects/Alpha", "Gamma")).toBe("Projects/Gamma");
+  // A rename keeps the folder under its parent.
+  expect(host.renameFolder).toHaveBeenLastCalledWith("a1", "Projects/Alpha", "Projects", "Gamma");
+
+  host.renameFolder.mockReturnValueOnce(ok("Alpha"));
+  expect(await store.moveFolder("a1", "Projects/Alpha", null)).toBe("Alpha");
+  // A move keeps the name and changes the parent.
+  expect(host.renameFolder).toHaveBeenLastCalledWith("a1", "Projects/Alpha", null, "Alpha");
+
+  host.impact.mockReturnValueOnce(ok({ messages: 12, subfolders: 1 }));
+  expect(await store.deleteImpact("a1", "Projects")).toEqual({
+    ok: true,
+    value: { messages: 12, subfolders: 1 },
+  });
+  host.deleteFolder.mockReturnValueOnce(ok(null));
+  expect(await store.deleteFolder("a1", "Projects", true)).toBe(true);
+  expect(host.deleteFolder).toHaveBeenCalledWith("a1", "Projects", true);
+
+  host.markRead.mockReturnValueOnce(ok(5));
+  expect(await store.markFolderRead("a1", "INBOX")).toBe(5);
+  expect(host.markRead).toHaveBeenCalledWith("a1", "INBOX");
+  host.empty.mockReturnValueOnce(ok(3));
+  expect(await store.emptyFolder("a1", "Trash", 3)).toBe(3);
+  expect(host.empty).toHaveBeenCalledWith("a1", "Trash", 3);
+  expect(host.folders).toHaveBeenCalledTimes(6);
+  expect(store.notice).toBeNull();
+  store.dispose();
+});
+
+test("the selection follows a renamed or moved folder and its subfolders", async () => {
+  const store = await inFolder();
+  host.renameFolder.mockReturnValueOnce(ok("Projects/Gamma"));
+  await store.renameFolder("a1", "Projects/Alpha", "Gamma");
+  expect(store.selection).toEqual({ account: "a1", folder: "Projects/Gamma" });
+  await vi.waitFor(() =>
+    expect(host.messages).toHaveBeenLastCalledWith("a1", "Projects/Gamma", {
+      before_uid: null,
+      limit: 50,
+    }),
+  );
+  // Moving the parent carries the selected child along.
+  host.renameFolder.mockReturnValueOnce(ok("Archive/Projects"));
+  await store.moveFolder("a1", "Projects", "Archive");
+  expect(store.selection).toEqual({ account: "a1", folder: "Archive/Projects/Gamma" });
+  store.dispose();
+});
+
+test("deleting the selected folder or its parent selects the account's Inbox", async () => {
+  const store = await inFolder();
+  host.deleteFolder.mockReturnValueOnce(ok(null));
+  await store.deleteFolder("a1", "Projects", true);
+  expect(store.selection).toEqual({ account: "a1", folder: "INBOX" });
+  store.dispose();
+
+  const other = await inFolder();
+  host.deleteFolder.mockReturnValueOnce(ok(null));
+  // Deleting a folder that is not selected leaves the selection alone.
+  await other.deleteFolder("a1", "Sent");
+  expect(other.selection).toEqual({ account: "a1", folder: "Projects/Alpha" });
+  other.dispose();
+});
+
+test("a refused folder command keeps the folders and the selection and says why", async () => {
+  const store = await inFolder();
+  host.renameFolder.mockReturnValueOnce(err("server_rejected"));
+  expect(await store.renameFolder("a1", "Projects/Alpha", "Gamma")).toBeNull();
+  expect(store.selection).toEqual({ account: "a1", folder: "Projects/Alpha" });
+  expect(store.notice).toEqual({ action: "folder", error: "server_rejected" });
+  expect(host.folders).not.toHaveBeenCalled();
+  host.deleteFolder.mockReturnValueOnce(err("invalid_input"));
+  expect(await store.deleteFolder("a1", "Projects/Alpha")).toBe(false);
+  expect(store.selection).toEqual({ account: "a1", folder: "Projects/Alpha" });
+  host.empty.mockReturnValueOnce(err("offline"));
+  expect(await store.emptyFolder("a1", "Trash", 3)).toBeNull();
+  expect(store.offline).toBe(true);
+  expect(store.foldersOf("a1").map((f) => f.path)).toContain("Projects/Alpha");
+  store.dispose();
+});
+
+test("system folders are protected and labels are not", async () => {
+  const store = await inFolder();
+  const byPath = (path: string) => store.foldersOf("a1").find((f) => f.path === path)!;
+  expect(store.isProtected(byPath("INBOX"))).toBe(true);
+  expect(store.isProtected(byPath("Sent"))).toBe(true);
+  expect(store.isProtected(byPath("Trash"))).toBe(true);
+  expect(store.isProtected(byPath("Projects/Alpha"))).toBe(false);
+  store.dispose();
+});
+
+// Choosing several conversations (T-358) ------------------------------------
+
+/** Five single-message conversations in one inbox, newest first: uids 5..1. */
+async function fiveThreads() {
+  host.accounts.mockReturnValue(ok([account("a1")]));
+  host.folders.mockReturnValue(ok([folder("INBOX", "inbox"), folder("Work")]));
+  host.messages.mockReturnValue(
+    page([5, 4, 3, 2, 1].map((uid) => message(uid, { date: uid * 10, subject: `S${uid}` }))),
+  );
+  const store = new MailStore();
+  await store.start();
+  return store;
+}
+
+const uidsOf = (rows: readonly { message: { uid: number } }[]) => rows.map((r) => r.message.uid);
+
+test("toggling chooses and unchooses one conversation at a time", async () => {
+  const store = await fiveThreads();
+  const [t5, t4] = store.threads;
+  store.toggleSelect(t5!);
+  store.toggleSelect(t4!);
+  expect([...store.selected]).toEqual([t5!.key, t4!.key]);
+  store.toggleSelect(t5!);
+  expect([...store.selected]).toEqual([t4!.key]);
+  expect(store.anchor).toBe(t5!.key);
+  store.selectOnly(t4!);
+  expect([...store.selected]).toEqual([t4!.key]);
+  store.dispose();
+});
+
+test("a range runs from the anchor in list order, either way", async () => {
+  const store = await fiveThreads();
+  const threads = store.threads;
+  store.selectOnly(threads[1]!);
+  store.selectRange(threads[3]!);
+  expect(uidsOf(store.selectedRows())).toEqual([4, 3, 2]);
+  store.selectRange(threads[0]!);
+  expect(uidsOf(store.selectedRows())).toEqual([5, 4]);
+  // Without an anchor a range is just the one conversation.
+  store.clearSelection();
+  store.selectRange(threads[2]!);
+  expect(uidsOf(store.selectedRows())).toEqual([3]);
+  store.dispose();
+});
+
+test("chosen rows flatten whole conversations", async () => {
+  host.accounts.mockReturnValue(ok([account("a1")]));
+  host.folders.mockReturnValue(ok([folder("INBOX", "inbox")]));
+  host.messages.mockReturnValue(
+    page([
+      message(3, { date: 30, subject: "Re: Plan", in_reply_to: "<m1@x>", references: ["<m1@x>"] }),
+      message(2, { date: 20, subject: "Other" }),
+      message(1, { date: 10, subject: "Plan" }),
+    ]),
+  );
+  const store = new MailStore();
+  await store.start();
+  expect(store.threads).toHaveLength(2);
+  const [plan, other] = store.threads;
+  store.toggleSelect(plan!);
+  store.toggleSelect(other!);
+  expect(uidsOf(store.selectedRows()).toSorted()).toEqual([1, 2, 3]);
+  expect(uidsOf(store.actionRows()).toSorted()).toEqual([1, 2, 3]);
+  store.dispose();
+});
+
+test("with one conversation or none chosen, actions fall back to the given or open one", async () => {
+  const store = await fiveThreads();
+  const threads = store.threads;
+  host.message.mockReturnValue(new Promise(() => {}));
+  void store.openRow(threads[2]!.latest);
+  expect(uidsOf(store.actionRows())).toEqual([3]);
+  expect(uidsOf(store.actionRows(threads[4]))).toEqual([1]);
+  store.selectOnly(threads[0]!);
+  // One chosen conversation is not a multi-selection: the given one wins.
+  expect(uidsOf(store.actionRows(threads[4]))).toEqual([1]);
+  store.close();
+  store.clearSelection();
+  expect(store.actionRows()).toEqual([]);
+  store.dispose();
+});
+
+test("changing folder, searching, moving and deleting clear the choice", async () => {
+  const store = await fiveThreads();
+  const choose = () => {
+    store.toggleSelect(store.threads[0]!);
+    store.toggleSelect(store.threads[1]!);
+    expect(store.selected.size).toBe(2);
+  };
+  choose();
+  await store.select("a1", "Work");
+  expect(store.selected.size).toBe(0);
+  expect(store.anchor).toBeNull();
+
+  await store.select("a1", "INBOX");
+  choose();
+  host.search.mockReturnValue(ok([]));
+  await store.search("x");
+  expect(store.selected.size).toBe(0);
+  await store.search("");
+
+  choose();
+  // A refused move keeps the choice; a done move clears it.
+  host.move.mockReturnValueOnce(err("server_rejected"));
+  await store.move(store.selectedRows(), "Work");
+  expect(store.selected.size).toBe(2);
+  host.move.mockReturnValueOnce(ok(null));
+  await store.move(store.selectedRows(), "Work");
+  expect(store.selected.size).toBe(0);
+
+  choose();
+  host.del.mockReturnValueOnce(ok(null));
+  await store.remove(store.selectedRows());
+  expect(store.selected.size).toBe(0);
   store.dispose();
 });

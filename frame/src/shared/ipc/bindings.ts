@@ -131,6 +131,10 @@ export const commands = {
 	calendarCalendars: () => typedError<CalendarV1[], CalendarError>(__TAURI_INVOKE("calendar_calendars")),
 	/**  Shows or hides a calendar. */
 	calendarSetVisible: (calendar: string, visible: boolean) => typedError<null, CalendarError>(__TAURI_INVOKE("calendar_set_visible", { calendar, visible })),
+	/**
+	 *  Occurrences overlapping `[from, to)` (RFC 3339 instants) in visible
+	 *  calendars, bounded in count and range.
+	 */
 	calendarEvents: (from: string, to: string) => typedError<CalendarEventsV1, CalendarError>(__TAURI_INVOKE("calendar_events", { from, to })),
 	/**  Creates an event in a writable calendar. */
 	calendarCreateEvent: (calendar: string, draft: CalendarEventDraftV1) => typedError<CalendarEventRefV1, CalendarError>(__TAURI_INVOKE("calendar_create_event", { calendar, draft })),
@@ -2417,6 +2421,11 @@ export type MailFolderV1 = {
 	unread: number,
 	total: number,
 	selectable: boolean,
+	/**
+	 *  False while `unread` and `total` are the last saved figures and fresh
+	 *  ones are still being read in the background (T-404).
+	 */
+	counts_known: boolean,
 };
 
 /**  An inline image, base64-encoded, for rewriting `cid:` references. */

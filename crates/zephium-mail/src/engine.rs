@@ -14,11 +14,11 @@ use zephium_oauth::provider::Purpose;
 use crate::auth::{AuthKind, Credential};
 use crate::error::{MailError, Result};
 use crate::imap::ImapSession;
-use crate::limits::MAX_ACCOUNTS;
+use crate::limits::{MAX_ACCOUNTS, MAX_FOLDERS};
 use crate::mime;
 use crate::model::{
-    Account, AttachmentInfo, Draft, FlagKind, Folder, FolderRole, HeaderPage, MessageBody,
-    MessageHeader, WatchOutcome,
+    Account, AttachmentInfo, Draft, FlagKind, Folder, FolderCounts, FolderRole, HeaderPage,
+    MessageBody, MessageHeader, WatchOutcome,
 };
 use crate::smtp::{compose, SmtpSender};
 use crate::transport::Connector;
@@ -105,6 +105,9 @@ macro_rules! with_session {
         }
     }};
 }
+
+/// Folders [`MailEngine::label_counts`] counts in one turn on the connection.
+pub const LABEL_COUNT_CHUNK: usize = 10;
 
 /// The longest name of one folder level, in characters.
 pub const MAX_FOLDER_LEAF_CHARS: usize = 255;
@@ -287,6 +290,26 @@ impl MailEngine {
     /// Folders with roles and unread counts. This is also the refresh used by sync.
     pub async fn folders(&self, account: &Account) -> Result<Vec<Folder>> {
         with_session!(self, account, |session| session.list_folders(true))
+    }
+
+    /// The counts of folders [`Self::folders`] listed with `counts_known`
+    /// false (T-403). They are read [`LABEL_COUNT_CHUNK`] at a time, each
+    /// chunk a separate turn on the connection, so other commands are not held
+    /// up behind a long run. A folder removed meanwhile is left out.
+    pub async fn label_counts(
+        &self,
+        account: &Account,
+        paths: &[String],
+    ) -> Result<Vec<FolderCounts>> {
+        if paths.len() > MAX_FOLDERS {
+            return Err(MailError::InvalidInput);
+        }
+        let mut out = Vec::with_capacity(paths.len());
+        for chunk in paths.chunks(LABEL_COUNT_CHUNK) {
+            let mut counted = with_session!(self, account, |session| session.folder_counts(chunk))?;
+            out.append(&mut counted);
+        }
+        Ok(out)
     }
 
     /// One page of message headers, newest first, along with per-phase timings.

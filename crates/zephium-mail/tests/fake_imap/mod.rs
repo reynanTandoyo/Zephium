@@ -75,6 +75,15 @@ pub enum Hostile {
     SearchNo,
     /// `UID SEARCH` lists its hits, then ends with a tagged `BAD`.
     SearchBad,
+    /// The combined `LIST ... RETURN (STATUS ...)` also sends a `STATUS` for
+    /// a folder it never listed.
+    StatusForUnlisted,
+    /// The combined `LIST ... RETURN (STATUS ...)` answers `BAD`; a plain
+    /// `LIST` still works.
+    RefuseListStatus,
+    /// A `HEADER.FIELDS` fetch is answered with a section whose field list
+    /// has no parentheses: not valid IMAP.
+    MalformedHeaderFields,
 }
 
 #[derive(Default)]
@@ -91,6 +100,10 @@ pub struct State {
     pub refuse_verb: Option<&'static str>,
     /// Optional artificial latency (ms) before each server answer.
     pub latency_ms: u64,
+    /// Advertise `LIST-STATUS` and answer `LIST ... RETURN (STATUS ...)`.
+    pub list_status: bool,
+    /// Bytes sent in answer to `UID FETCH` commands.
+    pub fetched_bytes: u64,
 }
 
 pub fn simple(from: &str, subject: &str, body: &str) -> Vec<u8> {
@@ -153,6 +166,16 @@ impl FakeConnector {
         self.state.lock().unwrap().hostile = mode;
         self
     }
+    /// Makes the server advertise `LIST-STATUS` (RFC 5819) and answer the
+    /// combined listing.
+    pub fn list_status(&self, on: bool) -> &Self {
+        self.state.lock().unwrap().list_status = on;
+        self
+    }
+    /// Bytes sent so far in answer to `UID FETCH`.
+    pub fn fetched_bytes(&self) -> u64 {
+        self.state.lock().unwrap().fetched_bytes
+    }
     /// The wire names the server lists now, in `LIST` order.
     pub fn wires(&self) -> Vec<String> {
         let state = self.state.lock().unwrap();
@@ -200,6 +223,22 @@ fn args_of(rest: &str) -> Vec<String> {
 
 fn is_inbox(wire: &str) -> bool {
     wire.eq_ignore_ascii_case("INBOX")
+}
+
+/// The untagged `STATUS` line for a folder, as a `STATUS` command or a
+/// combined `LIST ... RETURN (STATUS ...)` sends it.
+fn status_line(f: &FolderData) -> String {
+    let unseen = f
+        .msgs
+        .iter()
+        .filter(|m| !m.flags.iter().any(|x| x == "\\Seen"))
+        .count();
+    format!(
+        "* STATUS \"{}\" (MESSAGES {} UNSEEN {unseen} UIDNEXT {} UIDVALIDITY 7 HIGHESTMODSEQ 42)\r\n",
+        f.wire,
+        f.msgs.len(),
+        f.next_uid
+    )
 }
 
 fn display_name(wire: &str) -> String {
@@ -319,6 +358,52 @@ fn find_folder<'a>(state: &'a mut State, wire: &str) -> Option<&'a mut FolderDat
     state.folders.iter_mut().find(|f| f.wire == wire)
 }
 
+/// The field names between `HEADER.FIELDS (` and `)`, upper-cased.
+fn header_field_list(args: &str) -> Option<Vec<String>> {
+    let upper = args.to_ascii_uppercase();
+    let start = upper.find("HEADER.FIELDS (")? + "HEADER.FIELDS (".len();
+    let end = upper[start..].find(')')? + start;
+    Some(
+        upper[start..end]
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
+/// The header lines (with their folded continuations) whose name is in
+/// `fields`, followed by the blank line, as `BODY[HEADER.FIELDS (...)]`.
+fn only_fields(head: &[u8], fields: &[String]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(head);
+    let mut out = String::new();
+    let mut keep = false;
+    for line in text.split("\r\n") {
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with(' ') || line.starts_with('\t') {
+            if keep {
+                out.push_str(line);
+                out.push_str("\r\n");
+            }
+            continue;
+        }
+        let name = line
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_uppercase();
+        keep = fields.contains(&name);
+        if keep {
+            out.push_str(line);
+            out.push_str("\r\n");
+        }
+    }
+    out.push_str("\r\n");
+    out.into_bytes()
+}
+
 fn split_header(raw: &[u8]) -> (&[u8], &[u8]) {
     let at = raw
         .windows(4)
@@ -386,8 +471,16 @@ async fn serve(
         };
         match verb.as_str() {
             "CAPABILITY" => {
+                let extra = if state.lock().unwrap().list_status {
+                    " LIST-STATUS"
+                } else {
+                    ""
+                };
                 out.extend_from_slice(
-                    b"* CAPABILITY IMAP4rev1 IDLE MOVE UIDPLUS CONDSTORE SPECIAL-USE\r\n",
+                    format!(
+                        "* CAPABILITY IMAP4rev1 IDLE MOVE UIDPLUS CONDSTORE SPECIAL-USE{extra}\r\n"
+                    )
+                    .as_bytes(),
                 );
                 ok(&mut out, "done");
             }
@@ -451,12 +544,27 @@ async fn serve(
             }
             "LIST" => {
                 let s = state.lock().unwrap();
-                for f in &s.folders {
+                let combined =
+                    s.list_status && rest.to_ascii_uppercase().contains("RETURN (STATUS");
+                if combined && s.hostile == Hostile::RefuseListStatus {
                     out.extend_from_slice(
-                        format!("* LIST ({}) \"/\" \"{}\"\r\n", f.attrs, f.wire).as_bytes(),
+                        format!("{tag} BAD unknown return option\r\n").as_bytes(),
                     );
+                } else {
+                    for f in &s.folders {
+                        out.extend_from_slice(
+                            format!("* LIST ({}) \"/\" \"{}\"\r\n", f.attrs, f.wire).as_bytes(),
+                        );
+                        // RFC 5819: each selectable folder's STATUS follows its LIST line.
+                        if combined && !f.attrs.contains("\\Noselect") {
+                            out.extend_from_slice(status_line(f).as_bytes());
+                        }
+                    }
+                    if combined && s.hostile == Hostile::StatusForUnlisted {
+                        out.extend_from_slice(b"* STATUS \"Ghost\" (MESSAGES 1 UNSEEN 1)\r\n");
+                    }
+                    ok(&mut out, "done");
                 }
-                ok(&mut out, "done");
             }
             "CREATE" | "RENAME" | "DELETE" => {
                 let args = args_of(rest);
@@ -467,22 +575,12 @@ async fn serve(
                 }
             }
             "STATUS" => {
-                let name = rest.split(' ').nth(1).unwrap_or("");
+                // The quoted name may hold spaces ("[Gmail]/Sent Mail").
+                let name = args_of(rest).into_iter().next().unwrap_or_default();
                 let mut s = state.lock().unwrap();
-                match find_folder(&mut s, name) {
+                match find_folder(&mut s, &name) {
                     Some(f) => {
-                        let unseen = f
-                            .msgs
-                            .iter()
-                            .filter(|m| !m.flags.iter().any(|x| x == "\\Seen"))
-                            .count();
-                        out.extend_from_slice(
-                            format!(
-                                "* STATUS \"{}\" (MESSAGES {} UNSEEN {unseen} UIDNEXT {} UIDVALIDITY 7 HIGHESTMODSEQ 42)\r\n",
-                                f.wire, f.msgs.len(), f.next_uid
-                            )
-                            .as_bytes(),
-                        );
+                        out.extend_from_slice(status_line(f).as_bytes());
                         ok(&mut out, "done");
                     }
                     None => out.extend_from_slice(format!("{tag} NO nope\r\n").as_bytes()),
@@ -511,7 +609,7 @@ async fn serve(
             "UID"
                 if rest.to_ascii_uppercase().contains("FETCH") && {
                     let hostile = hostile_now(&state);
-                    (hostile == Hostile::EndlessRows && rest.contains("BODY.PEEK[HEADER]"))
+                    (hostile == Hostile::EndlessRows && rest.contains("BODY.PEEK[HEADER"))
                         || (hostile == Hostile::LyingSize && rest.contains("BODY.PEEK[]"))
                         || (hostile == Hostile::HugeAnnounce && rest.contains("BODY.PEEK[]"))
                 } =>
@@ -560,6 +658,7 @@ async fn serve(
                 match sub.as_str() {
                     "FETCH" => {
                         let uids = uids_of(set);
+                        let malformed = s.hostile == Hostile::MalformedHeaderFields;
                         let f = find_folder(&mut s, &wire).expect("selected");
                         for (i, m) in f
                             .msgs
@@ -568,7 +667,23 @@ async fn serve(
                             .filter(|(_, m)| uids.contains(&m.uid))
                         {
                             let flags = m.flags.join(" ");
-                            if args.contains("BODY.PEEK[HEADER]") {
+                            if let Some(fields) = header_field_list(args) {
+                                let (head, body) = split_header(&m.raw);
+                                let body = &body[..body.len().min(1024)];
+                                let head = only_fields(head, &fields);
+                                let section = if malformed {
+                                    "HEADER.FIELDS FROM".to_owned()
+                                } else {
+                                    format!("HEADER.FIELDS ({})", fields.join(" "))
+                                };
+                                out.extend_from_slice(format!("* {} FETCH (UID {} FLAGS ({flags}) RFC822.SIZE {} INTERNALDATE \"13-Nov-2024 12:00:00 +0000\" BODY[{section}] {{{}}}\r\n", i + 1, m.uid, m.raw.len(), head.len()).as_bytes());
+                                out.extend_from_slice(&head);
+                                out.extend_from_slice(
+                                    format!(" BODY[TEXT]<0> {{{}}}\r\n", body.len()).as_bytes(),
+                                );
+                                out.extend_from_slice(body);
+                                out.extend_from_slice(b")\r\n");
+                            } else if args.contains("BODY.PEEK[HEADER]") {
                                 let (head, body) = split_header(&m.raw);
                                 let body = &body[..body.len().min(1024)];
                                 out.extend_from_slice(format!("* {} FETCH (UID {} FLAGS ({flags}) RFC822.SIZE {} INTERNALDATE \"13-Nov-2024 12:00:00 +0000\" BODY[HEADER] {{{}}}\r\n", i + 1, m.uid, m.raw.len(), head.len()).as_bytes());
@@ -602,6 +717,7 @@ async fn serve(
                                 );
                             }
                         }
+                        s.fetched_bytes += out.len() as u64;
                         ok(&mut out, "done");
                     }
                     "STORE" => {

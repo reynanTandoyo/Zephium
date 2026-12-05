@@ -4,6 +4,7 @@ import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import { preferences } from "$domain/preferences";
 import { calendar } from "$domain/calendar";
+import { disposeAllMailStores } from "$domain/mail";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import * as settings from "../lib/settings-state.svelte";
 import SettingsLookStage from "./SettingsLookStage.svelte";
@@ -76,6 +77,8 @@ const mailAccount = {
 afterEach(() => {
   preferences.dispose();
   calendar.dispose();
+  // Settings > Mail keeps the profile's Mail store (T-344); each test starts fresh.
+  disposeAllMailStores();
   native.settings = {};
   native.writes = [];
 });
