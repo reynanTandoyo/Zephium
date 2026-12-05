@@ -10,12 +10,14 @@ import { uiCommands } from "$domain/ui-commands";
 import { preferences } from "$domain/preferences";
 import { CAPTION_CONTROLS_WIDTH, CAPTION_HEIGHT } from "$shared/lib/caption";
 import Shell from "../Shell.svelte";
+import { preloadWorkStage } from "./work-stage";
 
 // T-221 / DEC-023: the Windows window buttons cover the window's top right
 // corner (32px tall, 138px wide) in every view. Each page the stage shows must
 // start below them; nothing interactive or textual may sit in that rectangle.
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
 vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"));
+await preloadWorkStage();
 vi.mock("$shared/ipc/bindings", async (original) => {
   const real = await original<typeof import("$shared/ipc/bindings")>();
   const answers: Record<string, unknown> = {

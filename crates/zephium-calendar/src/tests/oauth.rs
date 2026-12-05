@@ -167,6 +167,7 @@ fn grant(provider: Provider, purposes: Vec<Purpose>) -> Grant {
         refresh_token: Zeroizing::new("refresh".to_owned()),
         lifetime: Duration::from_secs(3600),
         purposes,
+        account_email: None,
     }
 }
 
