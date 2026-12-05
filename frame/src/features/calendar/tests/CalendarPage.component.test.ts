@@ -1046,7 +1046,7 @@ test("remounting CalendarPage restores view, anchor and events without a Loading
 
   const second = await render(CalendarPage);
   await expect
-    .element(second.container.querySelector(".toolbar h1")!)
+    .element(second.container.querySelector<HTMLElement>(".toolbar h1")!)
     .toHaveTextContent(headingBefore!);
   expect(calendar.view()).toBe("month");
   expect(second.container.textContent).not.toContain("Loading");
