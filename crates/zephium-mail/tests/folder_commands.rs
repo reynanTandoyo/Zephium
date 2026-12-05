@@ -727,6 +727,29 @@ async fn malformed_folder_names_and_server_refusals() {
     assert_eq!(held(&server, "Trash"), 2);
 }
 
+#[tokio::test]
+async fn a_search_refused_after_its_hits_changes_nothing() {
+    // T-525: the hits a server lists before a tagged NO or BAD are not an
+    // answer, so no flag is stored and nothing is expunged.
+    let (engine, server) = rig();
+    let a = account();
+    add_flagged(&server, "INBOX", 2, false);
+    add_flagged(&server, "Trash", 2, false);
+    for (mode, error) in [
+        (fake_imap::Hostile::SearchNo, MailError::ServerRejected),
+        (fake_imap::Hostile::SearchBad, MailError::Protocol),
+    ] {
+        server.hostile(mode);
+        assert_eq!(engine.mark_folder_read(&a, "INBOX").await, Err(error));
+        assert_eq!(engine.empty_folder(&a, "Trash", 2).await, Err(error));
+    }
+    assert_eq!(commands(&server, "UID STORE"), 0);
+    assert_eq!(commands(&server, "UID EXPUNGE"), 0);
+    assert_eq!(held(&server, "Trash"), 2);
+    server.hostile(fake_imap::Hostile::None);
+    assert_eq!(engine.mark_folder_read(&a, "INBOX").await, Ok(2));
+}
+
 // --- Copy and view source (T-352) ----------------------------------------------
 
 fn add_raw(server: &FakeConnector, wire: &str, raw: &[u8]) -> u32 {

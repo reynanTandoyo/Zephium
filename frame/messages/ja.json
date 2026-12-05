@@ -3704,6 +3704,7 @@
   "calendar_truncated": "予定が多すぎるため、先頭の一部のみ表示しています。",
   "calendar_sync_failed": "{count} 件のカレンダーを更新できませんでした。",
   "calendar_no_writable": "新しい予定を追加できるカレンダーがありません。CalDAV アカウントを追加してください。",
+  "calendar_panel_idle": "予定を選ぶと、ここに詳細が表示されます。",
   "calendar_no_accounts_title": "カレンダーはまだありません",
   "calendar_no_accounts": "CalDAV アカウントを追加するか、ICS カレンダーを購読してください。",
   "calendar_agenda_empty_title": "予定はありません",

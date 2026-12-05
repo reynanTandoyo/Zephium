@@ -3704,6 +3704,7 @@
   "calendar_truncated": "Çok fazla etkinlik var: yalnızca ilkleri gösteriliyor.",
   "calendar_sync_failed": "{count} takvim yenilenemedi.",
   "calendar_no_writable": "Hiçbir takvim yeni etkinlik kabul etmiyor. Etkinlik oluşturmak için bir CalDAV hesabı ekleyin.",
+  "calendar_panel_idle": "Ayrıntılarını burada görmek için bir etkinlik seçin.",
   "calendar_no_accounts_title": "Henüz takvim yok",
   "calendar_no_accounts": "Bir CalDAV hesabı ekleyin veya bir ICS takvimine abone olun.",
   "calendar_agenda_empty_title": "Planlanmış bir şey yok",

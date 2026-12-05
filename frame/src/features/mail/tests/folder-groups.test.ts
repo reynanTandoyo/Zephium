@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MailFolderRoleV1, MailFolderV1 } from "$shared/ipc/bindings";
-import { splitFolders } from "../index";
+import { splitFolders } from "../lib/folder-groups";
 
 function folder(name: string, role: MailFolderRoleV1 = "other"): MailFolderV1 {
   return {
