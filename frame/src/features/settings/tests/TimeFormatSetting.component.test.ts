@@ -170,4 +170,18 @@ describe("General settings: time format and first day of the week", () => {
       }
     }
   });
+
+  it("is found by Settings search", async () => {
+    const { searchSettings } = await import("../lib/settings-model");
+    expect(
+      searchSettings(m.pref_time_format()).some(
+        (hit) => hit.id === "general.time-format" && hit.section === "general",
+      ),
+    ).toBe(true);
+    expect(
+      searchSettings(m.pref_week_start()).some(
+        (hit) => hit.id === "general.week-start" && hit.section === "general",
+      ),
+    ).toBe(true);
+  });
 });
