@@ -1,0 +1,86 @@
+<script lang="ts">
+  import { untrack } from "svelte";
+  import LazyView from "$shared/ui/LazyView";
+  import { loadToolSlot } from "$features/tools";
+  import { tabs } from "$domain/tabs";
+  import * as toolHost from "$session/tools.svelte";
+  import * as m from "$shared/i18n/messages";
+
+  // Ask Zephium over a page that has no tool column of its own (Mail, Calendar,
+  // Work, Settings): the same panel as in Browse, laid over the start edge of the
+  // stage. It is a layer, so the page beneath never moves or resizes (DEC-022).
+  const shown = $derived(toolHost.overPage() && toolHost.activeTool() === "ai");
+
+  // Whatever held focus when the panel was asked for gets it back on close.
+  let opener: HTMLElement | null = null;
+  $effect(() => {
+    if (!shown) return;
+    const active = untrack(() => document.activeElement);
+    opener = active instanceof HTMLElement && active !== document.body ? active : null;
+    return () => {
+      const back = opener;
+      opener = null;
+      // After the sheet has left the document, or the focus would land in it.
+      queueMicrotask(() => {
+        if (back?.isConnected) back.focus();
+      });
+    };
+  });
+</script>
+
+{#if shown}
+  <aside class="ask-sheet" aria-label={m.tool_zephium()} data-ask-sheet>
+    <LazyView
+      loader={loadToolSlot}
+      loadingLabel={m.surface_loading()}
+      failureLabel={m.surface_render_failed()}
+      retryLabel={m.surface_retry()}
+      >{#snippet children(View)}<View
+          tool="ai"
+          profile={tabs.profile()?.id ?? "unbound"}
+          onclose={toolHost.close}
+        />{/snippet}</LazyView
+    >
+  </aside>
+{/if}
+
+<style>
+  /* A layer at the inline start of the stage column. Opacity only; the page
+     under it keeps its own box. */
+  .ask-sheet {
+    position: absolute;
+    z-index: 30;
+    inset-block: var(--caption-height, 0px) var(--sidebar-inset, 0px);
+    inset-inline-start: 0;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    inline-size: 372px;
+    max-inline-size: 100%;
+    min-block-size: 0;
+    overflow: hidden;
+    border-radius: var(--content-radius);
+    background: var(--color-fill);
+    box-shadow:
+      var(--shine-top),
+      inset 0 0 0 0.5px var(--color-border),
+      var(--shadow-raised);
+    animation: ask-sheet-in var(--motion-base) var(--ease-emphasized) backwards;
+  }
+
+  @keyframes ask-sheet-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ask-sheet {
+      animation: none;
+    }
+  }
+
+  :global(:root[data-reduce-motion="true"]) .ask-sheet {
+    animation: none;
+  }
+</style>
