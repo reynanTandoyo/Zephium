@@ -4141,6 +4141,8 @@
   "settings_passwords_use_desc": "Desative para parar de usá-lo no Zephium sem removê-lo.",
   "settings_passwords_pin_label": "Mostrar o botão de {name} na barra lateral",
   "settings_passwords_pin_desc": "Coloca acima dos seus Essenciais um botão que abre {name}. Até {max} botões podem ser mostrados.",
+  "settings_passwords_master": "Usar gerenciadores de senhas",
+  "settings_passwords_master_desc": "Ativa ou desativa todos os gerenciadores de senhas instalados.",
   "webext_action_unavailable": "Indisponível nesta página",
   "section_notifications": "Notificações",
   "section_notifications_description": "Escolha quais alertas o Zephium e os sites podem exibir",

@@ -76,7 +76,7 @@ test("the Settings pin switch flips the pinned flag that decides the sidebar but
   const pins = () => (webext.byInstall("install-1")?.pinned ? [1] : []);
   expect(pins()).toHaveLength(0);
 
-  const pin = screen.getByRole("switch", { name: "Show the Bitwarden button in the sidebar" });
+  const pin = screen.getByRole("button", { name: "Show the Bitwarden button in the sidebar" });
   await pin.click();
   await vi.waitFor(() => expect(pins()).toHaveLength(1));
   expect(native.setPinned).toHaveBeenLastCalledWith(BITWARDEN, true);

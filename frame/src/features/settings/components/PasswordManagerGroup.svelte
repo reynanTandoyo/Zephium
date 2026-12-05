@@ -3,12 +3,12 @@
   import { PASSWORD_MANAGERS, isPasswordManager, passwordManagerListing } from "$domain/extensions";
   import { surface } from "$domain/surface";
   import { webext } from "$domain/webext";
-  import Button from "$shared/ui/Button";
-  import Select from "$shared/ui/Select";
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
   import Switch from "$shared/ui/Switch";
   import * as m from "$shared/i18n/messages";
+  import PasswordManagerCard from "./PasswordManagerCard.svelte";
+  import PasswordManagerPicker from "./PasswordManagerPicker.svelte";
 
   const KEEPASSXC = "oboonakemofpalcgghocfoadofidjkkk";
 
@@ -18,115 +18,107 @@
       (manager) => !installed.some((extension) => extension.id === manager.id),
     ),
   );
-  let picked = $state("");
-  let choice = $derived(offered.some((manager) => manager.id === picked) ? picked : offered[0]?.id);
-  // Removal deletes the extension's data, so it asks for a second click.
-  let armed = $state<string | null>(null);
-
-  $effect(() => {
-    if (armed === null) return;
-    const timer = setTimeout(() => (armed = null), 3000);
-    return () => clearTimeout(timer);
-  });
-
-  function remove(id: string) {
-    if (armed !== id) {
-      armed = id;
-      return;
-    }
-    armed = null;
-    void webext.uninstall(id);
-  }
+  let anyEnabled = $derived(installed.some((extension) => extension.enabled));
+  let hasKeePassXC = $derived(installed.some((extension) => extension.id === KEEPASSXC));
 
   const canPin = (extension: { pinned: boolean }) =>
     extension.pinned || webext.pinnedCount() < webext.MAX_PINNED;
 
+  function pinReason(name: string): string {
+    const full = m.settings_passwords_pin_desc({ name, max: webext.MAX_PINNED });
+    const parts = full.split(/(?<=[.。！？!?])\s+/u).filter(Boolean);
+    return parts.length > 1 ? parts[parts.length - 1]! : full;
+  }
+
+  function toggleAll(next: boolean) {
+    for (const extension of installed) {
+      if (extension.enabled !== next) {
+        void webext.setEnabled(extension.id, next);
+      }
+    }
+  }
+
   // Zephium installs from the store page with the normal review; this only
   // opens that page.
-  function add() {
-    if (!choice || !isPasswordManager(choice)) return;
-    void commands.browserOpenUrl(passwordManagerListing(choice), true);
+  function add(id: string) {
+    if (!isPasswordManager(id)) return;
+    void commands.browserOpenUrl(passwordManagerListing(id), true);
     void surface.close();
   }
 </script>
 
 <SettingsGroup title={m.settings_passwords_title()}>
-  {#each installed as extension (extension.id)}
-    <SettingsRow
-      settingId="password-manager-{extension.id}"
-      title={m.settings_passwords_use({ name: extension.name })}
-      description={extension.id === KEEPASSXC
-        ? m.settings_passwords_keepassxc_note()
-        : m.settings_passwords_use_desc()}
-    >
-      <div class="controls">
-        {#if extension.has_options && extension.enabled}
-          <Button
-            size="compact"
-            variant="secondary"
-            onclick={() => void webext.openOptions(extension.id)}>{m.webext_options()}</Button
-          >
-        {/if}
-        <Button
-          size="compact"
-          variant={armed === extension.id ? "danger" : "secondary"}
-          aria-label={armed === extension.id
-            ? m.webext_store_remove_again({ name: extension.name })
-            : undefined}
-          onclick={() => remove(extension.id)}
-          >{armed === extension.id ? m.action_remove() : m.webext_remove()}</Button
-        >
-        <Switch
-          label={m.settings_passwords_use({ name: extension.name })}
-          labelHidden
-          checked={extension.enabled}
-          onchange={(value) => void webext.setEnabled(extension.id, value)}
-        />
+  <SettingsRow
+    settingId="password-managers-master"
+    title={m.settings_passwords_master()}
+    description={m.settings_passwords_master_desc()}
+  >
+    <Switch
+      label={m.settings_passwords_master()}
+      labelHidden
+      checked={anyEnabled}
+      disabled={installed.length === 0}
+      onchange={toggleAll}
+    />
+  </SettingsRow>
+
+  <div class="pm-body">
+    {#if installed.length === 0}
+      <p class="pm-empty">{m.settings_passwords_none_installed()}</p>
+    {/if}
+
+    <div class="pm-grid" role="list">
+      {#each installed as extension (extension.id)}
+        <div class="pm-item" role="listitem">
+          <PasswordManagerCard
+            view={extension}
+            name={extension.name}
+            canPin={canPin(extension)}
+            pinReason={pinReason(extension.name)}
+            onuse={(enabled) => void webext.setEnabled(extension.id, enabled)}
+            onpin={(pinned) => void webext.setPinned(extension.id, pinned)}
+            onremove={() => void webext.uninstall(extension.id)}
+            onoptions={extension.has_options && extension.enabled
+              ? () => void webext.openOptions(extension.id)
+              : undefined}
+          />
+        </div>
+      {/each}
+      <div class="pm-item" role="listitem">
+        <PasswordManagerPicker {offered} onpick={add} />
       </div>
-    </SettingsRow>
-    <!-- Always there, off while the manager is off, so no row comes or goes. -->
-    <SettingsRow
-      settingId="password-manager-pin-{extension.id}"
-      title={m.settings_passwords_pin()}
-      description={m.settings_passwords_pin_desc({
-        name: extension.name,
-        max: webext.MAX_PINNED,
-      })}
-    >
-      <Switch
-        label={m.settings_passwords_pin_label({ name: extension.name })}
-        labelHidden
-        checked={extension.pinned}
-        disabled={!extension.enabled || !canPin(extension)}
-        onchange={(value) => void webext.setPinned(extension.id, value)}
-      />
-    </SettingsRow>
-  {/each}
-  {#if installed.length === 0}
-    <SettingsRow settingId="password-manager-none" title={m.settings_passwords_none_installed()}>
-      <span></span>
-    </SettingsRow>
-  {/if}
-  {#if offered.length > 0}
-    <SettingsRow settingId="password-manager-add" title={m.settings_passwords_add()}>
-      <div class="controls">
-        <Select
-          label={m.settings_passwords_add()}
-          labelHidden
-          options={offered.map((manager) => ({ value: manager.id, label: manager.name }))}
-          value={choice}
-          onchange={(value) => (picked = value)}
-        />
-        <Button size="compact" variant="primary" onclick={add}>{m.action_add()}</Button>
-      </div>
-    </SettingsRow>
-  {/if}
+    </div>
+
+    {#if hasKeePassXC}
+      <p class="pm-note">{m.settings_passwords_keepassxc_note()}</p>
+    {/if}
+  </div>
 </SettingsGroup>
 
 <style>
-  .controls {
+  .pm-body {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px 16px;
+  }
+
+  .pm-empty,
+  .pm-note {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    line-height: 1.45;
+  }
+
+  .pm-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 168px);
+    gap: 12px;
+    justify-content: start;
+  }
+
+  .pm-item {
+    display: flex;
   }
 </style>

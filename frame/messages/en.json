@@ -4234,6 +4234,8 @@
   "settings_passwords_use_desc": "Turn off to stop using it in Zephium without removing it.",
   "settings_passwords_pin_label": "Show the {name} button in the sidebar",
   "settings_passwords_pin_desc": "Puts a button above your Essentials that opens {name}. Up to {max} buttons can be shown.",
+  "settings_passwords_master": "Use password managers",
+  "settings_passwords_master_desc": "Turns all installed password managers on or off.",
   "webext_action_unavailable": "Not available on this page",
   "section_notifications": "Notifications",
   "section_notifications_description": "Choose which alerts Zephium and websites can show",

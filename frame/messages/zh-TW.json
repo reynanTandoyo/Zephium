@@ -4141,6 +4141,8 @@
   "settings_passwords_use_desc": "關閉後不會在 Zephium 中使用它，但不會移除。",
   "settings_passwords_pin_label": "在側邊欄顯示 {name} 的按鈕",
   "settings_passwords_pin_desc": "在「精選」上方放置開啟 {name} 的按鈕。最多可顯示 {max} 個按鈕。",
+  "settings_passwords_master": "使用密碼管理器",
+  "settings_passwords_master_desc": "同時開啟或關閉所有已安裝的密碼管理器。",
   "webext_action_unavailable": "此頁面無法使用",
   "section_notifications": "通知",
   "section_notifications_description": "選擇 Zephium 與網站可以顯示的提醒",
