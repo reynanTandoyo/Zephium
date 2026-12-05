@@ -3691,6 +3691,8 @@
   "calendar_read_only_note": "このカレンダーは読み取り専用です。",
   "calendar_edit_title": "予定を編集",
   "calendar_new_title": "新しい予定",
+  "calendar_placeholder_start": "新しい予定の開始",
+  "calendar_placeholder_end": "新しい予定の終了",
   "calendar_field_title": "タイトル",
   "calendar_field_calendar": "カレンダー",
   "calendar_field_start_date": "開始日",

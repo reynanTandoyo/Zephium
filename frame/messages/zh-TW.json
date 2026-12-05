@@ -3691,6 +3691,8 @@
   "calendar_read_only_note": "此日曆為唯讀。",
   "calendar_edit_title": "編輯行程",
   "calendar_new_title": "新增行程",
+  "calendar_placeholder_start": "新行程的開始",
+  "calendar_placeholder_end": "新行程的結束",
   "calendar_field_title": "標題",
   "calendar_field_calendar": "日曆",
   "calendar_field_start_date": "開始日期",

@@ -3691,6 +3691,8 @@
   "calendar_read_only_note": "此日历为只读。",
   "calendar_edit_title": "编辑日程",
   "calendar_new_title": "新建日程",
+  "calendar_placeholder_start": "新日程的开始",
+  "calendar_placeholder_end": "新日程的结束",
   "calendar_field_title": "标题",
   "calendar_field_calendar": "日历",
   "calendar_field_start_date": "开始日期",

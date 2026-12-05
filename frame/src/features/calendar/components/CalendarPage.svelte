@@ -534,6 +534,7 @@
           onselect={show}
           oncreate={draftEvent}
           onmove={move}
+          onplaceholder={(start, end) => draftEvent(start, end)}
         />
       {/if}
     </div>

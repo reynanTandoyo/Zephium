@@ -3691,6 +3691,8 @@
   "calendar_read_only_note": "Dieser Kalender ist schreibgeschützt.",
   "calendar_edit_title": "Termin bearbeiten",
   "calendar_new_title": "Neuer Termin",
+  "calendar_placeholder_start": "Beginn des neuen Termins",
+  "calendar_placeholder_end": "Ende des neuen Termins",
   "calendar_field_title": "Titel",
   "calendar_field_calendar": "Kalender",
   "calendar_field_start_date": "Startdatum",

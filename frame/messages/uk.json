@@ -3691,6 +3691,8 @@
   "calendar_read_only_note": "Цей календар доступний лише для читання.",
   "calendar_edit_title": "Редагувати подію",
   "calendar_new_title": "Нова подія",
+  "calendar_placeholder_start": "Початок нової події",
+  "calendar_placeholder_end": "Кінець нової події",
   "calendar_field_title": "Назва",
   "calendar_field_calendar": "Календар",
   "calendar_field_start_date": "Дата початку",

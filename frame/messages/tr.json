@@ -3691,6 +3691,8 @@
   "calendar_read_only_note": "Bu takvim salt okunurdur.",
   "calendar_edit_title": "Etkinliği düzenle",
   "calendar_new_title": "Yeni etkinlik",
+  "calendar_placeholder_start": "Yeni etkinliğin başlangıcı",
+  "calendar_placeholder_end": "Yeni etkinliğin bitişi",
   "calendar_field_title": "Başlık",
   "calendar_field_calendar": "Takvim",
   "calendar_field_start_date": "Başlangıç tarihi",

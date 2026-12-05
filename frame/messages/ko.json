@@ -3691,6 +3691,8 @@
   "calendar_read_only_note": "이 캘린더는 읽기 전용입니다.",
   "calendar_edit_title": "일정 편집",
   "calendar_new_title": "새 일정",
+  "calendar_placeholder_start": "새 일정의 시작",
+  "calendar_placeholder_end": "새 일정의 끝",
   "calendar_field_title": "제목",
   "calendar_field_calendar": "캘린더",
   "calendar_field_start_date": "시작 날짜",

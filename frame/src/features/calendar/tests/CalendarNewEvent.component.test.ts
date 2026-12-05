@@ -270,8 +270,9 @@ describe("CalendarPage new event placeholder", () => {
     await expect.element(editorForm(screen)).toBeVisible();
     await vi.waitFor(() => expect(ghostIn(col1)).not.toBeNull());
     const ghost = ghostIn(col1)!;
-    expect(ghost.getAttribute("aria-hidden")).toBe("true");
-    expect(getComputedStyle(ghost).pointerEvents).toBe("none");
+    // A one-day block can be moved and resized on the grid (T-391).
+    expect(ghost.getAttribute("role")).toBe("group");
+    expect(ghost.getAttribute("aria-label")).toBe(m.calendar_new_title());
     expect(getComputedStyle(ghost).borderTopStyle).toBe("dashed");
     const before = [col1, col3, line].map(gridRect);
     let box = rect(ghost);
@@ -364,7 +365,7 @@ describe("CalendarPage new event placeholder", () => {
     }
   });
 
-  it("appears for New event opened by keyboard and is never focused", async () => {
+  it("appears for New event opened by keyboard and Tab stays in the panel", async () => {
     const { host, screen } = await mount();
     const trigger = screen.getByRole("button", { name: m.calendar_new_event() });
     await expect.element(trigger).toBeEnabled();
@@ -524,6 +525,197 @@ describe("CalendarPage placeholder follows the panel fields", () => {
         expect(rect(chip).x + rect(chip).width).toBeLessThanOrEqual(before.x + before.width + 0.5);
         expectSameRect(before, rect(col));
 
+        await userEvent.keyboard("{Escape}");
+        expect(ghosts(host).length).toBe(0);
+        screen.unmount();
+        host.remove();
+      }
+    }
+  });
+});
+
+describe("CalendarPage placeholder is moved and resized on the grid", () => {
+  const body = (column: Element) => column.querySelector<HTMLElement>(".placeholder .ghost-body");
+  const handle = (column: Element, edge: "start" | "end") =>
+    column.querySelector<HTMLElement>(`.placeholder .handle.${edge}`);
+  type Screen = Awaited<ReturnType<typeof mount>>["screen"];
+  const value = (screen: Screen, label: string) =>
+    (screen.getByLabelText(label).element() as HTMLInputElement).value;
+
+  async function openAt(screen: Screen, column: HTMLElement, y: number) {
+    await page.elementLocator(column).click({ position: { x: 20, y } });
+    await expect.element(editorForm(screen)).toBeVisible();
+    await vi.waitFor(() => expect(body(column)).not.toBeNull());
+  }
+
+  it("moves by dragging its body and resizes by its edges, snapped to 15 minutes", async () => {
+    const { host, screen, columns } = await mount();
+    const [, col1, col2, col3] = columns as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    await openAt(screen, col1, 480); // 10:00 to 11:00
+    await screen.getByLabelText(m.calendar_field_title()).fill("Workshop");
+    // The block is named after the title once the draft reaches the grid.
+    await vi.waitFor(() => expect(body(col1)?.getAttribute("aria-label")).toBe("Workshop"));
+    const others = [col2, columns[5]!, columns[6]!];
+    const othersBefore = others.map(rect);
+
+    // Body to another day, 96 px (two hours) lower: 12:00 to 13:00.
+    await userEvent.dragAndDrop(page.elementLocator(body(col1)!), page.elementLocator(col3), {
+      sourcePosition: { x: 20, y: 24 },
+      targetPosition: { x: 20, y: 480 + 96 + 24 },
+    });
+    await vi.waitFor(() => expect(body(col3)).not.toBeNull());
+    expect(body(col1)).toBeNull();
+    await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("12:00");
+    await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("13:00");
+    expect(value(screen, m.calendar_field_start_date())).toBe(col3.dataset.day);
+    await expect.element(screen.getByLabelText(m.calendar_field_title())).toHaveValue("Workshop");
+
+    // The end edge 48 px lower: ends at 14:00.
+    await userEvent.dragAndDrop(
+      page.elementLocator(handle(col3, "end")!),
+      page.elementLocator(col3),
+      {
+        sourcePosition: { x: 20, y: 3 },
+        targetPosition: { x: 20, y: 624 + 48 },
+      },
+    );
+    await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("14:00");
+    await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("12:00");
+
+    // The start edge 48 px higher: starts at 11:00.
+    await userEvent.dragAndDrop(
+      page.elementLocator(handle(col3, "start")!),
+      page.elementLocator(col3),
+      { sourcePosition: { x: 20, y: 3 }, targetPosition: { x: 20, y: 576 - 48 } },
+    );
+    await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("11:00");
+    await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("14:00");
+
+    // 20 px is 25 minutes: snapped to 30.
+    await userEvent.dragAndDrop(page.elementLocator(body(col3)!), page.elementLocator(col3), {
+      sourcePosition: { x: 20, y: 24 },
+      targetPosition: { x: 20, y: 528 + 24 + 20 },
+    });
+    await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("11:30");
+    await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("14:30");
+    expect(rect(body(col3)!.parentElement!).y - rect(col3).y).toBeCloseTo(552, 0);
+
+    // Nothing else moved; the block stays the only one.
+    others.map(rect).forEach((after, i) => expectSameRect(othersBefore[i]!, after));
+    expect(ghosts(host).length).toBe(1);
+    screen.unmount();
+  });
+
+  it("cannot be dragged past midnight", async () => {
+    const { host, screen, columns } = await mount();
+    const col = columns[2]!;
+    await openAt(screen, col, 480);
+    // Keyboard first: far down stops with the end at midnight.
+    body(col)!.focus();
+    for (let i = 0; i < 70; i += 1) await userEvent.keyboard("{ArrowDown}");
+    await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("23:00");
+    await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("00:00");
+    expect(value(screen, m.calendar_field_end_date())).not.toBe(col.dataset.day);
+    expect(ghosts(host).length).toBe(1);
+
+    // Then by pointer, with the bottom of the day in view: still 23:00 to 24:00.
+    const scroller = host.querySelector<HTMLElement>(".scroll")!;
+    scroller.scrollTop = scroller.scrollHeight;
+    await userEvent.dragAndDrop(page.elementLocator(body(col)!), page.elementLocator(col), {
+      sourcePosition: { x: 20, y: 24 },
+      targetPosition: { x: 20, y: 1150 },
+    });
+    await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("23:00");
+    // Up to the top edge cannot go before the day's start either.
+    for (let i = 0; i < 100; i += 1) await userEvent.keyboard("{ArrowUp}");
+    await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("00:00");
+    await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("01:00");
+    screen.unmount();
+  });
+
+  it("is moved and resized with the keyboard and keeps focus", async () => {
+    const { host, screen, columns } = await mount();
+    const trigger = screen.getByRole("button", { name: m.calendar_new_event() });
+    await expect.element(trigger).toBeEnabled();
+    (trigger.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(editorForm(screen)).toBeVisible();
+    await vi.waitFor(() => expect(host.querySelector(".placeholder .ghost-body")).not.toBeNull());
+
+    // Start somewhere known: the editor's own fields, 10:00 to 11:00 on day 2.
+    await screen.getByLabelText(m.calendar_field_start_date()).fill(columns[2]!.dataset.day!);
+    await screen.getByLabelText(m.calendar_field_end_date()).fill(columns[2]!.dataset.day!);
+    await screen.getByLabelText(m.calendar_field_start_time()).fill("10:00");
+    await screen.getByLabelText(m.calendar_field_end_time()).fill("11:00");
+    await vi.waitFor(() =>
+      expect(body(columns[2]!)?.getAttribute("aria-valuenow")).toBe(String(10 * 60)),
+    );
+    expect(handle(columns[2]!, "end")!.getAttribute("aria-valuenow")).toBe(String(11 * 60));
+    const columnsBefore = columns.map(rect);
+
+    body(columns[2]!)!.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("10:15");
+    await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("11:15");
+    await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
+    await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("11:30");
+    await userEvent.keyboard("{ArrowRight}");
+    await vi.waitFor(() => expect(body(columns[3]!)).not.toBeNull());
+    expect(value(screen, m.calendar_field_start_date())).toBe(columns[3]!.dataset.day);
+    await vi.waitFor(() => expect(document.activeElement).toBe(body(columns[3]!)));
+    expect((document.activeElement as HTMLElement).matches(":focus-visible")).toBe(true);
+
+    // Tab reaches the edges; an edge moves only itself.
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(handle(columns[3]!, "start"));
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("10:00");
+    await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("11:30");
+    await vi.waitFor(() => expect(document.activeElement).toBe(handle(columns[3]!, "start")));
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(handle(columns[3]!, "end"));
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("11:15");
+    expect(handle(columns[3]!, "end")!.getAttribute("aria-valuenow")).toBe(String(11 * 60 + 15));
+    await userEvent.keyboard("{Shift>}{Tab}{Tab}{/Shift}");
+    expect(document.activeElement).toBe(body(columns[3]!));
+
+    columns.map(rect).forEach((after, i) => expectSameRect(columnsBefore[i]!, after));
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(editorForm(screen)).not.toBeInTheDocument();
+    expect(ghosts(host).length).toBe(0);
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger.element()));
+    screen.unmount();
+  });
+
+  it("keeps its edges inside the block in de and ru, dark and light", async () => {
+    for (const theme of ["dark", "light"] as const) {
+      document.documentElement.dataset.theme = theme;
+      for (const lang of ["de", "ru"] as const) {
+        await applyLanguage(lang);
+        const { host, screen, columns } = await mount();
+        const col = columns[1]!;
+        await openAt(screen, col, 480);
+        const block = body(col)!.parentElement!;
+        const box = rect(block);
+        for (const edge of ["start", "end"] as const) {
+          const part = rect(handle(col, edge)!);
+          expect(part.x).toBeGreaterThanOrEqual(box.x - 0.5);
+          expect(part.x + part.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+          expect(part.y).toBeGreaterThanOrEqual(box.y - 0.5);
+          expect(part.y + part.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
+          expect(handle(col, edge)!.getAttribute("aria-label")).toBe(
+            edge === "start" ? m.calendar_placeholder_start() : m.calendar_placeholder_end(),
+          );
+        }
+        const columnBox = rect(col);
+        body(col)!.focus();
+        await userEvent.keyboard("{ArrowDown}");
+        await expect
+          .element(screen.getByLabelText(m.calendar_field_start_time()))
+          .toHaveValue("10:15");
+        expectSameRect(columnBox, rect(col));
         await userEvent.keyboard("{Escape}");
         expect(ghosts(host).length).toBe(0);
         screen.unmount();

@@ -3691,6 +3691,8 @@
   "calendar_read_only_note": "Este calendário é somente leitura.",
   "calendar_edit_title": "Editar evento",
   "calendar_new_title": "Novo evento",
+  "calendar_placeholder_start": "Início do novo evento",
+  "calendar_placeholder_end": "Fim do novo evento",
   "calendar_field_title": "Título",
   "calendar_field_calendar": "Calendário",
   "calendar_field_start_date": "Data de início",

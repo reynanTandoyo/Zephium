@@ -3691,6 +3691,8 @@
   "calendar_read_only_note": "Этот календарь доступен только для чтения.",
   "calendar_edit_title": "Изменить событие",
   "calendar_new_title": "Новое событие",
+  "calendar_placeholder_start": "Начало нового события",
+  "calendar_placeholder_end": "Конец нового события",
   "calendar_field_title": "Название",
   "calendar_field_calendar": "Календарь",
   "calendar_field_start_date": "Дата начала",
