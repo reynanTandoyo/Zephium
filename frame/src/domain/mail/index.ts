@@ -6,7 +6,6 @@ export {
   mailStoreFor,
   releaseMailStore,
 } from "./store-cache";
-export type { MailStoreDisposeReason } from "./store-cache";
 export { mailUnread, badgeText } from "./unread.svelte";
 export { ContactSuggester } from "./contacts.svelte";
 export { MailRules, MAX_NEEDLE, MAX_RULES, ruleProblem } from "./rules.svelte";
