@@ -4,8 +4,38 @@
   setup. Rust owns accounts and servers; this page shows what the store
   last read and what each action's answer said.
 -->
+<script lang="ts" module>
+  import {
+    holdMailStore,
+    mailStoreFor,
+    mailtoInbox,
+    MailStore,
+    releaseMailStore,
+    type MailRow,
+    type MailThread,
+  } from "$domain/mail";
+
+  /** New-mail toast clicks each kept store has already answered. */
+  const handledInboxRequests = new WeakMap<MailStore, number>();
+
+  /**
+   * The profile's kept store. A store first made while a page is mounting
+   * would have its derived values owned by that page and go stale once it
+   * closes, so it is made under its own root.
+   */
+  function keptStore(profileId: string): MailStore {
+    // The root holds no effects, so it is never torn down; the cache disposes
+    // the store itself.
+    let store: MailStore | undefined;
+    $effect.root(() => {
+      store = mailStoreFor(profileId);
+    });
+    return store!;
+  }
+</script>
+
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
   import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
   import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
@@ -21,7 +51,7 @@
   import SpamIcon from "@hugeicons/core-free-icons/SpamIcon";
   import * as m from "$shared/i18n/messages";
   import type { AddedAccounts } from "$domain/account-setup";
-  import { mailtoInbox, MailStore, type MailRow, type MailThread } from "$domain/mail";
+  import { tabs } from "$domain/tabs";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
@@ -37,22 +67,29 @@
   import { KEYS, shortcutFor, type MailShortcut } from "../lib/shortcuts";
   import { folderLabel, reasonText, tip } from "../lib/text";
 
-  // Kept for the account right-click menu (T-366); not rendered (T-335).
-  let { onopenaccounts: _onopenaccounts }: { onopenaccounts?: () => void } = $props();
+  let {
+    // Kept for the account right-click menu (T-366); not rendered (T-335).
+    onopenaccounts: _onopenaccounts,
+    profile,
+  }: { onopenaccounts?: () => void; profile?: string } = $props();
 
-  const store = new MailStore();
-  type View = "mail" | "settings" | "add";
-  let view = $state<View>("mail");
-  let search = $state("");
+  // The shell keys this page by profile, so the id is read once. A profile's
+  // store outlives the page (T-343): leaving Mail and coming back shows the
+  // same folder, message, search, scroll and draft, refreshed quietly. With no
+  // profile there is nothing to key a kept store by, so the page owns its own.
+  const profileId = untrack(() => profile ?? tabs.profile()?.id ?? null);
+  const store = profileId === null ? new MailStore() : keptStore(profileId);
   let searchField = $state<HTMLInputElement | undefined>();
   let list = $state<ReturnType<typeof MessageList> | undefined>();
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   onMount(() => {
+    if (profileId !== null) holdMailStore(profileId);
     void store.start();
     return () => {
       clearTimeout(searchTimer);
-      store.dispose();
+      if (profileId === null) store.dispose();
+      else releaseMailStore(profileId);
     };
   });
 
@@ -61,12 +98,17 @@
   $effect(() => {
     if (!mailtoInbox.pending || store.accountsState !== "ready" || !store.accounts.length) return;
     const link = mailtoInbox.take();
-    if (link && store.startComposeFromLink(link)) view = "mail";
+    if (link && store.startComposeFromLink(link)) store.view = "mail";
   });
 
-  // A clicked new-mail toast: back from settings to the inboxes.
+  // A clicked new-mail toast: back from settings to the inboxes. The store is
+  // kept across visits, so a click is handled once, also one that came while
+  // Mail was hidden.
   $effect(() => {
-    if (store.inboxRequests > 0) view = "mail";
+    const requests = store.inboxRequests;
+    if (requests <= (handledInboxRequests.get(store) ?? 0)) return;
+    handledInboxRequests.set(store, requests);
+    store.view = "mail";
   });
 
   // A question takes focus on its safe answer, never on the destructive one.
@@ -87,7 +129,7 @@
   const ready = $derived(store.open?.state === "ready" ? store.open : null);
   const row = $derived(ready?.row ?? null);
   const showSetup = $derived(
-    view === "add" || (store.accountsState === "ready" && store.accounts.length === 0),
+    store.view === "add" || (store.accountsState === "ready" && store.accounts.length === 0),
   );
   const detailShown = $derived(store.compose !== null || store.open !== null);
   const title = $derived.by(() => {
@@ -105,21 +147,21 @@
   });
 
   function onsearch(value: string) {
-    search = value;
+    store.searchText = value;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => void store.search(value), 300);
   }
 
   function clearSearch() {
     clearTimeout(searchTimer);
-    search = "";
+    store.searchText = "";
     void store.search("");
   }
 
   async function added(accounts: AddedAccounts) {
     // The calendar half of the same sign-in reports itself through Calendar's own events.
     if (accounts.mail) await store.accountAdded(accounts.mail);
-    view = "mail";
+    store.view = "mail";
   }
 
   function openThread(thread: MailThread) {
@@ -173,7 +215,7 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    if (view !== "mail" || store.compose) return;
+    if (store.view !== "mail" || store.compose) return;
     const action = shortcutFor(event);
     if (!action) return;
     event.preventDefault();
@@ -206,12 +248,16 @@
         colourSeed={store.accounts.length}
         options={{ focus: "mail" }}
         onadded={(accounts) => void added(accounts)}
-        oncancel={store.accounts.length ? () => (view = "mail") : undefined}
+        oncancel={store.accounts.length ? () => (store.view = "mail") : undefined}
       />
     </div>
-  {:else if view === "settings"}
+  {:else if store.view === "settings"}
     <div class="scroll">
-      <MailSettings {store} onadd={() => (view = "add")} onback={() => (view = "mail")} />
+      <MailSettings
+        {store}
+        onadd={() => (store.view = "add")}
+        onback={() => (store.view = "mail")}
+      />
     </div>
   {:else}
     <div class="mail" data-detail={detailShown}>
@@ -250,7 +296,7 @@
             label={m.mail_search()}
             placeholder={m.mail_search()}
             size="page"
-            value={search}
+            value={store.searchText}
             bind:ref={searchField}
             oninput={onsearch}
             onsubmit={(value) => {
@@ -258,7 +304,7 @@
               void store.search(value);
             }}
           />
-          {#if search}
+          {#if store.searchText}
             <Button variant="ghost" size="compact" onclick={clearSearch}
               >{m.mail_search_clear()}</Button
             >

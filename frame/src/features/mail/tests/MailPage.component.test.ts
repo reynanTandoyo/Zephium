@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
+import { disposeAllMailStores } from "$domain/mail";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import MailPage from "../components/MailPage.svelte";
 import { account, body, failed, folders, message, ok, pageOf } from "./fixtures";
@@ -39,6 +40,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 });
 
 afterEach(() => {
+  disposeAllMailStores();
   for (const mock of Object.values(native)) mock.mockReset();
 });
 
@@ -217,4 +219,101 @@ test("a clicked new-mail toast returns from another folder to the inboxes", asyn
   emitNativeEvent("mailShowInbox", { version: 1 });
   await expect.element(page.getByRole("heading", { name: "All inboxes" })).toBeVisible();
   await expect.element(page.getByText("Subject 1")).toBeVisible();
+});
+
+// Leaving Mail and coming back (T-343) --------------------------------------
+
+const listScroller = () =>
+  page.getByRole("region", { name: "Messages" }).element().querySelector<HTMLElement>(".scroll")!;
+const rectOf = (element: Element) => {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x, y, width, height };
+};
+const nextFrames = () =>
+  new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+/** A host the size of the mode stage, so the list scrolls inside it as in the app. */
+function stage() {
+  const host = document.createElement("div");
+  host.style.cssText = "display:flex;flex-direction:column;inline-size:1200px;block-size:700px";
+  document.body.appendChild(host);
+  return host;
+}
+
+test("coming back to Mail shows the same message and list position at once, without reloading", async () => {
+  await page.viewport(1280, 800);
+  const many = Array.from({ length: 40 }, (_, index) => message(index + 1));
+  withAccount(...many);
+  native.message.mockResolvedValue(ok(body(many[2]!, { text: "Third body" })));
+  native.setFlags.mockResolvedValue(ok(null));
+  const host = stage();
+  const first = await render(MailPage, { target: host, props: { profile: "p1" } });
+  await page.getByRole("button", { name: /Subject 3(?!\d)/u }).click();
+  await expect.element(page.getByText("Third body")).toBeVisible();
+  listScroller().scrollTop = 600;
+  await vi.waitFor(() => expect(listScroller().scrollTop).toBe(600));
+  // The position is written back once per frame.
+  await nextFrames();
+  const before = rectOf(page.getByRole("region", { name: "Messages" }).element());
+  await first.unmount();
+
+  await render(MailPage, { target: host, props: { profile: "p1" } });
+  // The first frame already shows the kept list and message: no loading state.
+  expect(document.body.textContent).not.toContain("Loading…");
+  expect(rectOf(page.getByRole("region", { name: "Messages" }).element())).toEqual(before);
+  await expect.element(page.getByText("Third body")).toBeVisible();
+  expect(listScroller().scrollTop).toBe(600);
+  expect(native.accounts).toHaveBeenCalledTimes(1);
+  // The quiet refresh reads the list again behind the kept rows.
+  await vi.waitFor(() => expect(native.messages.mock.calls.length).toBeGreaterThanOrEqual(2));
+  await nextFrames();
+  expect(document.body.textContent).not.toContain("Loading…");
+  expect(listScroller().scrollTop).toBe(600);
+  expect(rectOf(page.getByRole("region", { name: "Messages" }).element())).toEqual(before);
+  host.remove();
+});
+
+test("coming back keeps the folder and the search text", async () => {
+  await page.viewport(1280, 800);
+  withAccount(message(1));
+  native.search.mockResolvedValue(ok([message(5, { subject: "Invoice" })]));
+  const first = await render(MailPage, { profile: "p1" });
+  await page.getByRole("button", { name: "Sent", exact: true }).click();
+  await expect.element(page.getByRole("heading", { name: "Sent" })).toBeVisible();
+  await page.getByLabelText("Search this folder").fill("invoice");
+  await vi.waitFor(() => expect(native.search).toHaveBeenCalledWith("acc-1", "Sent", "invoice"));
+  await expect.element(page.getByText("Invoice", { exact: true })).toBeVisible();
+  await first.unmount();
+
+  await render(MailPage, { profile: "p1" });
+  await expect.element(page.getByRole("heading", { name: "Sent" })).toBeVisible();
+  await expect.element(page.getByLabelText("Search this folder")).toHaveValue("invoice");
+  await expect.element(page.getByText("Invoice", { exact: true })).toBeVisible();
+  expect(native.accounts).toHaveBeenCalledTimes(1);
+});
+
+test("another profile gets its own fresh Mail", async () => {
+  await page.viewport(1280, 800);
+  withAccount(message(1));
+  const first = await render(MailPage, { profile: "p1" });
+  await page.getByRole("button", { name: "Sent", exact: true }).click();
+  await expect.element(page.getByRole("heading", { name: "Sent" })).toBeVisible();
+  await first.unmount();
+
+  await render(MailPage, { profile: "p2" });
+  await expect.element(page.getByRole("heading", { name: "All inboxes" })).toBeVisible();
+  expect(native.accounts).toHaveBeenCalledTimes(2);
+});
+
+test("an unsent message is still being written after coming back", async () => {
+  await page.viewport(1280, 800);
+  withAccount(message(1));
+  const first = await render(MailPage, { profile: "p1" });
+  await expect.element(page.getByText("Ann Example")).toBeVisible();
+  await page.getByRole("button", { name: /^New message/u }).click();
+  await page.getByLabelText("Subject", { exact: true }).fill("Draft kept");
+  await first.unmount();
+
+  await render(MailPage, { profile: "p1" });
+  await expect.element(page.getByLabelText("Subject", { exact: true })).toHaveValue("Draft kept");
+  expect(native.accounts).toHaveBeenCalledTimes(1);
 });
