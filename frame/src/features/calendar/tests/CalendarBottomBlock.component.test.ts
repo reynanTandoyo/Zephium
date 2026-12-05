@@ -2,11 +2,7 @@ import "$styles/global.css";
 import { afterEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
-import type {
-  CalendarAccountV1,
-  CalendarOccurrenceV1,
-  CalendarV1,
-} from "$shared/ipc/bindings";
+import type { CalendarAccountV1, CalendarOccurrenceV1, CalendarV1 } from "$shared/ipc/bindings";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import CalendarPage from "../components/CalendarPage.svelte";
 
@@ -133,10 +129,7 @@ for (const theme of ["dark", "light"] as const) {
               "Projektbesprechungen und Quartalsplanung",
               "Persoenliche Termine und Familienkalender",
             ]
-          : [
-              "Рабочие встречи и квартальное планирование",
-              "Личные события и семейный календарь",
-            ];
+          : ["Рабочие встречи и квартальное планирование", "Личные события и семейный календарь"];
       seed(longNames);
       const screen = await render(CalendarPage, { onopenaccounts: vi.fn() });
       const sidebar = screen.container.querySelector("aside.sidebar")!;

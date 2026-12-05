@@ -12,7 +12,12 @@ function mountButtons(
   label: string,
   keys?: string | string[],
   alignRight = false,
-): { host: HTMLDivElement; anchor: HTMLButtonElement; sibling: HTMLButtonElement; cleanup: () => void } {
+): {
+  host: HTMLDivElement;
+  anchor: HTMLButtonElement;
+  sibling: HTMLButtonElement;
+  cleanup: () => void;
+} {
   const host = document.createElement("div");
   Object.assign(host.style, {
     display: "flex",
@@ -54,7 +59,9 @@ test("shows after 400ms (not before 300ms), renders shortcut chip, hides on Esca
     const anchorBefore = rect(anchor);
     const siblingBefore = rect(sibling);
 
-    anchor.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse", bubbles: false }));
+    anchor.dispatchEvent(
+      new PointerEvent("pointerenter", { pointerType: "mouse", bubbles: false }),
+    );
     vi.advanceTimersByTime(300);
     const tip = document.querySelector('[role="tooltip"]') as HTMLElement | null;
     expect(tip === null || tip.hidden).toBe(true);
@@ -134,8 +141,14 @@ test("clamps inside a 300px wide viewport near the right edge", async () => {
 
 for (const theme of ["dark", "light"] as const) {
   for (const [locale, longLabel] of [
-    ["de", "Alle ausgewählten Nachrichten dauerhaft in den Papierkorb verschieben und als gelesen markieren"],
-    ["ru", "Переместить все выбранные сообщения в архив и отметить их как прочитанные в текущей папке"],
+    [
+      "de",
+      "Alle ausgewählten Nachrichten dauerhaft in den Papierkorb verschieben und als gelesen markieren",
+    ],
+    [
+      "ru",
+      "Переместить все выбранные сообщения в архив и отметить их как прочитанные в текущей папке",
+    ],
   ] as const) {
     test(`wraps long ${locale} label within 280px in ${theme} theme without shifting neighbours`, () => {
       document.documentElement.dataset.theme = theme;
