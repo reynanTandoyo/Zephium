@@ -39,6 +39,7 @@
   let target = $state<string | null>(null);
   let saved = $state<Record<number, "saved" | "failed">>({});
   let linksOpen = $state(false);
+  let htmlFrame = $state<HTMLIFrameElement | null>(null);
 
   $effect(() => {
     void open?.row.key;
@@ -56,15 +57,21 @@
       }),
     ),
   );
-  const rendered = $derived(
-    body?.html
-      ? sanitizeMailHtml(body.html, {
-          inline,
-          remoteImages: new Map(Object.entries(remote?.images ?? {})),
-        })
-      : null,
-  );
+  const rendered = $derived.by(() => {
+    if (!body?.html) return null;
+    const result = sanitizeMailHtml(body.html, {
+      inline,
+      remoteImages: new Map(Object.entries(remote?.images ?? {})),
+    });
+    return result.html.trim().length > 0 ? result : null;
+  });
   const frame = $derived(rendered ? mailFrameDocument(rendered.html) : null);
+
+  $effect(() => {
+    if (htmlFrame && frame !== null) {
+      htmlFrame.srcdoc = frame;
+    }
+  });
   /** Remote images that are still not shown (not asked for, refused, or not https). */
   const imagesLeft = $derived(rendered ? rendered.remoteImages - rendered.remoteLoaded : 0);
   const segments = $derived(!rendered && body?.text ? linkify(body.text) : null);
@@ -206,6 +213,7 @@
 
     {#if frame}
       <iframe
+        bind:this={htmlFrame}
         class="html"
         title={m.mail_body_frame()}
         sandbox=""
@@ -274,6 +282,8 @@
   .pane {
     display: flex;
     flex-direction: column;
+    flex: 1 1 auto;
+    block-size: 100%;
     min-block-size: 0;
     min-inline-size: 0;
     overflow-y: auto;
@@ -381,7 +391,8 @@
   }
 
   .html {
-    flex: 1;
+    flex: 1 1 auto;
+    block-size: 100%;
     min-block-size: 320px;
     inline-size: 100%;
     border: 0;
