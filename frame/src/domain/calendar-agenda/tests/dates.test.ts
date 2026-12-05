@@ -75,6 +75,29 @@ describe("month grid", () => {
     expect(monthGrid(new Date(2026, 7, 10), 0)).toHaveLength(42); // August 2026 starts on Saturday
   });
 
+  it("returns 42 days for 24 consecutive months when rows=6 across week starts", () => {
+    for (const firstDay of [0, 1, 6]) {
+      for (let offset = 0; offset < 24; offset++) {
+        const anchor = new Date(2026, offset, 15);
+        const fixed = monthGrid(anchor, firstDay, 6);
+        expect(fixed).toHaveLength(42);
+        expect(fixed[0]!.getDay()).toBe(firstDay);
+
+        const year = anchor.getFullYear();
+        const month = anchor.getMonth();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const inMonth = fixed.filter((d) => d.getFullYear() === year && d.getMonth() === month);
+        expect(inMonth).toHaveLength(daysInMonth);
+        expect(new Set(inMonth.map((d) => d.getDate())).size).toBe(daysInMonth);
+
+        const variable = monthGrid(anchor, firstDay);
+        expect(variable.length === 28 || variable.length === 35 || variable.length === 42).toBe(
+          true,
+        );
+      }
+    }
+  });
+
   it("stays on consecutive midnights through the spring daylight-saving change", () => {
     const grid = monthGrid(new Date(2026, 2, 29), 1);
     for (let index = 1; index < grid.length; index += 1)

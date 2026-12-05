@@ -37,7 +37,7 @@
   });
   const shown = $derived(browsed ?? new Date(anchor.getFullYear(), anchor.getMonth(), 1));
 
-  const grid = $derived(monthGrid(shown, firstDay));
+  const grid = $derived(monthGrid(shown, firstDay, 6));
   const covered = $derived(new Set(visibleDays(view, anchor, firstDay).map(dayKey)));
   let today = $state(new Date());
   onMount(() => {
