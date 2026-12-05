@@ -266,6 +266,7 @@ const gmailFolder = (path: string, role: MailFolderV1["role"], unread = 0): Mail
   unread,
   total: unread,
   selectable: true,
+  counts_known: true,
 });
 
 const gmail: MailFolderV1[] = [

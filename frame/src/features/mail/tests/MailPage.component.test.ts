@@ -2,6 +2,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
+import { disposeAllMailStores } from "$domain/mail";
+import { resetBuiltInProviders } from "$shared/ipc/oauth-builtin";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import MailPage from "../components/MailPage.svelte";
 import { account, body, failed, folders, message, ok, pageOf } from "./fixtures";
@@ -19,6 +21,10 @@ const native = vi.hoisted(() => ({
   add: vi.fn(),
   watch: vi.fn(),
   search: vi.fn(),
+  builtIn: vi.fn(),
+  signIn: vi.fn(),
+  addCalendar: vi.fn(),
+  discard: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -35,10 +41,16 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailAddAccount: native.add,
     mailWatch: native.watch,
     mailSearch: native.search,
+    oauthBuiltinProviders: native.builtIn,
+    oauthSignIn: native.signIn,
+    oauthDiscardGrant: native.discard,
+    calendarAddOauthAccount: native.addCalendar,
   });
 });
 
 afterEach(() => {
+  disposeAllMailStores();
+  resetBuiltInProviders();
   for (const mock of Object.values(native)) mock.mockReset();
 });
 
@@ -149,7 +161,7 @@ test("a refused delete keeps the message and explains", async () => {
   native.del.mockResolvedValue(failed("server_rejected"));
   render(MailPage);
   await page.getByRole("button", { name: /Subject 1/u }).click();
-  await page.getByRole("button", { name: "Delete (#)" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
   expect(native.del).toHaveBeenCalledWith("acc-1", "INBOX", [1], false);
   await expect.element(page.getByText(/The server refused the request/u)).toBeVisible();
   // The message stays open, and nothing was removed on the server's refusal.
@@ -165,7 +177,7 @@ test("deleting where there is no Trash asks first, and only a yes removes anythi
   native.del.mockResolvedValueOnce(ok(null));
   render(MailPage);
   await page.getByRole("button", { name: /Subject 1/u }).click();
-  await page.getByRole("button", { name: "Delete (#)" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
   expect(native.del).toHaveBeenCalledTimes(1);
   expect(native.del).toHaveBeenLastCalledWith("acc-1", "INBOX", [1], false);
   await expect.element(page.getByRole("alertdialog")).toBeVisible();
@@ -176,7 +188,7 @@ test("deleting where there is no Trash asks first, and only a yes removes anythi
   expect(native.del).toHaveBeenCalledTimes(1);
   await expect.element(page.getByRole("heading", { name: "Subject 1" })).toBeVisible();
   // Asking again and confirming sends the permanent delete.
-  await page.getByRole("button", { name: "Delete (#)" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("button", { name: "Delete permanently" }).click();
   await vi.waitFor(() => expect(native.del).toHaveBeenCalledTimes(3));
   expect(native.del).toHaveBeenLastCalledWith("acc-1", "INBOX", [1], true);
@@ -200,7 +212,16 @@ test("shortcut keys act on the open message and tooltips name them", async () =>
   native.setFlags.mockResolvedValue(ok(null));
   render(MailPage);
   await page.getByRole("button", { name: /Subject 1/u }).click();
-  await expect.element(page.getByRole("button", { name: "Reply (R)" })).toBeVisible();
+  // The button is named for its action; the shortcut is in its tooltip (T-339).
+  const reply = page.getByRole("button", { name: "Reply", exact: true });
+  await expect.element(reply).toBeVisible();
+  expect(reply.element().getAttribute("title")).toBeNull();
+  await userEvent.hover(reply.element());
+  const tooltip = page.getByRole("tooltip");
+  await expect.element(tooltip).toBeVisible();
+  expect(tooltip.element().textContent).toBe("ReplyR");
+  expect(tooltip.element().querySelector("kbd")?.textContent).toBe("R");
+  await userEvent.unhover(reply.element());
   await userEvent.keyboard("s");
   await vi.waitFor(() =>
     expect(native.setFlags).toHaveBeenCalledWith("acc-1", "INBOX", [1], "flagged", true),
@@ -217,4 +238,155 @@ test("a clicked new-mail toast returns from another folder to the inboxes", asyn
   emitNativeEvent("mailShowInbox", { version: 1 });
   await expect.element(page.getByRole("heading", { name: "All inboxes" })).toBeVisible();
   await expect.element(page.getByText("Subject 1")).toBeVisible();
+});
+
+test("a Google sign-in from the add view ends in Mail with the new inbox listed", async () => {
+  await page.viewport(1280, 800);
+  const google = {
+    ...account,
+    email: "me@gmail.com",
+    username: "me@gmail.com",
+    oauth: { provider: "google" as const, client_id: "", tenant: null },
+  };
+  native.accounts.mockResolvedValue(ok([]));
+  native.builtIn.mockResolvedValue(["google"]);
+  native.signIn.mockResolvedValue(
+    ok({
+      handle: "h1",
+      provider: "google",
+      client_id: "",
+      tenant: null,
+      expires_in_secs: 600,
+      account_email: "me@gmail.com",
+    }),
+  );
+  native.test.mockResolvedValue(ok({ imap: null, smtp: null }));
+  native.add.mockResolvedValue(ok(google));
+  native.addCalendar.mockResolvedValue(
+    ok({
+      id: "c1",
+      kind: "google",
+      name: "me@gmail.com",
+      server_url: "https://www.googleapis.com/calendar/v3",
+      username: "me@gmail.com",
+      oauth: { client_id: "", tenant: null },
+    }),
+  );
+  native.discard.mockResolvedValue(ok(null));
+  native.watch.mockResolvedValue(ok(null));
+  native.folders.mockResolvedValue(ok(folders));
+  native.messages.mockResolvedValue(pageOf([message(1, { subject: "Welcome" })]));
+  await render(MailPage, { profile: "p1" });
+  await expect.element(page.getByRole("heading", { name: "Add your email account" })).toBeVisible();
+  await page.getByRole("button", { name: "Google / Gmail" }).click();
+  await page.getByLabelText("Email address").fill("me@gmail.com");
+  native.accounts.mockResolvedValue(ok([google]));
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
+
+  // No Test connection or Add account click: Mail opens on the new inbox.
+  await expect.element(page.getByRole("heading", { name: "All inboxes" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Inbox/u })).toBeVisible();
+  await expect.element(page.getByText("Welcome", { exact: true })).toBeVisible();
+  await expect
+    .element(page.getByRole("heading", { name: "Add your email account" }))
+    .not.toBeInTheDocument();
+  expect(native.add).toHaveBeenCalledTimes(1);
+  expect(native.watch).toHaveBeenCalledWith("acc-1", true);
+});
+
+// Leaving Mail and coming back (T-343) --------------------------------------
+
+const listScroller = () =>
+  page.getByRole("region", { name: "Messages" }).element().querySelector<HTMLElement>(".scroll")!;
+const rectOf = (element: Element) => {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x, y, width, height };
+};
+const nextFrames = () =>
+  new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+/** A host the size of the mode stage, so the list scrolls inside it as in the app. */
+function stage() {
+  const host = document.createElement("div");
+  host.style.cssText = "display:flex;flex-direction:column;inline-size:1200px;block-size:700px";
+  document.body.appendChild(host);
+  return host;
+}
+
+test("coming back to Mail shows the same message and list position at once, without reloading", async () => {
+  await page.viewport(1280, 800);
+  const many = Array.from({ length: 40 }, (_, index) => message(index + 1));
+  withAccount(...many);
+  native.message.mockResolvedValue(ok(body(many[2]!, { text: "Third body" })));
+  native.setFlags.mockResolvedValue(ok(null));
+  const host = stage();
+  const first = await render(MailPage, { target: host, props: { profile: "p1" } });
+  await page.getByRole("button", { name: /Subject 3(?!\d)/u }).click();
+  await expect.element(page.getByText("Third body")).toBeVisible();
+  listScroller().scrollTop = 600;
+  await vi.waitFor(() => expect(listScroller().scrollTop).toBe(600));
+  // The position is written back once per frame.
+  await nextFrames();
+  const before = rectOf(page.getByRole("region", { name: "Messages" }).element());
+  await first.unmount();
+
+  await render(MailPage, { target: host, props: { profile: "p1" } });
+  // The first frame already shows the kept list and message: no loading state.
+  expect(document.body.textContent).not.toContain("Loading…");
+  expect(rectOf(page.getByRole("region", { name: "Messages" }).element())).toEqual(before);
+  await expect.element(page.getByText("Third body")).toBeVisible();
+  expect(listScroller().scrollTop).toBe(600);
+  expect(native.accounts).toHaveBeenCalledTimes(1);
+  // The quiet refresh reads the list again behind the kept rows.
+  await vi.waitFor(() => expect(native.messages.mock.calls.length).toBeGreaterThanOrEqual(2));
+  await nextFrames();
+  expect(document.body.textContent).not.toContain("Loading…");
+  expect(listScroller().scrollTop).toBe(600);
+  expect(rectOf(page.getByRole("region", { name: "Messages" }).element())).toEqual(before);
+  host.remove();
+});
+
+test("coming back keeps the folder and the search text", async () => {
+  await page.viewport(1280, 800);
+  withAccount(message(1));
+  native.search.mockResolvedValue(ok([message(5, { subject: "Invoice" })]));
+  const first = await render(MailPage, { profile: "p1" });
+  await page.getByRole("button", { name: "Sent", exact: true }).click();
+  await expect.element(page.getByRole("heading", { name: "Sent" })).toBeVisible();
+  await page.getByLabelText("Search this folder").fill("invoice");
+  await vi.waitFor(() => expect(native.search).toHaveBeenCalledWith("acc-1", "Sent", "invoice"));
+  await expect.element(page.getByText("Invoice", { exact: true })).toBeVisible();
+  await first.unmount();
+
+  await render(MailPage, { profile: "p1" });
+  await expect.element(page.getByRole("heading", { name: "Sent" })).toBeVisible();
+  await expect.element(page.getByLabelText("Search this folder")).toHaveValue("invoice");
+  await expect.element(page.getByText("Invoice", { exact: true })).toBeVisible();
+  expect(native.accounts).toHaveBeenCalledTimes(1);
+});
+
+test("another profile gets its own fresh Mail", async () => {
+  await page.viewport(1280, 800);
+  withAccount(message(1));
+  const first = await render(MailPage, { profile: "p1" });
+  await page.getByRole("button", { name: "Sent", exact: true }).click();
+  await expect.element(page.getByRole("heading", { name: "Sent" })).toBeVisible();
+  await first.unmount();
+
+  await render(MailPage, { profile: "p2" });
+  await expect.element(page.getByRole("heading", { name: "All inboxes" })).toBeVisible();
+  expect(native.accounts).toHaveBeenCalledTimes(2);
+});
+
+test("an unsent message is still being written after coming back", async () => {
+  await page.viewport(1280, 800);
+  withAccount(message(1));
+  const first = await render(MailPage, { profile: "p1" });
+  await expect.element(page.getByText("Ann Example")).toBeVisible();
+  await page.getByRole("button", { name: /^New message/u }).click();
+  await page.getByLabelText("Subject", { exact: true }).fill("Draft kept");
+  await first.unmount();
+
+  await render(MailPage, { profile: "p1" });
+  await expect.element(page.getByLabelText("Subject", { exact: true })).toHaveValue("Draft kept");
+  expect(native.accounts).toHaveBeenCalledTimes(1);
 });

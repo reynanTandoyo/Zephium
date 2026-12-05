@@ -29,6 +29,7 @@ vi.mock("$shared/ipc/bindings", async () => {
           unread: native.unread,
           total: native.unread,
           selectable: true,
+          counts_known: true,
         },
       ],
     }),

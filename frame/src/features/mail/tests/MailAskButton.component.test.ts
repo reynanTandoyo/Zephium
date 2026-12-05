@@ -27,7 +27,8 @@ vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
 vi.mock("$session/tools.svelte", () => ({ open: native.openTool }));
 vi.mock("$domain/tabs", async (original) => {
   const actual = await original<typeof import("$domain/tabs")>();
-  return { tabs: { ...actual.tabs, profile: () => ({ id: "p1", kind: native.kind }) } };
+  // No profile id: each page keeps its own store, so no state passes between tests.
+  return { tabs: { ...actual.tabs, profile: () => ({ kind: native.kind }) } };
 });
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");

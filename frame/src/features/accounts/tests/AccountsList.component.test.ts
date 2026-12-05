@@ -229,6 +229,48 @@ test("switching Calendar on for a Google mailbox signs in again for the calendar
   await expect.element(page.getByText("Account added.")).toBeVisible();
 });
 
+test("an automatic Google add returns to the list with the new account and reloads it once", async () => {
+  native.mailAccounts.mockResolvedValue(ok([]));
+  native.calendarAccounts.mockResolvedValue(ok([]));
+  native.builtIn.mockResolvedValue(["google"]);
+  native.signIn.mockResolvedValue(
+    ok({
+      handle: "h1",
+      provider: "google",
+      client_id: "",
+      tenant: null,
+      expires_in_secs: 600,
+      account_email: "me@gmail.com",
+    }),
+  );
+  native.test.mockResolvedValue(ok({ imap: null, smtp: null }));
+  native.add.mockResolvedValue(ok(googleMail()));
+  native.addCalendar.mockResolvedValue(ok(googleCalendar()));
+  render(AccountsList);
+  await page.getByRole("button", { name: "Add account" }).click();
+  await expect.element(page.getByRole("heading", { name: "Add an account" })).toBeVisible();
+  await page.getByRole("button", { name: "Google / Gmail" }).click();
+  await page.getByLabelText("Email address").fill("me@gmail.com");
+  expect(native.mailAccounts).toHaveBeenCalledTimes(1);
+
+  // After the sign-in the directory reads the accounts again, once.
+  native.mailAccounts.mockResolvedValue(ok([googleMail()]));
+  native.calendarAccounts.mockResolvedValue(ok([googleCalendar()]));
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
+
+  // No Test connection or Add account click: the list comes back by itself.
+  await expect.element(page.getByText("Account added.")).toBeVisible();
+  await expect
+    .element(page.getByRole("heading", { name: "Add an account" }))
+    .not.toBeInTheDocument();
+  await vi.waitFor(() => expect(accountRows().map((row) => row.dataset.kind)).toEqual(["google"]));
+  await expect.element(page.getByText("me@gmail.com")).toBeVisible();
+  expect(native.add).toHaveBeenCalledTimes(1);
+  expect(native.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", "Me");
+  expect(native.mailAccounts).toHaveBeenCalledTimes(2);
+  expect(native.calendarAccounts).toHaveBeenCalledTimes(2);
+});
+
 test("long addresses stay inside the row without horizontal overflow in en, de and ru", async () => {
   native.mailAccounts.mockResolvedValue(
     ok([

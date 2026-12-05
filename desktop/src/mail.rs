@@ -266,6 +266,9 @@ pub(crate) struct MailFolderV1 {
     pub(crate) unread: u32,
     pub(crate) total: u32,
     pub(crate) selectable: bool,
+    /// False while `unread` and `total` are the last saved figures and fresh
+    /// ones are still being read in the background (T-404).
+    pub(crate) counts_known: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Eq, PartialEq)]
@@ -791,6 +794,7 @@ fn folder_out(folder: &mail::Folder) -> MailFolderV1 {
         unread: folder.unread,
         total: folder.total,
         selectable: folder.selectable,
+        counts_known: folder.counts_known,
     }
 }
 
@@ -818,6 +822,7 @@ fn folder_from_record(record: &MailFolderRecord) -> MailFolderV1 {
         unread: record.unread,
         total: record.total,
         selectable: record.selectable,
+        counts_known: true,
     }
 }
 
@@ -1229,6 +1234,51 @@ struct Runtime {
     /// Accounts whose watcher stopped because the server refused the sign-in.
     /// They stay stopped until the account is updated or the person refreshes.
     sign_in_failed: Mutex<std::collections::HashSet<String>>,
+    /// Labels whose counts are being read in the background (T-404).
+    pending_counts: PendingCounts,
+}
+
+/// Per account, the folders whose counts a background read is still filling
+/// in. One read per account at a time.
+#[derive(Default)]
+struct PendingCounts(Mutex<HashMap<String, std::collections::HashSet<String>>>);
+
+impl PendingCounts {
+    fn lock(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<String, std::collections::HashSet<String>>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Records a read of `paths` for `account`; false when there is nothing
+    /// to read or a read for that account is already under way.
+    fn begin(&self, account: &str, paths: &[String]) -> bool {
+        let mut pending = self.lock();
+        if paths.is_empty() || pending.contains_key(account) {
+            return false;
+        }
+        pending.insert(account.to_owned(), paths.iter().cloned().collect());
+        true
+    }
+
+    fn finish(&self, account: &str) {
+        self.lock().remove(account);
+    }
+
+    /// Marks the folders still waiting for their counts.
+    fn mark(&self, account: &str, folders: &mut [MailFolderV1]) {
+        let pending = self.lock();
+        let Some(paths) = pending.get(account) else {
+            return;
+        };
+        for folder in folders {
+            if paths.contains(&folder.path) {
+                folder.counts_known = false;
+            }
+        }
+    }
 }
 
 fn runtime() -> std::sync::Arc<Runtime> {
@@ -1244,6 +1294,7 @@ fn runtime() -> std::sync::Arc<Runtime> {
                 .with_tokens(oauth::token_manager()),
                 watchers: Mutex::new(HashMap::new()),
                 sign_in_failed: Mutex::new(load_sign_in_failed()),
+                pending_counts: PendingCounts::default(),
             })
         })
         .clone()
@@ -1352,13 +1403,17 @@ async fn refresh_folders(
     runtime: &Runtime,
     account: &Account,
 ) -> Result<Vec<mail::Folder>, MailError> {
-    let mut live = runtime.engine.folders(account).await?;
+    let listed = runtime.engine.folders(account).await?;
     let id = account.id.clone();
-    let records: Vec<MailFolderRecord> = live.iter().map(folder_record).collect();
-    let before = db(move |cache| {
+    let (before, mut live) = db(move |cache| {
         let before = cache.folders(&id)?;
+        // Labels listed without counts keep what was saved (T-404), so no
+        // count drops to zero and no UIDVALIDITY is forgotten meanwhile.
+        let mut live = listed;
+        keep_saved_counts(&mut live, &before);
+        let records: Vec<MailFolderRecord> = live.iter().map(folder_record).collect();
         cache.replace_folders(&id, &records)?;
-        Ok(before)
+        Ok((before, live))
     })
     .await?;
     let mut change = if before.is_empty() {
@@ -1402,6 +1457,131 @@ async fn refresh_folders(
         );
     }
     Ok(live)
+}
+
+/// For folders listed without counts, takes the saved figures. The flag stays
+/// false: they are not fresh, and the background read replaces them.
+fn keep_saved_counts(live: &mut [mail::Folder], saved: &[MailFolderRecord]) {
+    for folder in live.iter_mut().filter(|folder| !folder.counts_known) {
+        if let Some(old) = saved.iter().find(|old| old.path == folder.path) {
+            folder.unread = old.unread;
+            folder.total = old.total;
+            folder.uid_validity = old.uid_validity;
+            folder.uid_next = old.uid_next;
+            folder.highest_modseq = old.highest_modseq;
+        }
+    }
+}
+
+/// The folders a listing left without counts.
+fn uncounted(live: &[mail::Folder]) -> Vec<String> {
+    live.iter()
+        .filter(|folder| folder.selectable && !folder.counts_known)
+        .map(|folder| folder.path.clone())
+        .collect()
+}
+
+/// Writes counts read later into saved folder records; a folder no longer
+/// saved is skipped.
+fn apply_saved_counts(records: &mut [MailFolderRecord], counts: &[mail::FolderCounts]) {
+    for counted in counts {
+        if let Some(record) = records.iter_mut().find(|r| r.path == counted.path) {
+            record.unread = counted.unread;
+            record.total = counted.total;
+            record.uid_validity = counted.uid_validity;
+            record.uid_next = counted.uid_next;
+            record.highest_modseq = counted.highest_modseq;
+        }
+    }
+}
+
+/// The background read of label counts (T-404): refused while a private
+/// window is in front or Mail is off, before reading and again before saving;
+/// saves the counts and announces them once at the end. The account is always
+/// released from `pending`, whatever happened.
+async fn fill_label_counts<C, S, SF>(
+    pending: &PendingCounts,
+    account: &str,
+    admit: impl Fn() -> Result<(), MailErrorV1>,
+    count: C,
+    save: S,
+    announce: impl FnOnce(),
+) -> Result<usize, MailErrorV1>
+where
+    C: std::future::Future<Output = Result<Vec<mail::FolderCounts>, MailError>>,
+    S: FnOnce(Vec<mail::FolderCounts>) -> SF,
+    SF: std::future::Future<Output = Result<(), MailError>>,
+{
+    let outcome = async {
+        admit()?;
+        let counts = count.await.map_err(MailErrorV1::from)?;
+        admit()?;
+        let read = counts.len();
+        save(counts).await.map_err(MailErrorV1::from)?;
+        Ok(read)
+    }
+    .await;
+    pending.finish(account);
+    if outcome.is_ok() {
+        announce();
+    }
+    outcome
+}
+
+/// Starts the background read of the labels `live` left without counts,
+/// unless one is already running for the account.
+fn spawn_label_counts(
+    app: &tauri::AppHandle,
+    runtime: &std::sync::Arc<Runtime>,
+    account: &Account,
+    live: &[mail::Folder],
+) {
+    let paths = uncounted(live);
+    if !runtime.pending_counts.begin(&account.id, &paths) {
+        return;
+    }
+    let app = app.clone();
+    let runtime = runtime.clone();
+    let account = account.clone();
+    tauri::async_runtime::spawn(async move {
+        let started = std::time::Instant::now();
+        let id = account.id.clone();
+        let saved_id = id.clone();
+        let admit_app = app.clone();
+        let outcome = fill_label_counts(
+            &runtime.pending_counts,
+            &id,
+            || {
+                if shutdown_started(&admit_app) {
+                    return Err(MailErrorV1::Internal);
+                }
+                admission(crate::private_window::private_in_front(), enabled())
+            },
+            runtime.engine.label_counts(&account, &paths),
+            move |counts| async move {
+                db(move |cache| {
+                    let mut records = cache.folders(&saved_id)?;
+                    apply_saved_counts(&mut records, &counts);
+                    cache.replace_folders(&saved_id, &records)
+                })
+                .await
+            },
+            || {
+                emit(
+                    &app,
+                    &MailChanged {
+                        account: id.clone(),
+                        kind: MailChangeKindV1::Counts,
+                        folder: None,
+                        unread: 0,
+                        new_messages: 0,
+                    },
+                );
+            },
+        )
+        .await;
+        log_ms("label_counts", outcome.is_ok(), started);
+    });
 }
 
 /// Runs the account's rules over the Inbox mail a sync just found (UIDs from
@@ -2316,12 +2496,17 @@ pub(crate) async fn mail_folders(
     let app = caller.app_handle().clone();
     let outcome = async {
         let account = load_account(&account).await?;
+        let runtime = runtime();
         let id = account.id.clone();
         let cached = db(move |cache| cache.folders(&id)).await?;
         if !cached.is_empty() {
-            return Ok(cached.iter().map(folder_from_record).collect());
+            let mut folders: Vec<MailFolderV1> = cached.iter().map(folder_from_record).collect();
+            runtime.pending_counts.mark(&account.id, &mut folders);
+            return Ok(folders);
         }
-        let live = refresh_folders(&app, &runtime(), &account).await?;
+        let live = refresh_folders(&app, &runtime, &account).await?;
+        // The list comes first; label counts follow by event (T-404).
+        spawn_label_counts(&app, &runtime, &account, &live);
         Ok::<_, MailError>(live.iter().map(folder_out).collect())
     }
     .await;
@@ -2344,6 +2529,8 @@ pub(crate) async fn mail_sync(caller: WebviewWindow, account: String) -> Reply<V
         // watcher that had stopped on a refusal.
         set_sign_in_failed(&app, &runtime, &account.id, false);
         let _ = start_watcher(&app, &runtime, &account.id, false);
+        // The list comes first; label counts follow by event (T-404).
+        spawn_label_counts(&app, &runtime, &account, &live);
         Ok::<_, MailError>(live.iter().map(folder_out).collect())
     }
     .await;
@@ -3463,6 +3650,7 @@ mod tests {
             uid_next: Some(uid_next),
             highest_modseq: None,
             selectable: true,
+            counts_known: true,
         }
     }
 
@@ -3503,6 +3691,210 @@ mod tests {
             "only the inbox raises NewMail"
         );
         assert_eq!(classify(&[], &new_mail), None);
+    }
+
+    fn label(path: &str) -> mail::Folder {
+        mail::Folder {
+            counts_known: false,
+            unread: 0,
+            total: 0,
+            uid_validity: None,
+            uid_next: None,
+            ..folder(path, 0, 0, 0)
+        }
+    }
+
+    fn counted(path: &str, unread: u32, total: u32) -> mail::FolderCounts {
+        mail::FolderCounts {
+            path: path.into(),
+            unread,
+            total,
+            uid_validity: Some(9),
+            uid_next: Some(total + 1),
+            highest_modseq: None,
+        }
+    }
+
+    #[test]
+    fn labels_listed_without_counts_keep_the_saved_counts_and_uidvalidity() {
+        let saved = [record("INBOX", 10, 1, 9), record("Label/a", 7, 2, 6)];
+        let mut live = [
+            folder("INBOX", 11, 2, 10),
+            label("Label/a"),
+            label("Label/new"),
+        ];
+        keep_saved_counts(&mut live, &saved);
+        // A counted folder keeps its fresh figures.
+        assert_eq!(
+            (live[0].unread, live[0].total, live[0].uid_next),
+            (2, 10, Some(11))
+        );
+        // A label takes what was saved, UIDVALIDITY included, and still says
+        // its counts are not fresh.
+        assert_eq!((live[1].unread, live[1].total), (2, 6));
+        assert_eq!((live[1].uid_validity, live[1].uid_next), (Some(1), Some(7)));
+        assert!(!live[1].counts_known);
+        // A label never saved stays empty until its counts arrive.
+        assert_eq!((live[2].unread, live[2].uid_validity), (0, None));
+        // Nothing moved, so nothing is announced.
+        assert_eq!(classify(&saved, &live[1..2]), None);
+        assert_eq!(uncounted(&live), ids(&["Label/a", "Label/new"]));
+        let dto = folder_out(&live[1]);
+        assert!(!dto.counts_known);
+        assert!(folder_out(&live[0]).counts_known);
+    }
+
+    #[test]
+    fn saved_folders_take_the_counts_read_later_and_skip_a_removed_one() {
+        let mut records = [record("INBOX", 10, 1, 9), record("Label/a", 7, 2, 6)];
+        apply_saved_counts(
+            &mut records,
+            &[counted("Label/a", 3, 8), counted("Label/gone", 1, 1)],
+        );
+        assert_eq!((records[1].unread, records[1].total), (3, 8));
+        assert_eq!(
+            (records[1].uid_validity, records[1].uid_next),
+            (Some(9), Some(9))
+        );
+        assert_eq!((records[0].unread, records[0].total), (1, 9));
+    }
+
+    #[test]
+    fn a_folder_reads_counts_known_false_until_its_background_read_ends() {
+        let pending = PendingCounts::default();
+        let mut folders = [
+            folder_from_record(&record("INBOX", 1, 0, 0)),
+            folder_from_record(&record("Label/a", 1, 0, 0)),
+        ];
+        assert!(!pending.begin("acc", &[]), "nothing to read starts nothing");
+        assert!(pending.begin("acc", &ids(&["Label/a"])));
+        assert!(
+            !pending.begin("acc", &ids(&["Label/a"])),
+            "one read per account"
+        );
+        pending.mark("acc", &mut folders);
+        assert!(folders[0].counts_known);
+        assert!(!folders[1].counts_known);
+        let mut other = [folder_from_record(&record("Label/a", 1, 0, 0))];
+        pending.mark("other", &mut other);
+        assert!(other[0].counts_known, "another account is not affected");
+        pending.finish("acc");
+        let mut after = [folder_from_record(&record("Label/a", 1, 0, 0))];
+        pending.mark("acc", &mut after);
+        assert!(after[0].counts_known);
+        assert!(
+            pending.begin("acc", &ids(&["Label/a"])),
+            "a later read may start"
+        );
+    }
+
+    #[test]
+    fn the_background_read_saves_and_announces_once_and_releases_the_account() {
+        let pending = PendingCounts::default();
+        assert!(pending.begin("acc", &ids(&["Label/a", "Label/b"])));
+        let saved = std::cell::RefCell::new(Vec::new());
+        let announced = std::cell::Cell::new(0);
+        let outcome = tauri::async_runtime::block_on(fill_label_counts(
+            &pending,
+            "acc",
+            || Ok(()),
+            async { Ok(vec![counted("Label/a", 1, 2), counted("Label/b", 0, 0)]) },
+            |counts| {
+                saved.borrow_mut().extend(counts);
+                async { Ok(()) }
+            },
+            || announced.set(announced.get() + 1),
+        ));
+        assert_eq!(outcome, Ok(2));
+        assert_eq!(saved.borrow().len(), 2);
+        assert_eq!(announced.get(), 1);
+        assert!(
+            pending.begin("acc", &ids(&["Label/a"])),
+            "the account was released"
+        );
+    }
+
+    #[test]
+    fn the_background_read_is_refused_while_private_or_off_and_for_an_unknown_account() {
+        for (refusal, expected) in [
+            (admission(true, true), MailErrorV1::Private),
+            (admission(false, false), MailErrorV1::Disabled),
+        ] {
+            let pending = PendingCounts::default();
+            assert!(pending.begin("acc", &ids(&["Label/a"])));
+            let asked = std::cell::Cell::new(false);
+            let saved = std::cell::Cell::new(false);
+            let announced = std::cell::Cell::new(false);
+            let outcome = tauri::async_runtime::block_on(fill_label_counts(
+                &pending,
+                "acc",
+                || refusal,
+                async {
+                    asked.set(true);
+                    Ok(vec![counted("Label/a", 1, 1)])
+                },
+                |_| {
+                    saved.set(true);
+                    async { Ok(()) }
+                },
+                || announced.set(true),
+            ));
+            assert_eq!(outcome, Err(expected));
+            assert!(!asked.get(), "the server is not asked");
+            assert!(!saved.get());
+            assert!(!announced.get());
+            assert!(
+                pending.begin("acc", &ids(&["Label/a"])),
+                "the account was released"
+            );
+        }
+
+        // The account vanished: the engine's refusal reaches the log as a code
+        // and nothing is saved or announced.
+        let pending = PendingCounts::default();
+        assert!(pending.begin("acc", &ids(&["Label/a"])));
+        let saved = std::cell::Cell::new(false);
+        let announced = std::cell::Cell::new(false);
+        let outcome = tauri::async_runtime::block_on(fill_label_counts(
+            &pending,
+            "acc",
+            || Ok(()),
+            async { Err(MailError::NotFound) },
+            |_| {
+                saved.set(true);
+                async { Ok(()) }
+            },
+            || announced.set(true),
+        ));
+        assert_eq!(outcome, Err(MailErrorV1::NotFound));
+        assert!(!saved.get());
+        assert!(!announced.get());
+
+        // A private window that came to the front while the counts were read:
+        // they are dropped, not saved, and nothing is announced.
+        let pending = PendingCounts::default();
+        assert!(pending.begin("acc", &ids(&["Label/a"])));
+        let calls = std::cell::Cell::new(0);
+        let saved = std::cell::Cell::new(false);
+        let announced = std::cell::Cell::new(false);
+        let outcome = tauri::async_runtime::block_on(fill_label_counts(
+            &pending,
+            "acc",
+            || {
+                calls.set(calls.get() + 1);
+                admission(calls.get() > 1, true)
+            },
+            async { Ok(vec![counted("Label/a", 1, 1)]) },
+            |_| {
+                saved.set(true);
+                async { Ok(()) }
+            },
+            || announced.set(true),
+        ));
+        assert_eq!(outcome, Err(MailErrorV1::Private));
+        assert!(!saved.get(), "dropped, not saved");
+        assert!(!announced.get());
+        assert!(pending.begin("acc", &ids(&["Label/a"])));
     }
 
     fn ids(list: &[&str]) -> Vec<String> {

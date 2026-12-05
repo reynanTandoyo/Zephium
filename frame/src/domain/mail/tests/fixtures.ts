@@ -45,4 +45,5 @@ export const folder = (
   unread,
   total: unread,
   selectable: true,
+  counts_known: true,
 });

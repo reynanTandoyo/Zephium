@@ -21,6 +21,7 @@ const folder = (path: string, role: MailFolderV1["role"], unread = 0): MailFolde
   unread,
   total: unread,
   selectable: true,
+  counts_known: true,
 });
 
 export const folders: MailFolderV1[] = [

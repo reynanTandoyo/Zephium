@@ -1,12 +1,16 @@
+import { SvelteSet } from "svelte/reactivity";
 import { commands } from "$shared/ipc/bindings";
 import type {
   MailAccountUpdateV1,
   MailAccountV1,
   MailBodyV1,
   MailChanged,
+  MailDeleteImpactV1,
+  MailErrorV1,
   MailFlagV1,
   MailFolderRoleV1,
   MailFolderV1,
+  MailSourceV1,
   MailtoV1,
 } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
@@ -21,7 +25,7 @@ import {
 } from "./call";
 import { composeFor, withSignature, type ComposeMode } from "./compose";
 import { ComposeSession } from "./compose.svelte";
-import { buildThreads, rowKey, type MailRow } from "./thread";
+import { buildThreads, rowKey, type MailRow, type MailThread } from "./thread";
 
 const PAGE_SIZE = 50;
 /** The combined view over every account's inbox. */
@@ -54,7 +58,18 @@ const noRemote = (): RemoteImages => ({ state: "idle", images: {}, error: null }
 
 /** An action that could not be completed, shown until dismissed. */
 type MailNotice = {
-  action: "flag" | "move" | "delete" | "archive" | "junk" | "sync" | "open" | "account" | "order";
+  action:
+    | "flag"
+    | "move"
+    | "copy"
+    | "folder"
+    | "delete"
+    | "archive"
+    | "junk"
+    | "sync"
+    | "open"
+    | "account"
+    | "order";
   error: MailFailure | "no_folder";
 };
 
@@ -132,6 +147,13 @@ export class MailStore {
   pendingLink = $state.raw<MailtoV1 | null>(null);
   /** Rows with an action in flight; they render as pending, unchanged. */
   pending = $state.raw<readonly string[]>([]);
+  /**
+   * The conversations chosen in the list, by thread key (T-358). A key whose
+   * conversation left the list chooses nothing.
+   */
+  readonly selected = new SvelteSet<string>();
+  /** Where a Shift range starts: the last conversation chosen on its own. */
+  anchor = $state<string | null>(null);
 
   /** `next_before` per `account/folder` source; null means the end was reached. */
   private cursors = $state.raw<Readonly<Record<string, number | null>>>({});
@@ -312,6 +334,7 @@ export class MailStore {
     this.selection = { account, folder };
     this.query = "";
     this.open = null;
+    this.clearSelection();
     this.notice = null;
     return this.loadList();
   }
@@ -516,6 +539,7 @@ export class MailStore {
   search(query: string) {
     this.query = query;
     this.open = null;
+    this.clearSelection();
     return this.loadList();
   }
 
@@ -742,7 +766,262 @@ export class MailStore {
       this.patchRows(group.rows, () => null);
     }
     this.markPending(movable, false);
+    // Moved (or archived, or marked junk): nothing chosen is left to act on.
+    if (allOk) this.clearSelection();
     return allOk;
+  }
+
+  /**
+   * Copies the rows into a folder of their own account (T-356), one command
+   * per source folder. The rows stay where they are; nothing is shown as
+   * copied before the server answered. Rows of another account cannot be
+   * copied there: that is refused before anything is sent.
+   */
+  async copy(rows: readonly MailRow[], destination: { account: string; folder: string }) {
+    if (!rows.length) return true;
+    if (rows.some((row) => row.account !== destination.account)) {
+      this.notice = { action: "copy", error: "invalid_input" };
+      return false;
+    }
+    const copyable = rows.filter((row) => row.folder !== destination.folder);
+    if (!copyable.length) return true;
+    this.markPending(copyable, true);
+    let allOk = true;
+    for (const group of this.grouped(copyable)) {
+      const outcome = await callMail(
+        () =>
+          commands.mailCopy(
+            group.account,
+            group.folder,
+            group.rows.map((r) => r.message.uid),
+            destination.folder,
+          ),
+        WRITE_TIMEOUT,
+        this.lifetime.signal,
+      );
+      if (outcome.ok === "aborted") return false;
+      if (!outcome.ok) {
+        allOk = false;
+        this.failedAction("copy", outcome.error);
+      }
+    }
+    this.markPending(copyable, false);
+    return allOk;
+  }
+
+  /**
+   * A message's raw source for "View source" (T-356): the text, cut by the
+   * backend at its bound and marked when it was, or why it could not be read.
+   */
+  async source(row: MailRow): Promise<MailOutcome<MailSourceV1>> {
+    const outcome = await callMail(
+      () => commands.mailSource(row.account, row.folder, row.message.uid),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return { ok: false, error: "unavailable" };
+    if (!outcome.ok && unreachable(outcome.error)) this.cut = true;
+    return outcome;
+  }
+
+  // Choosing several conversations (T-358) -----------------------------------
+
+  /** Picks only this conversation; it becomes the anchor of a range. */
+  selectOnly(thread: MailThread) {
+    this.selected.clear();
+    this.selected.add(thread.key);
+    this.anchor = thread.key;
+  }
+
+  /** Adds or removes one conversation (Ctrl or Cmd click). */
+  toggleSelect(thread: MailThread) {
+    if (this.selected.has(thread.key)) this.selected.delete(thread.key);
+    else this.selected.add(thread.key);
+    this.anchor = thread.key;
+  }
+
+  /** Picks every conversation from the anchor to this one (Shift click). */
+  selectRange(thread: MailThread) {
+    const keys = this.threads.map((candidate) => candidate.key);
+    const from = this.anchor === null ? -1 : keys.indexOf(this.anchor);
+    const to = keys.indexOf(thread.key);
+    if (from < 0 || to < 0) {
+      this.selectOnly(thread);
+      return;
+    }
+    const [low, high] = from <= to ? [from, to] : [to, from];
+    this.selected.clear();
+    for (const key of keys.slice(low, high + 1)) this.selected.add(key);
+  }
+
+  clearSelection() {
+    if (this.selected.size === 0 && this.anchor === null) return;
+    this.selected.clear();
+    this.anchor = null;
+  }
+
+  /** Every message of the chosen conversations still in the list. */
+  selectedRows(): MailRow[] {
+    return this.threads
+      .filter((thread) => this.selected.has(thread.key))
+      .flatMap((thread) => thread.rows);
+  }
+
+  /**
+   * What an action applies to: the chosen conversations when more than one
+   * is chosen, else the given conversation or the open one.
+   */
+  actionRows(fallback?: MailThread): MailRow[] {
+    const chosen = this.threads.filter((thread) => this.selected.has(thread.key));
+    if (chosen.length > 1) return chosen.flatMap((thread) => thread.rows);
+    if (fallback) return [...fallback.rows];
+    const openKey = this.open?.row.key;
+    const open = openKey
+      ? this.threads.find((thread) => thread.rows.some((row) => row.key === openKey))
+      : undefined;
+    return open ? [...open.rows] : [];
+  }
+
+  // Folders (T-357) -----------------------------------------------------------
+
+  /** System folders (any role) can be neither renamed, moved nor deleted. */
+  isProtected(folder: MailFolderV1) {
+    return folder.role !== "other";
+  }
+
+  /** The delimiter of an account's folder, else the account's, else `/`. */
+  private delimiterOf(account: string, path: string) {
+    const folders = this.folders[account] ?? [];
+    return (
+      folders.find((folder) => folder.path === path)?.delimiter ??
+      folders.find((folder) => folder.delimiter)?.delimiter ??
+      "/"
+    );
+  }
+
+  private parentOf(account: string, path: string): string | null {
+    const delimiter = this.delimiterOf(account, path);
+    const at = path.lastIndexOf(delimiter);
+    return at > 0 ? path.slice(0, at) : null;
+  }
+
+  private leafOf(account: string, path: string) {
+    const delimiter = this.delimiterOf(account, path);
+    return path.slice(path.lastIndexOf(delimiter) + delimiter.length);
+  }
+
+  /**
+   * Runs one folder command; on success the account's folders are read again
+   * and the answer comes back wrapped (a command may answer `null`), else null.
+   */
+  private async folderCommand<T>(
+    account: string,
+    run: () => Promise<{ status: "ok"; data: T } | { status: "error"; error: MailErrorV1 }>,
+  ): Promise<{ value: T } | null> {
+    const outcome = await callMail(run, WRITE_TIMEOUT, this.lifetime.signal);
+    if (outcome.ok === "aborted") return null;
+    if (!outcome.ok) {
+      this.failedAction("folder", outcome.error);
+      return null;
+    }
+    await this.loadFolders(account);
+    return { value: outcome.value };
+  }
+
+  /** The selection followed a folder from `from` to `to` (a rename or move). */
+  private followFolder(account: string, from: string, to: string) {
+    if (this.selection.account !== account) return;
+    const current = this.selection.folder;
+    const delimiter = this.delimiterOf(account, to);
+    if (current !== from && !current.startsWith(from + delimiter)) return;
+    this.selection = { account, folder: to + current.slice(from.length) };
+    void this.loadList();
+  }
+
+  /** Creates a folder under `parent` (or at the top) and returns its path. */
+  async createFolder(account: string, parent: string | null, name: string) {
+    const created = await this.folderCommand(account, () =>
+      commands.mailCreateFolder(account, parent, name),
+    );
+    return created?.value ?? null;
+  }
+
+  /** Renames a folder in place; the selection follows it. Returns the new path. */
+  async renameFolder(account: string, path: string, newName: string) {
+    const parent = this.parentOf(account, path);
+    const renamed = await this.folderCommand(account, () =>
+      commands.mailRenameFolder(account, path, parent, newName),
+    );
+    if (renamed !== null) this.followFolder(account, path, renamed.value);
+    return renamed?.value ?? null;
+  }
+
+  /** Moves a folder under `newParent` (or to the top), keeping its name. */
+  async moveFolder(account: string, path: string, newParent: string | null) {
+    const leaf = this.leafOf(account, path);
+    const moved = await this.folderCommand(account, () =>
+      commands.mailRenameFolder(account, path, newParent, leaf),
+    );
+    if (moved !== null) this.followFolder(account, path, moved.value);
+    return moved?.value ?? null;
+  }
+
+  /** What deleting a folder would remove, for the confirmation to name. */
+  async deleteImpact(account: string, path: string): Promise<MailOutcome<MailDeleteImpactV1>> {
+    const outcome = await callMail(
+      () => commands.mailFolderDeleteImpact(account, path),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return { ok: false, error: "unavailable" };
+    return outcome;
+  }
+
+  /**
+   * Deletes a folder (and the folders below it when `withSubfolders`, after
+   * the person confirmed the impact). A selected folder inside it gives way
+   * to the account's Inbox.
+   */
+  async deleteFolder(account: string, path: string, withSubfolders = false) {
+    const done = await this.folderCommand(account, () =>
+      commands.mailDeleteFolder(account, path, withSubfolders),
+    );
+    if (done === null) return false;
+    const delimiter = this.delimiterOf(account, path);
+    const current = this.selection.folder;
+    if (
+      this.selection.account === account &&
+      (current === path || current.startsWith(path + delimiter))
+    ) {
+      await this.select(account, this.inboxOf(account)?.path ?? "INBOX");
+    }
+    return true;
+  }
+
+  /** Marks every message of a folder read; returns how many were marked. */
+  async markFolderRead(account: string, path: string) {
+    const marked = await this.folderCommand(account, () =>
+      commands.mailMarkFolderRead(account, path),
+    );
+    if (marked !== null && this.showsFolder(account, path)) void this.loadList(true);
+    return marked?.value ?? null;
+  }
+
+  /**
+   * Empties Trash or Junk. `expectedCount` is what the person confirmed; the
+   * backend refuses when the folder holds more by then. Returns how many went.
+   */
+  async emptyFolder(account: string, path: string, expectedCount: number) {
+    const removed = await this.folderCommand(account, () =>
+      commands.mailEmptyFolder(account, path, expectedCount),
+    );
+    if (removed !== null && this.showsFolder(account, path)) void this.loadList(true);
+    return removed?.value ?? null;
+  }
+
+  /** The list shows this folder now (on its own or as an inbox of all inboxes). */
+  private showsFolder(account: string, path: string) {
+    return this.sources().some((source) => source.account === account && source.folder === path);
   }
 
   /** Moves to the account's folder with this role, or says there is none. */
@@ -801,6 +1080,7 @@ export class MailStore {
     }
     this.markPending(rows, false);
     if (unconfirmed.length) this.permanentDelete = unconfirmed;
+    if (allOk) this.clearSelection();
     return allOk;
   }
 

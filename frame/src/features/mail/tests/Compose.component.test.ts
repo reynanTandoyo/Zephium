@@ -134,7 +134,7 @@ test("a reply quotes the original and threads it", async () => {
   native.send.mockResolvedValue(ok({ sent: true, saved_copy: true }));
   render(MailPage);
   await page.getByRole("button", { name: /Plan/u }).click();
-  await page.getByRole("button", { name: "Reply (R)" }).click();
+  await page.getByRole("button", { name: "Reply", exact: true }).click();
   await expect.element(page.getByLabelText("Subject")).toHaveValue("Re: Plan");
   await expect
     .element(page.getByLabelText("To", { exact: true }))

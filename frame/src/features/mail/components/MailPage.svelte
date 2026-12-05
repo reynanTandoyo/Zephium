@@ -4,8 +4,38 @@
   setup. Rust owns accounts and servers; this page shows what the store
   last read and what each action's answer said.
 -->
+<script lang="ts" module>
+  import {
+    holdMailStore,
+    mailStoreFor,
+    mailtoInbox,
+    MailStore,
+    releaseMailStore,
+    type MailRow,
+    type MailThread,
+  } from "$domain/mail";
+
+  /** New-mail toast clicks each kept store has already answered. */
+  const handledInboxRequests = new WeakMap<MailStore, number>();
+
+  /**
+   * The profile's kept store. A store first made while a page is mounting
+   * would have its derived values owned by that page and go stale once it
+   * closes, so it is made under its own root.
+   */
+  function keptStore(profileId: string): MailStore {
+    // The root holds no effects, so it is never torn down; the cache disposes
+    // the store itself.
+    let store: MailStore | undefined;
+    $effect.root(() => {
+      store = mailStoreFor(profileId);
+    });
+    return store!;
+  }
+</script>
+
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
   import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
   import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
@@ -23,16 +53,17 @@
   import * as m from "$shared/i18n/messages";
   import type { AddedAccounts } from "$domain/account-setup";
   import { AiApps, askRequest, type AskRequest } from "$domain/ai";
+  import { mailAskRefs } from "$domain/mail";
   import { preferences } from "$domain/preferences";
   import { tabs } from "$domain/tabs";
   import * as tools from "$session/tools.svelte";
-  import { mailAskRefs, mailtoInbox, MailStore, type MailRow, type MailThread } from "$domain/mail";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
   import Menu from "$shared/ui/Menu";
   import type { MenuEntry } from "$shared/ui/Menu";
   import SearchField from "$shared/ui/SearchField";
+  import { tooltip } from "$shared/ui/Tooltip";
   import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
   import FolderTree from "./FolderTree.svelte";
@@ -41,24 +72,31 @@
   import { KEYS, shortcutFor, type MailShortcut } from "../lib/shortcuts";
   import { folderLabel, reasonText, tip } from "../lib/text";
 
-  // Kept for the account right-click menu (T-366); not rendered (T-335).
-  let { onopenaccounts: _onopenaccounts }: { onopenaccounts?: () => void } = $props();
+  let {
+    // Kept for the account right-click menu (T-366); not rendered (T-335).
+    onopenaccounts: _onopenaccounts,
+    profile,
+  }: { onopenaccounts?: () => void; profile?: string } = $props();
 
-  const store = new MailStore();
+  // The shell keys this page by profile, so the id is read once. A profile's
+  // store outlives the page (T-343): leaving Mail and coming back shows the
+  // same folder, message, search, scroll and draft, refreshed quietly. With no
+  // profile there is nothing to key a kept store by, so the page owns its own.
   // Mail's settings live in Settings > Mail, reached from the profile menu
   // (T-335, T-526); this page shows the mail itself or the account setup.
-  type View = "mail" | "add";
-  let view = $state<View>("mail");
-  let search = $state("");
+  const profileId = untrack(() => profile ?? tabs.profile()?.id ?? null);
+  const store = profileId === null ? new MailStore() : keptStore(profileId);
   let searchField = $state<HTMLInputElement | undefined>();
   let list = $state<ReturnType<typeof MessageList> | undefined>();
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   onMount(() => {
+    if (profileId !== null) holdMailStore(profileId);
     void store.start();
     return () => {
       clearTimeout(searchTimer);
-      store.dispose();
+      if (profileId === null) store.dispose();
+      else releaseMailStore(profileId);
     };
   });
 
@@ -67,12 +105,17 @@
   $effect(() => {
     if (!mailtoInbox.pending || store.accountsState !== "ready" || !store.accounts.length) return;
     const link = mailtoInbox.take();
-    if (link && store.startComposeFromLink(link)) view = "mail";
+    if (link && store.startComposeFromLink(link)) store.view = "mail";
   });
 
-  // A clicked new-mail toast: back from the account setup to the inboxes.
+  // A clicked new-mail toast: back from the account setup to the inboxes. The
+  // store is kept across visits, so a click is handled once, also one that
+  // came while Mail was hidden.
   $effect(() => {
-    if (store.inboxRequests > 0) view = "mail";
+    const requests = store.inboxRequests;
+    if (requests <= (handledInboxRequests.get(store) ?? 0)) return;
+    handledInboxRequests.set(store, requests);
+    store.view = "mail";
   });
 
   // A question takes focus on its safe answer, never on the destructive one.
@@ -93,7 +136,7 @@
   const ready = $derived(store.open?.state === "ready" ? store.open : null);
   const row = $derived(ready?.row ?? null);
   const showSetup = $derived(
-    view === "add" || (store.accountsState === "ready" && store.accounts.length === 0),
+    store.view === "add" || (store.accountsState === "ready" && store.accounts.length === 0),
   );
   const detailShown = $derived(store.compose !== null || store.open !== null);
   const title = $derived.by(() => {
@@ -111,21 +154,21 @@
   });
 
   function onsearch(value: string) {
-    search = value;
+    store.searchText = value;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => void store.search(value), 300);
   }
 
   function clearSearch() {
     clearTimeout(searchTimer);
-    search = "";
+    store.searchText = "";
     void store.search("");
   }
 
   async function added(accounts: AddedAccounts) {
     // The calendar half of the same sign-in reports itself through Calendar's own events.
     if (accounts.mail) await store.accountAdded(accounts.mail);
-    view = "mail";
+    store.view = "mail";
   }
 
   function openThread(thread: MailThread) {
@@ -179,7 +222,7 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    if (view !== "mail" || store.compose) return;
+    if (store.view !== "mail" || store.compose) return;
     // An open menu (Move, Ask AI) keeps its own arrows, letters and Enter.
     if (event.target instanceof Element && event.target.closest("[role=menu]")) return;
     const action = shortcutFor(event);
@@ -195,6 +238,17 @@
   }
 
   const selectedRows = (): MailRow[] => (row ? [row] : []);
+
+  /** Gives the menu trigger inside `box` the shared tooltip, keeping its own name. */
+  function triggerTooltip(box: HTMLElement, label: string) {
+    const button = box.querySelector<HTMLElement>("button");
+    if (!button) return;
+    const handle = tooltip(button, { label });
+    return {
+      update: (next: string) => handle.update({ label: next }),
+      destroy: () => handle.destroy(),
+    };
+  }
 
   // Ask AI (T-454): offered only while AI is on, outside a private window, and
   // an AI app on this PC is installed and signed in. Choosing an action hands
@@ -248,7 +302,7 @@
         colourSeed={store.accounts.length}
         options={{ focus: "mail" }}
         onadded={(accounts) => void added(accounts)}
-        oncancel={store.accounts.length ? () => (view = "mail") : undefined}
+        oncancel={store.accounts.length ? () => (store.view = "mail") : undefined}
       />
     </div>
   {:else}
@@ -288,7 +342,7 @@
             label={m.mail_search()}
             placeholder={m.mail_search()}
             size="page"
-            value={search}
+            value={store.searchText}
             bind:ref={searchField}
             oninput={onsearch}
             onsubmit={(value) => {
@@ -296,7 +350,7 @@
               void store.search(value);
             }}
           />
-          {#if search}
+          {#if store.searchText}
             <Button variant="ghost" size="compact" onclick={clearSearch}
               >{m.mail_search_clear()}</Button
             >
@@ -321,68 +375,74 @@
           </Button>
           <IconButton
             icon={MailReply01Icon}
-            label={tip(m.mail_action_reply(), KEYS.reply)}
+            label={m.mail_action_reply()}
+            keys={KEYS.reply}
             disabled={!row}
             onclick={() => store.startCompose("reply")}
           />
           <IconButton
             icon={MailReplyAll01Icon}
-            label={tip(m.mail_action_reply_all(), KEYS.reply_all)}
+            label={m.mail_action_reply_all()}
+            keys={KEYS.reply_all}
             disabled={!row}
             onclick={() => store.startCompose("reply_all")}
           />
           <IconButton
             icon={Forward01Icon}
-            label={tip(m.mail_action_forward(), KEYS.forward)}
+            label={m.mail_action_forward()}
+            keys={KEYS.forward}
             disabled={!row}
             onclick={() => store.startCompose("forward")}
           />
           <span class="gap"></span>
           <IconButton
             icon={row?.message.flags.seen === false ? MailOpen01Icon : MailRemove01Icon}
-            label={tip(
-              row?.message.flags.seen === false
-                ? m.mail_action_mark_read()
-                : m.mail_action_mark_unread(),
-              KEYS.toggle_read,
-            )}
+            label={row?.message.flags.seen === false
+              ? m.mail_action_mark_read()
+              : m.mail_action_mark_unread()}
+            keys={KEYS.toggle_read}
             disabled={!row || store.isPending(row.key)}
             onclick={() => row && void store.setSeen([row], !row.message.flags.seen)}
           />
           <IconButton
             icon={Flag01Icon}
-            label={tip(
-              row?.message.flags.flagged ? m.mail_action_unflag() : m.mail_action_flag(),
-              KEYS.toggle_flag,
-            )}
+            label={row?.message.flags.flagged ? m.mail_action_unflag() : m.mail_action_flag()}
+            keys={KEYS.toggle_flag}
             active={row?.message.flags.flagged ?? false}
             disabled={!row || store.isPending(row.key)}
             onclick={() => row && void store.setFlagged([row], !row.message.flags.flagged)}
           />
           <IconButton
             icon={Archive02Icon}
-            label={tip(m.mail_action_archive(), KEYS.archive)}
+            label={m.mail_action_archive()}
+            keys={KEYS.archive}
             disabled={!row}
             onclick={() => void store.moveToRole(selectedRows(), "archive")}
           />
-          <Menu
-            label={m.mail_action_move()}
-            entries={[{ kind: "heading", label: m.mail_move_heading() }, ...moveEntries]}
-            align="end"
-            triggerClass="mail-move"
-            onselect={(path) => void store.move(selectedRows(), path)}
-          >
-            {#snippet trigger()}<Icon icon={FolderTransferIcon} size={16} />{/snippet}
-          </Menu>
+          <!-- The trigger is drawn inside Menu; this box adds no layout and only
+               gives that button the shared tooltip (T-339). -->
+          <span class="move-tip" use:triggerTooltip={m.mail_action_move()}>
+            <Menu
+              label={m.mail_action_move()}
+              entries={[{ kind: "heading", label: m.mail_move_heading() }, ...moveEntries]}
+              align="end"
+              triggerClass="mail-move"
+              onselect={(path) => void store.move(selectedRows(), path)}
+            >
+              {#snippet trigger()}<Icon icon={FolderTransferIcon} size={16} />{/snippet}
+            </Menu>
+          </span>
           <IconButton
             icon={SpamIcon}
-            label={tip(m.mail_action_junk(), KEYS.junk)}
+            label={m.mail_action_junk()}
+            keys={KEYS.junk}
             disabled={!row}
             onclick={() => void store.moveToRole(selectedRows(), "junk")}
           />
           <IconButton
             icon={Delete02Icon}
-            label={tip(m.mail_action_delete(), KEYS.delete)}
+            label={m.mail_action_delete()}
+            keys={KEYS.delete}
             disabled={!row}
             onclick={() => void store.remove(selectedRows())}
           />
@@ -585,6 +645,10 @@
 
   .bar :global(.back) {
     display: none;
+  }
+
+  .move-tip {
+    display: contents;
   }
 
   .bar :global(.mail-move) {

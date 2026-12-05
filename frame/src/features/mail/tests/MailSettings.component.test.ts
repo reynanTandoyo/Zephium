@@ -2,15 +2,20 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "$styles/global.css";
-import { MailStore } from "$domain/mail";
+import { disposeAllMailStores, MailStore } from "$domain/mail";
+import MailPage from "../components/MailPage.svelte";
 import MailSettings from "../components/MailSettings.svelte";
-import { account, failed, ok } from "./fixtures";
+import MailSettingsPage from "../components/MailSettingsPage.svelte";
+import { account, failed, folders, message, ok, pageOf } from "./fixtures";
 
 const native = vi.hoisted(() => ({
   order: vi.fn(),
   rules: vi.fn(),
   update: vi.fn(),
   clear: vi.fn(),
+  accounts: vi.fn(),
+  folders: vi.fn(),
+  messages: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -19,14 +24,36 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailRules: native.rules,
     mailUpdateAccount: native.update,
     mailClearCache: native.clear,
+    mailAccounts: native.accounts,
+    mailFolders: native.folders,
+    mailMessages: native.messages,
   });
 });
 
 afterEach(() => {
-  native.order.mockReset();
-  native.rules.mockReset();
-  native.update.mockReset();
-  native.clear.mockReset();
+  disposeAllMailStores();
+  for (const mock of Object.values(native)) mock.mockReset();
+});
+
+test("Mail mode and then Settings > Mail in one profile read the accounts once", async () => {
+  native.accounts.mockResolvedValue(ok([account]));
+  native.folders.mockResolvedValue(ok(folders));
+  native.messages.mockResolvedValue(pageOf([message(1)]));
+  native.rules.mockResolvedValue(ok([]));
+  const mail = await render(MailPage, { profile: "p-shared" });
+  await expect.element(page.getByText("Subject 1")).toBeVisible();
+  await mail.unmount();
+
+  const settings = await render(MailSettingsPage, { profile: "p-shared" });
+  // The kept accounts show at once, without a loading state.
+  expect(document.body.textContent).not.toContain("Loading…");
+  await expect.element(page.getByText(account.email).first()).toBeVisible();
+  expect(native.accounts).toHaveBeenCalledTimes(1);
+  await settings.unmount();
+
+  // Another profile reads its own accounts.
+  await render(MailSettingsPage, { profile: "p-other" });
+  await vi.waitFor(() => expect(native.accounts).toHaveBeenCalledTimes(2));
 });
 
 const three = [

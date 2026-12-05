@@ -4,6 +4,7 @@
   prefix sum. A row can be dragged to a folder.
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
   import * as m from "$shared/i18n/messages";
@@ -46,6 +47,47 @@
     virtual.scrollToIndex(threads.indexOf(thread));
   }
 
+  // The list position lives on the store so leaving Mail and coming back
+  // opens the list where it was (T-343). A new folder or search starts at the
+  // top; the offset is written back at most once per frame.
+  const sourceKey = () => `${store.selection.account}\n${store.selection.folder}\n${store.query}`;
+  let shownSource = untrack(sourceKey);
+  let scroller: HTMLElement | null = null;
+  $effect(() => {
+    const source = sourceKey();
+    if (source === shownSource) return;
+    shownSource = source;
+    store.listScroll = 0;
+    if (scroller) scroller.scrollTop = 0;
+  });
+
+  function keepPosition(element: HTMLElement) {
+    scroller = element;
+    const saved = untrack(() => store.listScroll);
+    if (saved > 0) element.scrollTop = saved;
+    let frame = 0;
+    let latest = element.scrollTop;
+    const write = () => {
+      frame = 0;
+      store.listScroll = latest;
+    };
+    const onscroll = () => {
+      latest = element.scrollTop;
+      if (!frame) frame = requestAnimationFrame(write);
+    };
+    element.addEventListener("scroll", onscroll, { passive: true });
+    return {
+      destroy() {
+        element.removeEventListener("scroll", onscroll);
+        if (scroller === element) scroller = null;
+        if (frame) {
+          cancelAnimationFrame(frame);
+          write();
+        }
+      },
+    };
+  }
+
   function nearEnd(event: Event) {
     const element = event.currentTarget as HTMLElement;
     if (element.scrollHeight - element.scrollTop - element.clientHeight < rowHeight * 6) {
@@ -83,7 +125,7 @@
       {store.searching ? m.mail_search_empty() : m.mail_empty_folder()}
     </p>
   {:else}
-    <div class="scroll" use:virtual.attach onscroll={nearEnd}>
+    <div class="scroll" use:virtual.attach use:keepPosition onscroll={nearEnd}>
       <ul
         role="listbox"
         aria-label={m.mail_list()}
