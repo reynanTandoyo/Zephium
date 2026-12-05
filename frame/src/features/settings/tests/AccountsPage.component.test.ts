@@ -79,11 +79,21 @@ test("Settings > Accounts lists every account once, with the Mail and Calendar s
   );
   expect(current).toEqual(["Accounts"]);
   await expect.element(screen.getByText("me@gmail.com", { exact: false }).first()).toBeVisible();
-  const rows = [...document.querySelectorAll<HTMLElement>(".entry")];
+  const rows = [...document.querySelectorAll<HTMLElement>(".entry:not(.add-entry)")];
   // The Google mailbox and calendar are one row; the password mailbox is another.
   expect(rows.map((row) => row.dataset.kind)).toEqual(["google", "imap"]);
-  expect(rows[0]!.querySelectorAll('[role="switch"][aria-checked="true"]')).toHaveLength(2);
-  const calendarSwitch = rows[1]!.querySelector<HTMLButtonElement>('[aria-label="Calendar"]')!;
+  // The switches live in each account's detail view, opened from its row.
+  const open = async (row: HTMLElement) => {
+    row.querySelector<HTMLButtonElement>(".row-button")!.click();
+    await expect.poll(() => document.querySelector(".detail")).not.toBeNull();
+    return document.querySelector<HTMLElement>(".detail")!;
+  };
+  const google = await open(rows[0]!);
+  expect(google.querySelectorAll('[role="switch"][aria-checked="true"]')).toHaveLength(2);
+  google.querySelector<HTMLButtonElement>(".detail-bar button")!.click();
+  await expect.poll(() => document.querySelector(".detail")).toBeNull();
+  const password = await open(document.querySelectorAll<HTMLElement>(".entry:not(.add-entry)")[1]!);
+  const calendarSwitch = password.querySelector<HTMLButtonElement>('[aria-label="Calendar"]')!;
   expect(calendarSwitch.disabled).toBe(true);
   await screen.unmount();
 });
@@ -113,28 +123,30 @@ test("adding an account swaps the list for the form inside the same card and nav
   await screen.unmount();
 });
 
-test("a feature that is switched off loses its switch in every row, and the page its place with both off", async () => {
+test("a feature that is switched off loses its switch in the account, and the page its place with both off", async () => {
   await page.viewport(1280, 860);
   await preferences.init();
   settings.select("accounts");
   const screen = await render(SettingsLookStage);
   await expect.element(screen.getByText("me@gmail.com", { exact: false }).first()).toBeVisible();
+  document.querySelector<HTMLElement>(".entry:not(.add-entry) .row-button")!.click();
+  await expect.poll(() => document.querySelector(".detail")).not.toBeNull();
   const names = () =>
-    [...document.querySelectorAll('.entry [role="switch"]')].map((el) =>
+    [...document.querySelectorAll('.detail [role="switch"]')].map((el) =>
       el.getAttribute("aria-label"),
     );
-  expect(names()).toEqual(["Mail", "Calendar", "Mail", "Calendar"]);
+  expect(names()).toEqual(["Mail", "Calendar"]);
   const flip = (feature: string, on: boolean) => {
     emitNativeEvent("uiCommand", `preference.${feature}.enabled=${on}`);
     flushSync();
   };
   flip("calendar", false);
-  await expect.poll(names).toEqual(["Mail", "Mail"]);
+  await expect.poll(names).toEqual(["Mail"]);
   flip("calendar", true);
   flip("mail", false);
-  await expect.poll(names).toEqual(["Calendar", "Calendar"]);
+  await expect.poll(names).toEqual(["Calendar"]);
   flip("calendar", false);
   // Neither feature is on: the page is gone and Features shows instead.
-  await expect.poll(() => document.querySelector(".entry")).toBeNull();
+  await expect.poll(() => document.querySelector(".accounts")).toBeNull();
   await screen.unmount();
 });

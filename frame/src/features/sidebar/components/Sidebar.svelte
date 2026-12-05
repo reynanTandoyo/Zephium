@@ -47,12 +47,16 @@
   // closes on the way in, and a tool asked for while in Work opens over its
   // canvas instead of beside it. Only Work has a canvas to open it over.
   let settledInMode = false;
+  // Ask is the exception (T-298): over a mode or Settings it is a sheet laid
+  // over the page by the shell, so it stays open across the switch.
   $effect(() => {
     const tool = tools.activeTool();
     const mode = inMode;
+    const sheetPage = mode || settings;
     const work = untrack(() => inWork);
     untrack(() => {
-      if (mode && tool !== null) {
+      if (tool === "ai") tools.followPage(sheetPage);
+      else if (mode && tool !== null) {
         tools.close();
         if (settledInMode && work)
           window.dispatchEvent(new CustomEvent("zephium:work-tool", { detail: tool }));
@@ -63,7 +67,9 @@
   // A tool stands in a panel beside the rail, which keeps the spaces, the
   // current tab, the way to all the others and the kept sites. Settings takes
   // the whole column for its sections.
-  let tool = $derived(inMode ? null : tools.activeTool());
+  let tool = $derived(
+    inMode || (settings && tools.activeTool() === "ai") ? null : tools.activeTool(),
+  );
   let navigating = $derived(settings);
   let paneled = $derived(settings || tool !== null);
   // Escape leaves a field typed in first, then the tool; whatever is open

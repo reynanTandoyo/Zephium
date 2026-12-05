@@ -67,6 +67,7 @@ const defaults = {
   "tabs.close-button": "hover",
   "mail.enabled": "true",
   "mail.notifications": "true",
+  "assist.keep_attachments": "false",
   "notifications.enabled": "true",
   "focus.notifications": "true",
   "work.notifications": "true",

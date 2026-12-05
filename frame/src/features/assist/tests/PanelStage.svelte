@@ -1,7 +1,7 @@
 <script lang="ts">
   import "$styles/global.css";
   import AssistPanel from "../components/AssistPanel.svelte";
-  import FrameStub from "./FrameStub.svelte";
+  import { loadToolFrame } from "$features/tools";
 
   let {
     profile,
@@ -21,14 +21,17 @@
 </script>
 
 <aside class="browser-sidebar stage" style:inline-size="{width}px" style:block-size="{height}px">
-  <AssistPanel
-    Frame={FrameStub}
-    {profile}
-    tool="ai"
-    state={draft}
-    edit={(patch) => Object.assign(draft, patch)}
-    {onclose}
-  />
+  <!-- The app's own tool frame, as the sidebar mounts it. -->
+  {#await loadToolFrame() then frame}
+    <AssistPanel
+      Frame={frame.default}
+      {profile}
+      tool="ai"
+      state={draft}
+      edit={(patch) => Object.assign(draft, patch)}
+      {onclose}
+    />
+  {/await}
 </aside>
 
 <style>

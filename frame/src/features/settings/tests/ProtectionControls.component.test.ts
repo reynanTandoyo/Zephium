@@ -18,6 +18,20 @@ vi.mock("$shared/i18n/messages", async (importOriginal) => {
 });
 
 vi.mock("$domain/blocker", () => ({
+  protection: {
+    snapshot: () => ({
+      site: null,
+      page_counts: { total: 0, ads: 0, trackers: 0, scripts: 0, elements: 0 },
+      total_counts: { total: 0, ads: 0, trackers: 0, scripts: 0, elements: 0 },
+      page_items: [],
+      recent_items: [],
+      paused: false,
+    }),
+    isLoading: () => false,
+    hasFailed: () => false,
+    reset: vi.fn(),
+    refresh: vi.fn().mockResolvedValue(undefined),
+  },
   blocker: {
     status: vi.fn(() => ({
       protection: "disabled",

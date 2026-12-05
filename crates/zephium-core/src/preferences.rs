@@ -73,6 +73,7 @@ pub const KEYS: &[&str] = &[
     "zoom.default",
     "privacy.smartscreen",
     "mail.notifications",
+    "assist.keep_attachments",
     "calendar.reminders",
     "calendar.default_reminder",
     "notifications.enabled",
@@ -472,6 +473,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "updates.auto-check"
         | "privacy.smartscreen"
         | "mail.notifications"
+        | "assist.keep_attachments"
         | "calendar.reminders"
         | "notifications.enabled"
         | "focus.notifications"

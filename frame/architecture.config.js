@@ -24,6 +24,7 @@ export const architecture = {
     "boundaries/files": [
       { category: "test", pattern: "**/*.test.ts" },
       { category: "entry", pattern: "src/entries/*.ts" },
+      { category: "tool-frame-host", pattern: "src/features/assist/tests/PanelStage.svelte" },
     ],
     "import/resolver": {
       typescript: {
@@ -60,6 +61,12 @@ export const architecture = {
                 },
               },
             },
+          },
+          // The assistant's tests mount the app's own tool frame (T-427) through the
+          // tools module's public entry, so a frame menu bug cannot hide behind a stub.
+          {
+            from: { file: { categories: "tool-frame-host" } },
+            allow: { to: { element: { type: "features", captured: { module: "tools" } } } },
           },
           // Settings edits the sites focus shuts with the same control as Time.
           {
