@@ -8,6 +8,7 @@ mod activity;
 mod agent_audit;
 #[cfg(feature = "work-execution")]
 mod agent_work;
+mod assist_meta;
 mod calendar;
 mod mail;
 mod work_document;
@@ -430,6 +431,8 @@ enum Cmd {
     Mail(Box<dyn FnOnce(&mut Hub) + Send>),
     /// Fork: runs a closure against the calendar cache on the actor thread.
     Calendar(Box<dyn FnOnce(&mut Hub) + Send>),
+    /// Fork: runs a closure against the saved-conversation labels on the actor thread.
+    AssistMeta(Box<dyn FnOnce(&mut Hub) + Send>),
     SiteOrigins(ProfileId, String, Box<dyn FnOnce(Vec<String>, bool) + Send>),
     Chats(ProfileId, u32, Sender<Vec<ChatSummary>>),
     Chat(ProfileId, String, Sender<Option<String>>),
@@ -2269,6 +2272,7 @@ fn actor(
             }
             Some(Cmd::Mail(job)) => job(&mut hub),
             Some(Cmd::Calendar(job)) => job(&mut hub),
+            Some(Cmd::AssistMeta(job)) => job(&mut hub),
             Some(Cmd::DiscardSessionBackup(profile, done)) => {
                 let result = if hub.knows(profile) || flush(&mut hub, &mut pending) {
                     hub.discard_session_backup(profile)

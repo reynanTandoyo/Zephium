@@ -37,6 +37,7 @@
     more = [],
     moreLabel,
     onmore,
+    closeLabel,
     caption = true,
     scrolls = true,
     children,
@@ -66,6 +67,8 @@
     more?: MenuEntry[];
     moreLabel?: string;
     onmore?: (id: string) => void;
+    /** Names the row that closes the tool; it is the only Close in the menu. */
+    closeLabel?: string;
     /** A finished tool does not describe itself as a layout study. */
     caption?: boolean;
     /** Set false when the view owns a scroller of its own, so the frame does
@@ -88,7 +91,12 @@
           },
         ]
       : []),
-    { kind: "item", id: "frame:close", label: m.tool_close(), icon: Cancel01Icon },
+    {
+      kind: "item",
+      id: "frame:close",
+      label: closeLabel ?? m.tool_close(),
+      icon: Cancel01Icon,
+    },
   ]);
   function chose(id: string) {
     if (id === "frame:expand") onexpand?.();
@@ -134,10 +142,13 @@
             class="ui-menu-item"
             data-danger={entry.danger || undefined}
             disabled={entry.disabled}
+            title={entry.label}
             onclick={() => chose(entry.id)}
             >{#if entry.icon}<span class="ui-menu-icon" aria-hidden="true"
                 ><Icon icon={entry.icon} size={15} /></span
-              >{/if}<span>{entry.label}</span></button
+              >{/if}<span>{entry.label}</span>{#if entry.hint}<span class="tool-more-hint"
+                >{entry.hint}</span
+              >{/if}</button
           >{/if}{/each}
     </Disclosure>
   </header>

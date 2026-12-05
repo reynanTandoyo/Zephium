@@ -39,7 +39,7 @@ test("the navigation lists the groups and has no account or identity card", asyn
   const groups = [...screen.container.querySelectorAll(".settings-nav-group h2")].map(
     (heading) => heading.textContent,
   );
-  expect(groups).toEqual(["Browser", "AI", "Work", "Mail", "Calendar", "Tools", "App"]);
+  expect(groups).toEqual(["App", "Browser", "AI", "Work", "Mail", "Calendar", "Tools"]);
   // Features sits on top, without a heading of its own.
   const first = screen.container.querySelector(".settings-nav-item");
   expect(first?.textContent).toBe("Features");
@@ -58,6 +58,8 @@ const entries = (root: HTMLElement) =>
     heading: group.querySelector("h2")?.textContent ?? null,
     items: [...group.querySelectorAll(".settings-nav-item")].map((item) => item.textContent),
   }));
+// The pages that are always there, under Features; Accounts joins them while Mail or Calendar is on.
+const FEATURES = ["Features", "Notifications", "Permissions"];
 const flip = (feature: string, on: boolean) => {
   emitNativeEvent("uiCommand", `preference.${feature}.enabled=${on}`);
   flushSync();
@@ -83,7 +85,7 @@ test("each feature's pages come and go with its switch, the frame staying put", 
     entries(root).find((group) => group.heading === heading)?.items;
 
   // Accounts is the one list for Mail and Calendar: it sits under Features while either is on.
-  expect(labels(null as never)).toEqual(["Features", "Accounts"]);
+  expect(labels(null as never)).toEqual([...FEATURES, "Accounts"]);
   expect(labels("AI")).toEqual(["Models", "Skills", "Memory", "Site access"]);
   expect(labels("Work")).toEqual(["Work", "Connections"]);
   expect(labels("Tools")).toEqual(["Time & focus"]);
@@ -102,18 +104,18 @@ test("each feature's pages come and go with its switch, the frame staying put", 
   await expect.poll(() => labels("Tools")).toBeUndefined();
   expect(entries(root).map((group) => group.heading)).toEqual([
     null,
+    "App",
     "Browser",
     "AI",
     "Mail",
     "Calendar",
-    "App",
   ]);
   expect(frame()).toEqual(before);
 
   flip("ai", false);
   await expect
     .poll(() => entries(root).map((group) => group.heading))
-    .toEqual([null, "Browser", "Mail", "Calendar", "App"]);
+    .toEqual([null, "App", "Browser", "Mail", "Calendar"]);
   expect(labels("Mail")).toEqual(["Mail"]);
   expect(labels("Calendar")).toEqual(["Calendar"]);
   expect(frame()).toEqual(before);
@@ -122,16 +124,16 @@ test("each feature's pages come and go with its switch, the frame staying put", 
   await expect.poll(() => labels("Mail")).toBeUndefined();
   expect(labels("Calendar")).toEqual(["Calendar"]);
   // Calendar alone keeps the accounts list.
-  expect(labels(null as never)).toEqual(["Features", "Accounts"]);
+  expect(labels(null as never)).toEqual([...FEATURES, "Accounts"]);
   flip("calendar", false);
   await expect
     .poll(() => entries(root).map((group) => group.heading))
-    .toEqual([null, "Browser", "App"]);
-  expect(labels(null as never)).toEqual(["Features"]);
+    .toEqual([null, "App", "Browser"]);
+  expect(labels(null as never)).toEqual(FEATURES);
   expect(frame()).toEqual(before);
   flip("mail", true);
   await expect.poll(() => labels("Mail")).toEqual(["Mail"]);
-  expect(labels(null as never)).toEqual(["Features", "Accounts"]);
+  expect(labels(null as never)).toEqual([...FEATURES, "Accounts"]);
   expect(frame()).toEqual(before);
   await screen.unmount();
 });
