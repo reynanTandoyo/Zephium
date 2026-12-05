@@ -364,6 +364,12 @@ export const commands = {
 	pageAssistAsk: (request: PageAssistAskV1) => __TAURI_INVOKE<PageAssistAskResponseV1>("page_assist_ask", { request }),
 	/**  Stops the Space's running reply; nothing more is sent or applied. */
 	pageAssistStop: (space: string) => __TAURI_INVOKE<boolean>("page_assist_stop", { space }),
+	/**
+	 *  The person said yes to the Mail notice for this AI app (once per session,
+	 *  T-491). Rust keeps the answer; until it is given a Mail attach for that app
+	 *  is refused with `mail_notice_required` and nothing is read.
+	 */
+	pageAssistMailNoticeAccept: (notice: PageAssistMailNoticeV1) => __TAURI_INVOKE<boolean>("page_assist_mail_notice_accept", { notice }),
 	/**  Brings cite `n` of a reply into view on its page. */
 	pageAssistCite: (conversation: string, reply: number, n: number) => __TAURI_INVOKE<boolean>("page_assist_cite", { conversation, reply, n }),
 	/**  Emphasises an item's mark on its page while its card is hovered; none clears it. */
@@ -382,6 +388,10 @@ export const commands = {
 	pageAssistOpen: (space: string, conversation: string) => __TAURI_INVOKE<boolean>("page_assist_open", { space, conversation }),
 	/**  Deletes a conversation. */
 	pageAssistDelete: (space: string, conversation: string) => __TAURI_INVOKE<boolean>("page_assist_delete", { space, conversation }),
+	/**  Gives a saved conversation the person's own title (1 to 60 characters). */
+	pageAssistRename: (space: string, conversation: string, title: string) => __TAURI_INVOKE<boolean>("page_assist_rename", { space, conversation, title }),
+	/**  Pins or unpins a saved conversation; at most ten stay pinned. */
+	pageAssistPin: (space: string, conversation: string, pinned: boolean) => __TAURI_INVOKE<boolean>("page_assist_pin", { space, conversation, pinned }),
 	/**  The person picks an element on the tab; resolves when they pick or cancel. */
 	pageAssistPick: (space: string, tab: string) => __TAURI_INVOKE<PageAssistPickResponseV1>("page_assist_pick", { space, tab }),
 	/**  Ends a pick in progress. */
@@ -3151,6 +3161,11 @@ export type PageAssistItemV1 = {
 	url: string | null,
 	/**  Its mark is on the page now. */
 	marked: boolean,
+};
+
+/**  The AI app the person accepts the Mail notice for. */
+export type PageAssistMailNoticeV1 = {
+	app: string,
 };
 
 /**  One message of a conversation. */
