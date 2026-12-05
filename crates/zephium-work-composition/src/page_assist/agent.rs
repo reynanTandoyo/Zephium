@@ -658,6 +658,14 @@ pub(super) async fn run(reply: Reply) {
     reply.service.persist(&reply.conversation);
 }
 
+/// The provider's wire name, as the AI app label of a saved conversation.
+fn model_app(provider: zephium_core::work::model::WorkModelProvider) -> String {
+    serde_json::to_value(provider)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
 async fn body(reply: &Reply) -> End {
     let ports = reply.service.ports();
     reply.phase(Some(PageAssistPhaseV1::Thinking));
@@ -665,6 +673,11 @@ async fn body(reply: &Reply) -> End {
         Ok(model) => model,
         Err(error) => return End::Failed(fault::model_fault(error)),
     };
+    reply.service.note_model(
+        &reply.conversation,
+        model_app(model.entry.model.provider),
+        model.entry.model.model.clone(),
+    );
     reply.note(format_args!(
         "start model={} effort={:?} tools={} attachments={} suggestion={:?}",
         model.entry.id,

@@ -1097,6 +1097,7 @@ mod product {
             work: Arc::new(DesktopHandoff(app.clone())),
             styles: Arc::new(SettingStyles(store.clone())),
             conversations: Arc::new(Chats(store)),
+            chat_meta: Arc::new(NoChatMeta),
             diagnostics: Arc::new(Log),
         });
         let _ = SERVICE.set(service);

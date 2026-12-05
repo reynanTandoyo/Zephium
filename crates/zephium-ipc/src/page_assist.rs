@@ -634,6 +634,15 @@ pub struct PageAssistPastV1 {
     pub space: String,
     /// Milliseconds since the Unix epoch.
     pub updated_ms: f64,
+    /// The AI app that answered last, empty when unknown.
+    #[serde(default)]
+    pub app: String,
+    /// The model id that answered last, empty when unknown.
+    #[serde(default)]
+    pub model: String,
+    /// Kept at the top of the list.
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Type)]

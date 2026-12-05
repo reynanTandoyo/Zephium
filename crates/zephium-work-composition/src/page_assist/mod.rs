@@ -69,6 +69,8 @@ pub struct Ports {
     pub styles: Arc<dyn StyleStore>,
     /// Conversation persistence.
     pub conversations: Arc<dyn ConversationStore>,
+    /// App, model, pin and own title of conversations.
+    pub chat_meta: Arc<dyn ChatMeta>,
     /// The app's log.
     pub diagnostics: Arc<dyn Diagnostics>,
 }
@@ -164,6 +166,8 @@ struct Live {
     replies: HashMap<u32, ReplyData>,
     links: HashSet<String>,
     touched: u64,
+    /// App and model id of the last reply that started, when known.
+    model: Option<(String, String)>,
 }
 
 struct PickRecord {
@@ -414,6 +418,7 @@ impl PageAssist {
                 replies: HashMap::new(),
                 links: HashSet::new(),
                 touched: now,
+                model: None,
             },
         );
         state.current.insert(space.to_owned(), id.clone());
@@ -1115,17 +1120,36 @@ impl PageAssist {
             .tabs
             .profile(space)
             .map(|profile| {
-                self.ports()
-                    .conversations
-                    .list(&profile, HISTORY)
+                let stored = self.ports().conversations.list(&profile, HISTORY);
+                let ids: Vec<String> = stored.iter().map(|s| s.id.clone()).collect();
+                let labels: HashMap<String, ChatLabel> = self
+                    .ports()
+                    .chat_meta
+                    .meta(&profile, &ids)
                     .into_iter()
-                    .map(|stored| PageAssistPastV1 {
-                        id: stored.id,
-                        title: stored.title,
-                        space: stored.space,
-                        updated_ms: stored.updated_ms as f64,
+                    .map(|label| (label.id.clone(), label))
+                    .collect();
+                let mut list: Vec<PageAssistPastV1> = stored
+                    .into_iter()
+                    .map(|stored| {
+                        let label = labels.get(&stored.id);
+                        PageAssistPastV1 {
+                            title: label
+                                .map(|l| l.title.clone())
+                                .filter(|t| !t.is_empty())
+                                .unwrap_or(stored.title),
+                            app: label.map(|l| l.app.clone()).unwrap_or_default(),
+                            model: label.map(|l| l.model.clone()).unwrap_or_default(),
+                            pinned: label.is_some_and(|l| l.pinned),
+                            id: stored.id,
+                            space: stored.space,
+                            updated_ms: stored.updated_ms as f64,
+                        }
                     })
-                    .collect()
+                    .collect();
+                // Stable: pinned first, the store's newest-first order inside.
+                list.sort_by_key(|past| !past.pinned);
+                list
             })
             .unwrap_or_default();
         PageAssistHistoryV1 {
@@ -1162,6 +1186,7 @@ impl PageAssist {
                     replies: HashMap::new(),
                     links: HashSet::new(),
                     touched: 0,
+                    model: None,
                 },
             );
         }
@@ -1193,7 +1218,18 @@ impl PageAssist {
             self.leave(space);
         }
         self.state().live.remove(conversation);
-        self.ports().conversations.delete(&profile, conversation)
+        let deleted = self.ports().conversations.delete(&profile, conversation);
+        if deleted {
+            self.ports().chat_meta.forget(&profile, conversation);
+        }
+        deleted
+    }
+
+    /// Remembers which app and model a reply of `conversation` started with.
+    fn note_model(&self, conversation: &str, app: String, model: String) {
+        if let Some(live) = self.state().live.get_mut(conversation) {
+            live.model = Some((app, model));
+        }
     }
 
     fn persist(&self, conversation: &str) {
@@ -1207,7 +1243,9 @@ impl PageAssist {
             }
             let view = live.conversation.view();
             let body = stored_body(view, MAX_CHAT_BODY_BYTES);
+            let model = live.model.clone();
             (
+                model,
                 live.profile,
                 StoredConversation {
                     id: view.id.clone(),
@@ -1218,10 +1256,16 @@ impl PageAssist {
                 body,
             )
         };
-        let (profile, entry, body) = stored;
+        let (model, profile, entry, body) = stored;
         let saved =
             body.is_some_and(|body| self.ports().conversations.save(&profile, &entry, body));
-        if !saved {
+        if saved {
+            if let Some((app, model)) = model {
+                self.ports()
+                    .chat_meta
+                    .record(&profile, &entry.id, &app, &model);
+            }
+        } else {
             self.ports().diagnostics.note(format_args!(
                 "page assist: conversation {} was not stored",
                 entry.id

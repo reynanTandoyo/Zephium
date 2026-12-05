@@ -517,7 +517,34 @@ impl ConversationStore for Store {
     }
 }
 
+#[derive(Default)]
+struct Meta(Mutex<HashMap<String, ChatLabel>>);
+impl ChatMeta for Meta {
+    fn meta(&self, _profile: &ProfileId, ids: &[String]) -> Vec<ChatLabel> {
+        let map = self.0.lock().unwrap();
+        ids.iter().filter_map(|id| map.get(id).cloned()).collect()
+    }
+    fn record(&self, _profile: &ProfileId, chat: &str, app: &str, model: &str) {
+        let mut map = self.0.lock().unwrap();
+        let label = map.entry(chat.to_owned()).or_default();
+        label.id = chat.to_owned();
+        label.app = app.to_owned();
+        label.model = model.to_owned();
+    }
+    fn pin(&self, _profile: &ProfileId, chat: &str, pinned: bool) -> bool {
+        let mut map = self.0.lock().unwrap();
+        let label = map.entry(chat.to_owned()).or_default();
+        label.id = chat.to_owned();
+        label.pinned = pinned;
+        true
+    }
+    fn forget(&self, _profile: &ProfileId, chat: &str) {
+        self.0.lock().unwrap().remove(chat);
+    }
+}
+
 struct Harness {
+    meta: Arc<Meta>,
     notes: Arc<Notes>,
     service: PageAssist,
     page: Arc<FakePage>,
@@ -633,6 +660,7 @@ fn harness_with(turns: Vec<Turn>, tools: bool) -> Harness {
     let tabs = Arc::new(FakeTabs(Mutex::default(), page.clone(), Mutex::default()));
     let work = Arc::new(FakeWork::default());
     let store = Arc::new(Store::default());
+    let meta = Arc::new(Meta::default());
     let styles = Arc::new(Styles::default());
     let notes = Arc::new(Notes::default());
     let gate = Arc::new(Gate::default());
@@ -650,9 +678,11 @@ fn harness_with(turns: Vec<Turn>, tools: bool) -> Harness {
         work: work.clone(),
         styles: styles.clone(),
         conversations: store.clone(),
+        chat_meta: meta.clone(),
         diagnostics: notes.clone(),
     });
     Harness {
+        meta,
         notes,
         service,
         page,
@@ -1874,6 +1904,56 @@ async fn conversations_start_over_and_reopen_from_history() {
     assert!(h.service.delete(SPACE, &first));
     assert_ne!(h.conversation().await, first);
     assert_eq!(h.service.history(SPACE).conversations.len(), 1);
+}
+
+#[tokio::test]
+async fn persist_records_app_and_model_and_history_returns_them() {
+    let h = harness(vec![say("First.")]);
+    h.ask("One", false).await.unwrap();
+    h.settle().await;
+    let id = h.conversation().await;
+    let past = h.service.history(SPACE).conversations;
+    assert_eq!(past.len(), 1);
+    assert_eq!(past[0].app, "open_ai");
+    assert_eq!(past[0].model, "model");
+    assert!(!past[0].pinned);
+    assert_eq!(h.meta.0.lock().unwrap().get(&id).unwrap().app, "open_ai");
+}
+
+#[tokio::test]
+async fn history_lists_pinned_first_and_delete_forgets_the_labels() {
+    let h = harness(vec![say("First."), say("Second.")]);
+    h.ask("One", false).await.unwrap();
+    h.settle().await;
+    let first = h.conversation().await;
+    assert!(h.service.new_conversation(SPACE));
+    h.ask("Two", false).await.unwrap();
+    h.settle().await;
+    assert!(h.meta.pin(&profile(), &first, true));
+    let past = h.service.history(SPACE).conversations;
+    assert_eq!(past.len(), 2);
+    assert_eq!(past[0].id, first);
+    assert!(past[0].pinned);
+    assert!(!past[1].pinned);
+    assert!(h.service.delete(SPACE, &first));
+    assert!(!h.meta.0.lock().unwrap().contains_key(&first));
+}
+
+#[test]
+fn a_missing_label_gives_empty_strings() {
+    let h = harness(vec![]);
+    let entry = StoredConversation {
+        id: "plain".into(),
+        space: SPACE.into(),
+        title: "Plain".into(),
+        updated_ms: 1,
+    };
+    assert!(h.store.save(&profile(), &entry, String::new()));
+    let past = h.service.history(SPACE).conversations;
+    assert_eq!(past[0].app, "");
+    assert_eq!(past[0].model, "");
+    assert!(!past[0].pinned);
+    assert_eq!(past[0].title, "Plain");
 }
 
 #[test]

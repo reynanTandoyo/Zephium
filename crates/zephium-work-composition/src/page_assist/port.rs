@@ -448,6 +448,48 @@ pub trait ConversationStore: Send + Sync {
     fn delete(&self, profile: &ProfileId, id: &str) -> bool;
 }
 
+/// The labels kept beside a saved conversation (fork-owned table).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ChatLabel {
+    /// The conversation id.
+    pub id: String,
+    /// The AI app that answered last, empty when unknown.
+    pub app: String,
+    /// The model id that answered last, empty when unknown.
+    pub model: String,
+    /// Kept at the top of the history list.
+    pub pinned: bool,
+    /// A title the person chose, empty when none.
+    pub title: String,
+}
+
+/// Where the app, model, pin and own title of conversations persist. Every
+/// method has a no-op default, so a port without a table still works.
+pub trait ChatMeta: Send + Sync {
+    /// The labels of `ids` that have any.
+    fn meta(&self, _profile: &ProfileId, _ids: &[String]) -> Vec<ChatLabel> {
+        Vec::new()
+    }
+    /// Records the app and model that answered last.
+    fn record(&self, _profile: &ProfileId, _chat: &str, _app: &str, _model: &str) {}
+    /// Pins or unpins; false when it was not stored.
+    fn pin(&self, _profile: &ProfileId, _chat: &str, _pinned: bool) -> bool {
+        false
+    }
+    /// Sets the person's own title; false when it was not stored.
+    fn rename(&self, _profile: &ProfileId, _chat: &str, _title: &str) -> bool {
+        false
+    }
+    /// Drops the labels of a deleted conversation.
+    fn forget(&self, _profile: &ProfileId, _chat: &str) {}
+}
+
+/// The port without a table: records nothing, knows nothing.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoChatMeta;
+
+impl ChatMeta for NoChatMeta {}
+
 /// One stored page style.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StoredStyle {
