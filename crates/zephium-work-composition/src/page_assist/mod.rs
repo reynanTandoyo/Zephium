@@ -47,6 +47,10 @@ const MAX_LINKS: usize = 4096;
 const HISTORY: u32 = zephium_core::ports::store::MAX_CHATS as u32;
 /// Picked elements one tab keeps attached.
 const MAX_PICKS: usize = 3;
+/// Characters of a title the person types for a saved conversation.
+const MAX_OWN_TITLE_CHARS: usize = 60;
+/// Conversations a profile may keep pinned.
+const MAX_PINNED: usize = 10;
 
 /// The ports the service works through.
 #[derive(Clone)]
@@ -1223,6 +1227,57 @@ impl PageAssist {
             self.ports().chat_meta.forget(&profile, conversation);
         }
         deleted
+    }
+
+    /// Whether `conversation` is a saved conversation of `profile`. A private
+    /// tab never saves one, so it can be neither renamed nor pinned.
+    fn is_saved(&self, profile: &ProfileId, conversation: &str) -> bool {
+        self.ports()
+            .conversations
+            .list(profile, HISTORY)
+            .iter()
+            .any(|stored| stored.id == conversation)
+    }
+
+    /// Gives a saved conversation the title the person typed: trimmed, 1 to
+    /// 60 characters, no control characters. False when refused.
+    pub fn rename(&self, space: &str, conversation: &str, title: &str) -> bool {
+        let title = title.trim();
+        let length = title.chars().count();
+        if !(1..=MAX_OWN_TITLE_CHARS).contains(&length) || title.chars().any(char::is_control) {
+            return false;
+        }
+        let Some(profile) = self.ports().tabs.profile(space) else {
+            return false;
+        };
+        self.is_saved(&profile, conversation)
+            && self.ports().chat_meta.rename(&profile, conversation, title)
+    }
+
+    /// Pins or unpins a saved conversation; at most 10 stay pinned. False
+    /// when refused.
+    pub fn pin(&self, space: &str, conversation: &str, pinned: bool) -> bool {
+        let Some(profile) = self.ports().tabs.profile(space) else {
+            return false;
+        };
+        let stored = self.ports().conversations.list(&profile, HISTORY);
+        if !stored.iter().any(|entry| entry.id == conversation) {
+            return false;
+        }
+        if pinned {
+            let ids: Vec<String> = stored.into_iter().map(|entry| entry.id).collect();
+            let others = self
+                .ports()
+                .chat_meta
+                .meta(&profile, &ids)
+                .iter()
+                .filter(|label| label.pinned && label.id != conversation)
+                .count();
+            if others >= MAX_PINNED {
+                return false;
+            }
+        }
+        self.ports().chat_meta.pin(&profile, conversation, pinned)
     }
 
     /// Remembers which app and model a reply of `conversation` started with.

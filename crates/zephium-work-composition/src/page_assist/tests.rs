@@ -538,6 +538,13 @@ impl ChatMeta for Meta {
         label.pinned = pinned;
         true
     }
+    fn rename(&self, _profile: &ProfileId, chat: &str, title: &str) -> bool {
+        let mut map = self.0.lock().unwrap();
+        let label = map.entry(chat.to_owned()).or_default();
+        label.id = chat.to_owned();
+        label.title = title.to_owned();
+        true
+    }
     fn forget(&self, _profile: &ProfileId, chat: &str) {
         self.0.lock().unwrap().remove(chat);
     }
@@ -1937,6 +1944,60 @@ async fn history_lists_pinned_first_and_delete_forgets_the_labels() {
     assert!(!past[1].pinned);
     assert!(h.service.delete(SPACE, &first));
     assert!(!h.meta.0.lock().unwrap().contains_key(&first));
+}
+
+fn keep(h: &Harness, id: &str) {
+    let entry = StoredConversation {
+        id: id.into(),
+        space: SPACE.into(),
+        title: format!("Title {id}"),
+        updated_ms: 1,
+    };
+    assert!(h.store.save(&profile(), &entry, String::new()));
+}
+
+#[test]
+fn rename_trims_and_refuses_bad_titles_and_unknown_ids() {
+    let h = harness(vec![]);
+    keep(&h, "c1");
+    assert!(h.service.rename(SPACE, "c1", "  Pricing  "));
+    assert_eq!(h.service.history(SPACE).conversations[0].title, "Pricing");
+    assert!(h.service.rename(SPACE, "c1", &"é".repeat(60)));
+    for bad in ["", "   ", "a\u{7}b", "line\nbreak"] {
+        assert!(!h.service.rename(SPACE, "c1", bad), "{bad:?}");
+    }
+    assert!(!h.service.rename(SPACE, "c1", &"x".repeat(61)));
+    assert!(!h.service.rename(SPACE, "unknown", "Name"));
+    assert!(!h.service.rename("other-space", "c1", "Name"));
+}
+
+#[test]
+fn the_eleventh_pin_is_refused_and_unpinning_frees_a_place() {
+    let h = harness(vec![]);
+    for index in 0..11 {
+        keep(&h, &format!("c{index}"));
+    }
+    for index in 0..10 {
+        assert!(h.service.pin(SPACE, &format!("c{index}"), true));
+    }
+    assert!(!h.service.pin(SPACE, "c10", true));
+    // Pinning one that is already pinned is not a new place.
+    assert!(h.service.pin(SPACE, "c3", true));
+    assert!(h.service.pin(SPACE, "c3", false));
+    assert!(h.service.pin(SPACE, "c10", true));
+    assert!(!h.service.pin(SPACE, "unknown", true));
+}
+
+#[tokio::test]
+async fn a_private_tab_saves_nothing_so_it_cannot_be_renamed_or_pinned() {
+    let h = harness(vec![say("Hidden.")]);
+    h.page.lock().facts.get_mut(TAB).unwrap().private = true;
+    let _ = h.ask("Secret", false).await;
+    h.settle().await;
+    assert!(h.service.history(SPACE).conversations.is_empty());
+    let id = h.conversation().await;
+    assert!(!h.service.rename(SPACE, &id, "Name"));
+    assert!(!h.service.pin(SPACE, &id, true));
 }
 
 #[test]
