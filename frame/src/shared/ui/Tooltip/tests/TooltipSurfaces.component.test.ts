@@ -98,7 +98,7 @@ test("Settings navigation IconButton shows the shared tooltip on hover without m
 });
 
 test("Sidebar rail IconButton shows the shared tooltip on hover without moving neighbours", async () => {
-  const screen = await render(SidebarSearch, { compact: true });
+  const screen = await render(SidebarSearch, {});
   const iconBtn = screen.container.querySelector("button.icon-button") as HTMLButtonElement;
   expect(iconBtn).not.toBeNull();
   const label = iconBtn.getAttribute("aria-label") ?? "";
