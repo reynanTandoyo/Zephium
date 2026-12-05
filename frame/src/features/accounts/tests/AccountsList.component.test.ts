@@ -225,9 +225,7 @@ test("switching Calendar on for a Google mailbox signs in again for the calendar
   await vi.waitFor(() =>
     expect(native.signIn).toHaveBeenCalledExactlyOnceWith("google", "", null, null, ["calendar"]),
   );
-  await vi.waitFor(() =>
-    expect(native.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", "Me"),
-  );
+  await vi.waitFor(() => expect(native.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", "Me"));
   await expect.element(page.getByText("Account added.")).toBeVisible();
 });
 
