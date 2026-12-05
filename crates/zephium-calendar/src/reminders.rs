@@ -143,15 +143,60 @@ pub fn declined_by(attendees: &[crate::model::Person], account_address: Option<&
     })
 }
 
-/// A short start label for a toast: `HH:MM` on the local day of `now`, else
-/// `YYYY-MM-DD HH:MM`.
-pub fn start_label(start: Timestamp, now: Timestamp) -> String {
-    let tz = crate::tz::viewer_zone();
+/// How a toast writes a time of day: the `ui.time-format` app setting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimeFormat {
+    /// The system's own choice; 24-hour unless the caller learns otherwise.
+    System,
+    /// `2:05 PM`.
+    Hour12,
+    /// `14:05`.
+    Hour24,
+}
+
+impl TimeFormat {
+    /// The stored setting; a missing or unknown value is [`TimeFormat::System`].
+    pub fn from_setting(value: Option<&str>) -> Self {
+        match value.map(str::trim) {
+            Some("12h") => Self::Hour12,
+            Some("24h") => Self::Hour24,
+            _ => Self::System,
+        }
+    }
+
+    /// [`TimeFormat::System`] made definite by what the operating system says
+    /// its clock is (`Some(true)` for 24-hour); a chosen format stays as it is.
+    pub fn resolve(self, system_24h: Option<bool>) -> Self {
+        match (self, system_24h) {
+            (Self::System, Some(false)) => Self::Hour12,
+            (Self::System, Some(true)) => Self::Hour24,
+            (format, _) => format,
+        }
+    }
+}
+
+/// A short start label for a toast: the time on the local day of `now`, else
+/// the date and the time (`YYYY-MM-DD 14:05` or `YYYY-MM-DD 2:05 PM`).
+pub fn start_label(start: Timestamp, now: Timestamp, format: TimeFormat) -> String {
+    start_label_in(start, now, &crate::tz::viewer_zone(), format)
+}
+
+/// [`start_label`] in a given zone.
+pub fn start_label_in(
+    start: Timestamp,
+    now: Timestamp,
+    tz: &TimeZone,
+    format: TimeFormat,
+) -> String {
     let local = start.to_zoned(tz.clone());
-    if local.date() == now.to_zoned(tz).date() {
-        local.strftime("%H:%M").to_string()
+    let clock = match format {
+        TimeFormat::Hour12 => "%-I:%M %p",
+        TimeFormat::System | TimeFormat::Hour24 => "%H:%M",
+    };
+    if local.date() == now.to_zoned(tz.clone()).date() {
+        local.strftime(clock).to_string()
     } else {
-        local.strftime("%Y-%m-%d %H:%M").to_string()
+        local.strftime(&format!("%Y-%m-%d {clock}")).to_string()
     }
 }
 
@@ -378,8 +423,93 @@ mod unit {
     #[test]
     fn a_label_is_clock_only_on_the_same_local_day() {
         let now = Timestamp::now();
-        let label = start_label(now, now);
+        let label = start_label(now, now, TimeFormat::Hour24);
         assert_eq!(label.len(), 5);
         assert_eq!(label.as_bytes()[2], b':');
+    }
+
+    fn utc(text: &str) -> Timestamp {
+        text.parse().expect("a valid timestamp")
+    }
+
+    #[test]
+    fn labels_follow_each_time_format_morning_and_afternoon() {
+        let tz = TimeZone::UTC;
+        let now = utc("2026-06-10T07:00:00Z");
+        let morning = utc("2026-06-10T09:05:00Z");
+        let afternoon = utc("2026-06-10T14:05:00Z");
+        let midnight = utc("2026-06-10T00:30:00Z");
+        let label = |at, format| start_label_in(at, now, &tz, format);
+
+        assert_eq!(label(morning, TimeFormat::Hour24), "09:05");
+        assert_eq!(label(afternoon, TimeFormat::Hour24), "14:05");
+        assert_eq!(label(morning, TimeFormat::Hour12), "9:05 AM");
+        assert_eq!(label(afternoon, TimeFormat::Hour12), "2:05 PM");
+        assert_eq!(label(midnight, TimeFormat::Hour12), "12:30 AM");
+        // System without word from the OS keeps the 24-hour clock.
+        assert_eq!(label(morning, TimeFormat::System), "09:05");
+        assert_eq!(label(afternoon, TimeFormat::System), "14:05");
+    }
+
+    #[test]
+    fn another_day_carries_the_date_in_each_format() {
+        let tz = TimeZone::UTC;
+        let now = utc("2026-06-10T07:00:00Z");
+        let tomorrow = utc("2026-06-11T14:05:00Z");
+        let earlier = utc("2026-06-09T09:05:00Z");
+        assert_eq!(
+            start_label_in(tomorrow, now, &tz, TimeFormat::Hour24),
+            "2026-06-11 14:05"
+        );
+        assert_eq!(
+            start_label_in(tomorrow, now, &tz, TimeFormat::Hour12),
+            "2026-06-11 2:05 PM"
+        );
+        assert_eq!(
+            start_label_in(earlier, now, &tz, TimeFormat::Hour12),
+            "2026-06-09 9:05 AM"
+        );
+        assert_eq!(
+            start_label_in(earlier, now, &tz, TimeFormat::System),
+            "2026-06-09 09:05"
+        );
+    }
+
+    #[test]
+    fn the_day_is_the_viewer_zone_day() {
+        let tz = TimeZone::get("Asia/Tokyo").expect("bundled zone");
+        // 23:30 UTC on the 10th is already 08:30 on the 11th in Tokyo.
+        let now = utc("2026-06-10T23:00:00Z");
+        let start = utc("2026-06-10T23:30:00Z");
+        assert_eq!(
+            start_label_in(start, now, &tz, TimeFormat::Hour12),
+            "8:30 AM"
+        );
+    }
+
+    #[test]
+    fn the_setting_value_maps_to_a_format_and_unknown_is_system() {
+        assert_eq!(TimeFormat::from_setting(Some("12h")), TimeFormat::Hour12);
+        assert_eq!(TimeFormat::from_setting(Some("24h")), TimeFormat::Hour24);
+        assert_eq!(TimeFormat::from_setting(Some(" 24h ")), TimeFormat::Hour24);
+        assert_eq!(TimeFormat::from_setting(Some("system")), TimeFormat::System);
+        for refused in ["", "12", "24H", "13h", "hour12", "12h; drop"] {
+            assert_eq!(
+                TimeFormat::from_setting(Some(refused)),
+                TimeFormat::System,
+                "{refused:?}"
+            );
+        }
+        assert_eq!(TimeFormat::from_setting(None), TimeFormat::System);
+    }
+
+    #[test]
+    fn system_is_resolved_by_the_operating_system_clock() {
+        assert_eq!(TimeFormat::System.resolve(Some(false)), TimeFormat::Hour12);
+        assert_eq!(TimeFormat::System.resolve(Some(true)), TimeFormat::Hour24);
+        assert_eq!(TimeFormat::System.resolve(None), TimeFormat::System);
+        // A chosen format is never overridden by the system.
+        assert_eq!(TimeFormat::Hour24.resolve(Some(false)), TimeFormat::Hour24);
+        assert_eq!(TimeFormat::Hour12.resolve(Some(true)), TimeFormat::Hour12);
     }
 }

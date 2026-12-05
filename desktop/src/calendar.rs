@@ -19,7 +19,7 @@ use zephium_calendar::http::{ReqwestClient, Secret};
 use zephium_calendar::invite::{self, CancelMode, DeclineMode, Invitation, Response};
 use zephium_calendar::jiff::Timestamp;
 use zephium_calendar::persist::StoreCalendar;
-use zephium_calendar::reminders::{self, Ledger, Plan, Reminder, DEFAULT_CHOICES};
+use zephium_calendar::reminders::{self, Ledger, Plan, Reminder, TimeFormat, DEFAULT_CHOICES};
 use zephium_calendar::service::{
     CalendarInvitationActionV1, CalendarInvitationV1, CalendarItipReplyV1,
 };
@@ -42,6 +42,8 @@ const DEFAULT_REMINDER_SETTING: &str = "calendar.default_reminder";
 /// Setting `calendar.time_zone`: an IANA zone id for floating times and day
 /// starts; empty, missing or unknown keeps the machine's zone.
 const TIME_ZONE_SETTING: &str = "calendar.time_zone";
+/// The shared 12 or 24 hour choice (Settings > General); reminder toasts follow it.
+const TIME_FORMAT_SETTING: &str = "ui.time-format";
 /// The feature switch: Calendar is on unless Settings stored an explicit
 /// `false`, `0` or `off` (an unset key is on, as for mail).
 const ENABLED_SETTING: &str = "calendar.enabled";
@@ -232,7 +234,7 @@ fn spawn_reminders(app: tauri::AppHandle, service: Arc<CalendarService>) {
         loop {
             let seen = REPLAN.load(Ordering::Acquire);
             let now = Timestamp::now();
-            let plan = reminder_pass(&service, &mut ledger, now);
+            let plan = reminder_pass(&app, &service, &mut ledger, now);
             if shutdown_started(&app) {
                 return;
             }
@@ -247,7 +249,12 @@ fn spawn_reminders(app: tauri::AppHandle, service: Arc<CalendarService>) {
 /// One scheduler pass at `now`: reads the two settings, finds the reminders,
 /// shows the due ones and saves the ledger when it is due. The result says
 /// what was shown and when to look again.
-fn reminder_pass(service: &CalendarService, ledger: &mut Ledger, now: Timestamp) -> Plan {
+fn reminder_pass(
+    app: &tauri::AppHandle,
+    service: &CalendarService,
+    ledger: &mut Ledger,
+    now: Timestamp,
+) -> Plan {
     apply_time_zone();
     let enabled = enabled() && app_setting(REMINDERS_SETTING).as_deref() != Some("false");
     let default = app_setting(DEFAULT_REMINDER_SETTING)
@@ -264,9 +271,10 @@ fn reminder_pass(service: &CalendarService, ledger: &mut Ledger, now: Timestamp)
             store.set_app_setting(LEDGER_SETTING.into(), saved);
         }
     }
-    if enabled {
+    if enabled && !plan.due.is_empty() {
+        let format = reminder_time_format(app);
         for reminder in &plan.due {
-            show_reminder(reminder, now);
+            show_reminder(reminder, now, format);
         }
         if plan.missed > 0 {
             let title = crate::menu_text::message("calendar_reminders_title", "Calendar reminders");
@@ -286,9 +294,23 @@ fn reminder_pass(service: &CalendarService, ledger: &mut Ledger, now: Timestamp)
     plan
 }
 
+/// The time format of reminder toasts: the `ui.time-format` setting (an
+/// unknown value counts as System), with System made definite by the
+/// operating system's own 12 or 24 hour clock, read through the main window.
+fn reminder_time_format(app: &tauri::AppHandle) -> TimeFormat {
+    let chosen = TimeFormat::from_setting(app_setting(TIME_FORMAT_SETTING).as_deref());
+    if chosen != TimeFormat::System {
+        return chosen;
+    }
+    let system_24h = app
+        .get_webview_window(MAIN_LABEL)
+        .and_then(crate::system_time::system_clock_24h);
+    chosen.resolve(system_24h)
+}
+
 /// The toast for one reminder: the event's title, then its start time and,
 /// when short, its location. Nothing else of the event is shown.
-fn show_reminder(reminder: &Reminder, now: Timestamp) {
+fn show_reminder(reminder: &Reminder, now: Timestamp, format: TimeFormat) {
     let title = if reminder.title.trim().is_empty() {
         crate::menu_text::message("calendar_reminder_untitled", "Untitled event")
     } else {
@@ -297,7 +319,7 @@ fn show_reminder(reminder: &Reminder, now: Timestamp) {
     let when = if reminder.all_day {
         crate::menu_text::message("calendar_reminder_all_day", "All day")
     } else {
-        reminders::start_label(reminder.start, now)
+        reminders::start_label(reminder.start, now, format)
     };
     let location = reminder.location.trim();
     let body = if !location.is_empty() && location.chars().count() <= LOCATION_MAX {
