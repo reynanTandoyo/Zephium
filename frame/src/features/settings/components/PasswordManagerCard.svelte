@@ -140,7 +140,7 @@
     justify-content: center;
     width: 48px;
     height: 48px;
-    border-radius: 12px;
+    border-radius: var(--radius-control);
     transition:
       opacity var(--motion-fast) var(--ease-out),
       filter var(--motion-fast) var(--ease-out);
@@ -155,7 +155,7 @@
     width: 44px;
     height: 44px;
     object-fit: contain;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
   }
 
   .pm-logo-tile {
@@ -164,7 +164,7 @@
     justify-content: center;
     width: 44px;
     height: 44px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     background: var(--color-fill);
     color: var(--color-text);
     font-size: var(--text-title);

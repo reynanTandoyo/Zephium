@@ -18,18 +18,25 @@ const rect = (el: Element) => {
 };
 
 const makeView = (overrides: Partial<WebExtensionView> = {}): WebExtensionView => ({
+  profile_id: "00000000000000000000000001",
+  install_id: "install-1",
   id: "nngceckbapebfimnlniiiahkandclblb",
   name: "Bitwarden",
   version: "2026.1.0",
+  description: "Password manager",
   enabled: true,
   pinned: false,
   icon: null,
+  state: "running",
+  error: null,
+  warnings: [],
+  limitations: [],
+  access: "all",
+  sites: [],
+  site_scoped: true,
   has_options: false,
-  permissions: [],
-  host_permissions: [],
-  site_access: "all_sites",
-  granted_sites: [],
-  status: "active",
+  held_update: null,
+  sideloaded: false,
   ...overrides,
 });
 
