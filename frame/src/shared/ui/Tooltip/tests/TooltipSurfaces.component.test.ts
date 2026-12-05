@@ -60,7 +60,7 @@ test("Calendar toolbar IconButton shows the shared tooltip on hover and focus wi
   expect(rect(prevBtn)).toEqual(prevBefore);
   expect(rect(nextBtn)).toEqual(nextBefore);
 
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await userEvent.keyboard("{Escape}");
   expect(tip.hidden).toBe(true);
 
   // Keyboard focus-visible shows tooltip.
