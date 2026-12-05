@@ -3702,6 +3702,7 @@
   "calendar_truncated": "일정이 너무 많아 처음 일부만 표시됩니다.",
   "calendar_sync_failed": "캘린더 {count}개를 새로 고치지 못했습니다.",
   "calendar_no_writable": "새 일정을 추가할 수 있는 캘린더가 없습니다. CalDAV 계정을 추가하세요.",
+  "calendar_panel_idle": "일정을 선택하면 여기에 세부 정보가 표시됩니다.",
   "calendar_no_accounts_title": "아직 캘린더가 없습니다",
   "calendar_no_accounts": "CalDAV 계정을 추가하거나 ICS 캘린더를 구독하세요.",
   "calendar_agenda_empty_title": "예정된 일정 없음",

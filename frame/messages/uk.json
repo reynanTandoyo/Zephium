@@ -3702,6 +3702,7 @@
   "calendar_truncated": "Забагато подій: показано лише перші.",
   "calendar_sync_failed": "Не вдалося оновити календарі: {count}.",
   "calendar_no_writable": "Жоден календар не приймає нові події. Додайте обліковий запис CalDAV, щоб створювати події.",
+  "calendar_panel_idle": "Виберіть подію, щоб побачити тут її подробиці.",
   "calendar_no_accounts_title": "Календарів ще немає",
   "calendar_no_accounts": "Додайте обліковий запис CalDAV або підпишіться на календар ICS.",
   "calendar_agenda_empty_title": "Нічого не заплановано",

@@ -71,6 +71,10 @@ pub enum Hostile {
     HugeAnnounce,
     /// `DELETE` of a folder that still holds messages answers `NO`.
     RefuseNonEmptyDelete,
+    /// `UID SEARCH` lists its hits, then ends with a tagged `NO`.
+    SearchNo,
+    /// `UID SEARCH` lists its hits, then ends with a tagged `BAD`.
+    SearchBad,
 }
 
 #[derive(Default)]
@@ -681,7 +685,17 @@ async fn serve(
                         out.extend_from_slice(
                             format!("* SEARCH {}\r\n", hits.join(" ")).as_bytes(),
                         );
-                        ok(&mut out, "done");
+                        match s.hostile {
+                            Hostile::SearchNo => out.extend_from_slice(
+                                format!("{tag} NO [CANNOT] SERVER-SECRET-TEXT search refused\r\n")
+                                    .as_bytes(),
+                            ),
+                            Hostile::SearchBad => out.extend_from_slice(
+                                format!("{tag} BAD SERVER-SECRET-TEXT search not understood\r\n")
+                                    .as_bytes(),
+                            ),
+                            _ => ok(&mut out, "done"),
+                        }
                     }
                     _ => out.extend_from_slice(format!("{tag} BAD unknown\r\n").as_bytes()),
                 }

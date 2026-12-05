@@ -3702,6 +3702,7 @@
   "calendar_truncated": "行程過多，僅顯示前面的部分。",
   "calendar_sync_failed": "有 {count} 個日曆無法重新整理。",
   "calendar_no_writable": "沒有可新增行程的日曆。請新增 CalDAV 帳號。",
+  "calendar_panel_idle": "選擇一個行程，即可在此查看詳細資訊。",
   "calendar_no_accounts_title": "還沒有日曆",
   "calendar_no_accounts": "請新增 CalDAV 帳號或訂閱 ICS 日曆。",
   "calendar_agenda_empty_title": "沒有安排",

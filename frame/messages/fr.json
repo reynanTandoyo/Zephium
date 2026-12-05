@@ -3702,6 +3702,7 @@
   "calendar_truncated": "Trop d’événements : seuls les premiers sont affichés.",
   "calendar_sync_failed": "{count} calendriers n’ont pas pu être actualisés.",
   "calendar_no_writable": "Aucun calendrier n’accepte de nouveaux événements. Ajoutez un compte CalDAV pour en créer.",
+  "calendar_panel_idle": "Choisissez un événement pour afficher ses détails ici.",
   "calendar_no_accounts_title": "Aucun calendrier pour l’instant",
   "calendar_no_accounts": "Ajoutez un compte CalDAV ou abonnez-vous à un calendrier ICS.",
   "calendar_agenda_empty_title": "Rien de prévu",
