@@ -17,8 +17,9 @@
   import type { IconSvgElement } from "@hugeicons/svelte";
   import type { MailFolderRoleV1, MailFolderV1 } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
-  import { ALL_INBOXES, folderFold, splitFolders, type MailStore } from "$domain/mail";
+  import { ALL_INBOXES, folderFold, type MailStore } from "$domain/mail";
   import Icon from "$shared/ui/Icon";
+  import { splitFolders } from "../lib/folder-groups";
   import { folderLabel } from "../lib/text";
 
   let {
