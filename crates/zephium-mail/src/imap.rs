@@ -3,7 +3,7 @@
 //! `UID SEARCH` and IDLE. Every command runs under [`COMMAND_TIMEOUT`] and
 //! every failure maps to [`MailError`] without server text.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use async_imap::imap_proto::types::NameAttribute;
@@ -47,6 +47,8 @@ pub struct Capabilities {
     pub uidplus: bool,
     /// `CONDSTORE`.
     pub condstore: bool,
+    /// `LIST-STATUS` (RFC 5819): one `LIST` also returns every folder's counts.
+    pub list_status: bool,
 }
 
 /// An authenticated session on one connection.
@@ -361,6 +363,99 @@ fn role_from_attributes(attributes: &[NameAttribute<'_>]) -> Option<FolderRole> 
     })
 }
 
+/// The key a folder's counts are kept under: its name, with INBOX in one
+/// spelling whatever case the server used.
+fn status_key(name: &str) -> String {
+    if name.eq_ignore_ascii_case("INBOX") {
+        "INBOX".to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+fn apply_status(folder: &mut Folder, status: &async_imap::types::Mailbox) {
+    folder.unread = status.unseen.unwrap_or(0);
+    folder.total = status.exists;
+    folder.uid_validity = status.uid_validity;
+    folder.uid_next = status.uid_next;
+    folder.highest_modseq = status.highest_modseq;
+}
+
+/// The folders one `LIST` answer has named so far, bounded.
+#[derive(Default)]
+struct Listed {
+    folders: Vec<Folder>,
+    seen: HashSet<String>,
+    /// Every wire name listed, kept or not, by [`status_key`].
+    wires: HashSet<String>,
+    answers: usize,
+    statuses: usize,
+}
+
+impl Listed {
+    /// Counts one `LIST` line. Past the cap the rest is read and dropped, but
+    /// only so far: a list that never ends is a broken or hostile server.
+    fn answer(&mut self) -> Result<()> {
+        self.answers += 1;
+        if self.answers > MAX_LIST_ANSWERS {
+            return Err(MailError::Protocol);
+        }
+        Ok(())
+    }
+
+    /// Counts one `STATUS` line of a combined answer, with its own cap.
+    fn status_answer(&mut self) -> Result<()> {
+        self.statuses += 1;
+        if self.statuses > MAX_LIST_ANSWERS {
+            return Err(MailError::Protocol);
+        }
+        Ok(())
+    }
+
+    /// Adds the folder a `LIST` line names, unless it is past [`MAX_FOLDERS`],
+    /// cannot be decoded, is not a valid name or was listed already.
+    fn push(&mut self, wire: &str, delimiter: Option<&str>, attributes: &[NameAttribute<'_>]) {
+        self.wires.insert(status_key(wire));
+        if self.folders.len() >= MAX_FOLDERS {
+            return;
+        }
+        let Some(path) = utf7::decode(wire) else {
+            return;
+        };
+        if !folder_name_ok(&path) || !self.seen.insert(path.clone()) {
+            return;
+        }
+        let delimiter = delimiter.and_then(|d| d.chars().next());
+        let display = match delimiter {
+            Some(d) => path.rsplit(d).next().unwrap_or(&path).to_owned(),
+            None => path.clone(),
+        };
+        let announced = role_from_attributes(attributes);
+        let special_use = announced.is_some() && !path.eq_ignore_ascii_case("INBOX");
+        let role = if path.eq_ignore_ascii_case("INBOX") {
+            FolderRole::Inbox
+        } else {
+            announced.unwrap_or_else(|| role_from_name(&path))
+        };
+        let selectable = !attributes
+            .iter()
+            .any(|attribute| matches!(attribute, NameAttribute::NoSelect));
+        self.folders.push(Folder {
+            path,
+            name: display,
+            delimiter,
+            role,
+            special_use,
+            unread: 0,
+            total: 0,
+            uid_validity: None,
+            uid_next: None,
+            highest_modseq: None,
+            selectable,
+        });
+    }
+}
+
 fn flags_of<'a>(flags: impl Iterator<Item = Flag<'a>>) -> Flags {
     let mut out = Flags::default();
     for flag in flags {
@@ -429,6 +524,7 @@ impl ImapSession {
             move_ext: caps.has_str("MOVE"),
             uidplus: caps.has_str("UIDPLUS"),
             condstore: caps.has_str("CONDSTORE"),
+            list_status: caps.has_str("LIST-STATUS"),
         };
         session.last_timings.connect_ms =
             u64::try_from(connect_started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -508,70 +604,46 @@ impl ImapSession {
         }
     }
 
-    /// Lists folders with roles; `with_status` adds unread and totals.
+    /// Lists folders with roles; `with_status` adds unread and totals. A
+    /// server with `LIST-STATUS` answers both in one command (T-402); any
+    /// other gets one `STATUS` per folder after the `LIST`.
     pub async fn list_folders(&mut self, with_status: bool) -> Result<Vec<Folder>> {
-        let mut folders: Vec<Folder> = Vec::new();
-        let mut seen = HashSet::new();
-        self.arm(MAX_REPLY_BYTES);
-        let listing = async {
-            let names = timeout(COMMAND_TIMEOUT, self.session.list(Some(""), Some("*")))
-                .await?
-                .map_err(MailError::from)?;
-            futures::pin_mut!(names);
-            let mut answers = 0usize;
-            while let Some(name) = timeout(COMMAND_TIMEOUT, names.try_next())
-                .await?
-                .map_err(MailError::from)?
-            {
-                // Past the cap the rest is read and dropped, but only so far:
-                // a list that never ends is a broken or hostile server.
-                answers += 1;
-                if answers > MAX_LIST_ANSWERS {
-                    return Err(MailError::Protocol);
-                }
-                if folders.len() >= MAX_FOLDERS {
-                    continue;
-                }
-                let Some(path) = utf7::decode(name.name()) else {
-                    continue;
-                };
-                if !folder_name_ok(&path) || !seen.insert(path.clone()) {
-                    continue;
-                }
-                let delimiter = name.delimiter().and_then(|d| d.chars().next());
-                let display = match delimiter {
-                    Some(d) => path.rsplit(d).next().unwrap_or(&path).to_owned(),
-                    None => path.clone(),
-                };
-                let announced = role_from_attributes(name.attributes());
-                let special_use = announced.is_some() && !path.eq_ignore_ascii_case("INBOX");
-                let role = if path.eq_ignore_ascii_case("INBOX") {
-                    FolderRole::Inbox
-                } else {
-                    announced.unwrap_or_else(|| role_from_name(&path))
-                };
-                let selectable = !name
-                    .attributes()
-                    .iter()
-                    .any(|attribute| matches!(attribute, NameAttribute::NoSelect));
-                folders.push(Folder {
-                    path,
-                    name: display,
-                    delimiter,
-                    role,
-                    special_use,
-                    unread: 0,
-                    total: 0,
-                    uid_validity: None,
-                    uid_next: None,
-                    highest_modseq: None,
-                    selectable,
-                });
-            }
-            Ok::<(), MailError>(())
+        let mut listed = Listed::default();
+        let items = if self.caps.condstore {
+            "(MESSAGES UNSEEN UIDNEXT UIDVALIDITY HIGHESTMODSEQ)"
+        } else {
+            "(MESSAGES UNSEEN UIDNEXT UIDVALIDITY)"
         };
-        timeout(LIST_DEADLINE, listing).await??;
+        self.arm(MAX_REPLY_BYTES);
+        let mut counts = None;
+        if with_status && self.caps.list_status {
+            counts = timeout(LIST_DEADLINE, self.list_with_status(items, &mut listed)).await??;
+            if counts.is_none() {
+                // Advertised but refused: the tagged answer kept the stream in
+                // step, so the plain listing below still works.
+                listed = Listed::default();
+                self.arm(MAX_REPLY_BYTES);
+            }
+        }
+        if counts.is_none() {
+            let listing = async {
+                let names = timeout(COMMAND_TIMEOUT, self.session.list(Some(""), Some("*")))
+                    .await?
+                    .map_err(MailError::from)?;
+                futures::pin_mut!(names);
+                while let Some(name) = timeout(COMMAND_TIMEOUT, names.try_next())
+                    .await?
+                    .map_err(MailError::from)?
+                {
+                    listed.answer()?;
+                    listed.push(name.name(), name.delimiter(), name.attributes());
+                }
+                Ok::<(), MailError>(())
+            };
+            timeout(LIST_DEADLINE, listing).await??;
+        }
         self.drain_unsolicited();
+        let mut folders = listed.folders;
         // A second folder claiming a unique role loses it, so each role has one owner.
         let mut claimed = HashSet::new();
         for folder in &mut folders {
@@ -580,26 +652,97 @@ impl ImapSession {
                 folder.special_use = false;
             }
         }
-        if with_status {
-            let items = if self.caps.condstore {
-                "(MESSAGES UNSEEN UIDNEXT UIDVALIDITY HIGHESTMODSEQ)"
-            } else {
-                "(MESSAGES UNSEEN UIDNEXT UIDVALIDITY)"
-            };
+        if let Some(counts) = &counts {
+            for folder in folders.iter_mut().filter(|folder| folder.selectable) {
+                if let Some(status) = counts.get(&status_key(&folder.path)) {
+                    apply_status(folder, status);
+                }
+            }
+        } else if with_status {
             for folder in folders.iter_mut().filter(|folder| folder.selectable) {
                 let wire = wire_name(&folder.path)?;
                 self.arm(MAX_REPLY_BYTES);
                 if let Ok(status) = bounded(self.session.status(&wire, items)).await {
-                    folder.unread = status.unseen.unwrap_or(0);
-                    folder.total = status.exists;
-                    folder.uid_validity = status.uid_validity;
-                    folder.uid_next = status.uid_next;
-                    folder.highest_modseq = status.highest_modseq;
+                    apply_status(folder, &status);
                 }
             }
             self.drain_unsolicited();
         }
         Ok(folders)
+    }
+
+    /// `LIST "" "*" RETURN (STATUS ...)`: reads the `LIST` lines into
+    /// `listed` and returns each folder's counts by [`status_key`], or `None`
+    /// when the server refused the command with a tagged `NO` or `BAD`. A
+    /// `STATUS` for a folder the listing has not named is a broken answer.
+    async fn list_with_status(
+        &mut self,
+        items: &str,
+        listed: &mut Listed,
+    ) -> Result<Option<HashMap<String, async_imap::types::Mailbox>>> {
+        use async_imap::imap_proto::{MailboxDatum, Response, Status, StatusAttribute};
+
+        let tag = timeout(
+            COMMAND_TIMEOUT,
+            self.session
+                .run_command(format!("LIST \"\" \"*\" RETURN (STATUS {items})")),
+        )
+        .await?
+        .map_err(MailError::from)?;
+        let mut counts: HashMap<String, async_imap::types::Mailbox> = HashMap::new();
+        loop {
+            let response = timeout(COMMAND_TIMEOUT, self.session.read_response())
+                .await?
+                .map_err(|error| MailError::from(async_imap::error::Error::Io(error)))?
+                .ok_or(MailError::Offline)?;
+            match response.parsed() {
+                Response::Done {
+                    tag: done, status, ..
+                } if *done == tag => {
+                    return match status {
+                        Status::Ok => Ok(Some(counts)),
+                        Status::No | Status::Bad => Ok(None),
+                        _ => Err(MailError::Protocol),
+                    };
+                }
+                Response::MailboxData(MailboxDatum::List {
+                    name_attributes,
+                    delimiter,
+                    name,
+                }) => {
+                    listed.answer()?;
+                    listed.push(name, delimiter.as_deref(), name_attributes);
+                }
+                Response::MailboxData(MailboxDatum::Status { mailbox, status }) => {
+                    listed.status_answer()?;
+                    // RFC 5819: a folder's STATUS follows its own LIST line.
+                    if !listed.wires.contains(&status_key(mailbox)) {
+                        return Err(MailError::Protocol);
+                    }
+                    let Some(path) = utf7::decode(mailbox) else {
+                        continue;
+                    };
+                    let entry = counts.entry(status_key(&path)).or_default();
+                    for attribute in status {
+                        match attribute {
+                            StatusAttribute::Messages(exists) => entry.exists = *exists,
+                            StatusAttribute::Unseen(unseen) => entry.unseen = Some(*unseen),
+                            StatusAttribute::UidNext(next) => entry.uid_next = Some(*next),
+                            StatusAttribute::UidValidity(validity) => {
+                                entry.uid_validity = Some(*validity);
+                            }
+                            StatusAttribute::HighestModSeq(modseq) => {
+                                entry.highest_modseq = Some(*modseq);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                // Anything else (EXISTS, a BYE before the stream ends) is not
+                // part of the listing; a dropped stream ends the loop above.
+                _ => {}
+            }
+        }
     }
 
     async fn fetch_headers(
