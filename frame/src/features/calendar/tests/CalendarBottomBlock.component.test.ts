@@ -31,7 +31,7 @@ vi.mock("$shared/ipc/bindings", async () => {
       if (entry) entry.visible = visible;
       return ok(null);
     },
-    calendarSync: async () => ok([]),
+    calendarSync: async () => ok({ outcomes: [] }),
     calendarTakeOpenRequest: async () => ok(null),
   });
 });
@@ -65,6 +65,7 @@ function seed(calNames: [string, string] = ["Work", "Personal"]) {
       id: "c1",
       account_id: "a1",
       name: calNames[0],
+      url: "https://cal.example.com/dav/work",
       color: "#2563eb",
       visible: true,
       read_only: false,
@@ -73,6 +74,7 @@ function seed(calNames: [string, string] = ["Work", "Personal"]) {
       id: "c2",
       account_id: "a2",
       name: calNames[1],
+      url: "https://www.googleapis.com/calendar/v3/calendars/personal",
       color: "#16a34a",
       visible: true,
       read_only: false,
