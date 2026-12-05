@@ -109,6 +109,19 @@ macro_rules! with_session {
 /// The longest name of one folder level, in characters.
 pub const MAX_FOLDER_LEAF_CHARS: usize = 255;
 
+/// The most of a message's source [`MailEngine::raw_source`] returns, in bytes.
+pub const MAX_SOURCE_BYTES: usize = 512 * 1024;
+
+/// A message's text for "View source": invalid UTF-8 replaced, cut at
+/// [`MAX_SOURCE_BYTES`]; the flag says whether it was cut.
+fn source_text(raw: &[u8]) -> (String, bool) {
+    let end = raw.len().min(MAX_SOURCE_BYTES);
+    (
+        String::from_utf8_lossy(&raw[..end]).into_owned(),
+        raw.len() > MAX_SOURCE_BYTES,
+    )
+}
+
 /// The delimiter used when the server announced none.
 const DEFAULT_DELIMITER: char = '/';
 
@@ -343,6 +356,36 @@ impl MailEngine {
     ) -> Result<()> {
         with_session!(self, account, |session| session
             .move_messages(folder, uids, dest))
+    }
+
+    /// Copies messages to another folder; the originals stay.
+    pub async fn copy_messages(
+        &self,
+        account: &Account,
+        folder: &str,
+        uids: &[u32],
+        destination: &str,
+    ) -> Result<()> {
+        if folder == destination {
+            return Err(MailError::InvalidInput);
+        }
+        with_session!(self, account, |session| session.copy_messages(
+            folder,
+            uids,
+            destination
+        ))
+    }
+
+    /// The message as sent (RFC 822 text) for "View source": invalid UTF-8
+    /// replaced, cut at [`MAX_SOURCE_BYTES`]; the flag is true when cut.
+    pub async fn raw_source(
+        &self,
+        account: &Account,
+        folder: &str,
+        uid: u32,
+    ) -> Result<(String, bool)> {
+        let raw = with_session!(self, account, |session| session.fetch_raw(folder, uid))?;
+        Ok(source_text(&raw))
     }
 
     /// Deletes messages: into Trash, or for good when already in Trash.

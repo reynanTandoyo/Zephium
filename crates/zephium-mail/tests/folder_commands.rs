@@ -8,7 +8,7 @@ use std::sync::Arc;
 use fake_imap::{standard_folders, FakeConnector, FolderData, PASSWORD};
 use futures::future::BoxFuture;
 use zephium_mail::auth::{AuthKind, Credential};
-use zephium_mail::engine::{DeleteImpact, MailEngine, MAX_FOLDER_LEAF_CHARS};
+use zephium_mail::engine::{DeleteImpact, MailEngine, MAX_FOLDER_LEAF_CHARS, MAX_SOURCE_BYTES};
 use zephium_mail::error::{MailError, Result};
 use zephium_mail::model::{Account, Endpoint, Security};
 use zephium_mail::smtp::{Composed, SmtpSender};
@@ -725,4 +725,110 @@ async fn malformed_folder_names_and_server_refusals() {
         Err(MailError::ServerRejected)
     );
     assert_eq!(held(&server, "Trash"), 2);
+}
+
+// --- Copy and view source (T-352) ----------------------------------------------
+
+fn add_raw(server: &FakeConnector, wire: &str, raw: &[u8]) -> u32 {
+    let mut state = server.state.lock().unwrap();
+    let folder = state.folders.iter_mut().find(|f| f.wire == wire).unwrap();
+    folder.add(&["\\Seen"], raw)
+}
+
+#[tokio::test]
+async fn copy_keeps_the_original_and_adds_one_in_the_destination() {
+    let (engine, server) = rig();
+    let uid = add_raw(
+        &server,
+        "INBOX",
+        &fake_imap::simple("a@example.com", "Keep", "x"),
+    );
+    engine
+        .copy_messages(&account(), "INBOX", &[uid], "Archive")
+        .await
+        .unwrap();
+    assert_eq!(held(&server, "INBOX"), 1);
+    assert_eq!(held(&server, "Archive"), 1);
+    assert_eq!(commands(&server, "UID COPY"), 1);
+}
+
+#[tokio::test]
+async fn copy_refusals() {
+    let (engine, server) = rig();
+    let a = account();
+    let uid = add_raw(
+        &server,
+        "INBOX",
+        &fake_imap::simple("a@example.com", "Keep", "x"),
+    );
+    let too_long = "a".repeat(600);
+    for bad in ["", "a\u{7}b", too_long.as_str(), "INBOX"] {
+        assert_eq!(
+            engine.copy_messages(&a, "INBOX", &[uid], bad).await,
+            Err(MailError::InvalidInput),
+            "copy to {bad:?}"
+        );
+    }
+    assert_eq!(
+        engine.copy_messages(&a, "INBOX", &[], "Archive").await,
+        Err(MailError::InvalidInput)
+    );
+    assert_eq!(
+        engine.copy_messages(&a, "INBOX", &[0], "Archive").await,
+        Err(MailError::InvalidInput)
+    );
+    assert_eq!(commands(&server, "UID COPY"), 0);
+    // A destination the server does not have.
+    assert_eq!(
+        engine.copy_messages(&a, "INBOX", &[uid], "Nope").await,
+        Err(MailError::ServerRejected)
+    );
+    assert_eq!(held(&server, "INBOX"), 1);
+}
+
+#[tokio::test]
+async fn raw_source_returns_the_message_text() {
+    let (engine, server) = rig();
+    let raw = fake_imap::simple("Ann <ann@example.com>", "Hello", "Body line");
+    let uid = add_raw(&server, "INBOX", &raw);
+    let (text, cut) = engine.raw_source(&account(), "INBOX", uid).await.unwrap();
+    assert!(!cut);
+    assert_eq!(text.as_bytes(), raw.as_slice());
+    assert!(text.contains("Subject: Hello\r\n"));
+}
+
+#[tokio::test]
+async fn raw_source_is_cut_and_flagged_and_replaces_invalid_bytes() {
+    let (engine, server) = rig();
+    let mut raw = b"Subject: Big\r\n\r\n".to_vec();
+    raw.extend_from_slice(&[0xFF, 0xFE]);
+    raw.extend(std::iter::repeat_n(b'x', MAX_SOURCE_BYTES + 4096));
+    let uid = add_raw(&server, "INBOX", &raw);
+    let (text, cut) = engine.raw_source(&account(), "INBOX", uid).await.unwrap();
+    assert!(cut);
+    assert!(text.starts_with("Subject: Big\r\n\r\n\u{FFFD}\u{FFFD}x"));
+    assert!(text.len() <= MAX_SOURCE_BYTES + 4, "{}", text.len());
+}
+
+#[tokio::test]
+async fn raw_source_of_a_missing_message_is_not_found() {
+    let (engine, server) = rig();
+    add_raw(
+        &server,
+        "INBOX",
+        &fake_imap::simple("a@example.com", "One", "x"),
+    );
+    let a = account();
+    assert_eq!(
+        engine.raw_source(&a, "INBOX", 99).await,
+        Err(MailError::NotFound)
+    );
+    assert_eq!(
+        engine.raw_source(&a, "INBOX", 0).await,
+        Err(MailError::InvalidInput)
+    );
+    assert_eq!(
+        engine.raw_source(&a, "Nope", 1).await,
+        Err(MailError::NotFound)
+    );
 }
