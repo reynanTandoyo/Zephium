@@ -190,7 +190,9 @@ test("the rail stacks the four modes in one column no wider than a cell", async 
   const cells: DOMRect[] = [];
   for (const name of ["Browse", "Work", "Mail", "Calendar"]) {
     const cell = screen.getByRole("button", { name, exact: true });
-    await expect.element(cell).toHaveAttribute("title", name);
+    await expect.element(cell).toBeVisible();
+    // Named by its label; the shared tooltip replaced the native title (T-516).
+    expect((cell.element() as HTMLElement).hasAttribute("title")).toBe(false);
     cells.push((cell.element() as HTMLElement).getBoundingClientRect());
   }
   const bounds = group.getBoundingClientRect();
