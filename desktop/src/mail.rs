@@ -1291,6 +1291,28 @@ fn log(command: &str, ok: bool) {
     write_diagnostic(format_args!("mail: command={command} ok={ok}"));
 }
 
+fn diagnostic_line(command: &str, ok: bool, ms: u128) -> String {
+    let clean = if !command.is_empty()
+        && command.len() <= 32
+        && command
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    {
+        command
+    } else {
+        "unknown"
+    };
+    format!("mail: command={clean} ok={ok} ms={ms}")
+}
+
+fn log_ms(command: &str, ok: bool, started: std::time::Instant) {
+    // Numbers and closed command names only: never an address, host, folder, subject or URL.
+    write_diagnostic(format_args!(
+        "{}",
+        diagnostic_line(command, ok, started.elapsed().as_millis())
+    ));
+}
+
 /// Runs `job` on the storage thread.
 async fn db<R: Send + 'static>(
     job: impl FnOnce(&mut zephium_store::mail_cache::MailCache<'_>) -> CacheResult<R> + Send + 'static,
@@ -2283,6 +2305,7 @@ pub(crate) async fn mail_folders(
     account: String,
 ) -> Reply<Vec<MailFolderV1>> {
     let _permit = gate(&caller, "mail_folders")?;
+    let started = std::time::Instant::now();
     let app = caller.app_handle().clone();
     let outcome = async {
         let account = load_account(&account).await?;
@@ -2295,7 +2318,7 @@ pub(crate) async fn mail_folders(
         Ok::<_, MailError>(live.iter().map(folder_out).collect())
     }
     .await;
-    log("folders", outcome.is_ok());
+    log_ms("folders", outcome.is_ok(), started);
     outcome.map_err(Into::into)
 }
 
@@ -2304,6 +2327,7 @@ pub(crate) async fn mail_folders(
 #[specta::specta]
 pub(crate) async fn mail_sync(caller: WebviewWindow, account: String) -> Reply<Vec<MailFolderV1>> {
     let _permit = gate(&caller, "mail_sync")?;
+    let started = std::time::Instant::now();
     let app = caller.app_handle().clone();
     let outcome = async {
         let account = load_account(&account).await?;
@@ -2316,7 +2340,7 @@ pub(crate) async fn mail_sync(caller: WebviewWindow, account: String) -> Reply<V
         Ok::<_, MailError>(live.iter().map(folder_out).collect())
     }
     .await;
-    log("sync", outcome.is_ok());
+    log_ms("sync", outcome.is_ok(), started);
     outcome.map_err(Into::into)
 }
 
@@ -2330,6 +2354,7 @@ pub(crate) async fn mail_messages(
     page: MailPageRequestV1,
 ) -> Reply<MailPageV1> {
     let _permit = gate(&caller, "mail_messages")?;
+    let started = std::time::Instant::now();
     let outcome = async {
         let account = load_account(&account).await?;
         let limit = page.limit.clamp(1, MAX_PAGE);
@@ -2376,7 +2401,7 @@ pub(crate) async fn mail_messages(
         }
     }
     .await;
-    log("messages", outcome.is_ok());
+    log_ms("messages", outcome.is_ok(), started);
     outcome.map_err(Into::into)
 }
 
@@ -2390,12 +2415,13 @@ pub(crate) async fn mail_message(
     uid: u32,
 ) -> Reply<MailBodyV1> {
     let _permit = gate(&caller, "mail_message")?;
+    let started = std::time::Instant::now();
     let outcome = async {
         let account = load_account(&account).await?;
         Ok::<_, MailError>(body_out(&read_body(&account, &folder, uid).await?))
     }
     .await;
-    log("message", outcome.is_ok());
+    log_ms("message", outcome.is_ok(), started);
     outcome.map_err(Into::into)
 }
 
@@ -2742,13 +2768,14 @@ pub(crate) async fn mail_search(
     query: String,
 ) -> Reply<Vec<MailMessageV1>> {
     let _permit = gate(&caller, "mail_search")?;
+    let started = std::time::Instant::now();
     let outcome = async {
         let account = load_account(&account).await?;
         let found = runtime().engine.search(&account, &folder, &query).await?;
         Ok::<_, MailError>(found.iter().map(message_out).collect())
     }
     .await;
-    log("search", outcome.is_ok());
+    log_ms("search", outcome.is_ok(), started);
     outcome.map_err(Into::into)
 }
 
@@ -3656,5 +3683,25 @@ Bcc: x"
         let (start, stop) = watcher_plan(true, &running, &accounts, &restored);
         assert_eq!(start, vec!["acc-2".to_owned()]);
         assert!(stop.is_empty());
+    }
+
+    #[test]
+    fn diagnostic_line_formats_duration_and_sanitises_command_name() {
+        assert_eq!(
+            diagnostic_line("messages", true, 42),
+            "mail: command=messages ok=true ms=42"
+        );
+        assert_eq!(
+            diagnostic_line("search", false, 0),
+            "mail: command=search ok=false ms=0"
+        );
+        assert_eq!(
+            diagnostic_line("bad\ncommand", true, 7),
+            "mail: command=unknown ok=true ms=7"
+        );
+        assert_eq!(
+            diagnostic_line("", false, 1),
+            "mail: command=unknown ok=false ms=1"
+        );
     }
 }
