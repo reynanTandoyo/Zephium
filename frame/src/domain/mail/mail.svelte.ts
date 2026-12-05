@@ -99,6 +99,9 @@ export class MailStore {
   /** Accounts whose folder list could not be read. */
   folderFailures = $state.raw<readonly string[]>([]);
   selection = $state<MailSelection>({ account: ALL_INBOXES, folder: "INBOX" });
+  view = $state<"mail" | "settings" | "add">("mail");
+  searchText = $state("");
+  listScroll = $state(0);
   query = $state("");
   rows = $state.raw<readonly MailRow[]>([]);
   listState = $state<Load>("idle");
@@ -155,7 +158,10 @@ export class MailStore {
 
   /** Subscribes before the first read so a change in between is not lost. */
   async start() {
-    if (this.active) return;
+    if (this.active) {
+      await this.refreshQuietly();
+      return;
+    }
     this.active = true;
     const generation = ++this.generation;
     this.lifetime = new AbortController();
@@ -264,6 +270,16 @@ export class MailStore {
     return true;
   }
 
+  /** Refreshes folders and the current list in the background without switching to 'loading'. */
+  async refreshQuietly() {
+    if (!this.active || !this.accounts.length) return;
+    const generation = this.generation;
+    await Promise.all(this.accounts.map((account) => this.loadFolders(account.id)));
+    if (generation === this.generation && this.accounts.length) {
+      await this.loadList(true);
+    }
+  }
+
   /** Asks the servers for fresh folders and counts; the cache is shown meanwhile. */
   async sync() {
     if (this.syncing) return;
@@ -309,7 +325,7 @@ export class MailStore {
   }
 
   /** Reads the first page (or the search) of every source. */
-  async loadList() {
+  async loadList(quiet = false) {
     const sequence = ++this.listSequence;
     const generation = this.generation;
     const sources = this.sources();
@@ -319,8 +335,10 @@ export class MailStore {
       this.listState = "ready";
       return;
     }
-    this.listState = this.rows.length ? this.listState : "loading";
-    if (this.listState !== "ready") this.listState = "loading";
+    if (!quiet) {
+      this.listState = this.rows.length ? this.listState : "loading";
+      if (this.listState !== "ready") this.listState = "loading";
+    }
     const results = await Promise.all(
       sources.map(async (source) => {
         if (query) {
