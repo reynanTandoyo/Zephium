@@ -9,7 +9,9 @@ use zephium_core::ids::ProfileId;
 use zephium_core::work::model::{
     WorkModelClient, WorkModelEntry, WorkModelError, WorkModelReasoning,
 };
-use zephium_ipc::page_assist::{PageAssistBringV1, PageAssistChangedV1, WorkConfirmCategoryV1};
+use zephium_ipc::page_assist::{
+    MailRefV1, MailScopeV1, PageAssistBringV1, PageAssistChangedV1, WorkConfirmCategoryV1,
+};
 use zephium_page_assist::actions::{Direction, Verb};
 pub use zephium_page_assist::outline::{Outline, OutlineKind, OutlineNode, Rgb};
 
@@ -451,6 +453,44 @@ pub trait ConversationStore: Send + Sync {
     fn save(&self, profile: &ProfileId, entry: &StoredConversation, body: String) -> bool;
     /// Deletes one.
     fn delete(&self, profile: &ProfileId, id: &str) -> bool;
+}
+
+/// Why the mail side did not hand over text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MailRefusal {
+    /// A private window is in front (DEC-008).
+    Private,
+    /// Mail is switched off.
+    Disabled,
+    /// A named message is gone.
+    NotFound,
+    /// The references are not usable.
+    Invalid,
+}
+
+/// Where Rust reads mail for the AI. It returns bounded plain text built in
+/// Rust (`zephium_mail::ask_text`); the panel never supplies mail text.
+pub trait MailPort: Send + Sync {
+    /// The bounded text of `refs` under `scope`.
+    fn mail_text<'a>(
+        &'a self,
+        scope: MailScopeV1,
+        refs: &'a [MailRefV1],
+    ) -> BoxFuture<'a, Result<String, MailRefusal>>;
+}
+
+/// The port while Mail is not connected: every read is refused as disabled.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoMail;
+
+impl MailPort for NoMail {
+    fn mail_text<'a>(
+        &'a self,
+        _scope: MailScopeV1,
+        _refs: &'a [MailRefV1],
+    ) -> BoxFuture<'a, Result<String, MailRefusal>> {
+        Box::pin(async { Err(MailRefusal::Disabled) })
+    }
 }
 
 /// The labels kept beside a saved conversation (fork-owned table).

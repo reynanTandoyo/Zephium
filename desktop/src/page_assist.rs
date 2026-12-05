@@ -1160,6 +1160,7 @@ mod product {
             styles: Arc::new(SettingStyles(store.clone())),
             conversations: Arc::new(Chats(store.clone())),
             chat_meta: Arc::new(ChatLabels(store)),
+            mail: Arc::new(NoMail),
             diagnostics: Arc::new(Log),
         });
         let _ = SERVICE.set(service);

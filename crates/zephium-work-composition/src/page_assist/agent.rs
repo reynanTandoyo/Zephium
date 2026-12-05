@@ -411,6 +411,9 @@ impl Reply {
                         parts.push(format!("(The page {host} could not be read just now.)"));
                     }
                 },
+                Admitted::Mail { label, text } => {
+                    parts.push(prompt::mail_block(label, text));
+                }
                 Admitted::Selection { tab, site, text } => {
                     self.with_data(|data| data.read_sites.insert((tab.clone(), site.clone())));
                     let letters = self
@@ -659,7 +662,7 @@ pub(super) async fn run(reply: Reply) {
 }
 
 /// The provider's wire name, as the AI app label of a saved conversation.
-fn model_app(provider: zephium_core::work::model::WorkModelProvider) -> String {
+pub(super) fn model_app(provider: zephium_core::work::model::WorkModelProvider) -> String {
     serde_json::to_value(provider)
         .ok()
         .and_then(|value| value.as_str().map(str::to_owned))

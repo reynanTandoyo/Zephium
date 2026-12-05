@@ -75,6 +75,8 @@ pub struct Ports {
     pub conversations: Arc<dyn ConversationStore>,
     /// App, model, pin and own title of conversations.
     pub chat_meta: Arc<dyn ChatMeta>,
+    /// Mail text for the AI, built in Rust.
+    pub mail: Arc<dyn MailPort>,
     /// The app's log.
     pub diagnostics: Arc<dyn Diagnostics>,
 }
@@ -193,6 +195,9 @@ struct State {
     styles: HashMap<ProfileId, Vec<StoredStyle>>,
     next_style: u64,
     next_conversation: u64,
+    /// AI apps the person accepted the Mail notice for; memory only, so it
+    /// resets with the app.
+    mail_notice: HashSet<String>,
 }
 
 struct Shared {
@@ -264,6 +269,11 @@ fn written_links(words: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 enum Admitted {
+    /// Mail text Rust built, under a label from its first line.
+    Mail {
+        label: String,
+        text: String,
+    },
     Page {
         tab: String,
     },
@@ -554,6 +564,9 @@ impl PageAssist {
         profile: ProfileId,
         attach: &PageAssistAttachV1,
     ) -> Result<(Admitted, PageAssistAttachmentV1), PageAssistFaultV1> {
+        if let PageAssistAttachV1::Mail { scope, refs } = attach {
+            return self.admit_mail(profile, *scope, refs).await;
+        }
         let tab = match attach {
             PageAssistAttachV1::Page { tab }
             | PageAssistAttachV1::Element { tab, .. }
@@ -635,6 +648,75 @@ impl PageAssist {
             }
             PageAssistAttachV1::Mail { .. } => return Err(PageAssistFaultV1::Unavailable),
         })
+    }
+
+    /// Admits Mail the person pointed at. Order matters: bounds, then the AI
+    /// and model, then the notice for that AI app, and only then does Rust
+    /// read the mail. The shown attachment holds a count, never mail text.
+    async fn admit_mail(
+        &self,
+        profile: ProfileId,
+        scope: MailScopeV1,
+        refs: &[MailRefV1],
+    ) -> Result<(Admitted, PageAssistAttachmentV1), PageAssistFaultV1> {
+        let fail = |fault| {
+            self.ports()
+                .diagnostics
+                .note(format_args!("assist: mail_attach ok=false"));
+            Err(fault)
+        };
+        if !mail_refs_ok(scope, refs) {
+            return fail(PageAssistFaultV1::Invalid);
+        }
+        if !self.ports().settings.ai_enabled(&profile) {
+            return fail(PageAssistFaultV1::AiOff);
+        }
+        let Some(choice) = self.ports().models.entry(&profile).await else {
+            return fail(PageAssistFaultV1::NoModel);
+        };
+        let app = agent::model_app(choice.entry.model.provider);
+        if !self.state().mail_notice.contains(&app) {
+            return fail(PageAssistFaultV1::MailNoticeRequired);
+        }
+        let raw = match self.ports().mail.mail_text(scope, refs).await {
+            Ok(raw) => raw,
+            Err(MailRefusal::Private | MailRefusal::Disabled) => {
+                return fail(PageAssistFaultV1::Unavailable)
+            }
+            Err(MailRefusal::NotFound | MailRefusal::Invalid) => {
+                return fail(PageAssistFaultV1::Invalid)
+            }
+        };
+        let text = clean_mail(&raw);
+        if text.is_empty() {
+            return fail(PageAssistFaultV1::Invalid);
+        }
+        let label = text::bounded(&text::clean(text.lines().next().unwrap_or_default()), 120);
+        let size = match text.len() {
+            0..=2047 => "small",
+            2048..=12287 => "medium",
+            _ => "large",
+        };
+        self.ports()
+            .diagnostics
+            .note(format_args!("assist: mail_attach ok=true size={size}"));
+        let count = u32::try_from(refs.len()).unwrap_or(u32::MAX);
+        Ok((
+            Admitted::Mail { label, text },
+            PageAssistAttachmentV1::Mail { scope, count },
+        ))
+    }
+
+    /// The person said yes to sending mail to `app` for this session. An empty
+    /// or over-long name is ignored. Only Rust holds this; it resets with the
+    /// app.
+    pub fn accept_mail_notice(&self, app: &str) {
+        let notice = PageAssistMailNoticeV1 {
+            app: app.to_owned(),
+        };
+        if notice.is_valid() {
+            self.state().mail_notice.insert(notice.app);
+        }
     }
 
     /// Admits a message. On success the person's message and the reply's
@@ -1744,6 +1826,28 @@ fn stored_body(view: &PageAssistConversationV1, limit: usize) -> Option<String> 
         }
     }
     None
+}
+
+/// Mail text for the prompt: each line cleaned of control and invisible
+/// characters, blank lines kept, cut to the mail byte limit (the reader cuts
+/// first; this is the second guard).
+fn clean_mail(raw: &str) -> String {
+    let mut out = String::new();
+    for line in raw.lines() {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&text::clean(line));
+        if out.len() >= PAGE_ASSIST_MAX_MAIL_TEXT_BYTES {
+            break;
+        }
+    }
+    let mut end = out.len().min(PAGE_ASSIST_MAX_MAIL_TEXT_BYTES);
+    while !out.is_char_boundary(end) {
+        end -= 1;
+    }
+    out.truncate(end);
+    out.trim().to_owned()
 }
 
 /// `title` cut to whole characters within the store's byte limit.
