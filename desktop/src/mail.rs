@@ -1305,6 +1305,13 @@ fn diagnostic_line(command: &str, ok: bool, ms: u128) -> String {
     format!("mail: command={clean} ok={ok} ms={ms}")
 }
 
+fn phase_diagnostic_line(timings: zephium_mail::imap::Timings) -> String {
+    format!(
+        "mail: phase connect={}ms select={}ms fetch={}ms reused={}",
+        timings.connect_ms, timings.select_ms, timings.fetch_ms, timings.reused
+    )
+}
+
 fn log_ms(command: &str, ok: bool, started: std::time::Instant) {
     // Numbers and closed command names only: never an address, host, folder, subject or URL.
     write_diagnostic(format_args!(
@@ -2360,10 +2367,11 @@ pub(crate) async fn mail_messages(
         let limit = page.limit.clamp(1, MAX_PAGE);
         match runtime()
             .engine
-            .headers(&account, &folder, page.before_uid, limit)
+            .headers_timed(&account, &folder, page.before_uid, limit)
             .await
         {
-            Ok(live) => {
+            Ok((live, timings)) => {
+                write_diagnostic(format_args!("{}", phase_diagnostic_line(timings)));
                 let rows: Vec<MailMessageRecord> =
                     live.messages.iter().filter_map(message_record).collect();
                 let (id, path, validity) = (account.id.clone(), folder.clone(), live.uid_validity);
@@ -3702,6 +3710,15 @@ Bcc: x"
         assert_eq!(
             diagnostic_line("", false, 1),
             "mail: command=unknown ok=false ms=1"
+        );
+        assert_eq!(
+            phase_diagnostic_line(zephium_mail::imap::Timings {
+                connect_ms: 12,
+                select_ms: 34,
+                fetch_ms: 56,
+                reused: true,
+            }),
+            "mail: phase connect=12ms select=34ms fetch=56ms reused=true"
         );
     }
 }
