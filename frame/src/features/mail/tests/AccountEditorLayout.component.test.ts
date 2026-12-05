@@ -108,3 +108,40 @@ test("clearing an existing display name saves the derived name instead of the ra
     expect.objectContaining({ display_name: "Reynan Tandoyo" }),
   );
 });
+
+test("embedded Settings > Mail and Mail mode settings show the same aligned card at sizes 12 and 18", async () => {
+  await page.viewport(900, 900);
+  const measureCard = async (embedded: boolean) => {
+    const host = document.createElement("div");
+    host.style.width = "640px";
+    document.body.appendChild(host);
+    render(MailSettings, {
+      target: host,
+      props: { store: makeStore(), embedded, onadd: vi.fn(), onclose: vi.fn() },
+    });
+    await expect.element(page.getByText(account.email)).toBeVisible();
+    const card = host.querySelector<HTMLElement>(".account")!;
+    const grid = card.querySelector<HTMLElement>(".grid")!;
+    const nameLabel = grid.querySelector<HTMLElement>("label")!;
+    const colourLabel = grid.querySelector<HTMLElement>(".colour-label")!;
+    const nameInput = grid.querySelector<HTMLInputElement>(
+      "input[type='text'], input:not([type])",
+    )!;
+    const colourWell = grid.querySelector<HTMLElement>(".colour-field > :last-child")!;
+    const cardBox = rect(card);
+    expect(Math.abs(rect(nameLabel).y - rect(colourLabel).y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(rect(nameInput).y - rect(colourWell).y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(rect(nameInput).height - rect(colourWell).height)).toBeLessThanOrEqual(1);
+    expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1);
+    host.remove();
+    return cardBox.width;
+  };
+
+  for (const size of ["12", "18"]) {
+    document.documentElement.dataset.fontSize = size;
+    const embeddedWidth = await measureCard(true);
+    const standaloneWidth = await measureCard(false);
+    expect(Math.abs(embeddedWidth - standaloneWidth)).toBeLessThanOrEqual(64);
+  }
+  delete document.documentElement.dataset.fontSize;
+});
