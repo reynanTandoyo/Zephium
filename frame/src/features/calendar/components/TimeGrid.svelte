@@ -4,16 +4,29 @@
   slot creates (drag to size it); a drag on an event moves it. Nothing is saved
   here: the page owns the editor and the native call.
 -->
+<script lang="ts" module>
+  /** The new event being drafted in the editor, drawn but not yet saved. */
+  export type Placeholder = {
+    start: Date;
+    end: Date;
+    allDay: boolean;
+    title: string;
+    color: string | null;
+  };
+</script>
+
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import * as m from "$shared/i18n/messages";
   import {
+    addDays,
     dayKey,
     dayNumber,
     editPolicy,
     isBanner,
     packSegments,
     sameDay,
+    startOfDay,
     timedSegments,
     type PlacedEvent,
   } from "$domain/calendar";
@@ -33,18 +46,24 @@
     events,
     writable,
     selected,
+    placeholder = null,
     onselect,
     oncreate,
     onmove,
+    onplaceholder,
   }: {
     days: readonly Date[];
     events: readonly PlacedEvent[];
     /** Some calendar accepts new events. */
     writable: boolean;
     selected: string | null;
+    /** The new event open in the editor, shown until the editor closes. */
+    placeholder?: Placeholder | null;
     onselect: (event: PlacedEvent) => void;
     oncreate: (start: Date, end: Date) => void;
     onmove: (event: PlacedEvent, start: Date) => void;
+    /** The placeholder was moved or resized on the grid. */
+    onplaceholder?: (start: Date, end: Date) => void;
   } = $props();
 
   const HOUR = 48;
@@ -202,6 +221,146 @@
     );
   }
 
+  const clockMinutes = (date: Date) => date.getHours() * 60 + date.getMinutes();
+
+  /** Where the placeholder falls on `day`: timed parts are cut at the day's
+   *  edges, an all-day placeholder covers whole days (its end is exclusive). */
+  function placeholderOn(
+    day: Date,
+  ): { allDay: true } | { allDay: false; from: number; to: number } | null {
+    if (!placeholder) return null;
+    const { start, end } = placeholder;
+    if (placeholder.allDay) {
+      const covered = dayNumber(day) >= dayNumber(start) && dayNumber(day) < dayNumber(end);
+      return covered ? { allDay: true } : null;
+    }
+    const startsHere = sameDay(start, day);
+    if (
+      !startsHere &&
+      (start.getTime() > at(day, 0).getTime() || end.getTime() <= at(day, 0).getTime())
+    )
+      return null;
+    const from = startsHere ? clockMinutes(start) : 0;
+    const to = sameDay(end, day) ? clockMinutes(end) : 1440;
+    return { allDay: false, from, to };
+  }
+  const ghosts = $derived(days.map((day) => placeholderOn(day)));
+
+  // The placeholder can be moved and resized while it covers part of one day:
+  // drag its body or its edges, or use the arrow keys on them.
+  type GhostPart = "move" | "start" | "end";
+  const span = $derived.by(() => {
+    if (!placeholder || placeholder.allDay) return null;
+    const { start, end } = placeholder;
+    const endsAtMidnight = end.getTime() === at(start, 1440).getTime();
+    if (!sameDay(start, end) && !endsAtMidnight) return null;
+    return {
+      day: startOfDay(start),
+      from: clockMinutes(start),
+      to: endsAtMidnight ? 1440 : clockMinutes(end),
+    };
+  });
+  const editable = $derived(onplaceholder !== undefined && span !== null);
+
+  let ghostPress: { part: GhostPart; x: number; y: number; active: boolean } | null = null;
+  let ghostDrag = $state<{ part: GhostPart; x: number; y: number } | null>(null);
+
+  /** The new range after `part` moved by `minutes` (and to `day` when moved). */
+  function shiftedSpan(part: GhostPart, minutes: number, day: Date) {
+    const current = span!;
+    const length = current.to - current.from;
+    if (part === "move") {
+      const from = Math.min(Math.max(current.from + minutes, 0), 1440 - length);
+      return { day, from, to: from + length };
+    }
+    if (part === "start") {
+      const from = Math.min(Math.max(current.from + minutes, 0), current.to - SNAP_MINUTES);
+      return { day: current.day, from, to: current.to };
+    }
+    const to = Math.max(Math.min(current.to + minutes, 1440), current.from + SNAP_MINUTES);
+    return { day: current.day, from: current.from, to };
+  }
+
+  function commitSpan(next: { day: Date; from: number; to: number }) {
+    const current = span!;
+    if (
+      next.from === current.from &&
+      next.to === current.to &&
+      dayNumber(next.day) === dayNumber(current.day)
+    )
+      return;
+    onplaceholder?.(at(next.day, next.from), at(next.day, next.to));
+  }
+
+  const partOf = (target: EventTarget | null): GhostPart =>
+    ((target as HTMLElement | null)?.closest<HTMLElement>("[data-part]")?.dataset.part as
+      GhostPart | undefined) ?? "move";
+
+  function ghostDown(pointer: PointerEvent) {
+    if (pointer.button !== 0 || !editable) return;
+    pointer.stopPropagation();
+    (pointer.currentTarget as HTMLElement).setPointerCapture(pointer.pointerId);
+    ghostPress = {
+      part: partOf(pointer.target),
+      x: pointer.clientX,
+      y: pointer.clientY,
+      active: false,
+    };
+  }
+  function ghostMove(pointer: PointerEvent) {
+    if (!ghostPress) return;
+    const dx = pointer.clientX - ghostPress.x;
+    const dy = pointer.clientY - ghostPress.y;
+    if (!ghostPress.active && Math.hypot(dx, dy) < DRAG_SLOP) return;
+    ghostPress.active = true;
+    const minutes = snap((dy / HOUR) * 60);
+    const next = shiftedSpan(ghostPress.part, minutes, span!.day);
+    // Shown at the clamped place; the day follows the pointer when moving.
+    ghostDrag = {
+      part: ghostPress.part,
+      x: ghostPress.part === "move" ? dx : 0,
+      y: top(ghostPress.part === "end" ? next.to - span!.to : next.from - span!.from),
+    };
+  }
+  function ghostUp(pointer: PointerEvent) {
+    const press = ghostPress;
+    ghostPress = null;
+    ghostDrag = null;
+    if (!press?.active || !span) return;
+    const minutes = snap(((pointer.clientY - press.y) / HOUR) * 60);
+    const day =
+      press.part === "move" ? (dayUnder(pointer.clientX, pointer.clientY) ?? span.day) : span.day;
+    commitSpan(shiftedSpan(press.part, minutes, day));
+  }
+  function ghostCancel() {
+    ghostPress = null;
+    ghostDrag = null;
+  }
+
+  // Keyboard: Up and Down move by a step, Left and Right by a day; on the
+  // body, Shift with Up or Down resizes from the end. An edge moves itself.
+  function ghostKey(event: KeyboardEvent, part: GhostPart) {
+    if (!span || !event.key.startsWith("Arrow")) return;
+    const vertical = event.key === "ArrowUp" || event.key === "ArrowDown";
+    const step = event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1;
+    let next;
+    if (vertical) {
+      const which = part === "move" && event.shiftKey ? "end" : part;
+      next = shiftedSpan(which, step * SNAP_MINUTES, span.day);
+    } else if (part === "move") {
+      const rtl = getComputedStyle(event.currentTarget as HTMLElement).direction === "rtl";
+      next = shiftedSpan("move", 0, addDays(span.day, rtl ? -step : step));
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+    const focusPart = part;
+    commitSpan(next);
+    // The block may now be drawn in another column: keep focus on the same part.
+    void tick().then(() =>
+      columns?.querySelector<HTMLElement>(`.placeholder [data-part="${focusPart}"]`)?.focus(),
+    );
+  }
+
   const pick = (event: PlacedEvent) => {
     if (!suppressClick) onselect(event);
   };
@@ -289,6 +448,97 @@
             {#each hours as hour (hour)}
               <div class="line" style:top="{top(hour * 60)}px"></div>
             {/each}
+            {#if ghosts[index] && placeholder}
+              {@const ghost = ghosts[index]}
+              {#if !ghost.allDay && editable && span}
+                {@const dragged = ghostDrag}
+                <!-- The unsaved event: its body moves it, its edges resize it. -->
+                <div
+                  class="event placeholder"
+                  role="group"
+                  aria-label={m.calendar_new_title()}
+                  data-editable
+                  data-dragging={dragged || undefined}
+                  style:top="{top(ghost.from) +
+                    (dragged && dragged.part !== 'end' ? dragged.y : 0)}px"
+                  style:height="{Math.max(
+                    top(ghost.to - ghost.from) +
+                      (dragged?.part === 'start'
+                        ? -dragged.y
+                        : dragged?.part === 'end'
+                          ? dragged.y
+                          : 0),
+                    4,
+                  )}px"
+                  style:transform={dragged?.part === "move"
+                    ? `translateX(${dragged.x}px)`
+                    : undefined}
+                  style:--event-color={safeColor(placeholder.color)}
+                  onpointerdown={ghostDown}
+                  onpointermove={ghostMove}
+                  onpointerup={ghostUp}
+                  onpointercancel={ghostCancel}
+                >
+                  <div
+                    class="ghost-body"
+                    role="slider"
+                    tabindex="0"
+                    data-part="move"
+                    aria-label={placeholder.title || m.calendar_new_title()}
+                    aria-valuemin={0}
+                    aria-valuemax={1440 - (span.to - span.from)}
+                    aria-valuenow={span.from}
+                    aria-valuetext="{timeLabel(at(span.day, span.from))} – {timeLabel(
+                      at(span.day, span.to),
+                    )}"
+                    onkeydown={(event) => ghostKey(event, "move")}
+                  >
+                    {#if placeholder.title}
+                      <span class="title">{placeholder.title}</span>
+                    {/if}
+                  </div>
+                  <div
+                    class="handle start"
+                    role="slider"
+                    tabindex="0"
+                    data-part="start"
+                    aria-label={m.calendar_placeholder_start()}
+                    aria-valuemin={0}
+                    aria-valuemax={span.to - SNAP_MINUTES}
+                    aria-valuenow={span.from}
+                    aria-valuetext={timeLabel(at(span.day, span.from))}
+                    onkeydown={(event) => ghostKey(event, "start")}
+                  ></div>
+                  <div
+                    class="handle end"
+                    role="slider"
+                    tabindex="0"
+                    data-part="end"
+                    aria-label={m.calendar_placeholder_end()}
+                    aria-valuemin={span.from + SNAP_MINUTES}
+                    aria-valuemax={1440}
+                    aria-valuenow={span.to}
+                    aria-valuetext={timeLabel(at(span.day, span.to))}
+                    onkeydown={(event) => ghostKey(event, "end")}
+                  ></div>
+                </div>
+              {:else}
+                <!-- The unsaved event, drawn only: it covers more than one day. -->
+                <div
+                  class={ghost.allDay ? "placeholder all-day" : "event placeholder"}
+                  aria-hidden="true"
+                  style:top={ghost.allDay ? undefined : `${top(ghost.from)}px`}
+                  style:height={ghost.allDay
+                    ? undefined
+                    : `${Math.max(top(ghost.to - ghost.from), 4)}px`}
+                  style:--event-color={safeColor(placeholder.color)}
+                >
+                  {#if placeholder.title}
+                    <span class="title">{placeholder.title}</span>
+                  {/if}
+                </div>
+              {/if}
+            {/if}
             {#if creating && creating.index === index}
               <div
                 class="slot"
@@ -553,6 +803,79 @@
     border-end-start-radius: 0;
   }
 
+  /* The unsaved new event: dashed and translucent in its calendar's colour.
+     The all-day one sits at the top of its day column, sticky while the hours
+     scroll, so no banner row has to appear and nothing below it moves. */
+  .placeholder {
+    z-index: 2;
+    box-sizing: border-box;
+    overflow: hidden;
+    border: 1px dashed var(--event-color);
+    border-inline-start: 3px solid var(--event-color);
+    border-radius: var(--radius-inset);
+    background: color-mix(in srgb, var(--event-color) 35%, transparent);
+    color: var(--color-text);
+    font-size: var(--text-caption);
+    pointer-events: none;
+  }
+
+  .event.placeholder {
+    inset-inline: 2px;
+    box-shadow: none;
+    cursor: default;
+  }
+
+  .event.placeholder[data-editable] {
+    padding: 0;
+    pointer-events: auto;
+    touch-action: none;
+  }
+
+  .event.placeholder[data-dragging] {
+    pointer-events: none;
+    box-shadow: var(--shadow-card);
+  }
+
+  .ghost-body {
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+    box-sizing: border-box;
+    padding: 2px 6px;
+    cursor: grab;
+  }
+
+  .handle {
+    position: absolute;
+    inset-inline: 0;
+    block-size: 6px;
+    cursor: ns-resize;
+  }
+
+  .handle.start {
+    inset-block-start: 0;
+  }
+
+  .handle.end {
+    inset-block-end: 0;
+  }
+
+  .ghost-body:focus-visible,
+  .handle:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
+
+  .placeholder.all-day {
+    position: sticky;
+    inset-block-start: 2px;
+    display: flex;
+    align-items: center;
+    block-size: 22px;
+    margin-inline: 2px;
+    padding: 0 6px;
+  }
+
   /* A short event is half an hour (24px) tall: its title has to fit in one
      line of the largest interface size. */
   .title {
@@ -565,6 +888,10 @@
 
   .time {
     color: var(--color-muted);
+  }
+
+  .placeholder .title {
+    min-inline-size: 0;
   }
 
   .event[data-selected],
@@ -602,6 +929,10 @@
     .event,
     .chip {
       border: 1px solid CanvasText;
+    }
+
+    .placeholder {
+      border: 1px dashed CanvasText;
     }
   }
 </style>

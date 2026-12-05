@@ -5,6 +5,7 @@
   edited with a scope chosen beforehand: `this` leaves the repeat rule alone.
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import { Cancel01Icon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
@@ -14,13 +15,14 @@
   import RecurrenceFields from "./RecurrenceFields.svelte";
   import Switch from "$shared/ui/Switch";
   import TextArea from "$shared/ui/TextArea";
-  import { formToDraft, type EventForm, type Scope } from "$domain/calendar";
+  import { formForSlot, formToDraft, type EventForm, type Scope } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
   import type { CalendarEventDraftV1 } from "$shared/ipc/bindings";
   import { faultText, reminderLabel, safeColor } from "../lib/format";
 
   let {
     initial,
+    slot,
     editing,
     scope,
     fixedTimes = false,
@@ -29,8 +31,11 @@
     fault,
     onsave,
     oncancel,
+    ondraft,
   }: {
     initial: EventForm;
+    /** Updated slot from a click or drag on the grid while creating a new event. */
+    slot?: { seq: number; start: Date; end: Date; allDay: boolean };
     /** An existing event is being changed, not a new one made. */
     editing: boolean;
     /** Which events a repeating event's change applies to; null when it does not repeat. */
@@ -48,12 +53,45 @@
     fault: CalendarFault | null;
     onsave: (calendar: string, draft: CalendarEventDraftV1) => void;
     oncancel: () => void;
+    /** The draft as it is now, after its title, calendar, times or all-day
+     *  changed; at most once per frame. */
+    ondraft?: (form: EventForm) => void;
   } = $props();
 
   // The draft is the person's to change; `initial` only seeds it.
   // svelte-ignore state_referenced_locally
   let form = $state<EventForm>({ ...initial });
   let invalid = $state<"range" | "reminder" | "recurrence" | null>(null);
+  // svelte-ignore state_referenced_locally
+  let appliedSeq = slot?.seq ?? 0;
+
+  $effect(() => {
+    if (!slot || slot.seq === appliedSeq) return;
+    appliedSeq = slot.seq;
+    const next = formForSlot(form.calendarId, slot.start, slot.end, slot.allDay);
+    form.startDate = next.startDate;
+    form.startTime = next.startTime;
+    form.endDate = next.endDate;
+    form.endTime = next.endTime;
+    form.allDay = next.allDay;
+  });
+
+  // Tell the page what the draft looks like, so the grid can draw it.
+  $effect(() => {
+    if (!ondraft) return;
+    void [
+      form.summary,
+      form.calendarId,
+      form.allDay,
+      form.startDate,
+      form.startTime,
+      form.endDate,
+      form.endTime,
+    ];
+    const report = ondraft;
+    const frame = requestAnimationFrame(() => report(untrack(() => $state.snapshot(form))));
+    return () => cancelAnimationFrame(frame);
+  });
 
   const reminderOptions = $derived([
     { value: "", label: m.calendar_reminder_none() },

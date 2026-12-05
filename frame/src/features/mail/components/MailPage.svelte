@@ -62,7 +62,6 @@
   import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
   import FolderTree from "./FolderTree.svelte";
-  import MailSettings from "./MailSettings.svelte";
   import MessageList from "./MessageList.svelte";
   import ReadingPane from "./ReadingPane.svelte";
   import { KEYS, shortcutFor, type MailShortcut } from "../lib/shortcuts";
@@ -78,6 +77,8 @@
   // store outlives the page (T-343): leaving Mail and coming back shows the
   // same folder, message, search, scroll and draft, refreshed quietly. With no
   // profile there is nothing to key a kept store by, so the page owns its own.
+  // Mail's settings live in Settings > Mail, reached from the profile menu
+  // (T-335, T-526); this page shows the mail itself or the account setup.
   const profileId = untrack(() => profile ?? tabs.profile()?.id ?? null);
   const store = profileId === null ? new MailStore() : keptStore(profileId);
   let searchField = $state<HTMLInputElement | undefined>();
@@ -102,9 +103,9 @@
     if (link && store.startComposeFromLink(link)) store.view = "mail";
   });
 
-  // A clicked new-mail toast: back from settings to the inboxes. The store is
-  // kept across visits, so a click is handled once, also one that came while
-  // Mail was hidden.
+  // A clicked new-mail toast: back from the account setup to the inboxes. The
+  // store is kept across visits, so a click is handled once, also one that
+  // came while Mail was hidden.
   $effect(() => {
     const requests = store.inboxRequests;
     if (requests <= (handledInboxRequests.get(store) ?? 0)) return;
@@ -261,14 +262,6 @@
         options={{ focus: "mail" }}
         onadded={(accounts) => void added(accounts)}
         oncancel={store.accounts.length ? () => (store.view = "mail") : undefined}
-      />
-    </div>
-  {:else if store.view === "settings"}
-    <div class="scroll">
-      <MailSettings
-        {store}
-        onadd={() => (store.view = "add")}
-        onback={() => (store.view = "mail")}
       />
     </div>
   {:else}

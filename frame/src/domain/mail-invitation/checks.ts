@@ -1,4 +1,5 @@
 import type { CalendarInvitationV1, MailAddressV1 } from "$shared/ipc/bindings";
+import { timeOptions } from "$domain/time";
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -102,8 +103,14 @@ export function timeText(
       ? `${day.format(start.date)} – ${day.format(last)}`
       : day.format(start.date);
   }
-  const time = new Intl.DateTimeFormat(locale, { timeStyle: "short" });
-  const full = new Intl.DateTimeFormat(locale, { dateStyle: "full", timeStyle: "short" });
+  // Times follow the time format in Settings > General.
+  const hours = timeOptions();
+  const time = new Intl.DateTimeFormat(locale, { timeStyle: "short", ...hours });
+  const full = new Intl.DateTimeFormat(locale, {
+    dateStyle: "full",
+    timeStyle: "short",
+    ...hours,
+  });
   if (!end) return full.format(start.date);
   const sameDay = start.date.toDateString() === end.date.toDateString();
   return sameDay

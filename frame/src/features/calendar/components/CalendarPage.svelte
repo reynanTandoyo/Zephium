@@ -23,11 +23,15 @@
   import IconButton from "$shared/ui/IconButton";
   import SegmentedControl from "$shared/ui/SegmentedControl";
   import {
+    addDays,
     calendar,
+    calendarGroups,
+    defaultCalendarId,
     editPolicy,
     eventOpen,
     linkId,
     parseCalendarTime,
+    parseDayKey,
     taskInputOf,
     formForSlot,
     formFromEvent,
@@ -35,6 +39,7 @@
     movedForm,
     placeAll,
     rangeOf,
+    rememberCalendar,
     startOfDay,
     stepAnchor,
     visibleDays,
@@ -46,7 +51,7 @@
   } from "$domain/calendar";
   import type { CalendarEventDraftV1 } from "$shared/ipc/bindings";
   import { tabs } from "$domain/tabs";
-  import { firstDayOfWeek } from "$domain/time";
+  import { firstWeekday } from "$domain/time";
   import AgendaList from "./AgendaList.svelte";
   import CalendarList from "./CalendarList.svelte";
   import EventDetails from "./EventDetails.svelte";
@@ -54,21 +59,29 @@
   import MiniMonth from "./MiniMonth.svelte";
   import MonthGrid from "./MonthGrid.svelte";
   import ScopeChoice from "./ScopeChoice.svelte";
-  import TimeGrid from "./TimeGrid.svelte";
+  import TimeGrid, { type Placeholder } from "./TimeGrid.svelte";
   import { faultText, viewTitle } from "../lib/format";
   import { withUniqueIds } from "../lib/keys";
 
   let { onopenaccounts: _onopenaccounts }: { onopenaccounts?: () => void } = $props();
 
+  type SlotUpdate = { seq: number; start: Date; end: Date; allDay: boolean };
+
   type Panel =
     | { kind: "details"; id: string }
-    | { kind: "editor"; editing: PlacedEvent | null; scope: Scope | null; form: EventForm }
+    | {
+        kind: "editor";
+        editing: PlacedEvent | null;
+        scope: Scope | null;
+        form: EventForm;
+        slot?: SlotUpdate;
+      }
     | { kind: "scope"; action: "edit" | "move" | "delete"; event: PlacedEvent; start: Date | null }
     | { kind: "accounts" };
 
-  // Weeks start where the locale says (1 is Monday … 7 is Sunday); the date
-  // maths counts from Sunday as 0.
-  const firstDay = firstDayOfWeek() % 7;
+  // Weeks start on the day chosen in Settings > General, else where the
+  // locale says; counted from Sunday as 0.
+  const firstDay = $derived(firstWeekday());
 
   const view = $derived(calendar.view());
   const anchor = $derived(startOfDay(calendar.anchor()));
@@ -95,13 +108,20 @@
 
   const placed = $derived(withUniqueIds(placeAll(calendar.occurrences())));
   const writable = $derived(calendar.writableCalendars());
+  // Writable calendars grouped by account, in account order: the editor's
+  // picker shows the account above its calendars.
+  const calendarChoices = $derived(calendarGroups(calendar.accounts(), calendar.calendars()));
   const editorCalendars = $derived(
-    writable.map((entry) => ({
-      ...entry,
-      oneReminder:
-        calendar.accounts().find((account) => account.id === entry.account_id)?.kind ===
-        "microsoft",
-    })),
+    calendarChoices.flatMap((group) => {
+      const oneReminder =
+        calendar.accounts().find((account) => account.id === group.account.id)?.kind ===
+        "microsoft";
+      return group.calendars.map((entry) => ({
+        ...entry,
+        accountLabel: group.account.label,
+        oneReminder,
+      }));
+    }),
   );
   const calendarName = (id: string) =>
     calendar.calendars().find((entry) => entry.id === id)?.name ?? "";
@@ -163,10 +183,25 @@
     panel = { kind: "details", id: event.id };
   }
 
-  const defaultCalendar = () =>
-    (writable.find((entry) => entry.visible) ?? writable[0])?.id ?? null;
+  /** The calendar a new event was last saved to, else the first writable
+   *  calendar of the first account. */
+  const defaultCalendar = () => defaultCalendarId(calendarChoices);
 
-  function draftEvent(start: Date, end: Date) {
+  function draftEvent(start: Date, end: Date, allDay = false) {
+    if (panel?.kind === "editor" && panel.editing === null) {
+      panelFault = null;
+      const next = formForSlot(panel.form.calendarId, start, end, allDay);
+      panel.form = {
+        ...panel.form,
+        allDay: next.allDay,
+        startDate: next.startDate,
+        startTime: next.startTime,
+        endDate: next.endDate,
+        endTime: next.endTime,
+      };
+      panel.slot = { seq: (panel.slot?.seq ?? 0) + 1, start, end, allDay };
+      return;
+    }
     const calendarId = defaultCalendar();
     if (!calendarId) return;
     panelFault = null;
@@ -174,9 +209,44 @@
       kind: "editor",
       editing: null,
       scope: null,
-      form: formForSlot(calendarId, start, end),
+      form: formForSlot(calendarId, start, end, allDay),
+      slot: { seq: 0, start, end, allDay },
     };
   }
+
+  /** The new event's editor changed its draft: the placeholder follows it. */
+  function followDraft(form: EventForm) {
+    if (panel?.kind === "editor" && panel.editing === null) panel.form = form;
+  }
+
+  const minutesOf = (text: string): number | null => {
+    const match = /^(\d{2}):(\d{2})$/u.exec(text);
+    if (!match) return null;
+    const [hours, minutes] = [Number(match[1]), Number(match[2])];
+    return hours < 24 && minutes < 60 ? hours * 60 + minutes : null;
+  };
+
+  /** The new event being drafted, drawn on the grid while its editor is open;
+   *  null for an existing event or a range the editor would refuse. */
+  const placeholder = $derived.by((): Placeholder | null => {
+    if (panel?.kind !== "editor" || panel.editing !== null) return null;
+    const form = panel.form;
+    const first = parseDayKey(form.startDate);
+    const last = parseDayKey(form.endDate);
+    if (!first || !last) return null;
+    const color = calendar.calendars().find((entry) => entry.id === form.calendarId)?.color ?? null;
+    const base = { title: form.summary.trim(), color };
+    if (form.allDay) {
+      const end = addDays(last, 1);
+      return end.getTime() > first.getTime() ? { ...base, start: first, end, allDay: true } : null;
+    }
+    const from = minutesOf(form.startTime);
+    const to = minutesOf(form.endTime);
+    if (from === null || to === null) return null;
+    const start = new Date(first.getFullYear(), first.getMonth(), first.getDate(), 0, from);
+    const end = new Date(last.getFullYear(), last.getMonth(), last.getDate(), 0, to);
+    return end.getTime() >= start.getTime() ? { ...base, start, end, allDay: false } : null;
+  });
 
   /** An hour starting at the next full hour, on the day being viewed. */
   function createNow() {
@@ -230,6 +300,11 @@
     if (!result.ok) {
       panelFault = result.error;
       return;
+    }
+    if (!current.editing) {
+      // The next new event starts where this one went.
+      const account = calendar.calendars().find((entry) => entry.id === calendarId)?.account_id;
+      if (account) rememberCalendar(account, calendarId);
     }
     if (panel === current) close();
   }
@@ -455,9 +530,11 @@
           events={placed}
           writable={writable.length > 0}
           selected={selectedId}
+          {placeholder}
           onselect={show}
           oncreate={draftEvent}
           onmove={move}
+          onplaceholder={(start, end) => draftEvent(start, end)}
         />
       {/if}
     </div>
@@ -482,6 +559,7 @@
         {#key `${panel.editing?.id ?? "new"}:${panel.scope}`}
           <EventEditor
             initial={panel.form}
+            slot={panel.slot}
             editing={panel.editing !== null}
             scope={panel.scope}
             fixedTimes={panel.editing !== null &&
@@ -493,6 +571,7 @@
             fault={panelFault}
             onsave={(id, draft) => void save(id, draft)}
             oncancel={close}
+            ondraft={followDraft}
           />
         {/key}
       {:else if panel.kind === "scope"}

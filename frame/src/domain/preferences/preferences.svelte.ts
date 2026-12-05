@@ -31,6 +31,8 @@ const defaults = {
   "work.enabled": "true",
   "work.screenshots": "true",
   "ui.language": "system",
+  "ui.time-format": "system",
+  "ui.week-start": "system",
   "ui.density": "comfortable",
   "ui.contrast": "false",
   "search.history": "true",

@@ -185,23 +185,6 @@
       onchange={(v) => set("ui.newtab-clock", String(v))}
     /></SettingsRow
   >
-  <SettingsRow
-    settingId="ntp.clock-format"
-    title={m.pref_ntp_clock_format()}
-    description={m.pref_ntp_clock_format_help()}
-    ><Select
-      label={m.pref_ntp_clock_format()}
-      labelHidden
-      value={preferences.value("ui.newtab-clock-format")}
-      disabled={busy || !clock}
-      options={[
-        { value: "system", label: m.pref_ntp_clock_format_option_0() },
-        { value: "12h", label: m.pref_ntp_clock_format_option_1() },
-        { value: "24h", label: m.pref_ntp_clock_format_option_2() },
-      ]}
-      onchange={(v) => set("ui.newtab-clock-format", v)}
-    /></SettingsRow
-  >
 </SettingsGroup>
 
 <SettingsGroup title={m.ntp_figures()}>
