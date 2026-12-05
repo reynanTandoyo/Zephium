@@ -120,6 +120,7 @@
 
 <style>
   .pv-wrap {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -135,15 +136,25 @@
   }
 
   .pv-stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
+    flex: 1 1 360px;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    min-width: 0;
+  }
+
+  @container (max-width: 520px) {
+    .pv-stats {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
 
   .pv-stat {
     display: flex;
     flex-direction: column;
     gap: 2px;
+    min-width: 0;
+    min-block-size: 44px;
   }
 
   .pv-num {
@@ -151,11 +162,16 @@
     font-size: var(--text-title);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+    line-height: 1.25;
   }
 
   .pv-label {
     color: var(--color-muted);
     font-size: var(--text-caption);
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    overflow-wrap: break-word;
   }
 
   .pv-actions {

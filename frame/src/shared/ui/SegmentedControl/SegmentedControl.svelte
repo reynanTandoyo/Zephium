@@ -110,7 +110,7 @@
     position: relative;
     display: inline-grid;
     grid-auto-flow: column;
-    grid-auto-columns: 1fr;
+    grid-auto-columns: minmax(max-content, 1fr);
     box-sizing: border-box;
     min-width: 0;
 
@@ -175,7 +175,7 @@
     align-items: center;
     justify-content: center;
     gap: 5px;
-    min-width: 0;
+    min-width: auto;
     padding-inline: 10px;
     border: 0;
     border-radius: calc(var(--seg-radius) - var(--seg-pad));

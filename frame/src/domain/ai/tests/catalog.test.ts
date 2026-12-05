@@ -6,6 +6,7 @@ import {
   dollars,
   effortLevels,
   entryLabel,
+  modelName,
   offeredProviders,
   pickerGroups,
   priceTier,
@@ -106,17 +107,27 @@ describe("the picker's list", () => {
     expect(usable(null, "anthropic")).toBe(false);
   });
 
-  test("an app's models name the app, and the trigger drops a family name the mark already says", () => {
+  test("an app's models name the app in entryLabel, and shortName/modelName show only the model", () => {
     const sonnet = entry("claude_code", "sonnet", "Claude Sonnet", true);
+    const haiku = entry("claude_code", "haiku", "Claude Code · Claude Haiku", true);
+    const gemini = entry("antigravity", "gemini-3-pro", "Gemini 3 Pro", true);
+    const zen = entry("open_code", "x", "OpenCode · Zen", true);
     expect(entryLabel(sonnet)).toBe("Claude Code · Sonnet");
-    expect(shortName(sonnet)).toBe("Claude Code · Sonnet");
-    expect(entryLabel(entry("antigravity", "gemini-3-pro", "Gemini 3 Pro", true))).toBe(
-      "Antigravity · Gemini 3 Pro",
-    );
-    expect(entryLabel(entry("open_code", "x", "OpenCode Zen", true))).toBe("OpenCode Zen");
+    expect(shortName(sonnet)).toBe("Sonnet");
+    expect(modelName(sonnet)).toBe("Sonnet");
+    expect(shortName(haiku)).toBe("Haiku");
+    expect(modelName(haiku)).toBe("Haiku");
+    expect(entryLabel(gemini)).toBe("Antigravity · Gemini 3 Pro");
+    expect(shortName(gemini)).toBe("Gemini 3 Pro");
+    expect(modelName(gemini)).toBe("Gemini 3 Pro");
+    expect(entryLabel(zen)).toBe("OpenCode · Zen");
+    expect(shortName(zen)).toBe("Zen");
+    expect(modelName(zen)).toBe("Zen");
+    expect(entryLabel(entry("open_code", "y", "OpenCode Zen", true))).toBe("OpenCode Zen");
     expect(providerName("open_code")).toBe("OpenCode");
     const opus: WorkModelEntry = entry("anthropic", "claude-opus-5-5", "Claude Opus 5.5", true);
     expect(shortName(opus)).toBe("Opus 5.5");
+    expect(modelName(opus)).toBe("Opus 5.5");
     expect(entryLabel(opus)).toBe("Claude Opus 5.5");
     expect(shortName(entry("open_ai", "gpt-6-sol", "GPT-6 Sol", true))).toBe("GPT-6 Sol");
   });

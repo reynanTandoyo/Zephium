@@ -47,14 +47,28 @@ export function providerName(provider: WorkModelProvider): string {
   return names[provider];
 }
 
-/** The model's name as the trigger shows it: the mark beside it says the family. */
-export function shortName(entry: WorkModelEntry): string {
-  if (isApp(entry.model.provider)) return entryLabel(entry);
+/** The model's own name without an app prefix or leading family name. */
+export function modelName(entry: WorkModelEntry): string {
+  const provider = entry.model.provider;
+  if (isApp(provider)) {
+    const app = providerName(provider);
+    let name = entry.display_name.trim();
+    const dotPrefix = `${app} · `;
+    if (name.startsWith(dotPrefix) && name.length > dotPrefix.length) {
+      name = name.slice(dotPrefix.length);
+    }
+    return name.replace(/^Claude (?=\S)/u, "");
+  }
   const name = entry.display_name;
   for (const family of ["Claude ", "DeepSeek "]) {
     if (name.startsWith(family) && name.length > family.length) return name.slice(family.length);
   }
   return name;
+}
+
+/** The model's name as the trigger shows it: the mark beside it says the family or app. */
+export function shortName(entry: WorkModelEntry): string {
+  return modelName(entry);
 }
 
 /** A model as a list shows it: an app's models name the app, as in "Claude Code · Sonnet". */

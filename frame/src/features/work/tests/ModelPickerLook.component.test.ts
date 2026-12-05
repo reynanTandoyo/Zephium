@@ -91,7 +91,7 @@ test(
     await shoot("rest");
     await screen.getByRole("button", { name: /Model: Claude Code · Opus/u }).click();
     await shoot("card", ["glass", "solid"]);
-    await userEvent.hover(page.getByRole("option", { name: /Claude Code · Sonnet/u }));
+    await userEvent.hover(page.getByRole("option", { name: /^Sonnet\b/u }));
     await shoot("hover-row");
     await userEvent.unhover(page.getByRole("listbox"));
     await page.getByRole("button", { name: /^Effort: Medium/u }).click();
