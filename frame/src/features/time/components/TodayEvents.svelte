@@ -11,6 +11,7 @@
   import Button from "$shared/ui/Button";
   import { openMeeting, safeColor, today } from "$domain/calendar-agenda";
   import { eventOpen, linkOf } from "$domain/calendar-link";
+  import { timeOptions } from "$domain/time";
 
   const LIMIT = 4;
 
@@ -18,8 +19,13 @@
 
   const items = $derived(today.upcoming());
   const shown = $derived(items.slice(0, LIMIT));
+  // In the time format chosen in Settings > General, like Calendar.
   const clock = (date: Date) =>
-    new Intl.DateTimeFormat(getLocale(), { hour: "numeric", minute: "2-digit" }).format(date);
+    new Intl.DateTimeFormat(getLocale(), {
+      hour: "numeric",
+      minute: "2-digit",
+      ...timeOptions(),
+    }).format(date);
   const when = (event: (typeof items)[number]) =>
     event.allDay
       ? m.calendar_all_day()
