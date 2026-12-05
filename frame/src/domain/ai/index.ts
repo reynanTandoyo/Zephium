@@ -2,6 +2,8 @@ export { ModelsSession } from "./models.svelte";
 export { effortName } from "./effort";
 export { favourites, toggleFavourite } from "./favourites.svelte";
 export { AiApps } from "./apps.svelte";
+export { askRequest } from "./ask-request.svelte";
+export type { AskRequest } from "./ask-request.svelte";
 export {
   appProviders,
   contextSize,
