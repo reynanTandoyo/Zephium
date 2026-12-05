@@ -3,6 +3,7 @@ import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
 import { disposeAllMailStores } from "$domain/mail";
+import { resetBuiltInProviders } from "$shared/ipc/oauth-builtin";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import MailPage from "../components/MailPage.svelte";
 import { account, body, failed, folders, message, ok, pageOf } from "./fixtures";
@@ -20,6 +21,10 @@ const native = vi.hoisted(() => ({
   add: vi.fn(),
   watch: vi.fn(),
   search: vi.fn(),
+  builtIn: vi.fn(),
+  signIn: vi.fn(),
+  addCalendar: vi.fn(),
+  discard: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -36,11 +41,16 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailAddAccount: native.add,
     mailWatch: native.watch,
     mailSearch: native.search,
+    oauthBuiltinProviders: native.builtIn,
+    oauthSignIn: native.signIn,
+    oauthDiscardGrant: native.discard,
+    calendarAddOauthAccount: native.addCalendar,
   });
 });
 
 afterEach(() => {
   disposeAllMailStores();
+  resetBuiltInProviders();
   for (const mock of Object.values(native)) mock.mockReset();
 });
 
@@ -219,6 +229,60 @@ test("a clicked new-mail toast returns from another folder to the inboxes", asyn
   emitNativeEvent("mailShowInbox", { version: 1 });
   await expect.element(page.getByRole("heading", { name: "All inboxes" })).toBeVisible();
   await expect.element(page.getByText("Subject 1")).toBeVisible();
+});
+
+test("a Google sign-in from the add view ends in Mail with the new inbox listed", async () => {
+  await page.viewport(1280, 800);
+  const google = {
+    ...account,
+    email: "me@gmail.com",
+    username: "me@gmail.com",
+    oauth: { provider: "google" as const, client_id: "", tenant: null },
+  };
+  native.accounts.mockResolvedValue(ok([]));
+  native.builtIn.mockResolvedValue(["google"]);
+  native.signIn.mockResolvedValue(
+    ok({
+      handle: "h1",
+      provider: "google",
+      client_id: "",
+      tenant: null,
+      expires_in_secs: 600,
+      account_email: "me@gmail.com",
+    }),
+  );
+  native.test.mockResolvedValue(ok({ imap: null, smtp: null }));
+  native.add.mockResolvedValue(ok(google));
+  native.addCalendar.mockResolvedValue(
+    ok({
+      id: "c1",
+      kind: "google",
+      name: "me@gmail.com",
+      server_url: "https://www.googleapis.com/calendar/v3",
+      username: "me@gmail.com",
+      oauth: { client_id: "", tenant: null },
+    }),
+  );
+  native.discard.mockResolvedValue(ok(null));
+  native.watch.mockResolvedValue(ok(null));
+  native.folders.mockResolvedValue(ok(folders));
+  native.messages.mockResolvedValue(pageOf([message(1, { subject: "Welcome" })]));
+  await render(MailPage, { profile: "p1" });
+  await expect.element(page.getByRole("heading", { name: "Add your email account" })).toBeVisible();
+  await page.getByRole("button", { name: "Google / Gmail" }).click();
+  await page.getByLabelText("Email address").fill("me@gmail.com");
+  native.accounts.mockResolvedValue(ok([google]));
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
+
+  // No Test connection or Add account click: Mail opens on the new inbox.
+  await expect.element(page.getByRole("heading", { name: "All inboxes" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Inbox/u })).toBeVisible();
+  await expect.element(page.getByText("Welcome", { exact: true })).toBeVisible();
+  await expect
+    .element(page.getByRole("heading", { name: "Add your email account" }))
+    .not.toBeInTheDocument();
+  expect(native.add).toHaveBeenCalledTimes(1);
+  expect(native.watch).toHaveBeenCalledWith("acc-1", true);
 });
 
 // Leaving Mail and coming back (T-343) --------------------------------------
