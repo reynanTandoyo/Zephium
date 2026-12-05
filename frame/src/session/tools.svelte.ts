@@ -5,15 +5,37 @@ export type ToolKind = "notes" | "tasks" | "ai" | "time" | "history" | "download
 let tool = $state<ToolKind | null>(null);
 /** The assistant's conversation breathes wider than a list. */
 const extentOf = (kind: ToolKind) => (kind === "ai" ? 372 : 336);
+/** Ask drawn as a sheet over a mode or Settings page, not in the tool column (T-298). */
+let over = $state(false);
 let queued: ToolKind | null = null;
 let stop: (() => void) | null = null;
 let generation = 0;
 let initialized = false;
 let initializing: Promise<void> | null = null;
 export const activeTool = () => tool;
+export const overPage = () => over;
+// Mail, Calendar, Work and Settings have no tool column: Ask lies over them.
+const asksOver = (page: ReturnType<typeof browser.currentPage>) =>
+  page === "settings" || browser.isModePage(page);
+/**
+ * Ask follows the page it is on: over a mode or Settings it is a sheet and the
+ * page is never moved aside; anywhere else it is the column panel again.
+ */
+export function followPage(onSheetPage: boolean) {
+  if (tool !== "ai" || over === onSheetPage) return;
+  over = onSheetPage;
+  setPanelExtent(onSheetPage ? 0 : extentOf("ai"));
+}
 export function open(kind: ToolKind) {
   // Work keeps the column, so a tool opens beside its canvas; any other page gives way to Browse.
   const page = browser.currentPage();
+  if (kind === "ai" && asksOver(page)) {
+    queued = null;
+    tool = kind;
+    over = true;
+    setPanelExtent(0);
+    return;
+  }
   if (page !== null && page !== "work") {
     queued = kind;
     void browser.open(null);
@@ -21,11 +43,13 @@ export function open(kind: ToolKind) {
   }
   // The column widens at once; native slides the page aside to make room.
   tool = kind;
+  over = false;
   setPanelExtent(extentOf(kind));
 }
 export function close() {
   queued = null;
   tool = null;
+  over = false;
   setPanelExtent(0);
 }
 async function initialize(owner: number) {
@@ -37,7 +61,7 @@ async function initialize(owner: number) {
       ["notes", "tasks", "ai", "time", "history", "downloads", "bookmarks"].includes(kind)
     ) {
       // A tool's own shortcut closes it again.
-      if (tool === kind && browser.currentPage() === null) close();
+      if (tool === kind && (browser.currentPage() === null || over)) close();
       else open(kind as ToolKind);
     }
     if (payload === "browser.return" && queued) {
@@ -56,8 +80,11 @@ async function initialize(owner: number) {
         "browser.time",
       ].includes(payload)
     ) {
-      tool = null;
-      setPanelExtent(0);
+      // Ask over a mode stays when another page is asked for from there.
+      if (!over) {
+        tool = null;
+        setPanelExtent(0);
+      }
       queued = null;
     }
   });
@@ -91,4 +118,5 @@ export function dispose() {
   stop?.();
   stop = null;
   tool = null;
+  over = false;
 }

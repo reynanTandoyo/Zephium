@@ -7,6 +7,7 @@
   import { commands, type TabView } from "$shared/ipc/bindings";
   import { newTabImage } from "$session/newtab-background.svelte";
   import SkyLight from "./SkyLight.svelte";
+  import AskSheet from "./AskSheet.svelte";
   import RenderBoundary from "$shared/ui/RenderBoundary";
   import { loadClearSiteData, loadSettings } from "$features/settings";
   import { EssentialTile } from "$features/essentials";
@@ -848,12 +849,14 @@
           </div>{/key}
       </main>
     {/if}
+    <AskSheet />
   </div>
 </div>
 {#if ClearSiteData}<ClearSiteData />{/if}
 
 <style>
   .stage-column {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;

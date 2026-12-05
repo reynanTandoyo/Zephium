@@ -47,6 +47,10 @@ const MAX_LINKS: usize = 4096;
 const HISTORY: u32 = zephium_core::ports::store::MAX_CHATS as u32;
 /// Picked elements one tab keeps attached.
 const MAX_PICKS: usize = 3;
+/// Characters of a title the person types for a saved conversation.
+const MAX_OWN_TITLE_CHARS: usize = 60;
+/// Conversations a profile may keep pinned.
+const MAX_PINNED: usize = 10;
 
 /// The ports the service works through.
 #[derive(Clone)]
@@ -69,6 +73,10 @@ pub struct Ports {
     pub styles: Arc<dyn StyleStore>,
     /// Conversation persistence.
     pub conversations: Arc<dyn ConversationStore>,
+    /// App, model, pin and own title of conversations.
+    pub chat_meta: Arc<dyn ChatMeta>,
+    /// Mail text for the AI, built in Rust.
+    pub mail: Arc<dyn MailPort>,
     /// The app's log.
     pub diagnostics: Arc<dyn Diagnostics>,
 }
@@ -164,6 +172,13 @@ struct Live {
     replies: HashMap<u32, ReplyData>,
     links: HashSet<String>,
     touched: u64,
+    /// App and model id of the last reply that started, when known.
+    model: Option<(String, String)>,
+    /// Mail was attached at some point. Sticky until the conversation goes:
+    /// every later turn runs without tools, because anything the mail said
+    /// is untrusted and must not reach a tool through a follow-up question.
+    /// Memory only; a conversation holding mail is never saved.
+    held_mail: bool,
 }
 
 struct PickRecord {
@@ -185,6 +200,9 @@ struct State {
     styles: HashMap<ProfileId, Vec<StoredStyle>>,
     next_style: u64,
     next_conversation: u64,
+    /// AI apps the person accepted the Mail notice for; memory only, so it
+    /// resets with the app.
+    mail_notice: HashSet<String>,
 }
 
 struct Shared {
@@ -256,6 +274,11 @@ fn written_links(words: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 enum Admitted {
+    /// Mail text Rust built, under a label from its first line.
+    Mail {
+        label: String,
+        text: String,
+    },
     Page {
         tab: String,
     },
@@ -414,6 +437,8 @@ impl PageAssist {
                 replies: HashMap::new(),
                 links: HashSet::new(),
                 touched: now,
+                model: None,
+                held_mail: false,
             },
         );
         state.current.insert(space.to_owned(), id.clone());
@@ -545,10 +570,16 @@ impl PageAssist {
         profile: ProfileId,
         attach: &PageAssistAttachV1,
     ) -> Result<(Admitted, PageAssistAttachmentV1), PageAssistFaultV1> {
+        if let PageAssistAttachV1::Mail { scope, refs } = attach {
+            return self.admit_mail(profile, *scope, refs).await;
+        }
         let tab = match attach {
             PageAssistAttachV1::Page { tab }
             | PageAssistAttachV1::Element { tab, .. }
             | PageAssistAttachV1::Selection { tab } => tab.clone(),
+            // Mail is admitted by its own path (T-447). Until it lands, nothing
+            // reads mail through this service.
+            PageAssistAttachV1::Mail { .. } => return Err(PageAssistFaultV1::Unavailable),
         };
         let facts = self
             .ports()
@@ -621,7 +652,77 @@ impl PageAssist {
                     },
                 )
             }
+            PageAssistAttachV1::Mail { .. } => return Err(PageAssistFaultV1::Unavailable),
         })
+    }
+
+    /// Admits Mail the person pointed at. Order matters: bounds, then the AI
+    /// and model, then the notice for that AI app, and only then does Rust
+    /// read the mail. The shown attachment holds a count, never mail text.
+    async fn admit_mail(
+        &self,
+        profile: ProfileId,
+        scope: MailScopeV1,
+        refs: &[MailRefV1],
+    ) -> Result<(Admitted, PageAssistAttachmentV1), PageAssistFaultV1> {
+        let fail = |fault| {
+            self.ports()
+                .diagnostics
+                .note(format_args!("assist: mail_attach ok=false"));
+            Err(fault)
+        };
+        if !mail_refs_ok(scope, refs) {
+            return fail(PageAssistFaultV1::Invalid);
+        }
+        if !self.ports().settings.ai_enabled(&profile) {
+            return fail(PageAssistFaultV1::AiOff);
+        }
+        let Some(choice) = self.ports().models.entry(&profile).await else {
+            return fail(PageAssistFaultV1::NoModel);
+        };
+        let app = agent::model_app(choice.entry.model.provider);
+        if !self.state().mail_notice.contains(&app) {
+            return fail(PageAssistFaultV1::MailNoticeRequired);
+        }
+        let raw = match self.ports().mail.mail_text(scope, refs).await {
+            Ok(raw) => raw,
+            Err(MailRefusal::Private | MailRefusal::Disabled) => {
+                return fail(PageAssistFaultV1::Unavailable)
+            }
+            Err(MailRefusal::NotFound | MailRefusal::Invalid) => {
+                return fail(PageAssistFaultV1::Invalid)
+            }
+        };
+        let text = clean_mail(&raw);
+        if text.is_empty() {
+            return fail(PageAssistFaultV1::Invalid);
+        }
+        let label = text::bounded(&text::clean(text.lines().next().unwrap_or_default()), 120);
+        let size = match text.len() {
+            0..=2047 => "small",
+            2048..=12287 => "medium",
+            _ => "large",
+        };
+        self.ports()
+            .diagnostics
+            .note(format_args!("assist: mail_attach ok=true size={size}"));
+        let count = u32::try_from(refs.len()).unwrap_or(u32::MAX);
+        Ok((
+            Admitted::Mail { label, text },
+            PageAssistAttachmentV1::Mail { scope, count },
+        ))
+    }
+
+    /// The person said yes to sending mail to `app` for this session. An empty
+    /// or over-long name is ignored. Only Rust holds this; it resets with the
+    /// app.
+    pub fn accept_mail_notice(&self, app: &str) {
+        let notice = PageAssistMailNoticeV1 {
+            app: app.to_owned(),
+        };
+        if notice.is_valid() {
+            self.state().mail_notice.insert(notice.app);
+        }
     }
 
     /// Admits a message. On success the person's message and the reply's
@@ -687,6 +788,12 @@ impl PageAssist {
                 if live.links.len() < MAX_LINKS {
                     live.links.insert(link);
                 }
+            }
+            if admitted
+                .iter()
+                .any(|attachment| matches!(attachment, Admitted::Mail { .. }))
+            {
+                live.held_mail = true;
             }
             let mut events = live
                 .conversation
@@ -1111,17 +1218,36 @@ impl PageAssist {
             .tabs
             .profile(space)
             .map(|profile| {
-                self.ports()
-                    .conversations
-                    .list(&profile, HISTORY)
+                let stored = self.ports().conversations.list(&profile, HISTORY);
+                let ids: Vec<String> = stored.iter().map(|s| s.id.clone()).collect();
+                let labels: HashMap<String, ChatLabel> = self
+                    .ports()
+                    .chat_meta
+                    .meta(&profile, &ids)
                     .into_iter()
-                    .map(|stored| PageAssistPastV1 {
-                        id: stored.id,
-                        title: stored.title,
-                        space: stored.space,
-                        updated_ms: stored.updated_ms as f64,
+                    .map(|label| (label.id.clone(), label))
+                    .collect();
+                let mut list: Vec<PageAssistPastV1> = stored
+                    .into_iter()
+                    .map(|stored| {
+                        let label = labels.get(&stored.id);
+                        PageAssistPastV1 {
+                            title: label
+                                .map(|l| l.title.clone())
+                                .filter(|t| !t.is_empty())
+                                .unwrap_or(stored.title),
+                            app: label.map(|l| l.app.clone()).unwrap_or_default(),
+                            model: label.map(|l| l.model.clone()).unwrap_or_default(),
+                            pinned: label.is_some_and(|l| l.pinned),
+                            id: stored.id,
+                            space: stored.space,
+                            updated_ms: stored.updated_ms as f64,
+                        }
                     })
-                    .collect()
+                    .collect();
+                // Stable: pinned first, the store's newest-first order inside.
+                list.sort_by_key(|past| !past.pinned);
+                list
             })
             .unwrap_or_default();
         PageAssistHistoryV1 {
@@ -1158,6 +1284,8 @@ impl PageAssist {
                     replies: HashMap::new(),
                     links: HashSet::new(),
                     touched: 0,
+                    model: None,
+                    held_mail: false,
                 },
             );
         }
@@ -1189,10 +1317,80 @@ impl PageAssist {
             self.leave(space);
         }
         self.state().live.remove(conversation);
-        self.ports().conversations.delete(&profile, conversation)
+        let deleted = self.ports().conversations.delete(&profile, conversation);
+        if deleted {
+            self.ports().chat_meta.forget(&profile, conversation);
+        }
+        deleted
+    }
+
+    /// Whether `conversation` ever held mail, so its turns run without tools.
+    fn held_mail(&self, conversation: &str) -> bool {
+        self.state().live.get(conversation).is_some_and(|live| {
+            live.held_mail || zephium_page_assist::conversation::has_mail(live.conversation.view())
+        })
+    }
+
+    /// Whether `conversation` is a saved conversation of `profile`. A private
+    /// tab never saves one, so it can be neither renamed nor pinned.
+    fn is_saved(&self, profile: &ProfileId, conversation: &str) -> bool {
+        self.ports()
+            .conversations
+            .list(profile, HISTORY)
+            .iter()
+            .any(|stored| stored.id == conversation)
+    }
+
+    /// Gives a saved conversation the title the person typed: trimmed, 1 to
+    /// 60 characters, no control characters. False when refused.
+    pub fn rename(&self, space: &str, conversation: &str, title: &str) -> bool {
+        let title = title.trim();
+        let length = title.chars().count();
+        if !(1..=MAX_OWN_TITLE_CHARS).contains(&length) || title.chars().any(char::is_control) {
+            return false;
+        }
+        let Some(profile) = self.ports().tabs.profile(space) else {
+            return false;
+        };
+        self.is_saved(&profile, conversation)
+            && self.ports().chat_meta.rename(&profile, conversation, title)
+    }
+
+    /// Pins or unpins a saved conversation; at most 10 stay pinned. False
+    /// when refused.
+    pub fn pin(&self, space: &str, conversation: &str, pinned: bool) -> bool {
+        let Some(profile) = self.ports().tabs.profile(space) else {
+            return false;
+        };
+        let stored = self.ports().conversations.list(&profile, HISTORY);
+        if !stored.iter().any(|entry| entry.id == conversation) {
+            return false;
+        }
+        if pinned {
+            let ids: Vec<String> = stored.into_iter().map(|entry| entry.id).collect();
+            let others = self
+                .ports()
+                .chat_meta
+                .meta(&profile, &ids)
+                .iter()
+                .filter(|label| label.pinned && label.id != conversation)
+                .count();
+            if others >= MAX_PINNED {
+                return false;
+            }
+        }
+        self.ports().chat_meta.pin(&profile, conversation, pinned)
+    }
+
+    /// Remembers which app and model a reply of `conversation` started with.
+    fn note_model(&self, conversation: &str, app: String, model: String) {
+        if let Some(live) = self.state().live.get_mut(conversation) {
+            live.model = Some((app, model));
+        }
     }
 
     fn persist(&self, conversation: &str) {
+        let keep_text = self.ports().settings.keep_attachments();
         let stored = {
             let state = self.state();
             let Some(live) = state.live.get(conversation) else {
@@ -1202,8 +1400,22 @@ impl PageAssist {
                 return;
             }
             let view = live.conversation.view();
-            let body = stored_body(view, MAX_CHAT_BODY_BYTES);
+            // Nothing made from mail is saved in chat history (T-492): the
+            // person's words, the attachment and the answers all stay here.
+            if zephium_page_assist::conversation::has_mail(view) {
+                return;
+            }
+            let cut;
+            let kept = if keep_text {
+                view
+            } else {
+                cut = zephium_page_assist::conversation::without_attachment_text(view);
+                &cut
+            };
+            let body = stored_body(kept, MAX_CHAT_BODY_BYTES);
+            let model = live.model.clone();
             (
+                model,
                 live.profile,
                 StoredConversation {
                     id: view.id.clone(),
@@ -1214,10 +1426,16 @@ impl PageAssist {
                 body,
             )
         };
-        let (profile, entry, body) = stored;
+        let (model, profile, entry, body) = stored;
         let saved =
             body.is_some_and(|body| self.ports().conversations.save(&profile, &entry, body));
-        if !saved {
+        if saved {
+            if let Some((app, model)) = model {
+                self.ports()
+                    .chat_meta
+                    .record(&profile, &entry.id, &app, &model);
+            }
+        } else {
             self.ports().diagnostics.note(format_args!(
                 "page assist: conversation {} was not stored",
                 entry.id
@@ -1628,6 +1846,28 @@ fn stored_body(view: &PageAssistConversationV1, limit: usize) -> Option<String> 
         }
     }
     None
+}
+
+/// Mail text for the prompt: each line cleaned of control and invisible
+/// characters, blank lines kept, cut to the mail byte limit (the reader cuts
+/// first; this is the second guard).
+fn clean_mail(raw: &str) -> String {
+    let mut out = String::new();
+    for line in raw.lines() {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&text::clean(line));
+        if out.len() >= PAGE_ASSIST_MAX_MAIL_TEXT_BYTES {
+            break;
+        }
+    }
+    let mut end = out.len().min(PAGE_ASSIST_MAX_MAIL_TEXT_BYTES);
+    while !out.is_char_boundary(end) {
+        end -= 1;
+    }
+    out.truncate(end);
+    out.trim().to_owned()
 }
 
 /// `title` cut to whole characters within the store's byte limit.

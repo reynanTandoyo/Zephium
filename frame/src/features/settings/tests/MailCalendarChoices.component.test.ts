@@ -42,6 +42,10 @@ vi.mock("$shared/ipc/bindings", async () => {
       status: "ok",
       data: { messages: [], next_before: null, total: 0, from_cache: false },
     }),
+    mailCachedMessages: async () => ({
+      status: "ok",
+      data: { messages: [], next_before: null, total: 0, from_cache: true },
+    }),
     mailRules: async () => ok([]),
     calendarAccounts: async () => ok([]),
     calendarCalendars: async () => ok([]),

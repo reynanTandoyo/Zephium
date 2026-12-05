@@ -18,6 +18,33 @@ pub const MAX_TEXT_BYTES: usize = 24 * 1024;
 /// Longest title, in characters.
 pub const MAX_TITLE_CHARS: usize = 60;
 
+/// A copy of `view` for storage: every attachment keeps its kind and label
+/// (page title, picked element, host, mail count) but a selection loses the
+/// text it quotes. The live conversation is not touched.
+pub fn without_attachment_text(view: &View) -> View {
+    let mut copy = view.clone();
+    for message in &mut copy.messages {
+        if let Message::Person { attachments, .. } = message {
+            for attachment in attachments {
+                if let Attachment::Selection { excerpt, .. } = attachment {
+                    excerpt.clear();
+                }
+            }
+        }
+    }
+    copy
+}
+
+/// Whether any message of `view` carries mail the person pointed at.
+pub fn has_mail(view: &View) -> bool {
+    view.messages.iter().any(|message| match message {
+        Message::Person { attachments, .. } => attachments
+            .iter()
+            .any(|attachment| matches!(attachment, Attachment::Mail { .. })),
+        Message::Reply { .. } => false,
+    })
+}
+
 /// A conversation and its event counter.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Conversation {
@@ -405,5 +432,57 @@ mod tests {
         assert!(c.apply(first, Event::Inert).is_some());
         assert!(c.apply(first, Event::Inert).is_none());
         assert!(c.apply(second, Event::Inert).is_some());
+    }
+
+    #[test]
+    fn a_stored_copy_keeps_labels_and_drops_selection_text() {
+        use crate::ipc::MailScopeV1;
+        let mut c = conversation();
+        c.say(
+            "Look",
+            None,
+            vec![
+                Attachment::Page {
+                    tab: "t1".into(),
+                    host: "example.com".into(),
+                    title: "Pricing".into(),
+                },
+                Attachment::Selection {
+                    tab: "t1".into(),
+                    excerpt: "secret quoted words".into(),
+                    host: "example.com".into(),
+                },
+                Attachment::Mail {
+                    scope: MailScopeV1::Message,
+                    count: 1,
+                },
+            ],
+            Some("Look"),
+        );
+        assert!(has_mail(c.view()));
+        let copy = without_attachment_text(c.view());
+        let Message::Person { attachments, .. } = &copy.messages[0] else {
+            panic!("a person message");
+        };
+        assert_eq!(attachments.len(), 3);
+        assert!(matches!(&attachments[0], Attachment::Page { title, .. } if title == "Pricing"));
+        assert!(
+            matches!(&attachments[1], Attachment::Selection { excerpt, host, .. }
+            if excerpt.is_empty() && host == "example.com")
+        );
+        // The live conversation keeps its text.
+        let Message::Person { attachments, .. } = &c.view().messages[0] else {
+            panic!("a person message");
+        };
+        assert!(
+            matches!(&attachments[1], Attachment::Selection { excerpt, .. }
+            if excerpt == "secret quoted words")
+        );
+        assert!(!has_mail(&without_attachment_text(&View {
+            id: "c".into(),
+            title: None,
+            messages: Vec::new(),
+            seq: 0,
+        })));
     }
 }
