@@ -246,6 +246,7 @@ beforeEach(() => {
       client_id: "id",
       tenant: null,
       expires_in_secs: 600,
+      account_email: "me@gmail.com",
     }),
   );
   native.addOauth.mockImplementation(async () => {
@@ -753,21 +754,18 @@ test("signs in with Google, clears the secret on submit and adds the account", a
   await screen.getByLabelText("Display name").fill("Gmail");
   await screen.getByRole("button", { name: "Sign in with Google" }).last().click();
 
-  // Signed in; no servers to test for a calendar alone, so the account can be added.
-  await expect.element(screen.getByRole("button", { name: "Add account" })).toBeEnabled();
   expect(native.signIn).toHaveBeenCalledWith("google", "client-123", null, "shh-secret", [
     "calendar",
   ]);
-  await screen.getByRole("button", { name: "Add account" }).click();
   await vi.waitFor(() => expect(native.addOauth).toHaveBeenCalledTimes(1));
   expect(native.addOauth).toHaveBeenCalledWith("grant-1", "Gmail");
   expect(document.body.innerHTML).not.toContain("shh-secret");
-  // The account is listed once native has it, with its kind.
-  await expect.element(screen.getByText("Google Calendar")).toBeVisible();
+  // The panel closes and returns to the calendar grid.
+  await vi.waitFor(() => expect(screen.container.querySelector(".panel")).toBeNull());
   expect(native.discard).not.toHaveBeenCalled();
 });
 
-test("a refused account discards the grant and keeps the form with its reason, secret cleared", async () => {
+test("a refused account keeps the form with its reason, secret cleared", async () => {
   native.addOauth.mockResolvedValue(err("unauthorized"));
   const screen = await setup();
   await openProviderForm(screen);
@@ -775,10 +773,7 @@ test("a refused account discards the grant and keeps the form with its reason, s
   const secret = screen.getByLabelText("Client secret (optional)");
   await secret.fill("shh-secret");
   await screen.getByRole("button", { name: "Sign in with Google" }).last().click();
-  await expect.element(screen.getByRole("button", { name: "Add account" })).toBeEnabled();
-  await screen.getByRole("button", { name: "Add account" }).click();
 
-  await vi.waitFor(() => expect(native.discard).toHaveBeenCalledWith("grant-1"));
   await expect.element(screen.getByText(/The calendar could not be added/u)).toBeVisible();
   await expect.element(secret).toHaveValue("");
   await expect.element(screen.getByText(/cleared after it was sent/u)).toBeVisible();
