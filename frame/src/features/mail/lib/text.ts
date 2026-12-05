@@ -1,5 +1,6 @@
 import type { MailFolderV1 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
+import { timeOptions } from "$domain/time";
 
 // The failure words live with the shared account form (T-234) and are re-exported for Mail.
 export { reasonText } from "$features/accounts";
@@ -29,12 +30,16 @@ const sameDay = (a: Date, b: Date) =>
   a.getMonth() === b.getMonth() &&
   a.getDate() === b.getDate();
 
-/** Time today, day and month this year, full date before that. */
+/** Time today, day and month this year, full date before that. Times follow
+ *  the time format in Settings > General: `timeOptions()` sets the hour cycle
+ *  on top of the locale's short time style. */
 export function formatWhen(seconds: number | null, now = new Date()): string {
   if (seconds === null) return "";
   const date = new Date(seconds * 1000);
   if (sameDay(date, now))
-    return new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(date);
+    return new Intl.DateTimeFormat(undefined, { timeStyle: "short", ...timeOptions() }).format(
+      date,
+    );
   if (date.getFullYear() === now.getFullYear()) {
     return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
   }
@@ -44,9 +49,11 @@ export function formatWhen(seconds: number | null, now = new Date()): string {
 export const formatFull = (seconds: number | null) =>
   seconds === null
     ? ""
-    : new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" }).format(
-        new Date(seconds * 1000),
-      );
+    : new Intl.DateTimeFormat(undefined, {
+        dateStyle: "full",
+        timeStyle: "short",
+        ...timeOptions(),
+      }).format(new Date(seconds * 1000));
 
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
