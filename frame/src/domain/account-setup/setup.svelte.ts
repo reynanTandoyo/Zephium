@@ -13,6 +13,7 @@ import type {
   OAuthProviderV1,
 } from "$shared/ipc/bindings";
 import { isEmailAddress } from "$shared/lib/email";
+import { defaultDisplayName } from "./display-name";
 import {
   callCalendar,
   callMail,
@@ -155,6 +156,10 @@ export class AccountSetup {
   calendarFailure = $state<CalendarFailure | null>(null);
   /** Mail stored but the calendar did not: nothing more to type, only to read and close. */
   partial = $state.raw<AddedAccounts | null>(null);
+  /** Result of an automatic add right after Google/Microsoft sign-in. */
+  auto = $state.raw<AddedAccounts | null>(null);
+  /** Set when the signed-in provider address does not match the typed address. */
+  identityMismatch = $state.raw<{ typed: string; signedIn: string } | null>(null);
   private generation = 0;
   private lifetime = new AbortController();
 
@@ -186,6 +191,7 @@ export class AccountSetup {
     ) {
       const resumed = retainedSignIn;
       retainedSignIn = null;
+      resumed.auto = null;
       return resumed;
     }
     return new AccountSetup(seedColour, options);
@@ -328,6 +334,8 @@ export class AccountSetup {
     this.discardGrant();
     this.oauthProvider = provider;
     this.oauthFailure = null;
+    this.identityMismatch = null;
+    this.auto = null;
     this.secretCleared = false;
     this.clientSecret = "";
     this.ownClient = false;
@@ -373,6 +381,8 @@ export class AccountSetup {
     this.phase = "signing_in";
     this.failure = null;
     this.oauthFailure = null;
+    this.identityMismatch = null;
+    this.auto = null;
     this.test = null;
     const generation = this.generation;
     const outcome = await callOAuth(
@@ -395,9 +405,27 @@ export class AccountSetup {
       if (outcome.error !== "cancelled") this.oauthFailure = outcome.error;
       return;
     }
+    const typed = this.email.trim();
+    const signedIn = outcome.value.account_email?.trim() || null;
+    if (signedIn !== null && typed.length > 0 && signedIn.toLowerCase() !== typed.toLowerCase()) {
+      this.spend(outcome.value.handle);
+      this.identityMismatch = { typed, signedIn };
+      return;
+    }
     this.grant = outcome.value;
+    if (signedIn === null) {
+      // Without a verified signed-in address, do not auto-add: let the person confirm.
+      if (this.mailOn) await this.runTest();
+      return;
+    }
     // Both servers are tried with the new access token before anything is stored.
-    if (this.mailOn) await this.runTest();
+    if (this.mailOn) {
+      await this.runTest();
+      if (generation !== this.generation || !this.tested) return;
+    }
+    const added = await this.add(true);
+    if (generation !== this.generation) return;
+    if (added) this.auto = added;
   }
 
   /** Stops a sign-in that is waiting for the browser and lets the person retry at once. */
@@ -462,7 +490,7 @@ export class AccountSetup {
     if (!imap || !smtp) return null;
     const email = this.email.trim();
     return {
-      display_name: this.displayName.trim() || email,
+      display_name: this.displayName.trim() || defaultDisplayName(email),
       email,
       imap,
       smtp,
@@ -502,7 +530,7 @@ export class AccountSetup {
    * not be added after the mailbox was stored is reported in `calendarFailure`
    * and in the returned value; the mailbox stays.
    */
-  async add(): Promise<AddedAccounts | null> {
+  async add(keepGrantOnFailure = false): Promise<AddedAccounts | null> {
     if (!this.canAdd) return null;
     const mailAccount = this.mailOn ? this.payload() : null;
     if (this.mailOn && !mailAccount) return null;
@@ -527,8 +555,10 @@ export class AccountSetup {
         return null;
       }
       if (!outcome.ok) {
-        // The sign-in is spent for this attempt: sign in again.
-        this.spend(wantCalendar ? handle : null);
+        if (!keepGrantOnFailure) {
+          // The sign-in is spent for this attempt: sign in again.
+          this.spend(wantCalendar ? handle : null);
+        }
         this.phase = "form";
         this.failure = outcome.error;
         this.test = null;
@@ -541,7 +571,7 @@ export class AccountSetup {
     let calendar: CalendarAccountV1 | null = null;
     let calendarFailure: CalendarFailure | null = null;
     if (wantCalendar && handle) {
-      const name = this.displayName.trim() || this.email.trim() || null;
+      const name = this.displayName.trim() || defaultDisplayName(this.email.trim()) || null;
       const outcome = await callCalendar(
         () => commands.calendarAddOauthAccount(handle, name),
         SLOW_TIMEOUT,
@@ -554,12 +584,16 @@ export class AccountSetup {
       if (outcome.ok) calendar = outcome.value;
       else {
         calendarFailure = outcome.error;
-        // Nothing waits for the ten minutes of an unused handle to run out.
-        this.spend(handle);
+        if (!keepGrantOnFailure || mail !== null) {
+          // Nothing waits for the ten minutes of an unused handle to run out.
+          this.spend(handle);
+        }
       }
     }
     // A grant is spent: each account took its share, or the person signs in again.
-    this.grant = null;
+    if (mail !== null || calendar !== null || !keepGrantOnFailure) {
+      this.grant = null;
+    }
     this.phase = "form";
     this.calendarFailure = calendarFailure;
     const added = { mail, calendar, calendarFailure };
@@ -606,6 +640,8 @@ export class AccountSetup {
     this.password = "";
     this.clientSecret = "";
     this.discardGrant();
+    this.auto = null;
+    this.identityMismatch = null;
     this.phase = "form";
   }
 }
