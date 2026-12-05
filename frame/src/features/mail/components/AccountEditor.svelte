@@ -101,13 +101,16 @@
   </div>
   <div class="grid">
     <Field label={m.mail_settings_name()} bind:value={name} />
-    <ColorWell
-      label={m.mail_settings_colour()}
-      hexLabel={m.mail_settings_colour_hex()}
-      invalidLabel={m.mail_settings_colour_invalid()}
-      value={colour}
-      onchange={(next) => (colour = next)}
-    />
+    <div class="colour-field">
+      <span class="colour-label">{m.mail_settings_colour()}</span>
+      <ColorWell
+        label={m.mail_settings_colour()}
+        hexLabel={m.mail_settings_colour_hex()}
+        invalidLabel={m.mail_settings_colour_invalid()}
+        value={colour}
+        onchange={(next) => (colour = next)}
+      />
+    </div>
   </div>
   <TextArea label={m.mail_settings_signature()} rows={3} bind:value={signature} />
   <TextArea
@@ -172,7 +175,24 @@
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    align-items: end;
     gap: 12px;
+  }
+
+  .colour-field {
+    display: grid;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+
+  .colour-label {
+    color: var(--color-muted);
+    font-size: var(--text-label);
+    font-weight: 500;
+  }
+
+  .colour-field > :global(:last-child) {
+    min-block-size: var(--field-height);
   }
 
   .bar {
