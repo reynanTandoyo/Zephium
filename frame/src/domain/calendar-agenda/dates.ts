@@ -83,12 +83,12 @@ export function startOfWeek(date: Date, firstDay: number): Date {
 }
 
 /** The days of a month grid: whole weeks from the week of the 1st to the week
- *  of the last day, so five or six rows. */
-export function monthGrid(anchor: Date, firstDay: number): Date[] {
+ *  of the last day (five or six rows), or a fixed `rows` count when given. */
+export function monthGrid(anchor: Date, firstDay: number, rows?: number): Date[] {
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
   const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
   const start = startOfWeek(first, firstDay);
-  const weeks = Math.ceil((dayNumber(last) - dayNumber(start) + 1) / 7);
+  const weeks = rows ?? Math.ceil((dayNumber(last) - dayNumber(start) + 1) / 7);
   return Array.from({ length: weeks * 7 }, (_, index) => addDays(start, index));
 }
 
