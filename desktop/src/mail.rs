@@ -2742,6 +2742,170 @@ pub(crate) async fn mail_move(
     outcome.map_err(Into::into)
 }
 
+/// What deleting a folder takes with it, for the confirmation (T-353).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, specta::Type, Eq, PartialEq)]
+pub(crate) struct MailDeleteImpactV1 {
+    /// Messages in the folder and in every folder below it.
+    pub(crate) messages: u32,
+    /// Folders below it, at any depth.
+    pub(crate) subfolders: u32,
+}
+
+/// A folder level typed in the frame, checked before any account is loaded:
+/// 1 to 255 characters once trimmed, no control characters. The engine
+/// checks it again against the account's delimiter and protected folders.
+fn folder_name_input(name: &str) -> Result<(), MailError> {
+    let leaf = name.trim();
+    let count = leaf.chars().count();
+    if count == 0
+        || count > zephium_mail::engine::MAX_FOLDER_LEAF_CHARS
+        || leaf.chars().any(char::is_control)
+    {
+        return Err(MailError::InvalidInput);
+    }
+    Ok(())
+}
+
+/// A folder path sent back by the frame (one it was given by `mail_folders`).
+fn folder_path_input(path: &str) -> Result<(), MailError> {
+    if path.is_empty()
+        || path.len() > zephium_mail::limits::MAX_FOLDER_NAME_BYTES
+        || path.chars().any(char::is_control)
+    {
+        return Err(MailError::InvalidInput);
+    }
+    Ok(())
+}
+
+/// After a folder command: stores the account's new folder list and tells the
+/// frame to read it again. A failed refresh never fails the command that
+/// already succeeded on the server.
+async fn folders_changed(app: &tauri::AppHandle, account: &Account) {
+    let runtime = runtime();
+    let _ = refresh_folders(app, &runtime, account).await;
+    emit(
+        app,
+        &MailChanged {
+            account: account.id.clone(),
+            kind: MailChangeKindV1::Counts,
+            folder: None,
+            unread: 0,
+            new_messages: 0,
+        },
+    );
+}
+
+/// Creates a folder at the top level or under `parent`; returns its path.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_create_folder(
+    caller: WebviewWindow,
+    account: String,
+    parent: Option<String>,
+    name: String,
+) -> Reply<String> {
+    let _permit = gate(&caller, "mail_create_folder")?;
+    let app = caller.app_handle().clone();
+    let outcome = async {
+        folder_name_input(&name)?;
+        if let Some(parent) = parent.as_deref() {
+            folder_path_input(parent)?;
+        }
+        let account = load_account(&account).await?;
+        let path = runtime()
+            .engine
+            .create_folder(&account, parent.as_deref(), &name)
+            .await?;
+        folders_changed(&app, &account).await;
+        Ok::<_, MailError>(path)
+    }
+    .await;
+    log("create_folder", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// Renames a folder and puts it under `new_parent` (`None` is the top level);
+/// returns its new path. INBOX and special-use folders are refused.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_rename_folder(
+    caller: WebviewWindow,
+    account: String,
+    path: String,
+    new_parent: Option<String>,
+    new_name: String,
+) -> Reply<String> {
+    let _permit = gate(&caller, "mail_rename_folder")?;
+    let app = caller.app_handle().clone();
+    let outcome = async {
+        folder_path_input(&path)?;
+        folder_name_input(&new_name)?;
+        if let Some(parent) = new_parent.as_deref() {
+            folder_path_input(parent)?;
+        }
+        let account = load_account(&account).await?;
+        let renamed = runtime()
+            .engine
+            .rename_folder(&account, &path, new_parent.as_deref(), &new_name)
+            .await?;
+        folders_changed(&app, &account).await;
+        Ok::<_, MailError>(renamed)
+    }
+    .await;
+    log("rename_folder", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// Deletes a user folder with its messages; one with subfolders only when
+/// `with_subfolders` (the person confirmed what `mail_folder_delete_impact` said).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_delete_folder(
+    caller: WebviewWindow,
+    account: String,
+    path: String,
+    with_subfolders: bool,
+) -> Reply<()> {
+    let _permit = gate(&caller, "mail_delete_folder")?;
+    let app = caller.app_handle().clone();
+    let outcome = async {
+        folder_path_input(&path)?;
+        let account = load_account(&account).await?;
+        runtime()
+            .engine
+            .delete_folder(&account, &path, with_subfolders)
+            .await?;
+        folders_changed(&app, &account).await;
+        Ok::<_, MailError>(())
+    }
+    .await;
+    log("delete_folder", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// How many messages and subfolders deleting a folder would remove.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_folder_delete_impact(
+    caller: WebviewWindow,
+    account: String,
+    path: String,
+) -> Reply<MailDeleteImpactV1> {
+    let _permit = gate(&caller, "mail_folder_delete_impact")?;
+    let outcome = async {
+        folder_path_input(&path)?;
+        let account = load_account(&account).await?;
+        let impact = runtime().engine.delete_impact(&account, &path).await?;
+        Ok::<_, MailError>(MailDeleteImpactV1 {
+            messages: impact.messages,
+            subfolders: impact.subfolders,
+        })
+    }
+    .await;
+    log("folder_delete_impact", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
 /// Deletes messages: into Trash, or for good from Trash. An account with no
 /// Trash folder answers `no_trash` and removes nothing, unless `permanent` is
 /// true, which the frame sets only after the person confirmed.
@@ -3768,6 +3932,72 @@ Bcc: x"
                 reused: true,
             }),
             "mail: phase connect=12ms select=34ms fetch=56ms reused=true"
+        );
+    }
+
+    #[test]
+    fn folder_commands_refuse_private_disabled_and_bad_input() {
+        // Every folder command passes `gate` first, so these come before any
+        // input check, account load or server command.
+        assert_eq!(admission(true, true), Err(MailErrorV1::Private));
+        assert_eq!(admission(true, false), Err(MailErrorV1::Private));
+        assert_eq!(admission(false, false), Err(MailErrorV1::Disabled));
+        assert_eq!(admission(false, true), Ok(()));
+
+        let long_name = "x".repeat(zephium_mail::engine::MAX_FOLDER_LEAF_CHARS + 1);
+        for bad in [
+            "",
+            "   ",
+            "a\u{7}b",
+            "line\nbreak",
+            "tab\there",
+            long_name.as_str(),
+        ] {
+            assert_eq!(
+                folder_name_input(bad).map_err(MailErrorV1::from),
+                Err(MailErrorV1::InvalidInput),
+                "name {bad:?}"
+            );
+        }
+        let longest = "x".repeat(zephium_mail::engine::MAX_FOLDER_LEAF_CHARS);
+        for good in [
+            " Receipts ",
+            "Rechnungen für 2024",
+            "Проекты",
+            longest.as_str(),
+        ] {
+            assert!(folder_name_input(good).is_ok(), "name {good:?}");
+        }
+
+        let long_path = "p".repeat(zephium_mail::limits::MAX_FOLDER_NAME_BYTES + 1);
+        for bad in ["", "a\rb", "INBOX\u{0}", long_path.as_str()] {
+            assert_eq!(
+                folder_path_input(bad).map_err(MailErrorV1::from),
+                Err(MailErrorV1::InvalidInput),
+                "path {bad:?}"
+            );
+        }
+        for good in ["INBOX", "Projects/Alpha", "[Gmail]/All Mail", "Entwürfe"] {
+            assert!(folder_path_input(good).is_ok(), "path {good:?}");
+        }
+
+        // The engine's refusals (a delimiter inside the name, a protected
+        // folder, a server NO) reach the frame as closed codes only.
+        assert_eq!(
+            MailErrorV1::from(MailError::InvalidInput),
+            MailErrorV1::InvalidInput
+        );
+        assert_eq!(
+            MailErrorV1::from(MailError::ServerRejected),
+            MailErrorV1::ServerRejected
+        );
+        assert_eq!(
+            serde_json::to_string(&MailDeleteImpactV1 {
+                messages: 3,
+                subfolders: 1
+            })
+            .unwrap(),
+            r#"{"messages":3,"subfolders":1}"#
         );
     }
 
