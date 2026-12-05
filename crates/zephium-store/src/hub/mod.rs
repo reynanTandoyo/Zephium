@@ -8,6 +8,7 @@ mod agent_audit;
 #[cfg(feature = "work-execution")]
 mod agent_work;
 mod app_link_sites;
+mod assist_meta;
 mod blocker;
 mod bookmarks;
 mod calendar;

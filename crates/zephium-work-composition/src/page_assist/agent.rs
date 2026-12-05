@@ -411,6 +411,9 @@ impl Reply {
                         parts.push(format!("(The page {host} could not be read just now.)"));
                     }
                 },
+                Admitted::Mail { label, text } => {
+                    parts.push(prompt::mail_block(label, text));
+                }
                 Admitted::Selection { tab, site, text } => {
                     self.with_data(|data| data.read_sites.insert((tab.clone(), site.clone())));
                     let letters = self
@@ -463,6 +466,8 @@ impl Reply {
                             PageAssistAttachmentV1::Page { tab, host, .. }
                             | PageAssistAttachmentV1::Selection { tab, host, .. }
                             | PageAssistAttachmentV1::Element { tab, host, .. } => (tab, host),
+                            // Mail names no tab or site.
+                            PageAssistAttachmentV1::Mail { .. } => continue,
                         };
                         if let Some(site) = site_of(Some(&format!("https://{host}"))) {
                             sites.insert((tab.clone(), site));
@@ -656,6 +661,14 @@ pub(super) async fn run(reply: Reply) {
     reply.service.persist(&reply.conversation);
 }
 
+/// The provider's wire name, as the AI app label of a saved conversation.
+pub(super) fn model_app(provider: zephium_core::work::model::WorkModelProvider) -> String {
+    serde_json::to_value(provider)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
 async fn body(reply: &Reply) -> End {
     let ports = reply.service.ports();
     reply.phase(Some(PageAssistPhaseV1::Thinking));
@@ -663,6 +676,11 @@ async fn body(reply: &Reply) -> End {
         Ok(model) => model,
         Err(error) => return End::Failed(fault::model_fault(error)),
     };
+    reply.service.note_model(
+        &reply.conversation,
+        model_app(model.entry.model.provider),
+        model.entry.model.model.clone(),
+    );
     reply.note(format_args!(
         "start model={} effort={:?} tools={} attachments={} suggestion={:?}",
         model.entry.id,
@@ -680,7 +698,8 @@ async fn body(reply: &Reply) -> End {
         text: prompt::SYSTEM.to_owned(),
         cache: true,
     }];
-    let tools = if model.entry.supports.tools {
+    // Once a conversation has held mail, every turn is answered in text only.
+    let tools = if model.entry.supports.tools && !reply.service.held_mail(&reply.conversation) {
         tools::definitions()
     } else {
         Vec::new()
