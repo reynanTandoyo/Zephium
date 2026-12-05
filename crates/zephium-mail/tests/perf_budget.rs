@@ -7,6 +7,7 @@ use zephium_mail::auth::{AuthKind, Credential};
 use zephium_mail::engine::MailEngine;
 use zephium_mail::error::{MailError, Result};
 use zephium_mail::limits::MAX_FOLDERS;
+use zephium_mail::mime;
 use zephium_mail::model::{Account, Endpoint, Folder, FolderRole, Security};
 use zephium_mail::smtp::SmtpSender;
 use zephium_mail::vault::{MemoryVault, PasswordVault};
@@ -113,6 +114,110 @@ async fn folder_list_command_count_and_500_header_baseline() {
         headers_ms,
         timings
     );
+}
+
+/// A message whose header carries 60 trace lines the list never shows, a
+/// folded subject and a quoted-printable body.
+fn heavy_message() -> Vec<u8> {
+    let mut raw = String::new();
+    for i in 0..60 {
+        raw.push_str(&format!(
+            "Received: from mx{i}.example.net (mx{i}.example.net [192.0.2.{i}]) by mail.example.com\r\n with ESMTPS id {i:08x}; Wed, 13 Nov 2024 12:00:{:02} +0000\r\n",
+            i % 60
+        ));
+        if i % 3 == 0 {
+            raw.push_str(&format!("X-Trace-{i}: {}\r\n", "t".repeat(60)));
+        }
+    }
+    raw.push_str(
+        "From: Ann Example <ann@example.org>\r\nTo: me@example.com\r\nCc: Bob <bob@example.org>\r\n\
+         Subject: Quarterly plan for the\r\n whole team\r\nDate: Wed, 13 Nov 2024 12:00:00 +0000\r\n\
+         Message-ID: <plan@example.org>\r\nIn-Reply-To: <earlier@example.org>\r\n\
+         References: <first@example.org> <earlier@example.org>\r\nMIME-Version: 1.0\r\n\
+         Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\
+         List-ID: <team.example.org>\r\n\r\nCaf=C3=A9 au lait at ten.\r\n",
+    );
+    raw.into_bytes()
+}
+
+fn split_raw(raw: &[u8]) -> (&[u8], &[u8]) {
+    let at = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map_or(raw.len(), |p| p + 4);
+    raw.split_at(at)
+}
+
+#[tokio::test]
+async fn a_list_row_from_the_needed_fields_equals_the_row_from_the_whole_header() {
+    let raw = heavy_message();
+    let mut inbox = FolderData::new("INBOX", "INBOX", "\\HasNoChildren");
+    inbox.add(&[], &raw);
+    let fake = FakeConnector::new(vec![inbox]);
+    let engine = engine_over(&fake);
+    let (page, _) = engine
+        .headers_timed(&account(), "INBOX", None, 50)
+        .await
+        .unwrap();
+    assert_eq!(page.messages.len(), 1);
+    let row = &page.messages[0];
+
+    // The old path parsed the whole header and the same body probe.
+    let (head, body) = split_raw(&raw);
+    let mut expected = mime::parse_list_header(head, Some(&body[..body.len().min(1024)])).unwrap();
+    expected.uid = row.uid;
+    expected.flags = row.flags;
+    expected.size = row.size;
+    assert_eq!(*row, expected);
+    assert_eq!(row.subject, "Quarterly plan for the whole team");
+    assert_eq!(row.snippet, "Café au lait at ten.");
+    assert_eq!(row.references.len(), 2);
+
+    // What came over the wire is well under 40% of the header alone.
+    let fetched = fake.fetched_bytes();
+    assert!(
+        fetched * 10 < u64::try_from(head.len()).unwrap() * 4,
+        "fetched {fetched} bytes for a {} byte header",
+        head.len()
+    );
+    assert!(fake
+        .log()
+        .iter()
+        .any(|command| command.contains("BODY.PEEK[HEADER.FIELDS (")));
+    eprintln!(
+        "perf_budget header fields: fetched={fetched} full_header={}",
+        head.len()
+    );
+}
+
+#[tokio::test]
+async fn a_message_without_a_subject_still_makes_a_row() {
+    let raw = b"From: a@example.com\r\nTo: me@example.com\r\nDate: Wed, 13 Nov 2024 12:00:00 +0000\r\nMessage-ID: <nosub@x>\r\n\r\nHello\r\n";
+    let mut inbox = FolderData::new("INBOX", "INBOX", "\\HasNoChildren");
+    inbox.add(&[], raw);
+    inbox.add(&[], &simple("b@example.com", "Second", "Body"));
+    let fake = FakeConnector::new(vec![inbox]);
+    let (page, _) = engine_over(&fake)
+        .headers_timed(&account(), "INBOX", None, 50)
+        .await
+        .unwrap();
+    assert_eq!(page.messages.len(), 2);
+    let bare = page.messages.iter().find(|m| m.uid == 1).unwrap();
+    assert_eq!(bare.subject, "");
+    assert_eq!(bare.snippet, "Hello");
+}
+
+#[tokio::test]
+async fn a_malformed_header_field_section_is_refused_and_yields_no_rows() {
+    let mut inbox = FolderData::new("INBOX", "INBOX", "\\HasNoChildren");
+    inbox.add(&[], &simple("a@example.com", "One", "Body"));
+    let fake = FakeConnector::new(vec![inbox]);
+    fake.hostile(Hostile::MalformedHeaderFields);
+    let outcome = engine_over(&fake)
+        .headers_timed(&account(), "INBOX", None, 50)
+        .await;
+    let error = outcome.map(|(page, _)| page.messages.len()).unwrap_err();
+    assert!(error.is_connection(), "{error:?}");
 }
 
 /// 50 folders as a Gmail-like account has them: an inbox with unread mail,

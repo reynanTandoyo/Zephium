@@ -36,6 +36,21 @@ pub const MAX_UIDS_PER_COMMAND: usize = 1000;
 /// UIDs per `UID STORE` / `UID EXPUNGE` when a whole folder is changed.
 pub const STORE_CHUNK: usize = 500;
 
+/// The header fields a list row is built from (T-405): who, what, when,
+/// threading, the content type for the attachment mark, and the transfer
+/// encoding the snippet is decoded with. `Received:`, `DKIM-Signature:` and
+/// the like are never downloaded for the list.
+pub const LIST_HEADER_FIELDS: &str = "FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES \
+     CONTENT-TYPE CONTENT-TRANSFER-ENCODING MIME-VERSION LIST-ID";
+
+/// The `UID FETCH` items of a header page.
+const LIST_FETCH_QUERY: &str = concat!(
+    "(UID FLAGS RFC822.SIZE INTERNALDATE BODY.PEEK[HEADER.FIELDS (",
+    "FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES ",
+    "CONTENT-TYPE CONTENT-TRANSFER-ENCODING MIME-VERSION LIST-ID",
+    ")] BODY.PEEK[TEXT]<0.1024>)"
+);
+
 /// What the server advertised.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Capabilities {
@@ -794,8 +809,7 @@ impl ImapSession {
         low: u32,
         high: u32,
     ) -> Result<Vec<MessageHeader>> {
-        let query =
-            "(UID FLAGS RFC822.SIZE INTERNALDATE BODY.PEEK[HEADER] BODY.PEEK[TEXT]<0.1024>)";
+        let query = LIST_FETCH_QUERY;
         let mut rows: Vec<MessageHeader> = Vec::new();
         self.arm(MAX_HEADERS_REPLY_BYTES);
         let fetching = async {
@@ -1271,6 +1285,24 @@ impl ImapSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_header_page_fetches_only_the_list_fields() {
+        assert!(
+            LIST_FETCH_QUERY.contains(&format!("BODY.PEEK[HEADER.FIELDS ({LIST_HEADER_FIELDS})]"))
+        );
+        assert!(!LIST_FETCH_QUERY.contains("BODY.PEEK[HEADER]"));
+        assert!(LIST_FETCH_QUERY.contains("BODY.PEEK[TEXT]<0.1024>"));
+        for field in [
+            "FROM",
+            "SUBJECT",
+            "DATE",
+            "CONTENT-TYPE",
+            "CONTENT-TRANSFER-ENCODING",
+        ] {
+            assert!(LIST_HEADER_FIELDS.split(' ').any(|f| f == field), "{field}");
+        }
+    }
 
     #[test]
     fn uid_sets_are_bounded_and_numeric() {

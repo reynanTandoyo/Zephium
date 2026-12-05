@@ -77,6 +77,9 @@ pub enum Hostile {
     /// The combined `LIST ... RETURN (STATUS ...)` answers `BAD`; a plain
     /// `LIST` still works.
     RefuseListStatus,
+    /// A `HEADER.FIELDS` fetch is answered with a section whose field list
+    /// has no parentheses: not valid IMAP.
+    MalformedHeaderFields,
 }
 
 #[derive(Default)]
@@ -95,6 +98,8 @@ pub struct State {
     pub latency_ms: u64,
     /// Advertise `LIST-STATUS` and answer `LIST ... RETURN (STATUS ...)`.
     pub list_status: bool,
+    /// Bytes sent in answer to `UID FETCH` commands.
+    pub fetched_bytes: u64,
 }
 
 pub fn simple(from: &str, subject: &str, body: &str) -> Vec<u8> {
@@ -162,6 +167,10 @@ impl FakeConnector {
     pub fn list_status(&self, on: bool) -> &Self {
         self.state.lock().unwrap().list_status = on;
         self
+    }
+    /// Bytes sent so far in answer to `UID FETCH`.
+    pub fn fetched_bytes(&self) -> u64 {
+        self.state.lock().unwrap().fetched_bytes
     }
     /// The wire names the server lists now, in `LIST` order.
     pub fn wires(&self) -> Vec<String> {
@@ -343,6 +352,52 @@ fn unquote(text: &str) -> String {
 fn find_folder<'a>(state: &'a mut State, wire: &str) -> Option<&'a mut FolderData> {
     let wire = unquote(wire);
     state.folders.iter_mut().find(|f| f.wire == wire)
+}
+
+/// The field names between `HEADER.FIELDS (` and `)`, upper-cased.
+fn header_field_list(args: &str) -> Option<Vec<String>> {
+    let upper = args.to_ascii_uppercase();
+    let start = upper.find("HEADER.FIELDS (")? + "HEADER.FIELDS (".len();
+    let end = upper[start..].find(')')? + start;
+    Some(
+        upper[start..end]
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
+/// The header lines (with their folded continuations) whose name is in
+/// `fields`, followed by the blank line, as `BODY[HEADER.FIELDS (...)]`.
+fn only_fields(head: &[u8], fields: &[String]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(head);
+    let mut out = String::new();
+    let mut keep = false;
+    for line in text.split("\r\n") {
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with(' ') || line.starts_with('\t') {
+            if keep {
+                out.push_str(line);
+                out.push_str("\r\n");
+            }
+            continue;
+        }
+        let name = line
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_uppercase();
+        keep = fields.contains(&name);
+        if keep {
+            out.push_str(line);
+            out.push_str("\r\n");
+        }
+    }
+    out.push_str("\r\n");
+    out.into_bytes()
 }
 
 fn split_header(raw: &[u8]) -> (&[u8], &[u8]) {
@@ -550,7 +605,7 @@ async fn serve(
             "UID"
                 if rest.to_ascii_uppercase().contains("FETCH") && {
                     let hostile = hostile_now(&state);
-                    (hostile == Hostile::EndlessRows && rest.contains("BODY.PEEK[HEADER]"))
+                    (hostile == Hostile::EndlessRows && rest.contains("BODY.PEEK[HEADER"))
                         || (hostile == Hostile::LyingSize && rest.contains("BODY.PEEK[]"))
                         || (hostile == Hostile::HugeAnnounce && rest.contains("BODY.PEEK[]"))
                 } =>
@@ -599,6 +654,7 @@ async fn serve(
                 match sub.as_str() {
                     "FETCH" => {
                         let uids = uids_of(set);
+                        let malformed = s.hostile == Hostile::MalformedHeaderFields;
                         let f = find_folder(&mut s, &wire).expect("selected");
                         for (i, m) in f
                             .msgs
@@ -607,7 +663,23 @@ async fn serve(
                             .filter(|(_, m)| uids.contains(&m.uid))
                         {
                             let flags = m.flags.join(" ");
-                            if args.contains("BODY.PEEK[HEADER]") {
+                            if let Some(fields) = header_field_list(args) {
+                                let (head, body) = split_header(&m.raw);
+                                let body = &body[..body.len().min(1024)];
+                                let head = only_fields(head, &fields);
+                                let section = if malformed {
+                                    "HEADER.FIELDS FROM".to_owned()
+                                } else {
+                                    format!("HEADER.FIELDS ({})", fields.join(" "))
+                                };
+                                out.extend_from_slice(format!("* {} FETCH (UID {} FLAGS ({flags}) RFC822.SIZE {} INTERNALDATE \"13-Nov-2024 12:00:00 +0000\" BODY[{section}] {{{}}}\r\n", i + 1, m.uid, m.raw.len(), head.len()).as_bytes());
+                                out.extend_from_slice(&head);
+                                out.extend_from_slice(
+                                    format!(" BODY[TEXT]<0> {{{}}}\r\n", body.len()).as_bytes(),
+                                );
+                                out.extend_from_slice(body);
+                                out.extend_from_slice(b")\r\n");
+                            } else if args.contains("BODY.PEEK[HEADER]") {
                                 let (head, body) = split_header(&m.raw);
                                 let body = &body[..body.len().min(1024)];
                                 out.extend_from_slice(format!("* {} FETCH (UID {} FLAGS ({flags}) RFC822.SIZE {} INTERNALDATE \"13-Nov-2024 12:00:00 +0000\" BODY[HEADER] {{{}}}\r\n", i + 1, m.uid, m.raw.len(), head.len()).as_bytes());
@@ -641,6 +713,7 @@ async fn serve(
                                 );
                             }
                         }
+                        s.fetched_bytes += out.len() as u64;
                         ok(&mut out, "done");
                     }
                     "STORE" => {
