@@ -12,6 +12,7 @@
     favourites,
     isApp,
     keyState,
+    modelName,
     offeredProviders,
     pickerGroups,
     providerName,
@@ -731,7 +732,9 @@
                       aria-selected={item.id === chosen}
                       aria-disabled={(!!session?.busy && session.busy !== "effort") || undefined}
                     >
-                      <span class="option-name">{entryLabel(item.entry)}</span>
+                      <span class="option-name"
+                        >{searching ? entryLabel(item.entry) : modelName(item.entry)}</span
+                      >
                       <span class="slot">
                         <span class="check" aria-hidden="true"
                           >{#if item.id === chosen}<Icon

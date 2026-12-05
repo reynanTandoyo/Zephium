@@ -64,7 +64,8 @@ test("the trigger is the model's mark and words, and the menu changes the model"
   const screen = await render(ModelPicker, { profile: PROFILE, onsettings: vi.fn() });
 
   const trigger = screen.getByRole("button", { name: "Model: Claude Code · Opus, Medium effort" });
-  await expect.element(trigger).toHaveTextContent(/Claude Code · Opus\s*·\s*Medium/u);
+  await expect.element(trigger).toHaveTextContent(/Opus\s*·\s*Medium/u);
+  await expect.element(trigger).not.toHaveTextContent(/Claude Code/u);
   expect(trigger.element().querySelector("svg")).not.toBeNull();
   await trigger.click();
 
@@ -72,7 +73,7 @@ test("the trigger is the model's mark and words, and the menu changes the model"
   const card = page.getByRole("region", { name: "Claude Code · Opus" });
   await expect.element(card).toHaveTextContent(/Uses your Claude Code account/u);
   await expect
-    .element(page.getByRole("option", { name: /Claude Code · Opus/u }))
+    .element(page.getByRole("option", { name: /^Opus\b/u }))
     .toHaveAttribute("aria-selected", "true");
   await expect
     .element(page.getByRole("tab", { name: "Claude Code" }))
@@ -228,11 +229,11 @@ test("the rail moves with the arrow keys, and arrowing the list moves the row En
   await expect.element(page.getByRole("option", { name: /Gemini 3 Pro/u })).toBeVisible();
   await userEvent.keyboard("{ArrowUp}");
   await expect.element(claude).toHaveFocus();
-  await expect.element(page.getByRole("option", { name: /Claude Code · Opus/u })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: /^Opus\b/u })).toBeVisible();
 
   (list.element() as HTMLElement).focus();
   await userEvent.keyboard("{ArrowDown}");
-  const opus = page.getByRole("option", { name: /Claude Code · Opus/u });
+  const opus = page.getByRole("option", { name: /^Opus\b/u });
   await expect.element(list).toHaveAttribute("aria-activedescendant", opus.element().id);
   expect(native.choose).not.toHaveBeenCalled();
   await userEvent.keyboard("{Enter}");
@@ -599,4 +600,67 @@ test("a stored model of the retired hosted provider is never offered", async () 
   expect(page.getByRole("tab", { name: "Unavailable" }).query()).toBeNull();
   expect(page.getByRole("tab").all()[0]!.element().getAttribute("aria-label")).toBe("Claude Code");
   expect(native.choose).not.toHaveBeenCalled();
+});
+
+test("model-only chip and rows fit a 300px panel across apps, locales, themes and keyboard without shifting", async () => {
+  const { applyLanguage } = await import("$shared/lib/locale.svelte");
+  const rect = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return {
+      x: Math.round(r.x),
+      y: Math.round(r.y),
+      width: Math.round(r.width),
+      height: Math.round(r.height),
+    };
+  };
+
+  await page.viewport(1200, 800);
+  native.ready.mockImplementation(ready(true));
+  const base = view("claude-code/opus");
+  const haiku = entry("claude_code", "haiku", "Claude Haiku", true, ["lead"]);
+  const zen = entry("open_code", "zen", "OpenCode · Zen", true, ["lead"]);
+  const allEntries = [haiku, zen, ...base.entries];
+  const withApps = (lead: string) => ({
+    ...base,
+    entries: allEntries,
+    effective: { ...base.effective, lead },
+    providers: base.providers.map((p) =>
+      p.provider === "open_code" ? { ...p, app: { state: "ready" as const, version: "1.0" } } : p,
+    ),
+  });
+
+  const host = document.createElement("div");
+  host.style.width = "300px";
+  document.body.append(host);
+  try {
+    for (const theme of ["dark", "light"] as const) {
+      document.documentElement.dataset.theme = theme;
+      for (const locale of ["en", "de", "ru"] as const) {
+        await applyLanguage(locale);
+        native.read.mockResolvedValue(withApps("claude-code/haiku"));
+        const screen = await render(ModelPicker, {
+          target: host,
+          props: { profile: PROFILE, onsettings: vi.fn() },
+        });
+        const trigger = screen.container.querySelector<HTMLElement>(".model-trigger")!;
+        await expect.element(screen.getByText("Haiku", { exact: true })).toBeVisible();
+        expect(trigger.textContent).not.toContain("Claude Code");
+        const before = rect(trigger);
+        expect(before.width).toBeLessThanOrEqual(300);
+
+        // Keyboard open and close: focus returns to trigger and trigger rect is unchanged.
+        trigger.focus();
+        await userEvent.keyboard("{Enter}");
+        await expect.element(page.getByRole("listbox")).toHaveFocus();
+        await userEvent.keyboard("{Escape}");
+        await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+        expect(rect(trigger)).toEqual(before);
+        await screen.unmount();
+      }
+    }
+  } finally {
+    host.remove();
+    document.documentElement.removeAttribute("data-theme");
+    await applyLanguage("en");
+  }
 });

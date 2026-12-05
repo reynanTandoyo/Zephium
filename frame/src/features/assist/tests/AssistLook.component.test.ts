@@ -121,9 +121,10 @@ test("empty: a greeting for the page in front and at most four starts", async ()
   await expect
     .element(screen.getByRole("button", { name: "Make it darker" }))
     .not.toBeInTheDocument();
-  await expect
-    .element(screen.getByRole("button", { name: /Model: Claude Code · Sonnet/u }))
-    .toBeVisible();
+  const modelChip = screen.getByRole("button", { name: /Model: Claude Code · Sonnet/u });
+  await expect.element(modelChip).toBeVisible();
+  await expect.element(modelChip).toHaveTextContent(/Sonnet/u);
+  await expect.element(modelChip).not.toHaveTextContent(/Claude Code/u);
   await expect.element(screen.getByRole("button", { name: "Dictate" })).toBeVisible();
   await capture(screen.container, "empty");
   await screen.getByRole("button", { name: "Worth opening" }).hover();

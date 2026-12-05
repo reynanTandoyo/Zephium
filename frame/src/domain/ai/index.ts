@@ -12,6 +12,7 @@ export {
   isApp,
   keyState,
   type KeyedProvider,
+  modelName,
   offeredProviders,
   pickerGroups,
   providerName,
