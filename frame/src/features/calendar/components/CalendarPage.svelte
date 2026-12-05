@@ -60,9 +60,17 @@
 
   let { onopenaccounts: _onopenaccounts }: { onopenaccounts?: () => void } = $props();
 
+  type SlotUpdate = { seq: number; start: Date; end: Date; allDay: boolean };
+
   type Panel =
     | { kind: "details"; id: string }
-    | { kind: "editor"; editing: PlacedEvent | null; scope: Scope | null; form: EventForm }
+    | {
+        kind: "editor";
+        editing: PlacedEvent | null;
+        scope: Scope | null;
+        form: EventForm;
+        slot?: SlotUpdate;
+      }
     | { kind: "scope"; action: "edit" | "move" | "delete"; event: PlacedEvent; start: Date | null }
     | { kind: "accounts" };
 
@@ -166,7 +174,12 @@
   const defaultCalendar = () =>
     (writable.find((entry) => entry.visible) ?? writable[0])?.id ?? null;
 
-  function draftEvent(start: Date, end: Date) {
+  function draftEvent(start: Date, end: Date, allDay = false) {
+    if (panel?.kind === "editor" && panel.editing === null) {
+      panelFault = null;
+      panel.slot = { seq: (panel.slot?.seq ?? 0) + 1, start, end, allDay };
+      return;
+    }
     const calendarId = defaultCalendar();
     if (!calendarId) return;
     panelFault = null;
@@ -174,7 +187,8 @@
       kind: "editor",
       editing: null,
       scope: null,
-      form: formForSlot(calendarId, start, end),
+      form: formForSlot(calendarId, start, end, allDay),
+      slot: { seq: 0, start, end, allDay },
     };
   }
 
@@ -482,6 +496,7 @@
         {#key `${panel.editing?.id ?? "new"}:${panel.scope}`}
           <EventEditor
             initial={panel.form}
+            slot={panel.slot}
             editing={panel.editing !== null}
             scope={panel.scope}
             fixedTimes={panel.editing !== null &&
