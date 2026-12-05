@@ -49,8 +49,7 @@ test("buildThreads on 10000 rows meets budget", () => {
     const threads = buildThreads(rows);
     expect(threads.length).toBeGreaterThan(0);
   });
-  console.info(`mail-perf buildThreads(10000) median=${med.toFixed(2)}ms`);
-  expect(med).toBeLessThan(MAIL_PERF_BUDGETS.folderOpenFromCacheMs * SLACK);
+  expect(med, `buildThreads(10000) median ${med.toFixed(2)} ms`).toBeLessThan(MAIL_PERF_BUDGETS.folderOpenFromCacheMs * SLACK);
 });
 
 test("sanitizeMailHtml on 500 KB HTML meets budget", () => {
@@ -60,6 +59,5 @@ test("sanitizeMailHtml on 500 KB HTML meets budget", () => {
     const res = sanitizeMailHtml(html);
     expect(res.html.length).toBeGreaterThan(0);
   });
-  console.info(`mail-perf sanitizeMailHtml(500KB) median=${med.toFixed(2)}ms`);
-  expect(med).toBeLessThan(MAIL_PERF_BUDGETS.messageOpenCachedMs * SLACK);
+  expect(med, `sanitizeMailHtml(500KB) median ${med.toFixed(2)} ms`).toBeLessThan(MAIL_PERF_BUDGETS.messageOpenCachedMs * SLACK);
 });
