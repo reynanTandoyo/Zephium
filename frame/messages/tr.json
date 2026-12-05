@@ -4132,6 +4132,8 @@
   "settings_passwords_use_desc": "Kaldırmadan Zephium'da kullanmayı durdurmak için kapatın.",
   "settings_passwords_pin_label": "{name} düğmesini kenar çubuğunda göster",
   "settings_passwords_pin_desc": "Temeller'in üstüne {name} uzantısını açan bir düğme koyar. En fazla {max} düğme gösterilebilir.",
+  "settings_passwords_master": "Parola yöneticilerini kullan",
+  "settings_passwords_master_desc": "Yüklü tüm parola yöneticilerini açar veya kapatır.",
   "webext_action_unavailable": "Bu sayfada kullanılamıyor",
   "section_notifications": "Bildirimler",
   "section_notifications_description": "Zephium ve web sitelerinin gösterebileceği uyarıları seçin",

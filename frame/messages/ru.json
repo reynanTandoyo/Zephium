@@ -4132,6 +4132,8 @@
   "settings_passwords_use_desc": "Выключите, чтобы не использовать его в Zephium, не удаляя.",
   "settings_passwords_pin_label": "Показывать кнопку {name} на боковой панели",
   "settings_passwords_pin_desc": "Добавляет над «Избранным» кнопку, открывающую {name}. Можно показать до {max} кнопок.",
+  "settings_passwords_master": "Использовать менеджеры паролей",
+  "settings_passwords_master_desc": "Включает или выключает все установленные менеджеры паролей.",
   "webext_action_unavailable": "Недоступно на этой странице",
   "section_notifications": "Уведомления",
   "section_notifications_description": "Выберите, какие оповещения могут показывать Zephium и сайты",

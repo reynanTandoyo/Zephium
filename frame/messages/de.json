@@ -4132,6 +4132,8 @@
   "settings_passwords_use_desc": "Ausschalten, um es in Zephium nicht mehr zu nutzen, ohne es zu entfernen.",
   "settings_passwords_pin_label": "Schaltfläche von {name} in der Seitenleiste anzeigen",
   "settings_passwords_pin_desc": "Zeigt über deinen Essentials eine Schaltfläche, die {name} öffnet. Bis zu {max} Schaltflächen sind möglich.",
+  "settings_passwords_master": "Passwortmanager verwenden",
+  "settings_passwords_master_desc": "Schaltet alle installierten Passwortmanager ein oder aus.",
   "webext_action_unavailable": "Auf dieser Seite nicht verfügbar",
   "section_notifications": "Benachrichtigungen",
   "section_notifications_description": "Wählen Sie, welche Hinweise Zephium und Websites anzeigen dürfen",

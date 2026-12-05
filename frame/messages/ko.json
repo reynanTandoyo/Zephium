@@ -4132,6 +4132,8 @@
   "settings_passwords_use_desc": "끄면 삭제하지 않고 Zephium에서만 사용을 중지합니다.",
   "settings_passwords_pin_label": "사이드바에 {name} 버튼 표시",
   "settings_passwords_pin_desc": "에센셜 위에 {name}을(를) 여는 버튼을 둡니다. 버튼은 최대 {max}개까지 표시할 수 있습니다.",
+  "settings_passwords_master": "비밀번호 관리자 사용",
+  "settings_passwords_master_desc": "설치된 모든 비밀번호 관리자를 켜거나 끕니다.",
   "webext_action_unavailable": "이 페이지에서 사용할 수 없음",
   "section_notifications": "알림",
   "section_notifications_description": "Zephium과 웹사이트가 표시할 알림을 선택합니다",
