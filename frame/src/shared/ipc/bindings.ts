@@ -216,6 +216,11 @@ export const commands = {
 	mailSync: (account: string) => typedError<MailFolderV1[], MailErrorV1>(__TAURI_INVOKE("mail_sync", { account })),
 	/**  A page of headers, newest first. Falls back to the cache while offline. */
 	mailMessages: (account: string, folder: string, page: MailPageRequestV1) => typedError<MailPageV1, MailErrorV1>(__TAURI_INVOKE("mail_messages", { account, folder, page })),
+	/**
+	 *  A page of cached headers for one folder, newest first. Never touches IMAP;
+	 *  returns an empty page with `from_cache: true` when nothing is cached yet.
+	 */
+	mailCachedMessages: (account: string, folder: string, page: MailPageRequestV1) => typedError<MailPageV1, MailErrorV1>(__TAURI_INVOKE("mail_cached_messages", { account, folder, page })),
 	/**  One message with its body. Bodies are cached sealed after the first read. */
 	mailMessage: (account: string, folder: string, uid: number) => typedError<MailBodyV1, MailErrorV1>(__TAURI_INVOKE("mail_message", { account, folder, uid })),
 	/**
