@@ -24,8 +24,8 @@ use crate::limits::{
 use crate::metered::{Metered, ReadBudget};
 use crate::mime;
 use crate::model::{
-    Endpoint, FlagKind, Flags, Folder, FolderRole, HeaderPage, MessageBody, MessageHeader,
-    Security, WatchOutcome,
+    Endpoint, FlagKind, Flags, Folder, FolderCounts, FolderRole, HeaderPage, MessageBody,
+    MessageHeader, Security, WatchOutcome,
 };
 use crate::transport::{BoxStream, Connector};
 use crate::utf7;
@@ -374,11 +374,7 @@ fn status_key(name: &str) -> String {
 }
 
 fn apply_status(folder: &mut Folder, status: &async_imap::types::Mailbox) {
-    folder.unread = status.unseen.unwrap_or(0);
-    folder.total = status.exists;
-    folder.uid_validity = status.uid_validity;
-    folder.uid_next = status.uid_next;
-    folder.highest_modseq = status.highest_modseq;
+    folder.apply_counts(&counts_of(&folder.path, status));
 }
 
 /// The folders one `LIST` answer has named so far, bounded.
@@ -452,7 +448,19 @@ impl Listed {
             uid_next: None,
             highest_modseq: None,
             selectable,
+            counts_known: true,
         });
+    }
+}
+
+fn counts_of(path: &str, status: &async_imap::types::Mailbox) -> FolderCounts {
+    FolderCounts {
+        path: path.to_owned(),
+        unread: status.unseen.unwrap_or(0),
+        total: status.exists,
+        uid_validity: status.uid_validity,
+        uid_next: status.uid_next,
+        highest_modseq: status.highest_modseq,
     }
 }
 
@@ -660,6 +668,13 @@ impl ImapSession {
             }
         } else if with_status {
             for folder in folders.iter_mut().filter(|folder| folder.selectable) {
+                // Without LIST-STATUS one STATUS per folder costs a round trip
+                // each: only folders with a role (INBOX among them) are counted
+                // now; labels are counted later (T-403).
+                if folder.role == FolderRole::Other {
+                    folder.counts_known = false;
+                    continue;
+                }
                 let wire = wire_name(&folder.path)?;
                 self.arm(MAX_REPLY_BYTES);
                 if let Ok(status) = bounded(self.session.status(&wire, items)).await {
@@ -669,6 +684,34 @@ impl ImapSession {
             self.drain_unsolicited();
         }
         Ok(folders)
+    }
+
+    /// One `STATUS` per path, for counts the folder list left out. A folder
+    /// the server refuses (it was removed meanwhile) or a name that is not
+    /// valid is skipped; a broken connection fails the whole call.
+    pub async fn folder_counts(&mut self, paths: &[String]) -> Result<Vec<FolderCounts>> {
+        let items = if self.caps.condstore {
+            "(MESSAGES UNSEEN UIDNEXT UIDVALIDITY HIGHESTMODSEQ)"
+        } else {
+            "(MESSAGES UNSEEN UIDNEXT UIDVALIDITY)"
+        };
+        let mut out = Vec::with_capacity(paths.len());
+        for path in paths {
+            let Ok(wire) = wire_name(path) else {
+                continue;
+            };
+            self.arm(MAX_REPLY_BYTES);
+            match bounded(self.session.status(&wire, items)).await {
+                Ok(status) => out.push(counts_of(path, &status)),
+                Err(MailError::ServerRejected | MailError::NotFound) => {}
+                Err(error) => {
+                    self.drain_unsolicited();
+                    return Err(error);
+                }
+            }
+        }
+        self.drain_unsolicited();
+        Ok(out)
     }
 
     /// `LIST "" "*" RETURN (STATUS ...)`: reads the `LIST` lines into

@@ -3314,6 +3314,7 @@ mod tests {
             uid_next: Some(uid_next),
             highest_modseq: None,
             selectable: true,
+            counts_known: true,
         }
     }
 

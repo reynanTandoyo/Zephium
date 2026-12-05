@@ -6,7 +6,8 @@ use std::time::Instant;
 use zephium_mail::auth::{AuthKind, Credential};
 use zephium_mail::engine::MailEngine;
 use zephium_mail::error::{MailError, Result};
-use zephium_mail::model::{Account, Endpoint, Security};
+use zephium_mail::limits::MAX_FOLDERS;
+use zephium_mail::model::{Account, Endpoint, Folder, FolderRole, Security};
 use zephium_mail::smtp::SmtpSender;
 use zephium_mail::vault::{MemoryVault, PasswordVault};
 
@@ -148,10 +149,32 @@ fn engine_over(fake: &Arc<FakeConnector>) -> MailEngine {
     MailEngine::new(fake.clone(), vault, Arc::new(NoopSmtp))
 }
 
+/// The paths a first listing left without counts.
+fn unknown(rows: &[Folder]) -> Vec<String> {
+    rows.iter()
+        .filter(|folder| !folder.counts_known)
+        .map(|folder| folder.path.clone())
+        .collect()
+}
+
+/// A first listing completed by `label_counts`, as the desktop shows it.
+async fn listed_and_counted(engine: &MailEngine) -> Vec<Folder> {
+    let mut rows = engine.folders(&account()).await.unwrap();
+    let counts = engine
+        .label_counts(&account(), &unknown(&rows))
+        .await
+        .unwrap();
+    for counted in &counts {
+        let folder = rows.iter_mut().find(|f| f.path == counted.path).unwrap();
+        folder.apply_counts(counted);
+    }
+    rows
+}
+
 #[tokio::test]
 async fn list_status_lists_fifty_folders_in_three_commands_with_identical_rows() {
     let plain = FakeConnector::new(fifty_folders());
-    let expected = engine_over(&plain).folders(&account()).await.unwrap();
+    let expected = listed_and_counted(&engine_over(&plain)).await;
     let plain_commands = plain.log().len();
 
     let combined = FakeConnector::new(fifty_folders());
@@ -185,17 +208,92 @@ async fn list_status_lists_fifty_folders_in_three_commands_with_identical_rows()
     );
 }
 
+/// Ceiling for the first folder list on a server without `LIST-STATUS`
+/// (T-403): `CAPABILITY`, `LOGIN`, `LIST` and one `STATUS` per folder with a role.
+const FIRST_LIST_MAX_COMMANDS: usize = 12;
+
+/// Folders that have a role and can be selected: the ones counted at once.
+fn with_role(rows: &[Folder]) -> usize {
+    rows.iter()
+        .filter(|folder| folder.selectable && folder.role != FolderRole::Other)
+        .count()
+}
+
 #[tokio::test]
-async fn without_list_status_the_listing_is_unchanged() {
+async fn without_list_status_the_first_list_counts_only_folders_with_a_role() {
     let fake = FakeConnector::new(fifty_folders());
     let listed = engine_over(&fake).folders(&account()).await.unwrap();
     let log = fake.log();
     assert_eq!(listed.len(), 50);
     assert!(log.iter().all(|command| !command.contains("RETURN")));
-    // One STATUS per selectable folder, as before.
+    assert!(
+        log.len() <= FIRST_LIST_MAX_COMMANDS,
+        "commands={log:?} exceeded {FIRST_LIST_MAX_COMMANDS}"
+    );
     let statuses = log.iter().filter(|c| c.starts_with("STATUS")).count();
-    assert_eq!(statuses, 49);
-    assert!(log.len() <= FOLDER_LIST_MAX_COMMANDS);
+    assert_eq!(statuses, with_role(&listed));
+    let inbox = listed.iter().find(|folder| folder.path == "INBOX").unwrap();
+    assert!(inbox.counts_known);
+    assert_eq!((inbox.unread, inbox.total), (4, 7));
+    // Labels come without counts and say so; nothing claims a zero count.
+    let labels: Vec<&Folder> = listed
+        .iter()
+        .filter(|f| f.path.starts_with("Label/"))
+        .collect();
+    assert_eq!(labels.len(), 45);
+    assert!(labels.iter().all(|label| !label.counts_known));
+    // A folder that cannot be selected has no counts to wait for.
+    let parent = listed.iter().find(|f| f.path == "[Gmail]").unwrap();
+    assert!(parent.counts_known);
+    eprintln!(
+        "perf_budget first list without LIST-STATUS: commands={} statuses={statuses}",
+        log.len()
+    );
+}
+
+#[tokio::test]
+async fn label_counts_fill_in_the_labels_later() {
+    let fake = FakeConnector::new(fifty_folders());
+    let engine = engine_over(&fake);
+    let listed = engine.folders(&account()).await.unwrap();
+    let paths = unknown(&listed);
+    let before = fake.log().len();
+    let counts = engine.label_counts(&account(), &paths).await.unwrap();
+    assert_eq!(counts.len(), paths.len());
+    assert_eq!(fake.log().len() - before, paths.len());
+    assert_eq!(fake.connections(), 1);
+    let ten = counts.iter().find(|c| c.path == "Label/10").unwrap();
+    assert_eq!((ten.unread, ten.total, ten.uid_next), (1, 1, Some(2)));
+    let eleven = counts.iter().find(|c| c.path == "Label/11").unwrap();
+    assert_eq!((eleven.unread, eleven.total), (0, 0));
+}
+
+#[tokio::test]
+async fn a_label_removed_between_the_list_and_the_counts_is_skipped() {
+    let fake = FakeConnector::new(fifty_folders());
+    let engine = engine_over(&fake);
+    let listed = engine.folders(&account()).await.unwrap();
+    let paths = unknown(&listed);
+    fake.state
+        .lock()
+        .unwrap()
+        .folders
+        .retain(|f| f.name != "Label/12");
+    let counts = engine.label_counts(&account(), &paths).await.unwrap();
+    assert_eq!(counts.len(), paths.len() - 1);
+    assert!(counts.iter().all(|c| c.path != "Label/12"));
+}
+
+#[tokio::test]
+async fn label_counts_refuse_more_paths_than_an_account_may_have_folders() {
+    let fake = FakeConnector::new(fifty_folders());
+    let engine = engine_over(&fake);
+    let paths: Vec<String> = (0..=MAX_FOLDERS).map(|i| format!("Label/{i}")).collect();
+    assert_eq!(
+        engine.label_counts(&account(), &paths).await,
+        Err(MailError::InvalidInput)
+    );
+    assert!(fake.log().is_empty());
 }
 
 #[tokio::test]
@@ -217,7 +315,10 @@ async fn a_refused_combined_listing_falls_back_to_one_status_per_folder() {
     assert_eq!(listed, expected);
     let log = fake.log();
     assert!(log.iter().any(|command| command.contains("RETURN (STATUS")));
-    assert_eq!(log.iter().filter(|c| c.starts_with("STATUS")).count(), 49);
+    assert_eq!(
+        log.iter().filter(|c| c.starts_with("STATUS")).count(),
+        with_role(&listed)
+    );
     // The refusal kept the connection in step: no second login.
     assert_eq!(fake.connections(), 1);
 }

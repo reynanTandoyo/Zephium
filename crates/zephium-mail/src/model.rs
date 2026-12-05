@@ -246,6 +246,44 @@ pub struct Folder {
     pub highest_modseq: Option<u64>,
     /// False for hierarchy-only folders.
     pub selectable: bool,
+    /// False while the counts were not asked for yet: on a server without
+    /// `LIST-STATUS` only folders with a role are counted at once, and labels
+    /// follow through [`crate::engine::MailEngine::label_counts`] (T-403).
+    #[serde(default = "counts_known_default")]
+    pub counts_known: bool,
+}
+
+const fn counts_known_default() -> bool {
+    true
+}
+
+/// One folder's `STATUS` figures, read after the folder list (T-403).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct FolderCounts {
+    /// The folder's full decoded path.
+    pub path: String,
+    /// Unread messages (STATUS UNSEEN).
+    pub unread: u32,
+    /// All messages (STATUS MESSAGES).
+    pub total: u32,
+    /// UIDVALIDITY.
+    pub uid_validity: Option<u32>,
+    /// UIDNEXT.
+    pub uid_next: Option<u32>,
+    /// HIGHESTMODSEQ when the server has CONDSTORE.
+    pub highest_modseq: Option<u64>,
+}
+
+impl Folder {
+    /// Takes in counts read later for this folder.
+    pub fn apply_counts(&mut self, counts: &FolderCounts) {
+        self.unread = counts.unread;
+        self.total = counts.total;
+        self.uid_validity = counts.uid_validity;
+        self.uid_next = counts.uid_next;
+        self.highest_modseq = counts.highest_modseq;
+        self.counts_known = true;
+    }
 }
 
 /// One address.
