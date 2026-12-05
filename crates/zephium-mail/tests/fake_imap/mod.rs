@@ -82,7 +82,8 @@ pub struct State {
     pub silent_on: Option<&'static str>,
     /// Answer SELECT/EXAMINE with a hostile NO.
     pub refuse_select: bool,
-    /// A command verb (`CREATE`, `RENAME`, `DELETE`) the server answers `NO`.
+    /// A command verb (`CREATE`, `RENAME`, `DELETE`, `UID`, ...) the server
+    /// answers `NO`.
     pub refuse_verb: Option<&'static str>,
     /// Optional artificial latency (ms) before each server answer.
     pub latency_ms: u64,
@@ -357,12 +358,22 @@ async fn serve(
         } else {
             rest.to_owned()
         };
-        let silent = {
+        let (silent, refused) = {
             let mut s = state.lock().unwrap();
             s.log.push(logged);
-            s.silent_on.is_some_and(|v| v == verb)
+            (
+                s.silent_on.is_some_and(|v| v == verb),
+                s.refuse_verb.is_some_and(|v| v == verb),
+            )
         };
         if silent {
+            continue;
+        }
+        if refused {
+            let no = format!("{tag} NO [CANNOT] SERVER-SECRET-TEXT refused\r\n");
+            if w.write_all(no.as_bytes()).await.is_err() {
+                return;
+            }
             continue;
         }
         let mut out: Vec<u8> = Vec::new();
@@ -647,8 +658,9 @@ async fn serve(
                         ok(&mut out, "done");
                     }
                     "SEARCH" => {
+                        let all = format!("{set} {args}");
+                        let criteria = all.trim().to_ascii_uppercase();
                         let needle = {
-                            let all = format!("{set} {args}");
                             let start = all.find('"').map_or(0, |p| p + 1);
                             let end = all[start..].find('"').map_or(all.len(), |p| p + start);
                             all[start..end].to_lowercase()
@@ -657,10 +669,12 @@ async fn serve(
                         let hits: Vec<String> = f
                             .msgs
                             .iter()
-                            .filter(|m| {
-                                String::from_utf8_lossy(&m.raw)
+                            .filter(|m| match criteria.as_str() {
+                                "ALL" => true,
+                                "UNSEEN" => !m.flags.iter().any(|x| x == "\\Seen"),
+                                _ => String::from_utf8_lossy(&m.raw)
                                     .to_lowercase()
-                                    .contains(&needle)
+                                    .contains(&needle),
                             })
                             .map(|m| m.uid.to_string())
                             .collect();

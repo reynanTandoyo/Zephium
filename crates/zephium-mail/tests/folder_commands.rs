@@ -523,3 +523,206 @@ async fn a_refused_delete_is_server_rejected() {
     );
     assert!(paths(&engine).await.contains(&"Full".to_owned()));
 }
+
+// --- Mark read and empty (T-351) ----------------------------------------------
+
+fn add_flagged(server: &FakeConnector, wire: &str, count: usize, seen: bool) {
+    let mut state = server.state.lock().unwrap();
+    let folder = state.folders.iter_mut().find(|f| f.wire == wire).unwrap();
+    let flags: &[&str] = if seen { &["\\Seen"] } else { &[] };
+    for n in 0..count {
+        folder.add(
+            flags,
+            &fake_imap::simple("a@example.com", &format!("m{n}"), "x"),
+        );
+    }
+}
+
+fn held(server: &FakeConnector, wire: &str) -> usize {
+    let state = server.state.lock().unwrap();
+    state
+        .folders
+        .iter()
+        .find(|f| f.wire == wire)
+        .unwrap()
+        .msgs
+        .len()
+}
+
+/// How many logged commands start with `prefix` (e.g. `UID STORE`).
+fn commands(server: &FakeConnector, prefix: &str) -> usize {
+    server
+        .log()
+        .iter()
+        .filter(|line| line.to_ascii_uppercase().starts_with(prefix))
+        .count()
+}
+
+async fn unread_of(engine: &MailEngine, path: &str) -> u32 {
+    engine
+        .folders(&account())
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|folder| folder.path == path)
+        .unwrap()
+        .unread
+}
+
+#[tokio::test]
+async fn mark_folder_read_clears_the_unread_count() {
+    let (engine, server) = rig();
+    add_flagged(&server, "INBOX", 3, false);
+    add_flagged(&server, "INBOX", 2, true);
+    assert_eq!(unread_of(&engine, "INBOX").await, 3);
+    assert_eq!(
+        engine.mark_folder_read(&account(), "INBOX").await.unwrap(),
+        3
+    );
+    assert_eq!(unread_of(&engine, "INBOX").await, 0);
+    // Nothing unread: nothing stored.
+    let before = commands(&server, "UID STORE");
+    assert_eq!(
+        engine.mark_folder_read(&account(), "INBOX").await.unwrap(),
+        0
+    );
+    assert_eq!(commands(&server, "UID STORE"), before);
+}
+
+#[tokio::test]
+async fn empty_trash_and_junk_remove_every_message() {
+    let mut folders = standard_folders();
+    folders.push(FolderData::new("Spam", "Spam", "\\HasNoChildren \\Junk"));
+    let (engine, server) = rig_with(folders);
+    let a = account();
+    add_flagged(&server, "Trash", 4, false);
+    add_flagged(&server, "Spam", 2, true);
+    assert_eq!(engine.empty_folder(&a, "Trash", 4).await.unwrap(), 4);
+    assert_eq!(held(&server, "Trash"), 0);
+    assert_eq!(engine.empty_folder(&a, "Spam", 2).await.unwrap(), 2);
+    assert_eq!(held(&server, "Spam"), 0);
+    // An empty Trash empties to nothing without error.
+    assert_eq!(engine.empty_folder(&a, "Trash", 0).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn only_server_marked_trash_or_junk_is_emptied() {
+    let mut folders: Vec<FolderData> = standard_folders()
+        .into_iter()
+        .filter(|f| f.wire != "Trash")
+        .collect();
+    // Trash by its German name only, without the \Trash attribute.
+    folders.push(FolderData::new(
+        "Papierkorb",
+        "Papierkorb",
+        "\\HasNoChildren",
+    ));
+    let (engine, server) = rig_with(folders);
+    let a = account();
+    engine.create_folder(&a, None, "Mine").await.unwrap();
+    for wire in ["INBOX", "Archive", "Mine", "Papierkorb", "Sent Items"] {
+        add_flagged(&server, wire, 2, false);
+    }
+    // The name alone makes it Trash for display, never for emptying.
+    let papierkorb = engine
+        .folders(&a)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|f| f.path == "Papierkorb")
+        .unwrap();
+    assert_eq!(papierkorb.role, zephium_mail::model::FolderRole::Trash);
+    assert!(!papierkorb.special_use);
+    for path in [
+        "INBOX",
+        "Archive",
+        "Mine",
+        "Papierkorb",
+        "Sent Items",
+        "Projects",
+    ] {
+        assert_eq!(
+            engine.empty_folder(&a, path, 2).await,
+            Err(MailError::InvalidInput),
+            "empty {path}"
+        );
+        assert_eq!(
+            held(&server, path).min(2),
+            if path == "Projects" { 0 } else { 2 }
+        );
+    }
+    assert_eq!(
+        engine.empty_folder(&a, "Nope", 0).await,
+        Err(MailError::NotFound)
+    );
+    assert_eq!(commands(&server, "UID STORE"), 0);
+    assert_eq!(commands(&server, "UID EXPUNGE"), 0);
+}
+
+#[tokio::test]
+async fn a_changed_count_empties_nothing() {
+    let (engine, server) = rig();
+    add_flagged(&server, "Trash", 4, false);
+    for wrong in [0, 3, 5] {
+        assert_eq!(
+            engine.empty_folder(&account(), "Trash", wrong).await,
+            Err(MailError::InvalidInput)
+        );
+    }
+    assert_eq!(held(&server, "Trash"), 4);
+    assert_eq!(commands(&server, "UID STORE"), 0);
+}
+
+#[tokio::test]
+async fn a_large_folder_is_changed_in_chunks() {
+    let (engine, server) = rig();
+    add_flagged(&server, "INBOX", 1200, false);
+    add_flagged(&server, "Trash", 1200, true);
+    assert_eq!(
+        engine.mark_folder_read(&account(), "INBOX").await.unwrap(),
+        1200
+    );
+    assert_eq!(commands(&server, "UID STORE"), 3);
+    assert_eq!(unread_of(&engine, "INBOX").await, 0);
+
+    assert_eq!(
+        engine
+            .empty_folder(&account(), "Trash", 1200)
+            .await
+            .unwrap(),
+        1200
+    );
+    assert_eq!(commands(&server, "UID STORE"), 6);
+    assert_eq!(commands(&server, "UID EXPUNGE"), 3);
+    assert_eq!(held(&server, "Trash"), 0);
+}
+
+#[tokio::test]
+async fn malformed_folder_names_and_server_refusals() {
+    let (engine, server) = rig();
+    let a = account();
+    let too_long = "a".repeat(600);
+    for bad in ["", "a\u{7}b", too_long.as_str()] {
+        assert_eq!(
+            engine.mark_folder_read(&a, bad).await,
+            Err(MailError::InvalidInput),
+            "mark {bad:?}"
+        );
+    }
+    assert_eq!(
+        engine.mark_folder_read(&a, "Nope").await,
+        Err(MailError::NotFound)
+    );
+    add_flagged(&server, "INBOX", 2, false);
+    add_flagged(&server, "Trash", 2, false);
+    server.refuse("UID");
+    assert_eq!(
+        engine.mark_folder_read(&a, "INBOX").await,
+        Err(MailError::ServerRejected)
+    );
+    assert_eq!(
+        engine.empty_folder(&a, "Trash", 2).await,
+        Err(MailError::ServerRejected)
+    );
+    assert_eq!(held(&server, "Trash"), 2);
+}

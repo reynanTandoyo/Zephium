@@ -230,6 +230,10 @@ pub struct Folder {
     pub delimiter: Option<char>,
     /// What it is for.
     pub role: FolderRole,
+    /// True when the server named the role through SPECIAL-USE (`\Trash`,
+    /// `\Junk`, ...); false when it was guessed from the folder's name.
+    #[serde(default)]
+    pub special_use: bool,
     /// Unread messages (STATUS UNSEEN).
     pub unread: u32,
     /// All messages (STATUS MESSAGES).

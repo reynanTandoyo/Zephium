@@ -492,6 +492,38 @@ impl MailEngine {
         Ok(())
     }
 
+    /// Marks every message of a folder read; returns how many changed.
+    pub async fn mark_folder_read(&self, account: &Account, folder: &str) -> Result<u32> {
+        with_session!(self, account, |session| session.mark_all_seen(folder))
+    }
+
+    /// Removes every message of the Trash or Junk folder for good and returns
+    /// how many went. Only a folder the server itself marked `\Trash` or
+    /// `\Junk` (SPECIAL-USE) is emptied, never one whose role was guessed from
+    /// its name, and only while it still holds `expected_count` messages (the
+    /// count the person confirmed); anything else is [`MailError::InvalidInput`]
+    /// before a message is touched.
+    pub async fn empty_folder(
+        &self,
+        account: &Account,
+        folder: &str,
+        expected_count: u32,
+    ) -> Result<u32> {
+        let folders = with_session!(self, account, |session| session.list_folders(false))?;
+        let target = find(&folders, folder)?;
+        let emptiable = matches!(target.role, FolderRole::Trash | FolderRole::Junk)
+            && target.special_use
+            && target.selectable;
+        if !emptiable {
+            return Err(MailError::InvalidInput);
+        }
+        let count = with_session!(self, account, |session| session.message_count(folder))?;
+        if count != expected_count {
+            return Err(MailError::InvalidInput);
+        }
+        with_session!(self, account, |session| session.empty_folder(folder))
+    }
+
     async fn role_path(&self, account: &Account, role: FolderRole) -> Result<Option<String>> {
         let folders = with_session!(self, account, |session| session.list_folders(false))?;
         Ok(folders

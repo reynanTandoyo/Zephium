@@ -33,6 +33,9 @@ use crate::utf7;
 /// The most UIDs one command names.
 pub const MAX_UIDS_PER_COMMAND: usize = 1000;
 
+/// UIDs per `UID STORE` / `UID EXPUNGE` when a whole folder is changed.
+pub const STORE_CHUNK: usize = 500;
+
 /// What the server advertised.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Capabilities {
@@ -540,10 +543,12 @@ impl ImapSession {
                     Some(d) => path.rsplit(d).next().unwrap_or(&path).to_owned(),
                     None => path.clone(),
                 };
+                let announced = role_from_attributes(name.attributes());
+                let special_use = announced.is_some() && !path.eq_ignore_ascii_case("INBOX");
                 let role = if path.eq_ignore_ascii_case("INBOX") {
                     FolderRole::Inbox
                 } else {
-                    role_from_attributes(name.attributes()).unwrap_or_else(|| role_from_name(&path))
+                    announced.unwrap_or_else(|| role_from_name(&path))
                 };
                 let selectable = !name
                     .attributes()
@@ -554,6 +559,7 @@ impl ImapSession {
                     name: display,
                     delimiter,
                     role,
+                    special_use,
                     unread: 0,
                     total: 0,
                     uid_validity: None,
@@ -571,6 +577,7 @@ impl ImapSession {
         for folder in &mut folders {
             if folder.role != FolderRole::Other && !claimed.insert(folder.role) {
                 folder.role = FolderRole::Other;
+                folder.special_use = false;
             }
         }
         if with_status {
@@ -941,13 +948,107 @@ impl ImapSession {
         result
     }
 
+    /// The UIDs `UID SEARCH <criteria>` finds in the selected folder, sorted.
+    async fn search_uids(&mut self, criteria: &str) -> Result<Vec<u32>> {
+        self.arm(MAX_SEARCH_REPLY_BYTES);
+        let found = bounded(self.session.uid_search(criteria)).await?;
+        self.drain_unsolicited();
+        let mut uids: Vec<u32> = found.into_iter().filter(|uid| *uid != 0).collect();
+        uids.sort_unstable();
+        Ok(uids)
+    }
+
+    /// `UID STORE` of `query` on `uids` in the selected folder, in chunks.
+    async fn store_chunked(&mut self, uids: &[u32], query: &str) -> Result<()> {
+        for chunk in uids.chunks(STORE_CHUNK) {
+            let set = uid_set(chunk)?;
+            self.arm(MAX_REPLY_BYTES);
+            let stream = timeout(COMMAND_TIMEOUT, self.session.uid_store(&set, query))
+                .await?
+                .map_err(MailError::from)?;
+            Self::drain_stream(stream).await?;
+            self.drain_unsolicited();
+        }
+        Ok(())
+    }
+
+    /// `UID SEARCH` that must find something: async-imap reads a tagged `NO`
+    /// to a search as an empty result, so when `STATUS` said the folder holds
+    /// matching messages an empty answer is taken as the server's refusal.
+    async fn search_expected(&mut self, criteria: &str, expected: u32) -> Result<Vec<u32>> {
+        let uids = self.search_uids(criteria).await?;
+        if uids.is_empty() && expected > 0 {
+            return Err(MailError::ServerRejected);
+        }
+        Ok(uids)
+    }
+
+    /// Marks every unread message of a folder read; returns how many changed.
+    pub async fn mark_all_seen(&mut self, folder: &str) -> Result<u32> {
+        let unseen = self.status_count(folder, "UNSEEN").await?;
+        if unseen == 0 {
+            return Ok(0);
+        }
+        self.select(folder, true).await?;
+        let uids = self.search_expected("UNSEEN", unseen).await?;
+        self.store_chunked(&uids, "+FLAGS.SILENT (\\Seen)").await?;
+        Ok(u32::try_from(uids.len()).unwrap_or(u32::MAX))
+    }
+
+    /// Removes every message of a folder for good; returns how many went.
+    /// Uses `UID EXPUNGE` per chunk with UIDPLUS, else one `EXPUNGE` (every
+    /// message of the folder is flagged, so nothing else is removed).
+    pub async fn empty_folder(&mut self, folder: &str) -> Result<u32> {
+        let held = self.message_count(folder).await?;
+        if held == 0 {
+            return Ok(0);
+        }
+        self.select(folder, true).await?;
+        let uids = self.search_expected("ALL", held).await?;
+        self.store_chunked(&uids, "+FLAGS.SILENT (\\Deleted)")
+            .await?;
+        if self.caps.uidplus {
+            for chunk in uids.chunks(STORE_CHUNK) {
+                let set = uid_set(chunk)?;
+                self.arm(MAX_REPLY_BYTES);
+                let stream = timeout(COMMAND_TIMEOUT, self.session.uid_expunge(&set))
+                    .await?
+                    .map_err(MailError::from)?;
+                Self::drain_stream(stream).await?;
+                self.drain_unsolicited();
+            }
+        } else if !uids.is_empty() {
+            self.arm(MAX_REPLY_BYTES);
+            let stream = timeout(COMMAND_TIMEOUT, self.session.expunge())
+                .await?
+                .map_err(MailError::from)?;
+            Self::drain_stream(stream).await?;
+            self.drain_unsolicited();
+        }
+        Ok(u32::try_from(uids.len()).unwrap_or(u32::MAX))
+    }
+
     /// How many messages a folder holds (`STATUS (MESSAGES)`).
     pub async fn message_count(&mut self, path: &str) -> Result<u32> {
+        self.status_count(path, "MESSAGES").await
+    }
+
+    /// One `STATUS` figure of a folder: `MESSAGES` or `UNSEEN`.
+    async fn status_count(&mut self, path: &str, item: &str) -> Result<u32> {
         let wire = wire_name(path)?;
         self.arm(MAX_REPLY_BYTES);
-        let result = bounded(self.session.status(&wire, "(MESSAGES)")).await;
+        let result = bounded(self.session.status(&wire, &format!("({item})"))).await;
         self.drain_unsolicited();
-        Ok(result?.exists)
+        // As for SELECT: a refused STATUS names a folder that is not there.
+        let status = result.map_err(|error| match error {
+            MailError::ServerRejected => MailError::NotFound,
+            other => other,
+        })?;
+        Ok(if item == "UNSEEN" {
+            status.unseen.unwrap_or(0)
+        } else {
+            status.exists
+        })
     }
 
     /// Waits on IDLE in `folder` until the server reports a change, the renewal

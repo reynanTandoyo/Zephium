@@ -3019,6 +3019,7 @@ mod tests {
             } else {
                 FolderRole::Other
             },
+            special_use: false,
             unread,
             total,
             uid_validity: Some(1),
