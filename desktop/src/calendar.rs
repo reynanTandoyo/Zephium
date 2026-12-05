@@ -502,6 +502,16 @@ pub(crate) async fn calendar_set_visible(
 
 /// Occurrences overlapping `[from, to)` (RFC 3339 instants) in visible
 /// calendars, bounded in count and range.
+async fn run_blocking_events<F, T>(job: F) -> Result<T, CalendarError>
+where
+    F: FnOnce() -> Result<T, CalendarError> + Send + 'static,
+    T: Send + 'static,
+{
+    tokio::task::spawn_blocking(job)
+        .await
+        .map_err(|_| CalendarError::Storage)?
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn calendar_events(
@@ -510,7 +520,17 @@ pub(crate) async fn calendar_events(
     from: String,
     to: String,
 ) -> Result<CalendarEventsV1, CalendarError> {
-    service(&app, &caller, "calendar_events")?.events(parse_instant(&from)?, parse_instant(&to)?)
+    let started = std::time::Instant::now();
+    let svc = service(&app, &caller, "calendar_events")?;
+    let from = parse_instant(&from)?;
+    let to = parse_instant(&to)?;
+    let outcome = run_blocking_events(move || svc.events(from, to)).await;
+    write_diagnostic(format_args!(
+        "calendar: command=events ok={} ms={}",
+        outcome.is_ok(),
+        started.elapsed().as_millis()
+    ));
+    outcome
 }
 
 /// Creates an event in a writable calendar.
@@ -952,5 +972,26 @@ mod tests {
         };
         put_open(&slot, empty_uid, now);
         assert_eq!(take_open(&slot, now), None);
+    }
+
+    #[tokio::test]
+    async fn blocking_events_does_not_stall_async_runtime_and_catches_panics() {
+        let slow = tokio::spawn(run_blocking_events(|| {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            Ok::<_, CalendarError>(42u32)
+        }));
+        let fast_started = std::time::Instant::now();
+        tokio::task::yield_now().await;
+        assert!(
+            fast_started.elapsed() < std::time::Duration::from_millis(50),
+            "async task was stalled by blocking events job"
+        );
+        assert_eq!(slow.await.unwrap(), Ok(42));
+
+        let panicked = run_blocking_events(|| -> Result<u32, CalendarError> {
+            panic!("boom");
+        })
+        .await;
+        assert_eq!(panicked, Err(CalendarError::Storage));
     }
 }
