@@ -28,7 +28,13 @@
   {#if compact}
     <IconButton icon={IncognitoIcon} {label} size={16} onclick={show} />
   {:else}
-    <button type="button" class="private-return" use:tooltip={{ label }} aria-label={label} onclick={show}>
+    <button
+      type="button"
+      class="private-return"
+      use:tooltip={{ label }}
+      aria-label={label}
+      onclick={show}
+    >
       <Icon icon={IncognitoIcon} size={15} />
       <span class="text">{m.private_return()}</span>
       <span class="count" aria-hidden="true">{count}</span>
