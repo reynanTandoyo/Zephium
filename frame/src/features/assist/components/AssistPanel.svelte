@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount, type Component, type Snippet } from "svelte";
+  import { onMount, untrack, type Component, type Snippet } from "svelte";
   import type { ToolHostProps } from "$session/tool-drafts.svelte";
+  import { askRequest, mailNotice, type AskRequest } from "$domain/ai";
   import { tabs } from "$domain/tabs";
   import { surface } from "$domain/surface";
   import { commands } from "$shared/ipc/bindings";
@@ -9,7 +10,7 @@
   import { isComposing } from "$shared/lib/keyboard";
   import IconButton from "$shared/ui/IconButton";
   import type { MenuEntry } from "$shared/ui/Menu";
-  import { AssistSession } from "../lib/assist-session.svelte";
+  import { AssistSession, type MailApp } from "../lib/assist-session.svelte";
   import {
     Clock01Icon,
     Delete02Icon,
@@ -19,6 +20,7 @@
   } from "../lib/icons";
   import Composer from "./Composer.svelte";
   import HistoryView from "./HistoryView.svelte";
+  import MailNotice from "./MailNotice.svelte";
   import SiteStyles from "./SiteStyles.svelte";
   import Thread from "./Thread.svelte";
 
@@ -61,10 +63,52 @@
   });
 
   let view = $state<"thread" | "history" | "styles">("thread");
+  /** A Mail ask Rust refused until the person answers the notice for its AI app. */
+  let held = $state.raw<{ request: AskRequest; app: MailApp } | null>(null);
   $effect(() => {
     void space;
     view = "thread";
+    held = null;
   });
+
+  // Mail hands over a preset and the ids of the mail it points at. The panel
+  // takes it once its conversation is read; nothing of the mail itself is here.
+  $effect(() => {
+    const owner = session;
+    if (!askRequest.pending() || !owner?.space || owner.loading || !owner.status) return;
+    const request = untrack(() => askRequest.take());
+    if (request) void startMail(owner, request);
+  });
+
+  async function startMail(owner: AssistSession, request: AskRequest) {
+    view = "thread";
+    held = null;
+    const outcome = await owner.askMail(request);
+    if (owner !== session || outcome.state !== "notice") return;
+    if (mailNotice.needed(outcome.app.key)) held = { request, app: outcome.app };
+  }
+
+  /** The person's yes goes to Rust; only once Rust recorded it is the same ask sent again. */
+  async function continueMail() {
+    const waiting = held;
+    const owner = session;
+    if (!waiting || !owner) return;
+    held = null;
+    composer?.focus();
+    if (!(await mailNotice.accept(waiting.app.key))) {
+      if (owner === session) owner.notice = { reason: "unavailable" };
+      return;
+    }
+    if (owner !== session) return;
+    await startMail(owner, waiting.request);
+  }
+
+  /** Nothing is sent and the request is forgotten. */
+  function cancelMail() {
+    held = null;
+    askRequest.clear();
+    composer?.focus();
+  }
 
   let composer = $state<ReturnType<typeof Composer>>();
   onMount(() => {
@@ -173,6 +217,13 @@
           onwork={(work) => void openWork(work)}
           onexit={() => composer?.focus()}
         />{/if}
+      <!-- A zero-height layer: the notice hangs over the end of the thread, so
+           neither the thread nor the composer moves when it comes or goes. -->
+      <div class="mail-layer">
+        {#if held && view === "thread"}<div class="mail-card">
+            <MailNotice app={held.app.name} oncontinue={continueMail} oncancel={cancelMail} />
+          </div>{/if}
+      </div>
     {/if}
     {#snippet footer()}
       {#if session}<Composer
@@ -188,6 +239,22 @@
 <style>
   .assist-host {
     display: contents;
+  }
+
+  .mail-layer {
+    position: relative;
+    z-index: 2;
+    flex: none;
+    block-size: 0;
+  }
+
+  .mail-card {
+    position: absolute;
+    inset-block-end: 10px;
+    inset-inline: 12px;
+    border-radius: var(--radius-card);
+    background: var(--color-float);
+    box-shadow: var(--shadow-popover);
   }
 
   /* While one of the panel's menus is open, the column beside it steps back,

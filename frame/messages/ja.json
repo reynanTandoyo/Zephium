@@ -3660,6 +3660,8 @@
   "assist_mail_notice_cancel": "キャンセル",
   "assist_mail_use_reply": "返信として使用",
   "assist_mail_ask": "AIに質問",
+  "assist_mail_menu_draft_reply": "返信を下書き",
+  "assist_mail_menu_translate": "翻訳",
   "assist_fault_mail_notice": "メールは、お知らせに同意した後にのみ AI アプリに送信されます。",
   "assist_attached_mail_message": "このメール",
   "assist_attached_mail_thread": "このスレッド",

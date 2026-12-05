@@ -1,3 +1,4 @@
+import { entryOf, isApp, mailNotice, providerName, type AskRequest } from "$domain/ai";
 import {
   commands,
   type PageAssistAttachV1,
@@ -10,10 +11,48 @@ import {
   type PageAssistStatusV1,
   type PageAssistSuggestionV1,
   type PageStylesV1,
+  type WorkModelProvider,
 } from "$shared/ipc/bindings";
+import * as m from "$shared/i18n/messages";
+import { getLocale } from "$shared/i18n/runtime";
 import { events } from "$shared/ipc/native-events";
 import { EMPTY, askedBy, fold, latestReply, open, type Conversation } from "./conversation";
 import type { Arrival } from "./markdown";
+
+type MailPreset = AskRequest["preset"];
+
+/** The AI app a Mail ask goes to: Rust's key for the notice and its name to show. */
+export type MailApp = { key: WorkModelProvider; name: string };
+
+/** What a Mail ask came to: sent, waiting on the notice for `app`, or refused. */
+export type MailAskOutcome =
+  { state: "sent" } | { state: "notice"; app: MailApp } | { state: "refused" };
+
+// A catalog id starts with its provider's slug, as `claude-code/sonnet`; only
+// used when the catalog cannot be read. A wrong guess fails closed: Rust keeps
+// refusing until the notice is accepted for the app it really uses.
+const SLUGS: Readonly<Record<string, WorkModelProvider>> = {
+  "claude-code": "claude_code",
+  antigravity: "antigravity",
+  opencode: "open_code",
+  compatible: "compatible",
+};
+
+/** The interface language by its own name, such as "Deutsch". */
+function languageName(): string {
+  const locale = getLocale();
+  try {
+    return new Intl.DisplayNames([locale], { type: "language" }).of(locale) ?? locale;
+  } catch {
+    return locale;
+  }
+}
+
+function presetText(preset: MailPreset): string {
+  if (preset === "summarize") return m.assist_mail_summarize();
+  if (preset === "draft_reply") return m.assist_mail_draft_reply();
+  return m.assist_mail_translate({ language: languageName() });
+}
 
 /** Rust holds the same bound, in UTF-8 bytes; a character is at most four. */
 export const MESSAGE_LIMIT = 2048;
@@ -58,7 +97,12 @@ export class AssistSession {
   sending = $state(false);
   styles = $state.raw<PageStylesV1 | null>(null);
   past = $state.raw<PageAssistPastV1[] | null>(null);
+  /** The Mail preset each conversation was started with, by conversation id.
+   *  Memory only: nothing about mail is saved (T-492). */
+  mailPresets = $state.raw<Readonly<Record<string, MailPreset>>>({});
 
+  /** Why Rust refused the last message, including what the panel answers itself. */
+  private refusal: PageAssistFaultV1 | null = null;
   private generation = 0;
   private queue: PageAssistChangedV1[] | null = null;
   private stopListening: (() => void) | null = null;
@@ -151,23 +195,24 @@ export class AssistSession {
     this.notice = null;
   }
 
-  private async read() {
+  /** True when this read's snapshot was taken; false when it failed or a later read won. */
+  private async read(): Promise<boolean> {
     const space = this.space;
     const tab = this.tab;
-    if (!space) return;
+    if (!space) return false;
     const generation = ++this.generation;
     this.queue ??= [];
     let status: PageAssistStatusV1;
     try {
       status = await commands.pageAssistStatus(space, tab);
     } catch {
-      if (generation !== this.generation) return;
+      if (generation !== this.generation) return false;
       this.unavailable = true;
       this.loading = false;
       this.flush();
-      return;
+      return false;
     }
-    if (generation !== this.generation) return;
+    if (generation !== this.generation) return false;
     this.unavailable = !status.conversation.id && status.availability === "unavailable";
     this.status = status;
     if (status.conversation.id !== this.conversation.id) {
@@ -179,6 +224,7 @@ export class AssistSession {
     this.loading = false;
     this.flush();
     if (status.styled && tab) void this.readStyles();
+    return true;
   }
 
   private flush() {
@@ -266,6 +312,62 @@ export class AssistSession {
     return this.send(space, asked.text, asked.suggestion, attachments, false);
   }
 
+  /**
+   * Sends a Mail preset with the mail it names. Only typed ids go: Rust reads
+   * the mail, cuts it and asks for the notice itself. A conversation that
+   * already holds messages is left alone and a new one starts, so an earlier
+   * chat keeps its tools and its saved history (a conversation that held mail
+   * runs without tools and is never saved).
+   */
+  async askMail(request: AskRequest): Promise<MailAskOutcome> {
+    const space = this.space;
+    if (!space || this.sending || !this.talks) return { state: "refused" };
+    if (this.conversation.messages.length) {
+      if (!(await quietly(commands.pageAssistNew(space), false))) {
+        this.notice = { reason: "unavailable" };
+        return { state: "refused" };
+      }
+      let fresh = false;
+      for (let tries = 0; !fresh && tries < 3 && this.space === space; tries++)
+        fresh = await this.read();
+      if (!fresh || this.space !== space || this.conversation.messages.length || !this.talks)
+        return { state: "refused" };
+    }
+    const conversation = this.conversation.id;
+    const attachment: PageAssistAttachV1 = {
+      kind: "mail",
+      scope: request.mail.scope,
+      refs: request.mail.refs.map(({ account, folder, uid }) => ({ account, folder, uid })),
+    };
+    if (await this.send(space, presetText(request.preset), null, [attachment], false)) {
+      this.mailPresets = { ...this.mailPresets, [conversation]: request.preset };
+      return { state: "sent" };
+    }
+    if (this.refusal?.reason !== "mail_notice_required") return { state: "refused" };
+    const app = await this.mailApp();
+    if (this.space !== space) return { state: "refused" };
+    // Without a known app there is nothing to ask about: the fault is shown.
+    if (!app) {
+      this.notice = this.refusal;
+      return { state: "refused" };
+    }
+    mailNotice.refused(app.key);
+    return { state: "notice", app };
+  }
+
+  /** The AI app the panel's model comes from, as Rust keys the Mail notice. */
+  async mailApp(): Promise<MailApp | null> {
+    const model = this.status?.model;
+    if (!model) return null;
+    const models = await quietly(
+      Promise.resolve().then(() => commands.workModels(this.profile)),
+      null,
+    );
+    const key = entryOf(models, model.id)?.model.provider ?? SLUGS[model.id.split("/")[0] ?? ""];
+    if (!key) return null;
+    return { key, name: isApp(key) ? providerName(key) : model.name };
+  }
+
   private async send(
     space: string,
     text: string,
@@ -275,6 +377,7 @@ export class AssistSession {
   ): Promise<boolean> {
     this.sending = true;
     this.notice = null;
+    this.refusal = null;
     // What was attached as it was sent; anything chosen meanwhile stays.
     const sent = {
       picks: this.picks,
@@ -291,7 +394,9 @@ export class AssistSession {
         attachments,
       });
       if (response.reply === null) {
-        this.notice = response.fault ?? { reason: "unavailable" };
+        this.refusal = response.fault ?? { reason: "unavailable" };
+        // The Mail notice card answers this one; the panel shows it instead of a note.
+        if (this.refusal.reason !== "mail_notice_required") this.notice = this.refusal;
         if (response.fault?.reason === "invalid") this.refresh();
         return false;
       }
@@ -462,5 +567,6 @@ export class AssistSession {
     this.tab = null;
     this.conversation = EMPTY;
     this.status = null;
+    this.mailPresets = {};
   }
 }

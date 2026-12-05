@@ -3721,6 +3721,8 @@
   "assist_mail_notice_cancel": "Cancel",
   "assist_mail_use_reply": "Use as reply",
   "assist_mail_ask": "Ask AI",
+  "assist_mail_menu_draft_reply": "Draft reply",
+  "assist_mail_menu_translate": "Translate",
   "assist_fault_mail_notice": "Mail is sent to the AI app only after you agree to the notice.",
   "assist_attached_mail_message": "This email",
   "assist_attached_mail_thread": "This conversation",

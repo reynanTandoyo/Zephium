@@ -3660,6 +3660,8 @@
   "assist_mail_notice_cancel": "Скасувати",
   "assist_mail_use_reply": "Використати як відповідь",
   "assist_mail_ask": "Запитати ШІ",
+  "assist_mail_menu_draft_reply": "Накидати відповідь",
+  "assist_mail_menu_translate": "Перекласти",
   "assist_fault_mail_notice": "Листи надсилаються до застосунку ШІ лише після того, як ви погодитеся з повідомленням.",
   "assist_attached_mail_message": "Цей лист",
   "assist_attached_mail_thread": "Це листування",
