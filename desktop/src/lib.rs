@@ -2099,6 +2099,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_assist::page_assist_status,
             page_assist::page_assist_ask,
             page_assist::page_assist_stop,
+            page_assist::page_assist_mail_notice_accept,
             page_assist::page_assist_cite,
             page_assist::page_assist_focus,
             page_assist::page_assist_decide,
