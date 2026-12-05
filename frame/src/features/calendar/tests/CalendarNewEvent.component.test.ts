@@ -386,3 +386,149 @@ describe("CalendarPage new event placeholder", () => {
     screen.unmount();
   });
 });
+
+describe("CalendarPage placeholder follows the panel fields", () => {
+  const field = (screen: Awaited<ReturnType<typeof mount>>["screen"], label: string) =>
+    screen.getByLabelText(label);
+  const allDaySwitch = (screen: Awaited<ReturnType<typeof mount>>["screen"]) =>
+    screen.getByRole("switch", { name: m.calendar_all_day() });
+
+  it("moves and resizes with the times and dates, and shows the typed title", async () => {
+    const { host, screen, columns } = await mount();
+    const [, col1, col2] = columns as [HTMLElement, HTMLElement, HTMLElement];
+    const scroller = host.querySelector<HTMLElement>(".scroll")!;
+    const offset = (el: Element, column: Element) => rect(el).y - rect(column).y;
+
+    await page.elementLocator(col1).click({ position: { x: 20, y: 480 } });
+    await expect.element(editorForm(screen)).toBeVisible();
+    await vi.waitFor(() => expect(ghostIn(col1)).not.toBeNull());
+    const columnBefore = rect(col1);
+    const scrollBefore = scroller.scrollTop;
+
+    await field(screen, m.calendar_field_title()).fill("Sprint review");
+    await vi.waitFor(() => expect(ghostIn(col1)?.textContent?.trim()).toBe("Sprint review"));
+
+    // 09:00 to 11:00: 432 px down, 96 px tall.
+    await field(screen, m.calendar_field_start_time()).fill("09:00");
+    await vi.waitFor(() => expect(offset(ghostIn(col1)!, col1)).toBeCloseTo(432, 0));
+    expect(rect(ghostIn(col1)!).height).toBeCloseTo(96, 0);
+
+    await field(screen, m.calendar_field_end_time()).fill("12:30");
+    await vi.waitFor(() => expect(rect(ghostIn(col1)!).height).toBeCloseTo(168, 0));
+
+    // Ending the next day: cut at midnight, the rest drawn on the next day.
+    await field(screen, m.calendar_field_end_date()).fill(col2.dataset.day!);
+    await vi.waitFor(() => expect(ghostIn(col2)).not.toBeNull());
+    expect(offset(ghostIn(col1)!, col1)).toBeCloseTo(432, 0);
+    expect(rect(ghostIn(col1)!).height).toBeCloseTo(24 * 48 - 432, 0);
+    expect(offset(ghostIn(col2)!, col2)).toBeCloseTo(0, 0);
+    expect(rect(ghostIn(col2)!).height).toBeCloseTo(600, 0);
+
+    // An end before the start draws nothing; Save shows the editor's error.
+    await field(screen, m.calendar_field_end_date()).fill(col1.dataset.day!);
+    await field(screen, m.calendar_field_end_time()).fill("08:00");
+    await vi.waitFor(() => expect(ghosts(host).length).toBe(0));
+    await screen.getByRole("button", { name: m.calendar_save() }).click();
+    await expect.element(screen.getByText(m.calendar_error_range())).toBeVisible();
+
+    await field(screen, m.calendar_field_end_time()).fill("10:00");
+    await vi.waitFor(() => expect(ghosts(host).length).toBe(1));
+
+    // All day moves it out of the hours into a chip at the top of its day.
+    await allDaySwitch(screen).click();
+    await vi.waitFor(() => expect(col1.querySelector(".placeholder.all-day")).not.toBeNull());
+    expect(host.querySelector(".event.placeholder")).toBeNull();
+    expect(host.querySelector(".banners")).toBeNull();
+    const chip = col1.querySelector<HTMLElement>(".placeholder.all-day")!;
+    expect(rect(chip).y).toBeGreaterThanOrEqual(rect(scroller).y);
+    expect(rect(chip).y).toBeLessThan(rect(scroller).y + 30);
+    expect(chip.textContent?.trim()).toBe("Sprint review");
+
+    await allDaySwitch(screen).click();
+    await vi.waitFor(() => expect(host.querySelector(".event.placeholder")).not.toBeNull());
+    expect(host.querySelector(".placeholder.all-day")).toBeNull();
+
+    // None of it moved the grid.
+    expectSameRect(columnBefore, rect(col1));
+    expect(scroller.scrollTop).toBe(scrollBefore);
+
+    screen.unmount();
+  });
+
+  it("follows keyboard-only editing", async () => {
+    const { host, screen } = await mount();
+    const trigger = screen.getByRole("button", { name: m.calendar_new_event() });
+    await expect.element(trigger).toBeEnabled();
+    (trigger.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(editorForm(screen)).toBeVisible();
+    const title = field(screen, m.calendar_field_title());
+    await vi.waitFor(() => expect(document.activeElement).toBe(title.element()));
+
+    await userEvent.keyboard("Kickoff");
+    await vi.waitFor(() =>
+      expect(host.querySelector(".placeholder")?.textContent?.trim()).toBe("Kickoff"),
+    );
+
+    // Tab to All day and switch it with Space, then back.
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).toBe(allDaySwitch(screen).element());
+    expect((document.activeElement as HTMLElement).matches(":focus-visible")).toBe(true);
+    await userEvent.keyboard(" ");
+    await vi.waitFor(() => expect(host.querySelector(".placeholder.all-day")).not.toBeNull());
+    await userEvent.keyboard(" ");
+    await vi.waitFor(() => expect(host.querySelector(".event.placeholder")).not.toBeNull());
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(document.activeElement).toBe(title.element());
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(editorForm(screen)).not.toBeInTheDocument();
+    expect(ghosts(host).length).toBe(0);
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger.element()));
+    screen.unmount();
+  });
+
+  it("cuts a long title inside the block in de and ru, dark and light", async () => {
+    const long = {
+      de: "Quartalsplanungsbesprechung mit dem gesamten Entwicklungsteam",
+      ru: "Ежеквартальное совещание по планированию со всей командой разработки",
+    } as const;
+    for (const theme of ["dark", "light"] as const) {
+      document.documentElement.dataset.theme = theme;
+      for (const lang of ["de", "ru"] as const) {
+        await applyLanguage(lang);
+        const { host, screen, columns } = await mount();
+        const col = columns[3]!;
+        await page.elementLocator(col).click({ position: { x: 20, y: 480 } });
+        await expect.element(editorForm(screen)).toBeVisible();
+        await vi.waitFor(() => expect(ghostIn(col)).not.toBeNull());
+        const before = rect(col);
+        const blockBefore = rect(ghostIn(col)!);
+
+        await field(screen, m.calendar_field_title()).fill(long[lang]);
+        await vi.waitFor(() => expect(ghostIn(col)?.textContent?.trim()).toBe(long[lang]));
+        const block = ghostIn(col)!;
+        const label = block.querySelector<HTMLElement>(".title")!;
+        expectTextFits(label);
+        expect(rect(label).x + rect(label).width).toBeLessThanOrEqual(
+          rect(block).x + rect(block).width + 0.5,
+        );
+        // The title does not grow the block or the column.
+        expectSameRect(blockBefore, rect(block));
+        expectSameRect(before, rect(col));
+
+        await allDaySwitch(screen).click();
+        await vi.waitFor(() => expect(col.querySelector(".placeholder.all-day")).not.toBeNull());
+        const chip = col.querySelector<HTMLElement>(".placeholder.all-day")!;
+        expectTextFits(chip.querySelector<HTMLElement>(".title")!);
+        expect(rect(chip).x + rect(chip).width).toBeLessThanOrEqual(before.x + before.width + 0.5);
+        expectSameRect(before, rect(col));
+
+        await userEvent.keyboard("{Escape}");
+        expect(ghosts(host).length).toBe(0);
+        screen.unmount();
+        host.remove();
+      }
+    }
+  });
+});

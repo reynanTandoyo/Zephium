@@ -203,6 +203,11 @@
     };
   }
 
+  /** The new event's editor changed its draft: the placeholder follows it. */
+  function followDraft(form: EventForm) {
+    if (panel?.kind === "editor" && panel.editing === null) panel.form = form;
+  }
+
   const minutesOf = (text: string): number | null => {
     const match = /^(\d{2}):(\d{2})$/u.exec(text);
     if (!match) return null;
@@ -549,6 +554,7 @@
             fault={panelFault}
             onsave={(id, draft) => void save(id, draft)}
             oncancel={close}
+            ondraft={followDraft}
           />
         {/key}
       {:else if panel.kind === "scope"}
