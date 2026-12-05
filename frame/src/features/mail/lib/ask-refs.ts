@@ -1,5 +1,5 @@
 import type { MailRefV1, MailScopeV1 } from "$shared/ipc/bindings";
-import type { MailRow } from "./thread";
+import type { MailRow } from "$domain/mail";
 
 /** Most messages one Ask names; Rust refuses more (`PAGE_ASSIST_MAX_MAIL_REFS`). */
 export const MAX_ASK_REFS = 50;

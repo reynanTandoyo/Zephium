@@ -53,7 +53,6 @@
   import * as m from "$shared/i18n/messages";
   import type { AddedAccounts } from "$domain/account-setup";
   import { AiApps, askRequest, type AskRequest } from "$domain/ai";
-  import { mailAskRefs } from "$domain/mail";
   import { preferences } from "$domain/preferences";
   import { tabs } from "$domain/tabs";
   import * as tools from "$session/tools.svelte";
@@ -70,6 +69,7 @@
   import MessageList from "./MessageList.svelte";
   import ReadingPane from "./ReadingPane.svelte";
   import { KEYS, shortcutFor, type MailShortcut } from "../lib/shortcuts";
+  import { mailAskRefs } from "../lib/ask-refs";
   import { folderLabel, reasonText, tip } from "../lib/text";
 
   let {

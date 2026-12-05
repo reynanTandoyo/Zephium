@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MailMessageV1 } from "$shared/ipc/bindings";
-import { MAX_ASK_REFS, mailAskRefs, type MailAskInput, type MailRow } from "../index";
+import type { MailRow } from "$domain/mail";
+import { MAX_ASK_REFS, mailAskRefs, type MailAskInput } from "../lib/ask-refs";
 
 // The Mail side of an Ask names mail by ids only; Rust reads and cuts the text.
 

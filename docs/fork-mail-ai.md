@@ -127,7 +127,7 @@ tool.
 | Contract                   | `crates/zephium-ipc/src/page_assist.rs`: `MailRefV1`, `MailScopeV1`, attachment `Mail` (T-446), then regenerated bindings (T-448)              |
 | Admission                  | `crates/zephium-work-composition/src/page_assist/{mod,port}.rs`: a `MailPort` that returns the bounded text, the notice flag, no tools (T-447) |
 | Desktop adapter            | `desktop/src/page_assist.rs` and `desktop/src/mail.rs`: resolve ids, check private window and `mail.enabled`, build the text                   |
-| Frame, Mail                | `frame/src/domain/mail/ask-refs.ts` (T-449), `features/mail` toolbar and right-click rows (T-454, T-455), Use as reply (T-456)                 |
+| Frame, Mail                | `frame/src/features/mail/lib/ask-refs.ts` (T-449), `features/mail` toolbar and right-click rows (T-454, T-455), Use as reply (T-456)                 |
 | Frame, hand-over and panel | `frame/src/domain/ai/ask-request.svelte.ts` (T-450), `mail-notice.svelte.ts` (T-451), `assist` panel start (T-453)                             |
 | Strings                    | `frame/messages/*.json` (T-452)                                                                                                                |
 

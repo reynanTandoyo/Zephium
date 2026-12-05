@@ -11,8 +11,6 @@ export { ContactSuggester } from "./contacts.svelte";
 export { MailRules, MAX_NEEDLE, MAX_RULES, ruleProblem } from "./rules.svelte";
 export { mailtoInbox } from "./mailto.svelte";
 export { folderFold } from "./folder-fold";
-export { mailAskRefs, MAX_ASK_REFS } from "./ask-refs";
-export type { MailAskInput } from "./ask-refs";
 export type { ComposeSession } from "./compose.svelte";
 export { callCalendar, callMail, READ_TIMEOUT, SLOW_TIMEOUT, WRITE_TIMEOUT } from "./call";
 export type { CalendarFailure, MailFailure } from "./call";
