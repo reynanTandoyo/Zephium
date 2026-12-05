@@ -4036,6 +4036,8 @@
   "calendar_fault_unsupported": "Эта служба календаря не поддерживает такое изменение.",
   "calendar_account_google": "Google Calendar",
   "calendar_account_microsoft": "Microsoft 365",
+  "calendar_account_collapse": "Свернуть {name}",
+  "calendar_account_expand": "Развернуть {name}",
   "calendar_invitation_decline_title": "Отклонённые приглашения",
   "calendar_invitation_decline_help": "Если вы отклоняете приглашение, которое раньше приняли, оставить событие в календаре с пометкой «отклонено» или удалить его.",
   "calendar_invitation_decline_keep": "Оставить с пометкой «отклонено»",

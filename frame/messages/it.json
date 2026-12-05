@@ -4036,6 +4036,8 @@
   "calendar_fault_unsupported": "Questo servizio di calendario non supporta questa modifica.",
   "calendar_account_google": "Google Calendar",
   "calendar_account_microsoft": "Microsoft 365",
+  "calendar_account_collapse": "Comprimi {name}",
+  "calendar_account_expand": "Espandi {name}",
   "calendar_invitation_decline_title": "Inviti rifiutati",
   "calendar_invitation_decline_help": "Quando rifiuti un invito che avevi accettato, conserva l'evento nel calendario contrassegnato come rifiutato oppure rimuovilo.",
   "calendar_invitation_decline_keep": "Conservalo, contrassegnato come rifiutato",

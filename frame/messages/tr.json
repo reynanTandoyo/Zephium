@@ -4036,6 +4036,8 @@
   "calendar_fault_unsupported": "Bu takvim hizmeti bu değişikliği desteklemiyor.",
   "calendar_account_google": "Google Calendar",
   "calendar_account_microsoft": "Microsoft 365",
+  "calendar_account_collapse": "{name} hesabını daralt",
+  "calendar_account_expand": "{name} hesabını genişlet",
   "calendar_invitation_decline_title": "Reddedilen davetler",
   "calendar_invitation_decline_help": "Daha önce kabul ettiğiniz bir daveti reddettiğinizde, etkinliği takviminizde reddedildi olarak işaretleyip tutun ya da kaldırın.",
   "calendar_invitation_decline_keep": "Tut, reddedildi olarak işaretle",

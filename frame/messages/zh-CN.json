@@ -4036,6 +4036,8 @@
   "calendar_fault_unsupported": "此日历服务不支持该更改。",
   "calendar_account_google": "Google Calendar",
   "calendar_account_microsoft": "Microsoft 365",
+  "calendar_account_collapse": "折叠 {name}",
+  "calendar_account_expand": "展开 {name}",
   "calendar_invitation_decline_title": "已拒绝的邀请",
   "calendar_invitation_decline_help": "拒绝你已接受的邀请时，保留该日程并标记为已拒绝，或将其删除。",
   "calendar_invitation_decline_keep": "保留，标记为已拒绝",

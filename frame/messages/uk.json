@@ -4036,6 +4036,8 @@
   "calendar_fault_unsupported": "Ця служба календаря не підтримує такої зміни.",
   "calendar_account_google": "Google Calendar",
   "calendar_account_microsoft": "Microsoft 365",
+  "calendar_account_collapse": "Згорнути {name}",
+  "calendar_account_expand": "Розгорнути {name}",
   "calendar_invitation_decline_title": "Відхилені запрошення",
   "calendar_invitation_decline_help": "Якщо ви відхиляєте запрошення, яке раніше прийняли, залишити подію в календарі з позначкою «відхилено» або видалити її.",
   "calendar_invitation_decline_keep": "Залишити з позначкою «відхилено»",

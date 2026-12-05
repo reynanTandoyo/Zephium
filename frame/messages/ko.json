@@ -4036,6 +4036,8 @@
   "calendar_fault_unsupported": "이 캘린더 서비스는 해당 변경을 지원하지 않습니다.",
   "calendar_account_google": "Google Calendar",
   "calendar_account_microsoft": "Microsoft 365",
+  "calendar_account_collapse": "{name} 접기",
+  "calendar_account_expand": "{name} 펼치기",
   "calendar_invitation_decline_title": "거절한 초대",
   "calendar_invitation_decline_help": "이미 수락한 초대를 거절하면 일정을 '거절됨'으로 표시해 유지하거나 삭제합니다.",
   "calendar_invitation_decline_keep": "'거절됨'으로 표시해 유지",

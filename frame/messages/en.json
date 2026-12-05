@@ -4123,6 +4123,8 @@
   "calendar_fault_unsupported": "This calendar service does not support that change.",
   "calendar_account_google": "Google Calendar",
   "calendar_account_microsoft": "Microsoft 365",
+  "calendar_account_collapse": "Collapse {name}",
+  "calendar_account_expand": "Expand {name}",
   "calendar_invitation_decline_title": "Declined invitations",
   "calendar_invitation_decline_help": "When you decline an invitation you had accepted, keep the event in your calendar marked as declined, or remove it.",
   "calendar_invitation_decline_keep": "Keep it, marked declined",

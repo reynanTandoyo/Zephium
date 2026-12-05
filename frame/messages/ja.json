@@ -4036,6 +4036,8 @@
   "calendar_fault_unsupported": "このカレンダーサービスはその変更に対応していません。",
   "calendar_account_google": "Google Calendar",
   "calendar_account_microsoft": "Microsoft 365",
+  "calendar_account_collapse": "{name} を折りたたむ",
+  "calendar_account_expand": "{name} を展開",
   "calendar_invitation_decline_title": "辞退した招待",
   "calendar_invitation_decline_help": "承諾済みの招待を辞退したとき、予定を「辞退」として残すか、削除します。",
   "calendar_invitation_decline_keep": "「辞退」として残す",

@@ -4036,6 +4036,8 @@
   "calendar_fault_unsupported": "Este serviço de agenda não oferece suporte a essa alteração.",
   "calendar_account_google": "Google Calendar",
   "calendar_account_microsoft": "Microsoft 365",
+  "calendar_account_collapse": "Recolher {name}",
+  "calendar_account_expand": "Expandir {name}",
   "calendar_invitation_decline_title": "Convites recusados",
   "calendar_invitation_decline_help": "Ao recusar um convite que você havia aceitado, mantenha o evento na agenda marcado como recusado ou remova-o.",
   "calendar_invitation_decline_keep": "Manter, marcado como recusado",
