@@ -31,7 +31,6 @@
   import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
   import FolderTree from "./FolderTree.svelte";
-  import MailSettings from "./MailSettings.svelte";
   import MessageList from "./MessageList.svelte";
   import ReadingPane from "./ReadingPane.svelte";
   import { KEYS, shortcutFor, type MailShortcut } from "../lib/shortcuts";
@@ -41,7 +40,9 @@
   let { onopenaccounts: _onopenaccounts }: { onopenaccounts?: () => void } = $props();
 
   const store = new MailStore();
-  type View = "mail" | "settings" | "add";
+  // Mail's settings live in Settings > Mail, reached from the profile menu
+  // (T-335, T-526); this page shows the mail itself or the account setup.
+  type View = "mail" | "add";
   let view = $state<View>("mail");
   let search = $state("");
   let searchField = $state<HTMLInputElement | undefined>();
@@ -64,7 +65,7 @@
     if (link && store.startComposeFromLink(link)) view = "mail";
   });
 
-  // A clicked new-mail toast: back from settings to the inboxes.
+  // A clicked new-mail toast: back from the account setup to the inboxes.
   $effect(() => {
     if (store.inboxRequests > 0) view = "mail";
   });
@@ -208,10 +209,6 @@
         onadded={(accounts) => void added(accounts)}
         oncancel={store.accounts.length ? () => (view = "mail") : undefined}
       />
-    </div>
-  {:else if view === "settings"}
-    <div class="scroll">
-      <MailSettings {store} onadd={() => (view = "add")} onback={() => (view = "mail")} />
     </div>
   {:else}
     <div class="mail" data-detail={detailShown}>
