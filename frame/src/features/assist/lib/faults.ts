@@ -93,6 +93,10 @@ function pageFault(reason: Exclude<PageAssistFaultV1["reason"], "model">): Fault
       return { message: m.assist_fault_timed_out(), fix: null, retry: "now" };
     case "busy":
       return { message: m.assist_fault_busy(), fix: null, retry: "no" };
+    // Rust refused before reading any mail: the notice for this AI app was not
+    // accepted yet. Sending again as is would only be refused again.
+    case "mail_notice_required":
+      return { message: m.assist_fault_mail_notice(), fix: null, retry: "no" };
     case "no_model":
       return {
         message: m.assist_refusal_no_model_help(),

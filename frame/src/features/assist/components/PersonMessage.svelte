@@ -6,7 +6,8 @@
   import Icon from "$shared/ui/Icon";
   import type { Person } from "../lib/conversation";
   import { suggestionLabel } from "../lib/suggestions";
-  import { Globe02Icon, QuoteDownIcon, Target02Icon } from "../lib/icons";
+  import { attachmentText } from "../lib/attachments";
+  import { Globe02Icon, Mail01Icon, QuoteDownIcon, Target02Icon } from "../lib/icons";
   import "$shared/ui/Shine/shine.css";
   import "./assist.css";
 
@@ -27,14 +28,7 @@
   {#if message.attachments.length}
     <ul class="attached" aria-label={m.assist_attached_label()}>
       {#each message.attachments as attachment, index (index)}
-        <li
-          class="chip"
-          title={attachment.kind === "page"
-            ? attachment.title
-            : attachment.kind === "selection"
-              ? attachment.excerpt
-              : attachment.label}
-        >
+        <li class="chip" title={attachmentText(attachment)}>
           {#if attachment.kind === "page"}
             {@const mark = markOf(attachment.tab, attachment.host)}
             <FavIcon
@@ -47,6 +41,10 @@
           {:else if attachment.kind === "element"}
             <Icon icon={Target02Icon} size={12} strokeWidth={1.8} />
             <span>{attachment.label}</span>
+          {:else if attachment.kind === "mail"}
+            <!-- Only how much mail was sent; no subject, sender or text is kept or shown. -->
+            <Icon icon={Mail01Icon} size={12} strokeWidth={1.8} />
+            <span>{attachmentText(attachment)}</span>
           {:else}
             <Icon icon={QuoteDownIcon} size={12} strokeWidth={1.8} />
             <span>{attachment.excerpt}</span>

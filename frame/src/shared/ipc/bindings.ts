@@ -131,10 +131,6 @@ export const commands = {
 	calendarCalendars: () => typedError<CalendarV1[], CalendarError>(__TAURI_INVOKE("calendar_calendars")),
 	/**  Shows or hides a calendar. */
 	calendarSetVisible: (calendar: string, visible: boolean) => typedError<null, CalendarError>(__TAURI_INVOKE("calendar_set_visible", { calendar, visible })),
-	/**
-	 *  Occurrences overlapping `[from, to)` (RFC 3339 instants) in visible
-	 *  calendars, bounded in count and range.
-	 */
 	calendarEvents: (from: string, to: string) => typedError<CalendarEventsV1, CalendarError>(__TAURI_INVOKE("calendar_events", { from, to })),
 	/**  Creates an event in a writable calendar. */
 	calendarCreateEvent: (calendar: string, draft: CalendarEventDraftV1) => typedError<CalendarEventRefV1, CalendarError>(__TAURI_INVOKE("calendar_create_event", { calendar, draft })),
@@ -242,6 +238,33 @@ export const commands = {
 	mailSetFlags: (account: string, folder: string, uids: number[], flag: MailFlagV1, on: boolean) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_set_flags", { account, folder, uids, flag, on })),
 	/**  Moves messages to another folder. */
 	mailMove: (account: string, folder: string, uids: number[], destination: string) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_move", { account, folder, uids, destination })),
+	/**  Creates a folder at the top level or under `parent`; returns its path. */
+	mailCreateFolder: (account: string, parent: string | null, name: string) => typedError<string, MailErrorV1>(__TAURI_INVOKE("mail_create_folder", { account, parent, name })),
+	/**
+	 *  Renames a folder and puts it under `new_parent` (`None` is the top level);
+	 *  returns its new path. INBOX and special-use folders are refused.
+	 */
+	mailRenameFolder: (account: string, path: string, newParent: string | null, newName: string) => typedError<string, MailErrorV1>(__TAURI_INVOKE("mail_rename_folder", { account, path, newParent, newName })),
+	/**
+	 *  Deletes a user folder with its messages; one with subfolders only when
+	 *  `with_subfolders` (the person confirmed what `mail_folder_delete_impact` said).
+	 */
+	mailDeleteFolder: (account: string, path: string, withSubfolders: boolean) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_delete_folder", { account, path, withSubfolders })),
+	/**  How many messages and subfolders deleting a folder would remove. */
+	mailFolderDeleteImpact: (account: string, path: string) => typedError<MailDeleteImpactV1, MailErrorV1>(__TAURI_INVOKE("mail_folder_delete_impact", { account, path })),
+	/**  Marks every message of a folder read; returns how many changed. */
+	mailMarkFolderRead: (account: string, folder: string) => typedError<number, MailErrorV1>(__TAURI_INVOKE("mail_mark_folder_read", { account, folder })),
+	/**
+	 *  Removes every message of the Trash or Junk folder for good; returns how
+	 *  many went. `expected_count` is the count the person confirmed: a folder
+	 *  that is not server-marked Trash or Junk, or whose count changed, answers
+	 *  `invalid_input` and nothing is removed (the engine enforces both).
+	 */
+	mailEmptyFolder: (account: string, folder: string, expectedCount: number) => typedError<number, MailErrorV1>(__TAURI_INVOKE("mail_empty_folder", { account, folder, expectedCount })),
+	/**  Copies messages to another folder; the originals stay. */
+	mailCopy: (account: string, folder: string, uids: number[], destination: string) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_copy", { account, folder, uids, destination })),
+	/**  One message as sent, for "View source". Bounded by the engine. */
+	mailSource: (account: string, folder: string, uid: number) => typedError<MailSourceV1, MailErrorV1>(__TAURI_INVOKE("mail_source", { account, folder, uid })),
 	/**
 	 *  Deletes messages: into Trash, or for good from Trash. An account with no
 	 *  Trash folder answers `no_trash` and removes nothing, unless `permanent` is
@@ -2322,6 +2345,14 @@ export type MailContactV1 = {
 	email: string,
 };
 
+/**  What deleting a folder takes with it, for the confirmation (T-353). */
+export type MailDeleteImpactV1 = {
+	/**  Messages in the folder and in every folder below it. */
+	messages: number,
+	/**  Folders below it, at any depth. */
+	subfolders: number,
+};
+
 export type MailDraftV1 = {
 	to: MailAddressV1[],
 	cc: MailAddressV1[],
@@ -2467,6 +2498,13 @@ export type MailPageV1 = {
 	from_cache: boolean,
 };
 
+/**  One message, named by ids. There is no text field: Rust reads the mail. */
+export type MailRefV1 = {
+	account: string,
+	folder: string,
+	uid: number,
+};
+
 /**
  *  A remote image the backend fetched for a message, as a `data:` URL. The
  *  frame substitutes it for `url` in the sanitised HTML.
@@ -2495,6 +2533,15 @@ export type MailRuleV1 = {
 
 export type MailSaveOutcomeV1 = "saved" | "cancelled";
 
+/**  What part of Mail an attachment names. */
+export type MailScopeV1 =
+/**  The open message. */
+"message" |
+/**  The open conversation. */
+"thread" |
+/**  Several chosen rows. */
+"selection";
+
 export type MailSecurityV1 = "tls" | "start_tls";
 
 export type MailSendOutcomeV1 = {
@@ -2510,6 +2557,15 @@ export type MailSendOutcomeV1 = {
  */
 export type MailShowInbox = {
 	version: number,
+};
+
+/**
+ *  A message as sent, for "View source" (T-354): text with invalid UTF-8
+ *  replaced, cut at the engine's bound; `truncated` says it was cut.
+ */
+export type MailSourceV1 = {
+	text: string,
+	truncated: boolean,
 };
 
 /**  Each server's outcome when testing an account; `None` means it worked. */
@@ -2866,7 +2922,9 @@ export type PageAssistAskV1 = {
 };
 
 /**  What the panel asks Rust to attach; Rust reads and admits each again. */
-export type PageAssistAttachV1 = { kind: "page"; tab: string } | { kind: "element"; tab: string; pick: string } | { kind: "selection"; tab: string };
+export type PageAssistAttachV1 = { kind: "page"; tab: string } | { kind: "element"; tab: string; pick: string } | { kind: "selection"; tab: string } |
+/**  Mail named by ids; Rust reads it, cuts it and asks for the notice. */
+{ kind: "mail"; scope: MailScopeV1; refs: MailRefV1[] };
 
 /**  Something the person attached to a message, as stored and shown. */
 export type PageAssistAttachmentV1 =
@@ -2875,7 +2933,12 @@ export type PageAssistAttachmentV1 =
 /**  An element the person picked on a page, such as "Story list". */
 { kind: "element"; tab: string; pick: string; label: string; host: string } |
 /**  The start of the text the person selected. */
-{ kind: "selection"; tab: string; excerpt: string; host: string };
+{ kind: "selection"; tab: string; excerpt: string; host: string } |
+/**
+ *  Mail the person pointed at, as the panel shows it later. Only how many;
+ *  no mail text is kept here.
+ */
+{ kind: "mail"; scope: MailScopeV1; count: number };
 
 /**
  *  Whether the page in front can be read now. Anything but `ready` means the
@@ -3023,6 +3086,11 @@ export type PageAssistEventV1 =
 export type PageAssistFaultV1 = { reason: "ai_off" } | { reason: "private" } | { reason: "not_web" } | { reason: "sensitive" } | { reason: "no_model" } | { reason: "loading" } | { reason: "unsupported" } |
 /**  The conversation is still answering. */
 { reason: "busy" } |
+/**
+ *  A Mail attachment needs the person's yes for this AI app first (the
+ *  notice, once per session); nothing was read.
+ */
+{ reason: "mail_notice_required" } |
 /**  The message is empty, too long, or names something that is gone. */
 { reason: "invalid" } |
 /**  Nothing is selected on the page. */
@@ -3129,6 +3197,12 @@ export type PageAssistPastV1 = {
 	space: string,
 	/**  Milliseconds since the Unix epoch. */
 	updated_ms: number | null,
+	/**  The AI app that answered last, empty when unknown. */
+	app?: string,
+	/**  The model id that answered last, empty when unknown. */
+	model?: string,
+	/**  Kept at the top of the list. */
+	pinned?: boolean,
 };
 
 export type PageAssistPauseV1 =

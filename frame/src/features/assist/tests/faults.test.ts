@@ -63,6 +63,13 @@ test("a page still loading is asked again, not called unavailable", () => {
   expect(faultView({ reason: "invalid" }).retry).toBe("no");
 });
 
+test("a mail attach refused for the notice is not sent again as is and names the notice", () => {
+  const view = faultView({ reason: "mail_notice_required" });
+  expect(view).toMatchObject({ retry: "no", fix: null });
+  expect(view.message).toMatch(/notice/u);
+  expect(view.message).not.toBe(faultView({ reason: "unavailable" }).message);
+});
+
 test("a model timeout names stalled or overlong progress, not provider failure", () => {
   const view = faultView({ reason: "timed_out" });
   expect(view).toMatchObject({ retry: "now", fix: null });
