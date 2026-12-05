@@ -2709,6 +2709,155 @@ async fn read_body(account: &Account, folder: &str, uid: u32) -> Result<MessageB
     Ok(body)
 }
 
+#[cfg(feature = "work-product")]
+pub(crate) use ask::ask_text;
+#[cfg(all(test, feature = "work-product"))]
+pub(crate) use ask::ask_text_with;
+
+/// Mail read for the Ask panel (T-501, `docs/fork-mail-ai.md`). Only the
+/// page-assist service, built with Work, asks for it.
+#[cfg(feature = "work-product")]
+mod ask {
+    use super::*;
+
+    /// Most messages one AI read names (the Ask contract's `PAGE_ASSIST_MAX_MAIL_REFS`).
+    pub(super) const MAX_ASK_REFS: usize = 50;
+    /// Longest folder path one AI read names, in bytes.
+    const MAX_ASK_FOLDER_BYTES: usize = 256;
+
+    /// The bounded text of the mail the person pointed the Ask panel at. It
+    /// passes the same admission as every Mail command: `Private` while a
+    /// private window is in front (DEC-008), `Disabled` while Mail is off,
+    /// `Busy` when the in-flight limit is reached. The first message of a
+    /// message or thread is read in full (cache first); the rest of a thread and
+    /// a whole selection give headers only. The text is untrusted mail; the
+    /// caller frames it as data. Never logs an address, folder, subject or text.
+    pub(crate) async fn ask_text(
+        scope: zephium_mail::ask_text::AskScope,
+        refs: &[(String, String, u32)],
+    ) -> Result<String, MailErrorV1> {
+        ask_text_with(
+            crate::private_window::private_in_front(),
+            enabled(),
+            scope,
+            refs,
+        )
+        .await
+    }
+
+    pub(crate) async fn ask_text_with(
+        private: bool,
+        enabled: bool,
+        scope: zephium_mail::ask_text::AskScope,
+        refs: &[(String, String, u32)],
+    ) -> Result<String, MailErrorV1> {
+        admission(private, enabled)?;
+        // The same short, non-waiting permit as `gate`, so an AI read never
+        // starves the other Mail commands.
+        let _permit = ADMISSION.try_acquire().map_err(|_| MailErrorV1::Busy)?;
+        let outcome = ask_messages(scope, refs)
+            .await
+            .map(|messages| zephium_mail::ask_text::build(scope, &messages));
+        log("ask_text", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
+    pub(super) fn ask_refs_ok(
+        scope: zephium_mail::ask_text::AskScope,
+        refs: &[(String, String, u32)],
+    ) -> bool {
+        !refs.is_empty()
+            && refs.len() <= MAX_ASK_REFS
+            && (scope != zephium_mail::ask_text::AskScope::Message || refs.len() == 1)
+            && refs.iter().all(|(account, folder, _)| {
+                mail::id_ok(account)
+                    && !folder.is_empty()
+                    && folder.len() <= MAX_ASK_FOLDER_BYTES
+                    && !folder.chars().any(char::is_control)
+            })
+    }
+
+    async fn ask_messages(
+        scope: zephium_mail::ask_text::AskScope,
+        refs: &[(String, String, u32)],
+    ) -> Result<Vec<zephium_mail::ask_text::AskMessage>, MailError> {
+        if !ask_refs_ok(scope, refs) {
+            return Err(MailError::InvalidInput);
+        }
+        let mut accounts: HashMap<String, Account> = HashMap::new();
+        let mut out = Vec::with_capacity(refs.len());
+        for (index, (account_id, folder, uid)) in refs.iter().enumerate() {
+            if !accounts.contains_key(account_id) {
+                let account = load_account(account_id).await?;
+                accounts.insert(account_id.clone(), account);
+            }
+            let account = accounts.get(account_id).ok_or(MailError::Internal)?;
+            if index == 0 && scope != zephium_mail::ask_text::AskScope::Selection {
+                let body = read_body(account, folder, *uid).await?;
+                let mut message = ask_header(&body.header);
+                message.text = body.text;
+                message.html = body.html;
+                out.push(message);
+            } else {
+                out.push(ask_header(
+                    &cached_or_read_header(account, folder, *uid).await?,
+                ));
+            }
+        }
+        Ok(out)
+    }
+
+    /// A header from the cache, or from the server when it is not cached.
+    async fn cached_or_read_header(
+        account: &Account,
+        folder: &str,
+        uid: u32,
+    ) -> Result<MessageHeader, MailError> {
+        let (id, path) = (account.id.clone(), folder.to_owned());
+        let cached = db(move |cache| {
+            Ok(cache
+                .cached_headers(&id, &path, uid.checked_add(1), 1)?
+                .into_iter()
+                .find(|row| row.uid == uid))
+        })
+        .await
+        .unwrap_or(None);
+        match cached {
+            Some(record) => Ok(header_from_record(&record)),
+            None => Ok(read_body(account, folder, uid).await?.header),
+        }
+    }
+
+    /// The few header fields the AI may see: sender, subject and date. Never
+    /// To, Cc, Bcc or anything else.
+    pub(super) fn ask_header(header: &MessageHeader) -> zephium_mail::ask_text::AskMessage {
+        zephium_mail::ask_text::AskMessage {
+            from: ask_addresses(&header.from),
+            subject: header.subject.clone(),
+            date: header.date.map(ask_date).unwrap_or_default(),
+            text: None,
+            html: None,
+        }
+    }
+
+    fn ask_addresses(addresses: &[Address]) -> String {
+        addresses
+            .iter()
+            .map(|address| match address.name.as_deref().map(str::trim) {
+                Some(name) if !name.is_empty() => format!("{name} <{}>", address.email),
+                _ => address.email.clone(),
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    fn ask_date(seconds: i64) -> String {
+        zephium_calendar::jiff::Timestamp::from_second(seconds)
+            .map(|at| at.strftime("%Y-%m-%d %H:%M UTC").to_string())
+            .unwrap_or_default()
+    }
+}
+
 /// Fetches the remote images ("Load images") of one message as `data:` URLs.
 /// Only `https:` images that the message's own HTML references are fetched,
 /// with bounded count, size, time and redirects, from public addresses only,
@@ -3959,6 +4108,120 @@ mod tests {
             serde_json::to_string(&MailErrorV1::Private).unwrap(),
             r#""private""#
         );
+    }
+
+    #[cfg(feature = "work-product")]
+    fn ask_refs(count: usize) -> Vec<(String, String, u32)> {
+        (0..count)
+            .map(|uid| ("m01".to_owned(), "INBOX".to_owned(), uid as u32 + 1))
+            .collect()
+    }
+
+    #[cfg(feature = "work-product")]
+    #[tokio::test]
+    async fn ask_text_passes_the_same_admission_as_every_mail_command() {
+        use zephium_mail::ask_text::AskScope;
+        // Private and Disabled are answered before any read, exactly as
+        // `admission` answers them for `gate`.
+        for (private, on) in [(true, true), (true, false), (false, false)] {
+            let refused = ask::ask_text_with(private, on, AskScope::Message, &ask_refs(1)).await;
+            assert_eq!(refused, Err(admission(private, on).unwrap_err()));
+        }
+        assert_eq!(
+            ask::ask_text_with(true, true, AskScope::Thread, &ask_refs(3)).await,
+            Err(MailErrorV1::Private)
+        );
+        assert_eq!(
+            ask::ask_text_with(false, false, AskScope::Selection, &ask_refs(3)).await,
+            Err(MailErrorV1::Disabled)
+        );
+    }
+
+    #[cfg(feature = "work-product")]
+    #[tokio::test]
+    async fn ask_text_refuses_bad_references_before_reading() {
+        use zephium_mail::ask_text::AskScope;
+        let refused = |refs: Vec<(String, String, u32)>, scope| async move {
+            ask::ask_text_with(false, true, scope, &refs).await
+        };
+        assert_eq!(
+            refused(ask_refs(ask::MAX_ASK_REFS + 1), AskScope::Selection).await,
+            Err(MailErrorV1::InvalidInput)
+        );
+        assert_eq!(
+            refused(Vec::new(), AskScope::Thread).await,
+            Err(MailErrorV1::InvalidInput)
+        );
+        assert_eq!(
+            refused(ask_refs(2), AskScope::Message).await,
+            Err(MailErrorV1::InvalidInput)
+        );
+        for (account, folder) in [
+            ("bad id", "INBOX"),
+            ("", "INBOX"),
+            ("m01", ""),
+            ("m01", "IN\nBOX"),
+        ] {
+            assert_eq!(
+                refused(
+                    vec![(account.to_owned(), folder.to_owned(), 1)],
+                    AskScope::Message
+                )
+                .await,
+                Err(MailErrorV1::InvalidInput),
+                "{account:?} {folder:?}"
+            );
+        }
+        let long = "f".repeat(257);
+        assert_eq!(
+            refused(vec![("m01".to_owned(), long, 1)], AskScope::Message).await,
+            Err(MailErrorV1::InvalidInput)
+        );
+        assert!(ask::ask_refs_ok(
+            AskScope::Selection,
+            &ask_refs(ask::MAX_ASK_REFS)
+        ));
+        // A well-formed id of an account that is not stored is refused too.
+        assert!(refused(ask_refs(1), AskScope::Message).await.is_err());
+    }
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn ask_headers_carry_only_sender_subject_and_date() {
+        let header = MessageHeader {
+            uid: 1,
+            message_id: Some("m1@example.com".into()),
+            subject: "Invoice".into(),
+            from: vec![Address {
+                name: Some("Ann".into()),
+                email: "ann@example.com".into(),
+            }],
+            to: vec![Address {
+                name: None,
+                email: "to@example.com".into(),
+            }],
+            cc: vec![Address {
+                name: None,
+                email: "cc@example.com".into(),
+            }],
+            date: Some(1_700_000_000),
+            flags: Default::default(),
+            size: 1,
+            has_attachments: true,
+            snippet: "secret snippet".into(),
+            in_reply_to: None,
+            references: Vec::new(),
+        };
+        let message = ask::ask_header(&header);
+        assert_eq!(message.from, "Ann <ann@example.com>");
+        assert_eq!(message.subject, "Invoice");
+        assert_eq!(message.date, "2023-11-14 22:13 UTC");
+        assert!(message.text.is_none() && message.html.is_none());
+        let text =
+            zephium_mail::ask_text::build(zephium_mail::ask_text::AskScope::Selection, &[message]);
+        for hidden in ["to@example.com", "cc@example.com", "secret snippet"] {
+            assert!(!text.contains(hidden), "{hidden}");
+        }
     }
 
     #[test]

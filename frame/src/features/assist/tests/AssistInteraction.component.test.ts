@@ -430,7 +430,12 @@ test("history lists past conversations, opens one and deletes one", async () => 
   await expect
     .element(screen.getByText("Zephium keeps your 200 most recent conversations."))
     .toBeVisible();
-  await screen.getByRole("button", { name: "Delete “Pricing on the Pro plan”" }).click();
+  // Delete asks for a second press (T-442): the first only arms it.
+  const remove = screen.getByRole("button", { name: "Delete “Pricing on the Pro plan”" });
+  const removals = native.remove.mock.calls.length;
+  await remove.click();
+  expect(native.remove.mock.calls.length).toBe(removals);
+  await remove.click();
   await expect.poll(() => native.remove.mock.calls.at(-1)).toEqual([SPACE, "c0"]);
   await expect.element(row).not.toBeInTheDocument();
 
