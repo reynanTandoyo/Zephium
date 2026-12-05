@@ -2906,6 +2906,130 @@ pub(crate) async fn mail_folder_delete_impact(
     outcome.map_err(Into::into)
 }
 
+/// A message as sent, for "View source" (T-354): text with invalid UTF-8
+/// replaced, cut at the engine's bound; `truncated` says it was cut.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Eq, PartialEq)]
+pub(crate) struct MailSourceV1 {
+    pub(crate) text: String,
+    pub(crate) truncated: bool,
+}
+
+/// Marks every message of a folder read; returns how many changed.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_mark_folder_read(
+    caller: WebviewWindow,
+    account: String,
+    folder: String,
+) -> Reply<u32> {
+    let _permit = gate(&caller, "mail_mark_folder_read")?;
+    let app = caller.app_handle().clone();
+    let outcome = async {
+        folder_path_input(&folder)?;
+        let account = load_account(&account).await?;
+        let changed = runtime().engine.mark_folder_read(&account, &folder).await?;
+        let runtime = runtime();
+        let _ = refresh_folders(&app, &runtime, &account).await;
+        // The cached rows still say unread: the open list is read again.
+        announce_removed(&app, &account.id, &folder);
+        Ok::<_, MailError>(changed)
+    }
+    .await;
+    log("mark_folder_read", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// Removes every message of the Trash or Junk folder for good; returns how
+/// many went. `expected_count` is the count the person confirmed: a folder
+/// that is not server-marked Trash or Junk, or whose count changed, answers
+/// `invalid_input` and nothing is removed (the engine enforces both).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_empty_folder(
+    caller: WebviewWindow,
+    account: String,
+    folder: String,
+    expected_count: u32,
+) -> Reply<u32> {
+    let _permit = gate(&caller, "mail_empty_folder")?;
+    let app = caller.app_handle().clone();
+    let outcome = async {
+        folder_path_input(&folder)?;
+        let account = load_account(&account).await?;
+        let removed = runtime()
+            .engine
+            .empty_folder(&account, &folder, expected_count)
+            .await?;
+        let runtime = runtime();
+        let _ = refresh_folders(&app, &runtime, &account).await;
+        announce_removed(&app, &account.id, &folder);
+        Ok::<_, MailError>(removed)
+    }
+    .await;
+    log("empty_folder", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// Copies messages to another folder; the originals stay.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_copy(
+    caller: WebviewWindow,
+    account: String,
+    folder: String,
+    uids: Vec<u32>,
+    destination: String,
+) -> Reply<()> {
+    let _permit = gate(&caller, "mail_copy")?;
+    let app = caller.app_handle().clone();
+    let outcome = async {
+        folder_path_input(&folder)?;
+        folder_path_input(&destination)?;
+        let account = load_account(&account).await?;
+        runtime()
+            .engine
+            .copy_messages(&account, &folder, &uids, &destination)
+            .await?;
+        let runtime = runtime();
+        let _ = refresh_folders(&app, &runtime, &account).await;
+        emit(
+            &app,
+            &MailChanged {
+                account: account.id.clone(),
+                kind: MailChangeKindV1::Counts,
+                folder: Some(destination),
+                unread: 0,
+                new_messages: 0,
+            },
+        );
+        Ok::<_, MailError>(())
+    }
+    .await;
+    log("copy", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// One message as sent, for "View source". Bounded by the engine.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_source(
+    caller: WebviewWindow,
+    account: String,
+    folder: String,
+    uid: u32,
+) -> Reply<MailSourceV1> {
+    let _permit = gate(&caller, "mail_source")?;
+    let outcome = async {
+        folder_path_input(&folder)?;
+        let account = load_account(&account).await?;
+        let (text, truncated) = runtime().engine.raw_source(&account, &folder, uid).await?;
+        Ok::<_, MailError>(MailSourceV1 { text, truncated })
+    }
+    .await;
+    log("source", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
 /// Deletes messages: into Trash, or for good from Trash. An account with no
 /// Trash folder answers `no_trash` and removes nothing, unless `permanent` is
 /// true, which the frame sets only after the person confirmed.
@@ -3998,6 +4122,38 @@ Bcc: x"
             })
             .unwrap(),
             r#"{"messages":3,"subfolders":1}"#
+        );
+    }
+
+    #[test]
+    fn message_folder_commands_refuse_private_disabled_and_bad_input() {
+        // mail_mark_folder_read, mail_empty_folder, mail_copy and mail_source
+        // pass `gate` first, then check every folder path they get.
+        assert_eq!(admission(true, true), Err(MailErrorV1::Private));
+        assert_eq!(admission(false, false), Err(MailErrorV1::Disabled));
+        for bad in ["", "Trash\r\n", "a\u{1b}b"] {
+            assert_eq!(
+                folder_path_input(bad).map_err(MailErrorV1::from),
+                Err(MailErrorV1::InvalidInput)
+            );
+        }
+        // A non Trash/Junk folder, a changed count, a bad UID: the engine's
+        // refusal reaches the frame as the closed code.
+        assert_eq!(
+            MailErrorV1::from(MailError::InvalidInput),
+            MailErrorV1::InvalidInput
+        );
+        assert_eq!(
+            MailErrorV1::from(MailError::NotFound),
+            MailErrorV1::NotFound
+        );
+        assert_eq!(
+            serde_json::to_string(&MailSourceV1 {
+                text: "Subject: x\r\n".into(),
+                truncated: true
+            })
+            .unwrap(),
+            r#"{"text":"Subject: x\r\n","truncated":true}"#
         );
     }
 
