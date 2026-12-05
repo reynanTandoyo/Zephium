@@ -2771,6 +2771,11 @@ export type OAuthGrantV1 = {
 	tenant: string | null,
 	/**  Seconds until the handle expires. */
 	expires_in_secs: number,
+	/**
+	 *  The signed-in email address from the provider's `id_token`, if present.
+	 *  Memory only; never logged or stored in the vault.
+	 */
+	account_email: string | null,
 };
 
 /**  The identity provider. */

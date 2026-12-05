@@ -250,6 +250,7 @@ mod tests {
             refresh_token: Zeroizing::new("RT0".into()),
             lifetime: Duration::from_secs(lifetime),
             purposes: vec![Purpose::Mail],
+            account_email: None,
         }
     }
 

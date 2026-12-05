@@ -20,6 +20,9 @@ pub const MICROSOFT_CALENDAR_SCOPES: &[&str] = &[
 ];
 /// Calendar scope for Google Calendar (T-0040).
 pub const GOOGLE_CALENDAR_SCOPES: &[&str] = &["https://www.googleapis.com/auth/calendar"];
+/// OpenID Connect scopes requested during sign-in so the token response
+/// includes an `id_token` carrying the signed-in email address (T-503).
+pub const IDENTITY_SCOPES: &[&str] = &["openid", "email"];
 
 /// Longest client ID accepted.
 pub const MAX_CLIENT_ID_BYTES: usize = 200;
@@ -150,6 +153,33 @@ impl ClientConfig {
         }
         scopes.join(" ")
     }
+
+    /// Space-separated scopes for interactive sign-in: the requested purpose
+    /// scopes plus `openid email` so the token response returns an `id_token`
+    /// with the signed-in address.
+    #[must_use]
+    pub fn sign_in_scopes(&self, purposes: &[Purpose]) -> String {
+        let mut scopes: Vec<&str> = Vec::new();
+        for purpose in purposes {
+            let set = match (self.provider, purpose) {
+                (Provider::Microsoft, Purpose::Mail) => MICROSOFT_MAIL_SCOPES,
+                (Provider::Google, Purpose::Mail) => GOOGLE_MAIL_SCOPES,
+                (Provider::Microsoft, Purpose::Calendar) => MICROSOFT_CALENDAR_SCOPES,
+                (Provider::Google, Purpose::Calendar) => GOOGLE_CALENDAR_SCOPES,
+            };
+            for scope in set {
+                if !scopes.contains(scope) {
+                    scopes.push(scope);
+                }
+            }
+        }
+        for scope in IDENTITY_SCOPES {
+            if !scopes.contains(scope) {
+                scopes.push(scope);
+            }
+        }
+        scopes.join(" ")
+    }
 }
 
 #[cfg(test)]
@@ -193,6 +223,14 @@ mod tests {
         assert_eq!(
             g.scopes(&[Purpose::Calendar]),
             "https://www.googleapis.com/auth/calendar"
+        );
+        assert_eq!(
+            g.sign_in_scopes(&[Purpose::Mail]),
+            "https://mail.google.com/ openid email"
+        );
+        assert_eq!(
+            m.sign_in_scopes(&[Purpose::Mail]),
+            "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid email"
         );
     }
 
