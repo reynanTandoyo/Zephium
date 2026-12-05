@@ -131,6 +131,24 @@ pub struct MailContact {
     pub last: i64,
 }
 
+/// A single hit returned by [`MailCache::search_cached`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MailSearchHit {
+    /// Owning account identifier.
+    pub account_id: String,
+    /// Folder path containing the message.
+    pub folder: String,
+    /// Cached message header record.
+    pub message: MailMessageRecord,
+}
+
+/// Maximum number of terms kept from a local search query.
+const MAX_SEARCH_TERMS: usize = 8;
+/// Maximum character length of a single local search term.
+const MAX_SEARCH_TERM_CHARS: usize = 64;
+/// Maximum number of hits returned by [`MailCache::search_cached`].
+pub const MAX_SEARCH_RESULTS: usize = 200;
+
 #[derive(serde::Deserialize)]
 struct StoredAddress {
     #[serde(default)]
@@ -145,6 +163,150 @@ pub struct MailCache<'a> {
 }
 
 const MESSAGE_COLUMNS: &str = "uid, message_id, subject, from_json, to_json, cc_json, date, flags, size, has_attachments, snippet, in_reply_to, references_json";
+
+const MESSAGE_COLUMNS_ALIASED: &str = "m.uid, m.message_id, m.subject, m.from_json, m.to_json, m.cc_json, m.date, m.flags, m.size, m.has_attachments, m.snippet, m.in_reply_to, m.references_json";
+
+fn address_text(json: &str) -> String {
+    let Ok(addresses) = serde_json::from_str::<Vec<StoredAddress>>(json) else {
+        return String::new();
+    };
+    let mut parts = Vec::with_capacity(addresses.len() * 2);
+    for addr in addresses {
+        if let Some(name) = addr
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            parts.push(name.to_owned());
+        }
+        let email = addr.email.trim();
+        if !email.is_empty() {
+            parts.push(email.to_owned());
+        }
+    }
+    parts.join(" ")
+}
+
+fn sanitise_fts_query(query: &str) -> Option<String> {
+    let mut terms = Vec::with_capacity(MAX_SEARCH_TERMS);
+    for raw in query.split_whitespace() {
+        if terms.len() >= MAX_SEARCH_TERMS {
+            break;
+        }
+        let cleaned: String = raw
+            .chars()
+            .filter(|c| !c.is_control() && *c != '"')
+            .take(MAX_SEARCH_TERM_CHARS)
+            .collect();
+        if !cleaned.is_empty() {
+            terms.push(format!("\"{cleaned}\""));
+        }
+    }
+    if terms.is_empty() {
+        None
+    } else {
+        Some(terms.join(" "))
+    }
+}
+
+fn index_message(
+    tx: &rusqlite::Transaction<'_>,
+    account_id: &str,
+    folder: &str,
+    row: &MailMessageRecord,
+) -> rusqlite::Result<()> {
+    let sender = address_text(&row.from_json);
+    let to_text = address_text(&row.to_json);
+    let cc_text = address_text(&row.cc_json);
+    let recipients = match (to_text.is_empty(), cc_text.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => to_text,
+        (true, false) => cc_text,
+        (false, false) => format!("{to_text} {cc_text}"),
+    };
+    let existing: Option<i64> = tx
+        .query_row(
+            "SELECT rowid FROM mail_search_map WHERE account_id = ?1 AND folder = ?2 AND uid = ?3",
+            params![account_id, folder, row.uid],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let rowid = if let Some(rowid) = existing {
+        tx.execute("DELETE FROM mail_search WHERE rowid = ?1", [rowid])?;
+        rowid
+    } else {
+        tx.execute(
+            "INSERT INTO mail_search_map(account_id, folder, uid) VALUES (?1, ?2, ?3)",
+            params![account_id, folder, row.uid],
+        )?;
+        tx.last_insert_rowid()
+    };
+    tx.execute(
+        "INSERT INTO mail_search(rowid, subject, sender, recipients) VALUES (?1, ?2, ?3, ?4)",
+        params![rowid, row.subject, sender, recipients],
+    )?;
+    Ok(())
+}
+
+fn delete_search_for_account(
+    tx: &rusqlite::Transaction<'_>,
+    account_id: &str,
+) -> rusqlite::Result<()> {
+    tx.execute(
+        "DELETE FROM mail_search WHERE rowid IN (SELECT rowid FROM mail_search_map WHERE account_id = ?1)",
+        [account_id],
+    )?;
+    tx.execute(
+        "DELETE FROM mail_search_map WHERE account_id = ?1",
+        [account_id],
+    )?;
+    tx.execute(
+        "INSERT INTO mail_search(mail_search) VALUES('optimize')",
+        [],
+    )?;
+    Ok(())
+}
+
+fn delete_search_for_folder(
+    tx: &rusqlite::Transaction<'_>,
+    account_id: &str,
+    folder: &str,
+    optimize: bool,
+) -> rusqlite::Result<()> {
+    tx.execute(
+        "DELETE FROM mail_search WHERE rowid IN (SELECT rowid FROM mail_search_map WHERE account_id = ?1 AND folder = ?2)",
+        params![account_id, folder],
+    )?;
+    tx.execute(
+        "DELETE FROM mail_search_map WHERE account_id = ?1 AND folder = ?2",
+        params![account_id, folder],
+    )?;
+    if optimize {
+        tx.execute(
+            "INSERT INTO mail_search(mail_search) VALUES('optimize')",
+            [],
+        )?;
+    }
+    Ok(())
+}
+
+fn delete_search_for_uid(
+    tx: &rusqlite::Transaction<'_>,
+    account_id: &str,
+    folder: &str,
+    uid: u32,
+) -> rusqlite::Result<()> {
+    tx.execute(
+        "DELETE FROM mail_search WHERE rowid IN (SELECT rowid FROM mail_search_map WHERE account_id = ?1 AND folder = ?2 AND uid = ?3)",
+        params![account_id, folder, uid],
+    )?;
+    tx.execute(
+        "DELETE FROM mail_search_map WHERE account_id = ?1 AND folder = ?2 AND uid = ?3",
+        params![account_id, folder, uid],
+    )?;
+    Ok(())
+}
 
 fn message_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<MailMessageRecord> {
     Ok(MailMessageRecord {
@@ -276,6 +438,7 @@ impl<'a> MailCache<'a> {
     /// Removes an account and everything cached for it.
     pub fn remove_account(&mut self, id: &str) -> rusqlite::Result<bool> {
         let tx = self.conn.transaction()?;
+        delete_search_for_account(&tx, id)?;
         tx.execute("DELETE FROM mail_messages WHERE account_id = ?1", [id])?;
         tx.execute("DELETE FROM mail_folders WHERE account_id = ?1", [id])?;
         let removed = tx.execute("DELETE FROM mail_accounts WHERE id = ?1", [id])?;
@@ -332,6 +495,7 @@ impl<'a> MailCache<'a> {
         for folder in folders {
             if let Some(Some(old)) = known.get(&folder.path) {
                 if folder.uid_validity.is_some_and(|new| new != *old) {
+                    delete_search_for_folder(&tx, account_id, &folder.path, false)?;
                     tx.execute(
                         "DELETE FROM mail_messages WHERE account_id = ?1 AND folder = ?2",
                         params![account_id, folder.path],
@@ -367,6 +531,7 @@ impl<'a> MailCache<'a> {
         let keep: std::collections::HashSet<&str> =
             folders.iter().map(|f| f.path.as_str()).collect();
         for path in known.keys().filter(|path| !keep.contains(path.as_str())) {
+            delete_search_for_folder(&tx, account_id, path, true)?;
             tx.execute(
                 "DELETE FROM mail_messages WHERE account_id = ?1 AND folder = ?2",
                 params![account_id, path],
@@ -398,6 +563,7 @@ impl<'a> MailCache<'a> {
                 )
                 .optional()?;
             if matches!(old, Some(Some(old)) if old != new) {
+                delete_search_for_folder(&tx, account_id, folder, false)?;
                 tx.execute(
                     "DELETE FROM mail_messages WHERE account_id = ?1 AND folder = ?2",
                     params![account_id, folder],
@@ -440,8 +606,27 @@ impl<'a> MailCache<'a> {
                     row.in_reply_to,
                     row.references_json,
                 ])?;
+                index_message(&tx, account_id, folder, row)?;
             }
         }
+        tx.execute(
+            "DELETE FROM mail_search WHERE rowid IN (
+                 SELECT rowid FROM mail_search_map
+                 WHERE account_id = ?1 AND folder = ?2 AND uid IN (
+                     SELECT uid FROM mail_messages WHERE account_id = ?1 AND folder = ?2
+                     ORDER BY uid DESC LIMIT -1 OFFSET ?3
+                 )
+             )",
+            params![account_id, folder, MAX_CACHED_MESSAGES_PER_FOLDER as i64],
+        )?;
+        tx.execute(
+            "DELETE FROM mail_search_map
+             WHERE account_id = ?1 AND folder = ?2 AND uid IN (
+                 SELECT uid FROM mail_messages WHERE account_id = ?1 AND folder = ?2
+                 ORDER BY uid DESC LIMIT -1 OFFSET ?3
+             )",
+            params![account_id, folder, MAX_CACHED_MESSAGES_PER_FOLDER as i64],
+        )?;
         tx.execute(
             "DELETE FROM mail_messages WHERE account_id = ?1 AND folder = ?2 AND uid IN (
                  SELECT uid FROM mail_messages WHERE account_id = ?1 AND folder = ?2
@@ -653,6 +838,7 @@ impl<'a> MailCache<'a> {
         let tx = self.conn.transaction()?;
         let mut removed = 0;
         for uid in uids {
+            delete_search_for_uid(&tx, account_id, folder, *uid)?;
             removed += tx.execute(
                 "DELETE FROM mail_messages WHERE account_id = ?1 AND folder = ?2 AND uid = ?3",
                 params![account_id, folder, uid],
@@ -732,9 +918,72 @@ impl<'a> MailCache<'a> {
     /// Deletes every cached message across all accounts and folders, then
     /// checkpoints the WAL.
     pub fn clear_messages(&mut self) -> rusqlite::Result<usize> {
-        let deleted = self.conn.execute("DELETE FROM mail_messages", [])?;
+        let tx = self.conn.transaction()?;
+        let deleted = tx.execute("DELETE FROM mail_messages", [])?;
+        tx.execute("DELETE FROM mail_search_map", [])?;
+        tx.execute(
+            "INSERT INTO mail_search(mail_search) VALUES('delete-all')",
+            [],
+        )?;
+        tx.commit()?;
         let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
         Ok(deleted)
+    }
+
+    /// Searches cached mail headers (subject, sender, recipients) locally using
+    /// the FTS5 index. Returns at most `limit.min(200)` hits, newest first.
+    pub fn search_cached(
+        &self,
+        account: Option<&str>,
+        folder: Option<&str>,
+        query: &str,
+        limit: usize,
+    ) -> rusqlite::Result<Vec<MailSearchHit>> {
+        let capped = limit.min(MAX_SEARCH_RESULTS);
+        if capped == 0 {
+            return Ok(Vec::new());
+        }
+        let Some(fts_query) = sanitise_fts_query(query) else {
+            return Ok(Vec::new());
+        };
+        let sql = format!(
+            "SELECT m.account_id, m.folder, {MESSAGE_COLUMNS_ALIASED}
+             FROM mail_search s
+             JOIN mail_search_map map ON map.rowid = s.rowid
+             JOIN mail_messages m
+               ON m.account_id = map.account_id
+              AND m.folder = map.folder
+              AND m.uid = map.uid
+             WHERE mail_search MATCH ?1
+               AND (?2 IS NULL OR m.account_id = ?2)
+               AND (?3 IS NULL OR m.folder = ?3)
+             ORDER BY m.date DESC, m.uid DESC
+             LIMIT ?4"
+        );
+        self.conn
+            .prepare_cached(&sql)?
+            .query_map(params![fts_query, account, folder, capped as i64], |row| {
+                Ok(MailSearchHit {
+                    account_id: row.get(0)?,
+                    folder: row.get(1)?,
+                    message: MailMessageRecord {
+                        uid: row.get(2)?,
+                        message_id: row.get(3)?,
+                        subject: row.get(4)?,
+                        from_json: row.get(5)?,
+                        to_json: row.get(6)?,
+                        cc_json: row.get(7)?,
+                        date: row.get(8)?,
+                        flags: row.get(9)?,
+                        size: row.get(10)?,
+                        has_attachments: row.get(11)?,
+                        snippet: row.get(12)?,
+                        in_reply_to: row.get(13)?,
+                        references_json: row.get(14)?,
+                    },
+                })
+            })?
+            .collect()
     }
 
     /// Total bytes of cached bodies.
@@ -1342,5 +1591,217 @@ mod tests {
             .unwrap();
         assert_eq!(version, latest);
         migrations::validate_current(&conn, fork_migrations::FORK_META).unwrap();
+    }
+
+    fn search_map_count(conn: &Connection) -> i64 {
+        conn.query_row("SELECT count(*) FROM mail_search_map", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn search_cached_finds_by_subject_sender_and_diacritics() {
+        let mut conn = meta();
+        let mut cache = MailCache::new(&mut conn);
+        cache.save_account(&account("a1")).unwrap();
+        cache.replace_folders("a1", &[folder("INBOX", 7)]).unwrap();
+        let mut msg = message(1);
+        msg.subject = "Café Résumé Meeting".into();
+        msg.from_json = r#"[{"name":"Jürgen Müller","email":"juergen@example.com"}]"#.into();
+        msg.to_json = r#"[{"name":"Zoë","email":"zoe@example.com"}]"#.into();
+        cache.store_headers("a1", "INBOX", Some(7), &[msg]).unwrap();
+
+        let by_subject = cache.search_cached(None, None, "cafe resume", 10).unwrap();
+        assert_eq!(by_subject.len(), 1);
+        assert_eq!(by_subject[0].message.uid, 1);
+
+        let by_sender = cache
+            .search_cached(Some("a1"), Some("INBOX"), "jurgen", 10)
+            .unwrap();
+        assert_eq!(by_sender.len(), 1);
+
+        let by_recipient = cache.search_cached(Some("a1"), None, "zoe", 10).unwrap();
+        assert_eq!(by_recipient.len(), 1);
+
+        let wrong_folder = cache
+            .search_cached(Some("a1"), Some("Sent"), "cafe", 10)
+            .unwrap();
+        assert!(wrong_folder.is_empty());
+    }
+
+    #[test]
+    fn search_cached_removes_hits_on_delete_uidvalidity_drop_remove_account_and_clear() {
+        let mut conn = meta();
+        {
+            let mut cache = MailCache::new(&mut conn);
+            cache.save_account(&account("a1")).unwrap();
+            cache.save_account(&account("a2")).unwrap();
+            cache
+                .replace_folders("a1", &[folder("INBOX", 7), folder("Archive", 3)])
+                .unwrap();
+            cache.replace_folders("a2", &[folder("INBOX", 1)]).unwrap();
+
+            let mut m1 = message(1);
+            m1.subject = "AlphaToken".into();
+            let mut m2 = message(2);
+            m2.subject = "BetaToken".into();
+            cache
+                .store_headers("a1", "INBOX", Some(7), &[m1, m2])
+                .unwrap();
+
+            let mut m3 = message(3);
+            m3.subject = "GammaToken".into();
+            cache
+                .store_headers("a1", "Archive", Some(3), &[m3])
+                .unwrap();
+
+            let mut m4 = message(4);
+            m4.subject = "DeltaToken".into();
+            cache.store_headers("a2", "INBOX", Some(1), &[m4]).unwrap();
+
+            // Delete single uid
+            cache.remove_messages("a1", "INBOX", &[1]).unwrap();
+            assert!(cache
+                .search_cached(None, None, "AlphaToken", 10)
+                .unwrap()
+                .is_empty());
+            assert_eq!(
+                cache
+                    .search_cached(None, None, "BetaToken", 10)
+                    .unwrap()
+                    .len(),
+                1
+            );
+
+            // UIDVALIDITY reset clears the folder's index
+            cache.store_headers("a1", "INBOX", Some(8), &[]).unwrap();
+            assert!(cache
+                .search_cached(None, None, "BetaToken", 10)
+                .unwrap()
+                .is_empty());
+
+            // Dropping a folder clears its index
+            cache.replace_folders("a1", &[folder("INBOX", 8)]).unwrap();
+            assert!(cache
+                .search_cached(None, None, "GammaToken", 10)
+                .unwrap()
+                .is_empty());
+
+            // Removing account clears its index
+            cache.remove_account("a2").unwrap();
+            assert!(cache
+                .search_cached(None, None, "DeltaToken", 10)
+                .unwrap()
+                .is_empty());
+        }
+        assert_eq!(search_map_count(&conn), 0);
+
+        // clear_messages leaves zero hits and zero rows in mail_search_map
+        {
+            let mut cache = MailCache::new(&mut conn);
+            let mut m5 = message(5);
+            m5.subject = "EpsilonToken".into();
+            cache.store_headers("a1", "INBOX", Some(8), &[m5]).unwrap();
+            assert_eq!(
+                cache
+                    .search_cached(None, None, "EpsilonToken", 10)
+                    .unwrap()
+                    .len(),
+                1
+            );
+            cache.clear_messages().unwrap();
+            assert!(cache
+                .search_cached(None, None, "EpsilonToken", 10)
+                .unwrap()
+                .is_empty());
+        }
+        assert_eq!(search_map_count(&conn), 0);
+    }
+
+    #[test]
+    fn search_cached_handles_hostile_queries_and_caps_results() {
+        let mut conn = meta();
+        let mut cache = MailCache::new(&mut conn);
+        cache.save_account(&account("a1")).unwrap();
+        cache.replace_folders("a1", &[folder("INBOX", 7)]).unwrap();
+        let rows: Vec<MailMessageRecord> = (1..=250)
+            .map(|uid| {
+                let mut m = message(uid);
+                m.subject = format!("CommonWord {uid}");
+                m
+            })
+            .collect();
+        cache.store_headers("a1", "INBOX", Some(7), &rows).unwrap();
+
+        let huge = "a ".repeat(5_000);
+        for hostile in [
+            "",
+            "   ",
+            "\"\"\"",
+            "\"unterminated",
+            "NEAR/3",
+            "*",
+            "a OR b NOT c",
+            "subject:foo",
+            huge.as_str(),
+        ] {
+            let res = cache.search_cached(None, None, hostile, 50).unwrap();
+            assert!(res.len() <= 50, "query {hostile:?} exceeded limit");
+        }
+
+        let capped = cache.search_cached(None, None, "CommonWord", 500).unwrap();
+        assert_eq!(capped.len(), MAX_SEARCH_RESULTS);
+    }
+
+    #[test]
+    fn search_index_leaves_no_plaintext_body_or_deleted_subject_on_disk() {
+        const BODY_MARKER: &str = "T413BODYSECRET";
+        const CLEAR_SUBJECT: &str = "T413CLEARSUBJECT";
+        const REMOVE_SUBJECT: &str = "T413REMOVESUBJECT";
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("fork.sqlite");
+        {
+            let mut conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;")
+                .unwrap();
+            migrations::apply(&mut conn, fork_migrations::FORK_META).unwrap();
+            let mut cache = MailCache::new(&mut conn);
+            cache.save_account(&account("a1")).unwrap();
+            cache.save_account(&account("a2")).unwrap();
+            cache.replace_folders("a1", &[folder("INBOX", 1)]).unwrap();
+            cache.replace_folders("a2", &[folder("INBOX", 1)]).unwrap();
+
+            let mut m1 = message(1);
+            m1.subject = CLEAR_SUBJECT.into();
+            m1.snippet = BODY_MARKER.into();
+            cache.store_headers("a1", "INBOX", Some(1), &[m1]).unwrap();
+
+            let mut m2 = message(2);
+            m2.subject = REMOVE_SUBJECT.into();
+            m2.snippet = BODY_MARKER.into();
+            cache.store_headers("a2", "INBOX", Some(1), &[m2]).unwrap();
+
+            cache.remove_account("a2").unwrap();
+            cache.clear_messages().unwrap();
+            conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+                .unwrap();
+        }
+        let main_bytes = std::fs::read(&db_path).unwrap();
+        let wal_path = dir.path().join("fork.sqlite-wal");
+        let wal_bytes = if wal_path.exists() {
+            std::fs::read(&wal_path).unwrap()
+        } else {
+            Vec::new()
+        };
+        for marker in [BODY_MARKER, CLEAR_SUBJECT, REMOVE_SUBJECT] {
+            let needle = marker.as_bytes();
+            assert!(
+                !main_bytes.windows(needle.len()).any(|w| w == needle),
+                "marker {marker} remained in fork.sqlite"
+            );
+            assert!(
+                !wal_bytes.windows(needle.len()).any(|w| w == needle),
+                "marker {marker} remained in fork.sqlite-wal"
+            );
+        }
     }
 }

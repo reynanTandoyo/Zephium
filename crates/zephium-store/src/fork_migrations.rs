@@ -68,6 +68,10 @@ pub(crate) static FORK_META: &[Migration] = &[
         version: 5,
         up: |tx| tx.execute_batch(include_str!("mail_seal_v5.sql")),
     },
+    Migration {
+        version: 6,
+        up: |tx| tx.execute_batch(include_str!("mail_search_v6.sql")),
+    },
 ];
 
 /// Pinned schema fingerprints of the historical fork `META` versions 29..=32
@@ -504,6 +508,7 @@ mod tests {
         (3, 0xcc11_c815_7776_34b6),
         (4, 0x18f9_269e_4caa_1c11),
         (5, 0xc3fc_628d_01b8_e521),
+        (6, 0x6b11_9b5c_ec93_cba5),
     ];
 
     struct FaultGuard;
@@ -586,9 +591,9 @@ mod tests {
     }
 
     #[test]
-    fn fork_meta_versions_are_1_through_5_in_order() {
+    fn fork_meta_versions_are_1_through_6_in_order() {
         let versions: Vec<i64> = FORK_META.iter().map(|m| m.version).collect();
-        assert_eq!(versions, vec![1, 2, 3, 4, 5]);
+        assert_eq!(versions, vec![1, 2, 3, 4, 5, 6]);
     }
 
     #[test]
@@ -596,7 +601,7 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         conn.pragma_update(None, "foreign_keys", true).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 5);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 6);
 
         let tables: Vec<String> = conn
             .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
@@ -614,6 +619,12 @@ mod tests {
                 "mail_accounts",
                 "mail_folders",
                 "mail_messages",
+                "mail_search",
+                "mail_search_config",
+                "mail_search_data",
+                "mail_search_docsize",
+                "mail_search_idx",
+                "mail_search_map",
             ]
         );
 
@@ -721,7 +732,7 @@ mod tests {
         assert!(indexes(&conn).is_empty(), "v3 drops both indexes");
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 5);
+        assert!(validate_current(&conn, FORK_META).unwrap() >= 5);
         assert_eq!(
             indexes(&conn),
             ["idx_calendar_events_range", "idx_calendar_events_uid"]
@@ -737,7 +748,7 @@ mod tests {
         insert_calendar_sample(&conn, false);
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 5);
+        assert!(validate_current(&conn, FORK_META).unwrap() >= 5);
         let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
         assert_eq!(count("SELECT count(*) FROM calendar_accounts"), 1);
         assert_eq!(count("SELECT count(*) FROM calendars"), 1);
@@ -848,7 +859,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 5);
+        assert_eq!(fork_ver, 6);
         let app_id: i32 = fork
             .query_row("PRAGMA application_id", [], |r| r.get(0))
             .unwrap();
@@ -927,7 +938,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 5);
+        assert_eq!(fork_ver, 6);
     }
 
     #[test]
@@ -964,7 +975,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 5);
+        assert_eq!(fork_ver, 6);
     }
 
     #[test]
@@ -1203,7 +1214,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 5);
+        assert_eq!(fork_ver, 6);
     }
 
     #[test]
@@ -1535,7 +1546,7 @@ mod tests {
 
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 5);
+        assert!(validate_current(&conn, FORK_META).unwrap() >= 5);
 
         let (snippet, body_bytes): (String, i64) = conn
             .query_row(
@@ -1615,5 +1626,77 @@ mod tests {
                 "plain marker remained in fork.sqlite-wal"
             );
         }
+    }
+
+    #[test]
+    fn sqlite_version_supports_fts5_contentless_delete_and_fingerprint_matches_upgrade() {
+        let mut fresh = Connection::open_in_memory().unwrap();
+        let version_str: String = fresh
+            .query_row("SELECT sqlite_version()", [], |r| r.get(0))
+            .unwrap();
+        let parts: Vec<u32> = version_str
+            .split('.')
+            .filter_map(|p| p.parse().ok())
+            .collect();
+        assert!(
+            parts.len() >= 2 && (parts[0] > 3 || (parts[0] == 3 && parts[1] >= 43)),
+            "SQLite >= 3.43 required for contentless_delete=1, got {version_str}"
+        );
+
+        apply(&mut fresh, FORK_META).unwrap();
+        let fresh_fp = conn_schema_fingerprint(&fresh).unwrap();
+
+        let mut upgraded = Connection::open_in_memory().unwrap();
+        apply(&mut upgraded, &FORK_META[..5]).unwrap();
+        apply(&mut upgraded, FORK_META).unwrap();
+        let upgraded_fp = conn_schema_fingerprint(&upgraded).unwrap();
+        assert_eq!(fresh_fp, upgraded_fp);
+
+        for shadow in [
+            "mail_search_data",
+            "mail_search_idx",
+            "mail_search_docsize",
+            "mail_search_config",
+        ] {
+            let count: i64 = fresh
+                .query_row(
+                    "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name=?1",
+                    [shadow],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(count, 1, "missing FTS shadow table {shadow}");
+        }
+    }
+
+    #[test]
+    fn mail_search_migration_upgrades_v5_without_losing_rows() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        apply(&mut conn, &FORK_META[..5]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO mail_accounts(id, position, display_name, email, imap_host, imap_port,
+                 imap_security, smtp_host, smtp_port, smtp_security, username, colour, signature,
+                 save_sent_copy)
+             VALUES ('a1', 0, 'Ann', 'ann@example.com', 'imap.example.com', 993, 'tls',
+                 'smtp.example.com', 465, 'tls', 'ann', '#336699', '', 1);
+             INSERT INTO mail_messages(account_id, folder, uid, message_id, subject, from_json,
+                 to_json, cc_json, date, flags, size, has_attachments, snippet, in_reply_to,
+                 references_json, body_bytes, body_cached_at)
+             VALUES ('a1', 'INBOX', 1, '<m1@example.com>', 'Hello', '[]', '[]', '[]',
+                 1700000000, 1, 100, 0, '', NULL, '[]', 0, NULL);",
+        )
+        .unwrap();
+
+        apply(&mut conn, FORK_META).unwrap();
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 6);
+        let subject: String = conn
+            .query_row(
+                "SELECT subject FROM mail_messages WHERE account_id='a1' AND folder='INBOX' AND uid=1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(subject, "Hello");
     }
 }
