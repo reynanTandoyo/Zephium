@@ -103,6 +103,9 @@ pub const KEYS: &[&str] = &[
     "blocker.list.ublock_extra",
     "ui.time-format",
     "ui.week-start",
+    "calendar.work_days",
+    "calendar.work_start",
+    "calendar.work_end",
 ];
 
 /// SmartScreen ships on. Only an explicit persisted false disables the
@@ -243,6 +246,47 @@ pub fn migrations(stored: impl Fn(&str) -> Option<String>) -> Vec<(&'static str,
     writes
 }
 
+fn valid_work_days(value: &str) -> bool {
+    if value.is_empty() || value.len() > 13 {
+        return false;
+    }
+    let mut seen = [false; 7];
+    let mut count = 0usize;
+    for part in value.split(',') {
+        if part.len() != 1 {
+            return false;
+        }
+        let b = part.as_bytes()[0];
+        if !(b'1'..=b'7').contains(&b) {
+            return false;
+        }
+        let idx = (b - b'1') as usize;
+        if seen[idx] {
+            return false;
+        }
+        seen[idx] = true;
+        count += 1;
+    }
+    (1..=7).contains(&count)
+}
+
+fn valid_hhmm(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 5 || bytes[2] != b':' {
+        return false;
+    }
+    if !bytes[0].is_ascii_digit()
+        || !bytes[1].is_ascii_digit()
+        || !bytes[3].is_ascii_digit()
+        || !bytes[4].is_ascii_digit()
+    {
+        return false;
+    }
+    let hour = (bytes[0] - b'0') * 10 + (bytes[1] - b'0');
+    let minute = (bytes[3] - b'0') * 10 + (bytes[4] - b'0');
+    hour <= 23 && minute <= 59
+}
+
 /// A retired quick accent as (light, dark) colours.
 fn retired_accent(id: &str) -> Option<(crate::theme::Rgb, crate::theme::Rgb)> {
     Some(match id {
@@ -310,6 +354,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "ui.newtab-clock-format" => matches!(value, "system" | "12h" | "24h"),
         "ui.time-format" => matches!(value, "system" | "12h" | "24h"),
         "ui.week-start" => matches!(value, "system" | "sunday" | "monday" | "saturday"),
+        "calendar.work_days" => valid_work_days(value),
+        "calendar.work_start" | "calendar.work_end" => valid_hhmm(value),
         "ui.tab-layout" => matches!(value, "vertical" | "horizontal"),
         "ui.language" => LANGUAGES.contains(&value),
         "ui.density" => matches!(value, "comfortable" | "compact"),
@@ -654,6 +700,42 @@ mod tests {
         }
         for value in ["", "Monday", "tuesday", "friday", "0", "1", long.as_str()] {
             assert!(!value_allowed("ui.week-start", value), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn calendar_working_hours_are_closed_and_bounded() {
+        for key in [
+            "calendar.work_days",
+            "calendar.work_start",
+            "calendar.work_end",
+        ] {
+            assert!(KEYS.contains(&key), "{key}");
+        }
+        for value in ["1,2,3,4,5", "1", "7", "6,7", "1,2,3,4,5,6,7"] {
+            assert!(value_allowed("calendar.work_days", value), "{value:?}");
+        }
+        let long = "1,".repeat(100);
+        for value in ["", "8", "0", "1,1", "1, 2", "1,,2", "abc", long.as_str()] {
+            assert!(!value_allowed("calendar.work_days", value), "{value:?}");
+        }
+        for key in ["calendar.work_start", "calendar.work_end"] {
+            for value in ["00:00", "09:00", "17:00", "23:59"] {
+                assert!(value_allowed(key, value), "{key}={value:?}");
+            }
+            for value in [
+                "",
+                "25:00",
+                "24:00",
+                "12:60",
+                "9:5",
+                "9:00",
+                "09:5",
+                "abc",
+                long.as_str(),
+            ] {
+                assert!(!value_allowed(key, value), "{key}={value:?}");
+            }
         }
     }
 
