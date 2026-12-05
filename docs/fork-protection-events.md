@@ -84,6 +84,7 @@ Keep the engine edit minimal and fork-listed in `CLAUDE.md`:
    partition so private browsing hosts never enter the volatile recorder.
 
 Upstream files touched:
+
 - `crates/zephium-engine/src/platform/content_pause.rs`
 - `crates/zephium-engine/src/platform/windows/content_filter.rs`
 - `desktop/src/lib.rs` (wiring the recorder into the engine and navigation hook)
