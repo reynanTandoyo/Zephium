@@ -159,6 +159,8 @@ test("Escape closes the panel when chrome focus is outside its content", async (
   const onclose = vi.fn();
   native.status = status();
   const screen = await render(PanelStage, { profile: PROFILE, onclose });
+  // The frame loads on demand, as it does in the sidebar.
+  await expect.element(screen.getByRole("textbox", { name: "Ask Zephium…" })).toBeVisible();
   const outside = document.createElement("button");
   screen.container.append(outside);
   outside.focus();
@@ -175,7 +177,12 @@ test("the header's More menu closes the panel even while a reply is working", as
   native.status = status([person(1, "Summarize"), reply(2, [], { state: "working", cost: null })]);
   const screen = await render(PanelStage, { profile: PROFILE, onclose });
   await screen.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Close tool" }).click();
+  // One row closes the panel, and it is named Close.
+  const rows = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((row) =>
+    row.textContent?.trim(),
+  );
+  expect(rows.filter((name) => name?.startsWith("Close"))).toEqual(["Close"]);
+  await page.getByRole("menuitem", { name: "Close", exact: true }).click();
   expect(onclose).toHaveBeenCalledOnce();
 });
 

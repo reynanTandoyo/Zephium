@@ -68,6 +68,10 @@ pub(crate) static FORK_META: &[Migration] = &[
         version: 5,
         up: |tx| tx.execute_batch(include_str!("mail_seal_v5.sql")),
     },
+    Migration {
+        version: 6,
+        up: |tx| tx.execute_batch(include_str!("assist_meta_v6.sql")),
+    },
 ];
 
 /// Pinned schema fingerprints of the historical fork `META` versions 29..=32
@@ -504,6 +508,7 @@ mod tests {
         (3, 0xcc11_c815_7776_34b6),
         (4, 0x18f9_269e_4caa_1c11),
         (5, 0xc3fc_628d_01b8_e521),
+        (6, 0x13e5_66d9_94ae_69cb),
     ];
 
     struct FaultGuard;
@@ -586,9 +591,9 @@ mod tests {
     }
 
     #[test]
-    fn fork_meta_versions_are_1_through_5_in_order() {
+    fn fork_meta_versions_are_1_through_6_in_order() {
         let versions: Vec<i64> = FORK_META.iter().map(|m| m.version).collect();
-        assert_eq!(versions, vec![1, 2, 3, 4, 5]);
+        assert_eq!(versions, vec![1, 2, 3, 4, 5, 6]);
     }
 
     #[test]
@@ -596,7 +601,7 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         conn.pragma_update(None, "foreign_keys", true).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 5);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 6);
 
         let tables: Vec<String> = conn
             .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
@@ -608,6 +613,7 @@ mod tests {
         assert_eq!(
             tables,
             vec![
+                "assist_chat_meta",
                 "calendar_accounts",
                 "calendar_events",
                 "calendars",
@@ -721,7 +727,7 @@ mod tests {
         assert!(indexes(&conn).is_empty(), "v3 drops both indexes");
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 5);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 6);
         assert_eq!(
             indexes(&conn),
             ["idx_calendar_events_range", "idx_calendar_events_uid"]
@@ -737,7 +743,7 @@ mod tests {
         insert_calendar_sample(&conn, false);
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 5);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 6);
         let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
         assert_eq!(count("SELECT count(*) FROM calendar_accounts"), 1);
         assert_eq!(count("SELECT count(*) FROM calendars"), 1);
@@ -848,7 +854,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 5);
+        assert_eq!(fork_ver, 6);
         let app_id: i32 = fork
             .query_row("PRAGMA application_id", [], |r| r.get(0))
             .unwrap();
@@ -927,7 +933,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 5);
+        assert_eq!(fork_ver, 6);
     }
 
     #[test]
@@ -964,7 +970,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 5);
+        assert_eq!(fork_ver, 6);
     }
 
     #[test]
@@ -1203,7 +1209,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 5);
+        assert_eq!(fork_ver, 6);
     }
 
     #[test]
@@ -1535,7 +1541,7 @@ mod tests {
 
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 5);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 6);
 
         let (snippet, body_bytes): (String, i64) = conn
             .query_row(
