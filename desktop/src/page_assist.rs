@@ -628,6 +628,68 @@ mod product {
         }
     }
 
+    /// Mail for the Ask panel (T-502): the desktop Mail module reads it from
+    /// typed ids, behind the same private-window and `mail.enabled` gates as
+    /// every Mail command (DEC-008). No mail error carries text across.
+    struct DesktopMail;
+    impl MailPort for DesktopMail {
+        fn mail_text<'a>(
+            &'a self,
+            scope: MailScopeV1,
+            refs: &'a [MailRefV1],
+        ) -> BoxFuture<'a, Result<String, MailRefusal>> {
+            Box::pin(async move {
+                private_gate(crate::private_window::private_in_front())?;
+                crate::mail::ask_text(ask_scope(scope), &owned_refs(refs))
+                    .await
+                    .map_err(mail_refusal)
+            })
+        }
+    }
+
+    /// Mail never leaves while a private window is in front.
+    pub(super) fn private_gate(private: bool) -> Result<(), MailRefusal> {
+        if private {
+            Err(MailRefusal::Private)
+        } else {
+            Ok(())
+        }
+    }
+
+    pub(super) fn ask_scope(scope: MailScopeV1) -> zephium_mail::ask_text::AskScope {
+        use zephium_mail::ask_text::AskScope;
+        match scope {
+            MailScopeV1::Message => AskScope::Message,
+            MailScopeV1::Thread => AskScope::Thread,
+            MailScopeV1::Selection => AskScope::Selection,
+        }
+    }
+
+    pub(super) fn owned_refs(refs: &[MailRefV1]) -> Vec<(String, String, u32)> {
+        refs.iter()
+            .map(|reference| {
+                (
+                    reference.account.clone(),
+                    reference.folder.clone(),
+                    reference.uid,
+                )
+            })
+            .collect()
+    }
+
+    /// A closed mapping: Private and Disabled stay themselves, a message that
+    /// is gone is `NotFound`, and every other failure (bad ids, offline,
+    /// refused sign-in, busy) is `Invalid`; the service shows each without text.
+    pub(super) fn mail_refusal(error: crate::mail::MailErrorV1) -> MailRefusal {
+        use crate::mail::MailErrorV1 as E;
+        match error {
+            E::Private => MailRefusal::Private,
+            E::Disabled => MailRefusal::Disabled,
+            E::NotFound => MailRefusal::NotFound,
+            _ => MailRefusal::Invalid,
+        }
+    }
+
     /// Longest a pick may wait for the person; the page ends it sooner when idle.
     const PICK_WAIT: std::time::Duration = std::time::Duration::from_secs(150);
 
@@ -1160,7 +1222,7 @@ mod product {
             styles: Arc::new(SettingStyles(store.clone())),
             conversations: Arc::new(Chats(store.clone())),
             chat_meta: Arc::new(ChatLabels(store)),
-            mail: Arc::new(NoMail),
+            mail: Arc::new(DesktopMail),
             diagnostics: Arc::new(Log),
         });
         let _ = SERVICE.set(service);
@@ -1248,6 +1310,17 @@ pub(crate) async fn page_assist_status(
         .await)
 }
 
+/// Closed ids on every attachment; a Mail attach names one to fifty bounded
+/// references (exactly one for a message), refused as invalid before the
+/// service sees it.
+fn attachments_valid(attachments: &[PageAssistAttachV1]) -> bool {
+    attachments.iter().all(|attachment| match attachment {
+        PageAssistAttachV1::Page { tab } | PageAssistAttachV1::Selection { tab } => valid_tab(tab),
+        PageAssistAttachV1::Element { tab, pick } => valid_tab(tab) && valid_id(pick),
+        PageAssistAttachV1::Mail { scope, refs } => mail_refs_ok(*scope, refs),
+    })
+}
+
 /// Sends a message. Admission only; the reply arrives as events.
 #[tauri::command]
 #[specta::specta]
@@ -1262,19 +1335,9 @@ pub(crate) async fn page_assist_ask(
     if !allowed(&caller, "page_assist_ask") {
         return refused(PageAssistFaultV1::Unavailable);
     }
-    let tabs_valid = request
-        .attachments
-        .iter()
-        .all(|attachment| match attachment {
-            PageAssistAttachV1::Page { tab } | PageAssistAttachV1::Selection { tab } => {
-                valid_tab(tab)
-            }
-            PageAssistAttachV1::Element { tab, pick } => valid_tab(tab) && valid_id(pick),
-            PageAssistAttachV1::Mail { scope, refs } => mail_refs_ok(*scope, refs),
-        });
     if !valid_space(&request.space)
         || !valid_id(&request.conversation)
-        || !tabs_valid
+        || !attachments_valid(&request.attachments)
         || request.text.len() > PAGE_ASSIST_MAX_QUESTION_BYTES
     {
         return refused(PageAssistFaultV1::Invalid);
@@ -1298,6 +1361,29 @@ pub(crate) async fn page_assist_ask(
 #[specta::specta]
 pub(crate) async fn page_assist_stop(caller: WebviewWindow, space: String) -> bool {
     allowed(&caller, "page_assist_stop") && with_service!(false, |service| service.stop(&space))
+}
+
+/// Whether a Mail notice answer may be recorded: never while a private window
+/// is in front, and only for a bounded app name.
+fn mail_notice_admitted(private: bool, notice: &PageAssistMailNoticeV1) -> bool {
+    !private && notice.is_valid()
+}
+
+/// The person said yes to the Mail notice for this AI app (once per session,
+/// T-491). Rust keeps the answer; until it is given a Mail attach for that app
+/// is refused with `mail_notice_required` and nothing is read.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn page_assist_mail_notice_accept(
+    caller: WebviewWindow,
+    notice: PageAssistMailNoticeV1,
+) -> bool {
+    allowed(&caller, "page_assist_mail_notice_accept")
+        && mail_notice_admitted(crate::private_window::private_in_front(), &notice)
+        && with_service!(false, |service| {
+            service.accept_mail_notice(&notice.app);
+            true
+        })
 }
 
 /// Brings cite `n` of a reply into view on its page.
@@ -1440,6 +1526,64 @@ pub(crate) async fn page_assist_delete(
         && valid_space(&space)
         && valid_id(&conversation)
         && with_service!(false, |service| service.delete(&space, &conversation))
+}
+
+/// Longest title a rename may carry, in bytes: 60 characters of up to four
+/// bytes each. The service trims it and checks the characters again.
+const MAX_RENAME_BYTES: usize = 60 * 4;
+
+/// A saved conversation is named or pinned only outside a private window
+/// (a private window saves nothing) and with closed ids.
+fn history_edit_admitted(private: bool, space: &str, conversation: &str) -> bool {
+    !private && valid_space(space) && valid_id(conversation)
+}
+
+fn rename_admitted(private: bool, space: &str, conversation: &str, title: &str) -> bool {
+    history_edit_admitted(private, space, conversation)
+        && !title.trim().is_empty()
+        && title.len() <= MAX_RENAME_BYTES
+        && !title.chars().any(char::is_control)
+}
+
+/// Gives a saved conversation the person's own title (1 to 60 characters).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn page_assist_rename(
+    caller: WebviewWindow,
+    space: String,
+    conversation: String,
+    title: String,
+) -> bool {
+    allowed(&caller, "page_assist_rename")
+        && rename_admitted(
+            crate::private_window::private_in_front(),
+            &space,
+            &conversation,
+            &title,
+        )
+        && with_service!(false, |service| service.rename(
+            &space,
+            &conversation,
+            &title
+        ))
+}
+
+/// Pins or unpins a saved conversation; at most ten stay pinned.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn page_assist_pin(
+    caller: WebviewWindow,
+    space: String,
+    conversation: String,
+    pinned: bool,
+) -> bool {
+    allowed(&caller, "page_assist_pin")
+        && history_edit_admitted(
+            crate::private_window::private_in_front(),
+            &space,
+            &conversation,
+        )
+        && with_service!(false, |service| service.pin(&space, &conversation, pinned))
 }
 
 /// The person picks an element on the tab; resolves when they pick or cancel.
@@ -1607,6 +1751,137 @@ mod tests {
         }
         assert!(valid_id("s123-4"));
         assert!(!valid_id("s1\"};"));
+    }
+
+    fn mail_ref(uid: u32) -> MailRefV1 {
+        MailRefV1 {
+            account: "m01".to_owned(),
+            folder: "INBOX".to_owned(),
+            uid,
+        }
+    }
+
+    fn mail(scope: MailScopeV1, refs: Vec<MailRefV1>) -> Vec<PageAssistAttachV1> {
+        vec![PageAssistAttachV1::Mail { scope, refs }]
+    }
+
+    #[test]
+    fn a_mail_attach_with_bad_references_is_refused_before_the_service() {
+        assert!(attachments_valid(&mail(
+            MailScopeV1::Message,
+            vec![mail_ref(1)]
+        )));
+        assert!(attachments_valid(&mail(
+            MailScopeV1::Selection,
+            (1..=50).map(mail_ref).collect()
+        )));
+        assert!(!attachments_valid(&mail(MailScopeV1::Thread, Vec::new())));
+        assert!(!attachments_valid(&mail(
+            MailScopeV1::Selection,
+            (1..=51).map(mail_ref).collect()
+        )));
+        assert!(!attachments_valid(&mail(
+            MailScopeV1::Message,
+            vec![mail_ref(1), mail_ref(2)]
+        )));
+        for (account, folder) in [("", "INBOX"), ("m01", "IN\u{0}BOX"), ("a\nb", "INBOX")] {
+            let refs = vec![MailRefV1 {
+                account: account.to_owned(),
+                folder: folder.to_owned(),
+                uid: 1,
+            }];
+            assert!(
+                !attachments_valid(&mail(MailScopeV1::Message, refs)),
+                "{account:?} {folder:?}"
+            );
+        }
+        let long = vec![MailRefV1 {
+            account: "a".repeat(65),
+            folder: "INBOX".to_owned(),
+            uid: 1,
+        }];
+        assert!(!attachments_valid(&mail(MailScopeV1::Message, long)));
+        // One bad attachment among good ones refuses the whole message.
+        let mut mixed = vec![PageAssistAttachV1::Page {
+            tab: "t1".to_owned(),
+        }];
+        mixed.extend(mail(MailScopeV1::Thread, Vec::new()));
+        assert!(!attachments_valid(&mixed));
+    }
+
+    #[test]
+    fn rename_and_pin_are_refused_in_a_private_window_and_for_bad_input() {
+        let (space, chat) = ("space-1", "c1-1");
+        assert!(history_edit_admitted(false, space, chat));
+        assert!(!history_edit_admitted(true, space, chat));
+        assert!(!history_edit_admitted(false, "", chat));
+        assert!(!history_edit_admitted(false, "a b", chat));
+        assert!(!history_edit_admitted(false, space, "c1\"};"));
+        assert!(!history_edit_admitted(false, space, ""));
+
+        assert!(rename_admitted(false, space, chat, "Pricing questions"));
+        assert!(rename_admitted(false, space, chat, &"ж".repeat(60)));
+        assert!(!rename_admitted(true, space, chat, "Pricing"));
+        assert!(!rename_admitted(false, space, chat, ""));
+        assert!(!rename_admitted(false, space, chat, "   "));
+        assert!(!rename_admitted(false, space, chat, "two\nlines"));
+        assert!(!rename_admitted(false, space, chat, &"x".repeat(241)));
+        assert!(!rename_admitted(false, space, "bad id", "Pricing"));
+    }
+
+    #[test]
+    fn the_mail_notice_is_never_accepted_in_a_private_window_or_for_a_bad_name() {
+        let notice = |app: &str| PageAssistMailNoticeV1 {
+            app: app.to_owned(),
+        };
+        assert!(mail_notice_admitted(false, &notice("claude_code")));
+        assert!(!mail_notice_admitted(true, &notice("claude_code")));
+        assert!(!mail_notice_admitted(false, &notice("")));
+        assert!(!mail_notice_admitted(false, &notice(&"a".repeat(65))));
+        assert!(!mail_notice_admitted(false, &notice("claude\ncode")));
+    }
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn the_mail_port_refuses_in_a_private_window_and_maps_mail_errors_without_text() {
+        use super::product::{ask_scope, mail_refusal, owned_refs, private_gate};
+        use crate::mail::MailErrorV1 as E;
+        use zephium_work_composition::page_assist::port::MailRefusal;
+        assert_eq!(private_gate(true), Err(MailRefusal::Private));
+        assert_eq!(private_gate(false), Ok(()));
+        assert_eq!(mail_refusal(E::Private), MailRefusal::Private);
+        assert_eq!(mail_refusal(E::Disabled), MailRefusal::Disabled);
+        assert_eq!(mail_refusal(E::NotFound), MailRefusal::NotFound);
+        for other in [
+            E::InvalidInput,
+            E::Offline,
+            E::AuthFailed,
+            E::Busy,
+            E::Internal,
+        ] {
+            assert_eq!(mail_refusal(other), MailRefusal::Invalid, "{other:?}");
+        }
+        assert_eq!(
+            ask_scope(MailScopeV1::Thread),
+            zephium_mail::ask_text::AskScope::Thread
+        );
+        assert_eq!(
+            owned_refs(&[mail_ref(7)]),
+            vec![("m01".to_owned(), "INBOX".to_owned(), 7)]
+        );
+    }
+
+    #[cfg(feature = "work-product")]
+    #[tokio::test]
+    async fn the_mail_port_answers_disabled_when_mail_is_off_and_private_first() {
+        use super::product::{ask_scope, mail_refusal, owned_refs};
+        use zephium_work_composition::page_assist::port::MailRefusal;
+        let refs = owned_refs(&[mail_ref(1)]);
+        let scope = ask_scope(MailScopeV1::Message);
+        let off = crate::mail::ask_text_with(false, false, scope, &refs).await;
+        assert_eq!(off.map_err(mail_refusal), Err(MailRefusal::Disabled));
+        let private = crate::mail::ask_text_with(true, false, scope, &refs).await;
+        assert_eq!(private.map_err(mail_refusal), Err(MailRefusal::Private));
     }
 }
 
