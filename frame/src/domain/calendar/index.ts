@@ -5,3 +5,11 @@ export * from "./draft";
 export * from "$domain/calendar-link";
 export * from "./task";
 export { CalendarFold, calendarFold } from "./fold";
+export {
+  calendarGroups,
+  defaultCalendarId,
+  lastAccount,
+  lastCalendarOf,
+  rememberCalendar,
+} from "./choices";
+export type { CalendarAccountLike, CalendarLike } from "./choices";
