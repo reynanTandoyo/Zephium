@@ -311,7 +311,7 @@ mod tests {
         upsert_meta(&conn, "p1", "c1", "claude_code", "x").unwrap();
         upsert_meta(&conn, "p2", "c1", "antigravity", "y").unwrap();
         set_pinned(&conn, "p1", "c1", true).unwrap();
-        assert!(meta_for(&conn, "p2", &ids(&["c1"])).unwrap()[0].pinned == false);
+        assert!(!meta_for(&conn, "p2", &ids(&["c1"])).unwrap()[0].pinned);
         assert_eq!(
             meta_for(&conn, "p2", &ids(&["c1"])).unwrap()[0].app,
             "antigravity"
