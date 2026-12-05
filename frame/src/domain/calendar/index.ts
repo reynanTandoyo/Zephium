@@ -4,3 +4,4 @@ export * from "$domain/calendar-agenda";
 export * from "./draft";
 export * from "$domain/calendar-link";
 export * from "./task";
+export { CalendarFold, calendarFold } from "./fold";
