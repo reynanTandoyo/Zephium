@@ -24,7 +24,7 @@ import {
 } from "./call";
 import { composeFor, withSignature, type ComposeMode } from "./compose";
 import { ComposeSession } from "./compose.svelte";
-import { buildThreads, rowKey, type MailRow } from "./thread";
+import { buildThreads, rowKey, type MailRow, type MailThread } from "./thread";
 
 const PAGE_SIZE = 50;
 /** The combined view over every account's inbox. */
@@ -146,6 +146,13 @@ export class MailStore {
   pendingLink = $state.raw<MailtoV1 | null>(null);
   /** Rows with an action in flight; they render as pending, unchanged. */
   pending = $state.raw<readonly string[]>([]);
+  /**
+   * The conversations chosen in the list, by thread key (T-358). A key whose
+   * conversation left the list chooses nothing.
+   */
+  selected = $state.raw<ReadonlySet<string>>(new Set());
+  /** Where a Shift range starts: the last conversation chosen on its own. */
+  anchor = $state<string | null>(null);
 
   /** `next_before` per `account/folder` source; null means the end was reached. */
   private cursors = $state.raw<Readonly<Record<string, number | null>>>({});
@@ -326,6 +333,7 @@ export class MailStore {
     this.selection = { account, folder };
     this.query = "";
     this.open = null;
+    this.clearSelection();
     this.notice = null;
     return this.loadList();
   }
@@ -530,6 +538,7 @@ export class MailStore {
   search(query: string) {
     this.query = query;
     this.open = null;
+    this.clearSelection();
     return this.loadList();
   }
 
@@ -756,6 +765,8 @@ export class MailStore {
       this.patchRows(group.rows, () => null);
     }
     this.markPending(movable, false);
+    // Moved (or archived, or marked junk): nothing chosen is left to act on.
+    if (allOk) this.clearSelection();
     return allOk;
   }
 
@@ -810,6 +821,64 @@ export class MailStore {
     if (outcome.ok === "aborted") return { ok: false, error: "unavailable" };
     if (!outcome.ok && unreachable(outcome.error)) this.cut = true;
     return outcome;
+  }
+
+  // Choosing several conversations (T-358) -----------------------------------
+
+  /** Picks only this conversation; it becomes the anchor of a range. */
+  selectOnly(thread: MailThread) {
+    this.selected = new Set([thread.key]);
+    this.anchor = thread.key;
+  }
+
+  /** Adds or removes one conversation (Ctrl or Cmd click). */
+  toggleSelect(thread: MailThread) {
+    const next = new Set(this.selected);
+    if (next.has(thread.key)) next.delete(thread.key);
+    else next.add(thread.key);
+    this.selected = next;
+    this.anchor = thread.key;
+  }
+
+  /** Picks every conversation from the anchor to this one (Shift click). */
+  selectRange(thread: MailThread) {
+    const keys = this.threads.map((candidate) => candidate.key);
+    const from = this.anchor === null ? -1 : keys.indexOf(this.anchor);
+    const to = keys.indexOf(thread.key);
+    if (from < 0 || to < 0) {
+      this.selectOnly(thread);
+      return;
+    }
+    const [low, high] = from <= to ? [from, to] : [to, from];
+    this.selected = new Set(keys.slice(low, high + 1));
+  }
+
+  clearSelection() {
+    if (this.selected.size === 0 && this.anchor === null) return;
+    this.selected = new Set();
+    this.anchor = null;
+  }
+
+  /** Every message of the chosen conversations still in the list. */
+  selectedRows(): MailRow[] {
+    return this.threads
+      .filter((thread) => this.selected.has(thread.key))
+      .flatMap((thread) => thread.rows);
+  }
+
+  /**
+   * What an action applies to: the chosen conversations when more than one
+   * is chosen, else the given conversation or the open one.
+   */
+  actionRows(fallback?: MailThread): MailRow[] {
+    const chosen = this.threads.filter((thread) => this.selected.has(thread.key));
+    if (chosen.length > 1) return chosen.flatMap((thread) => thread.rows);
+    if (fallback) return [...fallback.rows];
+    const openKey = this.open?.row.key;
+    const open = openKey
+      ? this.threads.find((thread) => thread.rows.some((row) => row.key === openKey))
+      : undefined;
+    return open ? [...open.rows] : [];
   }
 
   // Folders (T-357) -----------------------------------------------------------
@@ -1010,6 +1079,7 @@ export class MailStore {
     }
     this.markPending(rows, false);
     if (unconfirmed.length) this.permanentDelete = unconfirmed;
+    if (allOk) this.clearSelection();
     return allOk;
   }
 

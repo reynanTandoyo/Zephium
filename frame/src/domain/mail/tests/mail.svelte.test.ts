@@ -926,3 +926,120 @@ test("system folders are protected and labels are not", async () => {
   expect(store.isProtected(byPath("Projects/Alpha"))).toBe(false);
   store.dispose();
 });
+
+// Choosing several conversations (T-358) ------------------------------------
+
+/** Five single-message conversations in one inbox, newest first: uids 5..1. */
+async function fiveThreads() {
+  host.accounts.mockReturnValue(ok([account("a1")]));
+  host.folders.mockReturnValue(ok([folder("INBOX", "inbox"), folder("Work")]));
+  host.messages.mockReturnValue(
+    page([5, 4, 3, 2, 1].map((uid) => message(uid, { date: uid * 10, subject: `S${uid}` }))),
+  );
+  const store = new MailStore();
+  await store.start();
+  return store;
+}
+
+const uidsOf = (rows: readonly { message: { uid: number } }[]) => rows.map((r) => r.message.uid);
+
+test("toggling chooses and unchooses one conversation at a time", async () => {
+  const store = await fiveThreads();
+  const [t5, t4] = store.threads;
+  store.toggleSelect(t5!);
+  store.toggleSelect(t4!);
+  expect([...store.selected]).toEqual([t5!.key, t4!.key]);
+  store.toggleSelect(t5!);
+  expect([...store.selected]).toEqual([t4!.key]);
+  expect(store.anchor).toBe(t5!.key);
+  store.selectOnly(t4!);
+  expect([...store.selected]).toEqual([t4!.key]);
+  store.dispose();
+});
+
+test("a range runs from the anchor in list order, either way", async () => {
+  const store = await fiveThreads();
+  const threads = store.threads;
+  store.selectOnly(threads[1]!);
+  store.selectRange(threads[3]!);
+  expect(uidsOf(store.selectedRows())).toEqual([4, 3, 2]);
+  store.selectRange(threads[0]!);
+  expect(uidsOf(store.selectedRows())).toEqual([5, 4]);
+  // Without an anchor a range is just the one conversation.
+  store.clearSelection();
+  store.selectRange(threads[2]!);
+  expect(uidsOf(store.selectedRows())).toEqual([3]);
+  store.dispose();
+});
+
+test("chosen rows flatten whole conversations", async () => {
+  host.accounts.mockReturnValue(ok([account("a1")]));
+  host.folders.mockReturnValue(ok([folder("INBOX", "inbox")]));
+  host.messages.mockReturnValue(
+    page([
+      message(3, { date: 30, subject: "Re: Plan", in_reply_to: "<m1@x>", references: ["<m1@x>"] }),
+      message(2, { date: 20, subject: "Other" }),
+      message(1, { date: 10, subject: "Plan" }),
+    ]),
+  );
+  const store = new MailStore();
+  await store.start();
+  expect(store.threads).toHaveLength(2);
+  const [plan, other] = store.threads;
+  store.toggleSelect(plan!);
+  store.toggleSelect(other!);
+  expect(uidsOf(store.selectedRows()).toSorted()).toEqual([1, 2, 3]);
+  expect(uidsOf(store.actionRows()).toSorted()).toEqual([1, 2, 3]);
+  store.dispose();
+});
+
+test("with one conversation or none chosen, actions fall back to the given or open one", async () => {
+  const store = await fiveThreads();
+  const threads = store.threads;
+  host.message.mockReturnValue(new Promise(() => {}));
+  void store.openRow(threads[2]!.latest);
+  expect(uidsOf(store.actionRows())).toEqual([3]);
+  expect(uidsOf(store.actionRows(threads[4]))).toEqual([1]);
+  store.selectOnly(threads[0]!);
+  // One chosen conversation is not a multi-selection: the given one wins.
+  expect(uidsOf(store.actionRows(threads[4]))).toEqual([1]);
+  store.close();
+  store.clearSelection();
+  expect(store.actionRows()).toEqual([]);
+  store.dispose();
+});
+
+test("changing folder, searching, moving and deleting clear the choice", async () => {
+  const store = await fiveThreads();
+  const choose = () => {
+    store.toggleSelect(store.threads[0]!);
+    store.toggleSelect(store.threads[1]!);
+    expect(store.selected.size).toBe(2);
+  };
+  choose();
+  await store.select("a1", "Work");
+  expect(store.selected.size).toBe(0);
+  expect(store.anchor).toBeNull();
+
+  await store.select("a1", "INBOX");
+  choose();
+  host.search.mockReturnValue(ok([]));
+  await store.search("x");
+  expect(store.selected.size).toBe(0);
+  await store.search("");
+
+  choose();
+  // A refused move keeps the choice; a done move clears it.
+  host.move.mockReturnValueOnce(err("server_rejected"));
+  await store.move(store.selectedRows(), "Work");
+  expect(store.selected.size).toBe(2);
+  host.move.mockReturnValueOnce(ok(null));
+  await store.move(store.selectedRows(), "Work");
+  expect(store.selected.size).toBe(0);
+
+  choose();
+  host.del.mockReturnValueOnce(ok(null));
+  await store.remove(store.selectedRows());
+  expect(store.selected.size).toBe(0);
+  store.dispose();
+});
