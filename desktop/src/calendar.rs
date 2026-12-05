@@ -522,8 +522,8 @@ pub(crate) async fn calendar_set_visible(
     Ok(())
 }
 
-/// Occurrences overlapping `[from, to)` (RFC 3339 instants) in visible
-/// calendars, bounded in count and range.
+/// Runs a blocking event read off the async runtime; a panicked or
+/// cancelled job answers `Storage`.
 async fn run_blocking_events<F, T>(job: F) -> Result<T, CalendarError>
 where
     F: FnOnce() -> Result<T, CalendarError> + Send + 'static,
@@ -534,6 +534,8 @@ where
         .map_err(|_| CalendarError::Storage)?
 }
 
+/// Occurrences overlapping `[from, to)` (RFC 3339 instants) in visible
+/// calendars, bounded in count and range.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn calendar_events(
