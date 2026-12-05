@@ -4173,6 +4173,7 @@
   "accounts_add": "Konto hinzufügen",
   "accounts_list_note": "Schalte E-Mail oder Kalender aus, um nur diesen Teil von diesem Computer zu entfernen. Ein Google- oder Microsoft-Konto kann beides abdecken.",
   "accounts_page_note": "Alle E-Mail- und Kalenderkonten an einem Ort. Füge eines mit Google oder Microsoft hinzu, um mit einer Anmeldung beides zu erhalten.",
+  "accounts_signing_in_saving": "Anmeldung und Speichern Ihres Kontos...",
   "section_accounts": "Konten",
   "section_accounts_description": "E-Mail- und Kalenderkonten, Google, Microsoft und Postfächer mit Passwort, in einer Liste.",
   "mail_oauth_error_busy": "Eine andere Anmeldung läuft bereits.",

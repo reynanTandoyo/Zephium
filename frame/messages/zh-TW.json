@@ -4173,6 +4173,7 @@
   "accounts_add": "新增帳戶",
   "accounts_list_note": "關閉郵件或行事曆，只會從此電腦移除該部分。一個 Google 或 Microsoft 帳戶可同時用於兩者。",
   "accounts_page_note": "所有郵件和行事曆帳戶集中在一處。使用 Google 或 Microsoft 新增帳戶，一次登入即可同時取得兩者。",
+  "accounts_signing_in_saving": "正在登入並儲存您的帳戶...",
   "section_accounts": "帳戶",
   "section_accounts_description": "郵件和行事曆帳戶（Google、Microsoft 和密碼信箱）列在同一個清單中。",
   "mail_oauth_error_busy": "另一個登入已在進行中。",

@@ -4173,6 +4173,7 @@
   "accounts_add": "Ajouter un compte",
   "accounts_list_note": "Désactivez E-mail ou Agenda pour retirer seulement cette partie de cet ordinateur. Un compte Google ou Microsoft peut servir aux deux.",
   "accounts_page_note": "Tous les comptes e-mail et agenda au même endroit. Ajoutez-en un avec Google ou Microsoft pour avoir les deux avec une seule connexion.",
+  "accounts_signing_in_saving": "Connexion et enregistrement de votre compte...",
   "section_accounts": "Comptes",
   "section_accounts_description": "Comptes e-mail et agenda, Google, Microsoft et boîtes avec mot de passe, dans une seule liste.",
   "mail_oauth_error_busy": "Une autre connexion est déjà en cours.",

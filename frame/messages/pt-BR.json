@@ -4173,6 +4173,7 @@
   "accounts_add": "Adicionar conta",
   "accounts_list_note": "Desative E-mail ou Calendário para remover só essa parte deste computador. Uma conta Google ou Microsoft pode servir para os dois.",
   "accounts_page_note": "Todas as contas de e-mail e calendário em um só lugar. Adicione uma com Google ou Microsoft para ter os dois com uma única entrada.",
+  "accounts_signing_in_saving": "Entrando e salvando sua conta...",
   "section_accounts": "Contas",
   "section_accounts_description": "Contas de e-mail e calendário, Google, Microsoft e caixas com senha, em uma só lista.",
   "mail_oauth_error_busy": "Outro início de sessão já está em andamento.",
