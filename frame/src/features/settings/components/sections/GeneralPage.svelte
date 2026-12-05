@@ -64,7 +64,12 @@
   /></SettingsGroup
 >
 <SettingsGroup title={m.network_group()}><ProxyRows /></SettingsGroup>
-<SettingsGroup title={m.section_languages()}><LanguageRow /></SettingsGroup>
+<SettingsGroup title={m.section_languages()}
+  ><LanguageRow /><PreferenceSelect
+    id="general.time-format"
+    preference="ui.time-format"
+  /><PreferenceSelect id="general.week-start" preference="ui.week-start" /></SettingsGroup
+>
 <SettingsGroup title={m.general_data_group()}>
   <ImportBrowserData />
   <ExportBrowserData />

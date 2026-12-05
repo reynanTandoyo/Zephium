@@ -4,6 +4,7 @@ import { page } from "vitest/browser";
 import { createRawSnippet } from "svelte";
 import "$styles/global.css";
 import { preferences } from "$domain/preferences";
+import { applyLanguage } from "$shared/lib/locale.svelte";
 import { retryImage, newTabImage } from "$session/newtab-background.svelte";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { resourceTestServer } from "$shared/testing/resources/server";
@@ -110,7 +111,8 @@ beforeEach(async () => {
   retryImage();
   await page.viewport(1280, 1000);
 });
-afterEach(() => {
+afterEach(async () => {
+  await applyLanguage("en");
   preferences.dispose();
   retryImage();
   delete document.documentElement.dataset.theme;
@@ -152,7 +154,7 @@ test("defaults do no image work, and every figure and wordmark updates live and 
   await expect.poll(() => ntp.container.querySelector(".figures")).toBeNull();
   await preferences.set("ui.newtab-greeting", "true");
   await preferences.set("ui.newtab-name", "true");
-  await preferences.set("ui.newtab-clock-format", "24h");
+  await preferences.set("ui.time-format", "24h");
   await preferences.set("ui.newtab-clock", "false");
   await preferences.set("search.engine", "google");
   await settings.getByRole("button", { name: "Reset to default", exact: true }).click();
@@ -161,8 +163,51 @@ test("defaults do no image work, and every figure and wordmark updates live and 
   expect(preferences.value("ui.newtab-greeting")).toBe("false");
   expect(preferences.value("ui.newtab-name")).toBe("false");
   expect(preferences.value("ui.newtab-clock")).toBe("true");
-  expect(preferences.value("ui.newtab-clock-format")).toBe("system");
+  // The time format is shared (Settings > General): resetting the New Tab
+  // leaves it as chosen.
+  expect(preferences.value("ui.time-format")).toBe("24h");
   expect(preferences.value("search.engine")).toBe("google");
+});
+
+test("the clock follows the shared 12 or 24 hour setting without moving", async () => {
+  const rect = (el: Element) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return { x, y, width, height };
+  };
+  for (const theme of ["dark", "light"] as const) {
+    document.documentElement.dataset.theme = theme;
+    for (const lang of ["de", "ru"] as const) {
+      await applyLanguage(lang);
+      native.settings = { "ui.time-format": "12h" };
+      await preferences.init();
+      const ntp = await tab();
+      const when = () => ntp.container.querySelector<HTMLElement>(".when")!;
+      const time = () => ntp.container.querySelector<HTMLElement>(".time")!;
+      await expect.poll(() => ntp.container.querySelector(".when .period")).not.toBeNull();
+      expect(time().textContent).toMatch(/\d{1,2}:\d{2}/u);
+      const before = rect(when());
+      const frame = rect(ntp.container);
+      expect(before.x).toBeGreaterThanOrEqual(frame.x - 0.5);
+      expect(before.x + before.width).toBeLessThanOrEqual(frame.x + frame.width + 0.5);
+
+      await preferences.set("ui.time-format", "24h");
+      await expect.poll(() => ntp.container.querySelector(".when .period")).toBeNull();
+      expect(time().textContent).toMatch(/^\d{2}:\d{2}$/u);
+      const after = rect(when());
+      expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(0.5);
+      // The old New Tab setting no longer steers the clock.
+      await preferences.set("ui.newtab-clock-format", "12h");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(ntp.container.querySelector(".when .period")).toBeNull();
+
+      ntp.unmount();
+      preferences.dispose();
+    }
+  }
+  await applyLanguage("en");
 });
 
 test("a custom background uses one sized local image, no sky decode or frost, and dims live", async () => {

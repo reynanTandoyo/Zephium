@@ -8,7 +8,7 @@
   import type { IconRef } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import { preferences } from "$domain/preferences";
-  import { countdown, focus } from "$domain/time";
+  import { countdown, focus, timeOptions } from "$domain/time";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import Menu, { type MenuEntry } from "$shared/ui/Menu";
@@ -45,9 +45,11 @@
   );
   let ends = $derived(
     session?.phase_ends_at
-      ? new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(
-          new Date(session.phase_ends_at),
-        )
+      ? new Intl.DateTimeFormat(undefined, {
+          hour: "numeric",
+          minute: "2-digit",
+          ...timeOptions(),
+        }).format(new Date(session.phase_ends_at))
       : "",
   );
   let phaseLabel = $derived(

@@ -1,5 +1,5 @@
 import type { TimeBucketView } from "$shared/ipc/bindings";
-import { dateOfDay, elapsedBuckets, type Period } from "$domain/time";
+import { dateOfDay, elapsedBuckets, timeOptions, type Period } from "$domain/time";
 
 export interface Totals {
   browse: number;
@@ -52,11 +52,11 @@ export function dailyAverage(period: Period, current: Totals, now = new Date()):
   return elapsed > 0 ? current.all / elapsed : null;
 }
 
-const hourFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric" });
-
-/** The bucket as the readout names it: "2 – 3 PM", "Tuesday, Sep 30". */
+/** The bucket as the readout names it: "2 – 3 PM", "Tuesday, Sep 30". Hours
+ *  follow the time format in Settings > General. */
 export function describeBucket(period: Period, index: number): string {
   if (period.span === "day") {
+    const hourFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", ...timeOptions() });
     const start = new Date(2000, 0, 1, index);
     // The last hour ends on the next day, which a range would spell out in
     // full dates; it is still just the hour before midnight.

@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   breakMinutes,
   countdown,
   dateOfDay,
   elapsedBuckets,
   firstDayOfWeek,
+  hourLabel,
   liveBucket,
   localDay,
   localMs,
@@ -14,6 +15,15 @@ import {
   shiftPeriod,
   weekStart,
 } from "../time-model";
+import type { PreferenceFixture } from "$shared/testing/preferences.svelte";
+
+const prefs = vi.hoisted(() => ({ state: null as unknown as PreferenceFixture }));
+
+vi.mock("$domain/preferences", async () => {
+  const { PreferenceFixture } = await import("$shared/testing/preferences.svelte");
+  prefs.state = new PreferenceFixture();
+  return { preferences: prefs.state };
+});
 
 describe("local time", () => {
   it("counts local days from the epoch the way native counts local hours", () => {
@@ -92,5 +102,17 @@ describe("modePlace", () => {
     expect(modePlace("mail.example.com")).toBeNull();
     expect(modePlace("")).toBeNull();
     expect(normalizeSite("@mail")).toBeNull();
+  });
+});
+
+describe("hour labels", () => {
+  it("follow the time format chosen in Settings", () => {
+    prefs.state.values["ui.time-format"] = "12h";
+    expect(hourLabel(21)).toMatch(/^9\sPM$/u);
+    expect(hourLabel(0)).toMatch(/^12\sAM$/u);
+    prefs.state.values["ui.time-format"] = "24h";
+    expect(hourLabel(21)).toBe("21");
+    expect(hourLabel(0)).toBe("00");
+    prefs.state.reset();
   });
 });
