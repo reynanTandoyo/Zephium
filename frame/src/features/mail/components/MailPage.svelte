@@ -19,9 +19,14 @@
   import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
   import Refresh01Icon from "@hugeicons/core-free-icons/Refresh01Icon";
   import SpamIcon from "@hugeicons/core-free-icons/SpamIcon";
+  import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
   import * as m from "$shared/i18n/messages";
   import type { AddedAccounts } from "$domain/account-setup";
-  import { mailtoInbox, MailStore, type MailRow, type MailThread } from "$domain/mail";
+  import { AiApps, askRequest, type AskRequest } from "$domain/ai";
+  import { preferences } from "$domain/preferences";
+  import { tabs } from "$domain/tabs";
+  import * as tools from "$session/tools.svelte";
+  import { mailAskRefs, mailtoInbox, MailStore, type MailRow, type MailThread } from "$domain/mail";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
@@ -175,6 +180,8 @@
 
   function onkeydown(event: KeyboardEvent) {
     if (view !== "mail" || store.compose) return;
+    // An open menu (Move, Ask AI) keeps its own arrows, letters and Enter.
+    if (event.target instanceof Element && event.target.closest("[role=menu]")) return;
     const action = shortcutFor(event);
     if (!action) return;
     event.preventDefault();
@@ -188,6 +195,40 @@
   }
 
   const selectedRows = (): MailRow[] => (row ? [row] : []);
+
+  // Ask AI (T-454): offered only while AI is on, outside a private window, and
+  // an AI app on this PC is installed and signed in. Choosing an action hands
+  // the Ask panel the preset and the ids of the mail; it reads nothing here.
+  const aiApps = new AiApps();
+  onMount(() => {
+    void aiApps.scan(false);
+    return () => aiApps.dispose();
+  });
+  const aiUsable = $derived(
+    preferences.aiEnabled() &&
+      tabs.profile()?.kind !== "incognito" &&
+      !!aiApps.apps?.some((app) => app.state === "ready"),
+  );
+  const askEntries = $derived<MenuEntry[]>([
+    { kind: "item", id: "summarize", label: m.assist_suggest_summarize() },
+    { kind: "item", id: "draft_reply", label: m.assist_mail_menu_draft_reply() },
+    { kind: "item", id: "translate", label: m.assist_mail_menu_translate() },
+  ]);
+
+  /** The one place a Mail AI action starts, from the toolbar or a menu row. */
+  function askAi(preset: AskRequest["preset"]) {
+    const open = row;
+    if (!open || !aiUsable) return;
+    const thread = store.threads.find((t) => t.rows.some((r) => r.key === open.key));
+    const mail = mailAskRefs({
+      open: { row: open },
+      threadRows: thread?.rows ?? [],
+      selectedRows: selectedRows(),
+    });
+    if (!mail) return;
+    askRequest.set({ preset, mail });
+    tools.open("ai");
+  }
 </script>
 
 <!-- Keys work with focus anywhere on the page, including after the focused row left. -->
@@ -345,6 +386,23 @@
             disabled={!row}
             onclick={() => void store.remove(selectedRows())}
           />
+          <!-- A slot of its own size is always there, so nothing in the bar
+               moves when the AI becomes usable or a message opens. -->
+          <span class="ask-slot" data-ask-slot>
+            {#if aiUsable && row}<Menu
+                label={m.assist_mail_ask()}
+                entries={askEntries}
+                align="end"
+                triggerClass="mail-move mail-ask"
+                onselect={(id) => askAi(id as AskRequest["preset"])}
+              >
+                {#snippet trigger()}<Icon icon={SparklesIcon} size={16} />{/snippet}
+              </Menu>{:else if aiUsable}<IconButton
+                icon={SparklesIcon}
+                label={m.assist_mail_ask()}
+                disabled
+              />{/if}
+          </span>
         </div>
 
         {#if store.notice}
@@ -540,6 +598,14 @@
     background: transparent;
     color: inherit;
     cursor: pointer;
+  }
+
+  .ask-slot {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    inline-size: 28px;
+    block-size: 28px;
   }
 
   .bar :global(.mail-move:hover) {
