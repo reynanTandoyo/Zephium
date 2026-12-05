@@ -393,6 +393,64 @@ async fn searches_a_folder_with_quoted_text() {
     );
 }
 
+#[tokio::test]
+async fn a_refused_search_is_an_error_not_an_empty_result() {
+    // T-525: async-imap's own `uid_search` read a tagged NO as "no hits".
+    let rig = rig();
+    fill_inbox(&rig, 3);
+    let a = account(true);
+    let uids = |hits: Vec<zephium_mail::model::MessageHeader>| {
+        hits.iter().map(|m| m.uid).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        uids(rig.engine.search(&a, "INBOX", "needle").await.unwrap()),
+        [3, 2, 1]
+    );
+    let connections = rig.server.connections();
+
+    // Hits, then a tagged NO: the partial hits never come back.
+    rig.server.hostile(Hostile::SearchNo);
+    let refused = rig.engine.search(&a, "INBOX", "needle").await.unwrap_err();
+    assert_eq!(refused, MailError::ServerRejected);
+    assert!(!format!("{refused} {refused:?}").contains("SERVER-SECRET"));
+
+    // A server that refuses outright, with no untagged line at all.
+    rig.server.hostile(Hostile::None);
+    rig.server.refuse("UID");
+    assert_eq!(
+        rig.engine.search(&a, "INBOX", "needle").await.unwrap_err(),
+        MailError::ServerRejected
+    );
+    rig.server.state.lock().unwrap().refuse_verb = None;
+
+    // Each reply was read to its own tag, so the same connection stays in
+    // step: the next search on it finds the hits again.
+    assert_eq!(
+        uids(rig.engine.search(&a, "INBOX", "needle").await.unwrap()),
+        [3, 2, 1]
+    );
+    assert_eq!(rig.server.connections(), connections);
+
+    // A BAD is a protocol fault, not an empty folder either. The engine
+    // distrusts that connection and tries once more on a fresh one.
+    rig.server.hostile(Hostile::SearchBad);
+    let bad = rig.engine.search(&a, "INBOX", "needle").await.unwrap_err();
+    assert_eq!(bad, MailError::Protocol);
+    assert!(!format!("{bad} {bad:?}").contains("SERVER-SECRET"));
+
+    rig.server.hostile(Hostile::None);
+    assert_eq!(
+        uids(rig.engine.search(&a, "INBOX", "needle").await.unwrap()),
+        [3, 2, 1]
+    );
+    assert!(rig
+        .engine
+        .search(&a, "INBOX", "absent")
+        .await
+        .unwrap()
+        .is_empty());
+}
+
 fn draft() -> Draft {
     Draft {
         to: vec![addr("bob@example.com")],

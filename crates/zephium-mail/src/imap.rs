@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use async_imap::imap_proto::types::NameAttribute;
+use async_imap::imap_proto::types::{MailboxDatum, NameAttribute, Response, Status};
 use async_imap::types::Flag;
 use async_imap::{Client, Session};
 use futures::TryStreamExt;
@@ -872,9 +872,7 @@ impl ImapSession {
     pub async fn search(&mut self, folder: &str, query: &str) -> Result<Vec<MessageHeader>> {
         let command = search_command(query)?;
         self.select(folder, false).await?;
-        self.arm(MAX_SEARCH_REPLY_BYTES);
-        let found = bounded(self.session.uid_search(&command)).await?;
-        self.drain_unsolicited();
+        let found = self.uid_search(&command).await?;
         let mut uids: Vec<u32> = found.into_iter().filter(|uid| *uid != 0).collect();
         uids.sort_unstable_by(|a, b| b.cmp(a));
         uids.truncate(MAX_SEARCH_HITS.min(MAX_PAGE as usize));
@@ -948,11 +946,54 @@ impl ImapSession {
         result
     }
 
+    /// `UID SEARCH <criteria>` in the selected folder: the UIDs the server
+    /// listed. The reply is read here rather than through async-imap's
+    /// `uid_search`, which stops at the tagged reply without looking at its
+    /// status, so a server `NO` came back as an empty result (T-525). A `NO`
+    /// is [`MailError::ServerRejected`], a `BAD` [`MailError::Protocol`].
+    async fn uid_search(&mut self, criteria: &str) -> Result<HashSet<u32>> {
+        self.arm(MAX_SEARCH_REPLY_BYTES);
+        let command = format!("UID SEARCH {criteria}");
+        let session = &mut self.session;
+        let result: std::result::Result<async_imap::error::Result<HashSet<u32>>, _> =
+            timeout(COMMAND_TIMEOUT, async {
+                let tag = session.run_command(&command).await?;
+                let mut found = HashSet::new();
+                loop {
+                    let Some(response) = session
+                        .read_response()
+                        .await
+                        .map_err(async_imap::error::Error::Io)?
+                    else {
+                        return Err(async_imap::error::Error::ConnectionLost);
+                    };
+                    match response.parsed() {
+                        Response::MailboxData(MailboxDatum::Search(uids)) => {
+                            found.extend(uids.iter().copied());
+                        }
+                        Response::Done {
+                            tag: done, status, ..
+                        } if *done == tag => {
+                            return match status {
+                                Status::Ok => Ok(found),
+                                Status::No => Err(async_imap::error::Error::No(String::new())),
+                                _ => Err(async_imap::error::Error::Bad(String::new())),
+                            };
+                        }
+                        // Unsolicited news (EXISTS, EXPUNGE, FETCH flags) is
+                        // dropped, as `drain_unsolicited` does after every command.
+                        _ => {}
+                    }
+                }
+            })
+            .await;
+        self.drain_unsolicited();
+        Ok(result??)
+    }
+
     /// The UIDs `UID SEARCH <criteria>` finds in the selected folder, sorted.
     async fn search_uids(&mut self, criteria: &str) -> Result<Vec<u32>> {
-        self.arm(MAX_SEARCH_REPLY_BYTES);
-        let found = bounded(self.session.uid_search(criteria)).await?;
-        self.drain_unsolicited();
+        let found = self.uid_search(criteria).await?;
         let mut uids: Vec<u32> = found.into_iter().filter(|uid| *uid != 0).collect();
         uids.sort_unstable();
         Ok(uids)
@@ -972,9 +1013,10 @@ impl ImapSession {
         Ok(())
     }
 
-    /// `UID SEARCH` that must find something: async-imap reads a tagged `NO`
-    /// to a search as an empty result, so when `STATUS` said the folder holds
-    /// matching messages an empty answer is taken as the server's refusal.
+    /// `UID SEARCH` that must find something: a refused search is already an
+    /// error, and when `STATUS` said the folder holds matching messages an
+    /// empty answer is still taken as the server's refusal, so a server whose
+    /// two answers disagree changes nothing.
     async fn search_expected(&mut self, criteria: &str, expected: u32) -> Result<Vec<u32>> {
         let uids = self.search_uids(criteria).await?;
         if uids.is_empty() && expected > 0 {
