@@ -20,7 +20,7 @@
     lead?: Snippet<[string]>;
     label: string;
     labelHidden?: boolean;
-    options: ReadonlyArray<{ value: string; label: string; disabled?: boolean }>;
+    options: ReadonlyArray<{ value: string; label: string; disabled?: boolean; group?: string }>;
     value?: string;
     disabled?: boolean;
     onchange?: (value: string) => void;
@@ -126,7 +126,10 @@
         collisionPadding={12}
       >
         <Select.Viewport class="ui-menu-viewport">
-          {#each options as option (option.value)}
+          {#each options as option, index (option.value)}
+            {#if option.group && option.group !== options[index - 1]?.group}
+              <div class="ui-menu-heading" role="presentation">{option.group}</div>
+            {/if}
             <Select.Item
               class="ui-menu-item"
               value={option.value}
