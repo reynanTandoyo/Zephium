@@ -202,7 +202,14 @@ test("switching Calendar on for a Google mailbox signs in again for the calendar
   native.calendarAccounts.mockResolvedValue(ok([]));
   native.builtIn.mockResolvedValue(["google"]);
   native.signIn.mockResolvedValue(
-    ok({ handle: "h1", provider: "google", client_id: "", tenant: null, expires_in_secs: 600 }),
+    ok({
+      handle: "h1",
+      provider: "google",
+      client_id: "",
+      tenant: null,
+      expires_in_secs: 600,
+      account_email: "me@gmail.com",
+    }),
   );
   native.addCalendar.mockResolvedValue(ok(googleCalendar()));
   render(AccountsList);
@@ -218,9 +225,8 @@ test("switching Calendar on for a Google mailbox signs in again for the calendar
   await vi.waitFor(() =>
     expect(native.signIn).toHaveBeenCalledExactlyOnceWith("google", "", null, null, ["calendar"]),
   );
-  await page.getByRole("button", { name: "Add account" }).click();
   await vi.waitFor(() =>
-    expect(native.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", "me@gmail.com"),
+    expect(native.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", "Me"),
   );
   await expect.element(page.getByText("Account added.")).toBeVisible();
 });

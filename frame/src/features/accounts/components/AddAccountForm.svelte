@@ -55,6 +55,17 @@
   const oauth = $derived(setup.oauthProvider !== null);
   const mailOn = $derived(setup.mailOn);
 
+  let reportedAuto = false;
+  $effect(() => {
+    const auto = setup.auto;
+    if (auto && !auto.calendarFailure && !reportedAuto) {
+      reportedAuto = true;
+      onadded(auto);
+    } else if (!auto) {
+      reportedAuto = false;
+    }
+  });
+
   async function add() {
     const added = await setup.add();
     // A calendar that failed after the mailbox was stored stays on screen to be read.
@@ -224,6 +235,9 @@
           </Button>
         {/if}
       </div>
+      {#if setup.phase === "signing_in" || setup.phase === "testing" || setup.phase === "adding"}
+        <p class="note" role="status">{m.accounts_signing_in_saving()}</p>
+      {/if}
       {#if setup.oauthFailure}
         <p class="problem" role="alert">
           {m.mail_oauth_failed({ reason: oauthReasonText(setup.oauthFailure) })} ({setup.oauthFailure})
@@ -369,7 +383,7 @@
         {m.accounts_done()}
       </Button>
     </div>
-  {:else if oauth || setup.serversReady || setup.manual}
+  {:else if !oauth && (setup.serversReady || setup.manual)}
     <div class="row">
       {#if mailOn || setup.showMailSwitch}
         <Button
