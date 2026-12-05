@@ -968,6 +968,65 @@ mod product {
         }
     }
 
+    /// App, model, pin and own title of conversations, in the fork database.
+    /// Best effort: a refused or failed write loses a label, never a chat.
+    struct ChatLabels(Arc<zephium_store::SqliteStore>);
+
+    impl ChatMeta for ChatLabels {
+        fn meta(&self, profile: &ProfileId, ids: &[String]) -> Vec<ChatLabel> {
+            let key = profile.to_string();
+            let ids = ids.to_vec();
+            self.0
+                .with_assist_meta(move |conn| {
+                    zephium_store::assist_meta::meta_for(conn, &key, &ids).unwrap_or_default()
+                })
+                .unwrap_or_default()
+                .into_iter()
+                .map(|label| ChatLabel {
+                    id: label.chat_id,
+                    app: label.app,
+                    model: label.model,
+                    pinned: label.pinned,
+                    title: label.title,
+                })
+                .collect()
+        }
+        fn record(&self, profile: &ProfileId, chat: &str, app: &str, model: &str) {
+            let key = profile.to_string();
+            let (chat, app, model) = (chat.to_owned(), app.to_owned(), model.to_owned());
+            let _ = self.0.with_assist_meta(move |conn| {
+                zephium_store::assist_meta::upsert_meta(conn, &key, &chat, &app, &model)
+            });
+        }
+        fn pin(&self, profile: &ProfileId, chat: &str, pinned: bool) -> bool {
+            let key = profile.to_string();
+            let chat = chat.to_owned();
+            self.0
+                .with_assist_meta(move |conn| {
+                    zephium_store::assist_meta::set_pinned(conn, &key, &chat, pinned)
+                        .unwrap_or(false)
+                })
+                .unwrap_or(false)
+        }
+        fn rename(&self, profile: &ProfileId, chat: &str, title: &str) -> bool {
+            let key = profile.to_string();
+            let (chat, title) = (chat.to_owned(), title.to_owned());
+            self.0
+                .with_assist_meta(move |conn| {
+                    zephium_store::assist_meta::set_title(conn, &key, &chat, &title)
+                        .unwrap_or(false)
+                })
+                .unwrap_or(false)
+        }
+        fn forget(&self, profile: &ProfileId, chat: &str) {
+            let key = profile.to_string();
+            let chat = chat.to_owned();
+            let _ = self.0.with_assist_meta(move |conn| {
+                zephium_store::assist_meta::delete_meta(conn, &key, &chat)
+            });
+        }
+    }
+
     /// Page styles in app settings, one key per profile and site, so no
     /// value outgrows the settings row.
     struct SettingStyles(Arc<zephium_store::SqliteStore>);
@@ -1096,11 +1155,42 @@ mod product {
             settings: Arc::new(Switches(app.clone())),
             work: Arc::new(DesktopHandoff(app.clone())),
             styles: Arc::new(SettingStyles(store.clone())),
-            conversations: Arc::new(Chats(store)),
-            chat_meta: Arc::new(NoChatMeta),
+            conversations: Arc::new(Chats(store.clone())),
+            chat_meta: Arc::new(ChatLabels(store)),
             diagnostics: Arc::new(Log),
         });
         let _ = SERVICE.set(service);
+    }
+
+    #[cfg(test)]
+    mod label_tests {
+        use super::*;
+
+        #[test]
+        fn chat_labels_record_pin_rename_and_forget_through_the_store() {
+            let dir = tempfile::tempdir().unwrap();
+            let store = Arc::new(zephium_store::SqliteStore::open(dir.path()).unwrap());
+            let labels = ChatLabels(store);
+            let profile = ProfileId::generate();
+            let ids = vec!["c1-1".to_owned()];
+            assert!(labels.meta(&profile, &ids).is_empty());
+            labels.record(&profile, "c1-1", "claude_code", "sonnet");
+            let found = labels.meta(&profile, &ids);
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].app, "claude_code");
+            assert_eq!(found[0].model, "sonnet");
+            assert!(!found[0].pinned);
+            assert!(labels.pin(&profile, "c1-1", true));
+            assert!(labels.rename(&profile, "c1-1", "Pricing"));
+            let found = labels.meta(&profile, &ids);
+            assert!(found[0].pinned);
+            assert_eq!(found[0].title, "Pricing");
+            assert_eq!(found[0].app, "claude_code");
+            assert!(!labels.rename(&profile, "c1-1", &"x".repeat(201)));
+            assert!(!labels.pin(&profile, "bad id", true));
+            labels.forget(&profile, "c1-1");
+            assert!(labels.meta(&profile, &ids).is_empty());
+        }
     }
 }
 
