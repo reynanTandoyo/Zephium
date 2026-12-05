@@ -18,10 +18,15 @@ export type CalendarResult<T = null> = { ok: true; value: T } | { ok: false; err
 
 export type LoadState = "idle" | "loading" | "ready" | "failed";
 export type Busy = "sync" | "account" | "save" | "delete" | "visibility" | null;
+export type CalendarView = "day" | "week" | "month" | "agenda";
+
+const IDLE_DISPOSE_MS = 15 * 60 * 1000;
 
 let accountList = $state.raw<CalendarAccountV1[]>([]);
 let calendarList = $state.raw<CalendarV1[]>([]);
 let occurrenceList = $state.raw<CalendarOccurrenceV1[]>([]);
+let currentView = $state<CalendarView>("week");
+let currentAnchor = $state<Date>(new Date());
 let cut = $state(false);
 let listsState = $state<LoadState>("idle");
 let eventsState = $state<LoadState>("idle");
@@ -37,6 +42,18 @@ let lifecycle = 0;
 let initialized = false;
 let initializing: Promise<void> | null = null;
 let unlisten: (() => void) | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Active calendar view, preserved across release/init. */
+export const view = (): CalendarView => currentView;
+/** Active calendar anchor date, preserved across release/init. */
+export const anchor = (): Date => currentAnchor;
+export function setView(next: CalendarView): void {
+  currentView = next;
+}
+export function setAnchor(next: Date): void {
+  currentAnchor = next;
+}
 
 /** Accounts and subscriptions, without secrets. */
 export const accounts = (): readonly CalendarAccountV1[] => accountList;
@@ -240,8 +257,12 @@ async function initialize(generation: number) {
 }
 
 export function init(): Promise<void> {
+  if (idleTimer !== null) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
   if (initializing !== null) return initializing;
-  if (initialized) return Promise.resolve();
+  if (initialized) return refresh();
   const generation = ++lifecycle;
   const task = initialize(generation).finally(() => {
     if (initializing === task) initializing = null;
@@ -250,7 +271,20 @@ export function init(): Promise<void> {
   return task;
 }
 
+/** Keeps state in memory for 15 minutes after the page unmounts, then disposes. */
+export function release(): void {
+  if (idleTimer !== null) clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    dispose();
+  }, IDLE_DISPOSE_MS);
+}
+
 export function dispose() {
+  if (idleTimer !== null) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
   lifecycle += 1;
   listsToken += 1;
   eventsToken += 1;
