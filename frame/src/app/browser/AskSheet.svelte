@@ -50,7 +50,7 @@
   .ask-sheet {
     position: absolute;
     z-index: 30;
-    inset-block: var(--caption-height, 0px) var(--sidebar-inset, 0px);
+    inset-block: var(--caption-height, 0) var(--sidebar-inset, 0);
     inset-inline-start: 0;
     display: flex;
     flex-direction: column;
