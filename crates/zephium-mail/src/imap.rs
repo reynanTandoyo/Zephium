@@ -906,6 +906,29 @@ impl ImapSession {
         Ok(())
     }
 
+    /// Creates a folder. `path` is its full name, levels joined by the
+    /// account's delimiter; a `NO` comes back as [`MailError::ServerRejected`].
+    pub async fn create_folder(&mut self, path: &str) -> Result<()> {
+        let wire = wire_name(path)?;
+        self.arm(MAX_REPLY_BYTES);
+        let result = bounded(self.session.create(&wire)).await;
+        self.drain_unsolicited();
+        result
+    }
+
+    /// Renames or moves a folder; the server moves everything below it too.
+    /// A `NO` comes back as [`MailError::ServerRejected`].
+    pub async fn rename_folder(&mut self, from: &str, to: &str) -> Result<()> {
+        let from = wire_name(from)?;
+        let to = wire_name(to)?;
+        // The selected folder may be the one that moves.
+        self.selected = None;
+        self.arm(MAX_REPLY_BYTES);
+        let result = bounded(self.session.rename(&from, &to)).await;
+        self.drain_unsolicited();
+        result
+    }
+
     /// Waits on IDLE in `folder` until the server reports a change, the renewal
     /// interval passes, or `stop` is notified. Returns the session for reuse.
     pub async fn watch(mut self, folder: &str, stop: &Notify) -> Result<(Self, WatchOutcome)> {

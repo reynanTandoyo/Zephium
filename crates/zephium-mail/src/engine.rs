@@ -97,6 +97,51 @@ macro_rules! with_session {
     }};
 }
 
+/// The longest name of one folder level, in characters.
+pub const MAX_FOLDER_LEAF_CHARS: usize = 255;
+
+/// The delimiter used when the server announced none.
+const DEFAULT_DELIMITER: char = '/';
+
+/// A folder level the person typed: trimmed, 1 to 255 characters, no control
+/// characters and no delimiter (that would make it two levels).
+fn leaf_name(name: &str, delimiter: char) -> Result<&str> {
+    let leaf = name.trim();
+    let count = leaf.chars().count();
+    if count == 0
+        || count > MAX_FOLDER_LEAF_CHARS
+        || leaf.chars().any(char::is_control)
+        || leaf.contains(delimiter)
+    {
+        return Err(MailError::InvalidInput);
+    }
+    Ok(leaf)
+}
+
+/// `path` is `ancestor` itself or lies below it.
+fn within(path: &str, ancestor: &str, delimiter: char) -> bool {
+    path.strip_prefix(ancestor)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(delimiter))
+}
+
+/// INBOX and the special-use folders are never renamed, moved or deleted.
+fn protected(folder: &Folder) -> bool {
+    folder.role != FolderRole::Other || folder.path.eq_ignore_ascii_case("INBOX")
+}
+
+fn delimiter_near(folders: &[Folder], near: Option<&Folder>) -> char {
+    near.and_then(|folder| folder.delimiter)
+        .or_else(|| folders.iter().find_map(|folder| folder.delimiter))
+        .unwrap_or(DEFAULT_DELIMITER)
+}
+
+fn find<'a>(folders: &'a [Folder], path: &str) -> Result<&'a Folder> {
+    folders
+        .iter()
+        .find(|folder| folder.path == path)
+        .ok_or(MailError::NotFound)
+}
+
 fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -325,6 +370,64 @@ impl MailEngine {
         query: &str,
     ) -> Result<Vec<MessageHeader>> {
         with_session!(self, account, |session| session.search(folder, query))
+    }
+
+    /// Creates the folder `name` at the top level or under `parent`, and
+    /// returns its full path. The name is one level (see [`MAX_FOLDER_LEAF_CHARS`]);
+    /// a missing parent is [`MailError::NotFound`].
+    pub async fn create_folder(
+        &self,
+        account: &Account,
+        parent: Option<&str>,
+        name: &str,
+    ) -> Result<String> {
+        let folders = with_session!(self, account, |session| session.list_folders(false))?;
+        let parent = parent.map(|path| find(&folders, path)).transpose()?;
+        let delimiter = delimiter_near(&folders, parent);
+        let leaf = leaf_name(name, delimiter)?;
+        let path = match parent {
+            Some(parent) => format!("{}{delimiter}{leaf}", parent.path),
+            None => leaf.to_owned(),
+        };
+        let target = path.as_str();
+        with_session!(self, account, |session| session.create_folder(target))?;
+        Ok(path)
+    }
+
+    /// Renames the folder at `path` to `new_name` and puts it under
+    /// `new_parent` (`None` is the top level; pass the current parent to only
+    /// rename). Returns the new path. INBOX, special-use folders and folders
+    /// holding one are refused, as is a move into the folder itself or below it.
+    pub async fn rename_folder(
+        &self,
+        account: &Account,
+        path: &str,
+        new_parent: Option<&str>,
+        new_name: &str,
+    ) -> Result<String> {
+        let folders = with_session!(self, account, |session| session.list_folders(false))?;
+        let source = find(&folders, path)?;
+        let delimiter = delimiter_near(&folders, Some(source));
+        if folders
+            .iter()
+            .any(|folder| within(&folder.path, path, delimiter) && protected(folder))
+        {
+            return Err(MailError::InvalidInput);
+        }
+        let leaf = leaf_name(new_name, delimiter)?;
+        let target = match new_parent {
+            Some(parent) if within(parent, path, delimiter) => {
+                return Err(MailError::InvalidInput);
+            }
+            Some(parent) => format!("{}{delimiter}{leaf}", find(&folders, parent)?.path),
+            None => leaf.to_owned(),
+        };
+        if target == path {
+            return Ok(target);
+        }
+        let to = target.as_str();
+        with_session!(self, account, |session| session.rename_folder(path, to))?;
+        Ok(target)
     }
 
     async fn role_path(&self, account: &Account, role: FolderRole) -> Result<Option<String>> {
