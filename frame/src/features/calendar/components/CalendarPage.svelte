@@ -51,7 +51,7 @@
   } from "$domain/calendar";
   import type { CalendarEventDraftV1 } from "$shared/ipc/bindings";
   import { tabs } from "$domain/tabs";
-  import { firstDayOfWeek } from "$domain/time";
+  import { firstWeekday } from "$domain/time";
   import AgendaList from "./AgendaList.svelte";
   import CalendarList from "./CalendarList.svelte";
   import EventDetails from "./EventDetails.svelte";
@@ -79,9 +79,9 @@
     | { kind: "scope"; action: "edit" | "move" | "delete"; event: PlacedEvent; start: Date | null }
     | { kind: "accounts" };
 
-  // Weeks start where the locale says (1 is Monday … 7 is Sunday); the date
-  // maths counts from Sunday as 0.
-  const firstDay = firstDayOfWeek() % 7;
+  // Weeks start on the day chosen in Settings > General, else where the
+  // locale says; counted from Sunday as 0.
+  const firstDay = $derived(firstWeekday());
 
   const view = $derived(calendar.view());
   const anchor = $derived(startOfDay(calendar.anchor()));

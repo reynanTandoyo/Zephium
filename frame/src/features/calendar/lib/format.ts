@@ -2,6 +2,7 @@ import { getLocale } from "$shared/i18n/runtime";
 import * as m from "$shared/i18n/messages";
 import type { CalendarFault, CalendarView, PlacedEvent } from "$domain/calendar";
 import { addDays, dayNumber } from "$domain/calendar";
+import { formatHour, timeOptions } from "$domain/time";
 
 export { safeColor } from "$domain/calendar";
 
@@ -17,12 +18,12 @@ export const dayTitle = (date: Date) =>
   formatter({ weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(date);
 export const dayHeading = (date: Date) =>
   formatter({ weekday: "long", day: "numeric", month: "long" }).format(date);
+/** A time of day in the chosen time format (Settings > General). */
 export const timeLabel = (date: Date) =>
-  formatter({ hour: "numeric", minute: "2-digit" }).format(date);
+  formatter({ hour: "numeric", minute: "2-digit", ...timeOptions() }).format(date);
 
 /** The hour label of a grid row, such as `9 AM` or `09:00`. */
-export const hourLabel = (hour: number) =>
-  formatter({ hour: "numeric" }).format(new Date(2026, 0, 1, hour));
+export const hourLabel = (hour: number) => formatHour(hour);
 
 /** The title above a view: the month, the day, or the span of days. */
 export function viewTitle(view: CalendarView, days: readonly Date[], anchor: Date): string {
@@ -46,13 +47,14 @@ export function eventWhen(event: PlacedEvent): string {
   }
   const sameDay = dayNumber(event.start) === dayNumber(event.end);
   if (sameDay)
-    return `${dayTitle(event.start)} · ${formatter({ hour: "numeric", minute: "2-digit" }).formatRange(event.start, event.end)}`;
+    return `${dayTitle(event.start)} · ${formatter({ hour: "numeric", minute: "2-digit", ...timeOptions() }).formatRange(event.start, event.end)}`;
   return formatter({
     weekday: "short",
     day: "numeric",
     month: "short",
     hour: "numeric",
     minute: "2-digit",
+    ...timeOptions(),
   }).formatRange(event.start, event.end);
 }
 
