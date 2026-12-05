@@ -47,18 +47,21 @@ test("Calendar toolbar IconButton shows the shared tooltip on hover and focus wi
   const prevBefore = rect(prevBtn);
   const nextBefore = rect(nextBtn);
 
-  vi.useFakeTimers();
   prevBtn.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
-  vi.advanceTimersByTime(450);
+  await vi.waitFor(
+    () => {
+      const tip = document.querySelector('[role="tooltip"]') as HTMLElement | null;
+      expect(tip?.hidden).toBe(false);
+      expect(tip?.textContent).toContain("Previous");
+    },
+    { timeout: 1000 },
+  );
   const tip = document.querySelector('[role="tooltip"]') as HTMLElement;
-  expect(tip.hidden).toBe(false);
-  expect(tip.textContent).toContain("Previous");
   expect(rect(prevBtn)).toEqual(prevBefore);
   expect(rect(nextBtn)).toEqual(nextBefore);
 
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   expect(tip.hidden).toBe(true);
-  vi.useRealTimers();
 
   // Keyboard focus-visible shows tooltip.
   prevBtn.focus();
@@ -122,12 +125,16 @@ for (const theme of ["dark", "light"] as const) {
       const label = prevBtn.getAttribute("aria-label") ?? "";
       const before = rect(prevBtn);
 
-      vi.useFakeTimers();
       prevBtn.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
-      vi.advanceTimersByTime(450);
+      await vi.waitFor(
+        () => {
+          const tip = document.querySelector('[role="tooltip"]') as HTMLElement | null;
+          expect(tip?.hidden).toBe(false);
+          expect(tip?.textContent).toContain(label);
+        },
+        { timeout: 1000 },
+      );
       const tip = document.querySelector('[role="tooltip"]') as HTMLElement;
-      expect(tip.hidden).toBe(false);
-      expect(tip.textContent).toContain(label);
       expect(rect(tip).width).toBeLessThanOrEqual(280);
       expect(rect(prevBtn)).toEqual(before);
     });
