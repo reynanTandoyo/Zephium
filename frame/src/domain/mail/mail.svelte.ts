@@ -1,3 +1,4 @@
+import { SvelteSet } from "svelte/reactivity";
 import { commands } from "$shared/ipc/bindings";
 import type {
   MailAccountUpdateV1,
@@ -150,7 +151,7 @@ export class MailStore {
    * The conversations chosen in the list, by thread key (T-358). A key whose
    * conversation left the list chooses nothing.
    */
-  selected = $state.raw<ReadonlySet<string>>(new Set());
+  readonly selected = new SvelteSet<string>();
   /** Where a Shift range starts: the last conversation chosen on its own. */
   anchor = $state<string | null>(null);
 
@@ -827,16 +828,15 @@ export class MailStore {
 
   /** Picks only this conversation; it becomes the anchor of a range. */
   selectOnly(thread: MailThread) {
-    this.selected = new Set([thread.key]);
+    this.selected.clear();
+    this.selected.add(thread.key);
     this.anchor = thread.key;
   }
 
   /** Adds or removes one conversation (Ctrl or Cmd click). */
   toggleSelect(thread: MailThread) {
-    const next = new Set(this.selected);
-    if (next.has(thread.key)) next.delete(thread.key);
-    else next.add(thread.key);
-    this.selected = next;
+    if (this.selected.has(thread.key)) this.selected.delete(thread.key);
+    else this.selected.add(thread.key);
     this.anchor = thread.key;
   }
 
@@ -850,12 +850,13 @@ export class MailStore {
       return;
     }
     const [low, high] = from <= to ? [from, to] : [to, from];
-    this.selected = new Set(keys.slice(low, high + 1));
+    this.selected.clear();
+    for (const key of keys.slice(low, high + 1)) this.selected.add(key);
   }
 
   clearSelection() {
     if (this.selected.size === 0 && this.anchor === null) return;
-    this.selected = new Set();
+    this.selected.clear();
     this.anchor = null;
   }
 
