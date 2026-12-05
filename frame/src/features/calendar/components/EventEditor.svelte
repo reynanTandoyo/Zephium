@@ -17,7 +17,7 @@
   import { formToDraft, type EventForm, type Scope } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
   import type { CalendarEventDraftV1 } from "$shared/ipc/bindings";
-  import { faultText, reminderLabel } from "../lib/format";
+  import { faultText, reminderLabel, safeColor } from "../lib/format";
 
   let {
     initial,
@@ -37,7 +37,13 @@
     scope: Scope | null;
     /** True when the series's times and repeat rule cannot be changed here. */
     fixedTimes?: boolean;
-    calendars: readonly { id: string; name: string; oneReminder?: boolean }[];
+    calendars: readonly {
+      id: string;
+      name: string;
+      accountLabel?: string;
+      color?: string | null;
+      oneReminder?: boolean;
+    }[];
     pending: boolean;
     fault: CalendarFault | null;
     onsave: (calendar: string, draft: CalendarEventDraftV1) => void;
@@ -96,9 +102,18 @@
   {#if !editing && calendars.length > 1}
     <Select
       label={m.calendar_field_calendar()}
-      options={calendars.map((entry) => ({ value: entry.id, label: entry.name }))}
+      options={calendars.map((entry) => ({
+        value: entry.id,
+        label: entry.name,
+        group: entry.accountLabel,
+      }))}
       bind:value={form.calendarId}
-    />
+    >
+      {#snippet lead(id)}
+        {@const entry = calendars.find((item) => item.id === id)}
+        <span class="cal-dot" style:background={safeColor(entry?.color ?? null)}></span>
+      {/snippet}
+    </Select>
   {/if}
 
   <Switch
@@ -200,6 +215,14 @@
     margin: 0;
     font-size: var(--text-title);
     font-weight: 600;
+  }
+
+  .cal-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
   }
 
   .pair {
