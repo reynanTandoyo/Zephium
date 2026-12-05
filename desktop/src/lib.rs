@@ -2057,6 +2057,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail::mail_folders,
             mail::mail_sync,
             mail::mail_messages,
+            mail::mail_cached_messages,
             mail::mail_message,
             mail::mail_fetch_remote_images,
             mail::mail_set_account_order,

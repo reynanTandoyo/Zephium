@@ -2413,6 +2413,54 @@ pub(crate) async fn mail_messages(
     outcome.map_err(Into::into)
 }
 
+fn cached_folder_ok(folder: &str) -> bool {
+    !folder.is_empty() && folder.len() <= 256 && !folder.chars().any(char::is_control)
+}
+
+fn cached_page_from_rows(cached: &[MailMessageRecord], limit: u32) -> MailPageV1 {
+    let next_before = (cached.len() as u32 >= limit)
+        .then(|| cached.last().map(|row| row.uid))
+        .flatten();
+    MailPageV1 {
+        total: cached.len() as u32,
+        messages: cached
+            .iter()
+            .map(|row| message_out(&header_from_record(row)))
+            .collect(),
+        next_before,
+        from_cache: true,
+    }
+}
+
+/// A page of cached headers for one folder, newest first. Never touches IMAP;
+/// returns an empty page with `from_cache: true` when nothing is cached yet.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_cached_messages(
+    caller: WebviewWindow,
+    account: String,
+    folder: String,
+    page: MailPageRequestV1,
+) -> Reply<MailPageV1> {
+    let _permit = gate(&caller, "mail_cached_messages")?;
+    let started = std::time::Instant::now();
+    let outcome = async {
+        if !cached_folder_ok(&folder) {
+            return Err(MailError::InvalidInput);
+        }
+        let account = load_account(&account).await?;
+        let limit = page.limit.clamp(1, MAX_PAGE);
+        let (id, path, before) = (account.id.clone(), folder, page.before_uid);
+        let cached = db(move |cache| cache.cached_headers(&id, &path, before, limit))
+            .await
+            .unwrap_or_default();
+        Ok::<_, MailError>(cached_page_from_rows(&cached, limit))
+    }
+    .await;
+    log_ms("cached_messages", outcome.is_ok(), started);
+    outcome.map_err(Into::into)
+}
+
 /// One message with its body. Bodies are cached sealed after the first read.
 #[tauri::command]
 #[specta::specta]
@@ -3720,5 +3768,19 @@ Bcc: x"
             }),
             "mail: phase connect=12ms select=34ms fetch=56ms reused=true"
         );
+    }
+
+    #[test]
+    fn cached_messages_validates_folder_and_returns_empty_from_cache_page() {
+        assert!(cached_folder_ok("INBOX"));
+        assert!(!cached_folder_ok(""));
+        assert!(!cached_folder_ok("INBOX\r\n"));
+        let empty = cached_page_from_rows(&[], 50);
+        assert!(empty.from_cache);
+        assert!(empty.messages.is_empty());
+        assert_eq!(empty.total, 0);
+        assert_eq!(empty.next_before, None);
+        assert_eq!(admission(true, true), Err(MailErrorV1::Private));
+        assert_eq!(admission(false, false), Err(MailErrorV1::Disabled));
     }
 }
