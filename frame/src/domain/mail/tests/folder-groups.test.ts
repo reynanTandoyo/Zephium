@@ -11,6 +11,7 @@ function folder(name: string, role: MailFolderRoleV1 = "other"): MailFolderV1 {
     unread: 0,
     total: 0,
     selectable: true,
+    counts_known: true,
   };
 }
 

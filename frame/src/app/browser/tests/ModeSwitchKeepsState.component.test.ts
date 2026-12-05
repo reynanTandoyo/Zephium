@@ -44,6 +44,7 @@ const native = vi.hoisted(() => {
     unread: 0,
     total: 1,
     selectable: true,
+    counts_known: true,
   });
   return {
     ok,
