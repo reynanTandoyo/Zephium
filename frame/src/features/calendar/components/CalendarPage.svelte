@@ -25,6 +25,8 @@
   import {
     addDays,
     calendar,
+    calendarGroups,
+    defaultCalendarId,
     editPolicy,
     eventOpen,
     linkId,
@@ -37,6 +39,7 @@
     movedForm,
     placeAll,
     rangeOf,
+    rememberCalendar,
     startOfDay,
     stepAnchor,
     visibleDays,
@@ -105,13 +108,20 @@
 
   const placed = $derived(withUniqueIds(placeAll(calendar.occurrences())));
   const writable = $derived(calendar.writableCalendars());
+  // Writable calendars grouped by account, in account order: the editor's
+  // picker shows the account above its calendars.
+  const calendarChoices = $derived(calendarGroups(calendar.accounts(), calendar.calendars()));
   const editorCalendars = $derived(
-    writable.map((entry) => ({
-      ...entry,
-      oneReminder:
-        calendar.accounts().find((account) => account.id === entry.account_id)?.kind ===
-        "microsoft",
-    })),
+    calendarChoices.flatMap((group) => {
+      const oneReminder =
+        calendar.accounts().find((account) => account.id === group.account.id)?.kind ===
+        "microsoft";
+      return group.calendars.map((entry) => ({
+        ...entry,
+        accountLabel: group.account.label,
+        oneReminder,
+      }));
+    }),
   );
   const calendarName = (id: string) =>
     calendar.calendars().find((entry) => entry.id === id)?.name ?? "";
@@ -173,8 +183,9 @@
     panel = { kind: "details", id: event.id };
   }
 
-  const defaultCalendar = () =>
-    (writable.find((entry) => entry.visible) ?? writable[0])?.id ?? null;
+  /** The calendar a new event was last saved to, else the first writable
+   *  calendar of the first account. */
+  const defaultCalendar = () => defaultCalendarId(calendarChoices);
 
   function draftEvent(start: Date, end: Date, allDay = false) {
     if (panel?.kind === "editor" && panel.editing === null) {
@@ -289,6 +300,11 @@
     if (!result.ok) {
       panelFault = result.error;
       return;
+    }
+    if (!current.editing) {
+      // The next new event starts where this one went.
+      const account = calendar.calendars().find((entry) => entry.id === calendarId)?.account_id;
+      if (account) rememberCalendar(account, calendarId);
     }
     if (panel === current) close();
   }
