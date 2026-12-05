@@ -3,9 +3,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { applyLanguage } from "$shared/lib/locale.svelte";
-import CalendarPage from "$features/calendar/components/CalendarPage.svelte";
-import SettingsNavigation from "$features/settings/components/SettingsNavigation.svelte";
-import SidebarHeader from "$features/sidebar/components/SidebarHeader.svelte";
+import { loadCalendarPage } from "$features/calendar";
+import { SettingsNavigation } from "$features/settings";
+import { SidebarSearch } from "$features/sidebar";
 import { hideTooltip } from "../index";
 
 const ok = <T>(data: T) => ({ status: "ok" as const, data });
@@ -35,6 +35,7 @@ afterEach(async () => {
 });
 
 test("Calendar toolbar IconButton shows the shared tooltip on hover and focus without moving neighbours", async () => {
+  const { default: CalendarPage } = await loadCalendarPage();
   const screen = await render(CalendarPage, {});
   const prevBtn = screen
     .getByRole("button", { name: "Previous" })
@@ -97,7 +98,7 @@ test("Settings navigation IconButton shows the shared tooltip on hover without m
 });
 
 test("Sidebar rail IconButton shows the shared tooltip on hover without moving neighbours", async () => {
-  const screen = await render(SidebarHeader, { compact: true, ontoggle: vi.fn() });
+  const screen = await render(SidebarSearch, { compact: true });
   const iconBtn = screen.container.querySelector("button.icon-button") as HTMLButtonElement;
   expect(iconBtn).not.toBeNull();
   const label = iconBtn.getAttribute("aria-label") ?? "";
@@ -118,6 +119,7 @@ for (const theme of ["dark", "light"] as const) {
     test(`Calendar tooltip stays within bounds in ${locale} (${theme} theme)`, async () => {
       document.documentElement.dataset.theme = theme;
       await applyLanguage(locale);
+      const { default: CalendarPage } = await loadCalendarPage();
       const screen = await render(CalendarPage, {});
       const prevBtn = screen.container.querySelector(
         "header.toolbar button.icon-button",
