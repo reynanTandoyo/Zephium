@@ -161,7 +161,7 @@ test("a refused delete keeps the message and explains", async () => {
   native.del.mockResolvedValue(failed("server_rejected"));
   render(MailPage);
   await page.getByRole("button", { name: /Subject 1/u }).click();
-  await page.getByRole("button", { name: "Delete (#)" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
   expect(native.del).toHaveBeenCalledWith("acc-1", "INBOX", [1], false);
   await expect.element(page.getByText(/The server refused the request/u)).toBeVisible();
   // The message stays open, and nothing was removed on the server's refusal.
@@ -177,7 +177,7 @@ test("deleting where there is no Trash asks first, and only a yes removes anythi
   native.del.mockResolvedValueOnce(ok(null));
   render(MailPage);
   await page.getByRole("button", { name: /Subject 1/u }).click();
-  await page.getByRole("button", { name: "Delete (#)" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
   expect(native.del).toHaveBeenCalledTimes(1);
   expect(native.del).toHaveBeenLastCalledWith("acc-1", "INBOX", [1], false);
   await expect.element(page.getByRole("alertdialog")).toBeVisible();
@@ -188,7 +188,7 @@ test("deleting where there is no Trash asks first, and only a yes removes anythi
   expect(native.del).toHaveBeenCalledTimes(1);
   await expect.element(page.getByRole("heading", { name: "Subject 1" })).toBeVisible();
   // Asking again and confirming sends the permanent delete.
-  await page.getByRole("button", { name: "Delete (#)" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("button", { name: "Delete permanently" }).click();
   await vi.waitFor(() => expect(native.del).toHaveBeenCalledTimes(3));
   expect(native.del).toHaveBeenLastCalledWith("acc-1", "INBOX", [1], true);
@@ -212,7 +212,16 @@ test("shortcut keys act on the open message and tooltips name them", async () =>
   native.setFlags.mockResolvedValue(ok(null));
   render(MailPage);
   await page.getByRole("button", { name: /Subject 1/u }).click();
-  await expect.element(page.getByRole("button", { name: "Reply (R)" })).toBeVisible();
+  // The button is named for its action; the shortcut is in its tooltip (T-339).
+  const reply = page.getByRole("button", { name: "Reply", exact: true });
+  await expect.element(reply).toBeVisible();
+  expect(reply.element().getAttribute("title")).toBeNull();
+  await userEvent.hover(reply.element());
+  const tooltip = page.getByRole("tooltip");
+  await expect.element(tooltip).toBeVisible();
+  expect(tooltip.element().textContent).toBe("ReplyR");
+  expect(tooltip.element().querySelector("kbd")?.textContent).toBe("R");
+  await userEvent.unhover(reply.element());
   await userEvent.keyboard("s");
   await vi.waitFor(() =>
     expect(native.setFlags).toHaveBeenCalledWith("acc-1", "INBOX", [1], "flagged", true),

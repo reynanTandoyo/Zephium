@@ -58,6 +58,7 @@
   import Menu from "$shared/ui/Menu";
   import type { MenuEntry } from "$shared/ui/Menu";
   import SearchField from "$shared/ui/SearchField";
+  import { tooltip } from "$shared/ui/Tooltip";
   import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
   import FolderTree from "./FolderTree.svelte";
@@ -229,6 +230,17 @@
   }
 
   const selectedRows = (): MailRow[] => (row ? [row] : []);
+
+  /** Gives the menu trigger inside `box` the shared tooltip, keeping its own name. */
+  function triggerTooltip(box: HTMLElement, label: string) {
+    const button = box.querySelector<HTMLElement>("button");
+    if (!button) return;
+    const handle = tooltip(button, { label });
+    return {
+      update: (next: string) => handle.update({ label: next }),
+      destroy: () => handle.destroy(),
+    };
+  }
 </script>
 
 <!-- Keys work with focus anywhere on the page, including after the focused row left. -->
@@ -329,68 +341,74 @@
           </Button>
           <IconButton
             icon={MailReply01Icon}
-            label={tip(m.mail_action_reply(), KEYS.reply)}
+            label={m.mail_action_reply()}
+            keys={KEYS.reply}
             disabled={!row}
             onclick={() => store.startCompose("reply")}
           />
           <IconButton
             icon={MailReplyAll01Icon}
-            label={tip(m.mail_action_reply_all(), KEYS.reply_all)}
+            label={m.mail_action_reply_all()}
+            keys={KEYS.reply_all}
             disabled={!row}
             onclick={() => store.startCompose("reply_all")}
           />
           <IconButton
             icon={Forward01Icon}
-            label={tip(m.mail_action_forward(), KEYS.forward)}
+            label={m.mail_action_forward()}
+            keys={KEYS.forward}
             disabled={!row}
             onclick={() => store.startCompose("forward")}
           />
           <span class="gap"></span>
           <IconButton
             icon={row?.message.flags.seen === false ? MailOpen01Icon : MailRemove01Icon}
-            label={tip(
-              row?.message.flags.seen === false
-                ? m.mail_action_mark_read()
-                : m.mail_action_mark_unread(),
-              KEYS.toggle_read,
-            )}
+            label={row?.message.flags.seen === false
+              ? m.mail_action_mark_read()
+              : m.mail_action_mark_unread()}
+            keys={KEYS.toggle_read}
             disabled={!row || store.isPending(row.key)}
             onclick={() => row && void store.setSeen([row], !row.message.flags.seen)}
           />
           <IconButton
             icon={Flag01Icon}
-            label={tip(
-              row?.message.flags.flagged ? m.mail_action_unflag() : m.mail_action_flag(),
-              KEYS.toggle_flag,
-            )}
+            label={row?.message.flags.flagged ? m.mail_action_unflag() : m.mail_action_flag()}
+            keys={KEYS.toggle_flag}
             active={row?.message.flags.flagged ?? false}
             disabled={!row || store.isPending(row.key)}
             onclick={() => row && void store.setFlagged([row], !row.message.flags.flagged)}
           />
           <IconButton
             icon={Archive02Icon}
-            label={tip(m.mail_action_archive(), KEYS.archive)}
+            label={m.mail_action_archive()}
+            keys={KEYS.archive}
             disabled={!row}
             onclick={() => void store.moveToRole(selectedRows(), "archive")}
           />
-          <Menu
-            label={m.mail_action_move()}
-            entries={[{ kind: "heading", label: m.mail_move_heading() }, ...moveEntries]}
-            align="end"
-            triggerClass="mail-move"
-            onselect={(path) => void store.move(selectedRows(), path)}
-          >
-            {#snippet trigger()}<Icon icon={FolderTransferIcon} size={16} />{/snippet}
-          </Menu>
+          <!-- The trigger is drawn inside Menu; this box adds no layout and only
+               gives that button the shared tooltip (T-339). -->
+          <span class="move-tip" use:triggerTooltip={m.mail_action_move()}>
+            <Menu
+              label={m.mail_action_move()}
+              entries={[{ kind: "heading", label: m.mail_move_heading() }, ...moveEntries]}
+              align="end"
+              triggerClass="mail-move"
+              onselect={(path) => void store.move(selectedRows(), path)}
+            >
+              {#snippet trigger()}<Icon icon={FolderTransferIcon} size={16} />{/snippet}
+            </Menu>
+          </span>
           <IconButton
             icon={SpamIcon}
-            label={tip(m.mail_action_junk(), KEYS.junk)}
+            label={m.mail_action_junk()}
+            keys={KEYS.junk}
             disabled={!row}
             onclick={() => void store.moveToRole(selectedRows(), "junk")}
           />
           <IconButton
             icon={Delete02Icon}
-            label={tip(m.mail_action_delete(), KEYS.delete)}
+            label={m.mail_action_delete()}
+            keys={KEYS.delete}
             disabled={!row}
             onclick={() => void store.remove(selectedRows())}
           />
@@ -576,6 +594,10 @@
 
   .bar :global(.back) {
     display: none;
+  }
+
+  .move-tip {
+    display: contents;
   }
 
   .bar :global(.mail-move) {
