@@ -28,7 +28,7 @@ const makeStore = (acct = account): MailStore =>
 
 test("colour field has a visible label and aligns with Display name in en, de, ru and both themes", async () => {
   await page.viewport(900, 900);
-  render(MailSettings, { store: makeStore(), onadd: vi.fn(), onclose: vi.fn() });
+  render(MailSettings, { store: makeStore(), onadd: vi.fn() });
   await expect.element(page.getByText(account.email)).toBeVisible();
 
   for (const theme of ["dark", "light"] as const) {
@@ -79,7 +79,7 @@ test("display name shows derived placeholder when stored as email and never save
     display_name: "reynan.tandoyo@gmail.com",
   };
   const store = makeStore(emailAsName);
-  render(MailSettings, { store, onadd: vi.fn(), onclose: vi.fn() });
+  render(MailSettings, { store, onadd: vi.fn() });
   const input = page.getByLabelText("Display name");
   await expect.element(input).toHaveValue("");
   await expect.element(input).toHaveAttribute("placeholder", "Reynan Tandoyo");
@@ -98,7 +98,7 @@ test("clearing an existing display name saves the derived name instead of the ra
     display_name: "Custom Name",
   };
   const store = makeStore(named);
-  render(MailSettings, { store, onadd: vi.fn(), onclose: vi.fn() });
+  render(MailSettings, { store, onadd: vi.fn() });
   const input = page.getByLabelText("Display name");
   await expect.element(input).toHaveValue("Custom Name");
 
@@ -117,7 +117,7 @@ test("embedded Settings > Mail and Mail mode settings show the same aligned card
     document.body.appendChild(host);
     render(MailSettings, {
       target: host,
-      props: { store: makeStore(), embedded, onadd: vi.fn(), onclose: vi.fn() },
+      props: { store: makeStore(), embedded, onadd: vi.fn() },
     });
     await expect.element(page.getByText(account.email)).toBeVisible();
     const card = host.querySelector<HTMLElement>(".account")!;

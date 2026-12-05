@@ -23,7 +23,9 @@ const rect = (el: Element) => {
 };
 
 const makeThread = (uid: number, seen: boolean, acct = "a1"): MailThread => {
-  const msg = message(uid, { seen });
+  const msg = message(uid, {
+    flags: { seen, flagged: false, answered: false, draft: false, deleted: false },
+  });
   const row = { key: `${acct}:INBOX:${uid}`, account: acct, folder: "INBOX", message: msg };
   return {
     key: row.key,
