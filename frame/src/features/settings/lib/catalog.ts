@@ -152,6 +152,29 @@ export const fields = {
     description: m.pref_general_startup_pages_help,
     initial: "",
   },
+  "general.time-format": {
+    section: "general",
+    label: m.pref_time_format,
+    description: m.pref_time_format_help,
+    initial: "system",
+    options: [
+      { value: "system", label: m.pref_time_format_option_system },
+      { value: "12h", label: m.pref_time_format_option_12h },
+      { value: "24h", label: m.pref_time_format_option_24h },
+    ],
+  },
+  "general.week-start": {
+    section: "general",
+    label: m.pref_week_start,
+    description: m.pref_week_start_help,
+    initial: "system",
+    options: [
+      { value: "system", label: m.pref_week_start_option_system },
+      { value: "sunday", label: m.pref_week_start_option_sunday },
+      { value: "monday", label: m.pref_week_start_option_monday },
+      { value: "saturday", label: m.pref_week_start_option_saturday },
+    ],
+  },
   "network.proxy": {
     section: "general",
     label: m.pref_network_proxy,
