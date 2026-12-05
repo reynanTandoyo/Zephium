@@ -71,8 +71,8 @@
   // maths counts from Sunday as 0.
   const firstDay = firstDayOfWeek() % 7;
 
-  let view = $state<CalendarView>("week");
-  let anchor = $state(startOfDay(new Date()));
+  const view = $derived(calendar.view());
+  const anchor = $derived(startOfDay(calendar.anchor()));
   let panel = $state<Panel | null>(null);
   let panelFault = $state<CalendarFault | null>(null);
   let moveFault = $state<CalendarFault | null>(null);
@@ -84,7 +84,7 @@
     void calendar.init();
     return () => {
       eventOpen.clear();
-      calendar.dispose();
+      calendar.release();
     };
   });
 
@@ -150,8 +150,8 @@
     { value: "agenda", label: m.calendar_view_agenda() },
   ]);
 
-  const go = (day: Date) => (anchor = startOfDay(day));
-  const step = (direction: 1 | -1) => (anchor = stepAnchor(view, anchor, direction));
+  const go = (day: Date) => calendar.setAnchor(startOfDay(day));
+  const step = (direction: 1 | -1) => calendar.setAnchor(stepAnchor(view, anchor, direction));
   const today = () => go(new Date());
 
   function close() {
@@ -309,7 +309,7 @@
     const link = eventOpen.pending();
     if (!link) return;
     const at = parseCalendarTime(link.at);
-    if (at) anchor = startOfDay(at);
+    if (at) calendar.setAnchor(startOfDay(at));
   });
   $effect(() => {
     const link = eventOpen.pending();
@@ -326,7 +326,7 @@
   }
 
   function chooseView(next: string) {
-    view = next as CalendarView;
+    calendar.setView(next as CalendarView);
   }
 
   const SHORTCUTS: Record<string, CalendarView> = { d: "day", w: "week", m: "month", a: "agenda" };
@@ -353,7 +353,7 @@
     else if (event.key === "ArrowRight" || event.key === "ArrowDown") step(1);
     else if (key === "t") today();
     else if (key === "n" && writable.length > 0) createNow();
-    else if (key in SHORTCUTS) view = SHORTCUTS[key]!;
+    else if (key in SHORTCUTS) calendar.setView(SHORTCUTS[key]!);
     else return;
     event.preventDefault();
   }
@@ -469,7 +469,7 @@
           onmove={move}
           onopenday={(day) => {
             go(day);
-            view = "day";
+            calendar.setView("day");
           }}
         />
       {:else if view === "agenda"}

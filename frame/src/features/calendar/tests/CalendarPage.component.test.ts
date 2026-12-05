@@ -267,6 +267,8 @@ beforeEach(() => {
 
 afterEach(() => {
   eventOpen.clear();
+  calendar.setView("week");
+  calendar.setAnchor(startOfDay(new Date()));
   calendar.dispose();
   vi.clearAllMocks();
 });
@@ -1036,4 +1038,21 @@ test("Escape while an input method composes keeps the side panel open; a plain E
   expect(screen.container.querySelector(".panel")).not.toBeNull();
   send({});
   await vi.waitFor(() => expect(screen.container.querySelector(".panel")).toBeNull());
+});
+
+test("remounting CalendarPage restores view, anchor and events without a Loading state", async () => {
+  const first = await setup();
+  await first.getByRole("radio", { name: "Month" }).click();
+  await first.getByRole("button", { name: "Next" }).last().click();
+  const headingBefore = first.container.querySelector(".toolbar h1")!.textContent;
+  expect(calendar.view()).toBe("month");
+
+  await first.unmount();
+
+  const second = await render(CalendarPage);
+  await expect
+    .element(second.container.querySelector(".toolbar h1")!)
+    .toHaveTextContent(headingBefore!);
+  expect(calendar.view()).toBe("month");
+  expect(second.container.textContent).not.toContain("Loading");
 });
