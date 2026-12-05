@@ -93,6 +93,17 @@ function project(request: PageRequestView | null = null) {
   emitNativeEvent("itemsChanged", items);
 }
 
+// The Shell warms its heavy pages when the window is idle. A request that is
+// still in flight for a mocked module when the test file ends is aborted by the
+// browser and ends the run with "route.fulfill: Route is already handled" (T-519).
+beforeEach(() => {
+  vi.stubGlobal("requestIdleCallback", () => 0);
+  vi.stubGlobal("cancelIdleCallback", () => {});
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 beforeEach(async () => {
   await page.viewport(900, 700);
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
