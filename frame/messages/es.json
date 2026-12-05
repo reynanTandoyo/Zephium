@@ -4173,6 +4173,7 @@
   "accounts_add": "Añadir cuenta",
   "accounts_list_note": "Desactiva Correo o Calendario para quitar solo esa parte de este equipo. Una cuenta de Google o Microsoft puede servir para ambos.",
   "accounts_page_note": "Todas las cuentas de correo y calendario en un solo lugar. Añade una con Google o Microsoft para tener ambos con un solo inicio de sesión.",
+  "accounts_signing_in_saving": "Iniciando sesión y guardando tu cuenta...",
   "section_accounts": "Cuentas",
   "section_accounts_description": "Cuentas de correo y calendario, de Google, Microsoft y buzones con contraseña, en una sola lista.",
   "mail_oauth_error_busy": "Ya hay otro inicio de sesión en curso.",

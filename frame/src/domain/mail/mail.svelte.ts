@@ -99,6 +99,9 @@ export class MailStore {
   /** Accounts whose folder list could not be read. */
   folderFailures = $state.raw<readonly string[]>([]);
   selection = $state<MailSelection>({ account: ALL_INBOXES, folder: "INBOX" });
+  view = $state<"mail" | "settings" | "add">("mail");
+  searchText = $state("");
+  listScroll = $state(0);
   query = $state("");
   rows = $state.raw<readonly MailRow[]>([]);
   listState = $state<Load>("idle");
@@ -114,6 +117,7 @@ export class MailStore {
    */
   offline = $derived(this.fromCache || this.cut);
   loadingMore = $state(false);
+  refreshing = $state(false);
   syncing = $state(false);
   open = $state<OpenMessage | null>(null);
   compose = $state<ComposeSession | null>(null);
@@ -155,7 +159,10 @@ export class MailStore {
 
   /** Subscribes before the first read so a change in between is not lost. */
   async start() {
-    if (this.active) return;
+    if (this.active) {
+      await this.refreshQuietly();
+      return;
+    }
     this.active = true;
     const generation = ++this.generation;
     this.lifetime = new AbortController();
@@ -264,6 +271,16 @@ export class MailStore {
     return true;
   }
 
+  /** Refreshes folders and the current list in the background without switching to 'loading'. */
+  async refreshQuietly() {
+    if (!this.active || !this.accounts.length) return;
+    const generation = this.generation;
+    await Promise.all(this.accounts.map((account) => this.loadFolders(account.id)));
+    if (generation === this.generation && this.accounts.length) {
+      await this.loadList(true);
+    }
+  }
+
   /** Asks the servers for fresh folders and counts; the cache is shown meanwhile. */
   async sync() {
     if (this.syncing) return;
@@ -309,7 +326,7 @@ export class MailStore {
   }
 
   /** Reads the first page (or the search) of every source. */
-  async loadList() {
+  async loadList(quiet = false) {
     const sequence = ++this.listSequence;
     const generation = this.generation;
     const sources = this.sources();
@@ -317,10 +334,58 @@ export class MailStore {
     if (!sources.length) {
       this.rows = [];
       this.listState = "ready";
+      this.refreshing = false;
       return;
     }
-    this.listState = this.rows.length ? this.listState : "loading";
-    if (this.listState !== "ready") this.listState = "loading";
+    let hasCachedRows = false;
+    let cachedCmd: typeof commands.mailCachedMessages | null = null;
+    if (!query) {
+      try {
+        cachedCmd = commands.mailCachedMessages;
+      } catch {
+        cachedCmd = null;
+      }
+    }
+    if (cachedCmd) {
+      const readCached = cachedCmd;
+      const cachedResults = await Promise.all(
+        sources.map(async (source) => {
+          const outcome = await callMail(
+            () =>
+              readCached(source.account, source.folder, {
+                before_uid: null,
+                limit: PAGE_SIZE,
+              }),
+            READ_TIMEOUT,
+            this.lifetime.signal,
+          );
+          return { source, outcome };
+        }),
+      );
+      if (generation !== this.generation || sequence !== this.listSequence) return;
+      const cachedRows: MailRow[] = [];
+      const cachedCursors: Record<string, number | null> = {};
+      for (const { source, outcome } of cachedResults) {
+        if (outcome.ok === "aborted") return;
+        if (!outcome.ok || !outcome.value.messages.length) continue;
+        cachedCursors[`${source.account}/${source.folder}`] = outcome.value.next_before;
+        for (const message of outcome.value.messages) {
+          cachedRows.push(this.rowOf(source, message));
+        }
+      }
+      if (cachedRows.length > 0) {
+        hasCachedRows = true;
+        this.rows = cachedRows.toSorted(byNewest);
+        this.cursors = cachedCursors;
+        this.listState = "ready";
+        this.listError = null;
+        this.refreshing = true;
+      }
+    }
+    if (!hasCachedRows && !quiet) {
+      this.listState = this.rows.length ? this.listState : "loading";
+      if (this.listState !== "ready") this.listState = "loading";
+    }
     const results = await Promise.all(
       sources.map(async (source) => {
         if (query) {
@@ -345,6 +410,7 @@ export class MailStore {
     );
     // A newer request (a click, an event, a keystroke) outranks this answer.
     if (generation !== this.generation || sequence !== this.listSequence) return;
+    this.refreshing = false;
     const rows: MailRow[] = [];
     const cursors: Record<string, number | null> = {};
     let failure: MailFailure | null = null;
@@ -369,6 +435,12 @@ export class MailStore {
         live = true;
         for (const message of outcome.value) rows.push(this.rowOf(source, message));
       }
+    }
+    if (succeeded === 0 && hasCachedRows) {
+      this.fromCache = true;
+      if (unreachable(failure)) this.cut = true;
+      this.listState = "ready";
+      return;
     }
     this.cursors = cursors;
     this.fromCache = cached;

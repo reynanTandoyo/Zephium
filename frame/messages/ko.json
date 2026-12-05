@@ -4173,6 +4173,7 @@
   "accounts_add": "계정 추가",
   "accounts_list_note": "메일 또는 캘린더를 끄면 그 부분만 이 컴퓨터에서 제거됩니다. Google 또는 Microsoft 계정은 둘 다 사용할 수 있습니다.",
   "accounts_page_note": "모든 메일 및 캘린더 계정을 한곳에서. Google 또는 Microsoft로 추가하면 한 번의 로그인으로 둘 다 사용할 수 있습니다.",
+  "accounts_signing_in_saving": "로그인하고 계정을 저장하는 중...",
   "section_accounts": "계정",
   "section_accounts_description": "메일 및 캘린더 계정(Google, Microsoft, 비밀번호 메일함)을 하나의 목록으로 보여 줍니다.",
   "mail_oauth_error_busy": "다른 로그인이 이미 진행 중입니다.",

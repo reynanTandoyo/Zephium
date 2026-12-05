@@ -4173,6 +4173,7 @@
   "accounts_add": "添加账户",
   "accounts_list_note": "关闭邮件或日历，只会从此电脑移除该部分。一个 Google 或 Microsoft 账户可同时用于两者。",
   "accounts_page_note": "所有邮件和日历账户集中在一处。使用 Google 或 Microsoft 添加账户，一次登录即可同时获得两者。",
+  "accounts_signing_in_saving": "正在登录并保存您的账户...",
   "section_accounts": "账户",
   "section_accounts_description": "邮件和日历账户（Google、Microsoft 和密码邮箱）列在同一个列表中。",
   "mail_oauth_error_busy": "另一个登录已在进行中。",

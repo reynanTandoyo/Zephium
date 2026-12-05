@@ -42,6 +42,7 @@ const grant = (over = {}) => ({
   client_id: "",
   tenant: null,
   expires_in_secs: 600,
+  account_email: "me@gmail.com",
   ...over,
 });
 const mailAccount = {
@@ -152,17 +153,13 @@ test("one sign-in adds the mailbox and the calendar and reports both", async () 
   render(AddAccountForm, { onadded: added });
   await pickGoogle();
   await page.getByRole("button", { name: "Sign in with Google" }).click();
-  await vi.waitFor(() =>
-    expect(page.getByRole("button", { name: "Add account" }).element()).toBeEnabled(),
-  );
-  await page.getByRole("button", { name: "Add account" }).click();
   await vi.waitFor(() => expect(added).toHaveBeenCalledTimes(1));
   expect(added).toHaveBeenCalledWith({
     mail: mailAccount,
     calendar: calendarAccount,
     calendarFailure: null,
   });
-  expect(native.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", "me@gmail.com");
+  expect(native.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", "Me");
 });
 
 test("a calendar that fails after the mailbox was stored is explained and closes only on Done", async () => {
@@ -175,10 +172,6 @@ test("a calendar that fails after the mailbox was stored is explained and closes
   render(AddAccountForm, { onadded: added });
   await pickGoogle();
   await page.getByRole("button", { name: "Sign in with Google" }).click();
-  await vi.waitFor(() =>
-    expect(page.getByRole("button", { name: "Add account" }).element()).toBeEnabled(),
-  );
-  await page.getByRole("button", { name: "Add account" }).click();
   await expect
     .element(page.getByText(/Your mail was added, but the calendar was not/u))
     .toBeVisible();
@@ -190,6 +183,46 @@ test("a calendar that fails after the mailbox was stored is explained and closes
     calendar: null,
     calendarFailure: "unsupported",
   });
+});
+
+test("Test connection and Add account are hidden for Google and shown for password mailboxes", async () => {
+  render(AddAccountForm, { onadded: vi.fn(), oncancel: vi.fn() });
+  await page.getByRole("button", { name: "Enter servers manually" }).click();
+  await expect.element(page.getByRole("button", { name: "Test connection" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Add account" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Google / Gmail" }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Test connection" }))
+    .not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Add account" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+});
+
+test("a failed test after Google sign-in keeps the form open and shows the reason", async () => {
+  native.signIn.mockResolvedValue(ok(grant()));
+  native.test.mockResolvedValue(ok({ imap: "auth_failed", smtp: null }));
+  const added = vi.fn();
+  render(AddAccountForm, { onadded: added });
+  await pickGoogle();
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  expect(added).not.toHaveBeenCalled();
+});
+
+test("Google sign-in layout is stable in light and dark themes and supports keyboard focus", async () => {
+  render(AddAccountForm, { onadded: vi.fn(), oncancel: vi.fn() });
+  await pickGoogle();
+  const form = document.querySelector<HTMLElement>("form")!;
+  for (const theme of ["dark", "light"] as const) {
+    document.documentElement.dataset.theme = theme;
+    const before = rect(form);
+    const signInButton = page.getByRole("button", { name: "Sign in with Google" }).element();
+    (signInButton as HTMLElement).focus();
+    expect(document.activeElement).toBe(signInButton);
+    expect(rect(form)).toEqual(before);
+  }
+  delete document.documentElement.dataset.theme;
 });
 
 test("Calendar's form has no password method, starts on Google and can add the mailbox too", async () => {

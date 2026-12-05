@@ -201,6 +201,7 @@
       onadded={() => {
         go("list");
         void calendar.refresh();
+        if (!embedded) onclose?.();
       }}
       oncancel={() => go("list")}
     />

@@ -4173,6 +4173,7 @@
   "accounts_add": "アカウントを追加",
   "accounts_list_note": "メールまたはカレンダーをオフにすると、その部分だけをこのコンピュータから削除します。GoogleまたはMicrosoftのアカウントは両方に使えます。",
   "accounts_page_note": "メールとカレンダーのすべてのアカウントを1か所に。GoogleまたはMicrosoftで追加すると、1回のサインインで両方を使えます。",
+  "accounts_signing_in_saving": "サインインしてアカウントを保存しています...",
   "section_accounts": "アカウント",
   "section_accounts_description": "メールとカレンダーのアカウント(Google、Microsoft、パスワード付きメールボックス)を1つの一覧に表示します。",
   "mail_oauth_error_busy": "別のサインインが進行中です。",

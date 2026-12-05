@@ -4173,6 +4173,7 @@
   "accounts_add": "Hesap ekle",
   "accounts_list_note": "Yalnızca o bölümü bu bilgisayardan kaldırmak için E-posta veya Takvim anahtarını kapat. Bir Google veya Microsoft hesabı ikisine de hizmet edebilir.",
   "accounts_page_note": "Tüm e-posta ve takvim hesapları tek yerde. Tek oturum açmayla ikisini birden almak için Google veya Microsoft ile bir hesap ekle.",
+  "accounts_signing_in_saving": "Oturum açılıyor ve hesabınız kaydediliyor...",
   "section_accounts": "Hesaplar",
   "section_accounts_description": "E-posta ve takvim hesapları; Google, Microsoft ve parolalı posta kutuları tek listede.",
   "mail_oauth_error_busy": "Başka bir oturum açma işlemi zaten devam ediyor.",

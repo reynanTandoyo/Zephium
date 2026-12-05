@@ -47,12 +47,28 @@ pub struct Capabilities {
 }
 
 /// An authenticated session on one connection.
+/// Per-phase durations (in milliseconds) for a header read (T-393).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Timings {
+    /// Time spent connecting and authenticating (0 when an existing session was reused).
+    pub connect_ms: u64,
+    /// Time spent selecting the folder.
+    pub select_ms: u64,
+    /// Time spent fetching the headers.
+    pub fetch_ms: u64,
+    /// True when the engine reused an already-open IMAP session.
+    pub reused: bool,
+}
+
+/// One authenticated IMAP connection.
 pub struct ImapSession {
     session: Session<BoxStream>,
     caps: Capabilities,
     selected: Option<(String, bool)>,
     /// What this connection's server may still send for the current command.
     budget: Arc<ReadBudget>,
+    last_timings: Timings,
+    fresh: bool,
 }
 
 impl std::fmt::Debug for ImapSession {
@@ -366,6 +382,7 @@ impl ImapSession {
         username: &str,
         credential: &Credential,
     ) -> Result<Self> {
+        let connect_started = std::time::Instant::now();
         let stream = timeout(CONNECT_TIMEOUT * 2, connector.connect(endpoint)).await??;
         // Every byte the server sends is counted; see `metered`.
         let budget = ReadBudget::new(MAX_REPLY_BYTES);
@@ -399,6 +416,8 @@ impl ImapSession {
             caps: Capabilities::default(),
             selected: None,
             budget,
+            last_timings: Timings::default(),
+            fresh: true,
         };
         session.arm(MAX_REPLY_BYTES);
         let caps = bounded(session.session.capabilities()).await?;
@@ -408,7 +427,15 @@ impl ImapSession {
             uidplus: caps.has_str("UIDPLUS"),
             condstore: caps.has_str("CONDSTORE"),
         };
+        session.last_timings.connect_ms =
+            u64::try_from(connect_started.elapsed().as_millis()).unwrap_or(u64::MAX);
         Ok(session)
+    }
+
+    /// Timings recorded for the most recent header read on this session.
+    #[must_use]
+    pub fn last_timings(&self) -> Timings {
+        self.last_timings
     }
 
     /// What the server advertised at login.
@@ -629,13 +656,28 @@ impl ImapSession {
         before_uid: Option<u32>,
         limit: u32,
     ) -> Result<HeaderPage> {
+        let reused = !self.fresh;
+        let connect_ms = if self.fresh {
+            self.fresh = false;
+            self.last_timings.connect_ms
+        } else {
+            0
+        };
+        let select_started = std::time::Instant::now();
         let mailbox = self.select(folder, false).await?;
+        let select_ms = u64::try_from(select_started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let limit = limit.clamp(1, MAX_PAGE);
         let ceiling = mailbox
             .uid_next
             .map_or(u32::MAX, |next| next.saturating_sub(1));
         let top = before_uid.map_or(ceiling, |before| before.saturating_sub(1).min(ceiling));
         if mailbox.exists == 0 || top == 0 {
+            self.last_timings = Timings {
+                connect_ms,
+                select_ms,
+                fetch_ms: 0,
+                reused,
+            };
             return Ok(HeaderPage {
                 messages: Vec::new(),
                 next_before: None,
@@ -644,9 +686,17 @@ impl ImapSession {
             });
         }
         let low = top.saturating_sub(limit - 1).max(1);
+        let fetch_started = std::time::Instant::now();
         let messages = self
             .fetch_headers(&format!("{low}:{top}"), low, top)
             .await?;
+        let fetch_ms = u64::try_from(fetch_started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.last_timings = Timings {
+            connect_ms,
+            select_ms,
+            fetch_ms,
+            reused,
+        };
         Ok(HeaderPage {
             messages,
             next_before: (low > 1).then_some(low),

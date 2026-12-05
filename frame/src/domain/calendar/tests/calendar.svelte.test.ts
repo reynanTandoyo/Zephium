@@ -306,3 +306,34 @@ test("a reminder clicked while Calendar shows is taken once", async () => {
   dispose();
   expect(host.openRequested).toBeNull();
 });
+
+test("release keeps data, view and anchor within 15 minutes and disposes after 15 minutes", async () => {
+  vi.useFakeTimers();
+  try {
+    await init();
+    await setRange(...range);
+    const chosen = new Date("2026-06-15T00:00:00Z");
+    store.setView("month");
+    store.setAnchor(chosen);
+
+    store.release();
+    vi.advanceTimersByTime(10 * 60 * 1000);
+    await init();
+    expect(store.accounts().length).toBeGreaterThan(0);
+    expect(store.occurrences().length).toBeGreaterThan(0);
+    expect(store.listState()).toBe("ready");
+    expect(store.eventState()).toBe("ready");
+    expect(store.view()).toBe("month");
+    expect(store.anchor().getTime()).toBe(chosen.getTime());
+
+    store.release();
+    vi.advanceTimersByTime(15 * 60 * 1000);
+    expect(store.accounts()).toEqual([]);
+    expect(store.eventState()).toBe("idle");
+    expect(store.view()).toBe("month");
+    expect(store.anchor().getTime()).toBe(chosen.getTime());
+  } finally {
+    dispose();
+    vi.useRealTimers();
+  }
+});

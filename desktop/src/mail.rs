@@ -1291,6 +1291,35 @@ fn log(command: &str, ok: bool) {
     write_diagnostic(format_args!("mail: command={command} ok={ok}"));
 }
 
+fn diagnostic_line(command: &str, ok: bool, ms: u128) -> String {
+    let clean = if !command.is_empty()
+        && command.len() <= 32
+        && command
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    {
+        command
+    } else {
+        "unknown"
+    };
+    format!("mail: command={clean} ok={ok} ms={ms}")
+}
+
+fn phase_diagnostic_line(timings: zephium_mail::imap::Timings) -> String {
+    format!(
+        "mail: phase connect={}ms select={}ms fetch={}ms reused={}",
+        timings.connect_ms, timings.select_ms, timings.fetch_ms, timings.reused
+    )
+}
+
+fn log_ms(command: &str, ok: bool, started: std::time::Instant) {
+    // Numbers and closed command names only: never an address, host, folder, subject or URL.
+    write_diagnostic(format_args!(
+        "{}",
+        diagnostic_line(command, ok, started.elapsed().as_millis())
+    ));
+}
+
 /// Runs `job` on the storage thread.
 async fn db<R: Send + 'static>(
     job: impl FnOnce(&mut zephium_store::mail_cache::MailCache<'_>) -> CacheResult<R> + Send + 'static,
@@ -2283,6 +2312,7 @@ pub(crate) async fn mail_folders(
     account: String,
 ) -> Reply<Vec<MailFolderV1>> {
     let _permit = gate(&caller, "mail_folders")?;
+    let started = std::time::Instant::now();
     let app = caller.app_handle().clone();
     let outcome = async {
         let account = load_account(&account).await?;
@@ -2295,7 +2325,7 @@ pub(crate) async fn mail_folders(
         Ok::<_, MailError>(live.iter().map(folder_out).collect())
     }
     .await;
-    log("folders", outcome.is_ok());
+    log_ms("folders", outcome.is_ok(), started);
     outcome.map_err(Into::into)
 }
 
@@ -2304,6 +2334,7 @@ pub(crate) async fn mail_folders(
 #[specta::specta]
 pub(crate) async fn mail_sync(caller: WebviewWindow, account: String) -> Reply<Vec<MailFolderV1>> {
     let _permit = gate(&caller, "mail_sync")?;
+    let started = std::time::Instant::now();
     let app = caller.app_handle().clone();
     let outcome = async {
         let account = load_account(&account).await?;
@@ -2316,7 +2347,7 @@ pub(crate) async fn mail_sync(caller: WebviewWindow, account: String) -> Reply<V
         Ok::<_, MailError>(live.iter().map(folder_out).collect())
     }
     .await;
-    log("sync", outcome.is_ok());
+    log_ms("sync", outcome.is_ok(), started);
     outcome.map_err(Into::into)
 }
 
@@ -2330,15 +2361,17 @@ pub(crate) async fn mail_messages(
     page: MailPageRequestV1,
 ) -> Reply<MailPageV1> {
     let _permit = gate(&caller, "mail_messages")?;
+    let started = std::time::Instant::now();
     let outcome = async {
         let account = load_account(&account).await?;
         let limit = page.limit.clamp(1, MAX_PAGE);
         match runtime()
             .engine
-            .headers(&account, &folder, page.before_uid, limit)
+            .headers_timed(&account, &folder, page.before_uid, limit)
             .await
         {
-            Ok(live) => {
+            Ok((live, timings)) => {
+                write_diagnostic(format_args!("{}", phase_diagnostic_line(timings)));
                 let rows: Vec<MailMessageRecord> =
                     live.messages.iter().filter_map(message_record).collect();
                 let (id, path, validity) = (account.id.clone(), folder.clone(), live.uid_validity);
@@ -2376,7 +2409,55 @@ pub(crate) async fn mail_messages(
         }
     }
     .await;
-    log("messages", outcome.is_ok());
+    log_ms("messages", outcome.is_ok(), started);
+    outcome.map_err(Into::into)
+}
+
+fn cached_folder_ok(folder: &str) -> bool {
+    !folder.is_empty() && folder.len() <= 256 && !folder.chars().any(char::is_control)
+}
+
+fn cached_page_from_rows(cached: &[MailMessageRecord], limit: u32) -> MailPageV1 {
+    let next_before = (cached.len() as u32 >= limit)
+        .then(|| cached.last().map(|row| row.uid))
+        .flatten();
+    MailPageV1 {
+        total: cached.len() as u32,
+        messages: cached
+            .iter()
+            .map(|row| message_out(&header_from_record(row)))
+            .collect(),
+        next_before,
+        from_cache: true,
+    }
+}
+
+/// A page of cached headers for one folder, newest first. Never touches IMAP;
+/// returns an empty page with `from_cache: true` when nothing is cached yet.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_cached_messages(
+    caller: WebviewWindow,
+    account: String,
+    folder: String,
+    page: MailPageRequestV1,
+) -> Reply<MailPageV1> {
+    let _permit = gate(&caller, "mail_cached_messages")?;
+    let started = std::time::Instant::now();
+    let outcome = async {
+        if !cached_folder_ok(&folder) {
+            return Err(MailError::InvalidInput);
+        }
+        let account = load_account(&account).await?;
+        let limit = page.limit.clamp(1, MAX_PAGE);
+        let (id, path, before) = (account.id.clone(), folder, page.before_uid);
+        let cached = db(move |cache| cache.cached_headers(&id, &path, before, limit))
+            .await
+            .unwrap_or_default();
+        Ok::<_, MailError>(cached_page_from_rows(&cached, limit))
+    }
+    .await;
+    log_ms("cached_messages", outcome.is_ok(), started);
     outcome.map_err(Into::into)
 }
 
@@ -2390,12 +2471,13 @@ pub(crate) async fn mail_message(
     uid: u32,
 ) -> Reply<MailBodyV1> {
     let _permit = gate(&caller, "mail_message")?;
+    let started = std::time::Instant::now();
     let outcome = async {
         let account = load_account(&account).await?;
         Ok::<_, MailError>(body_out(&read_body(&account, &folder, uid).await?))
     }
     .await;
-    log("message", outcome.is_ok());
+    log_ms("message", outcome.is_ok(), started);
     outcome.map_err(Into::into)
 }
 
@@ -2742,13 +2824,14 @@ pub(crate) async fn mail_search(
     query: String,
 ) -> Reply<Vec<MailMessageV1>> {
     let _permit = gate(&caller, "mail_search")?;
+    let started = std::time::Instant::now();
     let outcome = async {
         let account = load_account(&account).await?;
         let found = runtime().engine.search(&account, &folder, &query).await?;
         Ok::<_, MailError>(found.iter().map(message_out).collect())
     }
     .await;
-    log("search", outcome.is_ok());
+    log_ms("search", outcome.is_ok(), started);
     outcome.map_err(Into::into)
 }
 
@@ -3656,5 +3739,48 @@ Bcc: x"
         let (start, stop) = watcher_plan(true, &running, &accounts, &restored);
         assert_eq!(start, vec!["acc-2".to_owned()]);
         assert!(stop.is_empty());
+    }
+
+    #[test]
+    fn diagnostic_line_formats_duration_and_sanitises_command_name() {
+        assert_eq!(
+            diagnostic_line("messages", true, 42),
+            "mail: command=messages ok=true ms=42"
+        );
+        assert_eq!(
+            diagnostic_line("search", false, 0),
+            "mail: command=search ok=false ms=0"
+        );
+        assert_eq!(
+            diagnostic_line("bad\ncommand", true, 7),
+            "mail: command=unknown ok=true ms=7"
+        );
+        assert_eq!(
+            diagnostic_line("", false, 1),
+            "mail: command=unknown ok=false ms=1"
+        );
+        assert_eq!(
+            phase_diagnostic_line(zephium_mail::imap::Timings {
+                connect_ms: 12,
+                select_ms: 34,
+                fetch_ms: 56,
+                reused: true,
+            }),
+            "mail: phase connect=12ms select=34ms fetch=56ms reused=true"
+        );
+    }
+
+    #[test]
+    fn cached_messages_validates_folder_and_returns_empty_from_cache_page() {
+        assert!(cached_folder_ok("INBOX"));
+        assert!(!cached_folder_ok(""));
+        assert!(!cached_folder_ok("INBOX\r\n"));
+        let empty = cached_page_from_rows(&[], 50);
+        assert!(empty.from_cache);
+        assert!(empty.messages.is_empty());
+        assert_eq!(empty.total, 0);
+        assert_eq!(empty.next_before, None);
+        assert_eq!(admission(true, true), Err(MailErrorV1::Private));
+        assert_eq!(admission(false, false), Err(MailErrorV1::Disabled));
     }
 }

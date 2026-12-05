@@ -546,8 +546,10 @@
     min-inline-size: 0;
   }
 
-  .detail > :global(:last-child) {
-    flex: 1;
+  .detail > :global(:last-child),
+  .detail > :global(.pane) {
+    flex: 1 1 auto;
+    min-block-size: 0;
   }
 
   .bar {

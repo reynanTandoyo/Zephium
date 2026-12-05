@@ -246,6 +246,7 @@ beforeEach(() => {
       client_id: "id",
       tenant: null,
       expires_in_secs: 600,
+      account_email: "me@gmail.com",
     }),
   );
   native.addOauth.mockImplementation(async () => {
@@ -267,6 +268,8 @@ beforeEach(() => {
 
 afterEach(() => {
   eventOpen.clear();
+  calendar.setView("week");
+  calendar.setAnchor(startOfDay(new Date()));
   calendar.dispose();
   vi.clearAllMocks();
 });
@@ -755,21 +758,18 @@ test("signs in with Google, clears the secret on submit and adds the account", a
   await screen.getByLabelText("Display name").fill("Gmail");
   await screen.getByRole("button", { name: "Sign in with Google" }).last().click();
 
-  // Signed in; no servers to test for a calendar alone, so the account can be added.
-  await expect.element(screen.getByRole("button", { name: "Add account" })).toBeEnabled();
   expect(native.signIn).toHaveBeenCalledWith("google", "client-123", null, "shh-secret", [
     "calendar",
   ]);
-  await screen.getByRole("button", { name: "Add account" }).click();
   await vi.waitFor(() => expect(native.addOauth).toHaveBeenCalledTimes(1));
   expect(native.addOauth).toHaveBeenCalledWith("grant-1", "Gmail");
   expect(document.body.innerHTML).not.toContain("shh-secret");
-  // The account is listed once native has it, with its kind.
-  await expect.element(screen.getByText("Google Calendar")).toBeVisible();
+  // The panel closes and returns to the calendar grid.
+  await vi.waitFor(() => expect(screen.container.querySelector(".panel")).toBeNull());
   expect(native.discard).not.toHaveBeenCalled();
 });
 
-test("a refused account discards the grant and keeps the form with its reason, secret cleared", async () => {
+test("a refused account keeps the form with its reason, secret cleared", async () => {
   native.server.accounts = [];
   native.server.calendars = [];
   native.addOauth.mockResolvedValue(err("unauthorized"));
@@ -779,10 +779,7 @@ test("a refused account discards the grant and keeps the form with its reason, s
   const secret = screen.getByLabelText("Client secret (optional)");
   await secret.fill("shh-secret");
   await screen.getByRole("button", { name: "Sign in with Google" }).last().click();
-  await expect.element(screen.getByRole("button", { name: "Add account" })).toBeEnabled();
-  await screen.getByRole("button", { name: "Add account" }).click();
 
-  await vi.waitFor(() => expect(native.discard).toHaveBeenCalledWith("grant-1"));
   await expect.element(screen.getByText(/The calendar could not be added/u)).toBeVisible();
   await expect.element(secret).toHaveValue("");
   await expect.element(screen.getByText(/cleared after it was sent/u)).toBeVisible();
@@ -1035,4 +1032,21 @@ test("Escape while an input method composes keeps the side panel open; a plain E
   expect(screen.container.querySelector(".panel")).not.toBeNull();
   send({});
   await vi.waitFor(() => expect(screen.container.querySelector(".panel")).toBeNull());
+});
+
+test("remounting CalendarPage restores view, anchor and events without a Loading state", async () => {
+  const first = await setup();
+  await first.getByRole("radio", { name: "Month" }).click();
+  await first.getByRole("button", { name: "Next" }).last().click();
+  const headingBefore = first.container.querySelector(".toolbar h1")!.textContent;
+  expect(calendar.view()).toBe("month");
+
+  await first.unmount();
+
+  const second = await render(CalendarPage);
+  await expect
+    .element(second.container.querySelector<HTMLElement>(".toolbar h1")!)
+    .toHaveTextContent(headingBefore!);
+  expect(calendar.view()).toBe("month");
+  expect(second.container.textContent).not.toContain("Loading");
 });

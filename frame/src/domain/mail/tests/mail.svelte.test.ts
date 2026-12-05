@@ -674,3 +674,41 @@ test("a clicked new-mail toast goes back to every inbox", async () => {
   store.dispose();
   expect(host.showInbox).toBeNull();
 });
+
+test("a second start refreshes quietly and keeps view, searchText, listScroll and rows", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  expect(host.accounts).toHaveBeenCalledTimes(1);
+  expect(store.rows.length).toBeGreaterThan(0);
+
+  store.view = "settings";
+  store.searchText = "invoice";
+  store.listScroll = 240;
+
+  const resolvers: Array<(value: ReturnType<typeof page>) => void> = [];
+  host.messages.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        resolvers.push(resolve);
+      }),
+  );
+
+  const pending = store.start();
+  await vi.waitFor(() => expect(resolvers.length).toBe(2));
+  expect(host.accounts).toHaveBeenCalledTimes(1);
+  expect(store.accountsState).toBe("ready");
+  expect(store.listState).toBe("ready");
+  expect(store.rows.length).toBeGreaterThan(0);
+  expect(store.view).toBe("settings");
+  expect(store.searchText).toBe("invoice");
+  expect(store.listScroll).toBe(240);
+
+  for (const resolve of resolvers) resolve(page([message(99)]));
+  await pending;
+  expect(store.listState).toBe("ready");
+  expect(store.view).toBe("settings");
+  expect(store.searchText).toBe("invoice");
+  expect(store.listScroll).toBe(240);
+  store.dispose();
+});

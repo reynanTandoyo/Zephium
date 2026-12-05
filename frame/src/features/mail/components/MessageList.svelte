@@ -37,6 +37,7 @@
   const visible = $derived(threads.slice(slice.first, slice.last));
   const openKey = $derived(store.open?.row.key ?? null);
   const combined = $derived(store.selection.account === ALL_INBOXES);
+  const showStripe = $derived(combined && store.accounts.length >= 2);
 
   const isOpen = (thread: MailThread) => thread.rows.some((row) => row.key === openKey);
 
@@ -111,7 +112,7 @@
             >
               <span
                 class="rail"
-                style:background={combined ? colourOf(thread.latest.account) : "transparent"}
+                style:background={showStripe ? colourOf(thread.latest.account) : "transparent"}
                 aria-hidden="true"
               ></span>
               <span class="top">
@@ -237,7 +238,9 @@
   .from {
     flex: 1;
     overflow: hidden;
+    color: var(--color-muted);
     font-size: var(--text-body);
+    font-weight: 400;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -263,14 +266,17 @@
 
   .subject {
     overflow: hidden;
+    color: var(--color-muted);
     font-size: var(--text-body);
+    font-weight: 400;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .unread .from,
   .unread .subject {
-    font-weight: 650;
+    color: var(--color-text);
+    font-weight: 700;
   }
 
   .snippet {

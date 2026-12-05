@@ -4266,6 +4266,7 @@
   "accounts_add": "Add account",
   "accounts_list_note": "Switch Mail or Calendar off to remove just that part from this computer. A Google or Microsoft account can serve both.",
   "accounts_page_note": "Every mail and calendar account in one place. Add one with Google or Microsoft to get both with a single sign-in.",
+  "accounts_signing_in_saving": "Signing in and saving your account...",
   "section_accounts": "Accounts",
   "section_accounts_description": "Mail and calendar accounts, Google, Microsoft and password mailboxes, in one list.",
   "mail_oauth_error_busy": "Another sign-in is already in progress.",

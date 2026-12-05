@@ -348,9 +348,9 @@ test("one Google sign-in asks for mail and calendar once and adds both accounts 
     calendar: calendarAccount(),
     calendarFailure: null,
   });
-  // Mail first, with the typed address as the calendar's name; both used handle h1.
+  // Mail first, with the default display name as the calendar's name; both used handle h1.
   expect(host.add.mock.calls[0]![0]).toMatchObject({ oauth_grant: "h1" });
-  expect(host.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", "me@gmail.com");
+  expect(host.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", "Me");
   expect(host.add.mock.invocationCallOrder[0]!).toBeLessThan(
     host.addCalendar.mock.invocationCallOrder[0]!,
   );
@@ -486,4 +486,113 @@ test("a locked setup adds only what is missing and keeps its switches hidden", a
   await setup.signIn();
   await setup.add();
   expect(host.addCalendar).not.toHaveBeenCalled();
+});
+
+test("Google sign-in with matching account_email auto-adds mail once and defaults display name", async () => {
+  host.signIn.mockReturnValue(
+    ok(grant({ provider: "google", account_email: "reynan.tandoyo@gmail.com" })),
+  );
+  host.test.mockReturnValue(ok({ imap: null, smtp: null }));
+  host.add.mockReturnValue(ok(account("a1")));
+  const setup = new AccountSetup(0, { focus: "mail", calendar: false });
+  setup.chooseProvider("google");
+  setup.email = "reynan.tandoyo@gmail.com";
+  setup.clientId = "id";
+  await setup.signIn();
+  expect(host.test).toHaveBeenCalledTimes(1);
+  expect(host.add).toHaveBeenCalledTimes(1);
+  expect(host.add.mock.calls[0]?.[0]?.display_name).toBe("Reynan Tandoyo");
+  expect(setup.auto?.mail?.id).toBe("a1");
+  expect(setup.auto?.calendar).toBeNull();
+});
+
+test("Google sign-in with mail and calendar on auto-adds both once", async () => {
+  host.signIn.mockReturnValue(ok(grant({ provider: "google", account_email: "me@gmail.com" })));
+  host.test.mockReturnValue(ok({ imap: null, smtp: null }));
+  host.add.mockReturnValue(ok(account("a1")));
+  host.addCalendar.mockReturnValue(ok({ id: "c1", name: "Me", kind: "oauth", calendars: [] }));
+  const setup = new AccountSetup(0, { focus: "mail", calendar: true });
+  setup.chooseProvider("google");
+  setup.email = "ME@GMAIL.COM";
+  setup.clientId = "id";
+  await setup.signIn();
+  expect(host.add).toHaveBeenCalledTimes(1);
+  expect(host.addCalendar).toHaveBeenCalledExactlyOnceWith("h1", "ME");
+  expect(setup.auto?.mail?.id).toBe("a1");
+  expect(setup.auto?.calendar?.id).toBe("c1");
+});
+
+test("calendar-only sign-in with account_email auto-adds calendar without testing mail", async () => {
+  host.signIn.mockReturnValue(ok(grant({ provider: "google", account_email: "me@gmail.com" })));
+  host.addCalendar.mockReturnValue(ok({ id: "c1", name: "Me", kind: "oauth", calendars: [] }));
+  const setup = new AccountSetup(0, { focus: "calendar", mail: false });
+  setup.clientId = "id";
+  await setup.signIn();
+  expect(host.test).not.toHaveBeenCalled();
+  expect(host.add).not.toHaveBeenCalled();
+  expect(host.addCalendar).toHaveBeenCalledTimes(1);
+  expect(setup.auto?.calendar?.id).toBe("c1");
+});
+
+test("auto-add keeps the grant and failure when test or add fails", async () => {
+  host.signIn.mockReturnValue(ok(grant({ provider: "google", account_email: "me@gmail.com" })));
+  host.test.mockReturnValueOnce(ok({ imap: "auth_failed", smtp: null }));
+  const setup = new AccountSetup(0, { focus: "mail", calendar: false });
+  setup.chooseProvider("google");
+  setup.email = "me@gmail.com";
+  setup.clientId = "id";
+  await setup.signIn();
+  expect(host.add).not.toHaveBeenCalled();
+  expect(setup.auto).toBeNull();
+  expect(setup.grant).not.toBeNull();
+  expect(setup.test?.imap).toBe("auth_failed");
+
+  host.signIn.mockReturnValue(ok(grant({ provider: "google", account_email: "me@gmail.com" })));
+  host.test.mockReturnValueOnce(ok({ imap: null, smtp: null }));
+  host.add.mockReturnValueOnce(err("network"));
+  await setup.signIn();
+  expect(setup.auto).toBeNull();
+  expect(setup.failure).toBe("network");
+  expect(setup.grant).not.toBeNull();
+});
+
+test("mismatched account_email discards the grant and adds nothing", async () => {
+  host.signIn.mockReturnValue(ok(grant({ provider: "google", account_email: "other@gmail.com" })));
+  host.discard.mockReturnValue(ok(null));
+  const setup = new AccountSetup(0, { focus: "mail", calendar: false });
+  setup.chooseProvider("google");
+  setup.email = "typed@gmail.com";
+  setup.clientId = "id";
+  await setup.signIn();
+  expect(host.test).not.toHaveBeenCalled();
+  expect(host.add).not.toHaveBeenCalled();
+  expect(host.discard).toHaveBeenCalledExactlyOnceWith("h1");
+  expect(setup.grant).toBeNull();
+  expect(setup.auto).toBeNull();
+  expect(setup.identityMismatch).toEqual({
+    typed: "typed@gmail.com",
+    signedIn: "other@gmail.com",
+  });
+});
+
+test("missing account_email does not auto-add and password setup never auto-adds", async () => {
+  host.signIn.mockReturnValue(ok(grant({ provider: "google", account_email: null })));
+  host.test.mockReturnValue(ok({ imap: null, smtp: null }));
+  const setup = new AccountSetup(0, { focus: "mail", calendar: false });
+  setup.chooseProvider("google");
+  setup.email = "me@gmail.com";
+  setup.clientId = "id";
+  await setup.signIn();
+  expect(host.test).toHaveBeenCalledTimes(1);
+  expect(host.add).not.toHaveBeenCalled();
+  expect(setup.auto).toBeNull();
+
+  const pw = new AccountSetup();
+  host.auto.mockReturnValue(found());
+  pw.email = "me@example.com";
+  pw.password = "secret";
+  await pw.detect();
+  await pw.runTest();
+  expect(host.add).not.toHaveBeenCalled();
+  expect(pw.auto).toBeNull();
 });

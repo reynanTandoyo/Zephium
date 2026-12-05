@@ -5,11 +5,14 @@
 use std::fmt;
 use std::time::Duration;
 
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
+use serde::Deserialize;
 use tokio::sync::Notify;
 use zeroize::Zeroizing;
 
 use crate::error::{OAuthError, Result};
-use crate::http::HttpClient;
+use crate::http::{HttpClient, MAX_BODY_BYTES};
 use crate::loopback::Loopback;
 use crate::pkce;
 use crate::provider::{client_secret_ok, ClientConfig, Provider, Purpose};
@@ -39,6 +42,9 @@ pub struct Grant {
     pub lifetime: Duration,
     /// What the grant covers.
     pub purposes: Vec<Purpose>,
+    /// The signed-in email address from the `id_token`, if present and valid.
+    /// Kept in memory only; never logged or stored in the vault.
+    pub account_email: Option<String>,
 }
 
 impl fmt::Debug for Grant {
@@ -94,7 +100,7 @@ pub fn authorization_url(
             .append_pair("client_id", &config.client_id)
             .append_pair("response_type", "code")
             .append_pair("redirect_uri", redirect_uri)
-            .append_pair("scope", &config.scopes(purposes))
+            .append_pair("scope", &config.sign_in_scopes(purposes))
             .append_pair("state", state)
             .append_pair("code_challenge", challenge)
             .append_pair("code_challenge_method", "S256");
@@ -202,6 +208,7 @@ pub async fn sign_in(
     let tokens = parse_response(&response)?;
     // Without a refresh token the sign-in would not outlive the access token.
     let refresh_token = tokens.refresh_token.ok_or(OAuthError::Protocol)?;
+    let account_email = extract_id_token_email(&response.body, request.config);
     Ok(Grant {
         config: request.config.clone(),
         client_secret: request.client_secret.map(|s| Zeroizing::new(s.to_owned())),
@@ -209,7 +216,106 @@ pub async fn sign_in(
         refresh_token,
         lifetime: tokens.lifetime,
         purposes: request.purposes.to_vec(),
+        account_email,
     })
+}
+
+const MAX_ID_TOKEN_BYTES: usize = 16 * 1024;
+const MAX_EMAIL_BYTES: usize = 254;
+
+#[derive(Deserialize)]
+struct RawIdToken {
+    id_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct IdTokenClaims {
+    iss: Option<String>,
+    aud: Option<serde_json::Value>,
+    email: Option<String>,
+    email_verified: Option<bool>,
+    preferred_username: Option<String>,
+}
+
+fn email_claim_ok(email: &str) -> bool {
+    let trimmed = email.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_EMAIL_BYTES {
+        return false;
+    }
+    let Some((local, domain)) = trimmed.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && !domain.is_empty()
+        && !domain.contains('@')
+        && trimmed
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && !b.is_ascii_whitespace())
+}
+
+fn issuer_ok(provider: Provider, iss: &str) -> bool {
+    match provider {
+        Provider::Google => iss == "https://accounts.google.com" || iss == "accounts.google.com",
+        Provider::Microsoft => {
+            iss.starts_with("https://login.microsoftonline.com/") && iss.ends_with("/v2.0")
+        }
+    }
+}
+
+fn audience_ok(aud: &serde_json::Value, client_id: &str) -> bool {
+    match aud {
+        serde_json::Value::String(value) => value == client_id,
+        serde_json::Value::Array(items) => items
+            .iter()
+            .any(|item| item.as_str().is_some_and(|value| value == client_id)),
+        _ => false,
+    }
+}
+
+/// Extracts the signed-in email address from the `id_token` in a token
+/// response. Only used as an identity hint for matching the typed address;
+/// any missing, oversized, or malformed token returns `None` without failing
+/// sign-in.
+fn extract_id_token_email(body: &[u8], config: &ClientConfig) -> Option<String> {
+    if body.len() > MAX_BODY_BYTES {
+        return None;
+    }
+    let raw: RawIdToken = serde_json::from_slice(body).ok()?;
+    let id_token = raw.id_token?;
+    if id_token.is_empty() || id_token.len() > MAX_ID_TOKEN_BYTES {
+        return None;
+    }
+    let mut parts = id_token.split('.');
+    let header = parts.next()?;
+    let payload = parts.next()?;
+    let signature = parts.next()?;
+    if parts.next().is_some() || header.is_empty() || payload.is_empty() || signature.is_empty() {
+        return None;
+    }
+    let decoded = URL_SAFE_NO_PAD.decode(payload).ok()?;
+    if decoded.len() > MAX_ID_TOKEN_BYTES {
+        return None;
+    }
+    let claims: IdTokenClaims = serde_json::from_slice(&decoded).ok()?;
+    let iss = claims.iss.as_deref()?;
+    if !issuer_ok(config.provider, iss) {
+        return None;
+    }
+    let aud = claims.aud.as_ref()?;
+    if !audience_ok(aud, &config.client_id) {
+        return None;
+    }
+    let candidate = match config.provider {
+        Provider::Google => {
+            if claims.email_verified != Some(true) {
+                return None;
+            }
+            claims.email?
+        }
+        Provider::Microsoft => claims.email.or(claims.preferred_username)?,
+    };
+    let trimmed = candidate.trim();
+    email_claim_ok(trimmed).then(|| trimmed.to_owned())
 }
 
 /// Exchanges a refresh token for a new access token.
@@ -342,7 +448,7 @@ mod tests {
         assert_eq!(q["code_challenge_method"], "S256");
         assert_eq!(q["code_challenge"], "ch");
         assert_eq!(q["state"], "st");
-        assert_eq!(q["scope"], "https://mail.google.com/");
+        assert_eq!(q["scope"], "https://mail.google.com/ openid email");
         assert_eq!(q["access_type"], "offline");
         assert_eq!(q["redirect_uri"], "http://127.0.0.1:9/");
         let ms = authorization_url(
@@ -581,5 +687,94 @@ mod tests {
         .await;
         let _ = trigger.await;
         assert_eq!(result.unwrap_err(), OAuthError::Cancelled);
+    }
+
+    fn fake_jwt(payload_json: &str) -> String {
+        let header = URL_SAFE_NO_PAD.encode(r#"{"alg":"RS256","typ":"JWT"}"#);
+        let payload = URL_SAFE_NO_PAD.encode(payload_json);
+        format!("{header}.{payload}.sig")
+    }
+
+    #[tokio::test]
+    async fn sign_in_extracts_verified_email_from_id_token() {
+        let cfg = config(Provider::Google);
+        let jwt = fake_jwt(
+            r#"{"iss":"https://accounts.google.com","aud":"client-1","email":"alice@gmail.com","email_verified":true}"#,
+        );
+        let http = FakeHttp::default();
+        http.answer(
+            200,
+            &format!(
+                r#"{{"access_token":"at","refresh_token":"rt","token_type":"Bearer","expires_in":3600,"id_token":"{jwt}"}}"#
+            ),
+        );
+        let browser = Browser {
+            reply_state: None,
+            seen: Mutex::new(None),
+        };
+        let cancel = Notify::new();
+        let grant = sign_in(
+            &http,
+            &browser,
+            SignInRequest {
+                config: &cfg,
+                client_secret: None,
+                purposes: &[Purpose::Mail],
+                wait: Duration::from_secs(5),
+            },
+            &cancel,
+        )
+        .await
+        .unwrap();
+        assert_eq!(grant.account_email.as_deref(), Some("alice@gmail.com"));
+        // Debug representation must never include the email address.
+        assert!(!format!("{grant:?}").contains("alice@gmail.com"));
+    }
+
+    #[test]
+    fn extract_id_token_email_handles_microsoft_and_invalid_tokens() {
+        let ms = config(Provider::Microsoft);
+        let ms_jwt = fake_jwt(
+            r#"{"iss":"https://login.microsoftonline.com/common/v2.0","aud":"client-1","preferred_username":"bob@contoso.com"}"#,
+        );
+        let body = format!(r#"{{"id_token":"{ms_jwt}"}}"#);
+        assert_eq!(
+            extract_id_token_email(body.as_bytes(), &ms).as_deref(),
+            Some("bob@contoso.com")
+        );
+
+        let google = config(Provider::Google);
+        // Missing id_token -> None
+        assert_eq!(extract_id_token_email(br#"{}"#, &google), None);
+        // Malformed id_token -> None
+        assert_eq!(
+            extract_id_token_email(br#"{"id_token":"not-a-jwt"}"#, &google),
+            None
+        );
+        // Oversized id_token -> None
+        let huge = format!(r#"{{"id_token":"{}"}}"#, "a".repeat(MAX_ID_TOKEN_BYTES + 1));
+        assert_eq!(extract_id_token_email(huge.as_bytes(), &google), None);
+        // Wrong aud -> None
+        let wrong_aud = fake_jwt(
+            r#"{"iss":"https://accounts.google.com","aud":"other","email":"a@gmail.com","email_verified":true}"#,
+        );
+        assert_eq!(
+            extract_id_token_email(
+                format!(r#"{{"id_token":"{wrong_aud}"}}"#).as_bytes(),
+                &google
+            ),
+            None
+        );
+        // Unverified Google email -> None
+        let unverified = fake_jwt(
+            r#"{"iss":"https://accounts.google.com","aud":"client-1","email":"a@gmail.com","email_verified":false}"#,
+        );
+        assert_eq!(
+            extract_id_token_email(
+                format!(r#"{{"id_token":"{unverified}"}}"#).as_bytes(),
+                &google
+            ),
+            None
+        );
     }
 }

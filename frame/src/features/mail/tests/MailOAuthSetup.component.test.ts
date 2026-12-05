@@ -68,7 +68,9 @@ test("Microsoft sign-in has a client ID and tenant, no password and no server fi
 
 test("signing in, testing and adding goes through the grant and never a password", async () => {
   const added = vi.fn();
-  native.signIn.mockResolvedValue(ok(grant({ provider: "microsoft", tenant: "contoso" })));
+  native.signIn.mockResolvedValue(
+    ok(grant({ provider: "microsoft", tenant: "contoso", account_email: "me@contoso.com" })),
+  );
   native.test.mockResolvedValue(ok({ imap: null, smtp: null }));
   native.add.mockResolvedValue(ok(account));
   native.addCalendar.mockResolvedValue(ok(calendarAccount));
@@ -77,22 +79,12 @@ test("signing in, testing and adding goes through the grant and never a password
   await page.getByLabelText("Email address").fill("me@contoso.com");
   await page.getByLabelText("Client ID").fill("abc-123");
   await page.getByLabelText("Tenant (optional)").fill("contoso");
-  await expect.element(page.getByRole("button", { name: "Add account" })).toBeDisabled();
+  await expect.element(page.getByRole("button", { name: "Add account" })).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
   expect(native.signIn).toHaveBeenCalledExactlyOnceWith("microsoft", "abc-123", "contoso", null, [
     "mail",
     "calendar",
   ]);
-  await expect.element(page.getByText(/Your password never passed through Zephium/u)).toBeVisible();
-  await expect.element(page.getByText("Both servers accepted the connection.")).toBeVisible();
-  await page.getByRole("button", { name: "Add account" }).click();
-  expect(native.add.mock.calls[0]![0]).toMatchObject({
-    email: "me@contoso.com",
-    password: "",
-    oauth_grant: "grant-1",
-    imap: { host: "outlook.office365.com" },
-  });
-  // The same grant then adds the calendar (Calendar is on by default).
   await vi.waitFor(() =>
     expect(added).toHaveBeenCalledWith({
       mail: account,
@@ -100,7 +92,13 @@ test("signing in, testing and adding goes through the grant and never a password
       calendarFailure: null,
     }),
   );
-  expect(native.addCalendar).toHaveBeenCalledExactlyOnceWith("grant-1", "me@contoso.com");
+  expect(native.add.mock.calls[0]![0]).toMatchObject({
+    email: "me@contoso.com",
+    password: "",
+    oauth_grant: "grant-1",
+    imap: { host: "outlook.office365.com" },
+  });
+  expect(native.addCalendar).toHaveBeenCalledExactlyOnceWith("grant-1", "Me");
 });
 
 test("a Google client secret is never echoed and is cleared once the sign-in starts", async () => {

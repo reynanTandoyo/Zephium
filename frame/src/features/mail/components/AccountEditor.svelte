@@ -2,6 +2,7 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
   import type { MailAccountV1 } from "$shared/ipc/bindings";
+  import { defaultDisplayName } from "$domain/account-setup";
   import type { MailStore } from "$domain/mail";
   import Button from "$shared/ui/Button";
   import ColorWell from "$shared/ui/ColorWell";
@@ -23,8 +24,13 @@
   }
 
   // The form starts from the account and is the person's own until saved.
+  const fallbackName = $derived(defaultDisplayName(account.email));
   // svelte-ignore state_referenced_locally
-  let name = $state(account.display_name);
+  const initialName =
+    account.display_name.trim().toLowerCase() === account.email.trim().toLowerCase()
+      ? ""
+      : account.display_name;
+  let name = $state(initialName);
   // svelte-ignore state_referenced_locally
   let colour = $state(account.colour);
   // svelte-ignore state_referenced_locally
@@ -44,7 +50,7 @@
   );
 
   const dirty = $derived(
-    name !== account.display_name ||
+    name !== initialName ||
       colour !== account.colour ||
       signature !== account.signature ||
       aliasList.join("\n") !== (account.aliases ?? []).join("\n"),
@@ -55,7 +61,7 @@
     saved = false;
     const ok = await store.updateAccount({
       id: account.id,
-      display_name: name.trim() || account.email,
+      display_name: name.trim() || fallbackName,
       email: account.email,
       imap: account.imap,
       smtp: account.smtp,
@@ -100,14 +106,17 @@
     </div>
   </div>
   <div class="grid">
-    <Field label={m.mail_settings_name()} bind:value={name} />
-    <ColorWell
-      label={m.mail_settings_colour()}
-      hexLabel={m.mail_settings_colour_hex()}
-      invalidLabel={m.mail_settings_colour_invalid()}
-      value={colour}
-      onchange={(next) => (colour = next)}
-    />
+    <Field label={m.mail_settings_name()} placeholder={fallbackName} bind:value={name} />
+    <div class="colour-field">
+      <span class="colour-label">{m.mail_settings_colour()}</span>
+      <ColorWell
+        label={m.mail_settings_colour()}
+        hexLabel={m.mail_settings_colour_hex()}
+        invalidLabel={m.mail_settings_colour_invalid()}
+        value={colour}
+        onchange={(next) => (colour = next)}
+      />
+    </div>
   </div>
   <TextArea label={m.mail_settings_signature()} rows={3} bind:value={signature} />
   <TextArea
@@ -172,7 +181,24 @@
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    align-items: end;
     gap: 12px;
+  }
+
+  .colour-field {
+    display: grid;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+
+  .colour-label {
+    color: var(--color-muted);
+    font-size: var(--text-label);
+    font-weight: 500;
+  }
+
+  .colour-field > :global(:last-child) {
+    min-block-size: var(--field-height);
   }
 
   .bar {

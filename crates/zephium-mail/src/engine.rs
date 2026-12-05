@@ -222,6 +222,20 @@ impl MailEngine {
         with_session!(self, account, |session| session.list_folders(true))
     }
 
+    /// One page of message headers, newest first, along with per-phase timings.
+    pub async fn headers_timed(
+        &self,
+        account: &Account,
+        folder: &str,
+        before_uid: Option<u32>,
+        limit: u32,
+    ) -> Result<(HeaderPage, crate::imap::Timings)> {
+        with_session!(self, account, |session| async move {
+            let page = session.headers(folder, before_uid, limit).await?;
+            Ok::<_, MailError>((page, session.last_timings()))
+        })
+    }
+
     /// One page of message headers, newest first.
     pub async fn headers(
         &self,
@@ -230,8 +244,9 @@ impl MailEngine {
         before_uid: Option<u32>,
         limit: u32,
     ) -> Result<HeaderPage> {
-        with_session!(self, account, |session| session
-            .headers(folder, before_uid, limit))
+        self.headers_timed(account, folder, before_uid, limit)
+            .await
+            .map(|(page, _)| page)
     }
 
     /// One message with its body.

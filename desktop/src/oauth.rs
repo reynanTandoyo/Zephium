@@ -169,6 +169,9 @@ pub(crate) struct OAuthGrantV1 {
     pub(crate) tenant: Option<String>,
     /// Seconds until the handle expires.
     pub(crate) expires_in_secs: u32,
+    /// The signed-in email address from the provider's `id_token`, if present.
+    /// Memory only; never logged or stored in the vault.
+    pub(crate) account_email: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -435,6 +438,7 @@ fn copy_for(grant: &Grant, purpose: Purpose) -> Grant {
             Duration::ZERO
         },
         purposes: vec![purpose],
+        account_email: grant.account_email.clone(),
     }
 }
 
@@ -636,6 +640,7 @@ async fn sign_in(
     )
     .await?;
     let expires = u32::try_from(GRANT_TTL.as_secs()).unwrap_or(u32::MAX);
+    let account_email = grant.account_email.clone();
     let handle = keep_grant(grant)?;
     Ok(OAuthGrantV1 {
         handle,
@@ -643,6 +648,7 @@ async fn sign_in(
         client_id: config.client_id,
         tenant: config.tenant,
         expires_in_secs: expires,
+        account_email,
     })
 }
 
@@ -701,6 +707,7 @@ mod tests {
             refresh_token: Zeroizing::new("RT".into()),
             lifetime: Duration::from_secs(lifetime),
             purposes,
+            account_email: None,
         }
     }
 
