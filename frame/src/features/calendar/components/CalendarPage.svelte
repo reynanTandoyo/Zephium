@@ -540,62 +540,74 @@
     </div>
   </div>
 
-  {#if open && panel}
-    <aside class="panel" tabindex="-1" bind:this={panelElement}>
-      {#if panel.kind === "details" && shown}
-        <EventDetails
-          event={shown}
-          calendarName={calendarName(shown.occurrence.calendar_id)}
-          pending={calendar.busy() === "delete"}
-          fault={panelFault}
-          onedit={() => edit(shown)}
-          ondelete={() => (repeats(shown) ? ask("delete", shown) : void remove(shown, null))}
-          onjoin={(url) => void join(url)}
-          task={taskStates[shown.id] ?? "idle"}
-          ontask={() => void makeTask(shown)}
-          onclose={close}
-        />
-      {:else if panel.kind === "editor"}
-        {#key `${panel.editing?.id ?? "new"}:${panel.scope}`}
-          <EventEditor
-            initial={panel.form}
-            slot={panel.slot}
-            editing={panel.editing !== null}
-            scope={panel.scope}
-            fixedTimes={panel.editing !== null &&
-              panel.scope === "all" &&
-              panel.editing.occurrence.recurring &&
-              !panel.editing.occurrence.series_start}
-            calendars={editorCalendars}
-            pending={calendar.busy() === "save"}
+  <!-- The panel's column is always reserved, so every day column keeps one
+       width and the whole grid stays clickable whether a panel is open or not
+       (T-521, DEC-022). Only what the column holds changes. -->
+  <div class="panel-column">
+    {#if open && panel}
+      <aside class="panel" tabindex="-1" bind:this={panelElement}>
+        {#if panel.kind === "details" && shown}
+          <EventDetails
+            event={shown}
+            calendarName={calendarName(shown.occurrence.calendar_id)}
+            pending={calendar.busy() === "delete"}
             fault={panelFault}
-            onsave={(id, draft) => void save(id, draft)}
-            oncancel={close}
-            ondraft={followDraft}
+            onedit={() => edit(shown)}
+            ondelete={() => (repeats(shown) ? ask("delete", shown) : void remove(shown, null))}
+            onjoin={(url) => void join(url)}
+            task={taskStates[shown.id] ?? "idle"}
+            ontask={() => void makeTask(shown)}
+            onclose={close}
           />
-        {/key}
-      {:else if panel.kind === "scope"}
-        <ScopeChoice
-          action={panel.action}
-          canThis={panel.event.occurrence.recurrence_id !== null}
-          pending={calendar.busy() !== null}
-          fault={panelFault}
-          onchoose={choose}
-          oncancel={close}
-        />
-      {:else if panel.kind === "accounts"}
-        <!-- Account setup and its words load when it is opened. -->
-        <LazyView
-          loader={() => import("./AccountsPanel.svelte")}
-          loadingLabel={m.calendar_loading()}
-          failureLabel={m.calendar_load_failed()}
-          retryLabel={m.calendar_retry()}
-        >
-          {#snippet children(Accounts)}<Accounts onclose={close} />{/snippet}
-        </LazyView>
-      {/if}
-    </aside>
-  {/if}
+        {:else if panel.kind === "editor"}
+          {#key `${panel.editing?.id ?? "new"}:${panel.scope}`}
+            <EventEditor
+              initial={panel.form}
+              slot={panel.slot}
+              editing={panel.editing !== null}
+              scope={panel.scope}
+              fixedTimes={panel.editing !== null &&
+                panel.scope === "all" &&
+                panel.editing.occurrence.recurring &&
+                !panel.editing.occurrence.series_start}
+              calendars={editorCalendars}
+              pending={calendar.busy() === "save"}
+              fault={panelFault}
+              onsave={(id, draft) => void save(id, draft)}
+              oncancel={close}
+              ondraft={followDraft}
+            />
+          {/key}
+        {:else if panel.kind === "scope"}
+          <ScopeChoice
+            action={panel.action}
+            canThis={panel.event.occurrence.recurrence_id !== null}
+            pending={calendar.busy() !== null}
+            fault={panelFault}
+            onchoose={choose}
+            oncancel={close}
+          />
+        {:else if panel.kind === "accounts"}
+          <!-- Account setup and its words load when it is opened. -->
+          <LazyView
+            loader={() => import("./AccountsPanel.svelte")}
+            loadingLabel={m.calendar_loading()}
+            failureLabel={m.calendar_load_failed()}
+            retryLabel={m.calendar_retry()}
+          >
+            {#snippet children(Accounts)}<Accounts onclose={close} />{/snippet}
+          </LazyView>
+        {/if}
+      </aside>
+    {:else}
+      <div class="panel-rest">
+        {#if !empty}
+          <Icon icon={Calendar01Icon} size={20} />
+          <p>{m.calendar_panel_idle()}</p>
+        {/if}
+      </div>
+    {/if}
+  </div>
 </section>
 
 <style>
@@ -672,11 +684,40 @@
     overflow: hidden;
   }
 
-  .panel {
+  /* The column keeps its size and background; the panel or the hint swaps
+     inside it. */
+  .panel-column {
+    display: flex;
     flex: none;
+    flex-direction: column;
     inline-size: 320px;
-    overflow-y: auto;
+    min-block-size: 0;
     border-inline-start: 1px solid var(--color-border);
     background: var(--color-surface);
+  }
+
+  .panel {
+    flex: 1 1 0;
+    min-block-size: 0;
+    overflow-y: auto;
+  }
+
+  .panel-rest {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 24px;
+    color: var(--color-muted);
+    text-align: center;
+  }
+
+  .panel-rest p {
+    max-inline-size: 100%;
+    margin: 0;
+    font-size: var(--text-label);
+    overflow-wrap: anywhere;
   }
 </style>

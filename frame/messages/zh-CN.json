@@ -3692,6 +3692,7 @@
   "calendar_truncated": "日程过多，仅显示前面的部分。",
   "calendar_sync_failed": "有 {count} 个日历无法刷新。",
   "calendar_no_writable": "没有可新建日程的日历。请添加 CalDAV 账户。",
+  "calendar_panel_idle": "选择一个日程，即可在此查看详情。",
   "calendar_no_accounts_title": "还没有日历",
   "calendar_no_accounts": "请添加 CalDAV 账户或订阅 ICS 日历。",
   "calendar_agenda_empty_title": "没有安排",

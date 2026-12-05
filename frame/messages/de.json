@@ -3692,6 +3692,7 @@
   "calendar_truncated": "Zu viele Termine: Nur die ersten werden angezeigt.",
   "calendar_sync_failed": "{count} Kalender konnten nicht aktualisiert werden.",
   "calendar_no_writable": "Kein Kalender nimmt neue Termine an. Füge ein CalDAV-Konto hinzu, um Termine zu erstellen.",
+  "calendar_panel_idle": "Wähle einen Termin, um seine Details hier zu sehen.",
   "calendar_no_accounts_title": "Noch keine Kalender",
   "calendar_no_accounts": "Füge ein CalDAV-Konto hinzu oder abonniere einen ICS-Kalender.",
   "calendar_agenda_empty_title": "Nichts geplant",
