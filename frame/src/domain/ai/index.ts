@@ -4,6 +4,7 @@ export { favourites, toggleFavourite } from "./favourites.svelte";
 export { AiApps } from "./apps.svelte";
 export { askRequest } from "./ask-request.svelte";
 export type { AskRequest } from "./ask-request.svelte";
+export { mailNotice } from "./mail-notice.svelte";
 export {
   appProviders,
   contextSize,
