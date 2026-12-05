@@ -1528,6 +1528,64 @@ pub(crate) async fn page_assist_delete(
         && with_service!(false, |service| service.delete(&space, &conversation))
 }
 
+/// Longest title a rename may carry, in bytes: 60 characters of up to four
+/// bytes each. The service trims it and checks the characters again.
+const MAX_RENAME_BYTES: usize = 60 * 4;
+
+/// A saved conversation is named or pinned only outside a private window
+/// (a private window saves nothing) and with closed ids.
+fn history_edit_admitted(private: bool, space: &str, conversation: &str) -> bool {
+    !private && valid_space(space) && valid_id(conversation)
+}
+
+fn rename_admitted(private: bool, space: &str, conversation: &str, title: &str) -> bool {
+    history_edit_admitted(private, space, conversation)
+        && !title.trim().is_empty()
+        && title.len() <= MAX_RENAME_BYTES
+        && !title.chars().any(char::is_control)
+}
+
+/// Gives a saved conversation the person's own title (1 to 60 characters).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn page_assist_rename(
+    caller: WebviewWindow,
+    space: String,
+    conversation: String,
+    title: String,
+) -> bool {
+    allowed(&caller, "page_assist_rename")
+        && rename_admitted(
+            crate::private_window::private_in_front(),
+            &space,
+            &conversation,
+            &title,
+        )
+        && with_service!(false, |service| service.rename(
+            &space,
+            &conversation,
+            &title
+        ))
+}
+
+/// Pins or unpins a saved conversation; at most ten stay pinned.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn page_assist_pin(
+    caller: WebviewWindow,
+    space: String,
+    conversation: String,
+    pinned: bool,
+) -> bool {
+    allowed(&caller, "page_assist_pin")
+        && history_edit_admitted(
+            crate::private_window::private_in_front(),
+            &space,
+            &conversation,
+        )
+        && with_service!(false, |service| service.pin(&space, &conversation, pinned))
+}
+
 /// The person picks an element on the tab; resolves when they pick or cancel.
 #[tauri::command]
 #[specta::specta]
@@ -1749,6 +1807,26 @@ mod tests {
         }];
         mixed.extend(mail(MailScopeV1::Thread, Vec::new()));
         assert!(!attachments_valid(&mixed));
+    }
+
+    #[test]
+    fn rename_and_pin_are_refused_in_a_private_window_and_for_bad_input() {
+        let (space, chat) = ("space-1", "c1-1");
+        assert!(history_edit_admitted(false, space, chat));
+        assert!(!history_edit_admitted(true, space, chat));
+        assert!(!history_edit_admitted(false, "", chat));
+        assert!(!history_edit_admitted(false, "a b", chat));
+        assert!(!history_edit_admitted(false, space, "c1\"};"));
+        assert!(!history_edit_admitted(false, space, ""));
+
+        assert!(rename_admitted(false, space, chat, "Pricing questions"));
+        assert!(rename_admitted(false, space, chat, &"ж".repeat(60)));
+        assert!(!rename_admitted(true, space, chat, "Pricing"));
+        assert!(!rename_admitted(false, space, chat, ""));
+        assert!(!rename_admitted(false, space, chat, "   "));
+        assert!(!rename_admitted(false, space, chat, "two\nlines"));
+        assert!(!rename_admitted(false, space, chat, &"x".repeat(241)));
+        assert!(!rename_admitted(false, space, "bad id", "Pricing"));
     }
 
     #[test]

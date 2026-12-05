@@ -2109,6 +2109,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_assist::page_assist_history,
             page_assist::page_assist_open,
             page_assist::page_assist_delete,
+            page_assist::page_assist_rename,
+            page_assist::page_assist_pin,
             page_assist::page_assist_pick,
             page_assist::page_assist_pick_cancel,
             page_assist::page_assist_detach,
