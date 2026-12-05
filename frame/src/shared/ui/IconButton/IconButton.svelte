@@ -126,6 +126,7 @@
     display: inline-flex;
     flex: none;
   }
+
   /* The raised sibling of the flat chrome button: same footprint, the shared
      control fill on top, and the same plate as every other active thing when
      it is the one that is on. */
