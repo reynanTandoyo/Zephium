@@ -116,7 +116,8 @@
     const named = !incognito && preferences.value("ui.newtab-name") === "true" && firstName;
     return named ? m.ntp_greeting_named({ greeting: words, name: firstName }) : words;
   });
-  let clockSetting = $derived(clockFormat(preferences.value("ui.newtab-clock-format")));
+  // The shared time format (Settings > General); the system value asks the OS.
+  let clockSetting = $derived(clockFormat(preferences.value("ui.time-format")));
   let face = $derived(clockFace(now, clockSetting, undefined, systemHour24()));
   // The system's own setting is read when the page opens and when the window
   // comes back, which is where a change made in System Settings arrives.
@@ -736,9 +737,12 @@
     letter-spacing: 0.01em;
   }
 
+  /* Its own line height stays inside the clock's line, so the clock is as
+     tall in 12-hour as in 24-hour time. */
   .period {
     font-size: 11px;
     font-weight: 600;
+    line-height: 1;
     letter-spacing: 0.08em;
     opacity: 0.86;
   }

@@ -161,7 +161,7 @@ const result = (title: string, kind: SearchResult["kind"] = "tab"): SearchResult
 });
 
 test("the field hangs from the top, and the name and the day stand in the sky", async () => {
-  const screen = await setup({ "ui.newtab-clock-format": "12h", "focus.goal": "240" });
+  const screen = await setup({ "ui.time-format": "12h", "focus.goal": "240" });
   await skied(screen);
   await expect.element(screen.getByRole("img", { name: "Zephium" })).toBeVisible();
   expect(screen.container.querySelector(".time")!.textContent).toBe("2:32 PM");
@@ -255,7 +255,7 @@ test("a narrow pane keeps the field inside the page", async () => {
 test.each(["zephium", "paper", "nord", "dracula", "catppuccin"])(
   "the new tab in both modes with %s",
   async (id) => {
-    const screen = await setup({ "ui.newtab-clock-format": "12h" });
+    const screen = await setup({ "ui.time-format": "12h" });
     await skied(screen);
     themed(id);
     for (const theme of ["dark", "light"]) {
