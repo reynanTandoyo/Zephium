@@ -13,7 +13,6 @@
     ArrowRight01Icon,
     Calendar01Icon,
     RefreshIcon,
-    Settings02Icon,
   } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import { isComposing } from "$shared/lib/keyboard";
@@ -59,7 +58,7 @@
   import { faultText, viewTitle } from "../lib/format";
   import { withUniqueIds } from "../lib/keys";
 
-  let { onopenaccounts }: { onopenaccounts?: () => void } = $props();
+  let { onopenaccounts: _onopenaccounts }: { onopenaccounts?: () => void } = $props();
 
   type Panel =
     | { kind: "details"; id: string }
@@ -359,14 +358,6 @@
   }
 
   const loading = $derived(calendar.eventState() === "loading" || calendar.busy() === "sync");
-  const primaryAccount = $derived(calendar.accounts()[0] ?? null);
-  const accountSummary = $derived.by(() => {
-    const accounts = calendar.accounts();
-    if (!accounts.length) return null;
-    const first = accounts[0]!;
-    const label = first.username?.trim() || first.name;
-    return accounts.length > 1 ? `${label} (+${accounts.length - 1})` : label;
-  });
 </script>
 
 <svelte:window onkeydown={keydown} />
@@ -375,22 +366,6 @@
   <aside class="sidebar">
     <MiniMonth {anchor} {view} {firstDay} onpick={go} />
     <CalendarList />
-    <div class="side-actions">
-      {#if primaryAccount && accountSummary}
-        <div class="account-strip">
-          <span class="account-name" title={accountSummary}>{accountSummary}</span>
-          {#if onopenaccounts}
-            <Button variant="ghost" size="compact" onclick={onopenaccounts}>
-              {m.section_accounts()}
-            </Button>
-          {/if}
-        </div>
-      {/if}
-      <Button variant="ghost" onclick={() => (panel = { kind: "accounts" })}>
-        <Icon icon={Settings02Icon} size={14} />
-        {m.calendar_accounts()}
-      </Button>
-    </div>
   </aside>
 
   <div class="main">
@@ -561,30 +536,6 @@
     padding: 16px;
     overflow-y: auto;
     border-inline-end: 1px solid var(--color-border);
-  }
-
-  .side-actions {
-    display: grid;
-    gap: 6px;
-    margin-block-start: auto;
-  }
-
-  .account-strip {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    padding-block-start: 6px;
-    border-block-start: 1px solid var(--color-border);
-    min-inline-size: 0;
-  }
-
-  .account-name {
-    overflow: hidden;
-    color: var(--color-muted);
-    font-size: var(--text-label);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .main {

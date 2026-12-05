@@ -589,6 +589,8 @@ test("hidden calendars come from native, and a change event reloads them", async
 });
 
 test("the password is never shown back and is cleared when submitted", async () => {
+  native.server.accounts = [];
+  native.server.calendars = [];
   const screen = await setup();
   await screen.getByRole("button", { name: "Accounts" }).first().click();
   await screen.getByRole("button", { name: "Add CalDAV account" }).click();
@@ -740,6 +742,8 @@ async function openProviderForm(screen: Awaited<ReturnType<typeof setup>>) {
 }
 
 test("signs in with Google, clears the secret on submit and adds the account", async () => {
+  native.server.accounts = [];
+  native.server.calendars = [];
   const screen = await setup();
   await openProviderForm(screen);
   await expect.element(screen.getByText(/docs\/fork-oauth\.md/u)).toBeVisible();
@@ -766,6 +770,8 @@ test("signs in with Google, clears the secret on submit and adds the account", a
 });
 
 test("a refused account discards the grant and keeps the form with its reason, secret cleared", async () => {
+  native.server.accounts = [];
+  native.server.calendars = [];
   native.addOauth.mockResolvedValue(err("unauthorized"));
   const screen = await setup();
   await openProviderForm(screen);
@@ -783,6 +789,8 @@ test("a refused account discards the grant and keeps the form with its reason, s
 });
 
 test("Microsoft asks for a tenant, warns about single occurrences, and a cancelled sign-in says nothing", async () => {
+  native.server.accounts = [];
+  native.server.calendars = [];
   let release!: (value: unknown) => void;
   native.signIn.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
   const screen = await setup();
@@ -897,15 +905,6 @@ test("opening a side panel moves focus into .panel and restores it on close", as
   });
   await userEvent.keyboard("{Escape}");
   await expect.element(recurringBtn).toHaveFocus();
-
-  const accountsBtn = screen.getByRole("button", { name: "Accounts" });
-  await accountsBtn.click();
-  await vi.waitFor(() => {
-    const panel = screen.container.querySelector(".panel");
-    expect(panel && panel.contains(document.activeElement)).toBe(true);
-  });
-  await userEvent.keyboard("{Escape}");
-  await expect.element(accountsBtn).toHaveFocus();
 });
 
 test("the editor shows the one-reminder hint for Microsoft calendars and omits it for CalDAV", async () => {

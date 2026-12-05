@@ -1,8 +1,19 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { userEvent } from "vitest/browser";
 import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
+import { hideTooltip } from "../../Tooltip";
 import IconButton from "../IconButton.svelte";
+
+afterEach(() => {
+  vi.useRealTimers();
+  hideTooltip();
+});
+
+function rect(el: Element) {
+  const r = el.getBoundingClientRect();
+  return { x: r.x, y: r.y, width: r.width, height: r.height };
+}
 
 const props = (extra: object) => ({ icon: ArrowLeft02Icon, label: "Back", ...extra });
 
@@ -76,4 +87,63 @@ test("without a menu the button is only a button", async () => {
   await target.click();
 
   expect(onclick).toHaveBeenCalledTimes(1);
+});
+
+test("uses the shared tooltip on hover and keyboard focus, with no native title attribute", async () => {
+  const screen = await render(IconButton, props({ keys: "Alt+Left" }));
+  const target = screen.getByRole("button", { name: "Back" });
+  const button = target.element() as HTMLButtonElement;
+  expect(button.getAttribute("title")).toBeNull();
+  expect(button.getAttribute("aria-label")).toBe("Back");
+
+  // Hover shows tooltip after 400ms.
+  vi.useFakeTimers();
+  button.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+  vi.advanceTimersByTime(450);
+  const tip = document.querySelector('[role="tooltip"]') as HTMLElement;
+  expect(tip.hidden).toBe(false);
+  expect(tip.textContent).toContain("Back");
+  expect(tip.querySelector("kbd")?.textContent).toBe("Alt+Left");
+  button.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+  expect(tip.hidden).toBe(true);
+  vi.useRealTimers();
+
+  // Keyboard focus-visible shows tooltip.
+  await userEvent.tab();
+  expect(document.activeElement).toBe(button);
+  await vi.waitFor(
+    () => {
+      const visibleTip = document.querySelector('[role="tooltip"]') as HTMLElement | null;
+      expect(visibleTip?.hidden).toBe(false);
+      expect(visibleTip?.textContent).toContain("Back");
+    },
+    { timeout: 1000 },
+  );
+  await userEvent.keyboard("{Escape}");
+  expect((document.querySelector('[role="tooltip"]') as HTMLElement).hidden).toBe(true);
+});
+
+test("shows the tooltip on a disabled button without changing the button rect", async () => {
+  const enabledScreen = await render(IconButton, props({ disabled: false }));
+  const enabledBtn = enabledScreen.getByRole("button", { name: "Back" }).element();
+  const enabledRect = rect(enabledBtn);
+  enabledScreen.unmount();
+
+  const disabledScreen = await render(IconButton, props({ disabled: true, keys: "B" }));
+  const disabledBtn = disabledScreen.getByRole("button", { name: "Back" }).element();
+  const disabledRect = rect(disabledBtn);
+  expect(disabledRect.width).toBe(enabledRect.width);
+  expect(disabledRect.height).toBe(enabledRect.height);
+
+  const wrapper = disabledBtn.parentElement!;
+  expect(rect(wrapper).width).toBe(disabledRect.width);
+  expect(rect(wrapper).height).toBe(disabledRect.height);
+
+  vi.useFakeTimers();
+  wrapper.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+  vi.advanceTimersByTime(450);
+  const tip = document.querySelector('[role="tooltip"]') as HTMLElement;
+  expect(tip.hidden).toBe(false);
+  expect(tip.textContent).toContain("Back");
+  expect(tip.querySelector("kbd")?.textContent).toBe("B");
 });

@@ -1,10 +1,12 @@
 <script lang="ts">
   import type { IconSvgElement } from "@hugeicons/svelte";
   import Icon from "../Icon/Icon.svelte";
+  import { tooltip } from "../Tooltip";
 
   let {
     icon,
     label,
+    keys,
     size = 16,
     buttonSize = 28,
     variant = "ghost",
@@ -23,6 +25,7 @@
     shape?: "rounded" | "circle";
     variant?: "ghost" | "glass";
     label: string;
+    keys?: string;
     size?: number;
     buttonSize?: number;
     active?: boolean;
@@ -81,33 +84,49 @@
     }
     onclick?.(event);
   }
+  const isDisabled = $derived(disabled || pending);
 </script>
 
-<button
-  type="button"
-  data-shape={shape}
-  data-variant={variant}
-  aria-label={label}
-  title={label}
-  aria-pressed={active || undefined}
-  aria-haspopup={haspopup === true ? "menu" : haspopup || undefined}
-  aria-expanded={haspopup ? expanded : undefined}
-  aria-controls={controls}
-  disabled={disabled || pending}
-  aria-busy={pending || undefined}
-  onclick={click}
-  onpointerdown={press}
-  onpointermove={drift}
-  onpointerup={release}
-  onpointercancel={release}
-  oncontextmenu={menu}
-  class={["icon-button", active && "icon-button-active", className]}
-  style:--icon-button-size={`${buttonSize}px`}
->
-  <Icon {icon} {size} />
-</button>
+{#snippet buttonEl(withTip: boolean)}
+  <button
+    type="button"
+    data-shape={shape}
+    data-variant={variant}
+    aria-label={label}
+    aria-pressed={active || undefined}
+    aria-haspopup={haspopup === true ? "menu" : haspopup || undefined}
+    aria-expanded={haspopup ? expanded : undefined}
+    aria-controls={controls}
+    disabled={isDisabled}
+    aria-busy={pending || undefined}
+    onclick={click}
+    onpointerdown={press}
+    onpointermove={drift}
+    onpointerup={release}
+    onpointercancel={release}
+    oncontextmenu={menu}
+    use:tooltip={{ label: withTip ? label : "", keys }}
+    class={["icon-button", active && "icon-button-active", className]}
+    style:--icon-button-size={`${buttonSize}px`}
+  >
+    <Icon {icon} {size} />
+  </button>
+{/snippet}
+
+{#if isDisabled}
+  <span class="icon-button-tip" use:tooltip={{ label, keys }}>
+    {@render buttonEl(false)}
+  </span>
+{:else}
+  {@render buttonEl(true)}
+{/if}
 
 <style>
+  .icon-button-tip {
+    display: inline-flex;
+    flex: none;
+  }
+
   /* The raised sibling of the flat chrome button: same footprint, the shared
      control fill on top, and the same plate as every other active thing when
      it is the one that is on. */
