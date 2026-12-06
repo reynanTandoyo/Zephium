@@ -1,0 +1,333 @@
+<script lang="ts">
+  import * as m from "$shared/i18n/messages";
+  import Button from "$shared/ui/Button";
+  import type {
+    PageAssistBlockV1,
+    PageAssistDecisionV1,
+    PageAssistRiskV1,
+    PageAssistToolSourceV1,
+    PageAssistToolStateV1,
+  } from "$shared/ipc/bindings";
+  import type { AssistSession } from "../../lib/assist-session.svelte";
+  import "../assist.css";
+
+  let {
+    block,
+    reply,
+    index,
+    inert,
+    session,
+  }: {
+    block: Extract<PageAssistBlockV1, { kind: "tool" }>;
+    /** The reply and the block's place in it: a decision names both. */
+    reply: number;
+    index: number;
+    /** The reply is not waiting on the person: the buttons stay, disabled. */
+    inert: boolean;
+    session: AssistSession;
+  } = $props();
+
+  // Every text comes from a table keyed by the closed Rust enums, so a new
+  // source or risk is a type error here until it has a name.
+  const SOURCE: Record<PageAssistToolSourceV1, () => string> = {
+    browser: m.ask2_source_browser,
+    pdf: m.ask2_source_pdf,
+    mail: m.ask2_source_mail,
+    calendar: m.ask2_source_calendar,
+    notes: m.ask2_source_notes,
+    tasks: m.ask2_source_tasks,
+    bookmarks: m.ask2_source_bookmarks,
+    history: m.ask2_source_history,
+    downloads: m.ask2_source_downloads,
+    settings: m.ask2_source_settings,
+    sandbox: m.ask2_source_sandbox,
+  };
+  const RISK: Partial<Record<PageAssistRiskV1, () => string>> = {
+    change: m.ask2_risk_change,
+    destructive: m.ask2_risk_destructive,
+    outward: m.ask2_risk_outward,
+  };
+  const STATE: Partial<Record<PageAssistToolStateV1, () => string>> = {
+    running: m.ask2_tool_running,
+    done: m.ask2_tool_done,
+    declined: m.ask2_tool_declined,
+    refused: m.ask2_tool_refused,
+    failed: m.ask2_tool_failed,
+  };
+  /** The rows of an email preview, by the English keys Rust sends. */
+  const SEND_ROWS: Record<string, () => string> = {
+    From: m.ask2_send_from,
+    To: m.ask2_send_to,
+    Cc: m.ask2_send_cc,
+    Subject: m.ask2_send_subject,
+    Attachments: m.ask2_send_attachments,
+  };
+
+  const sendCard = $derived(block.tool.name === "mail_send");
+  const asking = $derived(block.tool.state === "asking");
+  const heading = $derived(sendCard ? m.ask2_send_title() : block.tool.label);
+  const tag = $derived(RISK[block.tool.risk]?.() ?? null);
+  const word = $derived(STATE[block.tool.state]?.() ?? null);
+
+  function rowLabel(label: string): string {
+    const word = sendCard && Object.hasOwn(SEND_ROWS, label) ? SEND_ROWS[label] : undefined;
+    return word ? word() : label;
+  }
+  function rowValue(value: string): string {
+    return sendCard && value === "None" ? m.ask2_send_none() : value;
+  }
+
+  // One click sends one decision. The buttons stay off until Rust's next state
+  // for this block; only a decision that never reached Rust brings them back.
+  let answered = $state(false);
+  let notSent = $state(false);
+  $effect(() => {
+    void block.tool.state;
+    answered = false;
+    notSent = false;
+  });
+
+  async function decide(decision: PageAssistDecisionV1) {
+    if (answered || inert || !asking) return;
+    answered = true;
+    notSent = false;
+    const delivered = await session.decide(reply, index, decision);
+    if (!delivered) {
+      answered = false;
+      notSent = true;
+    }
+  }
+</script>
+
+<section
+  class="assist-card tool"
+  aria-label={heading}
+  data-state={block.tool.state}
+  data-risk={block.tool.risk}
+>
+  <header class="head">
+    <span class="source">{SOURCE[block.tool.source]()}</span>
+    {#if tag}<span class="tag">{tag}</span>{/if}
+  </header>
+  <h4 class="title">{heading}</h4>
+  {#if sendCard}<p class="note">{m.ask2_send_note()}</p>{/if}
+  {#if block.tool.rows.length > 0}
+    <dl class="rows">
+      {#each block.tool.rows as row, n (n)}
+        <div class="row">
+          <dt title={rowLabel(row.label)}>{rowLabel(row.label)}</dt>
+          <dd title={rowValue(row.value)}>{rowValue(row.value)}</dd>
+        </div>
+      {/each}
+    </dl>
+  {/if}
+  {#if block.tool.body !== null}
+    <!-- A read-only text area: plain text, focusable, scrollable from the keyboard. -->
+    <textarea class="body" readonly aria-label={heading} value={block.tool.body}></textarea>
+  {/if}
+  <div class="state">
+    {#if asking}
+      <div class="assist-actions">
+        <Button
+          variant="ghost"
+          size="compact"
+          disabled={answered || inert}
+          onclick={() => void decide("decline")}
+          >{sendCard ? m.ask2_send_cancel() : m.ask2_tool_decline()}</Button
+        >
+        <Button
+          variant="primary"
+          size="compact"
+          disabled={answered || inert}
+          onclick={() => void decide("approve")}
+          >{sendCard ? m.ask2_send_button() : m.ask2_tool_allow()}</Button
+        >
+      </div>
+    {:else}
+      <p class="word" data-state={block.tool.state}>{word}</p>
+    {/if}
+  </div>
+  <div class="notice-slot">
+    {#if notSent}<p class="notice" role="alert">{m.assist_decision_failed()}</p>{/if}
+  </div>
+</section>
+
+<style>
+  .tool {
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    gap: 8px;
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .source {
+    min-inline-size: 0;
+    overflow: hidden;
+    color: var(--color-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tag {
+    flex: none;
+    max-inline-size: 60%;
+    overflow: hidden;
+    padding: 0 6px;
+    border-radius: var(--radius-capsule);
+    background: var(--color-field);
+    color: var(--color-label-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tool[data-risk="destructive"] .tag,
+  .tool[data-risk="outward"] .tag {
+    color: var(--color-warning);
+  }
+
+  .title {
+    overflow-wrap: anywhere;
+  }
+
+  .note {
+    color: var(--color-faint);
+    font-size: 12.5px;
+    line-height: 17px;
+  }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    min-inline-size: 0;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+    gap: 10px;
+    min-inline-size: 0;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .row dt {
+    min-inline-size: 0;
+    overflow: hidden;
+    color: var(--color-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .row dd {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    min-inline-size: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--color-label-primary);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    unicode-bidi: plaintext;
+  }
+
+  /* The body is plain text: never HTML, never a link. Long bodies scroll here
+     inside a fixed maximum height. */
+  .body {
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 0;
+    max-block-size: 180px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 8px 10px;
+    overflow: auto;
+    resize: none;
+    field-sizing: content;
+    border: 1px solid var(--color-separator);
+    border-radius: var(--radius-inset);
+    background: var(--color-field);
+    color: var(--color-label-primary);
+    font: inherit;
+    font-size: 13px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  /* A fixed row: the buttons, the word and the rest share one height, so a
+     state change never moves what is below the card. */
+  .state {
+    display: flex;
+    align-items: center;
+    min-block-size: 32px;
+    min-inline-size: 0;
+  }
+
+  /* The two answers stay on one line: a long label ellipsizes, the row never wraps. */
+  .state :global(.assist-actions) {
+    flex-wrap: nowrap;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  .state :global(button) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .word {
+    margin: 0;
+    min-inline-size: 0;
+    color: var(--color-muted);
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .word[data-state="done"] {
+    color: var(--color-label-primary);
+  }
+
+  .word[data-state="failed"],
+  .word[data-state="refused"] {
+    color: var(--color-warning);
+  }
+
+  /* Zero height: a failed delivery floats over the block below and never grows the card. */
+  .notice-slot {
+    position: relative;
+    block-size: 0;
+  }
+
+  .notice {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-start: 0;
+    z-index: 2;
+    box-sizing: border-box;
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: var(--radius-control);
+    background: var(--color-surface, canvas);
+    box-shadow: var(--shadow-tile);
+    color: var(--color-warning);
+    font-size: 13px;
+    line-height: 18px;
+  }
+</style>
