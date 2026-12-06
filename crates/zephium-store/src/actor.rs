@@ -2315,7 +2315,7 @@ fn actor(
                 let _ = reply.send(hub.delete_chat(profile, &id));
             }
             Some(Cmd::ClearChats(profile, since, reply)) => {
-                let _ = reply.send(hub.clear_chats(profile, since));
+                let _ = reply.send(hub.clear_chats_and_sessions(profile, since));
             }
             Some(Cmd::ZoomLevels(profile, reply)) => {
                 let _ = reply.send(hub.zoom_levels(profile));
