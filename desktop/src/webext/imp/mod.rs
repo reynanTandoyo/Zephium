@@ -605,6 +605,58 @@ mod manager_choice_tests {
     }
 
     #[test]
+    fn the_saved_choice_is_read_back_as_it_was_written() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = ProfileId::from(4);
+        let extensions = webext_in(&root);
+        let registry = Registry {
+            extensions: vec![installed("bw"), installed("kee")],
+            ..Default::default()
+        };
+        extensions.save(profile, &registry).unwrap();
+        execute_choice(
+            root.path().to_owned(),
+            profile,
+            choice(&["kee", "bw"], Some("bw"), &[("example.com", "kee")]),
+            || true,
+            |_| true,
+        )
+        .unwrap();
+        let read = read_saved_choice(&extensions, profile).unwrap();
+        assert_eq!(read.managers, vec!["bw", "kee"]);
+        assert_eq!(read.default.as_deref(), Some("bw"));
+        assert_eq!(
+            read.sites,
+            BTreeMap::from([("example.com".to_owned(), "kee".to_owned())])
+        );
+    }
+
+    #[test]
+    fn no_registry_or_no_choice_reads_as_an_empty_choice() {
+        let root = tempfile::tempdir().unwrap();
+        let extensions = webext_in(&root);
+        let read = read_saved_choice(&extensions, ProfileId::from(5)).unwrap();
+        assert!(read.managers.is_empty() && read.default.is_none() && read.sites.is_empty());
+        let profile = ProfileId::from(6);
+        let file = extensions.registry_path(profile);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, br#"{"extensions":[]}"#).unwrap();
+        let read = read_saved_choice(&extensions, profile).unwrap();
+        assert!(read.managers.is_empty() && read.default.is_none() && read.sites.is_empty());
+    }
+
+    #[test]
+    fn an_unreadable_registry_is_refused_instead_of_read_as_empty() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = ProfileId::from(7);
+        let extensions = webext_in(&root);
+        let file = extensions.registry_path(profile);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, b"{ not json").unwrap();
+        assert!(read_saved_choice(&extensions, profile).is_err());
+    }
+
+    #[test]
     fn a_valid_choice_is_sorted_canonical_and_keeps_saved_access() {
         let installed = [installed("bw"), installed("kee")];
         let current = ManagerPrefs {
@@ -1628,6 +1680,42 @@ pub(in crate::webext) async fn set_manager_prefs(
         )
     })
     .await
+}
+
+/// Reads the saved choice for the interface. The registry lock keeps a save in
+/// progress from being read half-written. A missing registry holds no choice;
+/// one that cannot be read is refused, so the interface never loads an empty
+/// choice over a saved one.
+fn read_saved_choice(
+    extensions: &WebExtensions,
+    profile: ProfileId,
+) -> Result<ManagerChoice, String> {
+    let _registry_io = zephium_core::extensions::REGISTRY_IO
+        .lock()
+        .map_err(|_| "Extension state is unavailable.")?;
+    let bytes = match std::fs::read(extensions.registry_path(profile)) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(ManagerChoice::default())
+        }
+        Err(_) => return Err("Extension state is unavailable.".into()),
+    };
+    let registry: Registry =
+        serde_json::from_slice(&bytes).map_err(|_| "Extension state is unavailable.")?;
+    Ok(ManagerChoice {
+        managers: registry.prefs.managers,
+        default: registry.prefs.default,
+        sites: registry.prefs.sites,
+    })
+}
+
+pub(in crate::webext) async fn manager_prefs(
+    shell: &Handle,
+    extensions: &WebExtensions,
+) -> Result<ManagerChoice, String> {
+    choice_gate()?;
+    let profile = target(shell, None).await?.profile;
+    read_saved_choice(extensions, profile)
 }
 
 pub(in crate::webext) async fn retry(

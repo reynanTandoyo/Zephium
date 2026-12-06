@@ -134,6 +134,7 @@ export async function refresh(): Promise<void> {
     if (installed.some((extension) => extension.state === "starting")) {
       refreshTimer = setTimeout(() => void refresh(), 600);
     }
+    await readSavedChoice();
   } else {
     settling = null;
     if (available === null) available = false;
@@ -259,6 +260,30 @@ export function loadManagerChoice(choice: {
   choiceDefault = choice.default;
   choiceSites = { ...choice.sites };
   choiceLoaded = true;
+}
+
+let choiceRead: Promise<void> | null = null;
+
+// Reads the saved choice once, on the first refresh that finds it unloaded
+// (T-616). A read that fails leaves it unloaded, so nothing is written, and the
+// next refresh reads again.
+function readSavedChoice(): Promise<void> {
+  if (choiceLoaded || !IS_WINDOWS || choiceUnavailable) return Promise.resolve();
+  choiceRead ??= readChoice().finally(() => (choiceRead = null));
+  return choiceRead;
+}
+
+async function readChoice(): Promise<void> {
+  try {
+    const result = await commands.webExtensionManagerPrefs();
+    if (result.status === "ok") {
+      if (!choiceLoaded) loadManagerChoice(result.data);
+    } else if (result.error === UNAVAILABLE) {
+      choiceUnavailable = true;
+    }
+  } catch {
+    // Left unloaded: the next refresh reads again.
+  }
 }
 
 export async function setPreferred(host: string, id: string | null): Promise<void> {
