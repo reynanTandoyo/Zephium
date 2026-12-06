@@ -135,6 +135,15 @@
 
   const ready = $derived(store.open?.state === "ready" ? store.open : null);
   const row = $derived(ready?.row ?? null);
+  // List actions act on every chosen conversation; with none chosen, on the open
+  // one (T-360). A single chosen conversation is the one acted on, even when
+  // another is open, so the highlighted row and the action always agree.
+  const acted = $derived<MailRow[]>(
+    store.selected.size > 0 ? store.selectedRows() : store.actionRows(),
+  );
+  const lead = $derived(row ?? acted[0] ?? null);
+  // Compose works on one message, so it waits while several conversations are chosen.
+  const several = $derived(store.selected.size > 1);
   const showSetup = $derived(
     store.view === "add" || (store.accountsState === "ready" && store.accounts.length === 0),
   );
@@ -146,10 +155,10 @@
   });
 
   const moveEntries = $derived.by((): MenuEntry[] => {
-    if (!row) return [];
+    if (!lead) return [];
     return store
-      .foldersOf(row.account)
-      .filter((folder) => folder.path !== row.folder)
+      .foldersOf(lead.account)
+      .filter((folder) => folder.path !== lead.folder)
       .map((folder) => ({ kind: "item", id: folder.path, label: folderLabel(folder) }));
   });
 
@@ -200,24 +209,23 @@
       case "sync":
         return void store.sync();
     }
-    if (!row) return;
+    if (action === "reply" || action === "reply_all" || action === "forward") {
+      // Compose works on one message: with several conversations chosen it does nothing.
+      if (!row || several) return;
+      return void store.startCompose(action);
+    }
+    if (!lead || !acted.length) return;
     switch (action) {
-      case "reply":
-        return void store.startCompose("reply");
-      case "reply_all":
-        return void store.startCompose("reply_all");
-      case "forward":
-        return void store.startCompose("forward");
       case "toggle_read":
-        return void store.setSeen([row], !row.message.flags.seen);
+        return void store.setSeen(acted, !lead.message.flags.seen);
       case "toggle_flag":
-        return void store.setFlagged([row], !row.message.flags.flagged);
+        return void store.setFlagged(acted, !lead.message.flags.flagged);
       case "archive":
-        return void store.moveToRole([row], "archive");
+        return void store.moveToRole(acted, "archive");
       case "junk":
-        return void store.moveToRole([row], "junk");
+        return void store.moveToRole(acted, "junk");
       case "delete":
-        return void store.remove([row]);
+        return void store.remove(acted);
     }
   }
 
@@ -377,47 +385,47 @@
             icon={MailReply01Icon}
             label={m.mail_action_reply()}
             keys={KEYS.reply}
-            disabled={!row}
+            disabled={!row || several}
             onclick={() => store.startCompose("reply")}
           />
           <IconButton
             icon={MailReplyAll01Icon}
             label={m.mail_action_reply_all()}
             keys={KEYS.reply_all}
-            disabled={!row}
+            disabled={!row || several}
             onclick={() => store.startCompose("reply_all")}
           />
           <IconButton
             icon={Forward01Icon}
             label={m.mail_action_forward()}
             keys={KEYS.forward}
-            disabled={!row}
+            disabled={!row || several}
             onclick={() => store.startCompose("forward")}
           />
           <span class="gap"></span>
           <IconButton
-            icon={row?.message.flags.seen === false ? MailOpen01Icon : MailRemove01Icon}
-            label={row?.message.flags.seen === false
+            icon={lead?.message.flags.seen === false ? MailOpen01Icon : MailRemove01Icon}
+            label={lead?.message.flags.seen === false
               ? m.mail_action_mark_read()
               : m.mail_action_mark_unread()}
             keys={KEYS.toggle_read}
-            disabled={!row || store.isPending(row.key)}
-            onclick={() => row && void store.setSeen([row], !row.message.flags.seen)}
+            disabled={!acted.length || acted.some((r) => store.isPending(r.key))}
+            onclick={() => lead && void store.setSeen(acted, !lead.message.flags.seen)}
           />
           <IconButton
             icon={Flag01Icon}
-            label={row?.message.flags.flagged ? m.mail_action_unflag() : m.mail_action_flag()}
+            label={lead?.message.flags.flagged ? m.mail_action_unflag() : m.mail_action_flag()}
             keys={KEYS.toggle_flag}
-            active={row?.message.flags.flagged ?? false}
-            disabled={!row || store.isPending(row.key)}
-            onclick={() => row && void store.setFlagged([row], !row.message.flags.flagged)}
+            active={lead?.message.flags.flagged ?? false}
+            disabled={!acted.length || acted.some((r) => store.isPending(r.key))}
+            onclick={() => lead && void store.setFlagged(acted, !lead.message.flags.flagged)}
           />
           <IconButton
             icon={Archive02Icon}
             label={m.mail_action_archive()}
             keys={KEYS.archive}
-            disabled={!row}
-            onclick={() => void store.moveToRole(selectedRows(), "archive")}
+            disabled={!acted.length}
+            onclick={() => void store.moveToRole(acted, "archive")}
           />
           <!-- The trigger is drawn inside Menu; this box adds no layout and only
                gives that button the shared tooltip (T-339). -->
@@ -427,7 +435,7 @@
               entries={[{ kind: "heading", label: m.mail_move_heading() }, ...moveEntries]}
               align="end"
               triggerClass="mail-move"
-              onselect={(path) => void store.move(selectedRows(), path)}
+              onselect={(path) => void store.move(acted, path)}
             >
               {#snippet trigger()}<Icon icon={FolderTransferIcon} size={16} />{/snippet}
             </Menu>
@@ -436,15 +444,15 @@
             icon={SpamIcon}
             label={m.mail_action_junk()}
             keys={KEYS.junk}
-            disabled={!row}
-            onclick={() => void store.moveToRole(selectedRows(), "junk")}
+            disabled={!acted.length}
+            onclick={() => void store.moveToRole(acted, "junk")}
           />
           <IconButton
             icon={Delete02Icon}
             label={m.mail_action_delete()}
             keys={KEYS.delete}
-            disabled={!row}
-            onclick={() => void store.remove(selectedRows())}
+            disabled={!acted.length}
+            onclick={() => void store.remove(acted)}
           />
           <!-- A slot of its own size is always there, so nothing in the bar
                moves when the AI becomes usable or a message opens. -->
