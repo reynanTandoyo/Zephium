@@ -107,6 +107,13 @@ const rowDate = (row: MailRow) => row.message.date ?? 0;
 const byNewest = (a: MailRow, b: MailRow) =>
   rowDate(b) - rowDate(a) || b.message.uid - a.message.uid;
 
+/**
+ * A folder whose counts are not fresh shows none: the saved figures wait for
+ * the background read, and the counts event brings the real ones (T-497).
+ */
+const shownCounts = (folder: MailFolderV1): MailFolderV1 =>
+  folder.counts_known ? folder : { ...folder, unread: 0, total: 0 };
+
 const cacheClearedListeners = new SvelteSet<(store: MailStore) => void>();
 
 /**
@@ -181,7 +188,7 @@ export class MailStore {
   unread = $derived(
     Object.values(this.folders)
       .flatMap((list) => list.filter((folder) => folder.role === "inbox"))
-      .reduce((sum, folder) => sum + folder.unread, 0),
+      .reduce((sum, folder) => sum + (folder.counts_known ? folder.unread : 0), 0),
   );
   hasMore = $derived(Object.values(this.cursors).some((cursor) => cursor !== null));
   /** Search is active for the current list. */
@@ -283,7 +290,7 @@ export class MailStore {
   }
 
   foldersOf(id: string): readonly MailFolderV1[] {
-    return orderFolders(this.folders[id] ?? []);
+    return orderFolders(this.folders[id] ?? []).map(shownCounts);
   }
 
   inboxOf(id: string) {
@@ -465,7 +472,7 @@ export class MailStore {
     const folder = (this.folders[this.selection.account] ?? []).find(
       (candidate) => candidate.path === this.selection.folder,
     );
-    return { combined: false, folder: folder ?? null };
+    return { combined: false, folder: folder ? shownCounts(folder) : null };
   }
 
   /** Reads the first page (or the search) of every source. */

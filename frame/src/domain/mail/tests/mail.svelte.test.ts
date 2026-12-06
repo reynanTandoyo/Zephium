@@ -1030,6 +1030,27 @@ test("dispose cancels background reads that are waiting or still in flight", asy
   vi.useRealTimers();
 });
 
+test("a folder whose counts are not fresh shows none until the counts event brings them (T-497)", async () => {
+  const stale = { ...folder("INBOX", "inbox", 5), counts_known: false };
+  host.accounts.mockReturnValue(ok([account("a1")]));
+  host.folders.mockReturnValue(ok([stale, folder("Work", "other", 2)]));
+  host.messages.mockReturnValue(page([message(1)]));
+  const store = new MailStore();
+  await store.start();
+  expect(store.unread).toBe(0);
+  expect(store.foldersOf("a1").find((f) => f.path === "INBOX")).toMatchObject({
+    unread: 0,
+    total: 0,
+  });
+  expect(store.inboxOf("a1")).toMatchObject({ unread: 5 });
+
+  host.folders.mockReturnValue(ok([folder("INBOX", "inbox", 5), folder("Work", "other", 2)]));
+  host.changed?.({ payload: { account: "a1", kind: "counts", folder: null } });
+  await vi.waitFor(() => expect(store.unread).toBe(5));
+  expect(store.foldersOf("a1").find((f) => f.path === "INBOX")).toMatchObject({ unread: 5 });
+  store.dispose();
+});
+
 async function fiveThreads() {
   host.accounts.mockReturnValue(ok([account("a1")]));
   host.folders.mockReturnValue(ok([folder("INBOX", "inbox"), folder("Work")]));
