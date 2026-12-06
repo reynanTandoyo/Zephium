@@ -248,6 +248,8 @@ export const canonicalHost = (host: string) => host.trim().toLowerCase();
 /** The manager that acts on a host, or `null` for no preference. */
 export const preferredFor = (host: string): string | null =>
   choiceSites[canonicalHost(host)] ?? null;
+/** Every site with a preference, for the Settings list. */
+export const preferredSites = (): Record<string, string> => ({ ...choiceSites });
 
 /** Loads the choice the desktop saved; changes are written only after this. */
 export function loadManagerChoice(choice: {
