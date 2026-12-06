@@ -3934,6 +3934,7 @@
   "mail_error_internal": "Algo salió mal dentro de Zephium.",
   "mail_error_unavailable": "Zephium no pudo contactar con el servicio de correo.",
   "mail_error_no_folder": "Esta cuenta no tiene una carpeta para eso.",
+  "mail_error_cross_account": "Estos mensajes son de cuentas distintas y no se pueden copiar juntos. Elige mensajes de una sola cuenta.",
   "mail_error_address_rejected": "El servidor rechazó un destinatario o la dirección del remitente.",
   "mail_error_no_trash": "Esta cuenta no tiene carpeta de papelera.",
   "mail_sign_in_failed": "Error al iniciar sesión. Revisa la contraseña o vuelve a iniciar sesión y luego actualiza.",

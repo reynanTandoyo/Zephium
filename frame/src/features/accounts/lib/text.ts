@@ -3,8 +3,10 @@ import type { CalendarFailure, MailFailure, OAuthFailure } from "$shared/lib/nat
 import type { DirectoryFault } from "$domain/accounts";
 
 /** What the person reads for a failed mail request. */
-export function reasonText(error: MailFailure | "no_folder"): string {
+export function reasonText(error: MailFailure | "no_folder" | "cross_account"): string {
   switch (error) {
+    case "cross_account":
+      return m.mail_error_cross_account();
     case "invalid_input":
       return m.mail_error_invalid_input();
     case "not_found":

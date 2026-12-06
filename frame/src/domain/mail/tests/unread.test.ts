@@ -19,6 +19,13 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({ mailAccounts: host.accounts, mailFolders: host.folders });
 });
 
+vi.mock("$shared/ipc/native-events", () => ({
+  events: {
+    mailChanged: { listen: () => Promise.resolve(() => {}) },
+    mailCompose: { listen: () => Promise.resolve(() => {}) },
+  },
+}));
+
 const arrival = (account: string, count: number): MailChanged => ({
   account,
   kind: "new_mail",
@@ -85,7 +92,7 @@ describe("the alert words", () => {
 describe("MailUnread", () => {
   function store(inFront = false) {
     const alert = vi.fn();
-    const unread = new MailUnread({ inFront: () => inFront, alert, batchMs: 20 });
+    const unread = new MailUnread({ inFront: () => inFront, alert, batchMs: 20, graceMs: 40 });
     return { unread, alert };
   }
 
@@ -136,5 +143,49 @@ describe("MailUnread", () => {
     unread.receive(arrival("a1", 4));
     await new Promise((done) => setTimeout(done, 60));
     expect(alert).not.toHaveBeenCalled();
+  });
+
+  test("a holder that lets go and returns within the grace period reads nothing again", async () => {
+    host.accounts.mockResolvedValue({ status: "ok", data: [{ id: "a1" }] });
+    host.folders.mockResolvedValue({ status: "ok", data: [folder("INBOX", "inbox", 3)] });
+    const { unread } = store();
+    let release = unread.hold();
+    await vi.waitFor(() => expect(unread.total).toBe(3));
+    for (let trip = 0; trip < 10; trip++) {
+      release();
+      expect(unread.total).toBe(3);
+      release = unread.hold();
+      expect(unread.total).toBe(3);
+    }
+    await new Promise((done) => setTimeout(done, 80));
+    expect(unread.total).toBe(3);
+    expect(host.accounts).toHaveBeenCalledTimes(1);
+  });
+
+  test("reset stops at once and a late release does not go below zero", async () => {
+    host.accounts.mockResolvedValue({ status: "ok", data: [{ id: "a1" }] });
+    host.folders.mockResolvedValue({ status: "ok", data: [folder("INBOX", "inbox", 3)] });
+    const { unread } = store();
+    const release = unread.hold();
+    await vi.waitFor(() => expect(unread.total).toBe(3));
+    unread.reset();
+    expect(unread.total).toBe(0);
+    release();
+    unread.hold();
+    await vi.waitFor(() => expect(unread.total).toBe(3));
+    expect(host.accounts).toHaveBeenCalledTimes(2);
+  });
+
+  test("the count is cleared once nothing has held it for the grace period", async () => {
+    host.accounts.mockResolvedValue({ status: "ok", data: [{ id: "a1" }] });
+    host.folders.mockResolvedValue({ status: "ok", data: [folder("INBOX", "inbox", 3)] });
+    const { unread } = store();
+    const release = unread.hold();
+    await vi.waitFor(() => expect(unread.total).toBe(3));
+    release();
+    release();
+    await vi.waitFor(() => expect(unread.total).toBe(0));
+    unread.hold();
+    await vi.waitFor(() => expect(host.accounts).toHaveBeenCalledTimes(2));
   });
 });

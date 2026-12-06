@@ -86,9 +86,19 @@ export function releaseMailStore(profileId: string): void {
 export type MailStoreDisposeReason =
   "mail_disabled" | "private_window" | "profile_changed" | "cache_cleared" | "account_removed";
 
-/** Immediately disposes and forgets every cached Mail store without waiting for idle timers. */
-export function disposeMailStores(_reason: MailStoreDisposeReason): void {
-  disposeAllMailStores();
+/**
+ * Immediately disposes and forgets every cached Mail store without waiting for
+ * idle timers. `keep` names a store (or the profile whose store) that stays:
+ * the one a surface is showing right now and has already emptied itself.
+ */
+export function disposeMailStores(
+  _reason: MailStoreDisposeReason,
+  keep?: MailStore | string | null,
+): void {
+  for (const [id, entry] of [...cache]) {
+    if (keep !== undefined && keep !== null && (keep === id || keep === entry.store)) continue;
+    evict(id);
+  }
 }
 
 /** Immediately disposes and removes every cached Mail store (for tests and profile removal). */

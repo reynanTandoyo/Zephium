@@ -70,7 +70,7 @@ type MailNotice = {
     | "open"
     | "account"
     | "order";
-  error: MailFailure | "no_folder";
+  error: MailFailure | "no_folder" | "cross_account";
 };
 
 const ROLE_ORDER: Record<MailFolderRoleV1, number> = {
@@ -101,6 +101,17 @@ const unreachable = (error: MailFailure | null) => error !== null && UNREACHABLE
 const rowDate = (row: MailRow) => row.message.date ?? 0;
 const byNewest = (a: MailRow, b: MailRow) =>
   rowDate(b) - rowDate(a) || b.message.uid - a.message.uid;
+
+const cacheClearedListeners = new SvelteSet<(store: MailStore) => void>();
+
+/**
+ * Runs `listener` with the store that cleared the stored mail, after Rust
+ * confirmed it. Lets the kept-store guard drop every other store's rows.
+ */
+export function onMailCacheCleared(listener: (store: MailStore) => void): () => void {
+  cacheClearedListeners.add(listener);
+  return () => cacheClearedListeners.delete(listener);
+}
 
 /**
  * Mail as the frame sees it. Rust owns accounts, the cache and every server
@@ -218,14 +229,32 @@ export class MailStore {
     this.lifetime = new AbortController();
     this.permanentDelete = null;
     this.pendingLink = null;
-    this.compose?.dispose();
-    this.compose = null;
-    this.rows = [];
-    this.open = null;
+    this.forgetMessages();
+    this.notice = null;
     this.accounts = [];
     this.folders = {};
+    this.folderFailures = [];
     this.accountsState = "idle";
+  }
+
+  /**
+   * Drops everything read from the stored mail (list, open message, search,
+   * selection, draft) while the accounts and folders stay.
+   */
+  private forgetMessages() {
+    this.compose?.dispose();
+    this.compose = null;
+    this.permanentDelete = null;
+    this.pendingLink = null;
+    this.rows = [];
+    this.open = null;
+    this.cursors = {};
+    this.selected.clear();
+    this.anchor = null;
+    this.query = "";
+    this.searchText = "";
     this.listState = "idle";
+    this.listError = null;
     this.pending = [];
   }
 
@@ -780,7 +809,7 @@ export class MailStore {
   async copy(rows: readonly MailRow[], destination: { account: string; folder: string }) {
     if (!rows.length) return true;
     if (rows.some((row) => row.account !== destination.account)) {
-      this.notice = { action: "copy", error: "invalid_input" };
+      this.notice = { action: "copy", error: "cross_account" };
       return false;
     }
     const copyable = rows.filter((row) => row.folder !== destination.folder);
@@ -1170,6 +1199,11 @@ export class MailStore {
       this.lifetime.signal,
     );
     if (outcome.ok === "aborted") return { ok: false, error: "unavailable" };
+    if (outcome.ok) {
+      // The stored mail is gone: nothing this device kept in memory may outlive it.
+      this.forgetMessages();
+      for (const listener of cacheClearedListeners) listener(this);
+    }
     return outcome;
   }
 

@@ -55,8 +55,13 @@ vi.mock("$shared/ipc/bindings", async () => {
   };
   return {
     commands: new Proxy(known, {
+      // A command the test does not model answers like a refused native call.
+      // A bare null made the Mail and Calendar helpers read `null.status` in an
+      // unhandled rejection after the tests had passed (T-541).
       get: (target, key) =>
-        typeof key === "string" ? (target[key] ?? (async () => null)) : undefined,
+        typeof key === "string"
+          ? (target[key] ?? (async () => ({ status: "error", error: "unavailable" })))
+          : undefined,
     }),
   };
 });

@@ -3934,6 +3934,7 @@
   "mail_error_internal": "Algo deu errado dentro do Zephium.",
   "mail_error_unavailable": "O Zephium não conseguiu alcançar o serviço de e-mail.",
   "mail_error_no_folder": "Esta conta não tem uma pasta para isso.",
+  "mail_error_cross_account": "Estas mensagens são de contas diferentes e não podem ser copiadas juntas. Escolha mensagens de uma só conta.",
   "mail_error_address_rejected": "O servidor recusou um destinatário ou o endereço do remetente.",
   "mail_error_no_trash": "Esta conta não tem pasta Lixeira.",
   "mail_sign_in_failed": "Falha ao entrar. Verifique a senha ou entre novamente e depois atualize.",
