@@ -17,6 +17,7 @@
   import SearchBlock from "./blocks/SearchBlock.svelte";
   import StyleBlock from "./blocks/StyleBlock.svelte";
   import TextBlock from "./blocks/TextBlock.svelte";
+  import ToolBlock from "./blocks/ToolBlock.svelte";
   import "$shared/ui/Shine/shine.css";
   import "./assist.css";
 
@@ -37,7 +38,8 @@
   /** A block that shows its own progress: the reply's line steps aside, so only one thing moves. */
   const busyBlock = (block: PageAssistBlockV1) =>
     (block.kind === "opened" && block.tabs.some((row) => row.state === "opening")) ||
-    (block.kind === "steps" && block.steps.some((step) => step.state === "running"));
+    (block.kind === "steps" && block.steps.some((step) => step.state === "running")) ||
+    (block.kind === "tool" && block.tool.state === "running");
   const working = $derived(reply.state === "working" && !reply.blocks.some(busyBlock));
   const settled = $derived(
     reply.state === "done" || reply.state === "failed" || reply.state === "cancelled",
@@ -130,6 +132,14 @@
           oncontinue={() => void session.continueWork(reply.id, index)}
           ondecline={() => session.decide(reply.id, index, "decline")}
           onopen={onwork}
+        />
+      {:else if block.kind === "tool"}
+        <ToolBlock
+          {block}
+          reply={reply.id}
+          {index}
+          inert={reply.inert || reply.state !== "waiting"}
+          {session}
         />
       {/if}
     </div>

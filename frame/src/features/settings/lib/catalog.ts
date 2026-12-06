@@ -620,6 +620,44 @@ export const fields = {
     description: m.ai_jev_key_desc,
     initial: "",
   },
+  "assist.permission_mode": {
+    section: "ai",
+    label: m.ask2_settings_permission,
+    description: m.ask2_settings_permission_desc,
+    initial: "always_ask",
+    options: [
+      { value: "always_ask", label: m.ask2_permission_ask },
+      { value: "always_allow", label: m.ask2_permission_allow },
+    ],
+  },
+  "assist.auto_compact": {
+    section: "ai",
+    label: m.ask2_settings_compact,
+    description: m.ask2_settings_compact_desc,
+    initial: true,
+  },
+  "assist.auto_compact_tokens": {
+    section: "ai",
+    label: m.ask2_settings_compact_at,
+    description: m.ask2_settings_compact_at_desc,
+    initial: "500000",
+    options: [100000, 200000, 500000, 1000000, 2000000].map((count) => ({
+      value: String(count),
+      label: () => new Intl.NumberFormat(document.documentElement.lang || undefined).format(count),
+    })),
+  },
+  "assist.sandbox_python": {
+    section: "ai",
+    label: m.ask2_settings_sandbox,
+    description: m.ask2_settings_sandbox_desc,
+    initial: false,
+  },
+  "assist.auto_send_email": {
+    section: "ai",
+    label: m.ask2_settings_autosend,
+    description: m.ask2_settings_autosend_desc,
+    initial: false,
+  },
   "ai.enabled": {
     section: "features",
     label: m.feature_ai_title,

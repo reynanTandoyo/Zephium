@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -12,7 +13,8 @@ use zephium_core::work::model::{
 };
 
 use super::prompt;
-use super::spawn::{self, SpawnError};
+use super::spawn::{self, OnLine, SpawnError};
+use super::stream;
 use super::CliApp;
 
 /// Below the lead's own 240 s call limit, so the run ends here first.
@@ -141,6 +143,25 @@ impl CliModelClient {
             }
             CliApp::OpenCode => return Err(WorkModelError::BadRequest),
         };
+        // Claude Code's partial lines are relayed as they arrive (cosmetic: the
+        // final `result` decides what is stored). A parse problem streams
+        // nothing and the answer comes out whole at the end.
+        let streamed = Mutex::new(stream::Live::new());
+        let relay = |line: &str| {
+            let chunk = streamed
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .feed_line(line);
+            if let Some(chunk) = chunk {
+                events(WorkModelEvent::Text(chunk));
+            }
+        };
+        let on_line: Option<&OnLine<'_>> = match self.app {
+            CliApp::ClaudeCode => Some(&relay),
+            // Antigravity's partial events are not recorded yet, so its answer
+            // is emitted once, at the end.
+            _ => None,
+        };
         let output = spawn::run(spawn::Run {
             program: &self.program,
             args,
@@ -149,6 +170,7 @@ impl CliModelClient {
             timeout: self.timeout,
             max_stdout: MAX_OUTPUT_BYTES,
             extra_env,
+            on_line,
         })
         .await
         .map_err(|error| match error {
@@ -161,9 +183,20 @@ impl CliModelClient {
         };
         let answer = prompt::parse(&structured, &request)?;
         drop(folder);
+        // Only the part not yet relayed goes out: nothing when the streamed
+        // text was the whole answer, the whole text when nothing streamed.
+        let tail = match self.app {
+            CliApp::ClaudeCode => streamed
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .finish(&answer.text),
+            _ => answer.text.clone(),
+        };
+        if !tail.is_empty() {
+            events(WorkModelEvent::Text(tail));
+        }
         let mut assistant = Vec::new();
         if !answer.text.is_empty() {
-            events(WorkModelEvent::Text(answer.text.clone()));
             assistant.push(WorkModelPart::Text(answer.text));
         }
         for call in &answer.calls {
@@ -218,10 +251,14 @@ pub(crate) fn claude_args(
     system: &Path,
     schema: &str,
 ) -> Vec<OsString> {
+    // stream-json needs --verbose in print mode; the partial lines carry the
+    // answer text as it is written, and the `result` line stays the authority.
     let mut args: Vec<OsString> = [
         "-p",
         "--output-format",
-        "json",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
         "--no-session-persistence",
         "--model",
         &request.model.model,
@@ -359,12 +396,27 @@ fn failure(text: &str, stderr: &[u8]) -> WorkModelError {
         .unwrap_or(WorkModelError::Protocol)
 }
 
-/// Claude Code's `--output-format json` result.
+/// Claude Code's final `result` object. With stream-json the output is many
+/// lines and the answer is the last line whose `type` is `result`; partial and
+/// unreadable lines are skipped. With a single JSON object (the older
+/// `--output-format json`) the whole output, or its last line, is used.
+fn claude_final(stdout: &[u8]) -> Option<Value> {
+    let text = std::str::from_utf8(stdout).ok()?;
+    text.lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<Value>(line.trim()).ok())
+        .find(|value| {
+            value.is_object() && value.get("type").and_then(Value::as_str) == Some("result")
+        })
+        .or_else(|| json_object(stdout))
+}
+
+/// Claude Code's `result` event (`--output-format stream-json`, or `json`).
 pub(crate) fn claude_result(
     stdout: &[u8],
     stderr: &[u8],
 ) -> Result<(Value, WorkModelUsage), WorkModelError> {
-    let Some(result) = json_object(stdout) else {
+    let Some(result) = claude_final(stdout) else {
         return Err(failure("", stderr));
     };
     let text = result.get("result").and_then(Value::as_str).unwrap_or("");
@@ -461,6 +513,9 @@ mod tests {
                 .map(|index| args[index + 1].clone())
         };
         assert_eq!(args[0], "-p");
+        assert_eq!(after("--output-format").as_deref(), Some("stream-json"));
+        assert!(args.contains(&"--verbose".into()));
+        assert!(args.contains(&"--include-partial-messages".into()));
         assert_eq!(after("--tools").as_deref(), Some(""));
         assert_eq!(after("--setting-sources").as_deref(), Some(""));
         assert_eq!(after("--model").as_deref(), Some("sonnet"));
@@ -500,6 +555,34 @@ mod tests {
             .unwrap()
             .contains(&json!("command(*)")));
         assert!(AGY_AGENT_FILE.contains("tools: [finish]"));
+    }
+
+    #[test]
+    fn claude_result_takes_the_last_result_line_of_a_stream() {
+        let usage = r#"{"input_tokens":10,"cache_creation_input_tokens":2,"cache_read_input_tokens":30,"output_tokens":4}"#;
+        let stream = format!(
+            "{}\n{}\nnot json at all\n{}\n{}\n",
+            r#"{"type":"system","subtype":"init"}"#,
+            r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\"text\":\"hi"}}}"#,
+            r#"{"type":"assistant","message":{"content":[]}}"#,
+            format!(
+                r#"{{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{{"text":"hi","calls":[]}},"usage":{usage}}}"#
+            ),
+        );
+        let (structured, usage) = claude_result(stream.as_bytes(), b"").unwrap();
+        assert_eq!(structured["text"], "hi");
+        assert_eq!((usage.input_tokens, usage.output_tokens), (42, 4));
+        // The old single object, on one line and pretty-printed, still works.
+        let single = br#"{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{"text":"one","calls":[]}}"#;
+        assert_eq!(claude_result(single, b"").unwrap().0["text"], "one");
+        let pretty = b"{\n  \"type\": \"result\",\n  \"subtype\": \"success\",\n  \"is_error\": false,\n  \"result\": \"\",\n  \"structured_output\": {\"text\": \"pretty\", \"calls\": []}\n}\n";
+        assert_eq!(claude_result(pretty, b"").unwrap().0["text"], "pretty");
+        // A stream that ends before its result is a protocol error, as before.
+        let cut = br#"{"type":"stream_event","event":{"type":"message_start"}}"#;
+        assert_eq!(
+            claude_result(cut, b"").err(),
+            Some(WorkModelError::Protocol)
+        );
     }
 
     #[test]

@@ -20,6 +20,7 @@ mod client;
 mod locate;
 mod prompt;
 mod spawn;
+mod stream;
 
 pub use client::CliModelClient;
 
@@ -165,6 +166,7 @@ pub async fn scan_at(app: CliApp, path: Option<PathBuf>) -> CliAppStatus {
                 timeout,
                 max_stdout: PROBE_OUTPUT_BYTES,
                 extra_env: &[],
+                on_line: None,
             })
             .await
             .ok()
