@@ -165,6 +165,7 @@ pub async fn scan_at(app: CliApp, path: Option<PathBuf>) -> CliAppStatus {
                 timeout,
                 max_stdout: PROBE_OUTPUT_BYTES,
                 extra_env: &[],
+                on_line: None,
             })
             .await
             .ok()
