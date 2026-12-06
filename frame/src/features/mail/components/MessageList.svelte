@@ -33,7 +33,21 @@
     return Math.max(68, Math.ceil(18 + 1.25 * (2 * body + label)));
   });
   const threads = $derived(store.threads);
-  const virtual = createVirtualWindow({ heights: () => threads.map(() => rowHeight) });
+  // Every row has the same height, so the window needs only the count. The
+  // array is rebuilt when the count or the height changes, not per update (T-410).
+  let heightRun = { count: -1, height: -1 };
+  let heightRow: number[] = [];
+  const virtual = createVirtualWindow({
+    heights: () => {
+      const count = threads.length;
+      const height = rowHeight;
+      if (heightRun.count !== count || heightRun.height !== height) {
+        heightRow = new Array<number>(count).fill(height);
+        heightRun = { count, height };
+      }
+      return heightRow;
+    },
+  });
   const slice = $derived(virtual.window);
   const visible = $derived(threads.slice(slice.first, slice.last));
   const openKey = $derived(store.open?.row.key ?? null);
@@ -215,9 +229,11 @@
         {#each visible as thread, offset (thread.key)}
           {@const message = thread.latest.message}
           {@const unread = thread.unread > 0}
+          {@const pending = thread.rows.some((row) => store.isPending(row.key))}
+          {@const selected = lit(thread)}
           <li
             role="option"
-            aria-selected={lit(thread)}
+            aria-selected={selected}
             data-virtual-index={slice.first + offset}
             style:block-size={`${rowHeight}px`}
           >
@@ -225,8 +241,8 @@
               type="button"
               class="row"
               class:unread
-              class:pending={thread.rows.some((row) => store.isPending(row.key))}
-              aria-busy={thread.rows.some((row) => store.isPending(row.key)) || undefined}
+              class:pending
+              aria-busy={pending || undefined}
               draggable="true"
               data-thread={thread.key}
               onclick={(event) => choose(event, thread)}

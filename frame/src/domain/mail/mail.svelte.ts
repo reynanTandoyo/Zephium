@@ -25,7 +25,7 @@ import {
 } from "./call";
 import { composeFor, withSignature, type ComposeMode } from "./compose";
 import { ComposeSession } from "./compose.svelte";
-import { buildThreads, rowKey, type MailRow, type MailThread } from "./thread";
+import { rowKey, ThreadIndex, type MailRow, type MailThread } from "./thread";
 
 const PAGE_SIZE = 50;
 /** Background reads start this long after a folder list arrives (T-397). */
@@ -107,6 +107,13 @@ const rowDate = (row: MailRow) => row.message.date ?? 0;
 const byNewest = (a: MailRow, b: MailRow) =>
   rowDate(b) - rowDate(a) || b.message.uid - a.message.uid;
 
+/**
+ * A folder whose counts are not fresh shows none: the saved figures wait for
+ * the background read, and the counts event brings the real ones (T-497).
+ */
+const shownCounts = (folder: MailFolderV1): MailFolderV1 =>
+  folder.counts_known ? folder : { ...folder, unread: 0, total: 0 };
+
 const cacheClearedListeners = new SvelteSet<(store: MailStore) => void>();
 
 /**
@@ -174,12 +181,14 @@ export class MailStore {
   /** `next_before` per `account/folder` source; null means the end was reached. */
   private cursors = $state.raw<Readonly<Record<string, number | null>>>({});
 
-  threads = $derived(buildThreads(this.rows));
+  /** Threads of the rows, grown a page at a time rather than rebuilt (T-411). */
+  private threadIndex = new ThreadIndex();
+  threads = $derived(this.threadIndex.sync(this.rows));
   /** Unread in every inbox: the figure for a badge. */
   unread = $derived(
     Object.values(this.folders)
       .flatMap((list) => list.filter((folder) => folder.role === "inbox"))
-      .reduce((sum, folder) => sum + folder.unread, 0),
+      .reduce((sum, folder) => sum + (folder.counts_known ? folder.unread : 0), 0),
   );
   hasMore = $derived(Object.values(this.cursors).some((cursor) => cursor !== null));
   /** Search is active for the current list. */
@@ -234,6 +243,7 @@ export class MailStore {
   }
 
   dispose() {
+    this.threadIndex.reset();
     this.active = false;
     this.generation++;
     this.stop?.();
@@ -280,7 +290,7 @@ export class MailStore {
   }
 
   foldersOf(id: string): readonly MailFolderV1[] {
-    return orderFolders(this.folders[id] ?? []);
+    return orderFolders(this.folders[id] ?? []).map(shownCounts);
   }
 
   inboxOf(id: string) {
@@ -447,6 +457,7 @@ export class MailStore {
   }
 
   select(account: string, folder: string) {
+    this.threadIndex.reset();
     this.selection = { account, folder };
     this.query = "";
     this.open = null;
@@ -461,7 +472,7 @@ export class MailStore {
     const folder = (this.folders[this.selection.account] ?? []).find(
       (candidate) => candidate.path === this.selection.folder,
     );
-    return { combined: false, folder: folder ?? null };
+    return { combined: false, folder: folder ? shownCounts(folder) : null };
   }
 
   /** Reads the first page (or the search) of every source. */
@@ -639,7 +650,8 @@ export class MailStore {
     this.loadingMore = false;
     if (generation !== this.generation || sequence !== this.listSequence) return;
     const rows = [...this.rows];
-    const seen = rows.map((row) => row.key);
+    // One set for the whole call: a long folder is a linear merge, not a scan per row (T-410).
+    const seen = new SvelteSet(rows.map((row) => row.key));
     const cursors = { ...this.cursors };
     for (const { source, outcome } of results) {
       if (outcome.ok === "aborted") return;
@@ -650,8 +662,8 @@ export class MailStore {
       cursors[`${source.account}/${source.folder}`] = outcome.value.next_before;
       for (const message of outcome.value.messages) {
         const row = this.rowOf(source, message);
-        if (!seen.includes(row.key)) {
-          seen.push(row.key);
+        if (!seen.has(row.key)) {
+          seen.add(row.key);
           rows.push(row);
         }
       }
@@ -662,6 +674,7 @@ export class MailStore {
 
   /** Searches the current folder; an empty query returns to the folder. */
   search(query: string) {
+    this.threadIndex.reset();
     this.query = query;
     this.open = null;
     this.clearSelection();

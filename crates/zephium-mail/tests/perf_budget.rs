@@ -1,10 +1,10 @@
 mod fake_imap;
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use zephium_mail::auth::{AuthKind, Credential};
-use zephium_mail::engine::MailEngine;
+use zephium_mail::engine::{MailEngine, KEEP_ALIVE_IDLE};
 use zephium_mail::error::{MailError, Result};
 use zephium_mail::limits::MAX_FOLDERS;
 use zephium_mail::mime;
@@ -12,7 +12,7 @@ use zephium_mail::model::{Account, Endpoint, Folder, FolderRole, Security};
 use zephium_mail::smtp::SmtpSender;
 use zephium_mail::vault::{MemoryVault, PasswordVault};
 
-use fake_imap::{simple, FakeConnector, FolderData, Hostile, PASSWORD};
+use fake_imap::{simple, standard_folders, FakeConnector, FolderData, Hostile, PASSWORD};
 
 /// Ceiling for commands sent when listing 50 Gmail-like folders (baseline before optimisation).
 const FOLDER_LIST_MAX_COMMANDS: usize = 60;
@@ -246,6 +246,68 @@ fn fifty_folders() -> Vec<FolderData> {
         folders.push(label);
     }
     folders
+}
+
+/// The NOOP commands the server has received.
+fn noops(fake: &FakeConnector) -> usize {
+    fake.log()
+        .iter()
+        .filter(|line| line.contains("NOOP"))
+        .count()
+}
+
+#[tokio::test]
+async fn an_idle_connection_gets_one_noop_after_four_minutes_and_the_noop_restarts_the_clock() {
+    let fake = FakeConnector::new(standard_folders());
+    let engine = engine_over(&fake);
+    let account = account();
+    engine.folders(&account).await.unwrap();
+    let before = noops(&fake);
+    assert!(!engine.keep_alive_at(&account.id, Instant::now()).await);
+    assert_eq!(noops(&fake), before);
+    let later = Instant::now() + KEEP_ALIVE_IDLE + Duration::from_secs(1);
+    assert!(engine.keep_alive_at(&account.id, later).await);
+    assert_eq!(noops(&fake), before + 1);
+    assert!(
+        !engine
+            .keep_alive_at(&account.id, later + Duration::from_secs(60))
+            .await
+    );
+    assert_eq!(noops(&fake), before + 1);
+}
+
+#[tokio::test]
+async fn a_connection_in_use_is_never_waited_for_and_gets_no_noop() {
+    let fake = FakeConnector::new(standard_folders());
+    let engine = Arc::new(engine_over(&fake));
+    let account = account();
+    engine.folders(&account).await.unwrap();
+    fake.latency(200);
+    let busy = {
+        let engine = engine.clone();
+        let account = account.clone();
+        tokio::spawn(async move { engine.folders(&account).await })
+    };
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let before = noops(&fake);
+    let later = Instant::now() + KEEP_ALIVE_IDLE + Duration::from_secs(1);
+    assert!(!engine.keep_alive_at(&account.id, later).await);
+    assert_eq!(noops(&fake), before);
+    busy.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_dead_connection_is_dropped_and_the_next_command_connects_again() {
+    let fake = FakeConnector::new(standard_folders());
+    let engine = engine_over(&fake);
+    let account = account();
+    engine.folders(&account).await.unwrap();
+    assert_eq!(fake.connections(), 1);
+    fake.hang_up_all();
+    let later = Instant::now() + KEEP_ALIVE_IDLE + Duration::from_secs(1);
+    assert!(engine.keep_alive_at(&account.id, later).await);
+    engine.folders(&account).await.unwrap();
+    assert_eq!(fake.connections(), 2);
 }
 
 fn engine_over(fake: &Arc<FakeConnector>) -> MailEngine {

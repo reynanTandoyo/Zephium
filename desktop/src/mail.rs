@@ -1873,6 +1873,16 @@ async fn reconcile_watchers(app: &tauri::AppHandle, runtime: &std::sync::Arc<Run
     for id in start {
         let _ = start_watcher(app, runtime, &id, false);
     }
+    // An idle cached connection gets a NOOP so the server keeps it (T-406). Each
+    // account runs on its own task, so a slow server never holds up the watchers.
+    if on && !crate::private_window::private_in_front() {
+        for id in accounts {
+            let runtime = runtime.clone();
+            tauri::async_runtime::spawn(async move {
+                runtime.engine.keep_alive(&id).await;
+            });
+        }
+    }
 }
 
 /// Keeps one inbox watcher per account while Mail is on, independent of any

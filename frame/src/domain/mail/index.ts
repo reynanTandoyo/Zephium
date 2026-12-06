@@ -18,3 +18,4 @@ export type { CalendarFailure, MailFailure } from "./call";
 export type { MailRow, MailThread } from "./thread";
 export { completeEntry, displayName, formatAddresses, parseAddresses } from "./address";
 export { inlineImageUrl, linkify, mailFrameDocument, sanitizeMailHtml } from "./sanitize";
+export { sanitizeAsync } from "./sanitize-client";
