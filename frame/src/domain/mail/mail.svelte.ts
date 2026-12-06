@@ -102,7 +102,7 @@ const rowDate = (row: MailRow) => row.message.date ?? 0;
 const byNewest = (a: MailRow, b: MailRow) =>
   rowDate(b) - rowDate(a) || b.message.uid - a.message.uid;
 
-const cacheClearedListeners = new Set<(store: MailStore) => void>();
+const cacheClearedListeners = new SvelteSet<(store: MailStore) => void>();
 
 /**
  * Runs `listener` with the store that cleared the stored mail, after Rust
