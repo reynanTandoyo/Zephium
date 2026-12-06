@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use tokio::sync::{oneshot, Notify};
 use zephium_core::ids::ProfileId;
-use zephium_core::ports::store::{MAX_CHAT_BODY_BYTES, MAX_CHAT_TITLE_BYTES};
+use zephium_core::ports::store::MAX_CHAT_TITLE_BYTES;
 use zephium_core::work::model::WorkModelReasoning;
 use zephium_ipc::page_assist::*;
 use zephium_page_assist::citations::CitationBook;
@@ -44,8 +44,10 @@ pub const MAX_SITE_CSS_BYTES: usize = 48 * 1024;
 const MAX_LIVE: usize = 12;
 /// Addresses a conversation may open, from its reads and the person's words.
 const MAX_LINKS: usize = 4096;
-/// Conversations the history list shows.
+/// Old-table conversations the history list shows.
 const HISTORY: u32 = zephium_core::ports::store::MAX_CHATS as u32;
+/// Session-store chats the history list shows.
+const HISTORY_SESSIONS: u32 = 1000;
 /// Picked elements one tab keeps attached.
 const MAX_PICKS: usize = 3;
 /// Characters of a title the person types for a saved conversation.
@@ -180,6 +182,42 @@ struct Live {
     /// is untrusted and must not reach a tool through a follow-up question.
     /// Memory only; a conversation holding mail is never saved.
     held_mail: bool,
+    /// How many messages, counted from the start of the chat, the session
+    /// store already holds. A new chat starts at 0.
+    saved: u32,
+    /// The chat's stored permission mode (`always_ask` or `always_allow`), as
+    /// last read from the session store. Read by the permission task.
+    #[allow(dead_code)]
+    permission: Option<String>,
+    /// The chat's latest compaction checkpoint. Read by the compaction task.
+    #[allow(dead_code)]
+    checkpoint: Option<zephium_page_assist::context::Checkpoint>,
+    /// The chat was opened from the old `chats` table and its row there has not
+    /// been removed yet: the first save that succeeds moves it over.
+    legacy: bool,
+}
+
+impl Live {
+    /// Whether the chat holds messages the session store does not have yet and
+    /// that a save would store (a chat made from Mail is never saved).
+    fn unsaved(&self) -> bool {
+        !self.conversation.is_empty() && self.saved < self.conversation.total() && !self.has_mail()
+    }
+
+    /// Whether Mail the person pointed at is, or ever was, in the chat.
+    fn has_mail(&self) -> bool {
+        self.held_mail || self.conversation.all_messages().any(message_has_mail)
+    }
+}
+
+/// Whether `message` carries a Mail attachment.
+fn message_has_mail(message: &PageAssistMessageV1) -> bool {
+    match message {
+        PageAssistMessageV1::Person { attachments, .. } => attachments
+            .iter()
+            .any(|attachment| matches!(attachment, PageAssistAttachmentV1::Mail { .. })),
+        PageAssistMessageV1::Reply { .. } => false,
+    }
 }
 
 struct PickRecord {
@@ -406,20 +444,35 @@ impl PageAssist {
     }
 
     /// Keeps at most [`MAX_LIVE`] conversations in memory: the least recently
-    /// used that is neither shown nor running leaves first.
-    fn evict(state: &mut State) {
-        while state.live.len() > MAX_LIVE {
-            let shown: HashSet<&String> = state.current.values().collect();
-            let Some(oldest) = state
-                .live
-                .iter()
-                .filter(|(id, _)| !shown.contains(id) && !state.running.contains_key(*id))
-                .min_by_key(|(_, live)| live.touched)
-                .map(|(id, _)| id.clone())
-            else {
-                return;
+    /// used that is neither shown nor running leaves first. A chat that is not
+    /// saved yet is saved before it leaves, so no message is lost to eviction.
+    fn evict(&self) {
+        loop {
+            let oldest = {
+                let mut state = self.state();
+                if state.live.len() <= MAX_LIVE {
+                    return;
+                }
+                let shown: HashSet<&String> = state.current.values().collect();
+                let Some(oldest) = state
+                    .live
+                    .iter()
+                    .filter(|(id, _)| !shown.contains(id) && !state.running.contains_key(*id))
+                    .min_by_key(|(_, live)| live.touched)
+                    .map(|(id, _)| id.clone())
+                else {
+                    return;
+                };
+                if !state.live.get(&oldest).is_some_and(Live::unsaved) {
+                    state.live.remove(&oldest);
+                    continue;
+                }
+                oldest
             };
-            state.live.remove(&oldest);
+            // One attempt; a chat the store refuses still leaves memory, so the
+            // number of live chats stays bounded.
+            self.persist(&oldest);
+            self.state().live.remove(&oldest);
         }
     }
 
@@ -459,10 +512,15 @@ impl PageAssist {
                 touched: now,
                 model: None,
                 held_mail: false,
+                saved: 0,
+                permission: None,
+                checkpoint: None,
+                legacy: false,
             },
         );
         state.current.insert(space.to_owned(), id.clone());
-        Self::evict(&mut state);
+        drop(state);
+        self.evict();
         id
     }
 
@@ -1231,6 +1289,32 @@ impl PageAssist {
         true
     }
 
+    /// Every saved chat of `profile`, newest first: the session store's
+    /// chats, then the old-table chats the session store does not have yet.
+    fn saved_chats(&self, profile: &ProfileId) -> Vec<StoredConversation> {
+        let mut list: Vec<StoredConversation> = self
+            .sessions()
+            .list_history(profile, HISTORY_SESSIONS)
+            .into_iter()
+            .map(|row| StoredConversation {
+                id: row.id,
+                space: row.space,
+                title: row.title,
+                updated_ms: row.updated_ms,
+            })
+            .collect();
+        let known: HashSet<String> = list.iter().map(|entry| entry.id.clone()).collect();
+        list.extend(
+            self.ports()
+                .conversations
+                .list(profile, HISTORY)
+                .into_iter()
+                .filter(|entry| !known.contains(&entry.id)),
+        );
+        list.sort_by_key(|entry| std::cmp::Reverse(entry.updated_ms));
+        list
+    }
+
     /// Past conversations of the profile `space` belongs to.
     pub fn history(&self, space: &str) -> PageAssistHistoryV1 {
         let conversations = self
@@ -1238,7 +1322,7 @@ impl PageAssist {
             .tabs
             .profile(space)
             .map(|profile| {
-                let stored = self.ports().conversations.list(&profile, HISTORY);
+                let stored = self.saved_chats(&profile);
                 let ids: Vec<String> = stored.iter().map(|s| s.id.clone()).collect();
                 let labels: HashMap<String, ChatLabel> = self
                     .ports()
@@ -1265,7 +1349,7 @@ impl PageAssist {
                         }
                     })
                     .collect();
-                // Stable: pinned first, the store's newest-first order inside.
+                // Stable: pinned first, newest first inside.
                 list.sort_by_key(|past| !past.pinned);
                 list
             })
@@ -1274,6 +1358,67 @@ impl PageAssist {
             version: VERSION,
             conversations,
         }
+    }
+
+    /// A chat read from the stores: the session store first, then the old
+    /// `chats` table. `None` when neither has it or a stored message cannot be
+    /// read (the chat then stays as it is and can still be deleted).
+    fn load_chat(&self, profile: ProfileId, id: &str, space: &str) -> Option<Live> {
+        if let Some(session) = self.sessions().load(&profile, id) {
+            let messages = session
+                .messages
+                .iter()
+                .map(|body| serde_json::from_str::<PageAssistMessageV1>(body).ok())
+                .collect::<Option<Vec<_>>>()?;
+            let view = PageAssistConversationV1 {
+                id: id.to_owned(),
+                title: Some(session.row.title.clone()).filter(|title| !title.is_empty()),
+                messages: Vec::new(),
+                seq: 0,
+            };
+            return Some(Live {
+                profile,
+                conversation: Conversation::restore_all(
+                    view,
+                    messages,
+                    session.first_idx,
+                    space.to_owned(),
+                ),
+                replies: HashMap::new(),
+                links: HashSet::new(),
+                touched: 0,
+                model: None,
+                held_mail: false,
+                saved: session.row.message_count,
+                permission: session.row.permission_mode.clone(),
+                checkpoint: session.checkpoint.map(|checkpoint| {
+                    zephium_page_assist::context::Checkpoint {
+                        up_to: checkpoint.up_to,
+                        summary: checkpoint.summary,
+                    }
+                }),
+                legacy: false,
+            });
+        }
+        let view = self
+            .ports()
+            .conversations
+            .load(&profile, id)
+            .and_then(|body| serde_json::from_str::<PageAssistConversationV1>(&body).ok())
+            .filter(|view| view.id == id)?;
+        Some(Live {
+            profile,
+            conversation: Conversation::restore(view, space.to_owned()),
+            replies: HashMap::new(),
+            links: HashSet::new(),
+            touched: 0,
+            model: None,
+            held_mail: false,
+            saved: 0,
+            permission: None,
+            checkpoint: None,
+            legacy: true,
+        })
     }
 
     /// Shows a past conversation in `space`.
@@ -1286,28 +1431,10 @@ impl PageAssist {
         }
         let loaded = self.state().live.contains_key(conversation);
         if !loaded {
-            let Some(view) = self
-                .ports()
-                .conversations
-                .load(&profile, conversation)
-                .and_then(|body| serde_json::from_str::<PageAssistConversationV1>(&body).ok())
-                .filter(|view| view.id == conversation)
-            else {
+            let Some(live) = self.load_chat(profile, conversation, space) else {
                 return false;
             };
-            let mut state = self.state();
-            state.live.insert(
-                conversation.to_owned(),
-                Live {
-                    profile,
-                    conversation: Conversation::restore(view, space.to_owned()),
-                    replies: HashMap::new(),
-                    links: HashSet::new(),
-                    touched: 0,
-                    model: None,
-                    held_mail: false,
-                },
-            );
+            self.state().live.insert(conversation.to_owned(), live);
         }
         self.leave(space);
         let mut state = self.state();
@@ -1324,7 +1451,8 @@ impl PageAssist {
         if let Some(live) = state.live.get_mut(conversation) {
             live.touched = self.ports().clock.now_ms();
         }
-        Self::evict(&mut state);
+        drop(state);
+        self.evict();
         true
     }
 
@@ -1337,7 +1465,9 @@ impl PageAssist {
             self.leave(space);
         }
         self.state().live.remove(conversation);
-        let deleted = self.ports().conversations.delete(&profile, conversation);
+        let from_sessions = self.sessions().delete(&profile, conversation);
+        let from_old_table = self.ports().conversations.delete(&profile, conversation);
+        let deleted = from_sessions || from_old_table;
         if deleted {
             self.ports().chat_meta.forget(&profile, conversation);
         }
@@ -1346,17 +1476,16 @@ impl PageAssist {
 
     /// Whether `conversation` ever held mail, so its turns run without tools.
     fn held_mail(&self, conversation: &str) -> bool {
-        self.state().live.get(conversation).is_some_and(|live| {
-            live.held_mail || zephium_page_assist::conversation::has_mail(live.conversation.view())
-        })
+        self.state()
+            .live
+            .get(conversation)
+            .is_some_and(Live::has_mail)
     }
 
     /// Whether `conversation` is a saved conversation of `profile`. A private
     /// tab never saves one, so it can be neither renamed nor pinned.
     fn is_saved(&self, profile: &ProfileId, conversation: &str) -> bool {
-        self.ports()
-            .conversations
-            .list(profile, HISTORY)
+        self.saved_chats(profile)
             .iter()
             .any(|stored| stored.id == conversation)
     }
@@ -1382,7 +1511,7 @@ impl PageAssist {
         let Some(profile) = self.ports().tabs.profile(space) else {
             return false;
         };
-        let stored = self.ports().conversations.list(&profile, HISTORY);
+        let stored = self.saved_chats(&profile);
         if !stored.iter().any(|entry| entry.id == conversation) {
             return false;
         }
@@ -1409,57 +1538,73 @@ impl PageAssist {
         }
     }
 
+    /// Saves the messages of `conversation` that the session store does not
+    /// hold yet, starting two before its end (the last saved reply may have
+    /// changed since). Nothing made from Mail is saved, an empty chat is not
+    /// saved, and a store that refuses leaves the chat whole in memory.
     fn persist(&self, conversation: &str) {
         let keep_text = self.ports().settings.keep_attachments();
-        let stored = {
+        let job = {
             let state = self.state();
             let Some(live) = state.live.get(conversation) else {
                 return;
             };
-            if live.conversation.is_empty() {
-                return;
-            }
-            let view = live.conversation.view();
+            let chat = &live.conversation;
             // Nothing made from mail is saved in chat history (T-492): the
             // person's words, the attachment and the answers all stay here.
-            if zephium_page_assist::conversation::has_mail(view) {
+            if chat.is_empty() || live.has_mail() {
                 return;
             }
-            let cut;
-            let kept = if keep_text {
-                view
-            } else {
-                cut = zephium_page_assist::conversation::without_attachment_text(view);
-                &cut
-            };
-            let body = stored_body(kept, MAX_CHAT_BODY_BYTES);
-            let model = live.model.clone();
-            (
-                model,
-                live.profile,
-                StoredConversation {
-                    id: view.id.clone(),
-                    space: live.conversation.space().to_owned(),
-                    title: stored_title(view.title.as_deref().unwrap_or_default()),
-                    updated_ms: self.ports().clock.unix_ms(),
-                },
-                body,
-            )
-        };
-        let (model, profile, entry, body) = stored;
-        let saved =
-            body.is_some_and(|body| self.ports().conversations.save(&profile, &entry, body));
-        if saved {
-            if let Some((app, model)) = model {
-                self.ports()
-                    .chat_meta
-                    .record(&profile, &entry.id, &app, &model);
+            let view = chat.view();
+            let from = live.saved.saturating_sub(2).max(chat.base());
+            let skip = usize::try_from(from - chat.base()).unwrap_or(usize::MAX);
+            let mut messages = Vec::new();
+            for message in chat.all_messages().skip(skip) {
+                match serde_json::to_string(&stored_message(view, message, keep_text)) {
+                    Ok(body) => messages.push(body),
+                    Err(_) => return,
+                }
             }
-        } else {
-            self.ports().diagnostics.note(format_args!(
-                "page assist: conversation {} was not stored",
-                entry.id
-            ));
+            SaveJob {
+                profile: live.profile,
+                id: view.id.clone(),
+                space: chat.space().to_owned(),
+                title: stored_title(view.title.as_deref().unwrap_or_default()),
+                from,
+                messages,
+                total: chat.total(),
+                model: live.model.clone(),
+                legacy: live.legacy,
+            }
+        };
+        let saved = self.sessions().save(
+            &job.profile,
+            &job.id,
+            &job.space,
+            &job.title,
+            job.from,
+            &job.messages,
+        );
+        if saved != session_port::SaveResult::Saved {
+            self.ports()
+                .diagnostics
+                .note(format_args!("page assist: conversation not stored"));
+            return;
+        }
+        if let Some((app, model)) = &job.model {
+            self.ports()
+                .chat_meta
+                .record(&job.profile, &job.id, app, model);
+        }
+        if job.legacy {
+            // The old row is removed once, after the chat is safely in the new store.
+            self.ports().conversations.delete(&job.profile, &job.id);
+        }
+        if let Some(live) = self.state().live.get_mut(&job.id) {
+            live.saved = live.saved.max(job.total);
+            if job.legacy {
+                live.legacy = false;
+            }
         }
     }
 
@@ -1830,42 +1975,39 @@ impl PageAssist {
     }
 }
 
-/// The stored form of `view`, at most `limit` bytes. A conversation that
-/// outgrew it keeps its newest messages: older ones leave as they do past the
-/// message limit, so the stored copy still opens on the person's turn. None
-/// when not even the latest exchange fits.
-fn stored_body(view: &PageAssistConversationV1, limit: usize) -> Option<String> {
-    let whole = serde_json::to_string(view).ok()?;
-    if whole.len() <= limit {
-        return Some(whole);
-    }
-    let sizes = view
-        .messages
-        .iter()
-        .map(|message| serde_json::to_vec(message).map(|bytes| bytes.len()))
-        .collect::<Result<Vec<_>, _>>()
-        .ok()?;
-    let tail = |start: usize| PageAssistConversationV1 {
+/// What one save writes.
+struct SaveJob {
+    profile: ProfileId,
+    id: String,
+    space: String,
+    title: String,
+    from: u32,
+    messages: Vec<String>,
+    total: u32,
+    model: Option<(String, String)>,
+    legacy: bool,
+}
+
+/// `message` in its stored form: a quoted selection loses its text unless the
+/// person keeps attachments, and a reply that called a Mail tool keeps only its
+/// label-only tool cards and the sentence saying the answer is not saved.
+fn stored_message(
+    view: &PageAssistConversationV1,
+    message: &PageAssistMessageV1,
+    keep_attachments: bool,
+) -> PageAssistMessageV1 {
+    use zephium_page_assist::conversation::{without_attachment_text, without_mail_tool_text};
+    let mut one = PageAssistConversationV1 {
         id: view.id.clone(),
-        title: view.title.clone(),
-        messages: view.messages[start..].to_vec(),
-        seq: view.seq,
+        title: None,
+        messages: vec![message.clone()],
+        seq: 0,
     };
-    let frame = serde_json::to_string(&tail(view.messages.len()))
-        .ok()?
-        .len();
-    // The messages' bytes and the commas between them.
-    let mut kept = sizes.iter().sum::<usize>() + sizes.len().saturating_sub(1);
-    for start in 1..view.messages.len() {
-        kept -= sizes[start - 1] + 1;
-        if frame + kept <= limit
-            && matches!(view.messages[start], PageAssistMessageV1::Person { .. })
-        {
-            let body = serde_json::to_string(&tail(start)).ok()?;
-            return (body.len() <= limit).then_some(body);
-        }
+    if !keep_attachments {
+        one = without_attachment_text(&one);
     }
-    None
+    one = without_mail_tool_text(&one);
+    one.messages.pop().unwrap_or_else(|| message.clone())
 }
 
 /// Mail text for the prompt: each line cleaned of control and invisible

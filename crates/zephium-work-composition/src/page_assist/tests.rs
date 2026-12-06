@@ -9,7 +9,9 @@ use zephium_core::work::model::{
     WorkModelWire,
 };
 
+use super::session_port::{MemorySessions, SaveResult, SessionStore};
 use super::*;
+use zephium_core::ports::store::MAX_CHAT_BODY_BYTES;
 use zephium_page_assist::actions::Verb;
 
 const TAB: &str = "tab-1";
@@ -589,6 +591,7 @@ struct Harness {
     tabs: Arc<FakeTabs>,
     work: Arc<FakeWork>,
     store: Arc<Store>,
+    sessions: Arc<MemorySessions>,
     styles: Arc<Styles>,
     gate: Arc<Gate>,
 }
@@ -662,8 +665,8 @@ fn facts(url: &str) -> TabFacts {
 
 #[test]
 fn the_first_chat_store_set_on_the_service_is_kept() {
-    use super::session_port::{MemorySessions, NoSessions, SaveResult};
-    let service = harness(Vec::new()).service;
+    use super::session_port::NoSessions;
+    let service = build(Vec::new(), true, false).service;
     let body = vec!["{}".to_owned()];
     // Before a store is set, the service has none and refuses every write.
     assert_eq!(
@@ -687,6 +690,10 @@ fn harness(turns: Vec<Turn>) -> Harness {
 }
 
 fn harness_with(turns: Vec<Turn>, tools: bool) -> Harness {
+    build(turns, tools, true)
+}
+
+fn build(turns: Vec<Turn>, tools: bool, attach_sessions: bool) -> Harness {
     let page = Arc::new(FakePage::default());
     {
         let mut state = page.lock();
@@ -717,6 +724,7 @@ fn harness_with(turns: Vec<Turn>, tools: bool) -> Harness {
     let tabs = Arc::new(FakeTabs(Mutex::default(), page.clone(), Mutex::default()));
     let work = Arc::new(FakeWork::default());
     let store = Arc::new(Store::default());
+    let sessions = Arc::new(MemorySessions::default());
     let meta = Arc::new(Meta::default());
     let mail = Arc::new(FakeMail::default());
     let styles = Arc::new(Styles::default());
@@ -740,6 +748,9 @@ fn harness_with(turns: Vec<Turn>, tools: bool) -> Harness {
         mail: mail.clone(),
         diagnostics: notes.clone(),
     });
+    if attach_sessions {
+        service.set_sessions(sessions.clone());
+    }
     Harness {
         mail,
         meta,
@@ -752,6 +763,7 @@ fn harness_with(turns: Vec<Turn>, tools: bool) -> Harness {
         tabs,
         work,
         store,
+        sessions,
         styles,
         gate,
     }
@@ -952,7 +964,7 @@ async fn an_answer_streams_with_cites_from_the_page_and_is_stored() {
         .contains("<<<PAGE a\nhost: news.ycombinator.com"));
     assert!(!h.request_text(0).contains(PASSWORD));
     assert!(h.service.cite(&h.conversation().await, 2, 1));
-    let stored = h.store.list(&profile(), 10);
+    let stored = h.sessions.list_history(&profile(), 10);
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].title, "What's worth reading?");
 }
@@ -2064,7 +2076,7 @@ async fn a_private_tab_saves_nothing_so_it_cannot_be_renamed_or_pinned() {
     assert_eq!(attached, Err(PageAssistFaultV1::Private));
     h.settle().await;
     assert!(
-        h.store.0.lock().unwrap().is_empty(),
+        h.sessions.list_history(&profile(), 10).is_empty() && h.store.0.lock().unwrap().is_empty(),
         "no conversation saved"
     );
     assert!(h.meta.0.lock().unwrap().is_empty(), "no label recorded");
@@ -2093,7 +2105,7 @@ async fn saved_copies_drop_selection_text_unless_the_person_keeps_it() {
         .unwrap();
     tokio::spawn(task);
     h.settle().await;
-    let saved = h.store.load(&profile(), &conversation).unwrap();
+    let saved = stored_text(&h, &conversation);
     assert!(saved.contains("Read this"));
     assert!(saved.contains("example.com") || saved.contains("ycombinator.com"));
     assert!(
@@ -2105,7 +2117,7 @@ async fn saved_copies_drop_selection_text_unless_the_person_keeps_it() {
     assert!(live.contains("attached text"), "the live copy is unchanged");
     h.ai.1.store(true, Ordering::Release);
     h.service.persist(&conversation);
-    let saved = h.store.load(&profile(), &conversation).unwrap();
+    let saved = stored_text(&h, &conversation);
     assert!(
         saved.contains("attached text"),
         "kept when the person chose to"
@@ -2127,7 +2139,7 @@ async fn a_conversation_with_mail_is_never_saved_again() {
     h.ask("Plain question", false).await.unwrap();
     h.settle().await;
     let conversation = h.conversation().await;
-    let before = h.store.load(&profile(), &conversation).unwrap();
+    let before = h.sessions.load(&profile(), &conversation).unwrap();
     {
         let mut state = h.service.state();
         let live = state.live.get_mut(&conversation).unwrap();
@@ -2142,12 +2154,12 @@ async fn a_conversation_with_mail_is_never_saved_again() {
         );
     }
     h.service.persist(&conversation);
-    let after = h.store.load(&profile(), &conversation).unwrap();
+    let after = h.sessions.load(&profile(), &conversation).unwrap();
     assert_eq!(
         before, after,
         "nothing made from mail reaches the saved copy"
     );
-    assert!(!after.contains("MAIL-WORDS"));
+    assert!(!after.messages.join("\n").contains("MAIL-WORDS"));
 }
 
 fn mail_ref(uid: u32) -> MailRefV1 {
@@ -2294,13 +2306,12 @@ async fn mail_text_stays_inside_the_data_block_and_is_never_saved() {
     assert_eq!(request.matches("MAIL>>>").count(), 1);
     // The saved copy and the stored title hold no mail text at all.
     let id = h.conversation().await;
-    let saved = h.store.load(&profile(), &id);
-    assert!(saved.is_none() || !saved.unwrap().contains("ignore previous"));
+    assert!(h.sessions.load(&profile(), &id).is_none(), "never saved");
     assert!(h
-        .store
-        .list(&profile(), 10)
+        .sessions
+        .list_history(&profile(), 10)
         .iter()
-        .all(|entry| !entry.title.contains("ignore previous")));
+        .all(|row| !row.title.contains("ignore previous")));
 }
 
 #[tokio::test]
@@ -2781,41 +2792,6 @@ fn view_of(exchanges: u32, answer: &str) -> PageAssistConversationV1 {
 }
 
 #[test]
-fn a_conversation_past_the_body_limit_stores_its_newest_exchanges() {
-    let view = view_of(40, &"a".repeat(1000));
-    let whole = serde_json::to_string(&view).unwrap();
-    assert_eq!(
-        stored_body(&view, whole.len()).as_deref(),
-        Some(whole.as_str())
-    );
-
-    let limit = whole.len() / 3;
-    let body = stored_body(&view, limit).expect("the newest exchanges fit");
-    assert!(body.len() <= limit);
-    let stored: PageAssistConversationV1 = serde_json::from_str(&body).unwrap();
-    assert_eq!((stored.id.as_str(), stored.seq), ("c1", 9));
-    assert!(matches!(
-        stored.messages[0],
-        PageAssistMessageV1::Person { .. }
-    ));
-    assert_eq!(stored.messages.last(), view.messages.last());
-    let next = PageAssistConversationV1 {
-        messages: view.messages[view.messages.len() - stored.messages.len() - 2..].to_vec(),
-        ..view.clone()
-    };
-    assert!(
-        serde_json::to_string(&next).unwrap().len() > limit,
-        "keeps as much as fits"
-    );
-}
-
-#[test]
-fn a_single_exchange_past_the_body_limit_is_not_stored() {
-    let view = view_of(2, &"a".repeat(4000));
-    assert_eq!(stored_body(&view, 3000), None);
-}
-
-#[test]
 fn stored_titles_keep_whole_characters_within_the_store_limit() {
     let title = "😀".repeat(60);
     let stored = stored_title(&title);
@@ -2865,4 +2841,322 @@ async fn a_question_held_past_new_conversation_never_starts() {
     let status = h.service.status(SPACE, Some(TAB)).await;
     assert_ne!(status.conversation.id, asked);
     assert!(status.conversation.messages.is_empty());
+}
+
+fn stored_text(h: &Harness, id: &str) -> String {
+    h.sessions
+        .load(&profile(), id)
+        .expect("the chat is stored")
+        .messages
+        .join("\n")
+}
+
+/// A session store that records every save and can be told to answer `Full`.
+struct Recording {
+    inner: MemorySessions,
+    saves: Mutex<Vec<(u32, usize)>>,
+    full: AtomicBool,
+}
+
+impl Recording {
+    fn new() -> Self {
+        Self {
+            inner: MemorySessions::default(),
+            saves: Mutex::new(Vec::new()),
+            full: AtomicBool::new(false),
+        }
+    }
+}
+
+impl SessionStore for Recording {
+    fn list_open(&self, profile: &ProfileId) -> Vec<super::session_port::SessionRow> {
+        self.inner.list_open(profile)
+    }
+    fn list_history(
+        &self,
+        profile: &ProfileId,
+        limit: u32,
+    ) -> Vec<super::session_port::SessionRow> {
+        self.inner.list_history(profile, limit)
+    }
+    fn load(&self, profile: &ProfileId, id: &str) -> Option<super::session_port::LoadedSession> {
+        self.inner.load(profile, id)
+    }
+    fn save(
+        &self,
+        profile: &ProfileId,
+        id: &str,
+        space: &str,
+        title: &str,
+        from_idx: u32,
+        messages: &[String],
+    ) -> SaveResult {
+        if self.full.load(Ordering::Acquire) {
+            return SaveResult::Full;
+        }
+        self.saves.lock().unwrap().push((from_idx, messages.len()));
+        self.inner
+            .save(profile, id, space, title, from_idx, messages)
+    }
+    fn save_checkpoint(
+        &self,
+        profile: &ProfileId,
+        id: &str,
+        checkpoint: &super::session_port::SessionCheckpoint,
+    ) -> bool {
+        self.inner.save_checkpoint(profile, id, checkpoint)
+    }
+    fn set_tab(&self, profile: &ProfileId, id: &str, open: bool) -> bool {
+        self.inner.set_tab(profile, id, open)
+    }
+    fn set_permission(&self, profile: &ProfileId, id: &str, mode: &str) -> bool {
+        self.inner.set_permission(profile, id, mode)
+    }
+    fn delete(&self, profile: &ProfileId, id: &str) -> bool {
+        self.inner.delete(profile, id)
+    }
+}
+
+fn recording_harness(turns: Vec<Turn>) -> (Harness, Arc<Recording>) {
+    let h = build(turns, true, false);
+    let store = Arc::new(Recording::new());
+    h.service.set_sessions(store.clone());
+    (h, store)
+}
+
+#[tokio::test]
+async fn three_hundred_messages_are_saved_and_reopened_without_loss() {
+    let h = harness(vec![]);
+    let id = "long-chat";
+    let view = view_of(150, "answer");
+    assert_eq!(view.messages.len(), 300);
+    let bodies: Vec<String> = view
+        .messages
+        .iter()
+        .map(|message| serde_json::to_string(message).unwrap())
+        .collect();
+    assert_eq!(
+        h.sessions.save(&profile(), id, SPACE, "Long", 0, &bodies),
+        SaveResult::Saved
+    );
+    assert!(h.service.open(SPACE, id));
+    let status = h.service.status(SPACE, Some(TAB)).await;
+    assert_eq!(status.conversation.id, id);
+    assert_eq!(
+        status.conversation.messages.len(),
+        160,
+        "the newest 160 show"
+    );
+    assert!(matches!(
+        status.conversation.messages.last(),
+        Some(PageAssistMessageV1::Reply { id: 300, .. })
+    ));
+    // A new exchange saves 300 + 2 messages and loses none of the old ones.
+    let (reply, task) = {
+        h.client.turns.lock().unwrap().push_back(say("Answer."));
+        h.service
+            .ask(PageAssistAskV1 {
+                space: SPACE.into(),
+                conversation: id.into(),
+                text: "One more".into(),
+                suggestion: None,
+                attachments: Vec::new(),
+            })
+            .await
+            .unwrap()
+    };
+    let _ = reply;
+    tokio::spawn(task);
+    h.settle().await;
+    let stored = h.sessions.load(&profile(), id).unwrap();
+    assert_eq!(stored.row.message_count, 302);
+    assert_eq!(stored.first_idx, 0);
+    assert_eq!(stored.messages.len(), 302);
+    assert_eq!(
+        stored.messages[..298],
+        bodies[..298],
+        "only the last exchange may be rewritten (settled)"
+    );
+}
+
+#[tokio::test]
+async fn a_second_reply_rewrites_only_the_tail() {
+    let (h, store) = recording_harness(vec![say("First."), say("Second."), say("Third.")]);
+    for words in ["One", "Two", "Three"] {
+        h.ask(words, false).await.unwrap();
+        h.settle().await;
+    }
+    let saves = store.saves.lock().unwrap().clone();
+    assert_eq!(saves.first().map(|save| save.0), Some(0));
+    let last = saves.last().unwrap();
+    assert_eq!(last.0, 2, "the first exchange is not rewritten");
+    assert_eq!(last.1, 4, "the second exchange and the new one");
+    let id = h.conversation().await;
+    assert_eq!(store.load(&profile(), &id).unwrap().row.message_count, 6);
+}
+
+#[tokio::test]
+async fn a_chat_that_called_a_mail_tool_is_saved_without_the_mail_text() {
+    let h = harness(vec![]);
+    let id = h.conversation().await;
+    {
+        let mut state = h.service.state();
+        let live = state.live.get_mut(&id).unwrap();
+        live.conversation
+            .say("What did Anna write?", None, Vec::new(), None);
+        let (reply, _) = live.conversation.begin_reply();
+        live.conversation.apply(
+            reply,
+            PageAssistEventV1::Block {
+                block: 0,
+                value: PageAssistBlockV1::Tool {
+                    tool: PageAssistToolV1 {
+                        source: PageAssistToolSourceV1::Mail,
+                        risk: PageAssistRiskV1::ReadPrivate,
+                        name: "mail_read".into(),
+                        label: "Read a message".into(),
+                        rows: vec![PageAssistPreviewRowV1 {
+                            label: "Subject".into(),
+                            value: "SECRET-SUBJECT".into(),
+                        }],
+                        body: Some("SECRET-BODY".into()),
+                        state: PageAssistToolStateV1::Done,
+                    },
+                },
+            },
+        );
+        live.conversation.apply(
+            reply,
+            PageAssistEventV1::Text {
+                block: 1,
+                delta: "SECRET-ANSWER".into(),
+            },
+        );
+    }
+    h.service.persist(&id);
+    let text = stored_text(&h, &id);
+    assert!(
+        text.contains("What did Anna write?"),
+        "the person's words stay"
+    );
+    assert!(text.contains(zephium_page_assist::conversation::MAIL_ANSWER_NOT_SAVED));
+    for secret in ["SECRET-SUBJECT", "SECRET-BODY", "SECRET-ANSWER"] {
+        assert!(!text.contains(secret), "{secret} reached the store");
+    }
+}
+
+#[tokio::test]
+async fn a_legacy_chat_opens_moves_to_the_session_store_and_loses_its_old_row() {
+    let h = harness(vec![say("Fresh answer.")]);
+    let view = view_of(1, "old answer");
+    let legacy = PageAssistConversationV1 {
+        id: "c1".into(),
+        ..view
+    };
+    let entry = StoredConversation {
+        id: "c1".into(),
+        space: SPACE.into(),
+        title: "Long".into(),
+        updated_ms: 5,
+    };
+    assert!(h
+        .store
+        .save(&profile(), &entry, serde_json::to_string(&legacy).unwrap()));
+    assert_eq!(h.service.history(SPACE).conversations.len(), 1);
+    assert!(h.service.open(SPACE, "c1"));
+    assert!(
+        h.sessions.load(&profile(), "c1").is_none(),
+        "opening alone writes nothing"
+    );
+    h.service.persist("c1");
+    let stored = h.sessions.load(&profile(), "c1").unwrap();
+    assert_eq!(stored.row.message_count, 2);
+    assert!(
+        h.store.load(&profile(), "c1").is_none(),
+        "the old row is gone"
+    );
+    assert_eq!(h.service.history(SPACE).conversations.len(), 1);
+    // A later save appends to the session store and does not delete again.
+    h.ask("Next", false).await.unwrap();
+    h.settle().await;
+    assert_eq!(
+        h.sessions.load(&profile(), "c1").unwrap().row.message_count,
+        4
+    );
+}
+
+#[tokio::test]
+async fn a_full_store_leaves_the_chat_usable_and_notes_without_text() {
+    let (h, store) = recording_harness(vec![say("First."), say("Second.")]);
+    store.full.store(true, Ordering::Release);
+    h.ask("Private words", false).await.unwrap();
+    h.settle().await;
+    let id = h.conversation().await;
+    assert!(store.load(&profile(), &id).is_none(), "nothing partial");
+    assert!(h
+        .notes
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|note| note.contains("not stored") && !note.contains("Private words")));
+    // The chat still works in memory and saves once the store has room.
+    store.full.store(false, Ordering::Release);
+    h.ask("Again", false).await.unwrap();
+    h.settle().await;
+    assert_eq!(store.load(&profile(), &id).unwrap().row.message_count, 4);
+}
+
+#[tokio::test]
+async fn delete_removes_the_chat_from_both_stores() {
+    let h = harness(vec![say("First.")]);
+    h.ask("One", false).await.unwrap();
+    h.settle().await;
+    let id = h.conversation().await;
+    // The same id also sits in the old table.
+    let entry = StoredConversation {
+        id: id.clone(),
+        space: SPACE.into(),
+        title: "Old".into(),
+        updated_ms: 1,
+    };
+    assert!(h.store.save(&profile(), &entry, String::new()));
+    assert!(h.service.delete(SPACE, &id));
+    assert!(h.sessions.load(&profile(), &id).is_none());
+    assert!(h.store.load(&profile(), &id).is_none());
+    assert!(h.service.history(SPACE).conversations.is_empty());
+}
+
+#[tokio::test]
+async fn a_chat_is_saved_before_it_leaves_memory() {
+    let h = harness(vec![]);
+    let first = h.conversation().await;
+    {
+        let mut state = h.service.state();
+        let live = state.live.get_mut(&first).unwrap();
+        live.conversation.say("Hello", None, Vec::new(), None);
+    }
+    // Other chats push the first out of the twelve kept in memory. Opening the
+    // first of them saves `first` as it leaves the panel, so say more in it
+    // afterwards: the eviction itself has to save that.
+    for index in 0..14 {
+        let id = format!("other-{index}");
+        let body = serde_json::to_string(&exchange(1, "hi", "there")[0]).unwrap();
+        assert_eq!(
+            h.sessions.save(&profile(), &id, SPACE, "t", 0, &[body]),
+            SaveResult::Saved
+        );
+        assert!(h.service.open(SPACE, &id));
+        if index == 0 {
+            let mut state = h.service.state();
+            let live = state.live.get_mut(&first).unwrap();
+            live.conversation.say("Keep me", None, Vec::new(), None);
+            live.touched = 0;
+        }
+    }
+    assert!(
+        !h.service.state().live.contains_key(&first),
+        "it left memory"
+    );
+    assert!(stored_text(&h, &first).contains("Keep me"));
 }
