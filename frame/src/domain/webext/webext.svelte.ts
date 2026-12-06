@@ -7,6 +7,7 @@ import {
 } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 import { isPasswordManager } from "$domain/extensions";
+import { IS_WINDOWS } from "$shared/platform";
 
 let available = $state<boolean | null>(null);
 let installed = $state<WebExtensionView[]>([]);
@@ -220,6 +221,84 @@ export async function setAccess(id: string, mode: string, sites: string[] = []):
   const result = await commands.webExtensionSetAccess(id, mode, sites);
   failure = result.status === "ok" ? null : result.error;
   await refresh();
+}
+
+// Which password manager acts on each site (T-484). The desktop keeps the saved
+// choice and checks every change. This copy is what the interface shows, and
+// each change sends the whole choice. Nothing is written until the saved choice
+// has been loaded into this copy, so a change cannot overwrite a saved choice
+// this module does not know about.
+const UNAVAILABLE = "Extensions are unavailable in this build.";
+export const MAX_CHOICE_SITES = 64;
+
+let choiceLoaded = $state(false);
+let choiceDefault = $state<string | null>(null);
+let choiceSites = $state<Record<string, string>>({});
+let choiceUnavailable = $state(false);
+let choiceFault = $state<string | null>(null);
+
+/** The installed password managers, the only ones a choice can name. */
+export const managerChoices = () =>
+  installed.filter((extension) => isPasswordManager(extension.id));
+/** False off Windows, and once the desktop says extensions are unavailable. */
+export const managerChoiceAvailable = () => IS_WINDOWS && !choiceUnavailable;
+export const defaultManager = () => choiceDefault;
+export const choiceError = () => choiceFault;
+export const canonicalHost = (host: string) => host.trim().toLowerCase();
+/** The manager that acts on a host, or `null` for no preference. */
+export const preferredFor = (host: string): string | null =>
+  choiceSites[canonicalHost(host)] ?? null;
+/** Every site with a preference, for the Settings list. */
+export const preferredSites = (): Record<string, string> => ({ ...choiceSites });
+
+/** Loads the choice the desktop saved; changes are written only after this. */
+export function loadManagerChoice(choice: {
+  default: string | null;
+  sites: Record<string, string>;
+}) {
+  choiceDefault = choice.default;
+  choiceSites = { ...choice.sites };
+  choiceLoaded = true;
+}
+
+export async function setPreferred(host: string, id: string | null): Promise<void> {
+  const key = canonicalHost(host);
+  const sites = { ...choiceSites };
+  if (id === null) {
+    delete sites[key];
+  } else {
+    if (!(key in sites) && Object.keys(sites).length >= MAX_CHOICE_SITES) {
+      choiceFault = "too_many_sites";
+      return;
+    }
+    sites[key] = id;
+  }
+  await saveChoice(choiceDefault, sites);
+}
+
+export const setDefault = (id: string | null) => saveChoice(id, choiceSites);
+
+async function saveChoice(next: string | null, sites: Record<string, string>): Promise<void> {
+  if (!choiceLoaded) {
+    choiceFault = "not_loaded";
+    return;
+  }
+  const previous = { default: choiceDefault, sites: choiceSites };
+  choiceDefault = next;
+  choiceSites = sites;
+  const result = await commands.webExtensionSetManagerPrefs({
+    managers: managerChoices().map((extension) => extension.id),
+    default: next,
+    sites,
+  });
+  if (result.status === "ok") {
+    choiceFault = null;
+    return;
+  }
+  choiceDefault = previous.default;
+  choiceSites = previous.sites;
+  choiceUnavailable = result.error === UNAVAILABLE;
+  choiceFault = result.error;
 }
 
 export async function openOptions(id: string): Promise<void> {

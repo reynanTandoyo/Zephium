@@ -6,6 +6,8 @@
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
+  import Select from "$shared/ui/Select";
+  import { webext } from "$domain/webext";
   import type { SitePage } from "../lib/address-model";
   import SitePermissions from "./SitePermissions.svelte";
 
@@ -14,6 +16,13 @@
   let { page, open }: { page: SitePage; open: boolean } = $props();
 
   let site = $derived(pageSite(page.url));
+  // Shown only with two or more password managers, where the desktop keeps the
+  // choice (Windows). Its fixed height keeps the menu from changing size.
+  let managers = $derived(webext.managerChoices());
+  let managerOptions = $derived([
+    { value: "", label: m.address_site_manager_none() },
+    ...managers.map((extension) => ({ value: extension.id, label: extension.name })),
+  ]);
   let zoomed = $derived(page.zoom !== null && page.zoom !== page.standardZoom);
   // The row that stepped the page back to the default stays until the panel
   // closes, so the control pressed is not taken from under the pointer.
@@ -59,6 +68,19 @@
     </div>
   {/if}
 
+  {#if site && !page.privateWindow && managers.length >= 2 && webext.managerChoiceAvailable()}
+    <div class="manager-row" data-testid="site-manager">
+      <span class="label">{m.address_site_manager()}</span>
+      <Select
+        label={m.address_site_manager()}
+        labelHidden
+        options={managerOptions}
+        value={webext.preferredFor(site.host) ?? ""}
+        onchange={(next) => void webext.setPreferred(site.host, next === "" ? null : next)}
+      />
+    </div>
+  {/if}
+
   {#if !page.privateWindow}
     <button
       type="button"
@@ -73,6 +95,26 @@
 </div>
 
 <style>
+  .manager-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 36px;
+    padding: 0 12px;
+  }
+
+  .manager-row .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .manager-row :global(.ui-select) {
+    min-width: 0;
+    max-width: 60%;
+  }
+
   .details {
     display: flex;
     flex-direction: column;
