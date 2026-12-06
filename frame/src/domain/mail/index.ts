@@ -1,5 +1,5 @@
 export { MailStore, ALL_INBOXES } from "./mail.svelte";
-export { guardMailStores, keptMailStore } from "./kept-store.svelte";
+export { keptMailStore } from "./kept-store.svelte";
 export {
   disposeAllMailStores,
   disposeMailStores,

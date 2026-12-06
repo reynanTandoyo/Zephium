@@ -13,7 +13,7 @@ let guarding = false;
  * window in front (DEC-008), the stored mail cleared, or another profile in
  * this window. Idle timers still drop a store that is merely left alone.
  */
-export function guardMailStores(): void {
+function guardMailStores(): void {
   if (guarding) return;
   guarding = true;
   void profiles.retain();
