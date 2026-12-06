@@ -28,6 +28,7 @@
     sameDay,
     startOfDay,
     timedSegments,
+    workingMinutes,
     type PlacedEvent,
   } from "$domain/calendar";
   import { DRAG_SLOP, SNAP_MINUTES, dayUnder, snap } from "../lib/drag";
@@ -86,12 +87,27 @@
 
   onMount(() => {
     const timer = setInterval(() => (now = new Date()), 60_000);
-    // Open on the working day rather than the small hours.
-    if (scroller) scroller.scrollTop = 7 * HOUR;
+    // Open at the start of the working day rather than the small hours.
+    if (scroller) scroller.scrollTop = openingOffset();
     return () => clearInterval(timer);
   });
 
   const top = (minutes: number) => (minutes / 60) * HOUR;
+
+  /** Where the grid opens: the work start of the first working day shown, or 07:00 when none is. */
+  const openingOffset = () => {
+    const first = days.map((day) => workingMinutes(day)).find((range) => range !== null);
+    return first ? top(first.from) : 7 * HOUR;
+  };
+
+  /** The shade of one column. Free time is shaded; the working band keeps the column's background. */
+  const freeShade = (day: Date) => {
+    const range = workingMinutes(day);
+    if (!range) return "var(--shade-free)";
+    const from = top(range.from);
+    const to = top(range.to);
+    return `linear-gradient(to bottom, var(--shade-free) ${from}px, transparent ${from}px, transparent ${to}px, var(--shade-free) ${to}px)`;
+  };
   const canMove = (event: PlacedEvent) => editPolicy(event.occurrence) === "edit";
 
   const minuteAt = (clientY: number) => {
@@ -445,6 +461,7 @@
             onpointercancel={() => (creating = null)}
             onkeydown={createKey}
           >
+            <div class="free" aria-hidden="true" style:background={freeShade(day)}></div>
             {#each hours as hour (hour)}
               <div class="line" style:top="{top(hour * 60)}px"></div>
             {/each}
@@ -740,6 +757,14 @@
     border-inline-start: 1px solid var(--color-border);
     touch-action: pan-y;
     user-select: none;
+  }
+
+  /* Decorative: free time is shaded under the lines and events; the layer takes no pointer. */
+  .free {
+    --shade-free: color-mix(in srgb, var(--color-fill-strong) 70%, transparent);
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
   }
 
   .column[data-today] {
