@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::{Mutex as AsyncMutex, Notify};
 
@@ -32,7 +32,18 @@ impl MailError {
     }
 }
 
-type Slot = Arc<AsyncMutex<Option<ImapSession>>>;
+/// How long a cached connection may sit unused before [`MailEngine::keep_alive`]
+/// sends it a NOOP: servers close idle sessions (T-406).
+pub const KEEP_ALIVE_IDLE: Duration = Duration::from_secs(4 * 60);
+
+/// One account's cached connection, and when it was last used.
+#[derive(Default)]
+struct Cached {
+    session: Option<ImapSession>,
+    used: Option<Instant>,
+}
+
+type Slot = Arc<AsyncMutex<Cached>>;
 
 /// Result of sending: the message went out; `saved_copy` says whether the
 /// copy in Sent was also stored.
@@ -78,23 +89,28 @@ impl std::fmt::Debug for MailEngine {
 macro_rules! with_session {
     ($engine:expr, $account:expr, |$session:ident| $operation:expr) => {{
         let slot = $engine.slot(&$account.id)?;
-        let mut guard = slot.lock().await;
+        let mut cached = slot.lock().await;
+        cached.used = Some(Instant::now());
         let mut retried = false;
         loop {
-            if guard.is_none() {
-                *guard = Some($engine.connect($account).await?);
+            if cached.session.is_none() {
+                cached.session = Some($engine.connect($account).await?);
             }
-            let $session = guard.as_mut().ok_or(MailError::Internal)?;
+            let $session = cached.session.as_mut().ok_or(MailError::Internal)?;
             let outcome = $operation.await;
             // A server that sent more than a command allows leaves the stream
             // out of step: never reuse that connection, whatever the outcome.
-            if guard.as_ref().is_some_and(ImapSession::is_poisoned) {
-                *guard = None;
+            if cached
+                .session
+                .as_ref()
+                .is_some_and(ImapSession::is_poisoned)
+            {
+                cached.session = None;
             }
             match outcome {
                 Ok(value) => break Ok(value),
                 Err(error) if error.is_connection() => {
-                    *guard = None;
+                    cached.session = None;
                     if retried {
                         break Err(error);
                     }
@@ -244,10 +260,59 @@ impl MailEngine {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(account_id);
         if let Some(slot) = slot {
-            if let Some(session) = slot.lock().await.take() {
+            if let Some(session) = slot.lock().await.session.take() {
                 session.logout().await;
             }
         }
+    }
+
+    /// Sends a NOOP on the account's cached connection once it has been idle
+    /// for [`KEEP_ALIVE_IDLE`], so the server keeps the session open (T-406).
+    /// Never waits for a connection in use. A connection that fails the NOOP
+    /// is dropped, so the next command connects again. Returns whether a NOOP
+    /// was sent.
+    pub async fn keep_alive(&self, account_id: &str) -> bool {
+        self.keep_alive_at(account_id, Instant::now()).await
+    }
+
+    /// [`MailEngine::keep_alive`] at the given instant, so the idle time can be
+    /// tested.
+    pub async fn keep_alive_at(&self, account_id: &str, now: Instant) -> bool {
+        let slot = self
+            .slots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(account_id)
+            .cloned();
+        let Some(slot) = slot else {
+            return false;
+        };
+        let Ok(mut cached) = slot.try_lock() else {
+            return false;
+        };
+        let idle = cached
+            .used
+            .is_some_and(|used| now.saturating_duration_since(used) > KEEP_ALIVE_IDLE);
+        if !idle {
+            return false;
+        }
+        let Some(session) = cached.session.as_mut() else {
+            return false;
+        };
+        let alive = session.noop().await.is_ok();
+        if alive {
+            cached.used = Some(now);
+        } else {
+            cached.session = None;
+        }
+        if cached
+            .session
+            .as_ref()
+            .is_some_and(ImapSession::is_poisoned)
+        {
+            cached.session = None;
+        }
+        true
     }
 
     /// Tests both servers with a password that is not stored yet.
