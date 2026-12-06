@@ -260,6 +260,9 @@ test("ten trips to Mail, ten to Calendar and ten to Work keep each mode's state 
   await expect.element(page.getByText("The plan body")).toBeVisible();
   await nextFrame();
   const mailFrame = frame(container);
+  // The unread badge stays loaded across the trips (T-537): its holder in the
+  // sidebar remounts on every mode switch, yet no account is read again.
+  const accountReads = native.mailAccounts.mock.calls.length;
 
   for (let round = 0; round < 10; round++) {
     await leave(container);
@@ -274,6 +277,7 @@ test("ten trips to Mail, ten to Calendar and ten to Work keep each mode's state 
     expect(frame(container), `mail ${round}`).toEqual(mailFrame);
   }
   expect(mailLoads).toHaveBeenCalledTimes(1);
+  expect(native.mailAccounts.mock.calls.length).toBe(accountReads);
 
   // Calendar: its lists stay loaded however often the page is left. Coming
   // back refreshes them quietly from the saved copy (T-345): at most one read

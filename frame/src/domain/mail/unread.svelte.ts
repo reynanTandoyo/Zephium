@@ -11,6 +11,8 @@ import { mailtoInbox } from "./mailto.svelte";
 const BADGE_CAP = 99;
 /** How long arrivals gather before one alert goes up, so a burst is one toast. */
 const ALERT_BATCH_MS = 1500;
+/** The count outlives its last holder by this long, so a remount reads nothing. */
+const HALT_GRACE_MS = 5000;
 
 /** The badge's text for a count: nothing at zero, `99+` past the cap. */
 export function badgeText(count: number): string | null {
@@ -50,9 +52,17 @@ type Deps = {
   inFront: () => boolean;
   alert: (title: string, body: string) => void;
   batchMs: number;
+  /**
+   * How long the count stays loaded after its last holder let go. A holder
+   * that unmounts and mounts again (the sidebar column swaps between the wide
+   * sidebar and the rail on a mode switch) finds the count still there and
+   * nothing is read again.
+   */
+  graceMs: number;
 };
 
 const nativeDeps: Deps = {
+  graceMs: HALT_GRACE_MS,
   inFront: () => document.hasFocus() && surface.modeOf(surface.currentPage()) === "mail",
   // A refused toast is not retried: the badge still shows the count.
   alert: (title, body) => {
@@ -72,6 +82,8 @@ export class MailUnread {
 
   private folders: Record<string, readonly MailFolderV1[]> = {};
   private holders = 0;
+  private running = false;
+  private haltTimer: ReturnType<typeof setTimeout> | null = null;
   private stop: (() => void) | null = null;
   private releaseMailto: (() => void) | null = null;
   private generation = 0;
@@ -87,7 +99,12 @@ export class MailUnread {
   /** Keeps the count live while a surface shows it. The result lets go once. */
   hold(): () => void {
     this.holders++;
-    if (this.holders === 1) {
+    if (this.haltTimer !== null) {
+      clearTimeout(this.haltTimer);
+      this.haltTimer = null;
+    }
+    if (!this.running) {
+      this.running = true;
       void this.start();
       // Clicked `mailto:` links arrive whenever Mail is on, not only on its page.
       this.releaseMailto = mailtoInbox.hold();
@@ -97,7 +114,12 @@ export class MailUnread {
       if (!held) return;
       held = false;
       this.holders--;
-      if (this.holders === 0) this.halt();
+      if (this.holders === 0) {
+        this.haltTimer = setTimeout(() => {
+          this.haltTimer = null;
+          if (this.holders === 0) this.halt();
+        }, this.deps.graceMs);
+      }
     };
   }
 
@@ -124,6 +146,7 @@ export class MailUnread {
   }
 
   private halt() {
+    this.running = false;
     this.releaseMailto?.();
     this.releaseMailto = null;
     this.generation++;
