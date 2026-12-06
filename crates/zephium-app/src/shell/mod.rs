@@ -925,6 +925,15 @@ impl Shell {
             } => {
                 let _ = self.operation_set_tab_essential(id, essential, before);
             }
+            Command::SetEssentialKeepAlive { id, keep } => {
+                let _ = self.operation_set_essential_keep_alive(id, keep);
+            }
+            Command::PreloadKeepAliveEssentials => {
+                self.preload_keep_alive_essentials();
+            }
+            Command::ActivateKeepAliveEssential(id) => {
+                let _ = self.operation_activate_keep_alive_essential(id);
+            }
             Command::KeepSite(id) => {
                 let _ = self.operation_keep_site(&id);
             }

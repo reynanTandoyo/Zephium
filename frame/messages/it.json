@@ -4413,5 +4413,7 @@
   "calendar_teams_join_help": "Dove i pulsanti Partecipa e i promemoria aprono una riunione di Microsoft Teams. L'Essential di Teams riutilizza la scheda Teams aperta e non interrompe mai una chiamata in corso.",
   "calendar_teams_join_essential": "Essential di Teams",
   "calendar_teams_join_new_tab": "Una nuova scheda",
-  "calendar_teams_join_desktop_app": "L'app Teams"
+  "calendar_teams_join_desktop_app": "L'app Teams",
+  "call_return": "Torna alla chiamata in {title}",
+  "native_keep_running_in_background": "Mantieni in esecuzione in background"
 }

@@ -4413,5 +4413,7 @@
   "calendar_teams_join_help": "加入按鈕與提醒開啟 Microsoft Teams 會議的位置。Teams 常用網站會重複使用已開啟的 Teams 分頁，且絕不會中斷進行中的通話。",
   "calendar_teams_join_essential": "Teams 常用網站",
   "calendar_teams_join_new_tab": "新分頁",
-  "calendar_teams_join_desktop_app": "Teams 應用程式"
+  "calendar_teams_join_desktop_app": "Teams 應用程式",
+  "call_return": "返回 {title} 中的通話",
+  "native_keep_running_in_background": "在背景保持執行"
 }

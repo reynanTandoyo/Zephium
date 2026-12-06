@@ -452,6 +452,11 @@ export const commands = {
 	tabsClose: (id: string) => __TAURI_INVOKE<OperationAdmission>("tabs_close", { id }),
 	tabsSetEssential: (id: string, essential: boolean, before: string | null) => __TAURI_INVOKE<OperationAdmission>("tabs_set_essential", { id, essential, before }),
 	/**
+	 *  Fork: marks or unmarks one Essential as kept running in the background.
+	 *  Native owns the list and its cap of four; chrome only names the tab.
+	 */
+	tabsSetKeepAlive: (id: string, keep: boolean) => __TAURI_INVOKE<OperationAdmission>("tabs_set_keep_alive", { id, keep }),
+	/**
 	 *  Onboarding keeps a site by its catalog id; native owns the address and
 	 *  the mark, so chrome can never pin an arbitrary URL through this path.
 	 */
@@ -4362,6 +4367,10 @@ export type TabMenuContext = {
 	page: boolean,
 	can_split: boolean,
 	essential: boolean,
+	/**  Fork: this Essential is kept running in the background. */
+	keep_alive: boolean,
+	/**  Fork: another Essential may still be kept running (fewer than four). */
+	can_keep_alive: boolean,
 	/**  Other open tabs exist to close. */
 	others: boolean,
 	/**  Open tabs follow this one. */

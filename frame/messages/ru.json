@@ -4413,5 +4413,7 @@
   "calendar_teams_join_help": "Где кнопки «Присоединиться» и напоминания открывают встречу Microsoft Teams. Закреплённый Teams использует уже открытую вкладку Teams и никогда не прерывает текущий звонок.",
   "calendar_teams_join_essential": "Закреплённый Teams",
   "calendar_teams_join_new_tab": "Новая вкладка",
-  "calendar_teams_join_desktop_app": "Приложение Teams"
+  "calendar_teams_join_desktop_app": "Приложение Teams",
+  "call_return": "Вернуться к звонку в {title}",
+  "native_keep_running_in_background": "Не выгружать из памяти в фоне"
 }

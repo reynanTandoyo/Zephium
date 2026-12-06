@@ -4413,5 +4413,7 @@
   "calendar_teams_join_help": "参加ボタンやリマインダーで Microsoft Teams 会議を開く場所です。Teams のエッセンシャルは開いている Teams タブを再利用し、通話中は中断しません。",
   "calendar_teams_join_essential": "Teams エッセンシャル",
   "calendar_teams_join_new_tab": "新しいタブ",
-  "calendar_teams_join_desktop_app": "Teams アプリ"
+  "calendar_teams_join_desktop_app": "Teams アプリ",
+  "call_return": "{title} の通話に戻る",
+  "native_keep_running_in_background": "バックグラウンドで実行し続ける"
 }

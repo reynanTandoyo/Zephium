@@ -4413,5 +4413,7 @@
   "calendar_teams_join_help": "Wo Beitreten-Schaltflächen und Erinnerungen eine Microsoft-Teams-Besprechung öffnen. Das Teams-Essential nutzt Ihren offenen Teams-Tab und unterbricht nie ein laufendes Gespräch.",
   "calendar_teams_join_essential": "Teams-Essential",
   "calendar_teams_join_new_tab": "Neuer Tab",
-  "calendar_teams_join_desktop_app": "Teams-App"
+  "calendar_teams_join_desktop_app": "Teams-App",
+  "call_return": "Zurück zum Anruf in {title}",
+  "native_keep_running_in_background": "Im Hintergrund weiterlaufen lassen"
 }

@@ -20,10 +20,17 @@ const harness = vi.hoisted(() => {
     tabsBootstrap: vi.fn(async () => {
       order.push("bootstrap");
     }),
+    keepAlive: { value: "" },
+    tabMenuPopup: vi.fn(),
   };
 });
 
 vi.mock("svelte", () => ({ flushSync: harness.flushSync }));
+vi.mock("$domain/preferences", () => ({
+  preferences: {
+    value: (key: string) => (key === "essentials.keep_alive" ? harness.keepAlive.value : ""),
+  },
+}));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
@@ -42,7 +49,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     sidebarSetWidth: vi.fn(),
     tabDragOver: vi.fn(),
     tabDrop: vi.fn(),
-    tabMenuPopup: vi.fn(),
+    tabMenuPopup: harness.tabMenuPopup,
   });
 });
 vi.mock("$shared/ipc/native-events", () => ({
@@ -170,6 +177,107 @@ describe("Svelte tab state lifecycle", () => {
     expect(state.takeMenuTargetUrl()).toBe("https://b.example/");
     expect(state.takeMenuTargetUrl()).toBeNull();
     state.dispose();
+  });
+
+  describe("Keep Running in Background", () => {
+    const sites = ["a", "b", "c", "d", "e"];
+
+    async function menuWith(essentials: string[], kept: string[]) {
+      const state = await import("../tabs.svelte");
+      await state.init();
+      harness.keepAlive.value = kept.join("\n");
+      harness.listeners.items?.({
+        payload: {
+          projection_revision: revision(2),
+          profile: { id: "profile-a", name: "Personal", kind: "default" },
+          spaces: [spaceFixture("space-a", "Main")],
+          active_space_id: "space-a",
+          nodes: [...sites, "plain"].map((id) => ({
+            id,
+            parent_id: null,
+            section: essentials.includes(id) ? "favorites" : "today",
+            kind: { type: "tab", tab_id: id },
+          })),
+          tabs: [...sites, "plain"].map((id) => tab(id, 2)),
+          active: "plain",
+          split_group: null,
+        } as ItemsState,
+      });
+      return state;
+    }
+
+    const context = (id: string) => {
+      harness.tabMenuPopup.mockClear();
+      return {
+        id,
+        open: (state: { openTabMenu: (id: string, x: number, y: number) => void }) => {
+          state.openTabMenu(id, 1, 2);
+          return harness.tabMenuPopup.mock.calls.at(-1)![3] as {
+            essential: boolean;
+            keep_alive: boolean;
+            can_keep_alive: boolean;
+          };
+        },
+      };
+    };
+
+    it("sends keep_alive true for a kept Essential", async () => {
+      const state = await menuWith(["a", "b"], ["a.example"]);
+      expect(context("a").open(state)).toMatchObject({ essential: true, keep_alive: true });
+      state.dispose();
+    });
+
+    it("sends keep_alive false and room left for an Essential that is not kept", async () => {
+      const state = await menuWith(["a", "b"], ["a.example"]);
+      expect(context("b").open(state)).toMatchObject({
+        essential: true,
+        keep_alive: false,
+        can_keep_alive: true,
+      });
+      state.dispose();
+    });
+
+    it("sends can_keep_alive false once four are kept, and still checks a kept one", async () => {
+      const state = await menuWith(sites, ["a.example", "b.example", "c.example", "d.example"]);
+      expect((await import("../keep-alive")).MAX_KEEP_ALIVE).toBe(4);
+      expect(context("e").open(state)).toMatchObject({
+        keep_alive: false,
+        can_keep_alive: false,
+      });
+      expect(context("a").open(state)).toMatchObject({
+        keep_alive: true,
+        can_keep_alive: false,
+      });
+      state.dispose();
+    });
+
+    it("never marks a tab that is not an Essential, even on a kept site", async () => {
+      const state = await menuWith(["a"], ["a.example", "plain.example"]);
+      expect(context("plain").open(state)).toMatchObject({
+        essential: false,
+        keep_alive: false,
+      });
+      state.dispose();
+    });
+
+    it("names a site the way native stores it", async () => {
+      const { keepAliveHost } = await import("../keep-alive");
+      expect(keepAliveHost("https://www.Teams.Microsoft.com./l/meetup-join")).toBe(
+        "teams.microsoft.com",
+      );
+      for (const url of [
+        null,
+        "",
+        "about:blank",
+        "file:///c:/x",
+        "https://localhost/",
+        "http://127.0.0.1/",
+        "http://[::1]/",
+        "not a url",
+      ]) {
+        expect(keepAliveHost(url), String(url)).toBeNull();
+      }
+    });
   });
 
   it("publishes presentation state inside the synchronous Svelte flush", async () => {

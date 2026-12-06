@@ -4413,5 +4413,7 @@
   "calendar_teams_join_help": "Où les boutons Rejoindre et les rappels ouvrent une réunion Microsoft Teams. L'Essentiel Teams réutilise votre onglet Teams ouvert et n'interrompt jamais un appel en cours.",
   "calendar_teams_join_essential": "Essentiel Teams",
   "calendar_teams_join_new_tab": "Un nouvel onglet",
-  "calendar_teams_join_desktop_app": "L'application Teams"
+  "calendar_teams_join_desktop_app": "L'application Teams",
+  "call_return": "Revenir à l'appel dans {title}",
+  "native_keep_running_in_background": "Garder actif en arrière-plan"
 }

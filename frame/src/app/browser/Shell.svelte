@@ -57,6 +57,7 @@
   import { loadNewTabSearch } from "$features/search";
   import { loadNewTab } from "$features/newtab";
   import {
+    CallReturn,
     ModeTabs,
     PrivateBar,
     PrivateReturn,
@@ -587,11 +588,10 @@
           compact
         />{:else if compact}{@render player(true)}{#if tabs.profile()?.id && !inMode}<DownloadPulse
             profile={tabs.profile()?.id ?? ""}
-          />{/if}<PrivateReturn compact /><UpdateNotice view="glyph" onabout={openAbout} /><Dock
-          compact
-          roomy={besideRail}
-          tools={!inWork}
-        >
+          />{/if}<PrivateReturn compact /><UpdateNotice
+          view="glyph"
+          onabout={openAbout}
+        />{#if inMode}<CallReturn />{/if}<Dock compact roomy={besideRail} tools={!inWork}>
           {#snippet pins()}<PinnedExtensions compact />{/snippet}
           {#snippet sites()}<EssentialsRail
               entries={railEssentials}

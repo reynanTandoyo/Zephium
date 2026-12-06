@@ -2143,6 +2143,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             tabs_activate,
             tabs_close,
             tabs_set_essential,
+            tabs_set_keep_alive,
             essentials_keep,
             essentials_release,
             profile_rename,
@@ -3056,6 +3057,8 @@ fn tabs_bootstrap(caller: WebviewWindow, shell: State<'_, Handle>) {
     shell.dispatch(Command::Bootstrap);
     // Fork: the default Essentials, once per install (a no-op afterwards).
     shell.dispatch(Command::SeedDefaultEssentials);
+    // Fork: kept-running Essentials load quietly, once per launch.
+    shell.dispatch(Command::PreloadKeepAliveEssentials);
 }
 
 static PROTECTION_RECORDER: OnceLock<zephium_blocker::ProtectionRecorder> = OnceLock::new();
@@ -3369,6 +3372,31 @@ fn tabs_set_essential(
             essential,
             before,
         },
+    )
+}
+
+/// Fork: marks or unmarks one Essential as kept running in the background.
+/// Native owns the list and its cap of four; chrome only names the tab.
+#[tauri::command]
+#[specta::specta]
+fn tabs_set_keep_alive(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    id: String,
+    keep: bool,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "tabs_set_keep_alive")
+        || !bounded(&id, MAX_ITEM_ID_BYTES)
+    {
+        return rejected_operation();
+    }
+    let Some(id) = ItemId::parse(&id) else {
+        return rejected_operation();
+    };
+    dispatch_operation(
+        caller.app_handle(),
+        &shell,
+        Command::SetEssentialKeepAlive { id, keep },
     )
 }
 
@@ -4668,6 +4696,14 @@ fn execute_tab_menu_action(
         "closeOthers" => dispatch_operation(app, &shell, tab_action(TabAction::CloseOthers)),
         "closeBelow" => dispatch_operation(app, &shell, tab_action(TabAction::CloseBelow)),
         "keep" => dispatch_operation(app, &shell, keep(true)),
+        "keepAlive" | "unkeepAlive" => dispatch_operation(
+            app,
+            &shell,
+            Command::SetEssentialKeepAlive {
+                id,
+                keep: action == "keepAlive",
+            },
+        ),
         "stopCapture" => match capture {
             Some(navigation) => dispatch_operation(
                 app,
@@ -6915,7 +6951,7 @@ const BOOKMARK_MENU_ACTION_IDS: [&str; 6] = [
     "bookmarkmenu.removeFolder",
 ];
 
-const TAB_MENU_ACTION_IDS: [&str; 14] = [
+const TAB_MENU_ACTION_IDS: [&str; 16] = [
     "tabmenu.reload",
     "tabmenu.duplicate",
     "tabmenu.copyLink",
@@ -6930,8 +6966,12 @@ const TAB_MENU_ACTION_IDS: [&str; 14] = [
     "tabmenu.unmute",
     "tabmenu.stopCapture",
     "tabmenu.clearSiteData",
+    "tabmenu.keepAlive",
+    "tabmenu.unkeepAlive",
 ];
 const TAB_MENU_CLEAR_SITE_DATA: usize = 13;
+const TAB_MENU_KEEP_ALIVE: usize = 14;
+const TAB_MENU_UNKEEP_ALIVE: usize = 15;
 
 /// What the tab menu can offer for the tab it opens on, as the sidebar sees
 /// it. Only availability: the shell checks every action again.
@@ -6941,6 +6981,10 @@ struct TabMenuContext {
     page: bool,
     can_split: bool,
     essential: bool,
+    /// Fork: this Essential is kept running in the background.
+    keep_alive: bool,
+    /// Fork: another Essential may still be kept running (fewer than four).
+    can_keep_alive: bool,
     /// Other open tabs exist to close.
     others: bool,
     /// Open tabs follow this one.
@@ -7105,7 +7149,7 @@ fn build_tab_menu(
     handle: &tauri::AppHandle,
     context: TabMenuContext,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{Menu, MenuItemBuilder, PredefinedMenuItem};
+    use tauri::menu::{CheckMenuItemBuilder, Menu, MenuItemBuilder, PredefinedMenuItem};
     let item = |index: usize, title: &str, enabled: bool| {
         MenuItemBuilder::with_id(TAB_MENU_ACTION_IDS[index], menu_text::label(title))
             .enabled(enabled)
@@ -7125,6 +7169,25 @@ fn build_tab_menu(
         item(5, "Remove from Essentials", true)?
     } else {
         item(4, "Add to Essentials", context.page)?
+    };
+    // Fork: an Essential can be kept running in the background; the item is
+    // a check, and stays off-limits at the cap unless it is already kept.
+    let keep_alive = if context.essential {
+        Some(
+            CheckMenuItemBuilder::with_id(
+                TAB_MENU_ACTION_IDS[if context.keep_alive {
+                    TAB_MENU_UNKEEP_ALIVE
+                } else {
+                    TAB_MENU_KEEP_ALIVE
+                }],
+                menu_text::label("Keep Running in Background"),
+            )
+            .checked(context.keep_alive)
+            .enabled(context.keep_alive || context.can_keep_alive)
+            .build(handle)?,
+        )
+    } else {
+        None
     };
     let split = item(6, "Open in Split View", context.can_split)?;
     let mute = if !zephium_engine::page_mute_supported() {
@@ -7159,8 +7222,11 @@ fn build_tab_menu(
         &clear_site_data,
         &first,
         &keep,
-        &split,
     ];
+    if let Some(keep_alive) = &keep_alive {
+        items.push(keep_alive);
+    }
+    items.push(&split);
     if let Some(move_to) = &move_to {
         items.push(move_to);
     }
@@ -9902,8 +9968,18 @@ mod tests {
                 "tabmenu.mute",
                 "tabmenu.unmute",
                 "tabmenu.stopCapture",
-                "tabmenu.clearSiteData"
+                "tabmenu.clearSiteData",
+                "tabmenu.keepAlive",
+                "tabmenu.unkeepAlive"
             ]
+        );
+        assert_eq!(
+            super::TAB_MENU_ACTION_IDS[super::TAB_MENU_KEEP_ALIVE],
+            "tabmenu.keepAlive"
+        );
+        assert_eq!(
+            super::TAB_MENU_ACTION_IDS[super::TAB_MENU_UNKEEP_ALIVE],
+            "tabmenu.unkeepAlive"
         );
         assert_eq!(
             super::TAB_MENU_ACTION_IDS[super::TAB_MENU_CLEAR_SITE_DATA],

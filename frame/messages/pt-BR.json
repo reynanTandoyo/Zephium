@@ -4413,5 +4413,7 @@
   "calendar_teams_join_help": "Onde os botões Participar e os lembretes abrem uma reunião do Microsoft Teams. O Essencial do Teams reutiliza sua aba do Teams aberta e nunca interrompe uma chamada em andamento.",
   "calendar_teams_join_essential": "Essencial do Teams",
   "calendar_teams_join_new_tab": "Uma nova aba",
-  "calendar_teams_join_desktop_app": "O aplicativo do Teams"
+  "calendar_teams_join_desktop_app": "O aplicativo do Teams",
+  "call_return": "Voltar para a chamada em {title}",
+  "native_keep_running_in_background": "Manter em execução em segundo plano"
 }

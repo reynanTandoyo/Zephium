@@ -4506,5 +4506,7 @@
   "calendar_teams_join_help": "Where Join buttons and reminders open a Microsoft Teams meeting. The Teams Essential reuses your open Teams tab and never interrupts a call in progress.",
   "calendar_teams_join_essential": "Teams Essential",
   "calendar_teams_join_new_tab": "A new tab",
-  "calendar_teams_join_desktop_app": "The Teams app"
+  "calendar_teams_join_desktop_app": "The Teams app",
+  "call_return": "Return to the call in {title}",
+  "native_keep_running_in_background": "Keep Running in Background"
 }

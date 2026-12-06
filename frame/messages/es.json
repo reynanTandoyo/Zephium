@@ -4413,5 +4413,7 @@
   "calendar_teams_join_help": "Dónde abren una reunión de Microsoft Teams los botones Unirse y los recordatorios. El Essential de Teams reutiliza su pestaña de Teams abierta y nunca interrumpe una llamada en curso.",
   "calendar_teams_join_essential": "Essential de Teams",
   "calendar_teams_join_new_tab": "Una pestaña nueva",
-  "calendar_teams_join_desktop_app": "La aplicación de Teams"
+  "calendar_teams_join_desktop_app": "La aplicación de Teams",
+  "call_return": "Volver a la llamada en {title}",
+  "native_keep_running_in_background": "Mantener en ejecución en segundo plano"
 }

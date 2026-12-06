@@ -56,6 +56,7 @@ const defaults = {
   "performance.after": "30",
   "performance.memory": "balanced",
   "performance.exceptions": "",
+  "essentials.keep_alive": "",
   "updates.auto-check": "true",
   "ui.theme": "zephium",
   "ui.theme-custom": "",

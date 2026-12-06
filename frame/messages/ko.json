@@ -4413,5 +4413,7 @@
   "calendar_teams_join_help": "참가 버튼과 알림이 Microsoft Teams 회의를 여는 위치입니다. Teams 에센셜은 열려 있는 Teams 탭을 재사용하며 진행 중인 통화를 끊지 않습니다.",
   "calendar_teams_join_essential": "Teams 에센셜",
   "calendar_teams_join_new_tab": "새 탭",
-  "calendar_teams_join_desktop_app": "Teams 앱"
+  "calendar_teams_join_desktop_app": "Teams 앱",
+  "call_return": "{title}의 통화로 돌아가기",
+  "native_keep_running_in_background": "백그라운드에서 계속 실행"
 }
