@@ -1,12 +1,13 @@
 //! The Windows runner (T-566): one program in a fresh AppContainer inside a
 //! Job Object.
 //!
-//! * The process runs under an AppContainer token with no capabilities and
-//!   the "all application packages" group switched off (a less privileged
-//!   AppContainer). The package has no network capability, so no socket
-//!   works, and it has an access control entry only on the folders granted
-//!   below, so nothing of the person's files, Zephium's data or other apps is
-//!   reachable.
+//! * The process runs under an AppContainer token with no capabilities. The
+//!   package has no network capability, so no socket works, and it has an
+//!   access control entry only on the folders granted below, so nothing of
+//!   the person's files, Zephium's data or other apps is reachable. (A less
+//!   privileged AppContainer, which also drops "all application packages",
+//!   was tried first: a real Python 3.13 then dies at start with
+//!   STATUS_ACCESS_DENIED, so the plain AppContainer is used.)
 //! * The Job Object kills the whole tree when its handle closes, allows one
 //!   active process (no child can start), limits memory and CPU time, ends
 //!   the process on an unhandled exception and blocks desktop, clipboard,
@@ -20,7 +21,7 @@
 //! grants to all packages (system DLLs and the like). Nothing of the
 //! person's files, of Zephium's data or of the network is reachable.
 //!
-//! The approach follows `zephium-app`'s `work_commands` LPAC runner (profile
+//! The approach follows `zephium-app`'s `work_commands` AppContainer runner (profile
 //! with no capabilities, SDDL grants through exclusive no-follow handles,
 //! suspended start, token verified before the first instruction); it is
 //! re-implemented here so this crate does not depend on that one.
@@ -35,7 +36,7 @@ use std::mem::{size_of, size_of_val};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -52,10 +53,10 @@ use ::windows::Win32::Security::Authorization::{
 use ::windows::Win32::Security::Isolation::{CreateAppContainerProfile, DeleteAppContainerProfile};
 use ::windows::Win32::Security::{
     CopySid, EqualSid, FreeSid, GetLengthSid, GetSecurityDescriptorDacl, GetSecurityDescriptorSacl,
-    GetTokenInformation, TokenAppContainerSid, TokenGroups, TokenIsAppContainer, TokenUser,
+    GetTokenInformation, TokenAppContainerSid, TokenIsAppContainer, TokenUser,
     DACL_SECURITY_INFORMATION, LABEL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
-    PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES, SID_AND_ATTRIBUTES,
-    TOKEN_APPCONTAINER_INFORMATION, TOKEN_GROUPS, TOKEN_QUERY, TOKEN_USER,
+    PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES,
+    TOKEN_APPCONTAINER_INFORMATION, TOKEN_QUERY, TOKEN_USER,
 };
 use ::windows::Win32::Storage::FileSystem::{
     GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
@@ -185,6 +186,7 @@ fn random_hex() -> String {
 /// A fresh AppContainer profile with no capabilities, deleted on drop.
 struct Profile {
     name: Vec<u16>,
+    #[cfg(test)]
     text: String,
     sid: Vec<usize>,
 }
@@ -217,6 +219,7 @@ impl Profile {
         unsafe { FreeSid(sid) };
         let profile = Self {
             name,
+            #[cfg(test)]
             text,
             sid: storage,
         };
@@ -642,40 +645,6 @@ fn verify_confined_token(
     // SAFETY: both SIDs are valid for the call.
     unsafe { EqualSid(info.TokenAppContainer, capabilities.AppContainerSid) }
         .map_err(|_| SandboxError::Launch)?;
-    // The less privileged AppContainer has no "ALL APPLICATION PACKAGES"
-    // group (S-1-15-2-1), so it cannot read what is granted to every package.
-    // (`TokenIsLessPrivilegedAppContainer` is not answered on this Windows,
-    // so the groups themselves are read.)
-    let mut groups = [0usize; 1024];
-    let mut length = 0;
-    // SAFETY: the buffer and its size describe the same writable allocation.
-    unsafe {
-        GetTokenInformation(
-            handle(&token),
-            TokenGroups,
-            Some(groups.as_mut_ptr().cast()),
-            size_of_val(&groups) as u32,
-            &mut length,
-        )
-    }
-    .map_err(|_| SandboxError::Launch)?;
-    if (length as usize) < size_of::<u32>() || length as usize > size_of_val(&groups) {
-        return Err(SandboxError::Launch);
-    }
-    // SAFETY: the buffer starts with a TOKEN_GROUPS the system just wrote.
-    let header = unsafe { &*groups.as_ptr().cast::<TOKEN_GROUPS>() };
-    let count = header.GroupCount as usize;
-    let needed = size_of::<u32>() + count * size_of::<SID_AND_ATTRIBUTES>() + size_of::<usize>();
-    if count > 256 || needed > length as usize + size_of::<usize>() * 2 {
-        return Err(SandboxError::Launch);
-    }
-    // SAFETY: `count` entries follow the header inside the buffer (checked).
-    let entries = unsafe { std::slice::from_raw_parts(header.Groups.as_ptr(), count) };
-    for entry in entries {
-        if sid_string(entry.Sid)? == "S-1-15-2-1" {
-            return Err(SandboxError::Launch);
-        }
-    }
     Ok(())
 }
 
@@ -830,13 +799,12 @@ fn start(spec: &Spec) -> Result<Running, SandboxError> {
     }
 
     let capabilities = profile.capabilities();
-    let attributes = Attributes::new(4)?;
+    let attributes = Attributes::new(3)?;
     let inherited = [handle(&out_write), handle(&err_write), handle(&stdin_read)];
     let assigned = [job.raw()];
-    let opt_out: u32 = 1; // PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT
-                          // SAFETY: the arrays, `capabilities`, `opt_out` and the attribute storage
-                          // all live until CreateProcessW returns; the job is assigned before the
-                          // process executes anything and only the three stdio handles inherit.
+    // SAFETY: the arrays, `capabilities` and the attribute storage all live
+    // until CreateProcessW returns; the job is assigned before the process
+    // executes anything and only the three stdio handles inherit.
     unsafe {
         UpdateProcThreadAttribute(
             attributes.list,
@@ -864,16 +832,6 @@ fn start(spec: &Spec) -> Result<Running, SandboxError> {
             PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize,
             Some((&capabilities as *const SECURITY_CAPABILITIES).cast()),
             size_of::<SECURITY_CAPABILITIES>(),
-            None,
-            None,
-        )
-        .map_err(|_| SandboxError::Launch)?;
-        UpdateProcThreadAttribute(
-            attributes.list,
-            0,
-            PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY as usize,
-            Some((&raw const opt_out).cast()),
-            size_of::<u32>(),
             None,
             None,
         )
@@ -1021,6 +979,7 @@ mod tests {
     use super::*;
     use std::io::Write;
     use std::net::{TcpListener, TcpStream};
+    use std::path::PathBuf;
 
     /// Confined runs are serialised: each starts a process and a profile, and
     /// the profile checks must not see another test's live profile.
@@ -1360,16 +1319,16 @@ mod tests {
             wall: Duration::from_secs(2),
             ..Limits::default()
         };
+        let _serial = SERIAL.lock().await;
+        let f = Fixture::new("spin", "");
+        // Timed around the run only, not around waiting for other tests.
         let started = Instant::now();
-        let (f, raw) = run_fixture("spin", "", limits).await;
+        let raw = WindowsConfiner.run(f.spec(limits)).await.expect("run");
+        let elapsed = started.elapsed();
         assert!(raw.timed_out, "{raw:?}");
         assert_eq!(raw.exit_code, None);
-        // The wall time plus one second, and a little room for the grants.
-        assert!(
-            started.elapsed() < Duration::from_millis(4500),
-            "ended in {:?}",
-            started.elapsed()
-        );
+        // The wall time plus one second.
+        assert!(elapsed < Duration::from_secs(3), "ended in {elapsed:?}");
         let pid: u32 = fs::read_to_string(f.work.join("pid.txt"))
             .expect("pid")
             .trim()
