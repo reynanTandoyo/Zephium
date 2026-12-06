@@ -76,6 +76,10 @@ pub(crate) static FORK_META: &[Migration] = &[
         version: 7,
         up: |tx| tx.execute_batch(include_str!("mail_search_v7.sql")),
     },
+    Migration {
+        version: 8,
+        up: |tx| tx.execute_batch(include_str!("assist_sessions_v8.sql")),
+    },
 ];
 
 /// Pinned schema fingerprints of the historical fork `META` versions 29..=32
@@ -514,6 +518,7 @@ mod tests {
         (5, 0xc3fc_628d_01b8_e521),
         (6, 0x13e5_66d9_94ae_69cb),
         (7, 0x1df5_c468_443d_0573),
+        (8, 0xce39_6650_0f27_81e4),
     ];
 
     struct FaultGuard;
@@ -596,9 +601,9 @@ mod tests {
     }
 
     #[test]
-    fn fork_meta_versions_are_1_through_7_in_order() {
+    fn fork_meta_versions_are_1_through_8_in_order() {
         let versions: Vec<i64> = FORK_META.iter().map(|m| m.version).collect();
-        assert_eq!(versions, vec![1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(versions, vec![1, 2, 3, 4, 5, 6, 7, 8]);
     }
 
     #[test]
@@ -606,7 +611,7 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         conn.pragma_update(None, "foreign_keys", true).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 7);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 8);
 
         let tables: Vec<String> = conn
             .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
@@ -619,6 +624,9 @@ mod tests {
             tables,
             vec![
                 "assist_chat_meta",
+                "assist_compactions",
+                "assist_messages",
+                "assist_sessions",
                 "calendar_accounts",
                 "calendar_events",
                 "calendars",
@@ -646,6 +654,8 @@ mod tests {
         assert_eq!(
             indexes,
             vec![
+                "idx_assist_sessions_tabs",
+                "idx_assist_sessions_updated",
                 "idx_calendar_events_range",
                 "idx_calendar_events_uid",
                 "idx_calendars_account",
@@ -738,7 +748,7 @@ mod tests {
         assert!(indexes(&conn).is_empty(), "v3 drops both indexes");
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 7);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 8);
         assert_eq!(
             indexes(&conn),
             ["idx_calendar_events_range", "idx_calendar_events_uid"]
@@ -754,7 +764,7 @@ mod tests {
         insert_calendar_sample(&conn, false);
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 7);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 8);
         let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
         assert_eq!(count("SELECT count(*) FROM calendar_accounts"), 1);
         assert_eq!(count("SELECT count(*) FROM calendars"), 1);
@@ -865,7 +875,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 7);
+        assert_eq!(fork_ver, 8);
         let app_id: i32 = fork
             .query_row("PRAGMA application_id", [], |r| r.get(0))
             .unwrap();
@@ -944,7 +954,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 7);
+        assert_eq!(fork_ver, 8);
     }
 
     #[test]
@@ -981,7 +991,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 7);
+        assert_eq!(fork_ver, 8);
     }
 
     #[test]
@@ -1220,7 +1230,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 7);
+        assert_eq!(fork_ver, 8);
     }
 
     #[test]
@@ -1552,7 +1562,7 @@ mod tests {
 
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 7);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 8);
 
         let (snippet, body_bytes): (String, i64) = conn
             .query_row(
@@ -1695,7 +1705,7 @@ mod tests {
         .unwrap();
 
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 7);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 8);
         let subject: String = conn
             .query_row(
                 "SELECT subject FROM mail_messages WHERE account_id='a1' AND folder='INBOX' AND uid=1",
@@ -1704,5 +1714,144 @@ mod tests {
             )
             .unwrap();
         assert_eq!(subject, "Hello");
+    }
+
+    #[test]
+    fn assist_sessions_migration_upgrades_a_v7_fork_database_without_losing_rows() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        apply(&mut conn, &FORK_META[..7]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO mail_accounts(id, position, display_name, email, imap_host, imap_port,
+                 imap_security, smtp_host, smtp_port, smtp_security, username, colour, signature,
+                 save_sent_copy)
+             VALUES ('a1', 0, 'Ann', 'ann@example.com', 'imap.example.com', 993, 'tls',
+                 'smtp.example.com', 465, 'tls', 'ann', '#336699', '', 1);
+             INSERT INTO assist_chat_meta(profile_id, chat_id, app, model, pinned, title)
+             VALUES ('p1', 'chat-1', 'claude', 'opus', 1, 'Plan');",
+        )
+        .unwrap();
+
+        apply(&mut conn, FORK_META).unwrap();
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 8);
+        let accounts: i64 = conn
+            .query_row("SELECT count(*) FROM mail_accounts", [], |r| r.get(0))
+            .unwrap();
+        let title: String = conn
+            .query_row(
+                "SELECT title FROM assist_chat_meta WHERE profile_id = 'p1' AND chat_id = 'chat-1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!((accounts, title.as_str()), (1, "Plan"));
+
+        apply(&mut conn, FORK_META).unwrap();
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 8);
+    }
+
+    #[test]
+    fn assist_session_bounds_are_refused_by_the_schema() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        apply(&mut conn, FORK_META).unwrap();
+        conn.execute(
+            "INSERT INTO assist_sessions(profile_id, chat_id, created_ms, updated_ms)
+             VALUES ('p1', 'chat-1', 1, 1)",
+            [],
+        )
+        .unwrap();
+
+        let oversized_body = "x".repeat(1_048_576 + 1);
+        let oversized_summary = "s".repeat(16_385);
+        let long_profile = "p".repeat(65);
+        let refused = [
+            conn.execute(
+                "INSERT INTO assist_messages(profile_id, chat_id, idx, body)
+                 VALUES ('p1', 'chat-1', 0, ?1)",
+                [&oversized_body],
+            ),
+            conn.execute(
+                "INSERT INTO assist_messages(profile_id, chat_id, idx, body)
+                 VALUES ('p1', 'chat-1', 200000, 'hi')",
+                [],
+            ),
+            conn.execute(
+                "INSERT INTO assist_sessions(profile_id, chat_id, created_ms, updated_ms)
+                 VALUES ('p1', 'a/b', 1, 1)",
+                [],
+            ),
+            conn.execute(
+                "INSERT INTO assist_sessions(profile_id, chat_id, created_ms, updated_ms)
+                 VALUES (?1, 'chat-2', 1, 1)",
+                [&long_profile],
+            ),
+            conn.execute(
+                "INSERT INTO assist_sessions(profile_id, chat_id, created_ms, updated_ms, tab_pos)
+                 VALUES ('p1', 'chat-3', 1, 1, 1024)",
+                [],
+            ),
+            conn.execute(
+                "INSERT INTO assist_sessions(profile_id, chat_id, created_ms, updated_ms, permission_mode)
+                 VALUES ('p1', 'chat-4', 1, 1, 'x')",
+                [],
+            ),
+            conn.execute(
+                "INSERT INTO assist_compactions(profile_id, chat_id, up_to_idx, summary, created_ms)
+                 VALUES ('p1', 'chat-1', 1, ?1, 1)",
+                [&oversized_summary],
+            ),
+        ];
+        for result in refused {
+            assert!(result.is_err());
+        }
+
+        // The edges are accepted: 1 MiB exactly, index 199,999, a 64-byte profile.
+        conn.execute(
+            "INSERT INTO assist_messages(profile_id, chat_id, idx, body)
+             VALUES ('p1', 'chat-1', 199999, ?1)",
+            [&"x".repeat(1_048_576)],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO assist_sessions(profile_id, chat_id, created_ms, updated_ms, tab_pos,
+                 permission_mode)
+             VALUES (?1, 'chat-5', 1, 1, 1023, 'always_allow')",
+            [&"p".repeat(64)],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn deleting_a_session_removes_its_messages_and_compactions() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        apply(&mut conn, FORK_META).unwrap();
+        conn.execute_batch(
+            "INSERT INTO assist_sessions(profile_id, chat_id, created_ms, updated_ms)
+             VALUES ('p1', 'chat-1', 1, 1), ('p1', 'chat-2', 1, 1);
+             INSERT INTO assist_messages(profile_id, chat_id, idx, body)
+             VALUES ('p1', 'chat-1', 0, 'one'), ('p1', 'chat-1', 1, 'two'),
+                 ('p1', 'chat-2', 0, 'other');
+             INSERT INTO assist_compactions(profile_id, chat_id, up_to_idx, summary, created_ms)
+             VALUES ('p1', 'chat-1', 1, 'summary', 1);",
+        )
+        .unwrap();
+
+        conn.execute(
+            "DELETE FROM assist_sessions WHERE profile_id = 'p1' AND chat_id = 'chat-1'",
+            [],
+        )
+        .unwrap();
+        let (messages, compactions, others): (i64, i64, i64) = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM assist_messages WHERE chat_id = 'chat-1'),
+                    (SELECT count(*) FROM assist_compactions WHERE chat_id = 'chat-1'),
+                    (SELECT count(*) FROM assist_messages WHERE chat_id = 'chat-2')",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((messages, compactions, others), (0, 0, 1));
     }
 }
