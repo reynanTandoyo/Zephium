@@ -265,6 +265,9 @@ fn block_note(block: &Block) -> Option<String> {
                 HandoffState::Dismissed => "dismissed",
                 HandoffState::Failed { .. } => "could not start",
             };
+        // A tool card is not replayed: its result is untrusted data and only a
+        // fenced tool block may carry it.
+        Block::Tool { .. } => String::new(),
             format!("[proposed Work “{}”: {state}]", handoff.title)
         }
     })

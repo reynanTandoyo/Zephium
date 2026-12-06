@@ -373,6 +373,9 @@ mod tests {
             value: Block::Paused {
                 reason: crate::ipc::PageAssistPauseV1::TookOver,
             },
+            // Conversation-wide events (the context meter and the tab strip) are
+            // not part of any one reply.
+            Event::Context { .. } | Event::Tabs { .. } => return None,
         };
         assert!(c.apply(reply, paused).is_some());
         let into_paused = Event::Text {

@@ -23,6 +23,15 @@ pub const PAGE_ASSIST_MAX_MAIL_ID_BYTES: usize = 256;
 pub const PAGE_ASSIST_MAX_MAIL_ACCOUNT_BYTES: usize = 64;
 /// Longest AI app name the Mail notice names, in bytes.
 pub const PAGE_ASSIST_MAX_MAIL_APP_BYTES: usize = 64;
+
+/// Most rows one tool card shows.
+pub const PAGE_ASSIST_MAX_TOOL_ROWS: usize = 12;
+/// Largest body a tool card holds, in bytes.
+pub const PAGE_ASSIST_MAX_TOOL_BODY_BYTES: usize = 24 * 1024;
+/// Longest tool card label, in characters.
+pub const PAGE_ASSIST_MAX_TOOL_LABEL_CHARS: usize = 160;
+/// Most chat tabs one profile keeps open.
+pub const PAGE_ASSIST_MAX_TABS: usize = 24;
 /// Citation marks inside a text block: `⟦` the 1-based citation number `⟧`.
 pub const PAGE_ASSIST_CITE_OPEN: char = '\u{27E6}';
 /// Closes a citation mark.
@@ -465,6 +474,176 @@ pub enum PageAssistPauseV1 {
     TookOver,
 }
 
+/// Whether a chat asks before it reads personal data or changes something.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PageAssistPermissionV1 {
+    /// Ask before anything that reads personal data or changes something.
+    #[default]
+    AlwaysAsk,
+    /// Run safe actions without asking. Sending, deleting and anything that
+    /// leaves this computer still ask.
+    AlwaysAllow,
+}
+
+/// The Zephium surface a tool reads or changes.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PageAssistToolSourceV1 {
+    Browser,
+    Pdf,
+    Mail,
+    Calendar,
+    Notes,
+    Tasks,
+    Bookmarks,
+    History,
+    Downloads,
+    Settings,
+    Sandbox,
+}
+
+/// How much a tool call can change, which decides whether it asks.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PageAssistRiskV1 {
+    /// Reads state that is not personal.
+    Read,
+    /// Reads personal data (Mail, Calendar, Notes and so on).
+    ReadPrivate,
+    /// Changes something that can be undone.
+    Change,
+    /// Changes something that cannot be undone.
+    Destructive,
+    /// Leaves this computer.
+    Outward,
+}
+
+/// Where a tool call stands.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PageAssistToolStateV1 {
+    /// Waiting for the person to allow or decline.
+    Asking,
+    Running,
+    Done,
+    Declined,
+    Refused,
+    Failed,
+}
+
+/// One label and value on a tool card, such as a mail's To line.
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(deny_unknown_fields)]
+pub struct PageAssistPreviewRowV1 {
+    pub label: String,
+    pub value: String,
+}
+
+/// A tool call shown in a reply: what it is, what it may change, its rows and
+/// an optional body (a result, or the text of an email to send).
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(deny_unknown_fields)]
+pub struct PageAssistToolV1 {
+    pub name: String,
+    pub source: PageAssistToolSourceV1,
+    pub risk: PageAssistRiskV1,
+    pub label: String,
+    pub rows: Vec<PageAssistPreviewRowV1>,
+    pub body: Option<String>,
+    pub state: PageAssistToolStateV1,
+}
+
+impl PageAssistToolV1 {
+    /// True when the card is within its bounds: a name of 1 to 64 bytes of
+    /// lowercase letters, digits and `_`; a label of at most 160 characters
+    /// with no control characters; at most 12 rows, each with a label of at
+    /// most 40 characters and a value of at most 2,000 characters; and a body
+    /// of at most 24 KiB. Line breaks and tabs are allowed in row values and
+    /// the body, and no other control character is.
+    pub fn is_valid(&self) -> bool {
+        let name_ok = (1..=64).contains(&self.name.len())
+            && self
+                .name
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
+        let label_ok = self.label.chars().count() <= PAGE_ASSIST_MAX_TOOL_LABEL_CHARS
+            && !self.label.chars().any(char::is_control);
+        let rows_ok = self.rows.len() <= PAGE_ASSIST_MAX_TOOL_ROWS
+            && self.rows.iter().all(|row| {
+                row.label.chars().count() <= 40
+                    && !row.label.chars().any(char::is_control)
+                    && row.value.chars().count() <= 2_000
+                    && !row
+                        .value
+                        .chars()
+                        .any(|c| c.is_control() && c != '\n' && c != '\t')
+            });
+        let body_ok = self.body.as_deref().is_none_or(|body| {
+            body.len() <= PAGE_ASSIST_MAX_TOOL_BODY_BYTES
+                && !body
+                    .chars()
+                    .any(|c| c.is_control() && c != '\n' && c != '\t')
+        });
+        name_ok && label_ok && rows_ok && body_ok
+    }
+}
+
+/// One chat tab of the strip.
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(deny_unknown_fields)]
+pub struct PageAssistTabV1 {
+    pub id: String,
+    pub title: String,
+    /// The chat is answering now.
+    pub running: bool,
+    /// The chat waits for the person (a tool to allow or decline).
+    pub waiting: bool,
+    pub pinned: bool,
+    pub permission: PageAssistPermissionV1,
+}
+
+/// The context meter of the active chat.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(deny_unknown_fields)]
+pub struct PageAssistContextV1 {
+    pub used_tokens: u32,
+    pub limit_tokens: u32,
+    /// `used_tokens` is an estimate, not a count the model reported.
+    pub estimate: bool,
+    pub compacting: bool,
+    /// A compaction checkpoint sits in the transcript.
+    pub checkpoint: bool,
+    /// A tool returned Mail text in this chat, so changes ask.
+    pub tainted: bool,
+}
+
+/// The chat tabs of a profile and the active chat, as one snapshot that
+/// replaces the previous one.
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(deny_unknown_fields)]
+pub struct PageAssistChatsV1 {
+    /// Snapshot schema version (1).
+    pub version: u16,
+    pub tabs: Vec<PageAssistTabV1>,
+    /// Id of the active chat, empty when none is open.
+    pub active: String,
+    pub permission: PageAssistPermissionV1,
+    pub context: PageAssistContextV1,
+}
+
+impl Default for PageAssistChatsV1 {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            tabs: Vec::new(),
+            active: String::new(),
+            permission: PageAssistPermissionV1::default(),
+            context: PageAssistContextV1::default(),
+        }
+    }
+}
+
 /// One block of a reply, in order.
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -499,6 +678,10 @@ pub enum PageAssistBlockV1 {
     },
     Handoff {
         handoff: PageAssistHandoffV1,
+    },
+    /// A tool call and where it stands; see [`PageAssistToolV1::is_valid`].
+    Tool {
+        tool: PageAssistToolV1,
     },
 }
 
@@ -740,6 +923,16 @@ pub enum PageAssistEventV1 {
     },
     /// The conversation changed shape (new, opened, deleted, AI off).
     Invalidated,
+    /// The context meter of the active chat changed. Conversation-wide: sent
+    /// with reply 0 and seq 0.
+    Context {
+        context: PageAssistContextV1,
+    },
+    /// The chat tab strip changed. Conversation-wide: sent with reply 0 and
+    /// seq 0.
+    Tabs {
+        tabs: Vec<PageAssistTabV1>,
+    },
 }
 
 /// Payload of `zephium:page-assist-changed`.
@@ -792,6 +985,160 @@ mod tests {
         let state =
             serde_json::to_value(PageAssistHandoffStateV1::Started { work: "w".into() }).unwrap();
         assert_eq!(state["state"], "started");
+    }
+
+    fn mail_preview() -> PageAssistToolV1 {
+        PageAssistToolV1 {
+            name: "mail_send".into(),
+            source: PageAssistToolSourceV1::Mail,
+            risk: PageAssistRiskV1::Outward,
+            label: "Send this email?".into(),
+            rows: vec![PageAssistPreviewRowV1 {
+                label: "To".into(),
+                value: "ann@example.com".into(),
+            }],
+            body: Some("Hello,\nsee you\tsoon".into()),
+            state: PageAssistToolStateV1::Asking,
+        }
+    }
+
+    #[test]
+    fn tool_enums_serialize_to_their_snake_case_names() {
+        assert_eq!(
+            serde_json::to_value(PageAssistToolSourceV1::Sandbox).unwrap(),
+            "sandbox"
+        );
+        assert_eq!(
+            serde_json::to_value(PageAssistRiskV1::ReadPrivate).unwrap(),
+            "read_private"
+        );
+        assert_eq!(
+            serde_json::to_value(PageAssistRiskV1::Outward).unwrap(),
+            "outward"
+        );
+        assert_eq!(
+            serde_json::to_value(PageAssistToolStateV1::Asking).unwrap(),
+            "asking"
+        );
+        assert_eq!(
+            serde_json::to_value(PageAssistPermissionV1::AlwaysAllow).unwrap(),
+            "always_allow"
+        );
+        assert_eq!(
+            serde_json::to_value(PageAssistPermissionV1::default()).unwrap(),
+            "always_ask"
+        );
+    }
+
+    #[test]
+    fn a_tool_block_round_trips_inside_a_block_event() {
+        let event = PageAssistEventV1::Block {
+            block: 2,
+            value: PageAssistBlockV1::Tool {
+                tool: mail_preview(),
+            },
+        };
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["type"], "block");
+        assert_eq!(json["value"]["kind"], "tool");
+        assert_eq!(json["value"]["tool"]["risk"], "outward");
+        let back: PageAssistEventV1 = serde_json::from_value(json).unwrap();
+        assert_eq!(back, event);
+    }
+
+    #[test]
+    fn tool_cards_accept_a_normal_mail_preview_and_refuse_out_of_bounds_ones() {
+        assert!(mail_preview().is_valid());
+
+        let mut card = mail_preview();
+        card.name = "a".repeat(65);
+        assert!(!card.is_valid(), "a 65-byte name");
+        card.name = "Mail_Send".into();
+        assert!(!card.is_valid(), "an uppercase name");
+        card.name = String::new();
+        assert!(!card.is_valid(), "an empty name");
+
+        let mut card = mail_preview();
+        card.label = "x".repeat(161);
+        assert!(!card.is_valid(), "a 161-character label");
+
+        let mut card = mail_preview();
+        card.rows = (0..13)
+            .map(|index| PageAssistPreviewRowV1 {
+                label: format!("row {index}"),
+                value: "v".into(),
+            })
+            .collect();
+        assert!(!card.is_valid(), "13 rows");
+
+        let mut card = mail_preview();
+        card.rows[0].value = "a\u{7}b".into();
+        assert!(!card.is_valid(), "a control character in a row value");
+
+        let mut card = mail_preview();
+        card.rows[0].value = "y".repeat(2_001);
+        assert!(!card.is_valid(), "a 2,001-character row value");
+
+        let mut card = mail_preview();
+        card.body = Some("x".repeat(24 * 1024 + 1));
+        assert!(!card.is_valid(), "a body one byte over 24 KiB");
+        card.body = Some("x".repeat(24 * 1024));
+        assert!(card.is_valid(), "a body of exactly 24 KiB");
+
+        let mut card = mail_preview();
+        card.body = Some("a\u{1b}[0m".into());
+        assert!(!card.is_valid(), "an escape character in the body");
+    }
+
+    #[test]
+    fn tool_cards_refuse_unknown_fields_and_old_stored_blocks_still_load() {
+        let mut json = serde_json::to_value(mail_preview()).unwrap();
+        json["extra"] = serde_json::json!(true);
+        assert!(serde_json::from_value::<PageAssistToolV1>(json).is_err());
+
+        let text = serde_json::json!({"kind": "text", "text": "hi", "cites": []});
+        assert!(serde_json::from_value::<PageAssistBlockV1>(text).is_ok());
+        let steps = serde_json::json!({"kind": "steps", "steps": []});
+        assert!(serde_json::from_value::<PageAssistBlockV1>(steps).is_ok());
+    }
+
+    #[test]
+    fn chats_snapshot_round_trips_and_defaults_to_no_tabs_and_always_ask() {
+        let default = PageAssistChatsV1::default();
+        assert!(default.tabs.is_empty());
+        assert_eq!(default.permission, PageAssistPermissionV1::AlwaysAsk);
+
+        let snapshot = PageAssistChatsV1 {
+            version: 1,
+            tabs: vec![PageAssistTabV1 {
+                id: "c1".into(),
+                title: "Plan".into(),
+                running: true,
+                waiting: false,
+                pinned: false,
+                permission: PageAssistPermissionV1::AlwaysAllow,
+            }],
+            active: "c1".into(),
+            permission: PageAssistPermissionV1::AlwaysAsk,
+            context: PageAssistContextV1 {
+                used_tokens: 1_200,
+                limit_tokens: 500_000,
+                estimate: true,
+                compacting: false,
+                checkpoint: false,
+                tainted: true,
+            },
+        };
+        let json = serde_json::to_value(&snapshot).unwrap();
+        let back: PageAssistChatsV1 = serde_json::from_value(json).unwrap();
+        assert_eq!(back, snapshot);
+
+        let tabs = PageAssistEventV1::Tabs {
+            tabs: snapshot.tabs.clone(),
+        };
+        let json = serde_json::to_value(&tabs).unwrap();
+        assert_eq!(json["type"], "tabs");
+        assert_eq!(json["tabs"][0]["permission"], "always_allow");
     }
 
     fn reference(uid: u32) -> MailRefV1 {
