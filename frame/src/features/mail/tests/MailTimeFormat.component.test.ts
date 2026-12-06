@@ -70,6 +70,7 @@ const store = (): MailStore =>
     hasMore: false,
     account: (id: string) => (id === account.id ? account : undefined),
     isPending: () => false,
+    selected: new Set<string>(),
     loadList: vi.fn(),
     loadMore: vi.fn(),
   }) as unknown as MailStore;
