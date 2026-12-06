@@ -25,6 +25,10 @@ use std::time::Duration;
 #[allow(dead_code)]
 pub(crate) mod scratch;
 
+// Used by `Sandbox` (T-590), like `scratch`: the allow is removed with that task.
+#[allow(dead_code)]
+mod python;
+
 #[cfg(windows)]
 pub mod windows;
 #[cfg(windows)]
