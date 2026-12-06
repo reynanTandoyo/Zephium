@@ -34,8 +34,13 @@ function parts(container: HTMLElement) {
   const box = container.querySelector("section") as HTMLElement;
   const steps = [...box.querySelectorAll<HTMLElement>(".step")];
   const checkbox = box.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  const [cancelFirst, continueButton] = steps[0]!.querySelectorAll<HTMLButtonElement>("button");
-  const [cancelSecond, turnOn] = steps[1]!.querySelectorAll<HTMLButtonElement>("button");
+  const [cancelFirst, continueButton] = [
+    ...steps[0]!.querySelectorAll<HTMLButtonElement>("button"),
+  ] as [HTMLButtonElement, HTMLButtonElement];
+  const [cancelSecond, turnOn] = [...steps[1]!.querySelectorAll<HTMLButtonElement>("button")] as [
+    HTMLButtonElement,
+    HTMLButtonElement,
+  ];
   return { box, steps, checkbox, cancelFirst, continueButton, cancelSecond, turnOn };
 }
 

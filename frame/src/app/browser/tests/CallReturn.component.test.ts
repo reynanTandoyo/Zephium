@@ -149,7 +149,7 @@ test("a call in another tab shows a return button over the rail in Mail without 
   const root = screen.container;
   const before = frame(root);
   expect(root.querySelector("[data-call-layer] button")).toBeNull();
-  expect(before[3][3]).toBe(0);
+  expect(before[3]?.[3]).toBe(0);
 
   project({}, { b: call() });
   await vi.waitFor(() => expect(root.querySelector("[data-call-layer] button")).not.toBeNull());

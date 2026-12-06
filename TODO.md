@@ -10569,8 +10569,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, claude-lg): done — Added history_after (every exchange after a skip, uncapped, earlier replies still cut at MAX_HISTORY_REPLY_CHARS; a checkpoint summary becomes the first exchange framed between <<<SUMMARY and SUMMARY>>> through fence and text::clean), history kept as the 10-exchange wrapper, tool_block (name sanitised to 64 chars of a-z0-9_, body cleaned per line, defused and fenced, cut at 24 KiB, framed <<<TOOL name ... TOOL>>>), MARKERS extended with <<<TOOL, TOOL>>>, <<<SUMMARY, SUMMARY>>>, and a 'Zephium's own tools:' section in SYSTEM before the restyling recipe. Tests: history_after_replays_every_exchange_after_the_skip_without_a_cut, a_checkpoint_summary_is_framed_as_data_and_cannot_close_its_block, tool_results_are_fenced_bounded_and_named_safely, the_system_text_explains_the_tool_blocks. Ran on Windows: cargo check -p zephium-page-assist --locked exit 0; cargo fmt --all -- --check exit 0. The verify's full crate test and clippy (cargo test/clippy -p zephium-page-assist --locked) were NOT run under the coordinator's rule; the earlier full test run (before the test-event fix) showed these prompt tests failing for a test-helper reason that is fixed, not re-run. Deferred to the main merge batch. macOS not run.
 
 ### T-573 · Write the pure compaction rules: what is summarized, in how many rounds, and the summary request text
-- status: open
-- owner: —
+- status: claimed
+- owner: claude-lg2
+- claimed: 2026-12-07T00:54+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: Compaction sends the chat's own text to a model, so the request text, the size of each round and the clean-up of the answer must be tested without a model.
