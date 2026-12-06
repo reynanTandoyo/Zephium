@@ -5,20 +5,7 @@
   off, the server is unreachable) shows the same words Mail shows.
 -->
 <script lang="ts" module>
-  import { holdMailStore, mailStoreFor, MailStore, releaseMailStore } from "$domain/mail";
-
-  /**
-   * The profile's kept store, the one Mail mode uses (T-344). It is made
-   * under its own root so its derived values do not belong to whichever page
-   * happened to open first and go stale when that page closes.
-   */
-  function keptStore(profileId: string): MailStore {
-    let store: MailStore | undefined;
-    $effect.root(() => {
-      store = mailStoreFor(profileId);
-    });
-    return store!;
-  }
+  import { holdMailStore, keptMailStore, MailStore, releaseMailStore } from "$domain/mail";
 </script>
 
 <script lang="ts">
@@ -35,7 +22,7 @@
   // Settings and Mail mode share one store per profile, so opening one after
   // the other reads the accounts once. With no profile the page owns its own.
   const profileId = untrack(() => profile ?? tabs.profile()?.id ?? null);
-  const store = profileId === null ? new MailStore() : keptStore(profileId);
+  const store = profileId === null ? new MailStore() : keptMailStore(profileId);
   let adding = $state(false);
 
   onMount(() => {

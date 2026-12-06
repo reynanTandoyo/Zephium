@@ -7,7 +7,7 @@
 <script lang="ts" module>
   import {
     holdMailStore,
-    mailStoreFor,
+    keptMailStore,
     mailtoInbox,
     MailStore,
     releaseMailStore,
@@ -17,21 +17,6 @@
 
   /** New-mail toast clicks each kept store has already answered. */
   const handledInboxRequests = new WeakMap<MailStore, number>();
-
-  /**
-   * The profile's kept store. A store first made while a page is mounting
-   * would have its derived values owned by that page and go stale once it
-   * closes, so it is made under its own root.
-   */
-  function keptStore(profileId: string): MailStore {
-    // The root holds no effects, so it is never torn down; the cache disposes
-    // the store itself.
-    let store: MailStore | undefined;
-    $effect.root(() => {
-      store = mailStoreFor(profileId);
-    });
-    return store!;
-  }
 </script>
 
 <script lang="ts">
@@ -85,7 +70,7 @@
   // Mail's settings live in Settings > Mail, reached from the profile menu
   // (T-335, T-526); this page shows the mail itself or the account setup.
   const profileId = untrack(() => profile ?? tabs.profile()?.id ?? null);
-  const store = profileId === null ? new MailStore() : keptStore(profileId);
+  const store = profileId === null ? new MailStore() : keptMailStore(profileId);
   let searchField = $state<HTMLInputElement | undefined>();
   let list = $state<ReturnType<typeof MessageList> | undefined>();
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
