@@ -59,6 +59,17 @@ describe("preference observation lifecycle", () => {
       preferences.dispose();
     },
   );
+  it("starts the Ask Zephium settings at their defaults", async () => {
+    const preferences = await import("../preferences.svelte");
+    await preferences.init();
+    expect(preferences.value("assist.permission_mode")).toBe("always_ask");
+    expect(preferences.value("assist.auto_compact")).toBe("true");
+    expect(preferences.value("assist.auto_compact_tokens")).toBe("500000");
+    expect(preferences.value("assist.sandbox_python")).toBe("false");
+    expect(preferences.value("assist.auto_send_email")).toBe("false");
+    expect(native.set).not.toHaveBeenCalled();
+    preferences.dispose();
+  });
   it("initializes once and keeps a live update ahead of an older startup read", async () => {
     const preferences = await import("../preferences.svelte");
     let finish!: (value: string) => void;
