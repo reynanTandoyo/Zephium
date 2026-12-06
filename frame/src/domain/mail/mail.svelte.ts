@@ -639,7 +639,8 @@ export class MailStore {
     this.loadingMore = false;
     if (generation !== this.generation || sequence !== this.listSequence) return;
     const rows = [...this.rows];
-    const seen = rows.map((row) => row.key);
+    // One set for the whole call: a long folder is a linear merge, not a scan per row (T-410).
+    const seen = new SvelteSet(rows.map((row) => row.key));
     const cursors = { ...this.cursors };
     for (const { source, outcome } of results) {
       if (outcome.ok === "aborted") return;
@@ -650,8 +651,8 @@ export class MailStore {
       cursors[`${source.account}/${source.folder}`] = outcome.value.next_before;
       for (const message of outcome.value.messages) {
         const row = this.rowOf(source, message);
-        if (!seen.includes(row.key)) {
-          seen.push(row.key);
+        if (!seen.has(row.key)) {
+          seen.add(row.key);
           rows.push(row);
         }
       }
