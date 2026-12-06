@@ -288,6 +288,7 @@ fn reminder_pass(
                 &title,
                 &body,
                 Arc::new(|app: &tauri::AppHandle| open_from_toast(app, None)),
+                None,
             );
         }
     }
@@ -332,12 +333,45 @@ fn show_reminder(reminder: &Reminder, now: Timestamp, format: TimeFormat) {
         uid: reminder.uid.clone(),
         at: reminder.at.clone(),
     };
+    let join = join_target(reminder).map(|url| {
+        let url = url.to_owned();
+        crate::focus_alerts::ToastAction {
+            label: crate::menu_text::message("calendar_join", "Join"),
+            on_click: Arc::new(move |app: &tauri::AppHandle| join_from_toast(app, &url)),
+        }
+    });
     crate::focus_alerts::calendar_reminder(
         &reminder.key,
         &title,
         &body,
         Arc::new(move |app: &tauri::AppHandle| open_from_toast(app, Some(request.clone()))),
+        join,
     );
+}
+
+/// The meeting address a reminder's Join button opens: the reminder's own
+/// `https` link, re-checked and bounded here. The address stays inside the
+/// button's handler; the toast text never shows it.
+fn join_target(reminder: &Reminder) -> Option<&str> {
+    reminder.meeting_url.as_deref().filter(|url| {
+        url.len() <= reminders::MAX_MEETING_URL_BYTES
+            && url.starts_with("https://")
+            && !url.chars().any(char::is_control)
+    })
+}
+
+/// A reminder's Join button was clicked. A click after shutdown began, or
+/// while Calendar is off, does nothing. Zephium is already in front (the
+/// click handler brings it forward); the meeting address goes through the
+/// same routing as Calendar's own Join button, so a Teams meeting reuses the
+/// Teams Essential and never replaces a call in progress.
+pub(crate) fn join_from_toast(app: &tauri::AppHandle, url: &str) {
+    if shutdown_started(app) || !enabled() {
+        return;
+    }
+    if let Some(shell) = app.try_state::<Handle>() {
+        let _ = crate::dispatch_operation(app, &shell, Command::OpenMeetingUrl(url.to_owned()));
+    }
 }
 
 /// Sleeps up to `wait`, returning early when calendars changed since `seen`.
@@ -961,6 +995,39 @@ mod invitation_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn reminder_with(meeting_url: Option<&str>) -> Reminder {
+        Reminder {
+            key: "k".into(),
+            calendar_id: "c".into(),
+            uid: "u".into(),
+            at: "2026-01-12T08:00:00Z".into(),
+            title: "Standup".into(),
+            start: Timestamp::UNIX_EPOCH,
+            all_day: false,
+            location: String::new(),
+            trigger: Timestamp::UNIX_EPOCH,
+            meeting_url: meeting_url.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_join_button_needs_a_bounded_https_meeting_address() {
+        let ok = "https://teams.microsoft.com/l/meetup-join/x";
+        assert_eq!(join_target(&reminder_with(Some(ok))), Some(ok));
+        assert_eq!(join_target(&reminder_with(None)), None);
+        let long = format!("https://zoom.us/j/1?x={}", "a".repeat(3000));
+        for bad in [
+            "http://zoom.us/j/1",
+            "msteams://teams.microsoft.com/l/meetup-join/x",
+            "javascript:alert(1)",
+            "https://zoom.us/j/1\n2",
+            "",
+            long.as_str(),
+        ] {
+            assert_eq!(join_target(&reminder_with(Some(bad))), None, "{bad:?}");
+        }
+    }
 
     #[test]
     fn an_open_request_is_taken_once_and_expires() {
