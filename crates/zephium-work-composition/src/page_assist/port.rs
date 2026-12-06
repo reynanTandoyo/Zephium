@@ -384,6 +384,33 @@ pub trait Settings: Send + Sync {
     fn keep_attachments(&self) -> bool {
         false
     }
+    /// The permission mode a new chat starts with (`assist.permission_mode`):
+    /// `always_ask` or `always_allow`. The default is the safe one, `always_ask`.
+    /// Read from the stored settings on every call, never from a message.
+    fn permission_default(&self) -> String {
+        "always_ask".into()
+    }
+    /// Whether a chat compacts itself before a turn that would pass its limit
+    /// (`assist.auto_compact`). On unless the person switched it off.
+    fn auto_compact(&self) -> bool {
+        true
+    }
+    /// The automatic compaction threshold in tokens
+    /// (`assist.auto_compact_tokens`), inside the allowed range; the default when
+    /// nothing valid is stored.
+    fn auto_compact_tokens(&self) -> u32 {
+        zephium_core::preferences::ASSIST_COMPACT_TOKENS_DEFAULT
+    }
+    /// Whether the Python sandbox tool may run (`assist.sandbox_python`). Off
+    /// unless the person switched it on.
+    fn sandbox_python(&self) -> bool {
+        false
+    }
+    /// Whether a drafted email may be sent without asking
+    /// (`assist.auto_send_email`). Off unless the person switched it on.
+    fn auto_send_email(&self) -> bool {
+        false
+    }
 }
 
 /// What a handoff asks to bring along, in the model's words.

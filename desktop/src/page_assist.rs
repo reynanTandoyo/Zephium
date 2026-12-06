@@ -757,10 +757,47 @@ mod product {
         }
     }
 
+    /// A switch that is on only for the exact stored value `true`.
+    fn exactly_true(value: Option<&str>) -> bool {
+        value == Some("true")
+    }
+
+    /// Automatic compaction is on unless the exact stored value is `false`.
+    fn auto_compact(value: Option<&str>) -> bool {
+        value != Some("false")
+    }
+
+    /// The permission mode of a new chat: `always_allow` only for that exact
+    /// stored value, otherwise `always_ask`.
+    fn permission_default(value: Option<&str>) -> String {
+        if zephium_core::preferences::assist_always_allow(value) {
+            "always_allow".to_owned()
+        } else {
+            "always_ask".to_owned()
+        }
+    }
+
     struct Switches(tauri::AppHandle, Arc<zephium_store::SqliteStore>);
     impl Settings for Switches {
         fn keep_attachments(&self) -> bool {
             self.1.app_setting("assist.keep_attachments").as_deref() == Some("true")
+        }
+        fn permission_default(&self) -> String {
+            permission_default(self.1.app_setting("assist.permission_mode").as_deref())
+        }
+        fn auto_compact(&self) -> bool {
+            auto_compact(self.1.app_setting("assist.auto_compact").as_deref())
+        }
+        fn auto_compact_tokens(&self) -> u32 {
+            zephium_core::preferences::assist_compact_tokens(
+                self.1.app_setting("assist.auto_compact_tokens").as_deref(),
+            )
+        }
+        fn sandbox_python(&self) -> bool {
+            exactly_true(self.1.app_setting("assist.sandbox_python").as_deref())
+        }
+        fn auto_send_email(&self) -> bool {
+            exactly_true(self.1.app_setting("assist.auto_send_email").as_deref())
         }
         fn ai_enabled(&self, _profile: &ProfileId) -> bool {
             self.0
@@ -1226,6 +1263,56 @@ mod product {
             diagnostics: Arc::new(Log),
         });
         let _ = SERVICE.set(service);
+    }
+
+    #[cfg(test)]
+    mod ask_setting_tests {
+        use super::*;
+
+        #[test]
+        fn sandbox_and_email_switches_are_on_only_for_exactly_true() {
+            assert!(exactly_true(Some("true")));
+            for other in [
+                None,
+                Some("false"),
+                Some("TRUE"),
+                Some(""),
+                Some("1"),
+                Some("yes"),
+                Some("true "),
+            ] {
+                assert!(!exactly_true(other), "{other:?}");
+            }
+        }
+
+        #[test]
+        fn auto_compact_is_off_only_for_exactly_false() {
+            assert!(!auto_compact(Some("false")));
+            for other in [
+                None,
+                Some("true"),
+                Some("FALSE"),
+                Some(""),
+                Some("0"),
+                Some("garbage"),
+            ] {
+                assert!(auto_compact(other), "{other:?}");
+            }
+        }
+
+        #[test]
+        fn the_permission_default_is_always_ask_unless_always_allow_is_stored_exactly() {
+            assert_eq!(permission_default(Some("always_allow")), "always_allow");
+            for other in [
+                None,
+                Some("ALWAYS_ALLOW"),
+                Some(""),
+                Some("always_ask"),
+                Some("allow"),
+            ] {
+                assert_eq!(permission_default(other), "always_ask", "{other:?}");
+            }
+        }
     }
 
     #[cfg(test)]
