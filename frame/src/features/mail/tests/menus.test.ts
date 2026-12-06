@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { accountMenu, folderMenu, messageMenu, type MailMenuEntry } from "../menus";
+import { accountMenu, folderMenu, messageMenu, type MailMenuEntry } from "../lib/menus";
 
 type Item = Extract<MailMenuEntry, { kind: "item" }>;
 
