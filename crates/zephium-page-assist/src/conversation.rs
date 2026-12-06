@@ -5,12 +5,15 @@ use crate::ipc::{
     PageAssistAttachmentV1 as Attachment, PageAssistBlockV1 as Block,
     PageAssistChangedV1 as Changed, PageAssistConversationV1 as View, PageAssistEventV1 as Event,
     PageAssistMessageV1 as Message, PageAssistReplyStateV1 as ReplyState,
-    PageAssistSuggestionV1 as Suggestion,
+    PageAssistSuggestionV1 as Suggestion, PageAssistToolSourceV1 as ToolSource,
 };
 use crate::text;
 
-/// Most messages kept; older ones leave in pairs.
+/// Most messages the view holds (what the panel shows); older ones move to the
+/// archive in pairs and stay stored.
 pub const MAX_MESSAGES: usize = 160;
+/// The text a reply built from Mail keeps in storage in place of its answer.
+pub const MAIL_ANSWER_NOT_SAVED: &str = "Answer built from Mail is not saved.";
 /// Most blocks one reply holds.
 pub const MAX_BLOCKS: usize = 24;
 /// Longest text block, in bytes.
@@ -45,12 +48,93 @@ pub fn has_mail(view: &View) -> bool {
     })
 }
 
-/// A conversation and its event counter.
+fn mail_tool_block(block: &Block) -> bool {
+    matches!(block, Block::Tool { tool } if tool.source == ToolSource::Mail)
+}
+
+/// Whether any reply of `view` called a Mail tool, so its answer may carry text
+/// read from Mail.
+pub fn has_mail_tool(view: &View) -> bool {
+    view.messages.iter().any(|message| match message {
+        Message::Reply { blocks, .. } => blocks.iter().any(mail_tool_block),
+        Message::Person { .. } => false,
+    })
+}
+
+/// A copy of `view` for storage. Every reply that called a Mail tool keeps only
+/// its tool cards, with their rows and body removed, then one plain text block
+/// saying the answer is not saved. Other replies and the person's messages are
+/// untouched. The live conversation is not changed.
+pub fn without_mail_tool_text(view: &View) -> View {
+    let mut copy = view.clone();
+    for message in &mut copy.messages {
+        let Message::Reply { blocks, .. } = message else {
+            continue;
+        };
+        if !blocks.iter().any(mail_tool_block) {
+            continue;
+        }
+        let mut kept: Vec<Block> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Tool { tool } => {
+                    let mut card = tool.clone();
+                    card.rows.clear();
+                    card.body = None;
+                    Some(Block::Tool { tool: card })
+                }
+                _ => None,
+            })
+            .collect();
+        kept.push(Block::Text {
+            text: MAIL_ANSWER_NOT_SAVED.to_owned(),
+            cites: Vec::new(),
+        });
+        *blocks = kept;
+    }
+    copy
+}
+
+/// A conversation and its event counter. `view` holds the newest messages
+/// (at most [`MAX_MESSAGES`]); `archive` holds the older ones, oldest first, so
+/// that no message of a chat is dropped.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Conversation {
     space: String,
     view: View,
     next: u32,
+    archive: Vec<Message>,
+    base: u32,
+}
+
+/// Settles stored messages: a reply that was still running, waiting or paused is
+/// cancelled, and no reply keeps its phase or jumps to a page any more. Returns
+/// the next id to hand out, so no new message reuses an id.
+fn settle<'a>(messages: impl Iterator<Item = &'a mut Message>) -> u32 {
+    let mut next = 1;
+    for message in messages {
+        match message {
+            Message::Person { id, .. } => next = next.max(*id + 1),
+            Message::Reply {
+                id,
+                state,
+                phase,
+                inert,
+                ..
+            } => {
+                next = next.max(*id + 1);
+                *phase = None;
+                *inert = true;
+                if matches!(
+                    state,
+                    ReplyState::Working | ReplyState::Waiting | ReplyState::Paused
+                ) {
+                    *state = ReplyState::Cancelled;
+                }
+            }
+        }
+    }
+    next
 }
 
 impl Conversation {
@@ -65,36 +149,49 @@ impl Conversation {
                 seq: 0,
             },
             next: 1,
+            archive: Vec::new(),
+            base: 0,
         }
     }
 
     /// A stored conversation, opened again: nothing in it is still running,
     /// and no earlier reply jumps to a page any more.
     pub fn restore(mut view: View, space: String) -> Self {
-        let mut next = 1;
-        for message in &mut view.messages {
-            match message {
-                Message::Person { id, .. } => next = next.max(*id + 1),
-                Message::Reply {
-                    id,
-                    state,
-                    phase,
-                    inert,
-                    ..
-                } => {
-                    next = next.max(*id + 1);
-                    *phase = None;
-                    *inert = true;
-                    if matches!(
-                        state,
-                        ReplyState::Working | ReplyState::Waiting | ReplyState::Paused
-                    ) {
-                        *state = ReplyState::Cancelled;
-                    }
-                }
-            }
+        let next = settle(view.messages.iter_mut());
+        Self {
+            space,
+            view,
+            next,
+            archive: Vec::new(),
+            base: 0,
         }
-        Self { space, view, next }
+    }
+
+    /// A stored conversation with all its messages, opened again. The newest
+    /// messages (at most [`MAX_MESSAGES`], starting on a person message) form the
+    /// view and the rest the archive. `base` is how many messages came before
+    /// `messages[0]` in the chat. Settled like [`Conversation::restore`].
+    pub fn restore_all(
+        mut view: View,
+        mut messages: Vec<Message>,
+        base: u32,
+        space: String,
+    ) -> Self {
+        let mut keep_from = messages.len().saturating_sub(MAX_MESSAGES);
+        while keep_from < messages.len() && matches!(messages[keep_from], Message::Reply { .. }) {
+            keep_from += 1;
+        }
+        let mut shown = messages.split_off(keep_from);
+        let mut archive = messages;
+        let next = settle(archive.iter_mut().chain(shown.iter_mut()));
+        view.messages = shown;
+        Self {
+            space,
+            view,
+            next,
+            archive,
+            base,
+        }
     }
 
     /// Its id.
@@ -117,9 +214,29 @@ impl Conversation {
         self.view.messages.is_empty()
     }
 
-    /// The messages, oldest first.
+    /// The messages the view holds (the newest ones), oldest first.
     pub fn messages(&self) -> &[Message] {
         &self.view.messages
+    }
+
+    /// Every message of the chat that this conversation holds, oldest first: the
+    /// archive, then the view.
+    pub fn all_messages(&self) -> impl Iterator<Item = &Message> {
+        self.archive.iter().chain(self.view.messages.iter())
+    }
+
+    /// How many messages the chat holds in all: the ones before `base`, the
+    /// archive and the view.
+    pub fn total(&self) -> u32 {
+        let held = self.archive.len() + self.view.messages.len();
+        self.base
+            .saturating_add(u32::try_from(held).unwrap_or(u32::MAX))
+    }
+
+    /// How many messages of the chat come before the archive and are not held
+    /// here.
+    pub fn base(&self) -> u32 {
+        self.base
     }
 
     /// One reply's blocks.
@@ -153,11 +270,15 @@ impl Conversation {
         }
     }
 
+    /// Moves the oldest pair of messages from the view to the archive, until the
+    /// view holds at most [`MAX_MESSAGES`]. Nothing is dropped.
     fn trim(&mut self) {
         while self.view.messages.len() > MAX_MESSAGES {
-            self.view.messages.remove(0);
+            let oldest = self.view.messages.remove(0);
+            self.archive.push(oldest);
             if matches!(self.view.messages.first(), Some(Message::Reply { .. })) {
-                self.view.messages.remove(0);
+                let reply = self.view.messages.remove(0);
+                self.archive.push(reply);
             }
         }
     }
@@ -252,6 +373,9 @@ impl Conversation {
         };
         match &kind {
             Event::Phase { phase: next } => *phase = next.clone(),
+            // Conversation-wide events (the context meter and the tab strip) are
+            // not part of any one reply.
+            Event::Context { .. } | Event::Tabs { .. } => return None,
             Event::Text { block, delta } => {
                 let index = usize::from(*block);
                 if index == blocks.len() && index < MAX_BLOCKS {
@@ -316,7 +440,10 @@ impl Conversation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ipc::{PageAssistCostV1 as Cost, PageAssistFaultV1 as Fault};
+    use crate::ipc::{
+        PageAssistCostV1 as Cost, PageAssistFaultV1 as Fault, PageAssistPreviewRowV1,
+        PageAssistRiskV1, PageAssistToolStateV1, PageAssistToolV1,
+    };
 
     fn conversation() -> Conversation {
         Conversation::new("c1".into(), "space".into())
@@ -373,9 +500,6 @@ mod tests {
             value: Block::Paused {
                 reason: crate::ipc::PageAssistPauseV1::TookOver,
             },
-            // Conversation-wide events (the context meter and the tab strip) are
-            // not part of any one reply.
-            Event::Context { .. } | Event::Tabs { .. } => return None,
         };
         assert!(c.apply(reply, paused).is_some());
         let into_paused = Event::Text {
@@ -417,14 +541,117 @@ mod tests {
     }
 
     #[test]
-    fn old_messages_leave_in_pairs() {
+    fn no_message_is_dropped_and_the_view_keeps_its_pairs() {
         let mut c = conversation();
-        for _ in 0..MAX_MESSAGES {
+        for _ in 0..200 {
             c.say("q", None, Vec::new(), None);
             c.begin_reply();
         }
         assert!(c.messages().len() <= MAX_MESSAGES);
         assert!(matches!(c.messages()[0], Message::Person { .. }));
+        assert_eq!(c.total(), 400);
+        let all: Vec<&Message> = c.all_messages().collect();
+        assert_eq!(all.len(), 400);
+        assert!(matches!(all[0], Message::Person { id: 1, .. }));
+        assert!(matches!(all[399], Message::Reply { .. }));
+    }
+
+    #[test]
+    fn restore_all_splits_a_long_chat_into_view_and_archive() {
+        let mut c = conversation();
+        for _ in 0..250 {
+            c.say("q", None, Vec::new(), None);
+            c.begin_reply();
+        }
+        let all: Vec<Message> = c.all_messages().cloned().collect();
+        assert_eq!(all.len(), 500);
+        let mut restored = Conversation::restore_all(c.view().clone(), all, 40, "space".into());
+        assert_eq!(restored.messages().len(), MAX_MESSAGES);
+        assert!(matches!(restored.messages()[0], Message::Person { .. }));
+        assert_eq!(restored.base(), 40);
+        assert_eq!(restored.total(), 540);
+        let highest = restored
+            .all_messages()
+            .map(|message| match message {
+                Message::Person { id, .. } | Message::Reply { id, .. } => *id,
+            })
+            .max()
+            .unwrap_or(0);
+        let (next, _) = restored.begin_reply();
+        assert!(next > highest);
+    }
+
+    fn card(source: ToolSource, body: Option<&str>) -> PageAssistToolV1 {
+        PageAssistToolV1 {
+            name: "mail_read".into(),
+            source,
+            risk: PageAssistRiskV1::ReadPrivate,
+            label: "Read a message".into(),
+            rows: vec![PageAssistPreviewRowV1 {
+                label: "From".into(),
+                value: "Ann".into(),
+            }],
+            body: body.map(str::to_owned),
+            state: PageAssistToolStateV1::Done,
+        }
+    }
+
+    #[test]
+    fn a_reply_that_read_mail_is_found_and_its_text_stripped() {
+        let mut c = conversation();
+        c.say("read my mail", None, Vec::new(), None);
+        let (reply, _) = c.begin_reply();
+        c.apply(
+            reply,
+            Event::Block {
+                block: 0,
+                value: Block::Tool {
+                    tool: card(ToolSource::Mail, Some("MAILMARKER secret body")),
+                },
+            },
+        );
+        c.apply(
+            reply,
+            Event::Text {
+                block: 1,
+                delta: "The MAILMARKER summary".into(),
+            },
+        );
+        c.say("and the page", None, Vec::new(), None);
+        let (page, _) = c.begin_reply();
+        c.apply(
+            page,
+            Event::Block {
+                block: 0,
+                value: Block::Tool {
+                    tool: card(ToolSource::Browser, Some("page text")),
+                },
+            },
+        );
+        assert!(has_mail_tool(c.view()));
+
+        let stored = without_mail_tool_text(c.view());
+        let rendered = format!("{stored:?}");
+        assert!(!rendered.contains("MAILMARKER"));
+        assert!(rendered.contains(MAIL_ANSWER_NOT_SAVED));
+        assert!(rendered.contains("page text"));
+        assert!(matches!(stored.messages[0], Message::Person { .. }));
+        // The live conversation keeps its text.
+        assert!(format!("{:?}", c.view()).contains("MAILMARKER"));
+
+        let mut page_only = conversation();
+        page_only.say("hi", None, Vec::new(), None);
+        let (only, _) = page_only.begin_reply();
+        page_only.apply(
+            only,
+            Event::Block {
+                block: 0,
+                value: Block::Tool {
+                    tool: card(ToolSource::Browser, Some("page text")),
+                },
+            },
+        );
+        assert!(!has_mail_tool(page_only.view()));
     }
 
     #[test]
