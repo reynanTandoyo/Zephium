@@ -316,6 +316,35 @@ mod tests {
             .unwrap()
             .contains("observer.js"));
     }
+
+    #[test]
+    fn the_revision_follows_the_list_and_stays_fixed_for_one_list() {
+        let one = access_revision(Some(&["example.com".to_owned()]));
+        assert_eq!(one, "windows-779f308f2a0db09c1c988b52b71781ce");
+        assert_eq!(access_revision(Some(&["example.com".to_owned()])), one);
+        assert_ne!(access_revision(Some(&["example.org".to_owned()])), one);
+        assert_ne!(
+            access_revision(Some(&["example.com".to_owned(), "example.org".to_owned()])),
+            one
+        );
+        assert_ne!(access_revision(Some(&[])), one);
+        assert_ne!(access_revision(None), one);
+    }
+
+    #[test]
+    fn hosts_that_are_not_plain_sites_are_refused_and_nothing_is_narrowed() {
+        for site in ["a/b", "x:1", "*.com", ""] {
+            let mut manifest = json!({"host_permissions":["<all_urls>"]});
+            assert!(
+                narrow_hosts(&mut manifest, &[site.into()]).is_err(),
+                "{site}"
+            );
+            assert_eq!(manifest["host_permissions"], json!(["<all_urls>"]));
+        }
+        let mut manifest = json!({"host_permissions":["<all_urls>"]});
+        assert!(narrow_hosts(&mut manifest, &["example.com".into(), "a/b".into()]).is_err());
+        assert_eq!(manifest["host_permissions"], json!(["<all_urls>"]));
+    }
 }
 
 #[cfg(test)]
