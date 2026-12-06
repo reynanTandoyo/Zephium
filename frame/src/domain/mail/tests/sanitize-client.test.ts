@@ -85,6 +85,15 @@ test("the same message with the same images is cleaned once and then answered fr
   expect(FakeWorker.made[0]!.posted).toHaveLength(1);
 });
 
+test("the same key with different markup is cleaned again, not answered from the cache", async () => {
+  const { sanitizeAsync } = await load();
+  const before = await sanitizeAsync("<p>first</p>", {}, "a1/INBOX/6");
+  const after = await sanitizeAsync("<p>second</p>", {}, "a1/INBOX/6");
+  expect(after?.html).toBe(sanitizeMailHtml("<p>second</p>").html);
+  expect(before?.html).not.toBe(after?.html);
+  expect(FakeWorker.made[0]!.posted).toHaveLength(2);
+});
+
 test("a worker that does not answer within three seconds is given up, and the main thread cleans", async () => {
   vi.useFakeTimers();
   FakeWorker.mode = "silent";

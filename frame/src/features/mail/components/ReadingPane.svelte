@@ -22,6 +22,7 @@
     inlineImageUrl,
     linkify,
     mailFrameDocument,
+    sanitizeAsync,
     sanitizeMailHtml,
     type MailStore,
   } from "$domain/mail";
@@ -32,6 +33,8 @@
   let { store }: { store: MailStore } = $props();
 
   const open = $derived(store.open);
+  /** The message on screen: changes with the message, not with its state (read, images). */
+  const openKey = $derived(open?.row.key ?? null);
   const body = $derived(open?.body ?? null);
   const header = $derived(body?.header ?? open?.row.message ?? null);
 
@@ -41,11 +44,19 @@
   let linksOpen = $state(false);
   let htmlFrame = $state<HTMLIFrameElement | null>(null);
 
+  /** The cleaned message; null until it is ready, so the plain text shows meanwhile (T-465). */
+  let rendered = $state<ReturnType<typeof sanitizeMailHtml> | null>(null);
+
   $effect(() => {
     void open?.row.key;
     target = null;
     saved = {};
     linksOpen = false;
+  });
+  // Cleared per message only: a state change of the same message keeps its copy.
+  $effect(() => {
+    void openKey;
+    rendered = null;
   });
 
   const remote = $derived(open?.remote ?? null);
@@ -57,13 +68,22 @@
       }),
     ),
   );
-  const rendered = $derived.by(() => {
-    if (!body?.html) return null;
-    const result = sanitizeMailHtml(body.html, {
-      inline,
-      remoteImages: new Map(Object.entries(remote?.images ?? {})),
+  // Cleaned in a worker, so a large message does not freeze the reader. A
+  // newer run (another message, or the images changed) makes this one stale.
+  let cleaning = 0;
+  $effect(() => {
+    const html = body?.html;
+    const key = openKey;
+    const ticket = ++cleaning;
+    if (!html || !key) {
+      rendered = null;
+      return;
+    }
+    const options = { inline, remoteImages: new Map(Object.entries(remote?.images ?? {})) };
+    void sanitizeAsync(html, options, key).then((result) => {
+      if (ticket !== cleaning) return;
+      rendered = result && result.html.trim().length > 0 ? result : null;
     });
-    return result.html.trim().length > 0 ? result : null;
   });
   const frame = $derived(rendered ? mailFrameDocument(rendered.html) : null);
 

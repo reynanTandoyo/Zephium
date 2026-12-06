@@ -18,7 +18,10 @@ type Pending = {
   timer: ReturnType<typeof setTimeout>;
 };
 
-const cache = new Map<string, SanitizedMail>();
+/** A cleaned copy, with the markup it came from. */
+type Cached = { html: string; result: SanitizedMail };
+
+const cache = new Map<string, Cached>();
 const waiting = new Map<number, Pending>();
 /** undefined: not started yet; null: unavailable for the rest of the session. */
 let thread: Worker | null | undefined;
@@ -96,7 +99,7 @@ async function cleanOff(html: string, options: SanitizeOptions): Promise<Sanitiz
   return sanitizeMailHtml(html, options);
 }
 
-function remember(key: string, value: SanitizedMail) {
+function remember(key: string, value: Cached) {
   cache.delete(key);
   cache.set(key, value);
   if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
@@ -116,12 +119,15 @@ export async function sanitizeAsync(
 ): Promise<SanitizedMail | null> {
   const ticket = ++latest;
   const cacheKey = `${key}\n${optionsKey(options)}`;
-  let result = cache.get(cacheKey);
-  if (result) {
-    remember(cacheKey, result);
+  // The markup is checked as well as the key: a key can name different content (T-465).
+  const hit = cache.get(cacheKey);
+  let result: SanitizedMail;
+  if (hit && hit.html === html) {
+    remember(cacheKey, hit);
+    result = hit.result;
   } else {
     result = await cleanOff(html, options);
-    remember(cacheKey, result);
+    remember(cacheKey, { html, result });
   }
   return ticket === latest ? result : null;
 }
