@@ -25,7 +25,7 @@ import {
 } from "./call";
 import { composeFor, withSignature, type ComposeMode } from "./compose";
 import { ComposeSession } from "./compose.svelte";
-import { buildThreads, rowKey, type MailRow, type MailThread } from "./thread";
+import { rowKey, ThreadIndex, type MailRow, type MailThread } from "./thread";
 
 const PAGE_SIZE = 50;
 /** Background reads start this long after a folder list arrives (T-397). */
@@ -174,7 +174,9 @@ export class MailStore {
   /** `next_before` per `account/folder` source; null means the end was reached. */
   private cursors = $state.raw<Readonly<Record<string, number | null>>>({});
 
-  threads = $derived(buildThreads(this.rows));
+  /** Threads of the rows, grown a page at a time rather than rebuilt (T-411). */
+  private threadIndex = new ThreadIndex();
+  threads = $derived(this.threadIndex.sync(this.rows));
   /** Unread in every inbox: the figure for a badge. */
   unread = $derived(
     Object.values(this.folders)
@@ -234,6 +236,7 @@ export class MailStore {
   }
 
   dispose() {
+    this.threadIndex.reset();
     this.active = false;
     this.generation++;
     this.stop?.();
@@ -447,6 +450,7 @@ export class MailStore {
   }
 
   select(account: string, folder: string) {
+    this.threadIndex.reset();
     this.selection = { account, folder };
     this.query = "";
     this.open = null;
@@ -663,6 +667,7 @@ export class MailStore {
 
   /** Searches the current folder; an empty query returns to the folder. */
   search(query: string) {
+    this.threadIndex.reset();
     this.query = query;
     this.open = null;
     this.clearSelection();
