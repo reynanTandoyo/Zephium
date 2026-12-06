@@ -20,19 +20,16 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::time::Duration;
 
-// Used by `Sandbox` (T-590); until it lands only the tests call it, so the
-// dead-code lint is silenced for this one module and removed with that task.
-#[allow(dead_code)]
-pub(crate) mod scratch;
-
-// Used by `Sandbox` (T-590), like `scratch`: the allow is removed with that task.
-#[allow(dead_code)]
 mod python;
+mod run;
+pub(crate) mod scratch;
 
 #[cfg(windows)]
 pub mod windows;
 #[cfg(windows)]
 pub use windows::WindowsConfiner;
+
+pub use run::Sandbox;
 
 /// Upper bound for the wall-clock time of one run.
 const MAX_WALL: Duration = Duration::from_secs(30);
@@ -213,6 +210,12 @@ pub struct Raw {
 /// A platform runner that confines one program. Low level: the only code
 /// allowed to start a process for the sandbox.
 pub trait Confiner: Send + Sync {
+    /// Whether this runner can confine at all. [`Unsupported`] cannot, so the
+    /// sandbox answers [`SandboxError::Unavailable`] before writing anything.
+    fn available(&self) -> bool {
+        true
+    }
+
     /// Runs `spec` confined and returns its raw output. Dropping the returned
     /// future must kill the process. Never runs unconfined: when confinement
     /// is impossible the answer is [`SandboxError::Unavailable`].
@@ -227,6 +230,10 @@ pub trait Confiner: Send + Sync {
 pub struct Unsupported;
 
 impl Confiner for Unsupported {
+    fn available(&self) -> bool {
+        false
+    }
+
     fn run<'a>(
         &'a self,
         _spec: Spec,
