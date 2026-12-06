@@ -773,7 +773,7 @@ test("rows of another account or already in the folder are not sent", async () =
   await store.start();
   // Rows from two accounts cannot go to one account's folder: refused before sending.
   expect(await store.copy(store.rows, { account: "a1", folder: "Work" })).toBe(false);
-  expect(store.notice).toEqual({ action: "copy", error: "invalid_input" });
+  expect(store.notice).toEqual({ action: "copy", error: "cross_account" });
   expect(host.copy).not.toHaveBeenCalled();
   // Copying into the folder the rows are in sends nothing.
   store.dismissNotice();

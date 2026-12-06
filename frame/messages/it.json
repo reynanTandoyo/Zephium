@@ -3934,6 +3934,7 @@
   "mail_error_internal": "Qualcosa è andato storto in Zephium.",
   "mail_error_unavailable": "Zephium non ha potuto raggiungere il servizio di posta.",
   "mail_error_no_folder": "Questo account non ha una cartella per questo.",
+  "mail_error_cross_account": "Questi messaggi appartengono ad account diversi e non possono essere copiati insieme. Scegli messaggi di un solo account.",
   "mail_error_address_rejected": "Il server ha rifiutato un destinatario o l'indirizzo del mittente.",
   "mail_error_no_trash": "Questo account non ha una cartella Cestino.",
   "mail_sign_in_failed": "Accesso non riuscito. Controlla la password o accedi di nuovo, poi aggiorna.",

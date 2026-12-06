@@ -70,7 +70,7 @@ type MailNotice = {
     | "open"
     | "account"
     | "order";
-  error: MailFailure | "no_folder";
+  error: MailFailure | "no_folder" | "cross_account";
 };
 
 const ROLE_ORDER: Record<MailFolderRoleV1, number> = {
@@ -809,7 +809,7 @@ export class MailStore {
   async copy(rows: readonly MailRow[], destination: { account: string; folder: string }) {
     if (!rows.length) return true;
     if (rows.some((row) => row.account !== destination.account)) {
-      this.notice = { action: "copy", error: "invalid_input" };
+      this.notice = { action: "copy", error: "cross_account" };
       return false;
     }
     const copyable = rows.filter((row) => row.folder !== destination.folder);

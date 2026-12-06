@@ -3934,6 +3934,7 @@
   "mail_error_internal": "Zephium 内部でエラーが発生しました。",
   "mail_error_unavailable": "Zephium がメールサービスに接続できませんでした。",
   "mail_error_no_folder": "このアカウントには該当するフォルダーがありません。",
+  "mail_error_cross_account": "選択したメッセージは別々のアカウントのものなので、まとめてコピーできません。1つのアカウントのメッセージを選んでください。",
   "mail_error_address_rejected": "サーバーが宛先または送信者のアドレスを拒否しました。",
   "mail_error_no_trash": "このアカウントにはごみ箱フォルダーがありません。",
   "mail_sign_in_failed": "サインインに失敗しました。パスワードを確認するか、もう一度サインインしてから更新してください。",

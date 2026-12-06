@@ -3934,6 +3934,7 @@
   "mail_error_internal": "In Zephium ist ein Fehler aufgetreten.",
   "mail_error_unavailable": "Zephium konnte den Mail-Dienst nicht erreichen.",
   "mail_error_no_folder": "Dieses Konto hat dafür keinen Ordner.",
+  "mail_error_cross_account": "Diese Nachrichten gehören zu verschiedenen Konten und können nicht zusammen kopiert werden. Wähle Nachrichten eines Kontos.",
   "mail_error_address_rejected": "Der Server hat einen Empfänger oder die Absenderadresse abgelehnt.",
   "mail_error_no_trash": "Dieses Konto hat keinen Papierkorb.",
   "mail_sign_in_failed": "Anmeldung fehlgeschlagen. Prüfen Sie das Passwort oder melden Sie sich erneut an und aktualisieren Sie dann.",

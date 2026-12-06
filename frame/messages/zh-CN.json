@@ -3934,6 +3934,7 @@
   "mail_error_internal": "Zephium 内部出错了。",
   "mail_error_unavailable": "Zephium 无法连接邮件服务。",
   "mail_error_no_folder": "此账户没有对应的文件夹。",
+  "mail_error_cross_account": "这些邮件属于不同的账户，无法一起复制。请选择同一账户的邮件。",
   "mail_error_address_rejected": "服务器拒绝了某个收件人或发件人地址。",
   "mail_error_no_trash": "此账户没有废纸篓文件夹。",
   "mail_sign_in_failed": "登录失败。请检查密码或重新登录，然后刷新。",
