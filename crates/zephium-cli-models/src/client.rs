@@ -149,6 +149,7 @@ impl CliModelClient {
             timeout: self.timeout,
             max_stdout: MAX_OUTPUT_BYTES,
             extra_env,
+            on_line: None,
         })
         .await
         .map_err(|error| match error {

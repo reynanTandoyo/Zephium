@@ -83,6 +83,68 @@ pub(crate) struct Run<'a> {
     pub max_stdout: usize,
     /// Fixed variables for this app, on top of [`INHERITED`].
     pub extra_env: &'a [(&'a str, &'a str)],
+    /// Called with each complete output line while the app runs (T-596). The
+    /// whole output is still collected and capped as without it. It runs on
+    /// the reading task, so it must not block.
+    pub on_line: Option<&'a OnLine<'a>>,
+}
+
+/// A function that is told about each complete output line.
+pub(crate) type OnLine<'a> = dyn Fn(&str) + Send + Sync + 'a;
+
+/// A line longer than this is dropped without being reported.
+const MAX_LINE_BYTES: usize = 64 * 1024;
+/// How much output is read at once.
+const READ_CHUNK: usize = 8 * 1024;
+
+/// Cuts a byte stream into lines for [`Run::on_line`], keeping at most one
+/// partial line.
+#[derive(Default)]
+struct LineSplitter {
+    pending: Vec<u8>,
+    /// The current line already passed [`MAX_LINE_BYTES`]; its rest is skipped.
+    overflow: bool,
+}
+
+impl LineSplitter {
+    fn push(&mut self, chunk: &[u8], on_line: &OnLine<'_>) {
+        let mut rest = chunk;
+        while let Some(end) = rest.iter().position(|byte| *byte == b'\n') {
+            self.append(&rest[..end]);
+            self.emit(on_line);
+            rest = &rest[end + 1..];
+        }
+        self.append(rest);
+    }
+
+    /// A last line without a newline is reported once at the end of the stream.
+    fn finish(&mut self, on_line: &OnLine<'_>) {
+        if !self.pending.is_empty() {
+            self.emit(on_line);
+        }
+    }
+
+    fn append(&mut self, bytes: &[u8]) {
+        if self.overflow {
+            return;
+        }
+        if self.pending.len() + bytes.len() > MAX_LINE_BYTES {
+            self.overflow = true;
+            self.pending.clear();
+        } else {
+            self.pending.extend_from_slice(bytes);
+        }
+    }
+
+    fn emit(&mut self, on_line: &OnLine<'_>) {
+        if std::mem::take(&mut self.overflow) {
+            self.pending.clear();
+            return;
+        }
+        let line = String::from_utf8_lossy(&self.pending);
+        on_line(line.trim_end_matches('\r'));
+        self.pending.clear();
+    }
 }
 
 #[derive(Debug)]
@@ -200,6 +262,7 @@ pub(crate) async fn run(run: Run<'_>) -> Result<Output, SpawnError> {
     let mut stdout = tree.child.stdout.take().ok_or(SpawnError::Spawn)?;
     let mut stderr = tree.child.stderr.take().ok_or(SpawnError::Spawn)?;
     let max_stdout = run.max_stdout;
+    let on_line = run.on_line;
     let input = run.stdin;
     let work = async {
         let write = async {
@@ -216,10 +279,21 @@ pub(crate) async fn run(run: Run<'_>) -> Result<Output, SpawnError> {
         let mut stderr = (&mut stderr).take(MAX_STDERR_BYTES as u64);
         // Too much output ends the run at once, without waiting for stderr.
         let read_out = async {
-            stdout
-                .read_to_end(&mut out)
-                .await
-                .map_err(|_| SpawnError::Io)?;
+            let mut lines = LineSplitter::default();
+            let mut chunk = [0u8; READ_CHUNK];
+            loop {
+                let read = stdout.read(&mut chunk).await.map_err(|_| SpawnError::Io)?;
+                if read == 0 {
+                    break;
+                }
+                out.extend_from_slice(&chunk[..read]);
+                if let Some(on_line) = on_line {
+                    lines.push(&chunk[..read], on_line);
+                }
+            }
+            if let Some(on_line) = on_line {
+                lines.finish(on_line);
+            }
             if out.len() > max_stdout {
                 return Err(SpawnError::TooLarge);
             }
@@ -258,6 +332,193 @@ pub(crate) async fn run(run: Run<'_>) -> Result<Output, SpawnError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    /// A shell that runs `windows` (PowerShell) or `unix` (sh) as a script.
+    fn shell(windows: &str, unix: &str) -> (std::path::PathBuf, Vec<OsString>) {
+        if cfg!(windows) {
+            let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+            let program = Path::new(&root)
+                .join("System32")
+                .join("WindowsPowerShell")
+                .join("v1.0")
+                .join("powershell.exe");
+            let args = ["-NoProfile", "-NonInteractive", "-Command", windows];
+            (program, args.iter().map(Into::into).collect())
+        } else {
+            (
+                std::path::PathBuf::from("/bin/sh"),
+                ["-c", unix].iter().map(Into::into).collect(),
+            )
+        }
+    }
+
+    async fn run_script(
+        windows: &str,
+        unix: &str,
+        max_stdout: usize,
+        on_line: Option<&OnLine<'_>>,
+    ) -> Result<Output, SpawnError> {
+        let (program, args) = shell(windows, unix);
+        let cwd = std::env::temp_dir();
+        run(Run {
+            program: &program,
+            args,
+            cwd: &cwd,
+            stdin: None,
+            timeout: Duration::from_secs(60),
+            max_stdout,
+            extra_env: &[],
+            on_line,
+        })
+        .await
+    }
+
+    /// Windows PowerShell and sh spellings of "print `text`, flush, pause".
+    fn write_ps(text: &str, pause_ms: u32) -> String {
+        format!(
+            "[Console]::Out.Write(\"{text}\"); [Console]::Out.Flush(); Start-Sleep -Milliseconds {pause_ms}; "
+        )
+    }
+
+    #[test]
+    fn splitter_reports_complete_lines_trims_cr_and_keeps_a_tail() {
+        let seen = Mutex::new(Vec::new());
+        let record = |line: &str| seen.lock().unwrap().push(line.to_owned());
+        let mut lines = LineSplitter::default();
+        lines.push(b"one\r\ntw", &record);
+        lines.push(b"o\n\nthree", &record);
+        assert_eq!(*seen.lock().unwrap(), ["one", "two", ""]);
+        lines.finish(&record);
+        assert_eq!(*seen.lock().unwrap(), ["one", "two", "", "three"]);
+        // Nothing pending: finish says nothing more.
+        lines.finish(&record);
+        assert_eq!(seen.lock().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn splitter_joins_a_line_split_across_chunks_once() {
+        let seen = Mutex::new(Vec::new());
+        let record = |line: &str| seen.lock().unwrap().push(line.to_owned());
+        let mut lines = LineSplitter::default();
+        for part in [&b"he"[..], b"l", b"lo wor", b"ld\n"] {
+            lines.push(part, &record);
+        }
+        assert_eq!(*seen.lock().unwrap(), ["hello world"]);
+    }
+
+    #[test]
+    fn splitter_drops_a_line_over_64_kib_and_keeps_later_lines() {
+        let seen = Mutex::new(Vec::new());
+        let record = |line: &str| seen.lock().unwrap().push(line.to_owned());
+        let mut lines = LineSplitter::default();
+        let long = vec![b'a'; 70 * 1024];
+        // The long line arrives in 8 KiB chunks, as from a pipe.
+        for chunk in long.chunks(READ_CHUNK) {
+            lines.push(chunk, &record);
+        }
+        lines.push(b"\nafter\n", &record);
+        assert_eq!(*seen.lock().unwrap(), ["after"]);
+        // A line of exactly 64 KiB is still delivered.
+        let exact = vec![b'b'; MAX_LINE_BYTES];
+        lines.push(&exact, &record);
+        lines.push(b"\n", &record);
+        assert_eq!(seen.lock().unwrap().len(), 2);
+        // An over-long last line with no newline is dropped at the end too.
+        lines.push(&vec![b'c'; MAX_LINE_BYTES + 1], &record);
+        lines.finish(&record);
+        assert_eq!(seen.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn splitter_is_lossy_for_invalid_utf8() {
+        let seen = Mutex::new(Vec::new());
+        let record = |line: &str| seen.lock().unwrap().push(line.to_owned());
+        let mut lines = LineSplitter::default();
+        lines.push(b"ok \xff\xfe\n", &record);
+        assert_eq!(seen.lock().unwrap()[0], "ok \u{fffd}\u{fffd}");
+    }
+
+    #[tokio::test]
+    async fn lines_arrive_in_order_while_the_child_runs() {
+        let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let started = std::time::Instant::now();
+        let stamps = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let times = stamps.clone();
+        let record = move |line: &str| {
+            sink.lock().unwrap().push(line.to_owned());
+            times.lock().unwrap().push(started.elapsed());
+        };
+        let ps = format!(
+            "{}{}{}",
+            write_ps("one`n", 700),
+            write_ps("two`n", 700),
+            write_ps("three`n", 0)
+        );
+        let sh = "printf 'one\\n'; sleep 0.7; printf 'two\\n'; sleep 0.7; printf 'three\\n'";
+        let output = run_script(&ps, sh, 4096, Some(&record)).await.unwrap();
+        assert!(output.success);
+        assert_eq!(*seen.lock().unwrap(), ["one", "two", "three"]);
+        // The first line arrived well before the child ended.
+        let stamps = stamps.lock().unwrap();
+        assert!(
+            stamps[2] > stamps[0] + Duration::from_millis(500),
+            "lines were reported while the child ran: {stamps:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn collected_output_is_the_same_with_and_without_on_line() {
+        let ps = format!("{}{}", write_ps("alpha`nbeta`n", 0), write_ps("gam", 0));
+        let sh = "printf 'alpha\\nbeta\\ngam'";
+        let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let record = move |line: &str| sink.lock().unwrap().push(line.to_owned());
+        let with = run_script(&ps, sh, 4096, Some(&record)).await.unwrap();
+        let without = run_script(&ps, sh, 4096, None).await.unwrap();
+        assert_eq!(with.stdout, without.stdout);
+        assert_eq!(with.stdout, b"alpha\nbeta\ngam");
+        // The last partial line is reported once at the end of the stream.
+        assert_eq!(*seen.lock().unwrap(), ["alpha", "beta", "gam"]);
+    }
+
+    #[tokio::test]
+    async fn a_line_split_across_two_writes_arrives_once() {
+        let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let record = move |line: &str| sink.lock().unwrap().push(line.to_owned());
+        let ps = format!("{}{}", write_ps("hel", 500), write_ps("lo`n", 0));
+        let sh = "printf 'hel'; sleep 0.5; printf 'lo\\n'";
+        run_script(&ps, sh, 4096, Some(&record)).await.unwrap();
+        assert_eq!(*seen.lock().unwrap(), ["hello"]);
+    }
+
+    #[tokio::test]
+    async fn a_70_kib_line_is_not_delivered_and_later_lines_still_are() {
+        let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let record = move |line: &str| sink.lock().unwrap().push(line.to_owned());
+        let ps = "[Console]::Out.Write(('a' * 71680) + \"`n\"); [Console]::Out.Write(\"after`n\")";
+        let sh = "head -c 71680 /dev/zero | tr '\\0' a; printf '\\nafter\\n'";
+        let output = run_script(ps, sh, 200 * 1024, Some(&record)).await.unwrap();
+        assert_eq!(*seen.lock().unwrap(), ["after"]);
+        // The collected output still holds everything.
+        assert!(output.stdout.len() > 70 * 1024);
+    }
+
+    #[tokio::test]
+    async fn output_past_max_stdout_still_ends_the_run_with_too_large() {
+        let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let record = move |line: &str| sink.lock().unwrap().push(line.to_owned());
+        let ps = "1..50 | ForEach-Object { 'x' * 100 }";
+        let sh = "i=0; while [ $i -lt 50 ]; do printf '%0100d\\n' 0; i=$((i+1)); done";
+        let with = run_script(ps, sh, 1000, Some(&record)).await;
+        assert_eq!(with.unwrap_err(), SpawnError::TooLarge);
+        let without = run_script(ps, sh, 1000, None).await;
+        assert_eq!(without.unwrap_err(), SpawnError::TooLarge);
+    }
 
     #[test]
     fn environment_is_an_allowlist_with_the_program_folder_first() {
