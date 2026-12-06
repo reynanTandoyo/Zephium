@@ -707,8 +707,20 @@ impl MailEngine {
     /// Waits on IDLE for the inbox on its own connection until it changes,
     /// the renewal interval passes, or `stop` is notified.
     pub async fn watch_inbox(&self, account: &Account, stop: &Notify) -> Result<WatchOutcome> {
+        self.watch_folder(account, "INBOX", stop).await
+    }
+
+    /// Waits on IDLE for any folder the account has, on its own connection
+    /// (T-407): until it changes, the renewal interval passes, or `stop` is
+    /// notified. A folder the server does not have is [`MailError::NotFound`].
+    pub async fn watch_folder(
+        &self,
+        account: &Account,
+        folder: &str,
+        stop: &Notify,
+    ) -> Result<WatchOutcome> {
         let session = self.connect(account).await?;
-        let (session, outcome) = session.watch("INBOX", stop).await?;
+        let (session, outcome) = session.watch(folder, stop).await?;
         session.logout().await;
         Ok(outcome)
     }
