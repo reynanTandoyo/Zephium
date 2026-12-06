@@ -113,14 +113,28 @@ export class MailUnread {
     return () => {
       if (!held) return;
       held = false;
-      this.holders--;
-      if (this.holders === 0) {
+      // A reset forgot every holder; a late release must not count below zero.
+      this.holders = Math.max(0, this.holders - 1);
+      if (this.holders === 0 && this.running) {
         this.haltTimer = setTimeout(() => {
           this.haltTimer = null;
           if (this.holders === 0) this.halt();
         }, this.deps.graceMs);
       }
     };
+  }
+
+  /**
+   * Stops at once and forgets what was read, whoever still holds it and
+   * without the grace period. For tests that share the app's one count.
+   */
+  reset() {
+    if (this.haltTimer !== null) {
+      clearTimeout(this.haltTimer);
+      this.haltTimer = null;
+    }
+    this.holders = 0;
+    if (this.running) this.halt();
   }
 
   /** Called for each `zephium:mail-changed`; reads the affected folders again. */

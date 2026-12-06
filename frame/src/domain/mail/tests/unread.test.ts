@@ -162,6 +162,20 @@ describe("MailUnread", () => {
     expect(host.accounts).toHaveBeenCalledTimes(1);
   });
 
+  test("reset stops at once and a late release does not go below zero", async () => {
+    host.accounts.mockResolvedValue({ status: "ok", data: [{ id: "a1" }] });
+    host.folders.mockResolvedValue({ status: "ok", data: [folder("INBOX", "inbox", 3)] });
+    const { unread } = store();
+    const release = unread.hold();
+    await vi.waitFor(() => expect(unread.total).toBe(3));
+    unread.reset();
+    expect(unread.total).toBe(0);
+    release();
+    unread.hold();
+    await vi.waitFor(() => expect(unread.total).toBe(3));
+    expect(host.accounts).toHaveBeenCalledTimes(2);
+  });
+
   test("the count is cleared once nothing has held it for the grace period", async () => {
     host.accounts.mockResolvedValue({ status: "ok", data: [{ id: "a1" }] });
     host.folders.mockResolvedValue({ status: "ok", data: [folder("INBOX", "inbox", 3)] });

@@ -41,6 +41,8 @@ vi.mock("$shared/ipc/bindings", async () => {
 
 afterEach(async () => {
   await cleanup();
+  // The count outlives its last holder for a grace period; each test starts cold.
+  (await import("$domain/mail")).mailUnread.reset();
   surface.dispose();
   preferences.dispose();
   native.settings = {};
