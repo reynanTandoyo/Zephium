@@ -560,14 +560,15 @@ mod tests {
     #[test]
     fn claude_result_takes_the_last_result_line_of_a_stream() {
         let usage = r#"{"input_tokens":10,"cache_creation_input_tokens":2,"cache_read_input_tokens":30,"output_tokens":4}"#;
+        let result_line = format!(
+            r#"{{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{{"text":"hi","calls":[]}},"usage":{usage}}}"#
+        );
         let stream = format!(
             "{}\n{}\nnot json at all\n{}\n{}\n",
             r#"{"type":"system","subtype":"init"}"#,
             r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\"text\":\"hi"}}}"#,
             r#"{"type":"assistant","message":{"content":[]}}"#,
-            format!(
-                r#"{{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{{"text":"hi","calls":[]}},"usage":{usage}}}"#
-            ),
+            result_line,
         );
         let (structured, usage) = claude_result(stream.as_bytes(), b"").unwrap();
         assert_eq!(structured["text"], "hi");

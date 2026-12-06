@@ -109,7 +109,7 @@ impl Env for SystemEnv {
                         .then(|| (minor.parse().unwrap_or(0), entry.path()))
                 })
                 .collect();
-            found.sort_by(|a, b| b.0.cmp(&a.0));
+            found.sort_by_key(|f| std::cmp::Reverse(f.0));
             folders.extend(found.into_iter().map(|(_, path)| path));
         }
         folders
@@ -545,7 +545,7 @@ mod registry {
                 .into_iter()
                 .filter_map(|tag| Some((tag_minor(&tag)?, tag)))
                 .collect();
-            tags.sort_by(|a, b| b.0.cmp(&a.0));
+            tags.sort_by_key(|t| std::cmp::Reverse(t.0));
             for (_, tag) in tags {
                 let key = format!(r"{CORE}\{tag}\InstallPath");
                 if let Some(path) = read_string(hive, &key, None) {

@@ -604,7 +604,8 @@ fn verify_confined_token(
         .map_err(|_| SandboxError::Launch)?;
     // SAFETY: a fresh handle this function exclusively owns.
     let token = unsafe { OwnedHandle::from_raw_handle(raw.0) };
-    for class in [TokenIsAppContainer] {
+    {
+        let class = TokenIsAppContainer;
         let mut value = 0u32;
         let mut length = 0;
         // SAFETY: the buffer is a u32 and its size says so.
