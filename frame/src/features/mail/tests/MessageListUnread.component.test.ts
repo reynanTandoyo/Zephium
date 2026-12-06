@@ -52,6 +52,7 @@ const makeStore = (accounts: (typeof account)[], threads: MailThread[]): MailSto
     hasMore: false,
     account: (id: string) => accounts.find((a) => a.id === id),
     isPending: () => false,
+    selected: new Set<string>(),
     loadList: vi.fn(),
     loadMore: vi.fn(),
   }) as unknown as MailStore;

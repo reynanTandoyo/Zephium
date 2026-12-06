@@ -41,10 +41,87 @@
   const showStripe = $derived(combined && store.accounts.length >= 2);
 
   const isOpen = (thread: MailThread) => thread.rows.some((row) => row.key === openKey);
+  // Chosen rows (T-359) share the open row's highlight. With nothing chosen the
+  // open row stays highlighted, so a deselect never leaves the list blank.
+  const lit = (thread: MailThread) =>
+    store.selected.size > 0 ? store.selected.has(thread.key) : isOpen(thread);
 
   /** Keeps the keyboard-selected row visible, windowed or not. */
   export function reveal(thread: MailThread) {
     virtual.scrollToIndex(threads.indexOf(thread));
+  }
+
+  let listbox = $state<HTMLElement | null>(null);
+  // A row that the keyboard moves to may be windowed out until the list scrolls;
+  // it takes focus as soon as it is rendered.
+  let pendingFocus: string | null = null;
+  const rowElement = (key: string) =>
+    listbox?.querySelector<HTMLElement>(`[data-thread="${CSS.escape(key)}"]`) ?? null;
+  $effect(() => {
+    if (pendingFocus === null || !visible.length) return;
+    const row = rowElement(pendingFocus);
+    if (row) {
+      pendingFocus = null;
+      row.focus();
+    }
+  });
+
+  /** Click chooses: Ctrl or Cmd toggles a row, Shift takes a range, a plain click opens. */
+  function choose(event: MouseEvent, thread: MailThread) {
+    if (event.shiftKey || event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      if (event.shiftKey) store.selectRange(thread);
+      else store.toggleSelect(thread);
+      return;
+    }
+    store.selectOnly(thread);
+    onopen(thread);
+  }
+
+  function selectAll() {
+    const first = threads[0];
+    const last = threads[threads.length - 1];
+    if (!first || !last) return;
+    store.selectOnly(first);
+    store.selectRange(last);
+  }
+
+  /** Shift+arrow grows or shrinks the range from the anchor; Ctrl+A and Escape too. */
+  function keys(event: KeyboardEvent) {
+    if (event.altKey) return;
+    const primary = event.ctrlKey || event.metaKey;
+    if (event.key === "Escape" && store.selected.size > 0) {
+      event.preventDefault();
+      store.clearSelection();
+      return;
+    }
+    if (primary && !event.shiftKey && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      selectAll();
+      return;
+    }
+    if (primary || !event.shiftKey) return;
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const focused =
+      event.target instanceof Element ? event.target.closest<HTMLElement>("[data-thread]") : null;
+    const from = threads.findIndex((thread) => thread.key === focused?.dataset.thread);
+    const current = threads[from];
+    if (!current) return;
+    // A prevented key is skipped by MailPage's window shortcuts, so the arrow does not open mail.
+    event.preventDefault();
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    const target = threads[Math.min(threads.length - 1, Math.max(0, from + step))];
+    if (!target) return;
+    if (store.anchor === null) store.selectOnly(current);
+    store.selectRange(target);
+    pendingFocus = target.key;
+    const row = rowElement(target.key);
+    if (row) {
+      pendingFocus = null;
+      row.focus();
+    } else {
+      reveal(target);
+    }
   }
 
   // The list position lives on the store so leaving Mail and coming back
@@ -129,6 +206,9 @@
       <ul
         role="listbox"
         aria-label={m.mail_list()}
+        aria-multiselectable="true"
+        bind:this={listbox}
+        onkeydown={keys}
         style:padding-block-start={`${slice.before}px`}
         style:padding-block-end={`${slice.after}px`}
       >
@@ -137,7 +217,7 @@
           {@const unread = thread.unread > 0}
           <li
             role="option"
-            aria-selected={isOpen(thread)}
+            aria-selected={lit(thread)}
             data-virtual-index={slice.first + offset}
             style:block-size={`${rowHeight}px`}
           >
@@ -149,7 +229,7 @@
               aria-busy={thread.rows.some((row) => store.isPending(row.key)) || undefined}
               draggable="true"
               data-thread={thread.key}
-              onclick={() => onopen(thread)}
+              onclick={(event) => choose(event, thread)}
               ondragstart={(event) => dragStart(event, thread)}
             >
               <span

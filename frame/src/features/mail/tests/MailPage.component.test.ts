@@ -228,6 +228,83 @@ test("shortcut keys act on the open message and tooltips name them", async () =>
   );
 });
 
+// Several conversations chosen (T-360): toolbar and shortcuts act on all of them.
+
+/**
+ * Three conversations chosen with Ctrl. Then J opens the first one, which keeps
+ * all three chosen; in a narrow layout the toolbar shows only while a message is
+ * open, and the list column shows only while none is.
+ */
+async function chooseThree() {
+  withAccount(message(1), message(2), message(3));
+  native.message.mockResolvedValue(ok(body(message(1))));
+  native.setFlags.mockResolvedValue(ok(null));
+  native.move.mockResolvedValue(ok(null));
+  native.del.mockResolvedValue(ok(null));
+  render(MailPage);
+  for (const uid of [1, 2, 3]) {
+    await page
+      .getByRole("button", { name: new RegExp("Subject " + uid + "\\b", "u") })
+      .click({ modifiers: ["Control"] });
+  }
+  await userEvent.keyboard("j");
+  await expect.element(page.getByRole("heading", { name: "Subject 1" })).toBeVisible();
+}
+
+const toolbar = () => page.getByRole("toolbar", { name: "Message actions" });
+
+test("with three conversations chosen, Delete removes all three in one request", async () => {
+  await chooseThree();
+  await toolbar().getByRole("button", { name: "Delete", exact: true }).click();
+  await vi.waitFor(() => expect(native.del).toHaveBeenCalledTimes(1));
+  expect(native.del).toHaveBeenCalledWith("acc-1", "INBOX", [1, 2, 3], false);
+});
+
+test("with three conversations chosen, Archive moves all three in one request", async () => {
+  await chooseThree();
+  await toolbar().getByRole("button", { name: "Archive", exact: true }).click();
+  await vi.waitFor(() => expect(native.move).toHaveBeenCalledTimes(1));
+  expect(native.move).toHaveBeenCalledWith("acc-1", "INBOX", [1, 2, 3], "Archive");
+});
+
+test("with three conversations chosen, Mark as unread changes all three in one request", async () => {
+  await chooseThree();
+  await toolbar().getByRole("button", { name: "Mark as unread", exact: true }).click();
+  await vi.waitFor(() => expect(native.setFlags).toHaveBeenCalledTimes(1));
+  expect(native.setFlags).toHaveBeenCalledWith("acc-1", "INBOX", [1, 2, 3], "seen", false);
+});
+
+test("the E shortcut archives every chosen conversation", async () => {
+  await chooseThree();
+  await userEvent.keyboard("e");
+  await vi.waitFor(() => expect(native.move).toHaveBeenCalledTimes(1));
+  expect(native.move).toHaveBeenCalledWith("acc-1", "INBOX", [1, 2, 3], "Archive");
+});
+
+test("reply, reply all and forward wait while two conversations are chosen", async () => {
+  withAccount(message(1), message(2));
+  native.message.mockResolvedValue(ok(body(message(1))));
+  render(MailPage);
+  await page.getByRole("button", { name: /Subject 1\b/u }).click({ modifiers: ["Control"] });
+  await page.getByRole("button", { name: /Subject 2\b/u }).click({ modifiers: ["Control"] });
+  // J opens the first conversation and keeps both chosen.
+  await userEvent.keyboard("j");
+  await expect.element(page.getByRole("heading", { name: "Subject 1" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Reply", exact: true })).toBeDisabled();
+  await expect.element(page.getByRole("button", { name: "Reply all", exact: true })).toBeDisabled();
+  await expect.element(page.getByRole("button", { name: "Forward", exact: true })).toBeDisabled();
+});
+
+test("reply stays available when one conversation is chosen and open", async () => {
+  withAccount(message(1), message(2));
+  native.message.mockResolvedValue(ok(body(message(1))));
+  render(MailPage);
+  await page.getByRole("button", { name: /Subject 1\b/u }).click({ modifiers: ["Control"] });
+  await userEvent.keyboard("j");
+  await expect.element(page.getByRole("heading", { name: "Subject 1" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Reply", exact: true })).toBeEnabled();
+});
+
 // Mail settings are no longer opened from the folder column (T-335), so the
 // toast is checked from another folder: it returns to the combined inbox.
 test("a clicked new-mail toast returns from another folder to the inboxes", async () => {

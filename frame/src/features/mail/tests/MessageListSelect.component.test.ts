@@ -1,0 +1,221 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { render } from "vitest-browser-svelte";
+import { page, userEvent } from "vitest/browser";
+import { tick } from "svelte";
+import "$styles/global.css";
+import { MailStore } from "$domain/mail";
+import { applyLanguage } from "$shared/lib/locale.svelte";
+import MessageList from "../components/MessageList.svelte";
+import { account, message } from "./fixtures";
+
+afterEach(async () => {
+  await applyLanguage("en");
+  delete document.documentElement.dataset.theme;
+});
+
+const rect = (el: Element) => {
+  const { x, y, width, height } = el.getBoundingClientRect();
+  return {
+    x: Math.round(x),
+    y: Math.round(y),
+    width: Math.round(width),
+    height: Math.round(height),
+  };
+};
+
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+/** A real store holding `count` read conversations in the inbox, newest first. */
+function storeWith(count: number, subject = (uid: number) => `Subject ${uid}`): MailStore {
+  const store = new MailStore();
+  store.accounts = [account];
+  store.selection = { account: account.id, folder: "INBOX" };
+  store.listState = "ready";
+  store.rows = Array.from({ length: count }, (_, index) => {
+    const uid = index + 1;
+    return {
+      key: `${account.id}:INBOX:${uid}`,
+      account: account.id,
+      folder: "INBOX",
+      message: message(uid, { subject: subject(uid) }),
+    };
+  });
+  return store;
+}
+
+const rows = () => [...document.querySelectorAll<HTMLElement>("button.row")];
+const list = () => document.querySelector<HTMLElement>(".list")!;
+const chosenSubjects = () =>
+  [...document.querySelectorAll<HTMLElement>('li[aria-selected="true"] .subject')].map((el) =>
+    el.textContent?.trim(),
+  );
+
+/** A mouse click on row `uid` (1-based) with modifier keys; a real press also focuses the row. */
+function click(uid: number, modifiers: MouseEventInit = {}) {
+  const row = rows()[uid - 1]!;
+  row.focus();
+  row.dispatchEvent(new MouseEvent("click", { bubbles: true, ...modifiers }));
+}
+
+test("a plain click opens and chooses one row, Ctrl or Cmd click adds or removes, Shift click takes a range", async () => {
+  const onopen = vi.fn();
+  render(MessageList, { store: storeWith(5), onopen });
+  await expect.element(page.getByText("Subject 1")).toBeVisible();
+  expect(document.querySelector('ul[role="listbox"]')?.getAttribute("aria-multiselectable")).toBe(
+    "true",
+  );
+
+  click(2);
+  await tick();
+  expect(onopen).toHaveBeenCalledTimes(1);
+  expect(chosenSubjects()).toEqual(["Subject 2"]);
+
+  click(4, { ctrlKey: true });
+  await tick();
+  expect(onopen).toHaveBeenCalledTimes(1);
+  expect(chosenSubjects()).toEqual(["Subject 2", "Subject 4"]);
+
+  click(2, { metaKey: true });
+  await tick();
+  expect(chosenSubjects()).toEqual(["Subject 4"]);
+
+  // The last click (Ctrl) set the anchor on row 2, so Shift takes 1 to 2.
+  click(1, { shiftKey: true });
+  await tick();
+  expect(chosenSubjects()).toEqual(["Subject 1", "Subject 2"]);
+  expect(onopen).toHaveBeenCalledTimes(1);
+});
+
+test("keyboard: Shift+arrows grow and shrink the range, Ctrl+A chooses all, Escape clears, arrows never open mail", async () => {
+  const onopen = vi.fn();
+  render(MessageList, { store: storeWith(5), onopen });
+  await expect.element(page.getByText("Subject 1")).toBeVisible();
+
+  rows()[0]!.focus();
+  await userEvent.keyboard("{Shift>}{ArrowDown}{ArrowDown}{/Shift}");
+  expect(chosenSubjects()).toEqual(["Subject 1", "Subject 2", "Subject 3"]);
+  expect(document.activeElement).toBe(rows()[2]);
+
+  await userEvent.keyboard("{Shift>}{ArrowUp}{/Shift}");
+  expect(chosenSubjects()).toEqual(["Subject 1", "Subject 2"]);
+  expect(document.activeElement).toBe(rows()[1]);
+
+  await userEvent.keyboard("{Control>}a{/Control}");
+  expect(chosenSubjects()).toHaveLength(5);
+
+  await userEvent.keyboard("{Escape}");
+  expect(chosenSubjects()).toEqual([]);
+  expect(onopen).not.toHaveBeenCalled();
+});
+
+test("keyboard only: Tab, Enter, Space and Shift+Tab choose rows and keep focus visible inside the list", async () => {
+  const onopen = vi.fn();
+  render(MessageList, { store: storeWith(3), onopen });
+  await expect.element(page.getByText("Subject 1")).toBeVisible();
+
+  await userEvent.keyboard("{Tab}");
+  expect(document.activeElement).toBe(rows()[0]);
+  expect(getComputedStyle(rows()[0]!).outlineStyle).toBe("solid");
+
+  await userEvent.keyboard("{Enter}");
+  expect(onopen).toHaveBeenCalledTimes(1);
+  expect(chosenSubjects()).toEqual(["Subject 1"]);
+
+  await userEvent.keyboard("{Tab}");
+  expect(document.activeElement).toBe(rows()[1]);
+  await userEvent.keyboard(" ");
+  expect(onopen).toHaveBeenCalledTimes(2);
+  expect(chosenSubjects()).toEqual(["Subject 2"]);
+
+  await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+  expect(document.activeElement).toBe(rows()[0]);
+  expect(list().contains(document.activeElement)).toBe(true);
+  expect(getComputedStyle(rows()[0]!).outlineStyle).toBe("solid");
+
+  await userEvent.keyboard("{Escape}");
+  expect(chosenSubjects()).toEqual([]);
+  expect(document.activeElement).toBe(rows()[0]);
+});
+
+test("choosing rows by mouse and keyboard moves no row and resizes nothing, in every step", async () => {
+  render(MessageList, { store: storeWith(4), onopen: vi.fn() });
+  await expect.element(page.getByText("Subject 1")).toBeVisible();
+  const scroller = document.querySelector<HTMLElement>(".scroll")!;
+  const before = { list: rect(list()), scroller: rect(scroller), rows: rows().map(rect) };
+
+  click(2);
+  await frame();
+  expect(rect(list())).toEqual(before.list);
+  expect(rect(scroller)).toEqual(before.scroller);
+  expect(rows().map(rect)).toEqual(before.rows);
+
+  click(4, { ctrlKey: true });
+  await frame();
+  expect(rows().map(rect)).toEqual(before.rows);
+
+  click(1, { shiftKey: true });
+  await frame();
+  expect(rows().map(rect)).toEqual(before.rows);
+
+  rows()[0]!.focus();
+  await userEvent.keyboard("{Control>}a{/Control}");
+  await frame();
+  expect(rect(list())).toEqual(before.list);
+  expect(rows().map(rect)).toEqual(before.rows);
+
+  await userEvent.keyboard("{Escape}");
+  await frame();
+  expect(rect(list())).toEqual(before.list);
+  expect(rows().map(rect)).toEqual(before.rows);
+});
+
+test("in German and Russian chosen rows keep their size and every label fits or ends in an ellipsis", async () => {
+  const long = (uid: number) =>
+    `Eine sehr lange Betreffzeile für die Nachricht Nummer ${uid} mit viel zusätzlichem Text`;
+  render(MessageList, { store: storeWith(3, long), onopen: vi.fn() });
+  await expect.element(page.getByText("Eine sehr lange", { exact: false }).first()).toBeVisible();
+  const englishWidth = rect(rows()[0]!).width;
+
+  for (const locale of ["de", "ru"]) {
+    await applyLanguage(locale);
+    click(1);
+    click(2, { ctrlKey: true });
+    await frame();
+    const outer = rect(list());
+    for (const row of rows()) {
+      expect(rect(row).width).toBe(englishWidth);
+      expect(rect(row).x + rect(row).width).toBeLessThanOrEqual(outer.x + outer.width);
+      for (const el of row.querySelectorAll<HTMLElement>(".from, .subject, .snippet")) {
+        const box = el.getBoundingClientRect();
+        expect(box.right).toBeLessThanOrEqual(row.getBoundingClientRect().right + 0.5);
+        if (el.scrollWidth > el.clientWidth) {
+          expect(getComputedStyle(el).textOverflow).toBe("ellipsis");
+        }
+      }
+    }
+    expect(chosenSubjects()).toHaveLength(2);
+    await userEvent.keyboard("{Escape}");
+  }
+});
+
+test("chosen rows use the same highlight in light and dark themes and nothing moves", async () => {
+  render(MessageList, { store: storeWith(3), onopen: vi.fn() });
+  await expect.element(page.getByText("Subject 1")).toBeVisible();
+
+  for (const theme of ["dark", "light"] as const) {
+    document.documentElement.dataset.theme = theme;
+    await tick();
+    const geometry = rows().map(rect);
+    click(1);
+    click(2, { ctrlKey: true });
+    await frame();
+    const [first, second, third] = rows();
+    const lit = getComputedStyle(first!).backgroundColor;
+    expect(lit).not.toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(second!).backgroundColor).toBe(lit);
+    expect(getComputedStyle(third!).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(rows().map(rect)).toEqual(geometry);
+    await userEvent.keyboard("{Escape}");
+    expect(chosenSubjects()).toEqual([]);
+  }
+});

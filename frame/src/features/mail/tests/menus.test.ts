@@ -1,0 +1,156 @@
+import { describe, expect, test } from "vitest";
+import { accountMenu, folderMenu, messageMenu, type MailMenuEntry } from "../lib/menus";
+
+type Item = Extract<MailMenuEntry, { kind: "item" }>;
+
+const items = (entries: MailMenuEntry[]): Item[] =>
+  entries.filter((entry): entry is Item => entry.kind === "item");
+const ids = (entries: MailMenuEntry[]) => items(entries).map((entry) => entry.id);
+const find = (entries: MailMenuEntry[], id: string) => {
+  const found = items(entries).find((entry) => entry.id === id);
+  if (!found) throw new Error(`no entry ${id}`);
+  return found;
+};
+
+const one = { count: 1, flagged: false, seen: true, sameAccount: true };
+
+describe("message menu", () => {
+  test("one message offers every action in order, with a separator before the sender and source rows", () => {
+    const entries = messageMenu(one);
+    expect(ids(entries)).toEqual([
+      "message.reply",
+      "message.reply_all",
+      "message.forward",
+      "message.toggle_read",
+      "message.toggle_flag",
+      "message.move",
+      "message.copy",
+      "message.archive",
+      "message.junk",
+      "message.delete",
+      "message.copy_sender",
+      "message.view_source",
+    ]);
+    expect(entries.filter((entry) => entry.kind === "separator")).toHaveLength(1);
+    expect(items(entries).some((entry) => entry.id.includes("tab"))).toBe(false);
+  });
+
+  test("a single message enables reply, forward, copy sender and view source", () => {
+    const entries = messageMenu(one);
+    for (const id of [
+      "message.reply",
+      "message.reply_all",
+      "message.forward",
+      "message.copy",
+      "message.copy_sender",
+      "message.view_source",
+    ]) {
+      expect(find(entries, id).disabled).toBeFalsy();
+    }
+    expect(find(entries, "message.delete").danger).toBe(true);
+  });
+
+  test("several chosen messages disable the single-message actions and keep the bulk ones", () => {
+    const entries = messageMenu({ count: 3, flagged: false, seen: false, sameAccount: true });
+    for (const id of [
+      "message.reply",
+      "message.reply_all",
+      "message.forward",
+      "message.copy_sender",
+      "message.view_source",
+    ]) {
+      expect(find(entries, id).disabled).toBe(true);
+    }
+    for (const id of [
+      "message.toggle_read",
+      "message.toggle_flag",
+      "message.move",
+      "message.archive",
+      "message.junk",
+      "message.delete",
+    ]) {
+      expect(find(entries, id).disabled).toBeFalsy();
+    }
+  });
+
+  test("copy to is disabled unless every chosen message is in one account", () => {
+    const entries = messageMenu({ ...one, sameAccount: false });
+    expect(find(entries, "message.copy").disabled).toBe(true);
+  });
+
+  test("the read and flag rows show the action that applies", () => {
+    const unread = messageMenu({ ...one, seen: false, flagged: true });
+    const read = messageMenu(one);
+    expect(find(unread, "message.toggle_read").label).not.toBe(
+      find(read, "message.toggle_read").label,
+    );
+    expect(find(unread, "message.toggle_flag").label).not.toBe(
+      find(read, "message.toggle_flag").label,
+    );
+  });
+});
+
+describe("folder menu", () => {
+  test("a system folder shows no rename, move or delete, for every protected role", () => {
+    for (const role of ["inbox", "sent", "drafts", "archive", "junk", "trash"] as const) {
+      const entries = folderMenu({ role, protected: true, unread: 0 });
+      expect(ids(entries)).not.toContain("folder.rename");
+      expect(ids(entries)).not.toContain("folder.move");
+      expect(ids(entries)).not.toContain("folder.delete");
+      expect(ids(entries)).toContain("folder.new_sub");
+    }
+  });
+
+  test("a user folder shows rename, move and a dangerous delete", () => {
+    const entries = folderMenu({ role: "other", protected: false, unread: 2 });
+    expect(ids(entries)).toEqual([
+      "folder.mark_read",
+      "folder.refresh",
+      "folder.new",
+      "folder.new_sub",
+      "folder.rename",
+      "folder.move",
+      "folder.delete",
+    ]);
+    expect(find(entries, "folder.delete").danger).toBe(true);
+    expect(find(entries, "folder.mark_read").disabled).toBeFalsy();
+  });
+
+  test("mark all as read is disabled when nothing is unread", () => {
+    const entries = folderMenu({ role: "inbox", protected: true, unread: 0 });
+    expect(find(entries, "folder.mark_read").disabled).toBe(true);
+  });
+
+  test("empty Trash and empty Junk appear only for their own folder, as danger", () => {
+    const trash = folderMenu({ role: "trash", protected: true, unread: 0 });
+    const junk = folderMenu({ role: "junk", protected: true, unread: 0 });
+    expect(find(trash, "folder.empty").danger).toBe(true);
+    expect(find(junk, "folder.empty").danger).toBe(true);
+    expect(find(trash, "folder.empty").label).not.toBe(find(junk, "folder.empty").label);
+    for (const role of ["inbox", "sent", "drafts", "archive", "other"] as const) {
+      expect(ids(folderMenu({ role, protected: role !== "other", unread: 0 }))).not.toContain(
+        "folder.empty",
+      );
+    }
+  });
+});
+
+describe("account menu", () => {
+  test("lists refresh, collapse or expand, settings and a dangerous remove", () => {
+    const open = accountMenu({ name: "Work", collapsed: false });
+    expect(ids(open)).toEqual([
+      "account.refresh",
+      "account.toggle",
+      "account.settings",
+      "account.remove",
+    ]);
+    expect(find(open, "account.remove").danger).toBe(true);
+    expect(find(open, "account.settings").danger).toBeFalsy();
+  });
+
+  test("the toggle reads Expand while the account is collapsed", () => {
+    const open = accountMenu({ name: "Work", collapsed: false });
+    const closed = accountMenu({ name: "Work", collapsed: true });
+    expect(find(open, "account.toggle").label).not.toBe(find(closed, "account.toggle").label);
+  });
+});
