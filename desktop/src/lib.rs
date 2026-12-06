@@ -2143,6 +2143,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             tabs_activate,
             tabs_close,
             tabs_set_essential,
+            tabs_set_keep_alive,
             essentials_keep,
             essentials_release,
             profile_rename,
@@ -3365,6 +3366,31 @@ fn tabs_set_essential(
             essential,
             before,
         },
+    )
+}
+
+/// Fork: marks or unmarks one Essential as kept running in the background.
+/// Native owns the list and its cap of four; chrome only names the tab.
+#[tauri::command]
+#[specta::specta]
+fn tabs_set_keep_alive(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    id: String,
+    keep: bool,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "tabs_set_keep_alive")
+        || !bounded(&id, MAX_ITEM_ID_BYTES)
+    {
+        return rejected_operation();
+    }
+    let Some(id) = ItemId::parse(&id) else {
+        return rejected_operation();
+    };
+    dispatch_operation(
+        caller.app_handle(),
+        &shell,
+        Command::SetEssentialKeepAlive { id, keep },
     )
 }
 

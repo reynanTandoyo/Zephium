@@ -107,12 +107,27 @@ pub const KEYS: &[&str] = &[
     "calendar.work_days",
     "calendar.work_start",
     "calendar.work_end",
+    "essentials.keep_alive",
 ];
 
 /// SmartScreen ships on. Only an explicit persisted false disables the
 /// Windows controller requirement; malformed or missing settings keep it on.
 pub fn smartscreen_required(value: Option<&str>) -> bool {
     value != Some("false")
+}
+
+/// Fork: Essentials that may be kept running in the background at once.
+pub const MAX_KEEP_ALIVE_ESSENTIALS: usize = 4;
+
+/// Fork: the sites a stored `essentials.keep_alive` value names, one host per
+/// line. A value that is not allowed names none, so a hand-edited store can
+/// only shorten the list.
+pub fn keep_alive_sites(value: &str) -> Vec<String> {
+    if value_allowed("essentials.keep_alive", value) {
+        value.lines().map(str::to_owned).collect()
+    } else {
+        Vec::new()
+    }
 }
 
 /// Pages "Open specific pages" may hold.
@@ -422,6 +437,17 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
                         && !sites[..index].contains(site)
                 })
         }
+        // Fork: at most four Essentials kept running, one normalised host per
+        // line, none repeated.
+        "essentials.keep_alive" => {
+            let sites: Vec<&str> = value.lines().collect();
+            sites.len() <= MAX_KEEP_ALIVE_ESSENTIALS
+                && !value.ends_with('\n')
+                && sites.iter().enumerate().all(|(index, site)| {
+                    crate::time::normalize_site(site).as_deref() == Some(*site)
+                        && !sites[..index].contains(site)
+                })
+        }
         // The models the person starred in Work's picker, one id per line.
         "work.favourite-models" => {
             let ids: Vec<&str> = value.lines().collect();
@@ -603,6 +629,32 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(!value_allowed("performance.exceptions", &oversized));
+    }
+    #[test]
+    fn essentials_keep_alive_holds_at_most_four_normalized_sites() {
+        assert!(KEYS.contains(&"essentials.keep_alive"));
+        assert!(value_allowed("essentials.keep_alive", ""));
+        assert!(value_allowed(
+            "essentials.keep_alive",
+            "teams.microsoft.com\nweb.whatsapp.com\napp.slack.com\ndiscord.com"
+        ));
+        for value in [
+            "teams.microsoft.com\n",
+            "teams.microsoft.com\nteams.microsoft.com",
+            "https://teams.microsoft.com",
+            "www.teams.microsoft.com",
+            "Teams.Microsoft.com",
+            "localhost",
+            "a.example\nb.example\nc.example\nd.example\ne.example",
+        ] {
+            assert!(!value_allowed("essentials.keep_alive", value), "{value:?}");
+        }
+        assert_eq!(
+            keep_alive_sites("teams.microsoft.com\nweb.whatsapp.com"),
+            ["teams.microsoft.com", "web.whatsapp.com"]
+        );
+        assert!(keep_alive_sites("teams.microsoft.com\nteams.microsoft.com").is_empty());
+        assert!(keep_alive_sites("").is_empty());
     }
     #[test]
     fn focus_settings_hold_normalized_sites_and_bounded_numbers() {

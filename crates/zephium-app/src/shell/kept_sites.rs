@@ -209,6 +209,81 @@ impl Shell {
         }
     }
 
+    /// Fork: the host a kept-running Essential is recorded by, the same form
+    /// the `essentials.keep_alive` setting holds.
+    fn keep_alive_host(&self, id: ItemId) -> Option<String> {
+        let url = self.items.tab(id)?.url.as_ref()?;
+        zephium_core::time::normalize_site(url.as_str())
+    }
+
+    /// Fork: whether `id` is an Essential of a regular profile that the
+    /// person asked to keep running. Such a page is never put to sleep or
+    /// discarded, whatever the memory setting says.
+    pub(super) fn keep_alive_essential(&self, id: ItemId) -> bool {
+        if self.residency.keep_alive.is_empty() {
+            return false;
+        }
+        if !matches!(
+            self.items.get(id).map(|item| item.placement),
+            Some(Placement::Favorites { .. })
+        ) {
+            return false;
+        }
+        if self
+            .profile_of_item(id)
+            .is_none_or(|profile| self.incognito_profile(profile))
+        {
+            return false;
+        }
+        self.keep_alive_host(id)
+            .is_some_and(|host| self.residency.keep_alive.contains(&host))
+    }
+
+    /// Fork: marks or unmarks one Essential of the focused space as kept
+    /// running in the background. At most `MAX_KEEP_ALIVE_ESSENTIALS` sites
+    /// are kept; a fifth is refused with `ItemLimitReached` and nothing
+    /// changes. The list is the `essentials.keep_alive` app setting, so it is
+    /// saved and restored like any other.
+    pub(super) fn operation_set_essential_keep_alive(
+        &mut self,
+        id: ItemId,
+        keep: bool,
+    ) -> OperationDisposition {
+        let Some((profile, space)) = self
+            .windows
+            .focused()
+            .map(|window| (window.profile, window.space))
+        else {
+            return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
+        };
+        if !self.item_in_scope(id, profile, space) || self.incognito_profile(profile) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        if self.items.get(id).map(|item| item.placement) != Some(Placement::Favorites { space }) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        let Some(host) = self.keep_alive_host(id) else {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        };
+        let mut sites = self.residency.keep_alive.clone();
+        let listed = sites.contains(&host);
+        if listed == keep {
+            return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
+        }
+        if keep {
+            if sites.len() >= zephium_core::preferences::MAX_KEEP_ALIVE_ESSENTIALS {
+                return operation_result(
+                    OperationOutcome::Rejected,
+                    OperationReason::ItemLimitReached,
+                );
+            }
+            sites.push(host);
+        } else {
+            sites.retain(|site| *site != host);
+        }
+        self.operation_set_app_setting("essentials.keep_alive".into(), sites.join("\n"))
+    }
+
     /// Names the focused profile, which is who the browser greets.
     pub(super) fn operation_rename_focused_profile(&mut self, name: &str) -> OperationDisposition {
         let Some(profile) = self.windows.focused().map(|window| window.profile) else {

@@ -456,6 +456,12 @@ pub enum Command {
         essential: bool,
         before: Option<ItemId>,
     },
+    /// Fork: marks or unmarks one Essential of the focused space as kept
+    /// running in the background (`essentials.keep_alive`, at most four).
+    SetEssentialKeepAlive {
+        id: ItemId,
+        keep: bool,
+    },
     /// Keeps one of onboarding's catalog sites, named by its catalog id.
     KeepSite(String),
     /// Lets go of a catalog site onboarding kept, named by its catalog id.

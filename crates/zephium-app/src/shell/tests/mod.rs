@@ -2689,6 +2689,7 @@ mod favicons;
 mod fullscreen;
 mod history;
 mod history_list;
+mod keep_alive;
 mod lookup;
 mod media;
 mod mini;
