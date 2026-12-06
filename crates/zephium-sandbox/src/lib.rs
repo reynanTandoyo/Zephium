@@ -25,6 +25,11 @@ use std::time::Duration;
 #[allow(dead_code)]
 pub(crate) mod scratch;
 
+#[cfg(windows)]
+pub mod windows;
+#[cfg(windows)]
+pub use windows::WindowsConfiner;
+
 /// Upper bound for the wall-clock time of one run.
 const MAX_WALL: Duration = Duration::from_secs(30);
 
