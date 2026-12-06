@@ -647,10 +647,12 @@ describe("CalendarPage placeholder is moved and resized on the grid", () => {
     await screen.getByLabelText(m.calendar_field_end_date()).fill(columns[2]!.dataset.day!);
     await screen.getByLabelText(m.calendar_field_start_time()).fill("10:00");
     await screen.getByLabelText(m.calendar_field_end_time()).fill("11:00");
-    await vi.waitFor(() =>
-      expect(body(columns[2]!)?.getAttribute("aria-valuenow")).toBe(String(10 * 60)),
-    );
-    expect(handle(columns[2]!, "end")!.getAttribute("aria-valuenow")).toBe(String(11 * 60));
+    // The editor reports its draft to the grid one animation frame later (EventEditor.svelte,
+    // requestAnimationFrame), so a loaded PC can show the new start with the old end for a moment.
+    await vi.waitFor(() => {
+      expect(body(columns[2]!)?.getAttribute("aria-valuenow")).toBe(String(10 * 60));
+      expect(handle(columns[2]!, "end")?.getAttribute("aria-valuenow")).toBe(String(11 * 60));
+    });
     const columnsBefore = columns.map(rect);
 
     body(columns[2]!)!.focus();
@@ -676,7 +678,9 @@ describe("CalendarPage placeholder is moved and resized on the grid", () => {
     expect(document.activeElement).toBe(handle(columns[3]!, "end"));
     await userEvent.keyboard("{ArrowUp}");
     await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("11:15");
-    expect(handle(columns[3]!, "end")!.getAttribute("aria-valuenow")).toBe(String(11 * 60 + 15));
+    await vi.waitFor(() =>
+      expect(handle(columns[3]!, "end")!.getAttribute("aria-valuenow")).toBe(String(11 * 60 + 15)),
+    );
     await userEvent.keyboard("{Shift>}{Tab}{Tab}{/Shift}");
     expect(document.activeElement).toBe(body(columns[3]!));
 
