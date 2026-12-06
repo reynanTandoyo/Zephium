@@ -545,7 +545,12 @@ export const commands = {
 	 *  Chooses which sites an extension may use: `all` it asked for, only on
 	 *  `click`, or the listed `sites`.
 	 */
-	webExtensionSetAccess: (id: string, mode: string, sites: string[]) => typedError<null, string>(__TAURI_INVOKE("web_extension_set_access", { id, mode, sites })),
+	webExtensionSetAccess: (id: string, mode: string, sites: string[]) => typedError<AccessResult, string>(__TAURI_INVOKE("web_extension_set_access", { id, mode, sites })),
+	/**
+	 *  Chooses which password manager acts on each site. Only Windows stores it;
+	 *  every other host answers unavailable and stores nothing.
+	 */
+	webExtensionSetManagerPrefs: (prefs: ManagerChoice) => typedError<null, string>(__TAURI_INVOKE("web_extension_set_manager_prefs", { prefs })),
 	webExtensionOpenOptions: (id: string) => typedError<null, string>(__TAURI_INVOKE("web_extension_open_options", { id })),
 	/**
 	 *  Lets the user pick a `.crx` or `.zip` file, or with `folder` an unpacked
@@ -989,6 +994,14 @@ export type AboutInfo = {
 	/**  Product name and version, such as "macOS 26.1.0". */
 	os: string,
 	arch: string,
+};
+
+/**
+ *  What a site-access change did. `saved_for_choice` is true when the choice
+ *  sets this manager's access, so the new access waits for the choice to end.
+ */
+export type AccessResult = {
+	savedForChoice: boolean,
 };
 
 /**  Domain-only blocked item entry (never contains full URLs, paths, or queries). */
@@ -2600,6 +2613,13 @@ export type MailtoV1 = {
 	bcc: string[],
 	subject: string,
 	body: string,
+};
+
+/**  The manager choice as the frame sends it. Saved access is never sent. */
+export type ManagerChoice = {
+	managers: string[],
+	default: string | null,
+	sites: { [key in string]: string },
 };
 
 export type Material = "none" | "vibrancy" | "liquid_glass" | "acrylic" | "mica" | "mica_alt";
