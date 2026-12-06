@@ -61,7 +61,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     calendarUpdateOccurrence: native.updateOccurrence,
     calendarDeleteOccurrence: native.removeOccurrence,
     calendarDeleteEvent: native.remove,
-    browserOpenUrl: native.open,
+    browserOpenMeetingUrl: native.open,
     oauthSignIn: native.signIn,
     calendarAddOauthAccount: native.addOauth,
     oauthDiscardGrant: native.discard,
@@ -581,11 +581,11 @@ test("moving a repeating event asks which events first", async () => {
   expect(native.update.mock.calls[0]![1]).toBe("series");
 });
 
-test("a meeting link opens in a new browser tab", async () => {
+test("a meeting link goes to native meeting routing", async () => {
   const screen = await setup();
   await eventButton(screen, /Customer call/u).click();
   await screen.getByRole("button", { name: "Join" }).click();
-  expect(native.open).toHaveBeenCalledWith("https://us02web.zoom.us/j/123456789?pwd=abc", true);
+  expect(native.open).toHaveBeenCalledWith("https://us02web.zoom.us/j/123456789?pwd=abc");
 });
 
 test("hidden calendars come from native, and a change event reloads them", async () => {

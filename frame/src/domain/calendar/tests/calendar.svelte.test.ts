@@ -32,7 +32,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     calendarUpdateOccurrence: host.updateOccurrence,
     calendarDeleteOccurrence: host.deleteOccurrence,
     calendarSync: host.sync,
-    browserOpenUrl: host.open,
+    browserOpenMeetingUrl: host.open,
     calendarTakeOpenRequest: host.takeOpen,
   });
 });
@@ -231,7 +231,9 @@ test("one operation at a time", async () => {
 test("opening a link reports whether native accepted it", async () => {
   host.open.mockResolvedValueOnce({ accepted: true, operation_id: null });
   expect(await store.openLink("https://meet.google.com/abc-defg-hij")).toBe(true);
-  expect(host.open).toHaveBeenCalledWith("https://meet.google.com/abc-defg-hij", true);
+  expect(host.open).toHaveBeenCalledWith("https://meet.google.com/abc-defg-hij");
+  host.open.mockResolvedValueOnce({ accepted: false, operation_id: null });
+  expect(await store.openLink("https://meet.google.com/abc-defg-hij")).toBe(false);
   host.open.mockRejectedValueOnce(new Error("no"));
   expect(await store.openLink("https://meet.google.com/abc-defg-hij")).toBe(false);
 });

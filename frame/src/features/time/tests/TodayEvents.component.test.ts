@@ -10,7 +10,7 @@ const native = vi.hoisted(() => ({
   accounts: [] as { id: string }[],
   events: [] as CalendarOccurrenceV1[],
   run: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
-  open: vi.fn(async (_url: string, _newTab: boolean) => ({ accepted: true, operation_id: null })),
+  open: vi.fn(async (_url: string) => ({ accepted: true, operation_id: null })),
 }));
 
 vi.mock("$shared/ipc/bindings", async () => {
@@ -25,7 +25,7 @@ vi.mock("$shared/ipc/bindings", async () => {
       data: { occurrences: [...native.events], truncated: false },
     }),
     runCommand: native.run,
-    browserOpenUrl: native.open,
+    browserOpenMeetingUrl: native.open,
   });
 });
 
@@ -92,12 +92,12 @@ test("lists what is left of today, soonest first, and opens Calendar on the one 
   expect(eventOpen.pending()).toEqual(linkOf(review));
 });
 
-test("offers Join only to a meeting that starts within ten minutes, as a new tab", async () => {
+test("offers Join only to a meeting that starts within ten minutes, through meeting routing", async () => {
   const screen = await render(TodayEvents);
   const join = screen.getByRole("button", { name: "Join" });
   await expect.element(join).toBeVisible();
   await join.click();
-  expect(native.open).toHaveBeenCalledWith("https://us02web.zoom.us/j/123456789?pwd=abc", true);
+  expect(native.open).toHaveBeenCalledWith("https://us02web.zoom.us/j/123456789?pwd=abc");
 });
 
 test("does not offer Join to a meeting that is further away", async () => {
