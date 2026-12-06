@@ -2691,6 +2691,7 @@ mod history;
 mod history_list;
 mod lookup;
 mod media;
+mod meeting;
 mod mini;
 #[path = "navigation.rs"]
 mod navigation_tests;

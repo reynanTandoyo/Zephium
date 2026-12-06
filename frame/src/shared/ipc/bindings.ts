@@ -842,6 +842,12 @@ export const commands = {
 	 *  surfaces have no tab id to navigate, and must not be given one.
 	 */
 	browserOpenUrl: (url: string, newTab: boolean) => __TAURI_INVOKE<OperationAdmission>("browser_open_url", { url, newTab }),
+	/**
+	 *  Fork (T-604): opens a meeting address from Calendar. Rust decides where it
+	 *  goes (the Teams Essential, a new tab or the Teams app); the frame only
+	 *  names the address. Only a bounded `https` address is admitted.
+	 */
+	browserOpenMeetingUrl: (url: string) => __TAURI_INVOKE<OperationAdmission>("browser_open_meeting_url", { url }),
 	keymapEntries: () => __TAURI_INVOKE<KeymapEntry[]>("keymap_entries"),
 	/**
 	 *  Binds `id` to `accelerator`, or unbinds it when null. A conflict is
