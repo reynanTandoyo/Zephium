@@ -8,6 +8,7 @@ mod agent;
 mod app_run;
 pub mod app_tools;
 mod fault;
+pub mod permission;
 pub mod port;
 pub mod session_port;
 pub use zephium_page_assist as core;
@@ -188,8 +189,7 @@ struct Live {
     /// store already holds. A new chat starts at 0.
     saved: u32,
     /// The chat's stored permission mode (`always_ask` or `always_allow`), as
-    /// last read from the session store. Read by the permission task.
-    #[allow(dead_code)]
+    /// last read from the session store.
     permission: Option<String>,
     /// The chat's latest compaction checkpoint. Read by the compaction task.
     #[allow(dead_code)]
@@ -244,7 +244,23 @@ struct State {
     /// AI apps the person accepted the Mail notice for; memory only, so it
     /// resets with the app.
     mail_notice: HashSet<String>,
+    /// Each profile's open chat tabs in order, shared by every Space of the
+    /// profile. Read from the session store the first time a profile is seen.
+    tabs: HashMap<ProfileId, Vec<OpenTab>>,
 }
+
+/// One chat of the strip as the service keeps it.
+#[derive(Clone)]
+struct OpenTab {
+    id: String,
+    /// The title last saved, for a chat that is not in memory.
+    title: String,
+}
+
+/// Replies one profile may run at once; a further ask is refused as Busy.
+const MAX_RUNNING_PER_PROFILE: usize = 3;
+/// Most chats one profile keeps open as tabs.
+const MAX_TABS: usize = PAGE_ASSIST_MAX_TABS;
 
 struct Shared {
     state: Mutex<State>,
@@ -405,15 +421,26 @@ impl PageAssist {
 
     /// Folds an event into `reply` of `conversation` and sends it.
     fn apply(&self, conversation: &str, reply: u32, kind: PageAssistEventV1) -> bool {
-        let event = {
+        // These change a tab's running or waiting mark.
+        let marks_tab = matches!(
+            kind,
+            PageAssistEventV1::State { .. }
+                | PageAssistEventV1::Done { .. }
+                | PageAssistEventV1::Failed { .. }
+                | PageAssistEventV1::Cancelled
+        );
+        let (event, profile) = {
             let mut state = self.state();
-            state
-                .live
-                .get_mut(conversation)
-                .and_then(|live| live.conversation.apply(reply, kind))
+            match state.live.get_mut(conversation) {
+                Some(live) => (live.conversation.apply(reply, kind), Some(live.profile)),
+                None => (None, None),
+            }
         };
         let sent = event.is_some();
         self.emit_all(event);
+        if let (true, true, Some(profile)) = (marks_tab, sent, profile) {
+            self.emit_tabs(profile);
+        }
         sent
     }
 
@@ -852,6 +879,9 @@ impl PageAssist {
         if !self.ports().settings.ai_enabled(&profile) {
             return Err(PageAssistFaultV1::AiOff);
         }
+        if self.running_count(profile) >= MAX_RUNNING_PER_PROFILE {
+            return Err(PageAssistFaultV1::Busy);
+        }
         if self.ports().models.entry(&profile).await.is_none() {
             return Err(PageAssistFaultV1::NoModel);
         }
@@ -878,6 +908,19 @@ impl PageAssist {
                 return Err(PageAssistFaultV1::Invalid);
             }
             if state.running.contains_key(&conversation) {
+                return Err(PageAssistFaultV1::Busy);
+            }
+            let running_here = state
+                .running
+                .keys()
+                .filter(|id| {
+                    state
+                        .live
+                        .get(*id)
+                        .is_some_and(|live| live.profile == profile)
+                })
+                .count();
+            if running_here >= MAX_RUNNING_PER_PROFILE {
                 return Err(PageAssistFaultV1::Busy);
             }
             let Some(live) = state.live.get_mut(&conversation) else {
@@ -915,6 +958,8 @@ impl PageAssist {
             (reply, events)
         };
         self.emit_all(events);
+        // Saved as soon as it has a message, so it is a tab at once.
+        self.persist(&conversation);
         for attachment in &admitted {
             if let Admitted::Element { tab, pick, .. } = attachment {
                 self.ports().page.pick_clear(tab, pick.pick);
@@ -936,6 +981,21 @@ impl PageAssist {
             glowing: Mutex::new(Vec::new()),
         };
         Ok((reply, Box::pin(agent::run(context))))
+    }
+
+    /// How many replies of `profile` are running.
+    fn running_count(&self, profile: ProfileId) -> usize {
+        let state = self.state();
+        state
+            .running
+            .keys()
+            .filter(|id| {
+                state
+                    .live
+                    .get(*id)
+                    .is_some_and(|live| live.profile == profile)
+            })
+            .count()
     }
 
     fn running_reply<T>(
@@ -1291,9 +1351,30 @@ impl PageAssist {
         }
     }
 
-    /// Starts a new conversation in `space`; the old one stays in history.
+    /// Takes the chat out of `space`'s panel without ending it: it is saved,
+    /// stays a tab and keeps running if it was answering.
+    fn detach_from_space(&self, space: &str) {
+        let current = self.state().current.remove(space);
+        if let Some(conversation) = current {
+            let (running, shown) = {
+                let state = self.state();
+                (
+                    state.running.contains_key(&conversation),
+                    state.current.values().any(|id| *id == conversation),
+                )
+            };
+            if !running && !shown {
+                self.release_marks(&conversation);
+            }
+            self.persist(&conversation);
+        }
+    }
+
+    /// Starts a new conversation in `space`; the old one stays open as a tab
+    /// and in history, and keeps running if it was answering. False when
+    /// there is no chat to leave or 24 tabs are open already.
     pub fn new_conversation(&self, space: &str) -> bool {
-        let profile = {
+        let shown = {
             let state = self.state();
             state
                 .current
@@ -1301,12 +1382,206 @@ impl PageAssist {
                 .and_then(|id| state.live.get(id))
                 .map(|live| (live.profile, live.conversation.is_empty()))
         };
-        match profile {
+        let profile = match shown {
             Some((_, true)) => return true,
-            Some(_) => {}
+            Some((profile, false)) => profile,
             None => return false,
+        };
+        if self.open_tabs(profile).len() >= MAX_TABS {
+            return false;
         }
-        self.leave(space);
+        self.detach_from_space(space);
+        true
+    }
+
+    /// The profile's open tabs, loaded from the session store the first time.
+    fn open_tabs(&self, profile: ProfileId) -> Vec<OpenTab> {
+        if !self.state().tabs.contains_key(&profile) {
+            let list: Vec<OpenTab> = self
+                .sessions()
+                .list_open(&profile)
+                .into_iter()
+                .take(MAX_TABS)
+                .map(|row| OpenTab {
+                    id: row.id,
+                    title: row.title,
+                })
+                .collect();
+            self.state().tabs.entry(profile).or_insert(list);
+        }
+        self.state().tabs.get(&profile).cloned().unwrap_or_default()
+    }
+
+    /// Puts a saved chat in the strip, or refreshes its title there. At most
+    /// 24 tabs; a chat past that stays usable but is not in the strip.
+    fn add_tab(&self, profile: ProfileId, id: &str, title: &str) {
+        let tabs = self.open_tabs(profile);
+        if tabs.iter().any(|tab| tab.id == id) {
+            if let Some(tab) = self
+                .state()
+                .tabs
+                .get_mut(&profile)
+                .and_then(|list| list.iter_mut().find(|tab| tab.id == id))
+            {
+                title.clone_into(&mut tab.title);
+            }
+            return;
+        }
+        if tabs.len() >= MAX_TABS || !self.sessions().set_tab(&profile, id, true) {
+            self.ports()
+                .diagnostics
+                .note(format_args!("page assist: conversation not added as a tab"));
+            return;
+        }
+        self.state().tabs.entry(profile).or_default().push(OpenTab {
+            id: id.to_owned(),
+            title: title.to_owned(),
+        });
+    }
+
+    fn permission_of(mode: Option<&str>) -> PageAssistPermissionV1 {
+        match mode.and_then(permission::Mode::from_name) {
+            Some(permission::Mode::AlwaysAllow) => PageAssistPermissionV1::AlwaysAllow,
+            _ => PageAssistPermissionV1::AlwaysAsk,
+        }
+    }
+
+    /// The strip of `profile` as the panel shows it.
+    fn tab_views(&self, profile: ProfileId) -> Vec<PageAssistTabV1> {
+        let tabs = self.open_tabs(profile);
+        let ids: Vec<String> = tabs.iter().map(|tab| tab.id.clone()).collect();
+        let labels: HashMap<String, ChatLabel> = self
+            .ports()
+            .chat_meta
+            .meta(&profile, &ids)
+            .into_iter()
+            .map(|label| (label.id.clone(), label))
+            .collect();
+        let state = self.state();
+        tabs.into_iter()
+            .map(|tab| {
+                let live = state.live.get(&tab.id);
+                let label = labels.get(&tab.id);
+                let title = label
+                    .map(|label| label.title.clone())
+                    .filter(|title| !title.is_empty())
+                    .or_else(|| live.and_then(|live| live.conversation.view().title.clone()))
+                    .unwrap_or(tab.title);
+                let running = state.running.get(&tab.id);
+                PageAssistTabV1 {
+                    running: running.is_some(),
+                    waiting: running.is_some_and(|running| running.decision.is_some()),
+                    pinned: label.is_some_and(|label| label.pinned),
+                    permission: Self::permission_of(
+                        live.and_then(|live| live.permission.as_deref()),
+                    ),
+                    id: tab.id,
+                    title,
+                }
+            })
+            .collect()
+    }
+
+    /// Tells every Space of `profile` that the strip changed.
+    fn emit_tabs(&self, profile: ProfileId) {
+        let tabs = self.tab_views(profile);
+        let events: Vec<PageAssistChangedV1> = {
+            let state = self.state();
+            state
+                .current
+                .iter()
+                .filter_map(|(space, id)| {
+                    let live = state.live.get(id).filter(|live| live.profile == profile)?;
+                    Some(PageAssistChangedV1 {
+                        space: space.clone(),
+                        conversation: live.conversation.id().to_owned(),
+                        reply: 0,
+                        seq: 0,
+                        kind: PageAssistEventV1::Tabs { tabs: tabs.clone() },
+                    })
+                })
+                .collect()
+        };
+        self.emit_all(events);
+    }
+
+    /// The open chat tabs of the profile `space` belongs to, the Space's
+    /// active chat and its permission mode. Empty for a Space with no chat
+    /// (a private tab never gets one).
+    pub fn chats(&self, space: &str) -> PageAssistChatsV1 {
+        let shown = {
+            let state = self.state();
+            state
+                .current
+                .get(space)
+                .and_then(|id| state.live.get(id).map(|live| (id.clone(), live)))
+                .map(|(id, live)| (id, live.profile, live.permission.clone()))
+        };
+        let Some((active, profile, permission)) = shown else {
+            return PageAssistChatsV1::default();
+        };
+        if !self.ports().settings.ai_enabled(&profile) {
+            return PageAssistChatsV1::default();
+        }
+        PageAssistChatsV1 {
+            version: 1,
+            tabs: self.tab_views(profile),
+            active,
+            permission: Self::permission_of(permission.as_deref()),
+            context: PageAssistContextV1::default(),
+        }
+    }
+
+    /// Shows an open chat in `space`. The Space's previous chat stays open as
+    /// a tab and keeps running. False for an id the profile does not have.
+    pub fn select_tab(&self, space: &str, id: &str) -> bool {
+        self.open(space, id)
+    }
+
+    /// Closes a chat's tab: its answer stops, it is saved, and it stays in
+    /// History. Every Space that showed it moves to the neighbouring open chat
+    /// or starts a fresh one. Closing never deletes. False when the chat is not
+    /// an open tab.
+    pub fn close_tab(&self, space: &str, id: &str) -> bool {
+        let Some(profile) = self.ports().tabs.profile(space) else {
+            return false;
+        };
+        let Some(position) = self.open_tabs(profile).iter().position(|tab| tab.id == id) else {
+            return false;
+        };
+        if let Some(running) = self.state().running.remove(id) {
+            running.cancel.cancel(CancelReason::Gone);
+        }
+        self.release_marks(id);
+        self.persist(id);
+        let (neighbour, spaces) = {
+            let mut state = self.state();
+            let list = state.tabs.entry(profile).or_default();
+            list.retain(|tab| tab.id != id);
+            let neighbour = list
+                .get(position)
+                .or_else(|| position.checked_sub(1).and_then(|before| list.get(before)))
+                .map(|tab| tab.id.clone());
+            let spaces: Vec<String> = state
+                .current
+                .iter()
+                .filter(|(_, shown)| shown.as_str() == id)
+                .map(|(space, _)| space.clone())
+                .collect();
+            for space in &spaces {
+                state.current.remove(space);
+            }
+            state.live.remove(id);
+            (neighbour, spaces)
+        };
+        // The row stays: only the tab closes.
+        self.sessions().set_tab(&profile, id, false);
+        if let Some(neighbour) = neighbour {
+            for space in &spaces {
+                self.open(space, &neighbour);
+            }
+        }
+        self.emit_tabs(profile);
         true
     }
 
@@ -1457,7 +1732,7 @@ impl PageAssist {
             };
             self.state().live.insert(conversation.to_owned(), live);
         }
-        self.leave(space);
+        self.detach_from_space(space);
         let mut state = self.state();
         if state
             .live
@@ -1473,7 +1748,18 @@ impl PageAssist {
             live.touched = self.ports().clock.now_ms();
         }
         drop(state);
+        // An old-table chat moves to the session store as it opens, so it can
+        // be a tab; every other saved chat joins the strip.
+        self.persist(conversation);
+        let title = self
+            .state()
+            .live
+            .get(conversation)
+            .and_then(|live| live.conversation.view().title.clone())
+            .unwrap_or_default();
+        self.add_tab(profile, conversation, &stored_title(&title));
         self.evict();
+        self.emit_tabs(profile);
         true
     }
 
@@ -1485,12 +1771,22 @@ impl PageAssist {
         if self.state().current.get(space).map(String::as_str) == Some(conversation) {
             self.leave(space);
         }
-        self.state().live.remove(conversation);
+        if let Some(running) = self.state().running.remove(conversation) {
+            running.cancel.cancel(CancelReason::Gone);
+        }
+        {
+            let mut state = self.state();
+            state.live.remove(conversation);
+            if let Some(list) = state.tabs.get_mut(&profile) {
+                list.retain(|tab| tab.id != conversation);
+            }
+        }
         let from_sessions = self.sessions().delete(&profile, conversation);
         let from_old_table = self.ports().conversations.delete(&profile, conversation);
         let deleted = from_sessions || from_old_table;
         if deleted {
             self.ports().chat_meta.forget(&profile, conversation);
+            self.emit_tabs(profile);
         }
         deleted
     }
@@ -1522,8 +1818,12 @@ impl PageAssist {
         let Some(profile) = self.ports().tabs.profile(space) else {
             return false;
         };
-        self.is_saved(&profile, conversation)
-            && self.ports().chat_meta.rename(&profile, conversation, title)
+        let renamed = self.is_saved(&profile, conversation)
+            && self.ports().chat_meta.rename(&profile, conversation, title);
+        if renamed {
+            self.emit_tabs(profile);
+        }
+        renamed
     }
 
     /// Pins or unpins a saved conversation; at most 10 stay pinned. False
@@ -1549,7 +1849,11 @@ impl PageAssist {
                 return false;
             }
         }
-        self.ports().chat_meta.pin(&profile, conversation, pinned)
+        let done = self.ports().chat_meta.pin(&profile, conversation, pinned);
+        if done {
+            self.emit_tabs(profile);
+        }
+        done
     }
 
     /// Remembers which app and model a reply of `conversation` started with.
@@ -1627,6 +1931,8 @@ impl PageAssist {
                 live.legacy = false;
             }
         }
+        self.add_tab(job.profile, &job.id, &job.title);
+        self.emit_tabs(job.profile);
     }
 
     /// The person starts picking an element on `tab`.

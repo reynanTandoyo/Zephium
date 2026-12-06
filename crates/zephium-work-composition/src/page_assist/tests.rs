@@ -387,7 +387,11 @@ impl Tabs for FakeTabs {
         Some(format!("{base}?q={}", query.replace(' ', "+")))
     }
     fn profile(&self, space: &str) -> Option<ProfileId> {
-        (space == SPACE).then(profile)
+        match space {
+            SPACE | "space-2" => Some(profile()),
+            "space-p2" => Some(ProfileId::from(8)),
+            _ => None,
+        }
     }
     fn list(&self, _profile: &ProfileId, _space: &str) -> Vec<TabSummary> {
         if let Some(tabs) = &self.1.lock().listed_tabs {
@@ -2982,15 +2986,22 @@ async fn three_hundred_messages_are_saved_and_reopened_without_loss() {
 #[tokio::test]
 async fn a_second_reply_rewrites_only_the_tail() {
     let (h, store) = recording_harness(vec![say("First."), say("Second."), say("Third.")]);
-    for words in ["One", "Two", "Three"] {
+    for words in ["One", "Two"] {
         h.ask(words, false).await.unwrap();
         h.settle().await;
     }
+    let before = store.saves.lock().unwrap().len();
+    assert_eq!(store.saves.lock().unwrap()[0].0, 0);
+    h.ask("Three", false).await.unwrap();
+    h.settle().await;
     let saves = store.saves.lock().unwrap().clone();
-    assert_eq!(saves.first().map(|save| save.0), Some(0));
+    assert!(saves.len() > before);
+    for (from, count) in &saves[before..] {
+        assert!(*from >= 2, "the first exchange is never rewritten");
+        assert!(*from + *count as u32 <= 6);
+    }
     let last = saves.last().unwrap();
-    assert_eq!(last.0, 2, "the first exchange is not rewritten");
-    assert_eq!(last.1, 4, "the second exchange and the new one");
+    assert_eq!(last.0 + last.1 as u32, 6, "the last save reaches the end");
     let id = h.conversation().await;
     assert_eq!(store.load(&profile(), &id).unwrap().row.message_count, 6);
 }
@@ -3064,11 +3075,7 @@ async fn a_legacy_chat_opens_moves_to_the_session_store_and_loses_its_old_row() 
         .save(&profile(), &entry, serde_json::to_string(&legacy).unwrap()));
     assert_eq!(h.service.history(SPACE).conversations.len(), 1);
     assert!(h.service.open(SPACE, "c1"));
-    assert!(
-        h.sessions.load(&profile(), "c1").is_none(),
-        "opening alone writes nothing"
-    );
-    h.service.persist("c1");
+    // Opening moves it over, so it can be a tab at once.
     let stored = h.sessions.load(&profile(), "c1").unwrap();
     assert_eq!(stored.row.message_count, 2);
     assert!(
@@ -3201,4 +3208,220 @@ fn the_first_app_tools_set_on_the_service_are_kept() {
     let specs = service.app_tools().specs();
     assert_eq!(specs.len(), 1);
     assert_eq!(specs[0].def.name, "first");
+}
+
+const SPACE_B: &str = "space-2";
+const SPACE_P2: &str = "space-p2";
+const TAB_P2: &str = "tab-p2";
+
+fn other_profile() -> ProfileId {
+    ProfileId::from(8)
+}
+
+/// Gives the harness a tab that belongs to the second profile.
+fn add_second_profile(h: &Harness) {
+    let mut page = h.page.lock();
+    let mut facts = facts("https://news.ycombinator.com/");
+    facts.profile = other_profile();
+    facts.space = Some(SPACE_P2.into());
+    page.facts.insert(TAB_P2.into(), facts);
+}
+
+async fn ask_in(h: &Harness, space: &str, tab: &str, text: &str) -> Result<u32, PageAssistFaultV1> {
+    let conversation = h.service.status(space, Some(tab)).await.conversation.id;
+    let (reply, task) = h
+        .service
+        .ask(PageAssistAskV1 {
+            space: space.into(),
+            conversation,
+            text: text.into(),
+            suggestion: None,
+            attachments: Vec::new(),
+        })
+        .await?;
+    tokio::spawn(task);
+    Ok(reply)
+}
+
+fn tab_ids(chats: &PageAssistChatsV1) -> Vec<String> {
+    chats.tabs.iter().map(|tab| tab.id.clone()).collect()
+}
+
+#[tokio::test]
+async fn two_spaces_of_one_profile_show_the_same_tabs_and_their_own_active_chat() {
+    let h = harness(vec![say("One.")]);
+    ask_in(&h, SPACE, TAB, "First").await.unwrap();
+    h.settle().await;
+    let first = h.conversation().await;
+    assert!(h.service.new_conversation(SPACE));
+    let second = h.conversation().await;
+    h.service.status(SPACE_B, Some(TAB)).await;
+    let a = h.service.chats(SPACE);
+    let b = h.service.chats(SPACE_B);
+    assert_eq!(tab_ids(&a), vec![first.clone()]);
+    assert_eq!(tab_ids(&a), tab_ids(&b));
+    assert_eq!(a.active, second);
+    assert_ne!(b.active, a.active);
+    assert_eq!(a.tabs[0].title, "First");
+    assert!(!a.tabs[0].running);
+    // Selecting the chat in Space B leaves Space A on its own chat.
+    assert!(h.service.select_tab(SPACE_B, &first));
+    assert_eq!(h.service.chats(SPACE_B).active, first);
+    assert_eq!(h.service.chats(SPACE).active, second);
+    // The strip changes reach every Space.
+    let events = h.sink.0.lock().unwrap().clone();
+    for space in [SPACE, SPACE_B] {
+        assert!(
+            events.iter().any(|event| event.space == space
+                && matches!(event.kind, PageAssistEventV1::Tabs { .. })),
+            "{space} got no tab event"
+        );
+    }
+}
+
+#[tokio::test]
+async fn closing_a_running_tab_stops_its_answer_and_keeps_it_in_history() {
+    let h = harness(vec![Turn {
+        hang: true,
+        ..Turn::default()
+    }]);
+    ask_in(&h, SPACE, TAB, "Slow question").await.unwrap();
+    let id = h.conversation().await;
+    let chats = h.service.chats(SPACE);
+    assert!(chats.tabs[0].running, "the strip shows it answering");
+    assert!(h.service.close_tab(SPACE, &id));
+    h.settle().await;
+    assert!(h.service.state().running.is_empty());
+    assert!(h.service.chats(SPACE).tabs.is_empty());
+    let history = h.service.history(SPACE).conversations;
+    assert_eq!(history.len(), 1, "closing never deletes");
+    assert_eq!(history[0].id, id);
+    assert!(!h.service.close_tab(SPACE, &id), "no longer an open tab");
+    // The chat can be opened again and is a tab again.
+    assert!(h.service.open(SPACE, &id));
+    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![id]);
+}
+
+#[tokio::test]
+async fn closing_the_chat_two_spaces_show_moves_both_to_the_neighbour() {
+    let h = harness(vec![say("A."), say("B.")]);
+    ask_in(&h, SPACE, TAB, "Alpha").await.unwrap();
+    h.settle().await;
+    let a = h.conversation().await;
+    assert!(h.service.new_conversation(SPACE));
+    ask_in(&h, SPACE, TAB, "Beta").await.unwrap();
+    h.settle().await;
+    let b = h.conversation().await;
+    h.service.status(SPACE_B, Some(TAB)).await;
+    assert!(h.service.select_tab(SPACE, &a));
+    assert!(h.service.select_tab(SPACE_B, &a));
+    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![a.clone(), b.clone()]);
+    assert!(h.service.close_tab(SPACE, &a));
+    assert_eq!(h.service.chats(SPACE).active, b);
+    assert_eq!(h.service.chats(SPACE_B).active, b);
+    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![b.clone()]);
+    // Closing the last open chat leaves a fresh empty one.
+    assert!(h.service.close_tab(SPACE, &b));
+    let fresh = h.service.status(SPACE, Some(TAB)).await.conversation;
+    assert!(fresh.messages.is_empty());
+    assert!(fresh.id != a && fresh.id != b);
+    assert_eq!(h.service.history(SPACE).conversations.len(), 2);
+}
+
+#[tokio::test]
+async fn the_twenty_fifth_chat_is_refused() {
+    let h = harness(vec![say("Hi.")]);
+    for index in 0..24 {
+        let id = format!("seed-{index}");
+        let body = serde_json::to_string(&exchange(1, "hi", "there")[0]).unwrap();
+        assert_eq!(
+            h.sessions.save(&profile(), &id, SPACE, "t", 0, &[body]),
+            SaveResult::Saved
+        );
+        assert!(h.sessions.set_tab(&profile(), &id, true));
+    }
+    ask_in(&h, SPACE, TAB, "A 25th chat").await.unwrap();
+    h.settle().await;
+    let chats = h.service.chats(SPACE);
+    assert_eq!(chats.tabs.len(), 24, "the 25th is not in the strip");
+    assert!(!chats.tabs.iter().any(|tab| tab.id == chats.active));
+    assert!(!h.service.new_conversation(SPACE), "no room for another");
+    // Closing one makes room.
+    assert!(h.service.close_tab(SPACE, "seed-0"));
+    assert!(h.service.new_conversation(SPACE));
+}
+
+#[tokio::test]
+async fn a_second_profile_has_its_own_tabs_and_a_foreign_id_is_refused() {
+    let h = harness(vec![say("One."), say("Two.")]);
+    add_second_profile(&h);
+    ask_in(&h, SPACE, TAB, "Mine").await.unwrap();
+    h.settle().await;
+    let mine = h.conversation().await;
+    ask_in(&h, SPACE_P2, TAB_P2, "Theirs").await.unwrap();
+    h.settle().await;
+    let theirs = h.service.chats(SPACE_P2);
+    assert_eq!(theirs.tabs.len(), 1);
+    assert_ne!(theirs.tabs[0].id, mine);
+    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![mine.clone()]);
+    // The other profile can neither select nor close nor open this chat.
+    assert!(!h.service.select_tab(SPACE_P2, &mine));
+    assert!(!h.service.close_tab(SPACE_P2, &mine));
+    assert!(!h.service.open(SPACE_P2, &mine));
+    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![mine]);
+    assert!(!h.service.select_tab(SPACE, "unknown"));
+}
+
+#[tokio::test]
+async fn the_fourth_concurrent_answer_of_a_profile_is_busy() {
+    let hang = || Turn {
+        hang: true,
+        ..Turn::default()
+    };
+    let h = harness(vec![hang(), hang(), hang(), hang()]);
+    for index in 0..3 {
+        ask_in(&h, SPACE, TAB, &format!("Question {index}"))
+            .await
+            .unwrap();
+        assert!(h.service.new_conversation(SPACE));
+    }
+    assert_eq!(h.service.state().running.len(), 3, "all three keep running");
+    assert_eq!(
+        ask_in(&h, SPACE, TAB, "One too many").await,
+        Err(PageAssistFaultV1::Busy)
+    );
+    h.service.end_all();
+}
+
+#[tokio::test]
+async fn a_restart_restores_the_open_tabs_in_order() {
+    let h = harness(vec![say("A."), say("B.")]);
+    ask_in(&h, SPACE, TAB, "Alpha").await.unwrap();
+    h.settle().await;
+    assert!(h.service.new_conversation(SPACE));
+    ask_in(&h, SPACE, TAB, "Beta").await.unwrap();
+    h.settle().await;
+    let before = h.service.chats(SPACE);
+    assert_eq!(before.tabs.len(), 2);
+    let restarted = build(Vec::new(), true, false);
+    restarted.service.set_sessions(h.sessions.clone());
+    restarted.service.status(SPACE, Some(TAB)).await;
+    let after = restarted.service.chats(SPACE);
+    assert_eq!(tab_ids(&after), tab_ids(&before));
+    assert_eq!(after.tabs[0].title, "Alpha");
+    // A restored tab opens with its messages.
+    assert!(restarted.service.select_tab(SPACE, &after.tabs[1].id));
+    let status = restarted.service.status(SPACE, Some(TAB)).await;
+    assert_eq!(status.conversation.messages.len(), 2);
+}
+
+#[tokio::test]
+async fn deleting_a_chat_removes_its_tab() {
+    let h = harness(vec![say("One.")]);
+    ask_in(&h, SPACE, TAB, "Gone soon").await.unwrap();
+    h.settle().await;
+    let id = h.conversation().await;
+    assert!(h.service.delete(SPACE, &id));
+    assert!(h.service.chats(SPACE).tabs.is_empty());
+    assert!(h.service.history(SPACE).conversations.is_empty());
 }
