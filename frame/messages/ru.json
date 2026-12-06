@@ -4314,5 +4314,6 @@
   "pdf_tool_export_image": "Export page as PNG",
   "pdf_tool_protect": "Protect / Unlock",
   "pdf_page_of": "Page {current} of {total}",
-  "call_return": "Вернуться к звонку в {title}"
+  "call_return": "Вернуться к звонку в {title}",
+  "native_keep_running_in_background": "Не выгружать из памяти в фоне"
 }

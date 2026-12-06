@@ -4314,5 +4314,6 @@
   "pdf_tool_export_image": "Export page as PNG",
   "pdf_tool_protect": "Protect / Unlock",
   "pdf_page_of": "Page {current} of {total}",
-  "call_return": "返回 {title} 中的通话"
+  "call_return": "返回 {title} 中的通话",
+  "native_keep_running_in_background": "在后台保持运行"
 }

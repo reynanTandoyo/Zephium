@@ -4253,6 +4253,10 @@ export type TabMenuContext = {
 	page: boolean,
 	can_split: boolean,
 	essential: boolean,
+	/**  Fork: this Essential is kept running in the background. */
+	keep_alive: boolean,
+	/**  Fork: another Essential may still be kept running (fewer than four). */
+	can_keep_alive: boolean,
 	/**  Other open tabs exist to close. */
 	others: boolean,
 	/**  Open tabs follow this one. */

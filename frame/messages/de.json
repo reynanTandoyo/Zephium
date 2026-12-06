@@ -4314,5 +4314,6 @@
   "pdf_tool_export_image": "Export page as PNG",
   "pdf_tool_protect": "Protect / Unlock",
   "pdf_page_of": "Page {current} of {total}",
-  "call_return": "Zurück zum Anruf in {title}"
+  "call_return": "Zurück zum Anruf in {title}",
+  "native_keep_running_in_background": "Im Hintergrund weiterlaufen lassen"
 }

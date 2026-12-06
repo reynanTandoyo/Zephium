@@ -4314,5 +4314,6 @@
   "pdf_tool_export_image": "Export page as PNG",
   "pdf_tool_protect": "Protect / Unlock",
   "pdf_page_of": "Page {current} of {total}",
-  "call_return": "Voltar para a chamada em {title}"
+  "call_return": "Voltar para a chamada em {title}",
+  "native_keep_running_in_background": "Manter em execução em segundo plano"
 }

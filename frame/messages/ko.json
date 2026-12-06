@@ -4314,5 +4314,6 @@
   "pdf_tool_export_image": "Export page as PNG",
   "pdf_tool_protect": "Protect / Unlock",
   "pdf_page_of": "Page {current} of {total}",
-  "call_return": "{title}의 통화로 돌아가기"
+  "call_return": "{title}의 통화로 돌아가기",
+  "native_keep_running_in_background": "백그라운드에서 계속 실행"
 }
