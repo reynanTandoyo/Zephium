@@ -4313,5 +4313,10 @@
   "pdf_tool_compress": "Compress",
   "pdf_tool_export_image": "Export page as PNG",
   "pdf_tool_protect": "Protect / Unlock",
-  "pdf_page_of": "Page {current} of {total}"
+  "pdf_page_of": "Page {current} of {total}",
+  "calendar_teams_join_title": "Teams toplantılarını şurada aç",
+  "calendar_teams_join_help": "Katıl düğmelerinin ve hatırlatıcıların bir Microsoft Teams toplantısını nerede açtığı. Teams Essential açık Teams sekmenizi yeniden kullanır ve süren bir görüşmeyi asla kesmez.",
+  "calendar_teams_join_essential": "Teams Essential",
+  "calendar_teams_join_new_tab": "Yeni sekme",
+  "calendar_teams_join_desktop_app": "Teams uygulaması"
 }

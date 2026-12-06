@@ -4313,5 +4313,10 @@
   "pdf_tool_compress": "Compress",
   "pdf_tool_export_image": "Export page as PNG",
   "pdf_tool_protect": "Protect / Unlock",
-  "pdf_page_of": "Page {current} of {total}"
+  "pdf_page_of": "Page {current} of {total}",
+  "calendar_teams_join_title": "Abrir reuniões do Teams em",
+  "calendar_teams_join_help": "Onde os botões Participar e os lembretes abrem uma reunião do Microsoft Teams. O Essencial do Teams reutiliza sua aba do Teams aberta e nunca interrompe uma chamada em andamento.",
+  "calendar_teams_join_essential": "Essencial do Teams",
+  "calendar_teams_join_new_tab": "Uma nova aba",
+  "calendar_teams_join_desktop_app": "O aplicativo do Teams"
 }

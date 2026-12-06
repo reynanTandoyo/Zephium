@@ -4313,5 +4313,10 @@
   "pdf_tool_compress": "Compress",
   "pdf_tool_export_image": "Export page as PNG",
   "pdf_tool_protect": "Protect / Unlock",
-  "pdf_page_of": "Page {current} of {total}"
+  "pdf_page_of": "Page {current} of {total}",
+  "calendar_teams_join_title": "Apri le riunioni di Teams in",
+  "calendar_teams_join_help": "Dove i pulsanti Partecipa e i promemoria aprono una riunione di Microsoft Teams. L'Essential di Teams riutilizza la scheda Teams aperta e non interrompe mai una chiamata in corso.",
+  "calendar_teams_join_essential": "Essential di Teams",
+  "calendar_teams_join_new_tab": "Una nuova scheda",
+  "calendar_teams_join_desktop_app": "L'app Teams"
 }

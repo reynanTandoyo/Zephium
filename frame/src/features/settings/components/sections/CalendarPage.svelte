@@ -36,6 +36,12 @@
     ></SettingsRow
   ></SettingsGroup
 >
+<SettingsGroup title={m.calendar_teams_join_title()}
+  ><PreferenceSelect
+    id="calendar.teams_join_target"
+    preference="calendar.teams_join_target"
+  /></SettingsGroup
+>
 <SettingsGroup title={m.calendar_settings_invitations()}
   ><PreferenceSelect
     id="calendar.invitation_decline"

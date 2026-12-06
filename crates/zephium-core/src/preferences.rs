@@ -84,6 +84,7 @@ pub const KEYS: &[&str] = &[
     "mail.remote_images",
     "mail.default_account",
     "calendar.time_zone",
+    "calendar.teams_join_target",
     "permissions.default.camera",
     "permissions.default.microphone",
     "permissions.default.geolocation",
@@ -490,6 +491,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "calendar.default_reminder" => matches!(value, "none" | "5" | "10" | "15" | "30"),
         "calendar.invitation_decline" => matches!(value, "keep" | "remove"),
         "calendar.invitation_cancel" => matches!(value, "mark" | "remove"),
+        "calendar.teams_join_target" => matches!(value, "essential" | "new_tab" | "desktop_app"),
         "mail.remote_images" => matches!(value, "never" | "ask" | "always"),
         "permissions.default.camera"
         | "permissions.default.microphone"
@@ -663,8 +665,26 @@ mod tests {
             "mail.remote_images",
             "mail.default_account",
             "calendar.time_zone",
+            "calendar.teams_join_target",
         ] {
             assert!(KEYS.contains(&key), "{key}");
+        }
+        for value in ["essential", "new_tab", "desktop_app"] {
+            assert!(value_allowed("calendar.teams_join_target", value));
+        }
+        for value in [
+            "",
+            "Essential",
+            "new tab",
+            "newtab",
+            "app",
+            "essential
+",
+        ] {
+            assert!(
+                !value_allowed("calendar.teams_join_target", value),
+                "{value:?}"
+            );
         }
         for value in ["never", "ask", "always"] {
             assert!(value_allowed("mail.remote_images", value));

@@ -81,6 +81,7 @@ const defaults = {
   "calendar.default_reminder": "none",
   "calendar.invitation_decline": "keep",
   "calendar.invitation_cancel": "mark",
+  "calendar.teams_join_target": "essential",
   "notes.enabled": "true",
   "tasks.enabled": "true",
   "time.enabled": "true",

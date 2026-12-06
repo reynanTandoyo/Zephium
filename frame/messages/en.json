@@ -4406,5 +4406,10 @@
   "pdf_tool_compress": "Compress",
   "pdf_tool_export_image": "Export page as PNG",
   "pdf_tool_protect": "Protect / Unlock",
-  "pdf_page_of": "Page {current} of {total}"
+  "pdf_page_of": "Page {current} of {total}",
+  "calendar_teams_join_title": "Open Teams meetings in",
+  "calendar_teams_join_help": "Where Join buttons and reminders open a Microsoft Teams meeting. The Teams Essential reuses your open Teams tab and never interrupts a call in progress.",
+  "calendar_teams_join_essential": "Teams Essential",
+  "calendar_teams_join_new_tab": "A new tab",
+  "calendar_teams_join_desktop_app": "The Teams app"
 }

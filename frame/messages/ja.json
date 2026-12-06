@@ -4313,5 +4313,10 @@
   "pdf_tool_compress": "Compress",
   "pdf_tool_export_image": "Export page as PNG",
   "pdf_tool_protect": "Protect / Unlock",
-  "pdf_page_of": "Page {current} of {total}"
+  "pdf_page_of": "Page {current} of {total}",
+  "calendar_teams_join_title": "Teams 会議を開く場所",
+  "calendar_teams_join_help": "参加ボタンやリマインダーで Microsoft Teams 会議を開く場所です。Teams のエッセンシャルは開いている Teams タブを再利用し、通話中は中断しません。",
+  "calendar_teams_join_essential": "Teams エッセンシャル",
+  "calendar_teams_join_new_tab": "新しいタブ",
+  "calendar_teams_join_desktop_app": "Teams アプリ"
 }
