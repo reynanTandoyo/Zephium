@@ -4408,5 +4408,10 @@
   "ask2_autosend_step2": "Son adım",
   "ask2_autosend_understand": "E-postaların onayım olmadan gönderilebileceğini anlıyorum.",
   "ask2_autosend_confirm": "Aç",
-  "ask2_autosend_cancel": "İptal"
+  "ask2_autosend_cancel": "İptal",
+  "calendar_teams_join_title": "Teams toplantılarını şurada aç",
+  "calendar_teams_join_help": "Katıl düğmelerinin ve hatırlatıcıların bir Microsoft Teams toplantısını nerede açtığı. Teams Essential açık Teams sekmenizi yeniden kullanır ve süren bir görüşmeyi asla kesmez.",
+  "calendar_teams_join_essential": "Teams Essential",
+  "calendar_teams_join_new_tab": "Yeni sekme",
+  "calendar_teams_join_desktop_app": "Teams uygulaması"
 }

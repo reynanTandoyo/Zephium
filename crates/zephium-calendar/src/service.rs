@@ -605,6 +605,11 @@ impl CalendarService {
                                 all_day: occurrence.start.is_date(),
                                 location: occurrence.event.location.clone(),
                                 trigger,
+                                meeting_url: reminders::meeting_url(
+                                    occurrence.event.url.as_deref(),
+                                    &occurrence.event.location,
+                                    &occurrence.event.description,
+                                ),
                             });
                         }
                     }

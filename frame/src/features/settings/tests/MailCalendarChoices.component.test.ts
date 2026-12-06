@@ -101,6 +101,36 @@ test("the default account is chosen from the accounts, and a removed one reads a
   expect(native.writes).toEqual([["mail.default_account", "acc-2"]]);
 });
 
+test("Calendar chooses where Teams meetings open, defaulting to the Teams Essential", async () => {
+  await page.viewport(1280, 860);
+  await preferences.init();
+  expect(preferences.value("calendar.teams_join_target")).toBe("essential");
+  settings.select("calendar");
+  const screen = await render(SettingsLookStage);
+  const trigger = screen.getByRole("button", { name: "Open Teams meetings in", exact: true });
+  await expect.element(trigger).toHaveTextContent("Teams Essential");
+  const heading = screen.getByText("Open Teams meetings in", { exact: true }).first();
+  const anchor = screen.getByRole("button", { name: "Time zone", exact: true });
+  // Relative to the Time zone control above, so the pane's own scrolling does not count.
+  const rect = () => {
+    const box = heading.element().getBoundingClientRect();
+    const ref = anchor.element().getBoundingClientRect();
+    return [box.left - ref.left, box.top - ref.top, box.width, box.height];
+  };
+  const before = rect();
+  await trigger.click();
+  await screen.getByRole("option", { name: "A new tab" }).click();
+  await expect.element(trigger).toHaveTextContent("A new tab");
+  await trigger.click();
+  await screen.getByRole("option", { name: "The Teams app" }).click();
+  await expect.element(trigger).toHaveTextContent("The Teams app");
+  expect(rect()).toEqual(before);
+  expect(native.writes).toEqual([
+    ["calendar.teams_join_target", "new_tab"],
+    ["calendar.teams_join_target", "desktop_app"],
+  ]);
+});
+
 test("Calendar offers a bounded time zone list, empty meaning this computer", async () => {
   await page.viewport(1280, 860);
   await preferences.init();

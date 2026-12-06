@@ -222,3 +222,156 @@ impl Shell {
         operation_result(OperationOutcome::Applied, OperationReason::MutationApplied)
     }
 }
+
+// -- Fork (T-604): meeting links and the Teams Essential ----------------------
+
+/// App setting that says where a Teams meeting opens.
+const TEAMS_JOIN_TARGET_SETTING: &str = "calendar.teams_join_target";
+/// Longest meeting address accepted; Calendar never sends more.
+const MAX_MEETING_URL_BYTES: usize = 2048;
+
+/// Where a Teams meeting opens (`calendar.teams_join_target`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TeamsJoinTarget {
+    /// The Teams site kept in Essentials, reused so a second tab never
+    /// competes with it. The default.
+    Essential,
+    NewTab,
+    /// The Teams app, through `msteams:`.
+    DesktopApp,
+}
+
+impl TeamsJoinTarget {
+    /// An unset or unknown value is the default, the Essential.
+    pub(super) fn from_setting(value: Option<&str>) -> Self {
+        match value {
+            Some("new_tab") => Self::NewTab,
+            Some("desktop_app") => Self::DesktopApp,
+            _ => Self::Essential,
+        }
+    }
+}
+
+fn is_teams_host(host: &str) -> bool {
+    matches!(
+        host.to_ascii_lowercase().as_str(),
+        "teams.microsoft.com" | "teams.live.com" | "teams.cloud.microsoft"
+    )
+}
+
+/// A meeting address Calendar may open: `https`, bounded, a host, no
+/// credentials. It is page data and never logged.
+pub(super) fn meeting_target(input: &str) -> Option<url::Url> {
+    if input.len() > MAX_MEETING_URL_BYTES {
+        return None;
+    }
+    let url = url::Url::parse(input).ok()?;
+    (url.scheme() == "https"
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none())
+    .then_some(url)
+}
+
+/// The `msteams:` form of a Teams join address, for the Teams app. Only the
+/// work and school hosts have one; the consumer site does not.
+pub(super) fn teams_app_link(url: &url::Url) -> Option<String> {
+    let host = url.host_str()?.to_ascii_lowercase();
+    if !matches!(
+        host.as_str(),
+        "teams.microsoft.com" | "teams.cloud.microsoft"
+    ) {
+        return None;
+    }
+    let mut link = format!("msteams://{host}{}", url.path());
+    if let Some(query) = url.query() {
+        link.push('?');
+        link.push_str(query);
+    }
+    zephium_core::navigation::external_app_link(&link)?;
+    Some(link)
+}
+
+impl Shell {
+    /// Opens a meeting address from Calendar (T-604). A Teams link follows
+    /// `calendar.teams_join_target`; every other address, a private window and
+    /// every case the Teams Essential cannot take open in a new tab, which
+    /// never crosses out of the window in front.
+    pub(super) fn operation_open_meeting_url(&mut self, input: String) -> OperationDisposition {
+        let Some(url) = meeting_target(&input) else {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        };
+        if self.windows.focused().is_none() {
+            return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
+        }
+        let teams = url.host_str().is_some_and(is_teams_host);
+        if teams && !self.private_shown() {
+            let target = TeamsJoinTarget::from_setting(
+                self.store.app_setting(TEAMS_JOIN_TARGET_SETTING).as_deref(),
+            );
+            match target {
+                TeamsJoinTarget::DesktopApp => {
+                    if let Some(link) = teams_app_link(&url) {
+                        match self.engine.open_external_app(&link) {
+                            NativeDispatch::Scheduled => {
+                                return operation_result(
+                                    OperationOutcome::Deferred,
+                                    OperationReason::NativeWorkPending,
+                                );
+                            }
+                            // The app cannot be reached from here: the
+                            // meeting still opens, in a tab.
+                            NativeDispatch::Rejected | NativeDispatch::Unsupported => {}
+                        }
+                    }
+                }
+                TeamsJoinTarget::Essential => {
+                    if let Some(disposition) = self.open_in_teams_essential(&url) {
+                        return disposition;
+                    }
+                }
+                TeamsJoinTarget::NewTab => {}
+            }
+        }
+        self.operation_open_url(url.into(), true)
+    }
+
+    /// Brings the Teams site kept in the focused space's Essentials forward
+    /// at the meeting. `None` when there is no such tab or it is on a call:
+    /// camera or microphone in use means a second meeting must not replace
+    /// the page, so the caller opens a new tab instead.
+    fn open_in_teams_essential(&mut self, url: &url::Url) -> Option<OperationDisposition> {
+        let space = self.windows.focused()?.space;
+        let id = self
+            .items
+            .roots(Placement::Favorites { space })
+            .iter()
+            .copied()
+            .find(|id| {
+                self.items.tab(*id).is_some_and(|tab| {
+                    tab.content == zephium_core::item::TabContent::Web
+                        && tab
+                            .url
+                            .as_ref()
+                            .and_then(url::Url::host_str)
+                            .is_some_and(is_teams_host)
+                })
+            })?;
+        let tab = self.items.tab(id)?;
+        if tab.capture.is_some_and(|(_, state)| state.is_capturing()) {
+            return None;
+        }
+        let already_there = tab.url.as_ref() == Some(url);
+        // A mode or browser page in front hands the window back to Browse
+        // first; the request is replayed once it has.
+        if self.active_browser_page().is_some() && !self.browser_return_ready {
+            self.browser_after_return = Some(Box::new(Command::OpenMeetingUrl(url.to_string())));
+            return Some(self.operation_show_browser_page(None));
+        }
+        let activated = self.operation_activate(id);
+        if already_there || activated.outcome == OperationOutcome::Rejected {
+            return Some(activated);
+        }
+        Some(self.operation_navigate(id, url.to_string()))
+    }
+}

@@ -916,6 +916,17 @@ export const fields = {
       { value: "remove", label: m.calendar_invitation_cancel_remove },
     ],
   },
+  "calendar.teams_join_target": {
+    section: "calendar",
+    label: m.calendar_teams_join_title,
+    description: m.calendar_teams_join_help,
+    initial: "essential",
+    options: [
+      { value: "essential", label: m.calendar_teams_join_essential },
+      { value: "new_tab", label: m.calendar_teams_join_new_tab },
+      { value: "desktop_app", label: m.calendar_teams_join_desktop_app },
+    ],
+  },
   "notes.enabled": {
     section: "features",
     label: m.feature_notes_title,

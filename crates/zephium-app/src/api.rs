@@ -742,6 +742,10 @@ pub enum Command {
         input: String,
         new_tab: bool,
     },
+    /// Fork (T-604): a meeting join address from Calendar. A Teams link goes
+    /// to the Teams Essential, a new tab or the Teams app by the app setting
+    /// `calendar.teams_join_target`; anything else opens in a new tab.
+    OpenMeetingUrl(String),
     /// Finds text in the page in front; `None` ends the search.
     Find(Option<zephium_core::ports::engine::FindRequest>),
     /// Addresses handed over by another application, already admitted by

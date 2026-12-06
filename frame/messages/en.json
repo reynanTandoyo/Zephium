@@ -4501,5 +4501,10 @@
   "ask2_autosend_step2": "Last step",
   "ask2_autosend_understand": "I understand that email may be sent without my approval.",
   "ask2_autosend_confirm": "Turn on",
-  "ask2_autosend_cancel": "Cancel"
+  "ask2_autosend_cancel": "Cancel",
+  "calendar_teams_join_title": "Open Teams meetings in",
+  "calendar_teams_join_help": "Where Join buttons and reminders open a Microsoft Teams meeting. The Teams Essential reuses your open Teams tab and never interrupts a call in progress.",
+  "calendar_teams_join_essential": "Teams Essential",
+  "calendar_teams_join_new_tab": "A new tab",
+  "calendar_teams_join_desktop_app": "The Teams app"
 }

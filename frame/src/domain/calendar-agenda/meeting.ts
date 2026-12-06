@@ -8,7 +8,9 @@ const URL_PATTERN = /https:\/\/[^\s<>"')\]]+/giu;
 function serviceOf(url: URL): MeetingService | null {
   const host = url.hostname.toLowerCase();
   if (
-    (host === "teams.microsoft.com" || host === "teams.live.com") &&
+    (host === "teams.microsoft.com" ||
+      host === "teams.live.com" ||
+      host === "teams.cloud.microsoft") &&
     /^\/(l\/meetup-join|meet|meetup-join)\b/u.test(url.pathname)
   )
     return "teams";

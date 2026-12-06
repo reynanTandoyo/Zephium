@@ -4408,5 +4408,10 @@
   "ask2_autosend_step2": "Letzter Schritt",
   "ask2_autosend_understand": "Ich verstehe, dass E-Mails ohne meine Zustimmung gesendet werden können.",
   "ask2_autosend_confirm": "Einschalten",
-  "ask2_autosend_cancel": "Abbrechen"
+  "ask2_autosend_cancel": "Abbrechen",
+  "calendar_teams_join_title": "Teams-Besprechungen öffnen in",
+  "calendar_teams_join_help": "Wo Beitreten-Schaltflächen und Erinnerungen eine Microsoft-Teams-Besprechung öffnen. Das Teams-Essential nutzt Ihren offenen Teams-Tab und unterbricht nie ein laufendes Gespräch.",
+  "calendar_teams_join_essential": "Teams-Essential",
+  "calendar_teams_join_new_tab": "Neuer Tab",
+  "calendar_teams_join_desktop_app": "Teams-App"
 }

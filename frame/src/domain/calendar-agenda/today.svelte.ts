@@ -101,9 +101,11 @@ function stop() {
   occurrences = [];
 }
 
-/** Opens a meeting address in a new browser tab; false when it was refused. */
+/** Opens a meeting address through native routing, which sends a Teams link to
+ *  the Teams Essential, a new tab or the Teams app by the person's setting and
+ *  any other link to a new tab; false when it was refused. */
 export const openMeeting = (url: string): Promise<boolean> =>
-  commands.browserOpenUrl(url, true).then(
+  commands.browserOpenMeetingUrl(url).then(
     (admission) => admission.accepted,
     () => false,
   );

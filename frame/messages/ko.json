@@ -4408,5 +4408,10 @@
   "ask2_autosend_step2": "마지막 단계",
   "ask2_autosend_understand": "승인 없이 이메일이 보내질 수 있음을 이해합니다.",
   "ask2_autosend_confirm": "켜기",
-  "ask2_autosend_cancel": "취소"
+  "ask2_autosend_cancel": "취소",
+  "calendar_teams_join_title": "Teams 회의 열기 위치",
+  "calendar_teams_join_help": "참가 버튼과 알림이 Microsoft Teams 회의를 여는 위치입니다. Teams 에센셜은 열려 있는 Teams 탭을 재사용하며 진행 중인 통화를 끊지 않습니다.",
+  "calendar_teams_join_essential": "Teams 에센셜",
+  "calendar_teams_join_new_tab": "새 탭",
+  "calendar_teams_join_desktop_app": "Teams 앱"
 }

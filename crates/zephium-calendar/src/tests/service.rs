@@ -1146,6 +1146,7 @@ async fn reminders_come_from_visible_calendars_with_the_default_offset() {
     assert_eq!(found[0].title, "Planning");
     assert_eq!(found[0].trigger, utc("2026-01-12T07:45:00Z"));
     assert!(!found[0].all_day);
+    assert_eq!(found[0].meeting_url, None);
     assert!(found[0].key.starts_with("calendar|"));
     // A hidden calendar gives no reminders.
     let work = h.service.calendars()[0].clone();

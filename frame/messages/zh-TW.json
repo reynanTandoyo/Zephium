@@ -4408,5 +4408,10 @@
   "ask2_autosend_step2": "最後一步",
   "ask2_autosend_understand": "我了解郵件可能會在未經我同意的情況下傳送。",
   "ask2_autosend_confirm": "開啟",
-  "ask2_autosend_cancel": "取消"
+  "ask2_autosend_cancel": "取消",
+  "calendar_teams_join_title": "開啟 Teams 會議的位置",
+  "calendar_teams_join_help": "加入按鈕與提醒開啟 Microsoft Teams 會議的位置。Teams 常用網站會重複使用已開啟的 Teams 分頁，且絕不會中斷進行中的通話。",
+  "calendar_teams_join_essential": "Teams 常用網站",
+  "calendar_teams_join_new_tab": "新分頁",
+  "calendar_teams_join_desktop_app": "Teams 應用程式"
 }

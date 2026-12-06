@@ -58,6 +58,39 @@ mod macos {
 
 pub(crate) type OnClick = std::sync::Arc<dyn Fn(&tauri::AppHandle) + Send + Sync>;
 
+/// Fork (T-607): one button on a toast, besides a click on its body. The
+/// label is plain text in the interface language; the click runs `on_click`
+/// and never carries a page or event address in the toast itself.
+#[derive(Clone)]
+pub(crate) struct ToastAction {
+    pub(crate) label: String,
+    pub(crate) on_click: OnClick,
+}
+
+/// What the toast's button reports as its argument; a click on the body
+/// reports none.
+#[cfg(any(test, target_os = "windows"))]
+const ACTION_ARGUMENT: &str = "action";
+
+/// Longest button label kept.
+const ACTION_LABEL_MAX: usize = 40;
+
+/// Which handler a toast activation runs: the button's for its own argument,
+/// the body's for anything else. A button that was never added runs nothing,
+/// so a stray argument cannot fall through to the body.
+#[cfg(any(test, target_os = "windows"))]
+fn pick_click<'a>(
+    arguments: &str,
+    body: Option<&'a OnClick>,
+    action: Option<&'a OnClick>,
+) -> Option<&'a OnClick> {
+    if arguments == ACTION_ARGUMENT {
+        action
+    } else {
+        body
+    }
+}
+
 /// Keeps the notification click runtime alive on Windows.
 pub(crate) fn install(app: &tauri::AppHandle) {
     #[cfg(target_os = "windows")]
@@ -79,15 +112,27 @@ pub(crate) fn ask_to_notify() {
 
 /// Posts a system notification; a later one with the same identifier replaces it.
 pub(crate) fn notify(identifier: &str, title: &str, body: &str, on_click: Option<OnClick>) {
+    notify_with_action(identifier, title, body, on_click, None);
+}
+
+/// [`notify`] with an optional button. Windows shows it; macOS ignores clicks
+/// and so the button too.
+pub(crate) fn notify_with_action(
+    identifier: &str,
+    title: &str,
+    body: &str,
+    on_click: Option<OnClick>,
+    action: Option<ToastAction>,
+) {
     #[cfg(target_os = "macos")]
     {
-        let _ = on_click;
+        let _ = (on_click, action);
         macos::post(identifier, title, body);
     }
     #[cfg(target_os = "windows")]
-    windows::post(identifier, title, body, on_click);
+    windows::post(identifier, title, body, on_click, action);
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let _ = (identifier, title, body, on_click);
+    let _ = (identifier, title, body, on_click, action);
 }
 
 #[cfg(target_os = "windows")]
@@ -113,7 +158,7 @@ pub(crate) fn claim_identity(identifier: &str) {
 mod windows {
     use std::sync::{Mutex, OnceLock};
 
-    use windows::core::{IInspectable, HSTRING};
+    use windows::core::{IInspectable, Interface, HSTRING};
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::TypedEventHandler;
     use windows::Win32::System::Com::{
@@ -123,7 +168,9 @@ mod windows {
         FOLDERID_AppsFolder, IShellItem, SHCreateItemInKnownFolder,
         SetCurrentProcessExplicitAppUserModelID, KF_FLAG_DEFAULT,
     };
-    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+    use windows::UI::Notifications::{
+        ToastActivatedEventArgs, ToastNotification, ToastNotificationManager,
+    };
 
     static APP_ID: OnceLock<HSTRING> = OnceLock::new();
     static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
@@ -167,11 +214,33 @@ mod windows {
         .is_ok()
     }
 
-    pub fn post(identifier: &str, title: &str, body: &str, on_click: Option<super::OnClick>) {
+    /// The argument string a toast activation carries: the button's, or empty
+    /// for a click on the body.
+    fn launch_arguments(args: Option<&IInspectable>) -> String {
+        args.and_then(|args| args.cast::<ToastActivatedEventArgs>().ok())
+            .and_then(|args| args.Arguments().ok())
+            .map(|arguments| arguments.to_string())
+            .unwrap_or_default()
+    }
+
+    pub fn post(
+        identifier: &str,
+        title: &str,
+        body: &str,
+        on_click: Option<super::OnClick>,
+        action: Option<super::ToastAction>,
+    ) {
         let Some(app) = APP_ID.get() else {
             return;
         };
-        let (tag, xml) = (super::toast_tag(identifier), super::toast_xml(title, body));
+        let (tag, xml) = (
+            super::toast_tag(identifier),
+            super::toast_xml_with_action(
+                title,
+                body,
+                action.as_ref().map(|action| action.label.as_str()),
+            ),
+        );
         let show = move || -> windows::core::Result<()> {
             if !installed(app) {
                 return Ok(());
@@ -181,8 +250,14 @@ mod windows {
             let toast = ToastNotification::CreateToastNotification(&document)?;
             toast.SetTag(&HSTRING::from(&tag))?;
             toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
-                move |_, _| {
-                    clicked(on_click.clone());
+                move |_, args| {
+                    let arguments = launch_arguments(args.as_ref());
+                    let click = super::pick_click(
+                        &arguments,
+                        on_click.as_ref(),
+                        action.as_ref().map(|action| &action.on_click),
+                    );
+                    clicked(click.cloned());
                     Ok(())
                 },
             ))?;
@@ -230,10 +305,24 @@ mod windows {
 }
 
 /// Text only, escaped, with no image or link a toast could fetch.
-#[cfg(any(test, target_os = "windows"))]
+#[cfg(test)]
 fn toast_xml(title: &str, body: &str) -> String {
+    toast_xml_with_action(title, body, None)
+}
+
+/// [`toast_xml`] with, when `action` names a label, one foreground button that
+/// reports [`ACTION_ARGUMENT`]. The label is escaped text; nothing else a toast
+/// could fetch or launch is added.
+#[cfg(any(test, target_os = "windows"))]
+fn toast_xml_with_action(title: &str, body: &str, action: Option<&str>) -> String {
+    let actions = action.map_or_else(String::new, |label| {
+        format!(
+            "<actions><action content=\"{}\" arguments=\"{ACTION_ARGUMENT}\" activationType=\"foreground\"/></actions>",
+            xml_text(label)
+        )
+    });
     format!(
-        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
+        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual>{actions}</toast>",
         xml_text(title),
         xml_text(body)
     )
@@ -372,16 +461,31 @@ const CALENDAR_TEXT_MAX: usize = 120;
 /// names it, so each reminder keeps its own toast. The title and body are the
 /// event's text, already in the interface language; they are shown as one
 /// line each. No description or attendee ever reaches this function.
-pub(crate) fn calendar_reminder(key: &str, title: &str, body: &str, on_click: OnClick) {
+pub(crate) fn calendar_reminder(
+    key: &str,
+    title: &str,
+    body: &str,
+    on_click: OnClick,
+    join: Option<ToastAction>,
+) {
     let (Some(title), Some(body)) = (calendar_line(title), calendar_line(body)) else {
         return;
     };
+    // A Join button needs a readable label; without one the toast is plain.
+    let join = join.and_then(|join| {
+        let label = calendar_line(&join.label)?;
+        Some(ToastAction {
+            label: label.chars().take(ACTION_LABEL_MAX).collect(),
+            on_click: join.on_click,
+        })
+    });
     ask_to_notify();
-    notify(
+    notify_with_action(
         &format!("app.zephium.calendar.{key}"),
         &title,
         &body,
         Some(on_click),
+        join,
     );
 }
 
@@ -455,6 +559,45 @@ mod tests {
                 "</binding></visual></toast>"
             )
         );
+    }
+
+    #[test]
+    fn a_toast_action_is_one_escaped_foreground_button_and_no_address() {
+        assert_eq!(
+            toast_xml_with_action("Standup", "10:00, Room 4", Some("Join <now> & go")),
+            concat!(
+                "<toast><visual><binding template=\"ToastGeneric\">",
+                "<text>Standup</text><text>10:00, Room 4</text>",
+                "</binding></visual>",
+                "<actions><action content=\"Join &lt;now&gt; &amp; go\" ",
+                "arguments=\"action\" activationType=\"foreground\"/></actions>",
+                "</toast>"
+            )
+        );
+        // No button: the plain toast, byte for byte.
+        assert_eq!(
+            toast_xml_with_action("Standup", "10:00", None),
+            toast_xml("Standup", "10:00")
+        );
+        assert!(!toast_xml_with_action("T", "B", Some("Join")).contains("http"));
+    }
+
+    #[test]
+    fn the_button_and_the_body_run_their_own_handlers_only() {
+        let body: OnClick = std::sync::Arc::new(|_| {});
+        let join: OnClick = std::sync::Arc::new(|_| {});
+        let same = |picked: Option<&OnClick>, expected: &OnClick| {
+            picked.is_some_and(|picked| std::sync::Arc::ptr_eq(picked, expected))
+        };
+        assert!(same(pick_click("", Some(&body), Some(&join)), &body));
+        assert!(same(pick_click("other", Some(&body), Some(&join)), &body));
+        assert!(same(
+            pick_click(ACTION_ARGUMENT, Some(&body), Some(&join)),
+            &join
+        ));
+        // A button argument with no button added never runs the body's handler.
+        assert!(pick_click(ACTION_ARGUMENT, Some(&body), None).is_none());
+        assert!(pick_click("", None, Some(&join)).is_none());
     }
 
     #[test]

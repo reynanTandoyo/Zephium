@@ -4408,5 +4408,10 @@
   "ask2_autosend_step2": "Ultimo passaggio",
   "ask2_autosend_understand": "Capisco che l'email potrebbe essere inviata senza la mia approvazione.",
   "ask2_autosend_confirm": "Attiva",
-  "ask2_autosend_cancel": "Annulla"
+  "ask2_autosend_cancel": "Annulla",
+  "calendar_teams_join_title": "Apri le riunioni di Teams in",
+  "calendar_teams_join_help": "Dove i pulsanti Partecipa e i promemoria aprono una riunione di Microsoft Teams. L'Essential di Teams riutilizza la scheda Teams aperta e non interrompe mai una chiamata in corso.",
+  "calendar_teams_join_essential": "Essential di Teams",
+  "calendar_teams_join_new_tab": "Una nuova scheda",
+  "calendar_teams_join_desktop_app": "L'app Teams"
 }

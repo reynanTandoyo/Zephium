@@ -4408,5 +4408,10 @@
   "ask2_autosend_step2": "Последний шаг",
   "ask2_autosend_understand": "Я понимаю, что письма могут отправляться без моего одобрения.",
   "ask2_autosend_confirm": "Включить",
-  "ask2_autosend_cancel": "Отмена"
+  "ask2_autosend_cancel": "Отмена",
+  "calendar_teams_join_title": "Открывать встречи Teams в",
+  "calendar_teams_join_help": "Где кнопки «Присоединиться» и напоминания открывают встречу Microsoft Teams. Закреплённый Teams использует уже открытую вкладку Teams и никогда не прерывает текущий звонок.",
+  "calendar_teams_join_essential": "Закреплённый Teams",
+  "calendar_teams_join_new_tab": "Новая вкладка",
+  "calendar_teams_join_desktop_app": "Приложение Teams"
 }

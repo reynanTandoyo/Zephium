@@ -4408,5 +4408,10 @@
   "ask2_autosend_step2": "Останній крок",
   "ask2_autosend_understand": "Я розумію, що листи можуть надсилатися без мого схвалення.",
   "ask2_autosend_confirm": "Увімкнути",
-  "ask2_autosend_cancel": "Скасувати"
+  "ask2_autosend_cancel": "Скасувати",
+  "calendar_teams_join_title": "Відкривати зустрічі Teams у",
+  "calendar_teams_join_help": "Де кнопки «Приєднатися» та нагадування відкривають зустріч Microsoft Teams. Закріплений Teams використовує вже відкриту вкладку Teams і ніколи не перериває поточний дзвінок.",
+  "calendar_teams_join_essential": "Закріплений Teams",
+  "calendar_teams_join_new_tab": "Нова вкладка",
+  "calendar_teams_join_desktop_app": "Застосунок Teams"
 }

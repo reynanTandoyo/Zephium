@@ -4408,5 +4408,10 @@
   "ask2_autosend_step2": "最後の手順",
   "ask2_autosend_understand": "承認なしにメールが送信される場合があることを理解しました。",
   "ask2_autosend_confirm": "オンにする",
-  "ask2_autosend_cancel": "キャンセル"
+  "ask2_autosend_cancel": "キャンセル",
+  "calendar_teams_join_title": "Teams 会議を開く場所",
+  "calendar_teams_join_help": "参加ボタンやリマインダーで Microsoft Teams 会議を開く場所です。Teams のエッセンシャルは開いている Teams タブを再利用し、通話中は中断しません。",
+  "calendar_teams_join_essential": "Teams エッセンシャル",
+  "calendar_teams_join_new_tab": "新しいタブ",
+  "calendar_teams_join_desktop_app": "Teams アプリ"
 }

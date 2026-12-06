@@ -2282,6 +2282,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             updates::update_highlights,
             updates::open_software_update,
             browser_open_url,
+            browser_open_meeting_url,
             keymap::keymap_entries,
             keymap::keymap_bind,
             keymap::keymap_reset,
@@ -2784,6 +2785,8 @@ const PRIVILEGED_MAIN_ENVIRONMENT: u8 = 1 << 0;
 const PRIVILEGED_PANEL_ENVIRONMENT: u8 = 1 << 1;
 const MAX_ITEM_ID_BYTES: usize = 64;
 const MAX_NAVIGATION_INPUT_BYTES: usize = 8 * 1024;
+/// Fork (T-604): longest meeting address `browser_open_meeting_url` takes.
+const MAX_MEETING_URL_BYTES: usize = 2048;
 // Search terms may expand to three bytes per input byte when percent-encoded;
 // keep the resulting launcher action below the navigation ceiling as well.
 const MAX_LAUNCHER_QUERY_BYTES: usize = 2 * 1024;
@@ -5272,6 +5275,25 @@ fn browser_open_url(
             new_tab,
         },
     )
+}
+
+/// Fork (T-604): opens a meeting address from Calendar. Rust decides where it
+/// goes (the Teams Essential, a new tab or the Teams app); the frame only
+/// names the address. Only a bounded `https` address is admitted.
+#[tauri::command]
+#[specta::specta]
+fn browser_open_meeting_url(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    url: String,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Both, "browser_open_meeting_url")
+        || !bounded(&url, MAX_MEETING_URL_BYTES)
+        || !url.starts_with("https://")
+    {
+        return rejected_operation();
+    }
+    dispatch_operation(caller.app_handle(), &shell, Command::OpenMeetingUrl(url))
 }
 
 #[tauri::command]

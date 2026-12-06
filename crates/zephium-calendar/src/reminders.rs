@@ -14,6 +14,7 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use url::Url;
 
 /// How far either side of now the reminders are looked at.
 pub const HORIZON_HOURS: i64 = 24;
@@ -51,6 +52,97 @@ pub struct Reminder {
     pub location: String,
     /// When the reminder is due.
     pub trigger: Timestamp,
+    /// The event's Teams, Meet or Zoom join address, `https` only, when it has
+    /// one (see [`meeting_url`]).
+    pub meeting_url: Option<String>,
+}
+
+/// Most bytes of one text (link, location, notes) searched for a meeting link.
+const MAX_LINK_SCAN_BYTES: usize = 16 * 1024;
+/// Most `https` candidates looked at across the three texts.
+const MAX_LINK_CANDIDATES: usize = 16;
+/// Longest meeting address kept.
+pub const MAX_MEETING_URL_BYTES: usize = 2048;
+
+/// Whether `path` is `prefix` or continues it past a word boundary.
+fn path_has_prefix(path: &str, prefix: &str) -> bool {
+    path.strip_prefix(prefix).is_some_and(|rest| {
+        rest.chars()
+            .next()
+            .is_none_or(|c| !(c.is_alphanumeric() || c == '_'))
+    })
+}
+
+fn is_meeting_url(url: &Url) -> bool {
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let host = host.to_ascii_lowercase();
+    let path = url.path();
+    let zoom = |path: &str| {
+        ["/j", "/my", "/wc/join"]
+            .iter()
+            .any(|prefix| path_has_prefix(path, prefix))
+    };
+    match host.as_str() {
+        "teams.microsoft.com" | "teams.live.com" | "teams.cloud.microsoft" => {
+            ["/l/meetup-join", "/meet", "/meetup-join"]
+                .iter()
+                .any(|prefix| path_has_prefix(path, prefix))
+        }
+        "meet.google.com" => {
+            let slug = path.strip_prefix('/').unwrap_or("");
+            slug.bytes()
+                .take_while(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
+                .count()
+                >= 3
+        }
+        "zoom.us" => zoom(path),
+        other if other.ends_with(".zoom.us") => zoom(path),
+        _ => false,
+    }
+}
+
+/// The first Teams, Meet or Zoom join address among an event's link, location
+/// and notes. Pure and bounded: each text is searched up to
+/// [`MAX_LINK_SCAN_BYTES`], at most [`MAX_LINK_CANDIDATES`] addresses are
+/// parsed, only `https` without credentials counts, and an address longer than
+/// [`MAX_MEETING_URL_BYTES`] is dropped. The address is data from the event and
+/// is never logged by callers.
+pub fn meeting_url(url: Option<&str>, location: &str, description: &str) -> Option<String> {
+    let mut seen = 0_usize;
+    for text in [url.unwrap_or(""), location, description] {
+        let text = &text[..text.floor_char_boundary(MAX_LINK_SCAN_BYTES)];
+        let lower = text.to_ascii_lowercase();
+        let mut from = 0;
+        while let Some(found) = lower[from..].find("https://") {
+            let start = from + found;
+            let tail = &text[start..];
+            let end = tail
+                .find(|c: char| {
+                    c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | ')' | ']')
+                })
+                .unwrap_or(tail.len());
+            from = start + "https://".len();
+            seen += 1;
+            if seen > MAX_LINK_CANDIDATES {
+                return None;
+            }
+            let raw = tail[..end].trim_end_matches(['.', ',', ';', ':', '!', '?']);
+            if raw.len() > MAX_MEETING_URL_BYTES {
+                continue;
+            }
+            if let Ok(parsed) = Url::parse(raw) {
+                if is_meeting_url(&parsed) && parsed.as_str().len() <= MAX_MEETING_URL_BYTES {
+                    return Some(parsed.into());
+                }
+            }
+        }
+    }
+    None
 }
 
 /// What one pass decided.
@@ -413,6 +505,7 @@ mod unit {
             all_day: false,
             location: String::new(),
             trigger: later,
+            meeting_url: None,
         };
         let result = plan(now, now, &HashSet::new(), std::slice::from_ref(&reminder));
         assert!(result.due.is_empty());

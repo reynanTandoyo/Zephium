@@ -5,8 +5,8 @@ use crate::ical::parse_calendar;
 use crate::model::{Event, PartStat, Person};
 use crate::recur::{expand, Occurrence};
 use crate::reminders::{
-    day_start, declined_by, occurrence_triggers, plan, reminder_key, Ledger, Plan, Reminder,
-    MAX_DUE_PER_PASS, MAX_FIRED,
+    day_start, declined_by, meeting_url, occurrence_triggers, plan, reminder_key, Ledger, Plan,
+    Reminder, MAX_DUE_PER_PASS, MAX_FIRED,
 };
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -59,6 +59,7 @@ fn reminder(key: &str, trigger: &str) -> Reminder {
         all_day: false,
         location: String::new(),
         trigger: utc(trigger),
+        meeting_url: None,
     }
 }
 
@@ -412,6 +413,7 @@ fn unreadable_saved_text_starts_an_empty_ledger_and_fired_keys_are_bounded() {
             all_day: false,
             location: String::new(),
             trigger: now - SignedDuration::from_mins(1),
+            meeting_url: None,
         })
         .collect();
     let mut ledger = Ledger::default();
@@ -422,6 +424,92 @@ fn unreadable_saved_text_starts_an_empty_ledger_and_fired_keys_are_bounded() {
     let reloaded = Ledger::load(Some(&saved));
     assert!(reloaded.fired_count() <= MAX_FIRED);
     assert!(reloaded.fired_count() > 0);
+}
+
+#[test]
+fn a_meeting_url_is_found_in_the_link_location_or_notes() {
+    let teams = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0";
+    assert_eq!(
+        meeting_url(None, "", &format!("Join: {teams}.")).as_deref(),
+        Some(teams)
+    );
+    assert_eq!(
+        meeting_url(
+            Some("https://teams.cloud.microsoft/meet/9876543210?p=abc"),
+            "",
+            ""
+        )
+        .as_deref(),
+        Some("https://teams.cloud.microsoft/meet/9876543210?p=abc")
+    );
+    assert_eq!(
+        meeting_url(None, "https://teams.live.com/meet/123 (room 4)", "").as_deref(),
+        Some("https://teams.live.com/meet/123")
+    );
+    assert_eq!(
+        meeting_url(None, "Room 4 https://meet.google.com/abc-defg-hij", "").as_deref(),
+        Some("https://meet.google.com/abc-defg-hij")
+    );
+    assert_eq!(
+        meeting_url(None, "", "<https://acme.zoom.us/j/123456?pwd=x>").as_deref(),
+        Some("https://acme.zoom.us/j/123456?pwd=x")
+    );
+    assert_eq!(
+        meeting_url(None, "", "HTTPS://zoom.us/my/room").as_deref(),
+        Some("https://zoom.us/my/room")
+    );
+    // The event's own link wins over the notes.
+    assert_eq!(
+        meeting_url(
+            Some("https://zoom.us/j/1"),
+            "",
+            "https://meet.google.com/abc-defg-hij"
+        )
+        .as_deref(),
+        Some("https://zoom.us/j/1")
+    );
+}
+
+#[test]
+fn only_https_join_addresses_without_credentials_count() {
+    for text in [
+        "",
+        "no link here",
+        "http://teams.microsoft.com/l/meetup-join/x",
+        "https://teams.microsoft.com/_#/conversations",
+        "https://teams.cloud.microsoft.evil.example/meet/1",
+        "https://evilteams.cloud.microsoft/meet/1",
+        "https://user:pw@teams.cloud.microsoft/meet/1",
+        "https://meet.google.com/",
+        "https://meet.google.com/ab",
+        "https://zoom.us/signin",
+        "https://notzoom.us/j/1",
+        "https://",
+        "https://[::1",
+        "msteams://teams.microsoft.com/l/meetup-join/x",
+    ] {
+        assert_eq!(meeting_url(None, text, text), None, "{text:?}");
+    }
+    assert_eq!(meeting_url(None, "", ""), None);
+}
+
+#[test]
+fn the_meeting_search_is_bounded() {
+    // Too many candidates before the real one: refused, not scanned forever.
+    let junk = "https://example.com/x ".repeat(64);
+    assert_eq!(
+        meeting_url(None, &format!("{junk}https://zoom.us/j/1"), ""),
+        None
+    );
+    // A link past the scanned prefix is not seen.
+    let far = format!("{}https://zoom.us/j/1", " ".repeat(20 * 1024));
+    assert_eq!(meeting_url(None, &far, ""), None);
+    // An overlong address is dropped.
+    let long = format!("https://zoom.us/j/1?x={}", "a".repeat(3000));
+    assert_eq!(meeting_url(None, &long, ""), None);
+    // Multibyte text cut at the scan limit does not panic.
+    let wide = "é".repeat(20_000);
+    assert_eq!(meeting_url(None, &wide, &wide), None);
 }
 
 /// Events as a hostile feed, server or invitation may write them. The release

@@ -4408,5 +4408,10 @@
   "ask2_autosend_step2": "Último passo",
   "ask2_autosend_understand": "Entendo que e-mails podem ser enviados sem a minha aprovação.",
   "ask2_autosend_confirm": "Ativar",
-  "ask2_autosend_cancel": "Cancelar"
+  "ask2_autosend_cancel": "Cancelar",
+  "calendar_teams_join_title": "Abrir reuniões do Teams em",
+  "calendar_teams_join_help": "Onde os botões Participar e os lembretes abrem uma reunião do Microsoft Teams. O Essencial do Teams reutiliza sua aba do Teams aberta e nunca interrompe uma chamada em andamento.",
+  "calendar_teams_join_essential": "Essencial do Teams",
+  "calendar_teams_join_new_tab": "Uma nova aba",
+  "calendar_teams_join_desktop_app": "O aplicativo do Teams"
 }
