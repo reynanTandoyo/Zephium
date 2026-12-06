@@ -239,6 +239,69 @@ impl Shell {
             .is_some_and(|host| self.residency.keep_alive.contains(&host))
     }
 
+    /// Fork: once per launch, loads the kept-running Essentials of the focused
+    /// regular space in the background, so a call or chat can reach the
+    /// person before they have clicked the tile. Nothing is focused or
+    /// selected, and a private window, memory pressure or a full view budget
+    /// loads nothing. Decided once: an Essential the person closes later is
+    /// not loaded again until they click it or Zephium restarts, and a chrome
+    /// reload does not repeat it. Returns how many were loaded.
+    pub(super) fn preload_keep_alive_essentials(&mut self) -> usize {
+        if self.residency.keep_alive_preloaded {
+            return 0;
+        }
+        let Some((profile, space)) = self
+            .windows
+            .focused()
+            .map(|window| (window.profile, window.space))
+        else {
+            return 0;
+        };
+        if self.incognito_profile(profile) {
+            return 0;
+        }
+        self.residency.keep_alive_preloaded = true;
+        if self.residency.keep_alive.is_empty() || !self.residency.memory_is_normal() {
+            return 0;
+        }
+        let mut live = self.items.view_ids().len();
+        let mut effects = Vec::new();
+        let mut loaded = 0;
+        for id in self.items.roots(Placement::Favorites { space }).to_vec() {
+            if live >= self.residency.live_view_pressure_limit
+                || !self.keep_alive_essential(id)
+                || self.items.tab(id).is_none_or(|tab| {
+                    tab.has_view() || tab.content != zephium_core::item::TabContent::Web
+                })
+            {
+                continue;
+            }
+            let created = self.items.ensure_view(id);
+            if !created.is_empty() {
+                effects.extend(created);
+                live += 1;
+                loaded += 1;
+            }
+        }
+        if loaded > 0 {
+            let _ = self.commit(effects);
+        }
+        loaded
+    }
+
+    /// Fork: a kept-running Essential asks for the person's attention (a
+    /// clicked call or chat notification). Its tab comes forward and Mail,
+    /// Calendar or Work step back to Browse. Only a marked Essential may ask.
+    pub(super) fn operation_activate_keep_alive_essential(
+        &mut self,
+        id: ItemId,
+    ) -> OperationDisposition {
+        if !self.keep_alive_essential(id) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        self.operation_activate(id)
+    }
+
     /// Fork: marks or unmarks one Essential of the focused space as kept
     /// running in the background. At most `MAX_KEEP_ALIVE_ESSENTIALS` sites
     /// are kept; a fifth is refused with `ItemLimitReached` and nothing

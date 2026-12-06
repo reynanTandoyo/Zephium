@@ -195,6 +195,9 @@ pub(super) struct ResidencyState {
     /// Fork: hosts of the Essentials kept running (`essentials.keep_alive`),
     /// at most `MAX_KEEP_ALIVE_ESSENTIALS`, never in a private profile.
     pub(super) keep_alive: Vec<String>,
+    /// Fork: the launch preload of kept-running Essentials has been decided,
+    /// so a chrome reload or an Essential the person closed never reloads it.
+    pub(super) keep_alive_preloaded: bool,
     memory_pressure: MemoryPressure,
     preferred_limits: (usize, usize),
     pub(super) heavy_page: (u64, std::time::Duration),
@@ -241,6 +244,7 @@ impl Default for ResidencyState {
             },
             exceptions: Vec::new(),
             keep_alive: Vec::new(),
+            keep_alive_preloaded: false,
             memory_pressure: MemoryPressure::Normal,
             preferred_limits: (WARM_VIEW_LIMIT, LIVE_VIEW_PRESSURE_LIMIT),
             heavy_page: HEAVY_PAGE,
@@ -321,6 +325,11 @@ impl ResidencyState {
             }
             _ => {}
         }
+    }
+
+    /// Fork: a quiet preload is only worth a renderer while memory is fine.
+    pub(super) fn memory_is_normal(&self) -> bool {
+        self.memory_pressure == MemoryPressure::Normal
     }
 
     fn update_limits(&mut self) {

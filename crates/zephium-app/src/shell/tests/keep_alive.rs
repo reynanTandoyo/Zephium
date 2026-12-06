@@ -217,3 +217,143 @@ fn a_kept_running_essential_is_not_put_to_sleep_or_discarded() {
     );
     assert!(!shell.keep_alive_essential(kept));
 }
+
+const TEAMS: &str = "https://teams.microsoft.com/";
+
+/// The unloaded Essential `KeepSite` makes for a catalog address.
+fn kept_tab(shell: &Shell, url: &str) -> ItemId {
+    let space = shell.windows.focused().unwrap().space;
+    *shell
+        .items
+        .roots(Placement::Favorites { space })
+        .iter()
+        .find(|id| {
+            shell
+                .items
+                .tab(**id)
+                .unwrap()
+                .url
+                .as_ref()
+                .unwrap()
+                .as_str()
+                == url
+        })
+        .expect("kept site")
+}
+
+fn created(engine: &FakeEngine, id: ItemId) -> bool {
+    engine
+        .calls()
+        .iter()
+        .any(|call| call.starts_with(&format!("create {id} ")))
+}
+
+#[test]
+fn preload_loads_only_marked_essentials_quietly_and_only_once() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let active = active_id(&screen);
+    shell.handle_operation(Command::KeepSite("teams".into()));
+    shell.handle_operation(Command::KeepSite("slack".into()));
+    let teams = kept_tab(&shell, TEAMS);
+    let slack = kept_tab(&shell, "https://app.slack.com/client");
+    shell.handle(Command::SetAppSetting {
+        key: KEY.into(),
+        value: "teams.microsoft.com".into(),
+    });
+    assert!(!shell.items.tab(teams).unwrap().has_view());
+
+    assert_eq!(shell.preload_keep_alive_essentials(), 1);
+    assert!(shell.items.tab(teams).unwrap().has_view());
+    assert!(created(&engine, teams));
+    assert!(!shell.items.tab(slack).unwrap().has_view());
+    assert!(!created(&engine, slack));
+    // Quiet: the tab in front and the page shown are unchanged.
+    assert_eq!(active_id(&screen), active);
+    assert_eq!(shell.windows.focused().unwrap().active, Some(active));
+    assert_eq!(shell.active_browser_page(), None);
+
+    // Decided once per launch: not again, and not after an explicit close.
+    assert_eq!(shell.preload_keep_alive_essentials(), 0);
+    shell.handle(Command::Close(teams));
+    let reopened = kept_tab(&shell, TEAMS);
+    assert!(!shell.items.tab(reopened).unwrap().has_view());
+    assert_eq!(shell.preload_keep_alive_essentials(), 0);
+    shell.handle(Command::Bootstrap);
+    shell.handle(Command::PreloadKeepAliveEssentials);
+    assert!(!shell.items.tab(reopened).unwrap().has_view());
+    assert!(!created(&engine, reopened));
+
+    // Clicking the tile still loads it.
+    shell.handle(Command::Activate(reopened));
+    assert!(shell.items.tab(reopened).unwrap().has_view());
+}
+
+#[test]
+fn preload_loads_nothing_in_a_private_window_or_under_memory_pressure() {
+    let (mut shell, engine, _screen) = setup();
+    shell.handle(Command::Bootstrap);
+    shell.handle_operation(Command::KeepSite("teams".into()));
+    let teams = kept_tab(&shell, TEAMS);
+    shell.handle(Command::SetAppSetting {
+        key: KEY.into(),
+        value: "teams.microsoft.com".into(),
+    });
+
+    shell.handle(Command::SetMemoryPressure(
+        zephium_core::ports::engine::MemoryPressure::Warning,
+    ));
+    assert_eq!(shell.preload_keep_alive_essentials(), 0);
+    assert!(!shell.items.tab(teams).unwrap().has_view());
+
+    shell.handle(Command::SetMemoryPressure(
+        zephium_core::ports::engine::MemoryPressure::Normal,
+    ));
+    shell.handle(Command::Run("window.newPrivate".into()));
+    assert!(shell.incognito_profile(shell.windows.focused().unwrap().profile));
+    assert_eq!(shell.preload_keep_alive_essentials(), 0);
+    assert!(!created(&engine, teams));
+}
+
+#[test]
+fn preload_without_marks_loads_nothing() {
+    let (mut shell, engine, _screen) = setup();
+    shell.handle(Command::Bootstrap);
+    shell.handle_operation(Command::KeepSite("teams".into()));
+    let teams = kept_tab(&shell, TEAMS);
+    assert_eq!(shell.preload_keep_alive_essentials(), 0);
+    assert!(!created(&engine, teams));
+}
+
+#[test]
+fn a_clicked_notification_of_a_marked_essential_leaves_the_mode_for_its_tab() {
+    let (mut shell, _engine, chrome, screen) = setup_with_async_chrome();
+    shell.handle(Command::Bootstrap);
+    let other = active_id(&screen);
+    shell.handle_operation(Command::KeepSite("teams".into()));
+    shell.handle_operation(Command::KeepSite("slack".into()));
+    let teams = kept_tab(&shell, TEAMS);
+    let slack = kept_tab(&shell, "https://app.slack.com/client");
+    shell.handle(Command::SetAppSetting {
+        key: KEY.into(),
+        value: "teams.microsoft.com".into(),
+    });
+    shell.preload_keep_alive_essentials();
+
+    shell.handle_operation(Command::ShowBrowserPage(Some(crate::BrowserPage::Mail)));
+    assert_eq!(shell.active_browser_page(), Some(crate::BrowserPage::Mail));
+
+    // An Essential that is not marked cannot take the window over.
+    let refused = shell.handle_operation(Command::ActivateKeepAliveEssential(slack));
+    assert_eq!(refused.outcome, OperationOutcome::Rejected);
+    assert_eq!(shell.active_browser_page(), Some(crate::BrowserPage::Mail));
+    let unknown = shell.handle_operation(Command::ActivateKeepAliveEssential(other));
+    assert_eq!(unknown.outcome, OperationOutcome::Rejected);
+
+    let accepted = shell.handle_operation(Command::ActivateKeepAliveEssential(teams));
+    assert_eq!(accepted.outcome, OperationOutcome::Deferred);
+    let (revision, _) = chrome.complete_browser_return(true);
+    shell.browser_chrome_restored(revision, true);
+    assert_eq!(shell.active_browser_page(), None);
+    assert_eq!(shell.windows.focused().unwrap().active, Some(teams));
+}

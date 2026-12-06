@@ -3053,6 +3053,8 @@ fn tabs_bootstrap(caller: WebviewWindow, shell: State<'_, Handle>) {
     shell.dispatch(Command::Bootstrap);
     // Fork: the default Essentials, once per install (a no-op afterwards).
     shell.dispatch(Command::SeedDefaultEssentials);
+    // Fork: kept-running Essentials load quietly, once per launch.
+    shell.dispatch(Command::PreloadKeepAliveEssentials);
 }
 
 static PROTECTION_RECORDER: OnceLock<zephium_blocker::ProtectionRecorder> = OnceLock::new();

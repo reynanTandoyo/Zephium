@@ -24,6 +24,9 @@ impl Shell {
             Command::SetEssentialKeepAlive { id, keep } => {
                 self.operation_set_essential_keep_alive(id, keep)
             }
+            Command::ActivateKeepAliveEssential(id) => {
+                self.operation_activate_keep_alive_essential(id)
+            }
             Command::KeepSite(id) => self.operation_keep_site(&id),
             Command::ReleaseSite(id) => self.operation_release_site(&id),
             Command::RenameFocusedProfile(name) => self.operation_rename_focused_profile(&name),
