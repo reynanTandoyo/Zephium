@@ -10,6 +10,7 @@
     dayKey,
     dayNumber,
     editPolicy,
+    isWorkingDay,
     packSegments,
     sameDay,
     type PlacedEvent,
@@ -147,6 +148,7 @@
             data-day={dayKey(day)}
             data-outside={day.getMonth() !== month.getMonth() || undefined}
             data-today={sameDay(day, now) || undefined}
+            data-free={!isWorkingDay(day) || undefined}
             style:grid-column={column + 1}
             onclick={(event) => {
               if (writable && event.target === event.currentTarget) oncreate(day);
@@ -249,6 +251,11 @@
     min-inline-size: 0;
     padding: 2px 4px;
     border-inline-start: 1px solid var(--color-border);
+  }
+
+  /* Non-working days are dimmed; the cell keeps its size. */
+  .cell[data-free] {
+    background: color-mix(in srgb, var(--color-fill-strong) 70%, transparent);
   }
 
   .number {
