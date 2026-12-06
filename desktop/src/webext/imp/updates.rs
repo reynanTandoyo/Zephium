@@ -311,6 +311,7 @@ mod tests {
         .unwrap();
         let mut registry = crate::webext::Registry {
             extensions: vec![staged.pending.entry],
+            ..Default::default()
         };
         extensions.save(deleted, &registry).unwrap();
         extensions.save(survivor, &registry).unwrap();

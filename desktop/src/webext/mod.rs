@@ -9,6 +9,7 @@
 //! digest binds verified source provenance, transformation revision and prepared bytes.
 //! `webext/profiles/<profile>.json` records what a profile installed.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -62,6 +63,41 @@ enum Access {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Registry {
     extensions: Vec<Entry>,
+    /// Which password manager acts on which site (Windows only).
+    #[serde(default)]
+    prefs: ManagerPrefs,
+}
+
+/// The stored manager choice. `saved_access` holds a manager's access from
+/// before the choice replaced it, so the choice can give it back.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct ManagerPrefs {
+    #[serde(default)]
+    managers: Vec<String>,
+    #[serde(default)]
+    default: Option<String>,
+    /// Canonical host to the id of the manager that acts on it.
+    #[serde(default)]
+    sites: BTreeMap<String, String>,
+    #[serde(default)]
+    saved_access: BTreeMap<String, Access>,
+}
+
+/// The manager choice as the frame sends it. Saved access is never sent.
+#[derive(Clone, Debug, Default, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ManagerChoice {
+    managers: Vec<String>,
+    default: Option<String>,
+    sites: BTreeMap<String, String>,
+}
+
+/// What a site-access change did. `saved_for_choice` is true when the choice
+/// sets this manager's access, so the new access waits for the choice to end.
+#[derive(Clone, Copy, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AccessResult {
+    saved_for_choice: bool,
 }
 
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
@@ -274,18 +310,18 @@ impl Drop for PublicationSlot<'_> {
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-async fn publication(
-    work: impl FnOnce() -> Result<(), String> + Send + 'static,
-) -> Result<(), String> {
+async fn publication<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     let slot = PublicationSlot::acquire(&PUBLICATION_JOBS)?;
     publication_reserved(slot, work).await
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-async fn publication_reserved(
+async fn publication_reserved<T: Send + 'static>(
     slot: PublicationSlot<'static>,
-    work: impl FnOnce() -> Result<(), String> + Send + 'static,
-) -> Result<(), String> {
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || {
         // The job owns capacity even if its async caller stops waiting.
         let _slot = slot;
@@ -655,7 +691,7 @@ pub(crate) async fn web_extension_set_access(
     id: String,
     mode: String,
     sites: Vec<String>,
-) -> Result<(), String> {
+) -> Result<AccessResult, String> {
     if !authorize(&caller, CallerPolicy::Main, "web_extension_set_access") {
         return Err(UNAVAILABLE.into());
     }
@@ -666,6 +702,26 @@ pub(crate) async fn web_extension_set_access(
         let _ = (shell, extensions, id, mode, sites);
         Err(UNAVAILABLE.into())
     }
+}
+
+/// Chooses which password manager acts on each site. Only Windows stores it;
+/// every other host answers unavailable and stores nothing.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn web_extension_set_manager_prefs(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    extensions: State<'_, WebExtensions>,
+    prefs: ManagerChoice,
+) -> Result<(), String> {
+    if !authorize(
+        &caller,
+        CallerPolicy::Main,
+        "web_extension_set_manager_prefs",
+    ) {
+        return Err(UNAVAILABLE.into());
+    }
+    imp::set_manager_prefs(&shell, &extensions, prefs).await
 }
 
 #[tauri::command]
