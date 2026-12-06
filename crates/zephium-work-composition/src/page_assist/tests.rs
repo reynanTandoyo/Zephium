@@ -336,18 +336,39 @@ impl EventSink for Sink {
     }
 }
 
-struct RealClock(Instant);
+/// Gives every clock its own range of Unix times, so two services built in one
+/// test never mint the same chat id.
+static CLOCKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+struct RealClock(Instant, u64);
+
+impl RealClock {
+    fn new() -> Self {
+        Self(
+            Instant::now(),
+            CLOCKS.fetch_add(10_000_000, Ordering::Relaxed),
+        )
+    }
+}
+
 impl Clock for RealClock {
     fn now_ms(&self) -> u64 {
         u64::try_from(self.0.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
     fn unix_ms(&self) -> u64 {
-        1_760_000_000_000 + self.now_ms()
+        1_760_000_000_000 + self.1 + self.now_ms()
     }
 }
 
-struct Switch(AtomicBool, AtomicBool);
+struct Switch(AtomicBool, AtomicBool, AtomicBool);
 impl Settings for Switch {
+    fn permission_default(&self) -> String {
+        if self.2.load(Ordering::Acquire) {
+            "always_allow".into()
+        } else {
+            "always_ask".into()
+        }
+    }
     fn ai_enabled(&self, _profile: &ProfileId) -> bool {
         self.0.load(Ordering::Acquire)
     }
@@ -724,7 +745,11 @@ fn build(turns: Vec<Turn>, tools: bool, attach_sessions: bool) -> Harness {
         dropped: Arc::new(AtomicBool::new(false)),
     });
     let sink = Arc::new(Sink::default());
-    let ai = Arc::new(Switch(AtomicBool::new(true), AtomicBool::new(false)));
+    let ai = Arc::new(Switch(
+        AtomicBool::new(true),
+        AtomicBool::new(false),
+        AtomicBool::new(false),
+    ));
     let tabs = Arc::new(FakeTabs(Mutex::default(), page.clone(), Mutex::default()));
     let work = Arc::new(FakeWork::default());
     let store = Arc::new(Store::default());
@@ -743,7 +768,7 @@ fn build(turns: Vec<Turn>, tools: bool, attach_sessions: bool) -> Harness {
             gate: gate.clone(),
         }),
         events: sink.clone(),
-        clock: Arc::new(RealClock(Instant::now())),
+        clock: Arc::new(RealClock::new()),
         settings: ai.clone(),
         work: work.clone(),
         styles: styles.clone(),
@@ -3424,4 +3449,229 @@ async fn deleting_a_chat_removes_its_tab() {
     assert!(h.service.delete(SPACE, &id));
     assert!(h.service.chats(SPACE).tabs.is_empty());
     assert!(h.service.history(SPACE).conversations.is_empty());
+}
+
+fn mode_of(h: &Harness, space: &str) -> PageAssistPermissionV1 {
+    h.service.chats(space).permission
+}
+
+fn tabs_events(h: &Harness) -> usize {
+    h.sink
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|event| matches!(event.kind, PageAssistEventV1::Tabs { .. }))
+        .count()
+}
+
+#[tokio::test]
+async fn a_new_chat_takes_the_default_mode_and_a_stored_mode_is_kept() {
+    let h = harness(vec![say("One.")]);
+    h.ai.2.store(true, Ordering::Release);
+    h.service.status(SPACE, Some(TAB)).await;
+    assert_eq!(mode_of(&h, SPACE), PageAssistPermissionV1::AlwaysAllow);
+    ask_in(&h, SPACE, TAB, "Hello").await.unwrap();
+    h.settle().await;
+    let id = h.conversation().await;
+    let stored = h.sessions.load(&profile(), &id).unwrap();
+    assert_eq!(stored.row.permission_mode.as_deref(), Some("always_allow"));
+    // The default changes later; this chat keeps its own mode after a restart.
+    h.ai.2.store(false, Ordering::Release);
+    let restarted = build(Vec::new(), true, false);
+    restarted.service.set_sessions(h.sessions.clone());
+    restarted.service.status(SPACE, Some(TAB)).await;
+    assert_eq!(
+        mode_of(&restarted, SPACE),
+        PageAssistPermissionV1::AlwaysAsk
+    );
+    assert!(restarted.service.select_tab(SPACE, &id));
+    assert_eq!(
+        mode_of(&restarted, SPACE),
+        PageAssistPermissionV1::AlwaysAllow
+    );
+}
+
+#[tokio::test]
+async fn setting_a_mode_persists_emits_and_refuses_bad_input() {
+    let h = harness(vec![say("One.")]);
+    add_second_profile(&h);
+    ask_in(&h, SPACE, TAB, "Hello").await.unwrap();
+    h.settle().await;
+    let id = h.conversation().await;
+    let before = tabs_events(&h);
+    assert!(h.service.set_permission(SPACE, &id, "always_allow"));
+    assert!(tabs_events(&h) > before, "a mode change emits a Tabs event");
+    assert_eq!(mode_of(&h, SPACE), PageAssistPermissionV1::AlwaysAllow);
+    let stored_mode = |h: &Harness| {
+        h.sessions
+            .load(&profile(), &id)
+            .unwrap()
+            .row
+            .permission_mode
+    };
+    assert_eq!(stored_mode(&h).as_deref(), Some("always_allow"));
+    assert_eq!(
+        h.service.chats(SPACE).tabs[0].permission,
+        PageAssistPermissionV1::AlwaysAllow
+    );
+    // A reopened chat keeps it.
+    assert!(h.service.new_conversation(SPACE));
+    h.service.state().live.remove(&id);
+    assert!(h.service.select_tab(SPACE, &id));
+    assert_eq!(mode_of(&h, SPACE), PageAssistPermissionV1::AlwaysAllow);
+    // Bad strings, foreign and unknown chats change nothing.
+    for bad in ["ALWAYS_ASK", "", "allow", "always_ask "] {
+        assert!(!h.service.set_permission(SPACE, &id, bad), "{bad:?}");
+    }
+    h.service.status(SPACE_P2, Some(TAB_P2)).await;
+    assert!(!h.service.set_permission(SPACE_P2, &id, "always_ask"));
+    assert!(!h.service.set_permission(SPACE, "unknown", "always_ask"));
+    assert_eq!(mode_of(&h, SPACE), PageAssistPermissionV1::AlwaysAllow);
+    assert_eq!(stored_mode(&h).as_deref(), Some("always_allow"));
+}
+
+#[tokio::test]
+async fn the_mode_of_an_empty_chat_is_kept_until_its_first_save() {
+    let h = harness(vec![say("One.")]);
+    h.service.status(SPACE, Some(TAB)).await;
+    let id = h.conversation().await;
+    assert!(h.service.set_permission(SPACE, &id, "always_allow"));
+    assert_eq!(mode_of(&h, SPACE), PageAssistPermissionV1::AlwaysAllow);
+    ask_in(&h, SPACE, TAB, "Hello").await.unwrap();
+    h.settle().await;
+    assert_eq!(
+        h.sessions
+            .load(&profile(), &id)
+            .unwrap()
+            .row
+            .permission_mode
+            .as_deref(),
+        Some("always_allow")
+    );
+}
+
+fn mail_tool_reply(id: u32) -> PageAssistMessageV1 {
+    PageAssistMessageV1::Reply {
+        id,
+        state: PageAssistReplyStateV1::Done,
+        phase: None,
+        blocks: vec![PageAssistBlockV1::Tool {
+            tool: PageAssistToolV1 {
+                name: "mail_read".into(),
+                source: PageAssistToolSourceV1::Mail,
+                risk: PageAssistRiskV1::ReadPrivate,
+                label: "Read a message".into(),
+                rows: Vec::new(),
+                body: None,
+                state: PageAssistToolStateV1::Done,
+            },
+        }],
+        cost: None,
+        fault: None,
+        inert: false,
+    }
+}
+
+fn inputs_of(h: &Harness, id: &str) -> permission::Inputs {
+    h.service.permission_inputs(
+        id,
+        app_tools::Source::Calendar,
+        app_tools::Risk::Change,
+        false,
+    )
+}
+
+#[tokio::test]
+async fn taint_is_restored_from_a_stored_chat_with_a_mail_tool_block_and_from_nothing_else() {
+    let h = harness(vec![]);
+    let person = serde_json::to_string(&exchange(1, "check my mail", "x")[0]).unwrap();
+    let plain_reply = serde_json::to_string(&exchange(1, "q", "a")[1]).unwrap();
+    let mail = serde_json::to_string(&mail_tool_reply(2)).unwrap();
+    for (id, reply) in [("tainted", mail), ("clean", plain_reply)] {
+        assert_eq!(
+            h.sessions
+                .save(&profile(), id, SPACE, "t", 0, &[person.clone(), reply]),
+            SaveResult::Saved
+        );
+    }
+    assert!(h.service.open(SPACE, "tainted"));
+    assert!(inputs_of(&h, "tainted").tainted);
+    assert!(h.service.open(SPACE, "clean"));
+    assert!(!inputs_of(&h, "clean").tainted);
+    // A chat the service does not hold gets the strict values.
+    let unknown = inputs_of(&h, "not-here");
+    assert!(unknown.tainted && !unknown.mail_notice_accepted);
+    assert_eq!(unknown.mode, permission::Mode::AlwaysAsk);
+}
+
+#[tokio::test]
+async fn marking_mail_read_taints_the_chat_and_tells_the_panel() {
+    let h = harness(vec![]);
+    h.service.status(SPACE, Some(TAB)).await;
+    let id = h.conversation().await;
+    assert!(!inputs_of(&h, &id).tainted);
+    h.service.note_mail_read(&id);
+    assert!(inputs_of(&h, &id).tainted);
+    assert!(h.service.chats(SPACE).context.tainted);
+    let events = h.sink.0.lock().unwrap().clone();
+    assert!(events.iter().any(|event| matches!(
+        &event.kind,
+        PageAssistEventV1::Context { context } if context.tainted
+    )));
+    // Allowing a source is remembered for this chat only.
+    h.service.allow_source(&id, app_tools::Source::Notes);
+    let allowed = h.service.permission_inputs(
+        &id,
+        app_tools::Source::Notes,
+        app_tools::Risk::ReadPrivate,
+        false,
+    );
+    assert!(allowed.source_allowed);
+    let other = h.service.permission_inputs(
+        &id,
+        app_tools::Source::Tasks,
+        app_tools::Risk::ReadPrivate,
+        false,
+    );
+    assert!(!other.source_allowed);
+}
+
+#[tokio::test]
+async fn the_context_event_after_a_call_carries_its_input_tokens_and_the_limit() {
+    let h = harness(vec![say("Fine.")]);
+    h.service.status(SPACE, Some(TAB)).await;
+    let untouched = h.service.chats(SPACE).context;
+    assert!(untouched.estimate, "no call has run yet");
+    assert_eq!(untouched.limit_tokens, 500_000);
+    ask_in(&h, SPACE, TAB, "Hello").await.unwrap();
+    h.settle().await;
+    let context = h.service.chats(SPACE).context;
+    assert_eq!(context.used_tokens, 1_000);
+    assert!(!context.estimate);
+    // 85 percent of the model's 128,000-token window is below 500,000.
+    assert_eq!(context.limit_tokens, 108_800);
+    let events = h.sink.0.lock().unwrap().clone();
+    assert!(events.iter().any(|event| matches!(
+        &event.kind,
+        PageAssistEventV1::Context { context } if context.used_tokens == 1_000
+            && context.limit_tokens == 108_800
+    )));
+}
+
+#[tokio::test]
+async fn the_mail_notice_counts_for_the_chats_own_app() {
+    let h = harness(vec![say("Fine.")]);
+    ask_in(&h, SPACE, TAB, "Hello").await.unwrap();
+    h.settle().await;
+    let id = h.conversation().await;
+    let mail = |h: &Harness| {
+        h.service
+            .permission_inputs(&id, app_tools::Source::Mail, app_tools::Risk::Read, false)
+    };
+    assert!(!mail(&h).mail_notice_accepted);
+    h.service.accept_mail_notice("some_other_app");
+    assert!(!mail(&h).mail_notice_accepted);
+    h.service.accept_mail_notice("open_ai");
+    assert!(mail(&h).mail_notice_accepted);
 }

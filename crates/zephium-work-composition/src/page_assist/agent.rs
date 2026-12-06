@@ -738,6 +738,11 @@ async fn body(reply: &Reply) -> End {
             }
         };
         add_usage(&mut usage, &outcome.usage);
+        reply.service.note_context(
+            &reply.conversation,
+            outcome.usage.input_tokens,
+            model.entry.context_window,
+        );
         reply.note(format_args!(
             "call stop={:?} in={} cached={} out={} reasoning={} text_blocks={}",
             outcome.stop,

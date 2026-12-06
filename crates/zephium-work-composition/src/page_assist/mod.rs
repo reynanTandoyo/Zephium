@@ -196,9 +196,46 @@ struct Live {
     /// The chat was opened from the old `chats` table and its row there has not
     /// been removed yet: the first save that succeeds moves it over.
     legacy: bool,
+    /// The mode is in the session store (a new chat's is stored with its first
+    /// save).
+    permission_stored: bool,
+    /// A tool returned Mail text in this chat at some point (the taint). Sticky
+    /// for the life of the chat and rebuilt after a reload.
+    mail_read: bool,
+    /// Sources of personal data the person allowed in this chat.
+    sources: HashSet<app_tools::Source>,
+    /// Input tokens of the latest model call, when one ran.
+    last_input_tokens: Option<u32>,
+    /// A compaction is running.
+    compacting: bool,
+    /// The compaction limit in tokens as last worked out; 0 until a call ran.
+    limit: u32,
 }
 
 impl Live {
+    /// A chat with nothing stored yet and every state field at its strict value.
+    fn fresh(profile: ProfileId, conversation: Conversation, touched: u64) -> Self {
+        Self {
+            profile,
+            conversation,
+            replies: HashMap::new(),
+            links: HashSet::new(),
+            touched,
+            model: None,
+            held_mail: false,
+            saved: 0,
+            permission: None,
+            checkpoint: None,
+            legacy: false,
+            permission_stored: false,
+            mail_read: false,
+            sources: HashSet::new(),
+            last_input_tokens: None,
+            compacting: false,
+            limit: 0,
+        }
+    }
+
     /// Whether the chat holds messages the session store does not have yet and
     /// that a save would store (a chat made from Mail is never saved).
     fn unsaved(&self) -> bool {
@@ -208,6 +245,19 @@ impl Live {
     /// Whether Mail the person pointed at is, or ever was, in the chat.
     fn has_mail(&self) -> bool {
         self.held_mail || self.conversation.all_messages().any(message_has_mail)
+    }
+}
+
+/// Whether `message` is a reply that called a Mail tool.
+fn message_called_mail_tool(message: &PageAssistMessageV1) -> bool {
+    match message {
+        PageAssistMessageV1::Reply { blocks, .. } => blocks.iter().any(|block| {
+            matches!(
+                block,
+                PageAssistBlockV1::Tool { tool } if tool.source == PageAssistToolSourceV1::Mail
+            )
+        }),
+        PageAssistMessageV1::Person { .. } => false,
     }
 }
 
@@ -254,6 +304,8 @@ struct OpenTab {
     id: String,
     /// The title last saved, for a chat that is not in memory.
     title: String,
+    /// The permission mode last stored, for a chat that is not in memory.
+    permission: Option<String>,
 }
 
 /// Replies one profile may run at once; a further ask is refused as Busy.
@@ -552,17 +604,12 @@ impl PageAssist {
         state.live.insert(
             id.clone(),
             Live {
-                profile,
-                conversation: Conversation::new(id.clone(), space.to_owned()),
-                replies: HashMap::new(),
-                links: HashSet::new(),
-                touched: now,
-                model: None,
-                held_mail: false,
-                saved: 0,
-                permission: None,
-                checkpoint: None,
-                legacy: false,
+                permission: Some(self.ports().settings.permission_default()),
+                ..Live::fresh(
+                    profile,
+                    Conversation::new(id.clone(), space.to_owned()),
+                    now,
+                )
             },
         );
         state.current.insert(space.to_owned(), id.clone());
@@ -1404,6 +1451,7 @@ impl PageAssist {
                 .map(|row| OpenTab {
                     id: row.id,
                     title: row.title,
+                    permission: row.permission_mode,
                 })
                 .collect();
             self.state().tabs.entry(profile).or_insert(list);
@@ -1432,9 +1480,15 @@ impl PageAssist {
                 .note(format_args!("page assist: conversation not added as a tab"));
             return;
         }
+        let permission = self
+            .state()
+            .live
+            .get(id)
+            .and_then(|live| live.permission.clone());
         self.state().tabs.entry(profile).or_default().push(OpenTab {
             id: id.to_owned(),
             title: title.to_owned(),
+            permission,
         });
     }
 
@@ -1472,7 +1526,8 @@ impl PageAssist {
                     waiting: running.is_some_and(|running| running.decision.is_some()),
                     pinned: label.is_some_and(|label| label.pinned),
                     permission: Self::permission_of(
-                        live.and_then(|live| live.permission.as_deref()),
+                        live.and_then(|live| live.permission.as_deref())
+                            .or(tab.permission.as_deref()),
                     ),
                     id: tab.id,
                     title,
@@ -1514,9 +1569,16 @@ impl PageAssist {
                 .current
                 .get(space)
                 .and_then(|id| state.live.get(id).map(|live| (id.clone(), live)))
-                .map(|(id, live)| (id, live.profile, live.permission.clone()))
+                .map(|(id, live)| {
+                    (
+                        id,
+                        live.profile,
+                        live.permission.clone(),
+                        self.context_of(live),
+                    )
+                })
         };
-        let Some((active, profile, permission)) = shown else {
+        let Some((active, profile, permission, context)) = shown else {
             return PageAssistChatsV1::default();
         };
         if !self.ports().settings.ai_enabled(&profile) {
@@ -1527,8 +1589,200 @@ impl PageAssist {
             tabs: self.tab_views(profile),
             active,
             permission: Self::permission_of(permission.as_deref()),
-            context: PageAssistContextV1::default(),
+            context,
         }
+    }
+
+    /// The context meter of a chat: the last call's input tokens, or an
+    /// estimate from its text before any call ran.
+    fn context_of(&self, live: &Live) -> PageAssistContextV1 {
+        use zephium_page_assist::context::{effective_limit, estimate_tokens};
+        let limit = if live.limit > 0 {
+            live.limit
+        } else {
+            effective_limit(self.ports().settings.auto_compact_tokens(), 0)
+        };
+        let estimate = live.last_input_tokens.is_none();
+        let used = live.last_input_tokens.unwrap_or_else(|| {
+            live.conversation
+                .all_messages()
+                .map(|message| match message {
+                    PageAssistMessageV1::Person { text, .. } => estimate_tokens(text),
+                    PageAssistMessageV1::Reply { blocks, .. } => blocks
+                        .iter()
+                        .map(|block| match block {
+                            PageAssistBlockV1::Text { text, .. } => estimate_tokens(text),
+                            _ => 0,
+                        })
+                        .fold(0, u32::saturating_add),
+                })
+                .fold(0, u32::saturating_add)
+        });
+        PageAssistContextV1 {
+            used_tokens: used,
+            limit_tokens: limit,
+            estimate,
+            compacting: live.compacting,
+            checkpoint: live.checkpoint.is_some(),
+            tainted: live.mail_read,
+        }
+    }
+
+    /// Tells every Space showing `conversation` how full its context is.
+    fn emit_context(&self, conversation: &str) {
+        let events: Vec<PageAssistChangedV1> = {
+            let state = self.state();
+            let Some(live) = state.live.get(conversation) else {
+                return;
+            };
+            let context = self.context_of(live);
+            state
+                .current
+                .iter()
+                .filter(|(_, shown)| shown.as_str() == conversation)
+                .map(|(space, _)| PageAssistChangedV1 {
+                    space: space.clone(),
+                    conversation: conversation.to_owned(),
+                    reply: 0,
+                    seq: 0,
+                    kind: PageAssistEventV1::Context { context },
+                })
+                .collect()
+        };
+        self.emit_all(events);
+    }
+
+    /// Remembers the input tokens of the latest model call of `conversation`,
+    /// works out its compaction limit from the setting and the model's window,
+    /// and tells the panel.
+    pub fn note_context(&self, conversation: &str, input_tokens: u64, model_window: u32) {
+        let limit = zephium_page_assist::context::effective_limit(
+            self.ports().settings.auto_compact_tokens(),
+            model_window,
+        );
+        if let Some(live) = self.state().live.get_mut(conversation) {
+            live.last_input_tokens = Some(u32::try_from(input_tokens).unwrap_or(u32::MAX));
+            live.limit = limit;
+        }
+        self.emit_context(conversation);
+    }
+
+    /// Sets the permission mode of a chat that is open in `space` or in its
+    /// profile's strip. Only `always_ask` and `always_allow` are accepted; a
+    /// failed save leaves the old mode. It counts for the next permission
+    /// decision, including one of a running reply.
+    pub fn set_permission(&self, space: &str, id: &str, mode: &str) -> bool {
+        let Some(chosen) = permission::Mode::from_name(mode) else {
+            return false;
+        };
+        let Some(profile) = self.ports().tabs.profile(space) else {
+            return false;
+        };
+        let in_space = {
+            let state = self.state();
+            state.current.get(space).map(String::as_str) == Some(id)
+                && state
+                    .live
+                    .get(id)
+                    .is_some_and(|live| live.profile == profile)
+        };
+        let in_strip = self.open_tabs(profile).iter().any(|tab| tab.id == id);
+        if !in_space && !in_strip {
+            return false;
+        }
+        if !self.state().live.contains_key(id) {
+            let Some(live) = self.load_chat(profile, id, space) else {
+                return false;
+            };
+            self.state().live.entry(id.to_owned()).or_insert(live);
+        }
+        let (owned, saved) = {
+            let state = self.state();
+            match state.live.get(id) {
+                Some(live) => (live.profile == profile, live.saved > 0),
+                None => (false, false),
+            }
+        };
+        if !owned {
+            return false;
+        }
+        // A chat with no row yet keeps its mode in memory until its first save.
+        if saved && !self.sessions().set_permission(&profile, id, chosen.name()) {
+            return false;
+        }
+        if let Some(live) = self.state().live.get_mut(id) {
+            live.permission = Some(chosen.name().to_owned());
+            live.permission_stored = saved;
+        }
+        if let Some(tab) = self
+            .state()
+            .tabs
+            .get_mut(&profile)
+            .and_then(|list| list.iter_mut().find(|tab| tab.id == id))
+        {
+            tab.permission = Some(chosen.name().to_owned());
+        }
+        self.emit_tabs(profile);
+        self.emit_context(id);
+        true
+    }
+
+    /// Everything the permission decision reads for one call, taken from the
+    /// live chat now. A chat that is not in memory gets the strict values.
+    pub fn permission_inputs(
+        &self,
+        conversation: &str,
+        source: app_tools::Source,
+        risk: app_tools::Risk,
+        is_mail_send: bool,
+    ) -> permission::Inputs {
+        let auto_send_email = self.ports().settings.auto_send_email();
+        let state = self.state();
+        match state.live.get(conversation) {
+            Some(live) => permission::Inputs {
+                mode: live
+                    .permission
+                    .as_deref()
+                    .and_then(permission::Mode::from_name)
+                    .unwrap_or(permission::Mode::AlwaysAsk),
+                source,
+                risk,
+                tainted: live.mail_read,
+                source_allowed: live.sources.contains(&source),
+                mail_notice_accepted: live
+                    .model
+                    .as_ref()
+                    .is_some_and(|(app, _)| state.mail_notice.contains(app)),
+                auto_send_email,
+                is_mail_send,
+            },
+            None => permission::Inputs {
+                mode: permission::Mode::AlwaysAsk,
+                source,
+                risk,
+                tainted: true,
+                source_allowed: false,
+                mail_notice_accepted: false,
+                auto_send_email: false,
+                is_mail_send,
+            },
+        }
+    }
+
+    /// The person allowed reading `source` in this chat.
+    pub fn allow_source(&self, conversation: &str, source: app_tools::Source) {
+        if let Some(live) = self.state().live.get_mut(conversation) {
+            live.sources.insert(source);
+        }
+    }
+
+    /// A tool returned Mail text in this chat: from now on changes and sends
+    /// ask, and the panel is told.
+    pub fn note_mail_read(&self, conversation: &str) {
+        if let Some(live) = self.state().live.get_mut(conversation) {
+            live.mail_read = true;
+        }
+        self.emit_context(conversation);
     }
 
     /// Shows an open chat in `space`. The Space's previous chat stays open as
@@ -1671,28 +1925,29 @@ impl PageAssist {
                 messages: Vec::new(),
                 seq: 0,
             };
+            let conversation =
+                Conversation::restore_all(view, messages, session.first_idx, space.to_owned());
+            // The saved copy keeps the label-only Mail tool cards, so the taint
+            // survives a restart.
+            let mail_read = conversation.all_messages().any(message_called_mail_tool);
+            let stored_mode = session
+                .row
+                .permission_mode
+                .clone()
+                .filter(|mode| permission::Mode::from_name(mode).is_some());
             return Some(Live {
-                profile,
-                conversation: Conversation::restore_all(
-                    view,
-                    messages,
-                    session.first_idx,
-                    space.to_owned(),
-                ),
-                replies: HashMap::new(),
-                links: HashSet::new(),
-                touched: 0,
-                model: None,
-                held_mail: false,
                 saved: session.row.message_count,
-                permission: session.row.permission_mode.clone(),
+                permission_stored: stored_mode.is_some(),
+                permission: stored_mode
+                    .or_else(|| Some(self.ports().settings.permission_default())),
                 checkpoint: session.checkpoint.map(|checkpoint| {
                     zephium_page_assist::context::Checkpoint {
                         up_to: checkpoint.up_to,
                         summary: checkpoint.summary,
                     }
                 }),
-                legacy: false,
+                mail_read,
+                ..Live::fresh(profile, conversation, 0)
             });
         }
         let view = self
@@ -1701,18 +1956,13 @@ impl PageAssist {
             .load(&profile, id)
             .and_then(|body| serde_json::from_str::<PageAssistConversationV1>(&body).ok())
             .filter(|view| view.id == id)?;
+        let conversation = Conversation::restore(view, space.to_owned());
+        let mail_read = conversation.all_messages().any(message_called_mail_tool);
         Some(Live {
-            profile,
-            conversation: Conversation::restore(view, space.to_owned()),
-            replies: HashMap::new(),
-            links: HashSet::new(),
-            touched: 0,
-            model: None,
-            held_mail: false,
-            saved: 0,
-            permission: None,
-            checkpoint: None,
             legacy: true,
+            mail_read,
+            permission: Some(self.ports().settings.permission_default()),
+            ..Live::fresh(profile, conversation, 0)
         })
     }
 
@@ -1910,6 +2160,7 @@ impl PageAssist {
                 total: chat.total(),
                 model: live.model.clone(),
                 legacy: live.legacy,
+                permission: live.permission.clone().filter(|_| !live.permission_stored),
             }
         };
         let saved = self.sessions().save(
@@ -1935,10 +2186,17 @@ impl PageAssist {
             // The old row is removed once, after the chat is safely in the new store.
             self.ports().conversations.delete(&job.profile, &job.id);
         }
+        let permission_stored = job
+            .permission
+            .as_deref()
+            .is_some_and(|mode| self.sessions().set_permission(&job.profile, &job.id, mode));
         if let Some(live) = self.state().live.get_mut(&job.id) {
             live.saved = live.saved.max(job.total);
             if job.legacy {
                 live.legacy = false;
+            }
+            if permission_stored && live.permission.as_deref() == job.permission.as_deref() {
+                live.permission_stored = true;
             }
         }
         self.add_tab(job.profile, &job.id, &job.title);
@@ -2323,6 +2581,8 @@ struct SaveJob {
     total: u32,
     model: Option<(String, String)>,
     legacy: bool,
+    /// A mode the session store does not hold yet.
+    permission: Option<String>,
 }
 
 /// `message` in its stored form: a quoted selection loses its text unless the
