@@ -74,6 +74,11 @@ pub const KEYS: &[&str] = &[
     "privacy.smartscreen",
     "mail.notifications",
     "assist.keep_attachments",
+    "assist.permission_mode",
+    "assist.auto_compact",
+    "assist.auto_compact_tokens",
+    "assist.sandbox_python",
+    "assist.auto_send_email",
     "calendar.reminders",
     "calendar.default_reminder",
     "notifications.enabled",
@@ -322,6 +327,30 @@ pub fn feature_enabled(stored: impl Fn(&str) -> Option<String>, feature: &str) -
     }
 }
 
+/// Default automatic compaction threshold of an Ask Zephium chat, in estimated
+/// tokens.
+pub const ASSIST_COMPACT_TOKENS_DEFAULT: u32 = 500_000;
+/// Smallest compaction threshold a setting may hold, in estimated tokens.
+pub const ASSIST_COMPACT_TOKENS_MIN: u32 = 50_000;
+/// Largest compaction threshold a setting may hold, in estimated tokens.
+pub const ASSIST_COMPACT_TOKENS_MAX: u32 = 2_000_000;
+
+/// The compaction threshold for a stored `assist.auto_compact_tokens` value: the
+/// value when [`value_allowed`] accepts it, otherwise
+/// [`ASSIST_COMPACT_TOKENS_DEFAULT`].
+pub fn assist_compact_tokens(value: Option<&str>) -> u32 {
+    value
+        .filter(|value| value_allowed("assist.auto_compact_tokens", value))
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(ASSIST_COMPACT_TOKENS_DEFAULT)
+}
+
+/// True only for the exact stored value `always_allow`; anything else, including
+/// a missing value, asks.
+pub fn assist_always_allow(value: Option<&str>) -> bool {
+    value == Some("always_allow")
+}
+
 pub fn value_allowed(key: &str, value: &str) -> bool {
     match key {
         "search.shortcuts" => crate::search::ShortcutRegistry::from_setting(value).is_some(),
@@ -474,6 +503,9 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "privacy.smartscreen"
         | "mail.notifications"
         | "assist.keep_attachments"
+        | "assist.auto_compact"
+        | "assist.sandbox_python"
+        | "assist.auto_send_email"
         | "calendar.reminders"
         | "notifications.enabled"
         | "focus.notifications"
@@ -491,6 +523,17 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "calendar.invitation_decline" => matches!(value, "keep" | "remove"),
         "calendar.invitation_cancel" => matches!(value, "mark" | "remove"),
         "mail.remote_images" => matches!(value, "never" | "ask" | "always"),
+        "assist.permission_mode" => matches!(value, "always_ask" | "always_allow"),
+        // Digits only, no leading zero, 5 to 7 characters (so full-width digits
+        // and signs fail), inside the allowed compaction range.
+        "assist.auto_compact_tokens" => {
+            (5..=7).contains(&value.len())
+                && value.bytes().all(|byte| byte.is_ascii_digit())
+                && !value.starts_with('0')
+                && value.parse::<u32>().is_ok_and(|tokens| {
+                    (ASSIST_COMPACT_TOKENS_MIN..=ASSIST_COMPACT_TOKENS_MAX).contains(&tokens)
+                })
+        }
         "permissions.default.camera"
         | "permissions.default.microphone"
         | "permissions.default.geolocation"
@@ -525,6 +568,71 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ask_zephium_settings_accept_only_their_values() {
+        for key in [
+            "assist.permission_mode",
+            "assist.auto_compact",
+            "assist.auto_compact_tokens",
+            "assist.sandbox_python",
+            "assist.auto_send_email",
+        ] {
+            assert!(KEYS.contains(&key), "{key} is not a known key");
+        }
+        assert!(value_allowed("assist.permission_mode", "always_ask"));
+        assert!(value_allowed("assist.permission_mode", "always_allow"));
+        for key in [
+            "assist.auto_compact",
+            "assist.sandbox_python",
+            "assist.auto_send_email",
+        ] {
+            assert!(value_allowed(key, "true"), "{key} refuses true");
+            assert!(value_allowed(key, "false"), "{key} refuses false");
+        }
+        for value in ["50000", "500000", "2000000"] {
+            assert!(
+                value_allowed("assist.auto_compact_tokens", value),
+                "{value}"
+            );
+        }
+        let refused = [
+            "ASK",
+            "",
+            "always",
+            "yes",
+            "1",
+            "49999",
+            "2000001",
+            "0500000",
+            "500000.0",
+            "-5",
+            " 500000",
+            "1e6",
+            "4294967296",
+            "５００００００",
+        ];
+        for value in refused {
+            assert!(!value_allowed("assist.permission_mode", value), "{value:?}");
+            assert!(!value_allowed("assist.auto_compact", value), "{value:?}");
+            assert!(!value_allowed("assist.sandbox_python", value), "{value:?}");
+            assert!(!value_allowed("assist.auto_send_email", value), "{value:?}");
+            assert!(
+                !value_allowed("assist.auto_compact_tokens", value),
+                "{value:?}"
+            );
+        }
+        assert_eq!(assist_compact_tokens(None), ASSIST_COMPACT_TOKENS_DEFAULT);
+        assert_eq!(
+            assist_compact_tokens(Some("49999")),
+            ASSIST_COMPACT_TOKENS_DEFAULT
+        );
+        assert_eq!(assist_compact_tokens(Some("1500000")), 1_500_000);
+        assert!(!assist_always_allow(None));
+        assert!(!assist_always_allow(Some("ALWAYS_ALLOW")));
+        assert!(!assist_always_allow(Some("always_ask")));
+        assert!(assist_always_allow(Some("always_allow")));
+    }
+
     #[test]
     fn newtab_customization_accepts_only_local_images_and_closed_choices() {
         for key in [

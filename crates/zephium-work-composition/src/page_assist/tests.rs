@@ -660,6 +660,28 @@ fn facts(url: &str) -> TabFacts {
     }
 }
 
+#[test]
+fn the_first_chat_store_set_on_the_service_is_kept() {
+    use super::session_port::{MemorySessions, NoSessions, SaveResult};
+    let service = harness(Vec::new()).service;
+    let body = vec!["{}".to_owned()];
+    // Before a store is set, the service has none and refuses every write.
+    assert_eq!(
+        service
+            .sessions()
+            .save(&profile(), "c1", "s", "t", 0, &body),
+        SaveResult::Refused
+    );
+    service.set_sessions(Arc::new(MemorySessions::default()));
+    service.set_sessions(Arc::new(NoSessions));
+    assert_eq!(
+        service
+            .sessions()
+            .save(&profile(), "c1", "s", "t", 0, &body),
+        SaveResult::Saved
+    );
+}
+
 fn harness(turns: Vec<Turn>) -> Harness {
     harness_with(turns, true)
 }

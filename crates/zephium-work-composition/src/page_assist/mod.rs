@@ -7,6 +7,7 @@
 mod agent;
 mod fault;
 pub mod port;
+pub mod session_port;
 pub use zephium_page_assist as core;
 mod readout;
 pub mod steps;
@@ -17,7 +18,7 @@ mod tests;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use tokio::sync::{oneshot, Notify};
 use zephium_core::ids::ProfileId;
@@ -208,6 +209,8 @@ struct State {
 struct Shared {
     state: Mutex<State>,
     ports: Ports,
+    /// The chat store, set once after construction; `NoSessions` until then.
+    sessions: OnceLock<Arc<dyn session_port::SessionStore>>,
 }
 
 /// The assistant's service.
@@ -303,7 +306,24 @@ impl PageAssist {
             shared: Arc::new(Shared {
                 state: Mutex::new(State::default()),
                 ports,
+                sessions: OnceLock::new(),
             }),
+        }
+    }
+
+    /// Gives the service its chat store. The first store set is kept; a later
+    /// call changes nothing.
+    pub fn set_sessions(&self, store: Arc<dyn session_port::SessionStore>) {
+        // A second store is dropped on purpose: the first one wins.
+        let _ = self.shared.sessions.set(store);
+    }
+
+    /// The chat store: the one set with [`PageAssist::set_sessions`], or
+    /// [`session_port::NoSessions`] when none was set.
+    pub fn sessions(&self) -> Arc<dyn session_port::SessionStore> {
+        match self.shared.sessions.get() {
+            Some(store) => Arc::clone(store),
+            None => Arc::new(session_port::NoSessions),
         }
     }
 

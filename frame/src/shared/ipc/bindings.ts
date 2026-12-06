@@ -2989,7 +2989,9 @@ export type PageAssistBlockV1 =
  */
 { kind: "text"; text: string; cites: PageAssistCiteV1[] } |
 /**  Item cards; `tab` is the page their marks are on. */
-{ kind: "items"; tab: string; items: PageAssistItemV1[] } | { kind: "opened"; tabs: PageAssistOpenedV1[] } | { kind: "steps"; steps: PageAssistStepV1[] } | { kind: "search"; destination: string; query: string; state: PageAssistStepStateV1 } | { kind: "paused"; reason: PageAssistPauseV1 } | { kind: "style"; style: PageStyleProposalV1 } | { kind: "handoff"; handoff: PageAssistHandoffV1 };
+{ kind: "items"; tab: string; items: PageAssistItemV1[] } | { kind: "opened"; tabs: PageAssistOpenedV1[] } | { kind: "steps"; steps: PageAssistStepV1[] } | { kind: "search"; destination: string; query: string; state: PageAssistStepStateV1 } | { kind: "paused"; reason: PageAssistPauseV1 } | { kind: "style"; style: PageStyleProposalV1 } | { kind: "handoff"; handoff: PageAssistHandoffV1 } |
+/**  A tool call and where it stands; see [`PageAssistToolV1::is_valid`]. */
+{ kind: "tool"; tool: PageAssistToolV1 };
 
 /**  What a Work handoff brings along. */
 export type PageAssistBringKindV1 = "task" | "note" | "tab" | "repository" | "folder" |
@@ -3039,6 +3041,19 @@ export type PageAssistCiteV1 = {
 	/**  The tab it is on, to bring it forward before jumping. */
 	tab: string,
 	host: string,
+};
+
+/**  The context meter of the active chat. */
+export type PageAssistContextV1 = {
+	used_tokens: number,
+	limit_tokens: number,
+	/**  `used_tokens` is an estimate, not a count the model reported. */
+	estimate: boolean,
+	compacting: boolean,
+	/**  A compaction checkpoint sits in the transcript. */
+	checkpoint: boolean,
+	/**  A tool returned Mail text in this chat, so changes ask. */
+	tainted: boolean,
 };
 
 /**  "Continue in Work" result: the new Work's id, or why it did not start. */
@@ -3099,7 +3114,17 @@ export type PageAssistEventV1 =
 /**  The conversation was titled from its first message. */
 { type: "titled"; title: string } |
 /**  The conversation changed shape (new, opened, deleted, AI off). */
-{ type: "invalidated" };
+{ type: "invalidated" } |
+/**
+ *  The context meter of the active chat changed. Conversation-wide: sent
+ *  with reply 0 and seq 0.
+ */
+{ type: "context"; context: PageAssistContextV1 } |
+/**
+ *  The chat tab strip changed. Conversation-wide: sent with reply 0 and
+ *  seq 0.
+ */
+{ type: "tabs"; tabs: PageAssistTabV1[] };
 
 /**  Why a message could not start or finish. Closed; never provider or page text. */
 export type PageAssistFaultV1 = { reason: "ai_off" } | { reason: "private" } | { reason: "not_web" } | { reason: "sensitive" } | { reason: "no_model" } | { reason: "loading" } | { reason: "unsupported" } |
@@ -3233,6 +3258,16 @@ export type PageAssistPauseV1 =
 /**  The person used the page; Continue re-reads it (`page_assist_resume`). */
 "took_over";
 
+/**  Whether a chat asks before it reads personal data or changes something. */
+export type PageAssistPermissionV1 =
+/**  Ask before anything that reads personal data or changes something. */
+"always_ask" |
+/**
+ *  Run safe actions without asking. Sending, deleting and anything that
+ *  leaves this computer still ask.
+ */
+"always_allow";
+
 /**  What the reply is doing now, for its working line. */
 export type PageAssistPhaseV1 =
 /**  Reading a page; `site` such as news.ycombinator.com. */
@@ -3263,9 +3298,28 @@ export type PageAssistPickV1 = {
 	host: string,
 };
 
+/**  One label and value on a tool card, such as a mail's To line. */
+export type PageAssistPreviewRowV1 = {
+	label: string,
+	value: string,
+};
+
 export type PageAssistReplyStateV1 = "working" |
 /**  A confirm, a style Apply or a handoff waits on the person. */
 "waiting" | "paused" | "done" | "failed" | "cancelled";
+
+/**  How much a tool call can change, which decides whether it asks. */
+export type PageAssistRiskV1 =
+/**  Reads state that is not personal. */
+"read" |
+/**  Reads personal data (Mail, Calendar, Notes and so on). */
+"read_private" |
+/**  Changes something that can be undone. */
+"change" |
+/**  Changes something that cannot be undone. */
+"destructive" |
+/**  Leaves this computer. */
+"outward";
 
 /**
  *  Everything the panel needs for a Space and the tab in front. Read on
@@ -3339,6 +3393,40 @@ export type PageAssistSuggestionV1 = "summarize" | "key_points" | "key_numbers" 
 "darker" |
 /**  Larger, easier-to-read text on this site. */
 "readable";
+
+/**  One chat tab of the strip. */
+export type PageAssistTabV1 = {
+	id: string,
+	title: string,
+	/**  The chat is answering now. */
+	running: boolean,
+	/**  The chat waits for the person (a tool to allow or decline). */
+	waiting: boolean,
+	pinned: boolean,
+	permission: PageAssistPermissionV1,
+};
+
+/**  The Zephium surface a tool reads or changes. */
+export type PageAssistToolSourceV1 = "browser" | "pdf" | "mail" | "calendar" | "notes" | "tasks" | "bookmarks" | "history" | "downloads" | "settings" | "sandbox";
+
+/**  Where a tool call stands. */
+export type PageAssistToolStateV1 =
+/**  Waiting for the person to allow or decline. */
+"asking" | "running" | "done" | "declined" | "refused" | "failed";
+
+/**
+ *  A tool call shown in a reply: what it is, what it may change, its rows and
+ *  an optional body (a result, or the text of an email to send).
+ */
+export type PageAssistToolV1 = {
+	name: string,
+	source: PageAssistToolSourceV1,
+	risk: PageAssistRiskV1,
+	label: string,
+	rows: PageAssistPreviewRowV1[],
+	body: string | null,
+	state: PageAssistToolStateV1,
+};
 
 /**
  *  Closed page capability names rendered by browser-owned chrome. Native
