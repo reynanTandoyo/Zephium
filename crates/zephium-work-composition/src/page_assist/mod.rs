@@ -5,6 +5,8 @@
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]
 
 mod agent;
+mod app_run;
+pub mod app_tools;
 mod fault;
 pub mod port;
 pub mod session_port;
@@ -249,6 +251,8 @@ struct Shared {
     ports: Ports,
     /// The chat store, set once after construction; `NoSessions` until then.
     sessions: OnceLock<Arc<dyn session_port::SessionStore>>,
+    /// The app tools, set once after construction; none until then.
+    app_tools: OnceLock<Arc<dyn app_tools::AppTools>>,
 }
 
 /// The assistant's service.
@@ -345,6 +349,7 @@ impl PageAssist {
                 state: Mutex::new(State::default()),
                 ports,
                 sessions: OnceLock::new(),
+                app_tools: OnceLock::new(),
             }),
         }
     }
@@ -362,6 +367,22 @@ impl PageAssist {
         match self.shared.sessions.get() {
             Some(store) => Arc::clone(store),
             None => Arc::new(session_port::NoSessions),
+        }
+    }
+
+    /// Gives the service the app tools. The first set is kept; a later call
+    /// changes nothing.
+    pub fn set_app_tools(&self, tools: Arc<dyn app_tools::AppTools>) {
+        // A second set is dropped on purpose: the first one wins.
+        let _ = self.shared.app_tools.set(tools);
+    }
+
+    /// The app tools: the ones set with [`PageAssist::set_app_tools`], or
+    /// [`app_tools::NoAppTools`] when none were set.
+    pub fn app_tools(&self) -> Arc<dyn app_tools::AppTools> {
+        match self.shared.app_tools.get() {
+            Some(tools) => Arc::clone(tools),
+            None => Arc::new(app_tools::NoAppTools),
         }
     }
 

@@ -3160,3 +3160,45 @@ async fn a_chat_is_saved_before_it_leaves_memory() {
     );
     assert!(stored_text(&h, &first).contains("Keep me"));
 }
+
+struct OneAppTool(&'static str);
+
+impl app_tools::AppTools for OneAppTool {
+    fn specs(&self) -> Vec<app_tools::ToolSpec> {
+        vec![app_tools::ToolSpec {
+            def: zephium_core::work::model::WorkModelTool {
+                name: self.0.into(),
+                description: String::new(),
+                schema: json!({}),
+                strict: true,
+            },
+            source: app_tools::Source::Notes,
+            risk: app_tools::Risk::Read,
+        }]
+    }
+
+    fn preview<'a>(
+        &'a self,
+        _request: &'a app_tools::ToolRequest,
+    ) -> BoxFuture<'a, Result<app_tools::ToolPreview, app_tools::ToolRefusal>> {
+        Box::pin(async { Ok(app_tools::ToolPreview::default()) })
+    }
+
+    fn run<'a>(
+        &'a self,
+        _request: &'a app_tools::ToolRequest,
+    ) -> BoxFuture<'a, Result<app_tools::ToolOutput, app_tools::ToolRefusal>> {
+        Box::pin(async { Ok(app_tools::ToolOutput::default()) })
+    }
+}
+
+#[test]
+fn the_first_app_tools_set_on_the_service_are_kept() {
+    let service = harness(Vec::new()).service;
+    assert!(service.app_tools().specs().is_empty(), "none until set");
+    service.set_app_tools(Arc::new(OneAppTool("first")));
+    service.set_app_tools(Arc::new(OneAppTool("second")));
+    let specs = service.app_tools().specs();
+    assert_eq!(specs.len(), 1);
+    assert_eq!(specs[0].def.name, "first");
+}
