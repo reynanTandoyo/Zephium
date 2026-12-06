@@ -718,6 +718,7 @@ mod manager_choice_tests {
             profile,
             choice(&["kee", "bw"], Some("bw"), &[("example.com", "kee")]),
             || true,
+            |_| true,
         )
         .unwrap();
         let read = extensions.registry(profile);
@@ -834,6 +835,196 @@ mod manager_choice_tests {
         } else {
             assert_eq!(choice_gate(), Err(super::super::UNAVAILABLE.to_owned()));
         }
+    }
+
+    fn limited(list: &[&str]) -> Access {
+        Access::Sites {
+            sites: list.iter().map(|site| (*site).to_owned()).collect(),
+        }
+    }
+
+    fn prefs_for(managers: &[&str], entries: &[(&str, &str)]) -> ManagerPrefs {
+        ManagerPrefs {
+            managers: managers.iter().map(|id| (*id).to_owned()).collect(),
+            sites: entries
+                .iter()
+                .map(|(site, id)| ((*site).to_owned(), (*id).to_owned()))
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn only_a_named_manager_is_planned() {
+        let prefs = prefs_for(&["bw"], &[]);
+        assert_eq!(plan_for(&prefs, "kee", &Access::All), None);
+        assert_eq!(
+            plan_for(&prefs, "bw", &Access::All),
+            Some(ManagerPlan {
+                access: Access::All,
+                saved_access: None,
+            })
+        );
+    }
+
+    #[test]
+    fn a_default_on_its_own_changes_no_other_managers_access() {
+        let prefs = ManagerPrefs {
+            default: Some("bw".to_owned()),
+            ..prefs_for(&["bw", "kee"], &[])
+        };
+        assert_eq!(
+            plan_for(&prefs, "kee", &limited(&["a.com", "b.com"])),
+            Some(ManagerPlan {
+                access: limited(&["a.com", "b.com"]),
+                saved_access: None,
+            })
+        );
+    }
+
+    #[test]
+    fn a_site_entry_takes_the_site_off_other_limited_managers_only() {
+        let prefs = prefs_for(&["bw", "kee"], &[("example.com", "kee")]);
+        assert_eq!(
+            plan_for(&prefs, "bw", &limited(&["example.com", "foo.com"])),
+            Some(ManagerPlan {
+                access: limited(&["foo.com"]),
+                saved_access: Some(limited(&["example.com", "foo.com"])),
+            })
+        );
+        assert_eq!(
+            plan_for(&prefs, "kee", &limited(&["example.com"])),
+            Some(ManagerPlan {
+                access: limited(&["example.com"]),
+                saved_access: None,
+            })
+        );
+        assert_eq!(
+            plan_for(&prefs, "bw", &Access::All),
+            Some(ManagerPlan {
+                access: Access::All,
+                saved_access: None,
+            })
+        );
+    }
+
+    #[test]
+    fn planned_sites_are_sorted_and_without_duplicates() {
+        let prefs = prefs_for(&["bw", "kee"], &[("b.com", "kee")]);
+        assert_eq!(
+            plan_for(
+                &prefs,
+                "bw",
+                &limited(&["c.com", "a.com", "b.com", "a.com"])
+            ),
+            Some(ManagerPlan {
+                access: limited(&["a.com", "c.com"]),
+                saved_access: Some(limited(&["c.com", "a.com", "b.com", "a.com"])),
+            })
+        );
+    }
+
+    #[test]
+    fn saved_access_is_restored_when_the_entry_goes_and_never_overwritten() {
+        let mut prefs = prefs_for(&["bw", "kee"], &[]);
+        prefs
+            .saved_access
+            .insert("bw".to_owned(), limited(&["example.com", "foo.com"]));
+        assert_eq!(
+            plan_for(&prefs, "bw", &limited(&["foo.com"])),
+            Some(ManagerPlan {
+                access: limited(&["example.com", "foo.com"]),
+                saved_access: None,
+            })
+        );
+        let held = ManagerPrefs {
+            sites: BTreeMap::from([("foo.com".to_owned(), "kee".to_owned())]),
+            ..prefs.clone()
+        };
+        assert_eq!(
+            plan_for(&held, "bw", &limited(&["foo.com"])),
+            Some(ManagerPlan {
+                access: limited(&["example.com"]),
+                saved_access: Some(limited(&["example.com", "foo.com"])),
+            })
+        );
+    }
+
+    #[test]
+    fn settling_narrows_a_limited_manager_and_gives_its_access_back() {
+        let mut registry = Registry {
+            extensions: vec![
+                Entry {
+                    access: limited(&["example.com", "foo.com"]),
+                    ..installed("bw")
+                },
+                Entry {
+                    access: limited(&["example.com"]),
+                    ..installed("kee")
+                },
+            ],
+            prefs: prefs_for(&["bw", "kee"], &[("example.com", "kee")]),
+        };
+        settle_choice(&mut registry);
+        assert_eq!(registry.extensions[0].access, limited(&["foo.com"]));
+        assert_eq!(registry.extensions[1].access, limited(&["example.com"]));
+        assert_eq!(
+            registry.prefs.saved_access,
+            BTreeMap::from([("bw".to_owned(), limited(&["example.com", "foo.com"]))])
+        );
+        registry.prefs.sites.clear();
+        settle_choice(&mut registry);
+        assert_eq!(
+            registry.extensions[0].access,
+            limited(&["example.com", "foo.com"])
+        );
+        assert!(registry.prefs.saved_access.is_empty());
+    }
+
+    #[test]
+    fn removing_a_manager_gives_the_others_their_access_back() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = ProfileId::from(6);
+        let extensions = webext_in(&root);
+        let registry = Registry {
+            extensions: vec![
+                Entry {
+                    access: limited(&["foo.com"]),
+                    ..installed("bw")
+                },
+                Entry {
+                    access: limited(&["example.com"]),
+                    ..installed("kee")
+                },
+            ],
+            prefs: ManagerPrefs {
+                saved_access: BTreeMap::from([(
+                    "bw".to_owned(),
+                    limited(&["example.com", "foo.com"]),
+                )]),
+                ..prefs_for(&["bw", "kee"], &[("example.com", "kee")])
+            },
+        };
+        extensions.save(profile, &registry).unwrap();
+        execute_mutation(
+            root.path().to_owned(),
+            profile,
+            RegistryMutation::Uninstall {
+                id: "kee".to_owned(),
+            },
+            || true,
+            |_| true,
+        )
+        .unwrap();
+        let read = extensions.registry(profile);
+        assert_eq!(read.extensions.len(), 1);
+        assert_eq!(
+            read.extensions[0].access,
+            limited(&["example.com", "foo.com"])
+        );
+        assert_eq!(read.prefs.managers, vec!["bw"]);
+        assert!(read.prefs.sites.is_empty());
+        assert!(read.prefs.saved_access.is_empty());
     }
 }
 
@@ -1130,8 +1321,13 @@ fn execute_mutation(
             registry.extensions[position].pinned = pinned;
             return extensions.save_existing(profile, &registry).map(|()| false);
         }
-        RegistryMutation::Uninstall { .. } => Some(registry.extensions.remove(position)),
+        RegistryMutation::Uninstall { .. } => {
+            let removed = registry.extensions.remove(position);
+            registry.prefs.forget(&removed.id);
+            Some(removed)
+        }
     };
+    settle_choice(&mut registry);
     extensions.save_existing(profile, &registry)?;
     if let Some(entry) = removed {
         // Keep packages until the next launch: native may need to load one to erase its data.
@@ -1283,19 +1479,120 @@ fn checked_site(site: &str) -> Result<String, String> {
     Ok(host)
 }
 
-/// Writes a checked choice into the profile registry. Applying it to the
-/// prepared packages comes in a later step.
+impl ManagerPrefs {
+    /// Drops what the choice holds for an extension that was removed.
+    fn forget(&mut self, id: &str) {
+        self.managers.retain(|manager| manager != id);
+        if self.default.as_deref() == Some(id) {
+            self.default = None;
+        }
+        self.sites.retain(|_, owner| owner.as_str() != id);
+        self.saved_access.remove(id);
+    }
+}
+
+/// One manager's access as the choice plans it.
+#[derive(Debug, PartialEq, Eq)]
+struct ManagerPlan {
+    access: Access,
+    /// The access to keep for when the choice ends, or `None` when nothing needs keeping.
+    saved_access: Option<Access>,
+}
+
+/// Plans a manager's access under the choice. The base is the access the person
+/// set, which is the saved one while the choice holds it, otherwise `live`. A
+/// site entry naming one manager takes that site off every other manager that is
+/// limited to a list of sites. A manager with access to every site keeps it, and
+/// a default on its own changes no access (docs/fork-password-managers.md).
+/// `None` for a manager the choice does not name.
+fn plan_for(prefs: &ManagerPrefs, id: &str, live: &Access) -> Option<ManagerPlan> {
+    if !prefs.managers.iter().any(|manager| manager == id) {
+        return None;
+    }
+    let base = prefs
+        .saved_access
+        .get(id)
+        .cloned()
+        .unwrap_or_else(|| live.clone());
+    let access = match &base {
+        Access::Sites { sites } => {
+            let mut kept: Vec<String> = sites
+                .iter()
+                .filter(|site| prefs.sites.get(*site).is_none_or(|owner| owner == id))
+                .cloned()
+                .collect();
+            kept.sort();
+            kept.dedup();
+            Access::Sites { sites: kept }
+        }
+        other => other.clone(),
+    };
+    Some(if access == base {
+        ManagerPlan {
+            access: base,
+            saved_access: None,
+        }
+    } else {
+        ManagerPlan {
+            access,
+            saved_access: Some(base),
+        }
+    })
+}
+
+/// Brings every manager's access in line with the choice. A manager the choice
+/// no longer names gets back the access it saved; a named one gets its plan.
+/// The caller re-prepares the packages afterwards.
+fn settle_choice(registry: &mut Registry) {
+    let stale: Vec<String> = registry
+        .prefs
+        .saved_access
+        .keys()
+        .filter(|id| !registry.prefs.managers.contains(*id))
+        .cloned()
+        .collect();
+    for id in stale {
+        let Some(saved) = registry.prefs.saved_access.remove(&id) else {
+            continue;
+        };
+        if let Some(entry) = registry.extensions.iter_mut().find(|entry| entry.id == id) {
+            entry.access = saved;
+        }
+    }
+    let managers = registry.prefs.managers.clone();
+    for id in managers {
+        let Some(entry) = registry.extensions.iter_mut().find(|entry| entry.id == id) else {
+            continue;
+        };
+        let Some(plan) = plan_for(&registry.prefs, &id, &entry.access) else {
+            continue;
+        };
+        entry.access = plan.access;
+        match plan.saved_access {
+            Some(saved) => {
+                registry.prefs.saved_access.insert(id, saved);
+            }
+            None => {
+                registry.prefs.saved_access.remove(&id);
+            }
+        }
+    }
+}
+
+/// Writes a checked choice into the profile registry, settles every manager's
+/// access under it and re-prepares the packages.
 fn execute_choice(
     root: PathBuf,
     profile: ProfileId,
     choice: ManagerChoice,
     active: impl Fn() -> bool,
+    dispatch: impl FnOnce(zephium_app::Command) -> bool,
 ) -> Result<(), String> {
     let extensions = WebExtensions {
         root,
         state: Default::default(),
     };
-    let _publication = PUBLICATION
+    let publication = PUBLICATION
         .lock()
         .map_err(|_| "Extension state is unavailable.")?;
     if !active() {
@@ -1303,7 +1600,11 @@ fn execute_choice(
     }
     let mut registry = extensions.registry(profile);
     registry.prefs = checked_choice(&choice, &registry.extensions, &registry.prefs)?;
-    extensions.save_existing(profile, &registry)
+    settle_choice(&mut registry);
+    extensions.save_existing(profile, &registry)?;
+    drop(publication);
+    extensions.apply_with(profile, &mut registry, active, dispatch);
+    Ok(())
 }
 
 /// Saves which manager acts on which site.
@@ -1315,11 +1616,16 @@ pub(in crate::webext) async fn set_manager_prefs(
     choice_gate()?;
     let profile = target(shell, None).await?.profile;
     let active = shell.callback_handle();
+    let dispatch = active.clone();
     let root = extensions.root.clone();
     crate::webext::publication(move || {
-        execute_choice(root, profile, choice, move || {
-            active.is_accepting_commands()
-        })
+        execute_choice(
+            root,
+            profile,
+            choice,
+            move || active.is_accepting_commands(),
+            move |command| dispatch.dispatch(command),
+        )
     })
     .await
 }
