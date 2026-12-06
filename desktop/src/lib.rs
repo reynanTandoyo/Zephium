@@ -91,6 +91,8 @@ mod keymap;
 mod launcher_trigger;
 // Fork (T-0008): AI apps on this computer as model backends.
 mod ai_apps;
+#[cfg(feature = "work-product")]
+mod assist_store;
 mod calendar;
 #[cfg(target_os = "linux")]
 mod linux_global_shortcuts;

@@ -191,8 +191,7 @@ struct Live {
     /// The chat's stored permission mode (`always_ask` or `always_allow`), as
     /// last read from the session store.
     permission: Option<String>,
-    /// The chat's latest compaction checkpoint. Read by the compaction task.
-    #[allow(dead_code)]
+    /// The chat's latest compaction checkpoint.
     checkpoint: Option<zephium_page_assist::context::Checkpoint>,
     /// The chat was opened from the old `chats` table and its row there has not
     /// been removed yet: the first save that succeeds moves it over.
@@ -1881,7 +1880,18 @@ impl PageAssist {
                 return;
             }
             let view = chat.view();
-            let from = live.saved.saturating_sub(2).max(chat.base());
+            // Never before the latest checkpoint: the store refuses a rewrite
+            // of messages its summary stands for.
+            let from = live
+                .saved
+                .saturating_sub(2)
+                .max(chat.base())
+                .max(
+                    live.checkpoint
+                        .as_ref()
+                        .map_or(0, |checkpoint| checkpoint.up_to),
+                )
+                .min(live.saved);
             let skip = usize::try_from(from - chat.base()).unwrap_or(usize::MAX);
             let mut messages = Vec::new();
             for message in chat.all_messages().skip(skip) {

@@ -1248,6 +1248,7 @@ mod product {
             store.app_setting("ui.reduce-motion").as_deref() == Some("true"),
             std::sync::atomic::Ordering::Relaxed,
         );
+        let store_for_chats = store.clone();
         let service = PageAssist::new(Ports {
             page: Arc::new(DesktopPage { engine }),
             tabs: Arc::new(DesktopTabs(app.clone(), store.clone())),
@@ -1262,6 +1263,7 @@ mod product {
             mail: Arc::new(DesktopMail),
             diagnostics: Arc::new(Log),
         });
+        service.set_sessions(Arc::new(crate::assist_store::ForkSessions(store_for_chats)));
         let _ = SERVICE.set(service);
     }
 
