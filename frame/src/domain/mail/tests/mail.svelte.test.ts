@@ -930,6 +930,106 @@ test("system folders are protected and labels are not", async () => {
 // Choosing several conversations (T-358) ------------------------------------
 
 /** Five single-message conversations in one inbox, newest first: uids 5..1. */
+// Background reads of the Inbox and Sent (T-397) ----------------------------
+
+async function inboxSentWork() {
+  host.accounts.mockReturnValue(ok([account("a1")]));
+  host.folders.mockReturnValue(
+    ok([folder("INBOX", "inbox"), folder("Sent", "sent"), folder("Work")]),
+  );
+  host.messages.mockImplementation(() => page([message(1)]));
+  const store = new MailStore();
+  await store.start();
+  return store;
+}
+
+const readFolders = () => host.messages.mock.calls.map((call) => call[1]);
+
+test("Inbox and Sent are read two seconds after the folders arrive, one at a time", async () => {
+  vi.useFakeTimers();
+  const store = await inboxSentWork();
+  await store.select("a1", "Work");
+  host.messages.mockClear();
+  // The Inbox read stays open until the test answers it: Sent must wait for it.
+  let answer!: () => void;
+  host.messages.mockImplementationOnce(
+    () => new Promise((resolve) => (answer = () => resolve(page([message(1)])))),
+  );
+  await vi.advanceTimersByTimeAsync(1_999);
+  expect(host.messages).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(readFolders()).toEqual(["INBOX"]);
+  answer();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(readFolders()).toEqual(["INBOX", "Sent"]);
+  expect(host.messages).toHaveBeenLastCalledWith("a1", "Sent", { before_uid: null, limit: 50 });
+  store.dispose();
+  vi.useRealTimers();
+});
+
+test("the folder on screen is not read in the background", async () => {
+  vi.useFakeTimers();
+  const store = await inboxSentWork();
+  host.messages.mockClear();
+  // The combined inbox is on screen: only Sent is read.
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(readFolders()).toEqual(["Sent"]);
+  store.dispose();
+  vi.useRealTimers();
+});
+
+test("no background read starts while a list load is pending", async () => {
+  vi.useFakeTimers();
+  const store = await inboxSentWork();
+  host.messages.mockClear();
+  host.messages.mockImplementation(() => new Promise(() => {}));
+  void store.select("a1", "Work");
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(readFolders()).toEqual(["Work"]);
+  store.dispose();
+  vi.useRealTimers();
+});
+
+test("a folder is not read again in the background within a minute", async () => {
+  vi.useFakeTimers();
+  const store = await inboxSentWork();
+  await store.select("a1", "Work");
+  host.messages.mockClear();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(readFolders()).toEqual(["INBOX", "Sent"]);
+  // A counts event reads the folders again; the same two stay unread for a minute.
+  host.changed?.({ payload: { account: "a1", kind: "counts", folder: null } });
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(readFolders()).toEqual(["INBOX", "Sent"]);
+  await vi.advanceTimersByTimeAsync(60_000);
+  host.changed?.({ payload: { account: "a1", kind: "counts", folder: null } });
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(readFolders()).toEqual(["INBOX", "Sent", "INBOX", "Sent"]);
+  store.dispose();
+  vi.useRealTimers();
+});
+
+test("dispose cancels background reads that are waiting or still in flight", async () => {
+  vi.useFakeTimers();
+  const store = await inboxSentWork();
+  await store.select("a1", "Work");
+  host.messages.mockClear();
+  store.dispose();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(host.messages).not.toHaveBeenCalled();
+
+  const second = await inboxSentWork();
+  await second.select("a1", "Work");
+  host.messages.mockClear();
+  host.messages.mockImplementationOnce(() => new Promise(() => {}));
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(readFolders()).toEqual(["INBOX"]);
+  second.dispose();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(readFolders()).toEqual(["INBOX"]);
+  vi.useRealTimers();
+});
+
 async function fiveThreads() {
   host.accounts.mockReturnValue(ok([account("a1")]));
   host.folders.mockReturnValue(ok([folder("INBOX", "inbox"), folder("Work")]));

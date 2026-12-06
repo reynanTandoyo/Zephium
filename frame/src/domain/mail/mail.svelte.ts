@@ -1,4 +1,4 @@
-import { SvelteSet } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { commands } from "$shared/ipc/bindings";
 import type {
   MailAccountUpdateV1,
@@ -28,6 +28,11 @@ import { ComposeSession } from "./compose.svelte";
 import { buildThreads, rowKey, type MailRow, type MailThread } from "./thread";
 
 const PAGE_SIZE = 50;
+/** Background reads start this long after a folder list arrives (T-397). */
+const PREFETCH_DELAY_MS = 2_000;
+/** A folder is not read again in the background within this window. */
+const PREFETCH_GAP_MS = 60_000;
+const PREFETCH_KEYS = 64;
 /** The combined view over every account's inbox. */
 export const ALL_INBOXES = "*";
 
@@ -178,6 +183,14 @@ export class MailStore {
   private openSequence = 0;
   private refreshQueued = false;
   private lifetime = new AbortController();
+  /** When each folder was last read in the background, by `account/folder`. */
+  private prefetched = new SvelteMap<string, number>();
+  /** Accounts whose Inbox and Sent wait to be read in the background. */
+  private prefetchQueue = new SvelteSet<string>();
+  private prefetchTimer: ReturnType<typeof setTimeout> | null = null;
+  private prefetchRunning = false;
+  /** List reads in flight; a background read waits while this is above zero. */
+  private listReads = 0;
 
   /** Subscribes before the first read so a change in between is not lost. */
   async start() {
@@ -220,6 +233,10 @@ export class MailStore {
     this.pendingLink = null;
     this.compose?.dispose();
     this.compose = null;
+    if (this.prefetchTimer !== null) clearTimeout(this.prefetchTimer);
+    this.prefetchTimer = null;
+    this.prefetchQueue.clear();
+    this.prefetched.clear();
     this.rows = [];
     this.open = null;
     this.accounts = [];
@@ -290,7 +307,77 @@ export class MailStore {
     if (fresh) this.cut = false;
     this.folderFailures = this.folderFailures.filter((id) => id !== account);
     this.folders = { ...this.folders, [account]: outcome.value };
+    this.queuePrefetch(account);
     return true;
+  }
+
+  /**
+   * Reads the account's Inbox and Sent in the background once its folders have
+   * arrived, so opening them is served from the cache (T-397). Repeated folder
+   * reads inside the delay share one run.
+   */
+  private queuePrefetch(account: string) {
+    this.prefetchQueue.add(account);
+    if (this.prefetchTimer !== null) return;
+    this.prefetchTimer = setTimeout(() => {
+      this.prefetchTimer = null;
+      void this.runPrefetch();
+    }, PREFETCH_DELAY_MS);
+  }
+
+  /** Works through the queue one folder at a time; stops when the store is disposed. */
+  private async runPrefetch() {
+    if (this.prefetchRunning) return;
+    this.prefetchRunning = true;
+    const generation = this.generation;
+    try {
+      while (this.active && generation === this.generation) {
+        const account = this.prefetchQueue.values().next().value;
+        if (account === undefined) break;
+        this.prefetchQueue.delete(account);
+        for (const role of ["inbox", "sent"] as const) {
+          const folder = this.roleFolder(account, role);
+          if (!folder) continue;
+          await this.prefetch(account, folder.path);
+          if (!this.active || generation !== this.generation) return;
+        }
+      }
+    } finally {
+      this.prefetchRunning = false;
+    }
+  }
+
+  /**
+   * Reads a folder's first page so the cache holds it before the person opens
+   * it (T-397). The backend stores the answer, so it is dropped here. Skipped
+   * while a list load is pending, for a folder on screen, and for a folder read
+   * within the last minute. It never changes the list or the failure state.
+   */
+  async prefetch(account: string, folder: string): Promise<void> {
+    if (this.listReads > 0) return;
+    const onScreen = this.sources().some(
+      (source) => source.account === account && source.folder === folder,
+    );
+    if (onScreen) return;
+    const key = `${account}/${folder}`;
+    const now = Date.now();
+    const last = this.prefetched.get(key);
+    if (last !== undefined && now - last < PREFETCH_GAP_MS) return;
+    this.prefetched.delete(key);
+    this.prefetched.set(key, now);
+    if (this.prefetched.size > PREFETCH_KEYS) {
+      const oldest = this.prefetched.keys().next().value;
+      if (oldest !== undefined) this.prefetched.delete(oldest);
+    }
+    try {
+      await callMail(
+        () => commands.mailMessages(account, folder, { before_uid: null, limit: PAGE_SIZE }),
+        READ_TIMEOUT,
+        this.lifetime.signal,
+      );
+    } catch {
+      // Best effort: a background read that fails changes nothing the person sees.
+    }
   }
 
   /** Refreshes folders and the current list in the background without switching to 'loading'. */
@@ -350,6 +437,15 @@ export class MailStore {
 
   /** Reads the first page (or the search) of every source. */
   async loadList(quiet = false) {
+    this.listReads++;
+    try {
+      await this.readList(quiet);
+    } finally {
+      this.listReads--;
+    }
+  }
+
+  private async readList(quiet: boolean) {
     const sequence = ++this.listSequence;
     const generation = this.generation;
     const sources = this.sources();
