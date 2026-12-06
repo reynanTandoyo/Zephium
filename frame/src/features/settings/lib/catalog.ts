@@ -1,5 +1,26 @@
 import * as m from "$shared/i18n/messages";
+import { getLocale } from "$shared/i18n/runtime";
+import { timeOptions } from "$domain/time";
 import { TIME_ZONES, zoneLabel } from "./time-zones";
+
+/** Half-hour steps from 00:00 to 23:30 for the Calendar working hours, labelled
+ *  in the chosen time format. The end list is narrowed to later times by the page. */
+function workTimeOptions() {
+  return Array.from({ length: 48 }, (_, step) => {
+    const hour = Math.floor(step / 2);
+    const minute = step % 2 === 0 ? 0 : 30;
+    return {
+      value: `${String(hour).padStart(2, "0")}:${minute === 0 ? "00" : "30"}`,
+      label: () =>
+        new Intl.DateTimeFormat(getLocale(), {
+          hour: "2-digit",
+          minute: "2-digit",
+          ...timeOptions(),
+        }).format(new Date(2026, 0, 1, hour, minute)),
+    };
+  });
+}
+
 export const fields = {
   "privacy.cleanup": {
     preview: true,
@@ -829,6 +850,26 @@ export const fields = {
       { value: "", label: m.calendar_time_zone_system },
       ...TIME_ZONES.map((zone) => ({ value: zone, label: () => zoneLabel(zone) })),
     ],
+  },
+  "calendar.work_days": {
+    section: "calendar",
+    label: m.calendar_work_days,
+    description: m.calendar_working_hours_help,
+    initial: "1,2,3,4,5",
+  },
+  "calendar.work_start": {
+    section: "calendar",
+    label: m.calendar_work_start,
+    description: m.calendar_working_hours_help,
+    initial: "09:00",
+    options: workTimeOptions(),
+  },
+  "calendar.work_end": {
+    section: "calendar",
+    label: m.calendar_work_end,
+    description: m.calendar_working_hours_help,
+    initial: "17:00",
+    options: workTimeOptions(),
   },
   "calendar.enabled": {
     section: "features",
