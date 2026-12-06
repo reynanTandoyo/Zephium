@@ -202,6 +202,121 @@ async fn dropping_a_call_ends_the_app() {
     assert!(started.elapsed() < Duration::from_secs(5));
 }
 
+/// One Claude call of the fake in `mode`, with the time each event arrived and
+/// the time the call returned.
+async fn streamed_call(
+    mode: &str,
+    prompt: &str,
+    choice: WorkModelToolChoice,
+) -> (
+    Result<zephium_core::work::model::WorkModelOutcome, WorkModelError>,
+    Vec<(Instant, WorkModelEvent)>,
+    Instant,
+) {
+    let (_keep, program) = fake_copy("claude", mode);
+    let client = CliModelClient::new(CliApp::ClaudeCode, program)
+        .unwrap()
+        .with_timeout(LONG);
+    let seen = Mutex::new(Vec::new());
+    let events = |event: WorkModelEvent| seen.lock().unwrap().push((Instant::now(), event));
+    let result = client
+        .call(request(CliApp::ClaudeCode, prompt, choice), &events)
+        .await;
+    let finished = Instant::now();
+    (result, seen.into_inner().unwrap(), finished)
+}
+
+/// The text of every text event, in order.
+fn streamed_text(events: &[(Instant, WorkModelEvent)]) -> String {
+    events
+        .iter()
+        .filter_map(|(_, event)| match event {
+            WorkModelEvent::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn claude_text_streams_before_the_run_ends_and_is_never_repeated() {
+    let (outcome, events, finished) =
+        streamed_call("stream", "just talk", WorkModelToolChoice::Auto).await;
+    let outcome = outcome.unwrap();
+    // The fake waits 1.2 s after its first partial line, so the first piece
+    // reached the page while the app was still running.
+    let (first, _) = events.first().expect("a streamed piece");
+    assert!(finished.duration_since(*first) >= Duration::from_secs(1));
+    assert!(events.len() >= 2, "the answer came in pieces");
+    // Pieces plus the tail make the answer, exactly once.
+    assert_eq!(streamed_text(&events), "Hello from the fake.");
+    assert!(matches!(
+        &outcome.assistant[..],
+        [WorkModelPart::Text(text)] if text == "Hello from the fake."
+    ));
+}
+
+#[tokio::test]
+async fn streamed_runs_keep_usage_and_the_same_errors() {
+    let (outcome, _, _) = streamed_call("stream", "just talk", WorkModelToolChoice::Auto).await;
+    let usage = outcome.unwrap().usage;
+    assert_eq!(usage.input_tokens, 42);
+    assert_eq!(usage.cached_input_tokens, 30);
+    assert_eq!(usage.cache_write_input_tokens, 2);
+    assert_eq!(usage.output_tokens, 4);
+    assert_eq!(usage.cost_micros, Some(0));
+    for prompt in ["FAKE_LIMIT", "FAKE_LOGIN"] {
+        // Partial text came out before the error result; the error is the same
+        // as without streaming, and no tool call is ever made from the stream.
+        let (streamed, events, _) =
+            streamed_call("stream", prompt, WorkModelToolChoice::Auto).await;
+        let (plain, _) = call(CliApp::ClaudeCode, prompt, WorkModelToolChoice::Auto, LONG).await;
+        assert!(streamed.is_err(), "{prompt}");
+        assert_eq!(streamed.err(), plain.err(), "{prompt}");
+        assert!(!events
+            .iter()
+            .any(|(_, event)| matches!(event, WorkModelEvent::ToolCall(_))));
+    }
+}
+
+#[tokio::test]
+async fn garbage_partial_lines_do_not_break_the_streamed_result() {
+    let (outcome, events, _) =
+        streamed_call("stream_garbage", "just talk", WorkModelToolChoice::Auto).await;
+    let outcome = outcome.unwrap();
+    assert_eq!(streamed_text(&events), "Hello from the fake.");
+    assert!(matches!(
+        &outcome.assistant[..],
+        [WorkModelPart::Text(text)] if text == "Hello from the fake."
+    ));
+}
+
+#[tokio::test]
+async fn a_streamed_draft_that_differs_is_not_followed_by_the_answer() {
+    let (outcome, events, _) =
+        streamed_call("stream_mismatch", "just talk", WorkModelToolChoice::Auto).await;
+    let outcome = outcome.unwrap();
+    // What streamed is the draft exactly; nothing extra is emitted at the end,
+    // while the stored answer is the final result.
+    assert_eq!(streamed_text(&events), "Draft answer.");
+    assert!(matches!(
+        &outcome.assistant[..],
+        [WorkModelPart::Text(text)] if text == "Hello from the fake."
+    ));
+}
+
+#[tokio::test]
+async fn streamed_tool_calls_come_after_the_streamed_text_once() {
+    let (outcome, events, _) =
+        streamed_call("stream", "please FAKE_CALL", WorkModelToolChoice::Required).await;
+    let outcome = outcome.unwrap();
+    assert_eq!(outcome.stop, WorkModelStop::ToolUse);
+    assert_eq!(streamed_text(&events), "Calling.");
+    assert!(matches!(
+        events.last(),
+        Some((_, WorkModelEvent::ToolCall(call))) if call.name == "open_page"
+    ));
+}
+
 fn fake_copy(name: &str, mode: &str) -> (tempfile::TempDir, PathBuf) {
     let folder = tempfile::tempdir().unwrap();
     let program = folder

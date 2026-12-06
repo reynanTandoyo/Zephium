@@ -20,9 +20,6 @@ mod client;
 mod locate;
 mod prompt;
 mod spawn;
-// Used by the streaming client of this milestone (T-545); until it lands only
-// the tests call it, so the dead-code lint is silenced for this one module.
-#[allow(dead_code)]
 mod stream;
 
 pub use client::CliModelClient;

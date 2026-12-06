@@ -22,6 +22,52 @@ fn after(args: &[String], flag: &str) -> Option<String> {
     args.get(index + 1).cloned()
 }
 
+/// Claude-style stream-json lines for the answer, before its `result` line.
+/// Modes (the `.mode` file next to the program): `stream` prints the answer
+/// JSON as two `input_json_delta` lines with a pause between; `stream_garbage`
+/// prints unreadable and unrelated partial lines first; `stream_mismatch`
+/// streams a draft that is not a prefix of the final answer.
+fn stream_lines(mode: &str, answer: &serde_json::Value) {
+    let delta = |partial: &str| {
+        serde_json::json!({"type": "stream_event", "event": {
+            "type": "content_block_delta", "index": 0,
+            "delta": {"type": "input_json_delta", "partial_json": partial},
+        }})
+        .to_string()
+    };
+    println!(
+        "{}",
+        serde_json::json!({"type": "system", "subtype": "init", "session_id": "fake"})
+    );
+    if mode == "stream_garbage" {
+        println!("this is not json");
+        println!("{{\"type\":\"stream_event\",\"event\":");
+        println!("{{\"type\":\"stream_event\",\"event\":{{\"type\":\"message_stop\"}}}}");
+        println!(
+            "{}",
+            serde_json::json!({"type": "stream_event", "event": {
+                "type": "content_block_delta",
+                "delta": {"type": "input_json_delta", "partial_json": 42},
+            }})
+        );
+    }
+    let whole = if mode == "stream_mismatch" {
+        serde_json::json!({"text": "Draft answer.", "calls": []}).to_string()
+    } else {
+        answer.to_string()
+    };
+    // Three quarters in: the first line already holds part of the text value.
+    let mut cut = whole.len() * 3 / 4;
+    while !whole.is_char_boundary(cut) {
+        cut += 1;
+    }
+    println!("{}", delta(&whole[..cut]));
+    if mode == "stream" {
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+    }
+    println!("{}", delta(&whole[cut..]));
+}
+
 fn first_tool(schema: &str) -> String {
     serde_json::from_str::<serde_json::Value>(schema)
         .ok()
@@ -126,6 +172,9 @@ fn main() {
             serde_json::json!({"event": "result", "result": result})
         );
     } else {
+        if mode.starts_with("stream") {
+            stream_lines(&mode, &structured);
+        }
         let result = match failure {
             Some(error) => {
                 serde_json::json!({"type": "result", "subtype": "success", "is_error": true, "result": error})

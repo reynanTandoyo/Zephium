@@ -137,7 +137,9 @@ impl Live {
 
 /// The decoded value of the top-level `"text"` string of a partial JSON
 /// object, as far as it has arrived. `None` when the key is not there yet,
-/// is not a string, or the object is malformed before it.
+/// is not a string, or the object is malformed before it. Only the tests read
+/// a whole partial object at once; [`Live`] does the streaming.
+#[cfg(test)]
 pub(crate) fn extract_text(partial: &str) -> Option<String> {
     let start = find_text_start(partial)?;
     Some(decode_string_from(partial, start).0)
