@@ -853,6 +853,7 @@ mod tests {
         entries[1].compat.clear();
         let mut registry = crate::webext::Registry {
             extensions: entries,
+            ..Default::default()
         };
         extensions.save(profile, &registry).unwrap();
         std::fs::create_dir(extensions.registry_path(profile).with_extension("json.tmp")).unwrap();
@@ -907,6 +908,7 @@ mod tests {
                 profile,
                 &crate::webext::Registry {
                     extensions: vec![entry.clone()],
+                    ..Default::default()
                 },
             )
             .unwrap();
@@ -1258,6 +1260,7 @@ mod tests {
         .unwrap();
         let captured = crate::webext::Registry {
             extensions: vec![staged.pending.entry.clone()],
+            ..Default::default()
         };
         let mut current = captured.clone();
         current.extensions[0].enabled = false;
@@ -1304,6 +1307,7 @@ mod tests {
         .unwrap();
         let mut current = crate::webext::Registry {
             extensions: vec![installed],
+            ..Default::default()
         };
         assert!(review_is_current(&update.pending, &current));
         current.extensions[0].source.push_str("changed");

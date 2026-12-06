@@ -10,7 +10,7 @@ pub(in crate::webext) use install::{
 };
 pub(in crate::webext) use updates::start_updates;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -21,7 +21,10 @@ use zephium_webext::limits::{self, Platform};
 use zephium_webext::manifest::Manifest;
 use zephium_webext::{archive, crx, permissions, ExtensionId};
 
-use super::{Access, Entry, Original, Registry, WebExtensionView, WebExtensions};
+use super::{
+    Access, AccessResult, Entry, ManagerChoice, ManagerPrefs, Original, Registry, WebExtensionView,
+    WebExtensions,
+};
 
 // Publication, registry joins and pruning share one process-wide lease,
 // including the background update coordinator's WebExtensions instance.
@@ -554,6 +557,287 @@ fn site_host(site: &str) -> Option<String> {
 }
 
 #[cfg(test)]
+mod manager_choice_tests {
+    use super::*;
+
+    fn installed(id: &str) -> Entry {
+        Entry {
+            install: String::new(),
+            id: id.to_owned(),
+            name: id.to_owned(),
+            version: "1.0.0".to_owned(),
+            description: String::new(),
+            enabled: false,
+            package: "package".to_owned(),
+            source: String::new(),
+            prepared_digest: String::new(),
+            compat: String::new(),
+            started: String::new(),
+            permissions: Vec::new(),
+            reviewed_permissions: Vec::new(),
+            publisher_verified: false,
+            native_messaging_granted: false,
+            hosts: Vec::new(),
+            icon: None,
+            held_update: None,
+            access: Access::All,
+            sideloaded: false,
+            pinned: false,
+        }
+    }
+
+    fn choice(managers: &[&str], default: Option<&str>, sites: &[(&str, &str)]) -> ManagerChoice {
+        ManagerChoice {
+            managers: managers.iter().map(|id| (*id).to_owned()).collect(),
+            default: default.map(str::to_owned),
+            sites: sites
+                .iter()
+                .map(|(site, id)| ((*site).to_owned(), (*id).to_owned()))
+                .collect(),
+        }
+    }
+
+    fn webext_in(root: &tempfile::TempDir) -> WebExtensions {
+        WebExtensions {
+            root: root.path().to_owned(),
+            state: Default::default(),
+        }
+    }
+
+    #[test]
+    fn a_valid_choice_is_sorted_canonical_and_keeps_saved_access() {
+        let installed = [installed("bw"), installed("kee")];
+        let current = ManagerPrefs {
+            saved_access: BTreeMap::from([("kee".to_owned(), Access::Click)]),
+            ..Default::default()
+        };
+        let stored = checked_choice(
+            &choice(
+                &["kee", "bw", "bw"],
+                Some("bw"),
+                &[("https://WWW.Example.com/login", "kee")],
+            ),
+            &installed,
+            &current,
+        )
+        .unwrap();
+        assert_eq!(stored.managers, vec!["bw", "kee"]);
+        assert_eq!(stored.default.as_deref(), Some("bw"));
+        assert_eq!(
+            stored.sites,
+            BTreeMap::from([("www.example.com".to_owned(), "kee".to_owned())])
+        );
+        assert_eq!(stored.saved_access, current.saved_access);
+    }
+
+    #[test]
+    fn a_choice_naming_too_much_or_something_unknown_is_refused() {
+        let installed = [installed("bw")];
+        let current = ManagerPrefs::default();
+        let too_many_managers = ManagerChoice {
+            managers: (0..17).map(|n| format!("m{n}")).collect(),
+            ..Default::default()
+        };
+        assert_eq!(
+            checked_choice(&too_many_managers, &installed, &current).unwrap_err(),
+            "Invalid request."
+        );
+        let too_many_sites = ManagerChoice {
+            managers: vec!["bw".to_owned()],
+            sites: (0..65)
+                .map(|n| (format!("s{n}.example.com"), "bw".to_owned()))
+                .collect(),
+            ..Default::default()
+        };
+        assert_eq!(
+            checked_choice(&too_many_sites, &installed, &current).unwrap_err(),
+            "Invalid request."
+        );
+        assert_eq!(
+            checked_choice(&choice(&["gone"], None, &[]), &installed, &current).unwrap_err(),
+            "That extension isn't installed."
+        );
+        assert_eq!(
+            checked_choice(&choice(&["bw"], Some("kee"), &[]), &installed, &current).unwrap_err(),
+            "Invalid request."
+        );
+        assert_eq!(
+            checked_choice(
+                &choice(&["bw"], None, &[("example.com", "kee")]),
+                &installed,
+                &current
+            )
+            .unwrap_err(),
+            "Invalid request."
+        );
+        assert_eq!(
+            checked_choice(
+                &choice(
+                    &["bw"],
+                    None,
+                    &[("Example.com", "bw"), ("example.com", "bw")]
+                ),
+                &installed,
+                &current
+            )
+            .unwrap_err(),
+            "Invalid request."
+        );
+    }
+
+    #[test]
+    fn a_site_is_reduced_to_its_host_and_non_hosts_are_refused() {
+        assert_eq!(
+            checked_site("https://www.Example.com/a?b").unwrap(),
+            "www.example.com"
+        );
+        for site in [
+            "*.example.com",
+            "example",
+            "exa mple.com",
+            "",
+            "bad/../x",
+            "user@example.com",
+        ] {
+            assert!(checked_site(site).is_err(), "{site}");
+        }
+    }
+
+    #[test]
+    fn the_choice_is_written_to_the_registry_file_and_read_back() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = ProfileId::from(1);
+        let extensions = webext_in(&root);
+        let registry = Registry {
+            extensions: vec![installed("bw"), installed("kee")],
+            ..Default::default()
+        };
+        extensions.save(profile, &registry).unwrap();
+        execute_choice(
+            root.path().to_owned(),
+            profile,
+            choice(&["kee", "bw"], Some("bw"), &[("example.com", "kee")]),
+            || true,
+        )
+        .unwrap();
+        let read = extensions.registry(profile);
+        assert_eq!(read.extensions.len(), 2);
+        assert_eq!(read.prefs.managers, vec!["bw", "kee"]);
+        assert_eq!(read.prefs.default.as_deref(), Some("bw"));
+        assert_eq!(
+            read.prefs.sites,
+            BTreeMap::from([("example.com".to_owned(), "kee".to_owned())])
+        );
+    }
+
+    #[test]
+    fn a_registry_from_before_the_choice_loads_with_no_choice() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = ProfileId::from(2);
+        let extensions = webext_in(&root);
+        let file = extensions.registry_path(profile);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, br#"{"extensions":[]}"#).unwrap();
+        assert_eq!(extensions.registry(profile).prefs, ManagerPrefs::default());
+        std::fs::write(&file, br#"{"extensions":[],"prefs":{"managers":["bw"]}}"#).unwrap();
+        let read = extensions.registry(profile).prefs;
+        assert_eq!(read.managers, vec!["bw"]);
+        assert!(read.saved_access.is_empty());
+    }
+
+    #[test]
+    fn saved_access_round_trips_through_the_registry_file() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = ProfileId::from(3);
+        let extensions = webext_in(&root);
+        let saved = BTreeMap::from([(
+            "bw".to_owned(),
+            Access::Sites {
+                sites: vec!["example.com".to_owned()],
+            },
+        )]);
+        let registry = Registry {
+            extensions: vec![installed("bw")],
+            prefs: ManagerPrefs {
+                managers: vec!["bw".to_owned()],
+                saved_access: saved.clone(),
+                ..Default::default()
+            },
+        };
+        extensions.save(profile, &registry).unwrap();
+        assert_eq!(extensions.registry(profile).prefs.saved_access, saved);
+    }
+
+    fn set_access_mode(
+        extensions: &WebExtensions,
+        profile: ProfileId,
+        access: Access,
+    ) -> Result<bool, String> {
+        execute_mutation(
+            extensions.root.clone(),
+            profile,
+            RegistryMutation::Access {
+                id: "bw".to_owned(),
+                access,
+            },
+            || true,
+            |_| true,
+        )
+    }
+
+    #[test]
+    fn access_for_a_manager_the_choice_holds_is_saved_instead_of_applied() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = ProfileId::from(4);
+        let extensions = webext_in(&root);
+        let registry = Registry {
+            extensions: vec![installed("bw")],
+            prefs: ManagerPrefs {
+                managers: vec!["bw".to_owned()],
+                saved_access: BTreeMap::from([("bw".to_owned(), Access::All)]),
+                ..Default::default()
+            },
+        };
+        extensions.save(profile, &registry).unwrap();
+        assert_eq!(
+            set_access_mode(&extensions, profile, Access::Click),
+            Ok(true)
+        );
+        let read = extensions.registry(profile);
+        assert_eq!(read.prefs.saved_access["bw"], Access::Click);
+        assert_eq!(read.extensions[0].access, Access::All);
+    }
+
+    #[test]
+    fn access_for_a_manager_the_choice_does_not_hold_is_applied_now() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = ProfileId::from(5);
+        let extensions = webext_in(&root);
+        let registry = Registry {
+            extensions: vec![installed("bw")],
+            ..Default::default()
+        };
+        extensions.save(profile, &registry).unwrap();
+        assert_eq!(
+            set_access_mode(&extensions, profile, Access::Click),
+            Ok(false)
+        );
+        let read = extensions.registry(profile);
+        assert_eq!(read.extensions[0].access, Access::Click);
+        assert!(read.prefs.saved_access.is_empty());
+    }
+
+    #[test]
+    fn choices_answer_unavailable_off_windows() {
+        if cfg!(target_os = "windows") {
+            assert_eq!(choice_gate(), Ok(()));
+        } else {
+            assert_eq!(choice_gate(), Err(super::super::UNAVAILABLE.to_owned()));
+        }
+    }
+}
+
+#[cfg(test)]
 #[test]
 fn sites_reduce_to_hosts() {
     assert_eq!(
@@ -786,7 +1070,7 @@ async fn publish_mutation(
     mutation: RegistryMutation,
     active: impl Fn() -> bool + Send + 'static,
     dispatch: impl Fn(zephium_app::Command) -> bool + Send + 'static,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     crate::webext::publication(move || execute_mutation(root, profile, mutation, active, dispatch))
         .await
 }
@@ -797,7 +1081,7 @@ fn execute_mutation(
     mutation: RegistryMutation,
     active: impl Fn() -> bool,
     dispatch: impl Fn(zephium_app::Command) -> bool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let extensions = WebExtensions {
         root,
         state: Default::default(),
@@ -820,20 +1104,31 @@ fn execute_mutation(
         .iter()
         .position(|entry| &entry.id == id)
         .ok_or("That extension isn't installed.")?;
+    // Set when the access was saved for a manager choice rather than applied.
+    let mut held = false;
     let removed = match mutation {
         RegistryMutation::Enabled { enabled, .. } => {
             registry.extensions[position].enabled = enabled;
             None
         }
         RegistryMutation::Access { access, .. } => {
-            registry.extensions[position].access = access;
+            // A manager the choice has replaced keeps its own access saved for
+            // when the choice ends; the live access stays as the choice set it.
+            let id = registry.extensions[position].id.clone();
+            match registry.prefs.saved_access.get_mut(&id) {
+                Some(saved) => {
+                    *saved = access;
+                    held = true;
+                }
+                None => registry.extensions[position].access = access,
+            }
             None
         }
         RegistryMutation::Pinned { pinned, .. } => {
             // Where its button sits is the frame's business; the runtime
             // has nothing to reload.
             registry.extensions[position].pinned = pinned;
-            return extensions.save_existing(profile, &registry);
+            return extensions.save_existing(profile, &registry).map(|()| false);
         }
         RegistryMutation::Uninstall { .. } => Some(registry.extensions.remove(position)),
     };
@@ -849,7 +1144,7 @@ fn execute_mutation(
     }
     drop(publication);
     extensions.apply_with(profile, &mut registry, active, dispatch);
-    Ok(())
+    Ok(held)
 }
 
 async fn mutate_profile(
@@ -858,6 +1153,18 @@ async fn mutate_profile(
     profile: ProfileId,
     mutation: RegistryMutation,
 ) -> Result<(), String> {
+    mutate_profile_held(shell, extensions, profile, mutation)
+        .await
+        .map(|_| ())
+}
+
+/// Like `mutate_profile`, and reports whether a manager choice held the change.
+async fn mutate_profile_held(
+    shell: &Handle,
+    extensions: &WebExtensions,
+    profile: ProfileId,
+    mutation: RegistryMutation,
+) -> Result<bool, String> {
     let active = shell.callback_handle();
     let dispatch = active.clone();
     publish_mutation(
@@ -905,6 +1212,115 @@ pub(in crate::webext) async fn set_pinned(
             pinned,
         },
     )
+    .await
+}
+
+/// Choosing a manager per site works on Windows only; every other host answers
+/// the unavailable reply before anything is read or written.
+fn choice_gate() -> Result<(), String> {
+    if cfg!(target_os = "windows") {
+        Ok(())
+    } else {
+        Err(super::UNAVAILABLE.into())
+    }
+}
+
+/// Most managers and sites one choice may name.
+const MAX_CHOICE_MANAGERS: usize = 16;
+const MAX_CHOICE_SITES: usize = 64;
+
+/// Checks a choice from the frame against the installed extensions and returns
+/// what the registry stores. Saved access is carried over unchanged.
+fn checked_choice(
+    choice: &ManagerChoice,
+    installed: &[Entry],
+    current: &ManagerPrefs,
+) -> Result<ManagerPrefs, String> {
+    if choice.managers.len() > MAX_CHOICE_MANAGERS || choice.sites.len() > MAX_CHOICE_SITES {
+        return Err("Invalid request.".into());
+    }
+    let mut managers = choice.managers.clone();
+    managers.sort();
+    managers.dedup();
+    for id in &managers {
+        if !installed.iter().any(|entry| &entry.id == id) {
+            return Err("That extension isn't installed.".into());
+        }
+    }
+    if choice
+        .default
+        .as_ref()
+        .is_some_and(|default| !managers.contains(default))
+    {
+        return Err("Invalid request.".into());
+    }
+    let mut sites = BTreeMap::new();
+    for (site, manager) in &choice.sites {
+        let host = checked_site(site)?;
+        if !managers.contains(manager) || sites.insert(host, manager.clone()).is_some() {
+            return Err("Invalid request.".into());
+        }
+    }
+    Ok(ManagerPrefs {
+        managers,
+        default: choice.default.clone(),
+        sites,
+        saved_access: current.saved_access.clone(),
+    })
+}
+
+/// A website as the person typed it, reduced to its host. A wildcard, or a
+/// name without a dot such as a bare top-level domain, is refused: it would
+/// grant the manager every site under it.
+fn checked_site(site: &str) -> Result<String, String> {
+    if site.contains('*') {
+        return Err("Invalid request.".into());
+    }
+    let host = site_host(site).ok_or("Invalid request.")?;
+    if !host.contains('.') {
+        return Err("Invalid request.".into());
+    }
+    Ok(host)
+}
+
+/// Writes a checked choice into the profile registry. Applying it to the
+/// prepared packages comes in a later step.
+fn execute_choice(
+    root: PathBuf,
+    profile: ProfileId,
+    choice: ManagerChoice,
+    active: impl Fn() -> bool,
+) -> Result<(), String> {
+    let extensions = WebExtensions {
+        root,
+        state: Default::default(),
+    };
+    let _publication = PUBLICATION
+        .lock()
+        .map_err(|_| "Extension state is unavailable.")?;
+    if !active() {
+        return Err("The browser is unavailable.".into());
+    }
+    let mut registry = extensions.registry(profile);
+    registry.prefs = checked_choice(&choice, &registry.extensions, &registry.prefs)?;
+    extensions.save_existing(profile, &registry)
+}
+
+/// Saves which manager acts on which site.
+pub(in crate::webext) async fn set_manager_prefs(
+    shell: &Handle,
+    extensions: &WebExtensions,
+    choice: ManagerChoice,
+) -> Result<(), String> {
+    choice_gate()?;
+    let profile = target(shell, None).await?.profile;
+    let active = shell.callback_handle();
+    let root = extensions.root.clone();
+    crate::webext::publication(move || {
+        execute_choice(root, profile, choice, move || {
+            active.is_accepting_commands()
+        })
+    })
     .await
 }
 
@@ -961,7 +1377,7 @@ pub(in crate::webext) async fn set_access(
     id: &str,
     mode: &str,
     sites: Vec<String>,
-) -> Result<(), String> {
+) -> Result<AccessResult, String> {
     let access = match mode {
         "all" => Access::All,
         "click" if !cfg!(target_os = "windows") => Access::Click,
@@ -974,7 +1390,7 @@ pub(in crate::webext) async fn set_access(
         _ => return Err("Unknown site access.".into()),
     };
     let profile = target(shell, None).await?.profile;
-    mutate_profile(
+    let saved_for_choice = mutate_profile_held(
         shell,
         extensions,
         profile,
@@ -983,7 +1399,8 @@ pub(in crate::webext) async fn set_access(
             access,
         },
     )
-    .await
+    .await?;
+    Ok(AccessResult { saved_for_choice })
 }
 
 pub(in crate::webext) async fn open_options(shell: &Handle, id: &str) -> Result<(), String> {
