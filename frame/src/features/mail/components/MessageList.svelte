@@ -28,11 +28,14 @@
     store,
     onopen,
     onmenu,
+    aiRows = false,
   }: {
     store: MailStore;
     onopen: (thread: MailThread) => void;
     /** A message menu entry was chosen; `rows` are the chosen messages it applies to. */
     onmenu?: (id: string, rows: MailRow[]) => void;
+    /** AI is usable here: the message menu offers Ask AI (T-455). */
+    aiRows?: boolean;
   } = $props();
 
   // A row is three lines (name, subject, snippet) at 1.25 plus its padding and
@@ -240,6 +243,7 @@
       flagged: lead?.message.flags.flagged ?? false,
       seen: lead?.message.flags.seen ?? true,
       sameAccount,
+      ai: aiRows,
     }).map((entry): MenuEntry => {
       if (entry.kind !== "item" || !lead) return entry;
       if (entry.id === "message.move") {
@@ -265,7 +269,8 @@
     id === "message.view_source" ||
     id === "message.reply" ||
     id === "message.reply_all" ||
-    id === "message.forward";
+    id === "message.forward" ||
+    id.startsWith("message.ask.");
 
   function openMenu(event: MouseEvent | KeyboardEvent, thread: MailThread) {
     if (!store.selected.has(thread.key)) store.selectOnly(thread);

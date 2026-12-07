@@ -12,7 +12,7 @@ const find = (entries: MailMenuEntry[], id: string) => {
   return found;
 };
 
-const one = { count: 1, flagged: false, seen: true, sameAccount: true };
+const one = { count: 1, flagged: false, seen: true, sameAccount: true, ai: false };
 
 describe("message menu", () => {
   test("one message offers every action in order, with a separator before the sender and source rows", () => {
@@ -51,7 +51,13 @@ describe("message menu", () => {
   });
 
   test("several chosen messages disable the single-message actions and keep the bulk ones", () => {
-    const entries = messageMenu({ count: 3, flagged: false, seen: false, sameAccount: true });
+    const entries = messageMenu({
+      count: 3,
+      flagged: false,
+      seen: false,
+      sameAccount: true,
+      ai: false,
+    });
     for (const id of [
       "message.reply",
       "message.reply_all",
@@ -76,6 +82,41 @@ describe("message menu", () => {
   test("copy to is disabled unless every chosen message is in one account", () => {
     const entries = messageMenu({ ...one, sameAccount: false });
     expect(find(entries, "message.copy").disabled).toBe(true);
+  });
+
+  test("Ask AI rows show only when AI is usable, as a submenu with the three toolbar actions", () => {
+    const off = messageMenu({ ...one, ai: false });
+    expect(off.some((entry) => entry.kind === "submenu")).toBe(false);
+    expect(off.filter((entry) => entry.kind === "separator")).toHaveLength(1);
+
+    const on = messageMenu({ ...one, ai: true });
+    const submenu = on.find((entry) => entry.kind === "submenu");
+    expect(submenu).toBeDefined();
+    if (submenu?.kind !== "submenu") throw new Error("no Ask AI submenu");
+    expect(submenu.id).toBe("message.ask");
+    expect(submenu.entries.map((entry) => (entry.kind === "item" ? entry.id : entry.kind))).toEqual(
+      ["message.ask.summarize", "message.ask.draft_reply", "message.ask.translate"],
+    );
+    // The submenu comes after the sender and source rows, behind its own separator.
+    expect(on.slice(-2).map((entry) => entry.kind)).toEqual(["separator", "submenu"]);
+    // The other rows stay as they were.
+    expect(ids(on)).toEqual(ids(off));
+  });
+
+  test("Ask AI is offered for several chosen messages too, and its rows are never disabled", () => {
+    const several = messageMenu({
+      count: 3,
+      flagged: false,
+      seen: true,
+      sameAccount: true,
+      ai: true,
+    });
+    const submenu = several.find((entry) => entry.kind === "submenu");
+    if (submenu?.kind !== "submenu") throw new Error("no Ask AI submenu");
+    for (const child of submenu.entries) {
+      if (child.kind !== "item") throw new Error("a child is not an item");
+      expect(child.disabled).toBeFalsy();
+    }
   });
 
   test("the read and flag rows show the action that applies", () => {

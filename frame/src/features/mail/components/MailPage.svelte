@@ -341,6 +341,16 @@
       void store.copy(rows, { account: first.account, folder: id.slice(copyTo.length) });
       return;
     }
+    const ask = "message.ask.";
+    if (id.startsWith(ask)) {
+      // The Ask panel works on the open message, as the toolbar does: the chosen
+      // message is opened first, the same way Reply does.
+      if (store.open?.row.key !== latest.key || store.open.state !== "ready") {
+        await store.openRow(latest);
+      }
+      askAi(id.slice(ask.length) as AskRequest["preset"]);
+      return;
+    }
     switch (id) {
       case "message.reply":
       case "message.reply_all":
@@ -653,7 +663,13 @@
             >
           {/if}
         </div>
-        <MessageList {store} bind:this={list} onopen={openThread} onmenu={menuAction} />
+        <MessageList
+          {store}
+          bind:this={list}
+          onopen={openThread}
+          onmenu={menuAction}
+          aiRows={aiUsable}
+        />
       </div>
 
       <div class="detail">
