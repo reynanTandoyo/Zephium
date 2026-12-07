@@ -19,6 +19,11 @@
 //! cannot be read is given its strict value by the caller, so nothing here
 //! loosens a rule.
 
+use std::collections::{BTreeMap, VecDeque};
+use std::time::{Duration, Instant};
+
+use sha2::{Digest, Sha256};
+
 use super::app_tools::{Risk, Source};
 
 /// A chat's permission mode.
@@ -171,6 +176,123 @@ pub fn decide_with_allows(
         Verdict::Run
     } else {
         base
+    }
+}
+
+/// How long a Destructive or Outward approval remains valid (2 minutes).
+pub const APPROVAL_TTL: Duration = Duration::from_secs(120);
+const MAX_PENDING_APPROVALS: usize = 64;
+
+/// Why a pending Destructive/Outward approval was refused at execution time.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ApprovalError {
+    Unknown,
+    ArgsMismatch,
+    AlreadyConsumed,
+    Expired,
+    Revoked,
+}
+
+fn canonicalize_value(v: &serde_json::Value) -> serde_json::Value {
+    match v {
+        serde_json::Value::Object(map) => {
+            let mut sorted = BTreeMap::new();
+            for (k, val) in map {
+                sorted.insert(k.clone(), canonicalize_value(val));
+            }
+            let mut out = serde_json::Map::new();
+            for (k, val) in sorted {
+                out.insert(k, val);
+            }
+            serde_json::Value::Object(out)
+        }
+        serde_json::Value::Array(arr) => {
+            serde_json::Value::Array(arr.iter().map(canonicalize_value).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+/// SHA-256 over `(tool, canonical_json(args))` so object key order does not matter
+/// while any argument value/key change invalidates the approval.
+pub fn canonical_args_hash(tool: &str, args: &serde_json::Value) -> [u8; 32] {
+    let canonical = canonicalize_value(args);
+    let encoded = serde_json::to_vec(&canonical).unwrap_or_default();
+    let mut hasher = Sha256::new();
+    hasher.update(tool.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(&encoded);
+    hasher.finalize().into()
+}
+
+#[derive(Clone, Debug)]
+struct PendingApproval {
+    id: String,
+    args_hash: [u8; 32],
+    deadline: Instant,
+    consumed: bool,
+    revoked: bool,
+}
+
+/// Bounded in-memory store for single-use, argument-bound, 2-minute approvals.
+#[derive(Clone, Debug, Default)]
+pub struct ApprovalStore {
+    next_seq: u64,
+    items: VecDeque<PendingApproval>,
+}
+
+impl ApprovalStore {
+    /// Issues an opaque approval id bound to `(tool, args)` with a 120 s deadline.
+    pub fn issue(&mut self, tool: &str, args: &serde_json::Value, now: Instant) -> String {
+        self.next_seq += 1;
+        let id = format!("appr-{}", self.next_seq);
+        if self.items.len() >= MAX_PENDING_APPROVALS {
+            self.items.pop_front();
+        }
+        self.items.push_back(PendingApproval {
+            id: id.clone(),
+            args_hash: canonical_args_hash(tool, args),
+            deadline: now + APPROVAL_TTL,
+            consumed: false,
+            revoked: false,
+        });
+        id
+    }
+
+    /// Consumes `id` if it matches `(tool, args)`, is unconsumed, unrevoked, and within 120 s.
+    pub fn consume(
+        &mut self,
+        id: &str,
+        tool: &str,
+        args: &serde_json::Value,
+        now: Instant,
+    ) -> Result<(), ApprovalError> {
+        let Some(entry) = self.items.iter_mut().find(|item| item.id == id) else {
+            return Err(ApprovalError::Unknown);
+        };
+        if entry.revoked {
+            return Err(ApprovalError::Revoked);
+        }
+        if entry.consumed {
+            return Err(ApprovalError::AlreadyConsumed);
+        }
+        if now > entry.deadline {
+            return Err(ApprovalError::Expired);
+        }
+        if entry.args_hash != canonical_args_hash(tool, args) {
+            return Err(ApprovalError::ArgsMismatch);
+        }
+        entry.consumed = true;
+        Ok(())
+    }
+
+    /// Revokes all open approvals (called on Global Stop).
+    pub fn revoke_all(&mut self) {
+        for entry in &mut self.items {
+            if !entry.consumed {
+                entry.revoked = true;
+            }
+        }
     }
 }
 
@@ -420,6 +542,62 @@ mod tests {
         assert_eq!(
             decide_with_allows(&outward, "danger_tool", Some("example.com"), &wide),
             Verdict::Ask(Ask::Action)
+        );
+    }
+
+    #[test]
+    fn destructive_and_outward_approvals_bind_args_expire_and_revoke() {
+        let mut store = ApprovalStore::default();
+        let now = Instant::now();
+        let args_a = serde_json::json!({ "to": "ann@example.com", "body": "hello" });
+        let args_reordered = serde_json::json!({ "body": "hello", "to": "ann@example.com" });
+        let args_changed = serde_json::json!({ "to": "mallory@example.com", "body": "hello" });
+
+        // 1. Changed arguments are refused
+        let id1 = store.issue("mail_send", &args_a, now);
+        assert_eq!(
+            store.consume(
+                &id1,
+                "mail_send",
+                &args_changed,
+                now + Duration::from_secs(10)
+            ),
+            Err(ApprovalError::ArgsMismatch)
+        );
+
+        // 2. Canonicalized reordered keys succeed once, then reuse is refused
+        assert_eq!(
+            store.consume(
+                &id1,
+                "mail_send",
+                &args_reordered,
+                now + Duration::from_secs(10)
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            store.consume(&id1, "mail_send", &args_a, now + Duration::from_secs(11)),
+            Err(ApprovalError::AlreadyConsumed)
+        );
+
+        // 3. Expired after 120s is refused
+        let id2 = store.issue("tab_close", &serde_json::json!({ "tab": "t1" }), now);
+        assert_eq!(
+            store.consume(
+                &id2,
+                "tab_close",
+                &serde_json::json!({ "tab": "t1" }),
+                now + APPROVAL_TTL + Duration::from_secs(1)
+            ),
+            Err(ApprovalError::Expired)
+        );
+
+        // 4. Global Stop revokes open approvals
+        let id3 = store.issue("mail_send", &args_a, now);
+        store.revoke_all();
+        assert_eq!(
+            store.consume(&id3, "mail_send", &args_a, now + Duration::from_secs(1)),
+            Err(ApprovalError::Revoked)
         );
     }
 }

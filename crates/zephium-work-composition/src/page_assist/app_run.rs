@@ -4,6 +4,8 @@
 //! previewed, and a result framed as untrusted data. No adapter can skip a
 //! step, and the frame never decides (`docs/fork-ask-zephium.md`, D6 and D9).
 
+use std::time::Instant;
+
 use zephium_core::work::model::WorkModelToolCall;
 use zephium_ipc::page_assist::*;
 use zephium_page_assist::prompt;
@@ -11,7 +13,7 @@ use zephium_page_assist::text;
 
 use super::agent::{decision, Reply, Text, ToolOutcome};
 use super::app_tools::{self, Risk, Source, ToolPreview, ToolRefusal, ToolRequest, ToolSpec};
-use super::permission::{self, Ask, Verdict};
+use super::permission::{self, ApprovalStore, Ask, Verdict};
 
 /// What the model is told when the person says no.
 const NOT_ALLOWED: &str = "The person did not allow this.";
@@ -148,6 +150,9 @@ pub(super) async fn run(
             )
         }
         Verdict::Ask(kind) => {
+            let mut approvals = ApprovalStore::default();
+            let approval_id = matches!(spec.risk, Risk::Destructive | Risk::Outward)
+                .then(|| approvals.issue(&request.name, &request.args, Instant::now()));
             let block = reply.add_block(
                 text,
                 PageAssistBlockV1::Tool {
@@ -159,11 +164,24 @@ pub(super) async fn run(
                 Ok(PageAssistDecisionV1::Approve)
             ) && reply.cancel.reason().is_none();
             if !allowed {
+                approvals.revoke_all();
                 let mut declined = asking;
                 declined.state = PageAssistToolStateV1::Declined;
                 reply.set_block(block, PageAssistBlockV1::Tool { tool: declined });
                 log(reply, &spec, "declined", false);
                 return Some(Err(NOT_ALLOWED.to_owned()));
+            }
+            if let Some(id) = approval_id.as_deref() {
+                if approvals
+                    .consume(id, &request.name, &request.args, Instant::now())
+                    .is_err()
+                {
+                    let mut refused = asking;
+                    refused.state = PageAssistToolStateV1::Refused;
+                    reply.set_block(block, PageAssistBlockV1::Tool { tool: refused });
+                    log(reply, &spec, "approval_refused", false);
+                    return Some(Err(NOT_ALLOWED.to_owned()));
+                }
             }
             match kind {
                 Ask::MailNotice => {
