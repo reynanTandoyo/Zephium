@@ -33,22 +33,18 @@
       "css": 922
     },
     "onboarding": {
-      "js": 307311,
+      "js": 307463,
       "css": 134753
     }
   },
   "browser-panel-mini": {
     "browser": {
-      "js": 565609,
+      "js": 565787,
       "css": 165290
     },
     "lazy:app/browser/WorkWorkspace.svelte": {
       "js": 43813,
       "css": 364
-    },
-    "lazy:domain/mail/index.ts": {
-      "js": 51414,
-      "css": 0
     },
     "lazy:domain/notes/index.ts": {
       "js": 14755,
@@ -79,8 +75,8 @@
       "css": 7421
     },
     "lazy:features/assist/components/AssistPanel.svelte": {
-      "js": 335608,
-      "css": 56731
+      "js": 388758,
+      "css": 56847
     },
     "lazy:features/assist/components/PageStyles.svelte": {
       "js": 8914,
@@ -127,11 +123,11 @@
       "css": 1355
     },
     "lazy:features/mail/components/MailPage.svelte": {
-      "js": 333724,
+      "js": 335537,
       "css": 32051
     },
     "lazy:features/mail/components/MailSettingsPage.svelte": {
-      "js": 237048,
+      "js": 238284,
       "css": 17532
     },
     "lazy:features/mail/components/RuleEditor.svelte": {
@@ -551,11 +547,11 @@
       "css": 922
     },
     "mini": {
-      "js": 219315,
+      "js": 219467,
       "css": 49602
     },
     "panel": {
-      "js": 144434,
+      "js": 144586,
       "css": 54357
     }
   }
