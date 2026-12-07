@@ -169,7 +169,8 @@
   function onsearch(value: string) {
     store.searchText = value;
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => void store.search(value), 300);
+    // Saved hits answer at once (T-415); the pause only spares the server typing.
+    searchTimer = setTimeout(() => void store.search(value), 200);
   }
 
   function clearSearch() {

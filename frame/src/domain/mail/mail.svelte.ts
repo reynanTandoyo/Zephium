@@ -532,6 +532,39 @@ export class MailStore {
       return;
     }
     let hasCachedRows = false;
+    // A search shows the saved hits first, at once; the server answer then replaces
+    // each account's hits (T-415). Keyed by `account/folder`.
+    const localHits = new SvelteMap<string, MailRow[]>();
+    if (query) {
+      const hits = await Promise.all(
+        sources.map(async (source) => ({
+          source,
+          outcome: await callMail(
+            () => commands.mailSearchCached(source.account, source.folder, query),
+            READ_TIMEOUT,
+            this.lifetime.signal,
+          ),
+        })),
+      );
+      if (generation !== this.generation || sequence !== this.listSequence) return;
+      for (const { source, outcome } of hits) {
+        if (outcome.ok === "aborted") return;
+        if (!outcome.ok || !outcome.value.messages.length) continue;
+        const key = `${source.account}/${source.folder}`;
+        localHits.set(
+          key,
+          outcome.value.messages.map((message) => this.rowOf(source, message)),
+        );
+      }
+      const saved = [...localHits.values()].flat();
+      if (saved.length > 0) {
+        hasCachedRows = true;
+        this.rows = saved.toSorted(byNewest);
+        this.listState = "ready";
+        this.listError = null;
+        this.refreshing = true;
+      }
+    }
     let cachedCmd: typeof commands.mailCachedMessages | null = null;
     if (!query) {
       try {
@@ -613,12 +646,16 @@ export class MailStore {
     let live = false;
     for (const { source, outcome, page } of results) {
       if (outcome.ok === "aborted") return;
+      const key = `${source.account}/${source.folder}`;
       if (!outcome.ok) {
         failure ??= outcome.error;
+        // A search the server could not answer keeps the saved hits of its account.
+        const saved = localHits.get(key) ?? [];
+        if (saved.length > 0) cached = true;
+        rows.push(...saved);
         continue;
       }
       succeeded += 1;
-      const key = `${source.account}/${source.folder}`;
       if (page && "messages" in outcome.value) {
         cursors[key] = outcome.value.next_before;
         cached ||= outcome.value.from_cache;
