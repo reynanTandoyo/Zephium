@@ -184,7 +184,7 @@
       session.cancelPick();
       return;
     }
-    if (session?.busy || session?.sessionState.state === "working") {
+    if (session?.sessionState.state === "working") {
       event.preventDefault();
       void session.globalStop();
       return;

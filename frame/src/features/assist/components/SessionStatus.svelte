@@ -7,10 +7,7 @@
 
   const current = $derived(session.sessionState);
   const active = $derived(
-    session.busy ||
-      current.state === "working" ||
-      current.state === "connecting" ||
-      current.state === "waiting",
+    current.state === "working" || current.state === "connecting" || current.state === "waiting",
   );
 
   function reasonLabel(reason: AssistSessionFaultReasonV1): string {

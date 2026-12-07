@@ -366,9 +366,10 @@ export class AssistSession {
     const words = text.trim().slice(0, MESSAGE_LIMIT);
     const space = this.space;
     if (!space || (!words && !suggestion) || !this.talks || this.sending) return false;
-    if (this.busy || this.sessionState.state === "working") {
+    if (this.sessionState.state === "working") {
       return words ? this.enqueueMessage(words) : false;
     }
+    if (this.busy) return false;
     return this.send(space, words, suggestion, this.attachments(), true);
   }
 
