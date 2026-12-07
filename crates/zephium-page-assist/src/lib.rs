@@ -16,6 +16,7 @@
 
 pub mod actions;
 pub mod citations;
+pub mod compact;
 pub mod context;
 pub mod conversation;
 pub mod cost;

@@ -1,0 +1,224 @@
+//! Runs app tools through the permission decision. This is the one place every
+//! Zephium-app tool call passes: preview, Rust's permission rules, a card the
+//! person can allow or decline, the run with the very arguments that were
+//! previewed, and a result framed as untrusted data. No adapter can skip a
+//! step, and the frame never decides (`docs/fork-ask-zephium.md`, D6 and D9).
+
+use zephium_core::work::model::WorkModelToolCall;
+use zephium_ipc::page_assist::*;
+use zephium_page_assist::prompt;
+use zephium_page_assist::text;
+
+use super::agent::{decision, Reply, Text, ToolOutcome};
+use super::app_tools::{self, Risk, Source, ToolPreview, ToolRefusal, ToolRequest, ToolSpec};
+use super::permission::{self, Ask, Verdict};
+
+/// What the model is told when the person says no.
+const NOT_ALLOWED: &str = "The person did not allow this.";
+
+fn source_of(source: Source) -> PageAssistToolSourceV1 {
+    match source {
+        Source::Browser => PageAssistToolSourceV1::Browser,
+        Source::Pdf => PageAssistToolSourceV1::Pdf,
+        Source::Mail => PageAssistToolSourceV1::Mail,
+        Source::Calendar => PageAssistToolSourceV1::Calendar,
+        Source::Notes => PageAssistToolSourceV1::Notes,
+        Source::Tasks => PageAssistToolSourceV1::Tasks,
+        Source::Bookmarks => PageAssistToolSourceV1::Bookmarks,
+        Source::History => PageAssistToolSourceV1::History,
+        Source::Downloads => PageAssistToolSourceV1::Downloads,
+        Source::Settings => PageAssistToolSourceV1::Settings,
+        Source::Sandbox => PageAssistToolSourceV1::Sandbox,
+    }
+}
+
+fn risk_of(risk: Risk) -> PageAssistRiskV1 {
+    match risk {
+        Risk::Read => PageAssistRiskV1::Read,
+        Risk::ReadPrivate => PageAssistRiskV1::ReadPrivate,
+        Risk::Change => PageAssistRiskV1::Change,
+        Risk::Destructive => PageAssistRiskV1::Destructive,
+        Risk::Outward => PageAssistRiskV1::Outward,
+    }
+}
+
+/// Text with every control character removed except a line break and a tab.
+fn tidy(value: &str) -> String {
+    value
+        .chars()
+        .filter(|ch| !ch.is_control() || *ch == '\n' || *ch == '\t')
+        .collect()
+}
+
+/// The card of a call within the contract's bounds. A card that still is not
+/// valid is refused.
+fn card(
+    spec: &ToolSpec,
+    preview: Option<&ToolPreview>,
+    state: PageAssistToolStateV1,
+) -> Option<PageAssistToolV1> {
+    let label = match preview {
+        Some(preview) => preview.label.as_str(),
+        None => "",
+    };
+    let label = if label.trim().is_empty() {
+        spec.def.name.replace('_', " ")
+    } else {
+        label.to_owned()
+    };
+    let rows = preview.map_or_else(Vec::new, |preview| {
+        preview
+            .rows
+            .iter()
+            .take(app_tools::MAX_PREVIEW_ROWS)
+            .map(|(name, value)| PageAssistPreviewRowV1 {
+                label: text::bounded(&text::clean(name), 40),
+                value: tidy(&value.chars().take(2_000).collect::<String>()),
+            })
+            .collect()
+    });
+    let body = preview
+        .and_then(|preview| preview.body.as_deref())
+        .map(|body| app_tools::cut(&tidy(body), app_tools::MAX_RESULT_BYTES));
+    let tool = PageAssistToolV1 {
+        name: spec.def.name.clone(),
+        source: source_of(spec.source),
+        risk: risk_of(spec.risk),
+        label: text::bounded(&text::clean(&label), app_tools::MAX_PREVIEW_LABEL_CHARS),
+        rows,
+        body,
+        state,
+    };
+    tool.is_valid().then_some(tool)
+}
+
+fn log(reply: &Reply, spec: &ToolSpec, verdict: &str, ok: bool) {
+    // Names and categories only: never an argument or a result.
+    reply.note(format_args!(
+        "app_tool name={} verdict={verdict} ok={ok}",
+        spec.def.name
+    ));
+}
+
+/// Runs the app tool `call` names, or returns `None` when the name is not an
+/// app tool.
+pub(super) async fn run(
+    reply: &Reply,
+    text: &mut Text,
+    call: &WorkModelToolCall,
+) -> Option<ToolOutcome> {
+    let tools = reply.service.app_tools();
+    let spec = tools
+        .specs()
+        .into_iter()
+        .find(|spec| spec.def.name == call.name)?;
+    // A chat that holds Mail the person attached runs without tools, so a call
+    // a model makes anyway is refused before anything is previewed.
+    if reply.service.held_mail(&reply.conversation) {
+        return Some(refuse(reply, text, &spec, ToolRefusal::Unavailable));
+    }
+    // The request is built once: the very value previewed is the one run.
+    let request = ToolRequest {
+        profile: reply.profile,
+        space: reply.space.clone(),
+        conversation: reply.conversation.clone(),
+        name: spec.def.name.clone(),
+        args: call.arguments.clone(),
+    };
+    let preview = match tools.preview(&request).await {
+        Ok(preview) => preview,
+        Err(refusal) => return Some(refuse(reply, text, &spec, refusal)),
+    };
+    let Some(asking) = card(&spec, Some(&preview), PageAssistToolStateV1::Asking) else {
+        return Some(refuse(reply, text, &spec, ToolRefusal::Invalid));
+    };
+    let verdict = permission::decide(&reply.service.permission_inputs(
+        &reply.conversation,
+        spec.source,
+        spec.risk,
+        spec.def.name == "mail_send",
+    ));
+    let (block, verdict_name) = match verdict {
+        Verdict::Run => {
+            let mut running = asking;
+            running.state = PageAssistToolStateV1::Running;
+            (
+                reply.add_block(text, PageAssistBlockV1::Tool { tool: running }),
+                "run",
+            )
+        }
+        Verdict::Ask(kind) => {
+            let block = reply.add_block(
+                text,
+                PageAssistBlockV1::Tool {
+                    tool: asking.clone(),
+                },
+            );
+            let allowed = matches!(
+                decision(reply, block).await,
+                Ok(PageAssistDecisionV1::Approve)
+            ) && reply.cancel.reason().is_none();
+            if !allowed {
+                let mut declined = asking;
+                declined.state = PageAssistToolStateV1::Declined;
+                reply.set_block(block, PageAssistBlockV1::Tool { tool: declined });
+                log(reply, &spec, "declined", false);
+                return Some(Err(NOT_ALLOWED.to_owned()));
+            }
+            match kind {
+                Ask::MailNotice => {
+                    if let Some(app) = reply.service.chat_app(&reply.conversation) {
+                        reply.service.accept_mail_notice(&app);
+                    }
+                    // Yes to the notice is yes to reading Mail in this chat.
+                    if matches!(spec.risk, Risk::Read | Risk::ReadPrivate) {
+                        reply.service.allow_source(&reply.conversation, spec.source);
+                    }
+                }
+                Ask::Source => reply.service.allow_source(&reply.conversation, spec.source),
+                Ask::Action => {}
+            }
+            let mut running = asking;
+            running.state = PageAssistToolStateV1::Running;
+            reply.set_block(block, PageAssistBlockV1::Tool { tool: running });
+            (block, "ask")
+        }
+    };
+    let finish = |state| {
+        card(&spec, Some(&preview), state)
+            .or_else(|| card(&spec, None, state))
+            .map(|tool| PageAssistBlockV1::Tool { tool })
+    };
+    match tools.run(&request).await {
+        Ok(output) => {
+            let content = app_tools::cut(&output.content, app_tools::MAX_RESULT_BYTES);
+            if let Some(done) = finish(PageAssistToolStateV1::Done) {
+                reply.set_block(block, done);
+            }
+            if spec.source == Source::Mail {
+                reply.service.note_mail_read(&reply.conversation);
+            }
+            log(reply, &spec, verdict_name, true);
+            Some(Ok(prompt::tool_block(&spec.def.name, &content)))
+        }
+        Err(refusal) => {
+            if let Some(failed) = card(&spec, None, PageAssistToolStateV1::Failed)
+                .map(|tool| PageAssistBlockV1::Tool { tool })
+            {
+                reply.set_block(block, failed);
+            }
+            log(reply, &spec, verdict_name, false);
+            Some(Err(refusal.message().to_owned()))
+        }
+    }
+}
+
+/// A call the adapter refused before anything ran: a label-only Refused card
+/// and a closed sentence for the model.
+fn refuse(reply: &Reply, text: &mut Text, spec: &ToolSpec, refusal: ToolRefusal) -> ToolOutcome {
+    if let Some(tool) = card(spec, None, PageAssistToolStateV1::Refused) {
+        reply.add_block(text, PageAssistBlockV1::Tool { tool });
+    }
+    log(reply, spec, "refused", false);
+    Err(refusal.message().to_owned())
+}

@@ -219,6 +219,8 @@ impl Hub {
             // obligation still exists, before removing the final tombstone.
             #[cfg(all(target_os = "windows", feature = "work-execution"))]
             self.purge_windows_work_artifacts(entry.profile)?;
+            // Repeats the Ask session purge of the original deletion; idempotent.
+            self.purge_profile_sessions(entry.profile);
             resolutions.push((
                 entry.profile,
                 prior_process,
@@ -374,6 +376,9 @@ impl Hub {
         // a crash or unavailable journal repeats this purge on the next try.
         #[cfg(all(target_os = "windows", feature = "work-execution"))]
         self.purge_windows_work_artifacts(profile)?;
+        // The Ask sessions live in the app-wide fork database, not in the
+        // profile file, so the file purge below does not reach them.
+        self.purge_profile_sessions(profile);
         let prior_completion = deletion
             .local_unlink_process
             .is_some_and(|generation| generation != self.deletion_process_generation);
