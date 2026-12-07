@@ -21,8 +21,8 @@ vi.mock("$shared/ipc/bindings", () => ({
   },
 }));
 vi.mock("$domain/extensions", async (importOriginal) => {
-  const { extensions } = await importOriginal<typeof import("$domain/extensions")>();
-  return { extensions: { ...extensions, activeActions: () => [action] } };
+  const original = await importOriginal<typeof import("$domain/extensions")>();
+  return { ...original, extensions: { ...original.extensions, activeActions: () => [action] } };
 });
 vi.mock("$domain/tabs", () => ({
   ZERO_PROJECTION_REVISION: "0".repeat(32),

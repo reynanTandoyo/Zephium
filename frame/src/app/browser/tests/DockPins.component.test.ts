@@ -28,7 +28,8 @@ vi.mock("$domain/webext", () => ({
 vi.mock("$domain/tabs", () => ({
   tabs: { profile: () => ({ id: "profile" }), activeId: () => "tab" },
 }));
-vi.mock("$domain/extensions", () => ({
+vi.mock("$domain/extensions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$domain/extensions")>()),
   extensions: {
     activeActions: () => native.actions,
     isInvoking: () => false,

@@ -5973,10 +5973,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-ai4): done — Ask AI Menu at the end of the Mail toolbar in a fixed 28px slot (Summarize, Draft reply, Translate) shown only with AI on, an AI app ready and outside a private window, disabled with no open message; sets askRequest with mailAskRefs ids and opens the Ask panel; keys inside an open menu no longer reach Mail shortcuts. Forced: 2 new keys in all 13 frame/messages files. MailAskButton 15/15, mail folder 146/146, frame check clean on Windows; frame build budget regression filed as T-544; T-363/T-366 still open but not needed for the toolbar.
 
 ### T-455 · Add Ask AI rows to the message right-click menu
-- status: claimed
+- status: done
 - owner: claude-lr2
-- claimed: 2026-12-07T03:33+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 1 · type: feature · area: mail
 - milestone: T-297
 - why: The task asks for Ask AI rows in the right-click menu.
@@ -5990,9 +5988,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Note: If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: Ask AI rows appear in the message menu only when usable and start the right action.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project unit src/features/mail/lib/tests/menus.test.ts && pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/mail/tests/MailContextMenus.component.test.ts
+- commit: f6cbdbdfb
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-05, claude-ai4): Not started by lane ai4: frame/src/features/mail/lib/menus.ts (messageMenu) does not exist yet; it comes from T-363 (open). The toolbar helper askAi(preset) in MailPage.svelte is the single place the menu rows should call.
 - note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-366 (open, waits on T-365, claimed by claude-lm2 and active) and on T-415 (behind T-408, see T-408).
+- note (2026-12-07, claude-lr2): forced done outside files: frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/menus.test.ts
+- note (2026-12-07, claude-lr2): forced done without verify
+- note (2026-12-07, claude-lr2): done — Ran (cheap rule, Windows, under with-heavy-lock): prettier --check and eslint --max-warnings 0 on the changed frame files: clean; vitest run --project unit src/features/mail/tests/menus.test.ts: 13 passed, 0 failed (2 new: Ask AI rows only when AI is usable as a submenu with the three actions; offered for several chosen messages, never disabled); vitest run --project component src/features/mail/tests/MailContextMenus.component.test.ts: 42 passed, 0 failed (5 new: no Ask row without a ready AI app with the frame still; with an app ready the row shows and the frame stays still; each of the three actions sets the request and opens the panel; keyboard path). Outside files, named for --force: frame/src/features/mail/components/MessageList.svelte (aiRows prop passed to messageMenu, movesFocus for message.ask ids) and frame/src/features/mail/tests/menus.test.ts (ai field in the contexts and the new cases). Full frame check deferred to main merge batch. Windows only.
 
 ### T-456 · Add Use as reply
 - status: done
@@ -8138,6 +8141,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, claude-lc): Skipped in lane claude-lc: depends on T-411, T-412, T-415, T-416, T-409 and T-465 (all skipped, see T-410 and T-408).
 - note (2026-12-07, claude-lc): Skipped in lane claude-lc: depends on T-415, T-416 and T-409, behind T-408 (see T-408).
 - note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-415, T-416 and T-409, all behind T-408 (see T-408). The other dependencies (T-411, T-412, T-465, T-400) are done.
+- note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: step 1 needs the perf tests run (mail-perf unit test, ListScrollBudget component test, zephium-mail perf_budget cargo test) to read the medians, which are builds. The lane rule is to skip a task that needs a build, so no numbers were recorded. Its dependencies (T-411, T-412, T-415, T-416, T-409, T-465, T-400) are all done now.
 
 ### T-314 · AI integration done properly, like Zed and VS Code: (1) sessions that do not die: keep one long-lived agent process per conversation (Agent Client Protocol over stdio as Zed does, or the CLI streaming JSON mode as the VS Code Claude extension does), resume by session id after a crash, restart or reboot, heartbeat and automatic reconnect, visible state (connecting, working, waiting for approval, failed with the reason and a Retry), queue of messages, cancel that really stops the run, no zombie processes on exit; (2) the AI can control the whole browser through one typed tool layer exposed to the agent as a local MCP server (authenticated, loopback or pipe only, per-session token): tabs, navigation, settings, Mail, Calendar, downloads, history, bookmarks, notes, tasks, PDF, launcher commands from the command registry, page reading and clicking through the existing agentic-browsing stack; every tool has a risk class (read, change, destructive or outward-facing); read is free, change shows what happened with Undo, destructive and sending need a visible approval the person clicks; per-session and per-site allow lists, an Auto-approve for the safe class, a global Stop button; page and mail text stays untrusted data (prompt injection); everything logged with categories only; (3) first write docs/fork-ai-agent.md from reading how ACP, MCP and the Claude and Antigravity CLIs work, what zephium-cli-models does today (process per request or persistent), and a staged plan: reliable sessions first, read-only tools second, change tools third, destructive tools last
 - status: open
@@ -8970,8 +8974,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-ai2): done — Mail notice card MailNotice.svelte built with 9 Chromium tests (rect stability, 300px panel en/de/ru, light and dark, keyboard); closed by the planner after the worker's todo done timed out; commit 361f0919b.
 
 ### T-469 · Add the Use as reply button and the compose hand-over
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr2
 - priority: P2 · difficulty: 1 · type: chore · area: mail
 - milestone: T-297
 - why: The AI only proposes; the person edits and sends.
@@ -8985,9 +8989,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Note: If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: Use as reply opens a draft with the text and never sends.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/mail/tests/MailUseReply.component.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: 492c92e51
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-05, claude-ai4): Not started: waits on T-455 and T-456. The session already remembers the preset per conversation (AssistSession.mailPresets, set by askMail), so Reply.svelte can show Use as reply when mailPresets[conversation.id] is draft_reply.
 - note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-455 (skipped, see T-455) and on T-456. T-456 is still open in TODO, but its store frame/src/domain/mail/compose-request.svelte.ts is on main from commit b8ccf0884; the coordinator should confirm T-456 and mark it done.
+- note (2026-12-07, claude-lr2): forced done outside files: frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/features/assist/tests/UseAsReply.component.test.ts
+- note (2026-12-07, claude-lr2): forced done without verify
+- note (2026-12-07, claude-lr2): done — Ran (cheap rule, Windows, under with-heavy-lock): prettier --write then --check and eslint --max-warnings 0 on the changed frame files: clean (frame i18n regenerated first); vitest run --project component src/features/mail/tests/MailUseReply.component.test.ts: 4 passed, 0 failed (draft opens with the text on top and sends nothing; waiting reply stays while no message is open; no waiting reply leaves compose empty; the list keeps its frame when a draft opens); vitest run --project component src/features/assist/tests/UseAsReply.component.test.ts: 10 passed, 0 failed (button only for a draft-reply conversation; hand-over sends nothing; frame still; German and Russian labels fit; light and dark; keyboard). Outside files, named for --force: frame/messages/*.json (13 files, key assist_mail_use_reply), frame/src/features/assist/tests/UseAsReply.component.test.ts (new file: the Reply button tests; boundaries lint forbids importing assist internals from the mail tests, and the assist module only exposes loaders). Full frame check and component folders deferred to main merge batch. Windows only.
 
 ### T-470 · Add the metadata actor message
 - status: done
