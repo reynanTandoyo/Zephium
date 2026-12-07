@@ -15,6 +15,7 @@ use zephium_work_composition::page_assist::app_tools::{
 use zephium_work_composition::page_assist::port::BoxFuture;
 
 mod browser;
+mod calendar_read;
 mod common;
 mod mail_read;
 mod pdf;
@@ -86,13 +87,14 @@ impl AppTools for Composite {
 
 /// The adapters registered so far. Each adapter task adds one `mod x;` line
 /// above and one `members.push(Arc::new(x::XTools::new(..)))` line here.
-pub(crate) fn build(app: &tauri::AppHandle, _store: Arc<zephium_store::SqliteStore>) -> Composite {
+pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStore>) -> Composite {
     // One line per adapter; `vec!` rather than `Vec::new` plus `push` so the
     // list needs no lint allowance.
     let members: Vec<Arc<dyn AppTools>> = vec![
         Arc::new(browser::BrowserTools::new(app.clone())),
         Arc::new(pdf::PdfTools),
         Arc::new(mail_read::MailReadTools),
+        Arc::new(calendar_read::CalendarReadTools::new(app.clone(), store)),
     ];
     Composite::new(members)
 }
