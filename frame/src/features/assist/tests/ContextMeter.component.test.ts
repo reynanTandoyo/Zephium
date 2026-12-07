@@ -1,0 +1,256 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-svelte";
+import "$styles/global.css";
+import type {
+  PageAssistChatsV1,
+  PageAssistCompactV1,
+  PageAssistContextV1,
+  PageAssistStatusV1,
+} from "$shared/ipc/bindings";
+import * as m from "$shared/i18n/messages";
+import { applyLanguage } from "$shared/lib/locale.svelte";
+import { PROFILE } from "$shared/testing/work-models";
+import { emitNativeEvent } from "$shared/testing/native-events";
+import PanelStage from "./PanelStage.svelte";
+import { setTabs, tab } from "./tabs-stub.svelte";
+import { CONVERSATION, SPACE, TAB, chats, person, reply, resetSeq, status, text } from "./fixtures";
+
+const native = vi.hoisted(() => ({
+  status: null as PageAssistStatusV1 | null,
+  chats: null as PageAssistChatsV1 | null,
+  compact: vi.fn(async (): Promise<PageAssistCompactV1> => ({ ok: true, fault: null })),
+  ask: vi.fn(async () => ({ reply: 3, fault: null })),
+}));
+
+vi.mock("$domain/tabs", async () => ({ tabs: (await import("./tabs-stub.svelte")).tabs }));
+vi.mock("$domain/surface", () => ({ surface: { open: vi.fn(async () => true) } }));
+vi.mock("$shared/ipc/bindings", async () => {
+  const { mockBindings } = await import("$shared/testing/bindings");
+  const { models } = await import("$shared/testing/work-models");
+  return mockBindings({
+    pageAssistStatus: async () => native.status!,
+    pageAssistChats: async () => native.chats!,
+    pageAssistCompact: native.compact,
+    pageAssistAsk: native.ask,
+    pageAssistClose: async () => true,
+    pageAssistStop: async () => true,
+    pageAssistFocus: async () => true,
+    pageAssistDecide: async () => true,
+    pageAssistPickCancel: async () => true,
+    pageAssistHistory: async () => ({ version: 2, conversations: [] }),
+    browserOpenUrl: async () => ({ accepted: true, operation_id: null }),
+    workModels: async () => {
+      const view = models({ apps: { claude_code: "ready" }, lead: "claude-code/sonnet" });
+      return { ...view, effective: { ...view.effective, page: "claude-code/sonnet" } };
+    },
+    settingGet: async () => null,
+    runCommand: async () => ({ accepted: true, operation_id: null }),
+  });
+});
+
+const TALK = [person(1, "What is worth reading?"), reply(2, [text("Three things, mostly.")])];
+const WORKING = [person(1, "Still thinking"), reply(2, [], { state: "working" })];
+
+const settle = () => new Promise((done) => requestAnimationFrame(() => done(null)));
+const rect = (element: Element | null) => {
+  const { x, y, width, height } = element!.getBoundingClientRect();
+  return { x, y, width, height };
+};
+const meter = () => document.querySelector<HTMLElement>("[data-assist] .bar .meter");
+const line = () => document.querySelector<HTMLElement>("[data-assist] .bar .line");
+const gauge = () => document.querySelector<HTMLElement>("[data-assist] .bar .gauge");
+const compactButton = () =>
+  document.querySelector<HTMLButtonElement>("[data-assist] .bar .meter button[aria-label]");
+const field = () => document.querySelector<HTMLTextAreaElement>("[data-assist] textarea");
+
+/** A context with the given numbers; the default is a quarter of a 500,000 limit. */
+const context = (patch: Partial<PageAssistContextV1> = {}): PageAssistContextV1 => ({
+  used_tokens: 120000,
+  limit_tokens: 500000,
+  estimate: false,
+  compacting: false,
+  checkpoint: false,
+  tainted: false,
+  ...patch,
+});
+const withContext = (patch: Partial<PageAssistContextV1>) => chats({ context: context(patch) });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  resetSeq();
+  setTabs({
+    tabs: [tab(TAB, "https://news.ycombinator.com/", "Hacker News")],
+    active: TAB,
+    space: SPACE,
+  });
+});
+
+afterEach(async () => {
+  await applyLanguage("en");
+  delete document.documentElement.dataset.theme;
+});
+
+/** Mounts the panel on a chat and waits until the meter shows Rust's numbers. */
+async function open(
+  snapshot: PageAssistChatsV1,
+  next: PageAssistStatusV1 = status(TALK),
+  width = 400,
+) {
+  native.status = next;
+  native.chats = snapshot;
+  await page.viewport(width, 820);
+  const screen = await render(PanelStage, { profile: PROFILE, onclose: vi.fn() });
+  await expect.element(screen.getByRole("textbox")).toBeVisible();
+  await vi.waitFor(() => expect(meter()).not.toBeNull());
+  // The model picker loads lazily beside the meter and sets how wide the meter is.
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-assist] .bar .model")?.childElementCount).toBeGreaterThan(
+      0,
+    ),
+  );
+  await vi.waitFor(() => expect(line()?.textContent).toBe(expectedLine(snapshot)));
+  return screen;
+}
+
+/** What the line should say for a snapshot, in the current language. */
+function expectedLine(snapshot: PageAssistChatsV1): string {
+  const c = snapshot.context;
+  if (c.compacting) return m.ask2_compacting();
+  if (c.checkpoint) return m.ask2_compacted_note();
+  if (c.limit_tokens === 0) return "";
+  const numbers = {
+    used: c.used_tokens.toLocaleString(undefined),
+    limit: c.limit_tokens.toLocaleString(undefined),
+    percent: String(Math.min(100, Math.round((c.used_tokens / c.limit_tokens) * 100))),
+  };
+  return c.estimate ? m.ask2_context_estimate(numbers) : m.ask2_context_used(numbers);
+}
+
+/** Tells the panel that Rust's answer changed, and waits for the line it now shows. */
+async function change(snapshot: PageAssistChatsV1, next?: PageAssistStatusV1) {
+  native.chats = snapshot;
+  if (next) native.status = next;
+  emitNativeEvent("pageAssistChanged", {
+    space: SPACE,
+    conversation: CONVERSATION,
+    reply: 0,
+    seq: 0,
+    kind: { type: "invalidated" },
+  });
+  await vi.waitFor(() => expect(line()?.textContent).toBe(expectedLine(snapshot)));
+  await settle();
+}
+
+test("the numbers and the percent come from Rust's context", async () => {
+  await open(withContext({ used_tokens: 120000, limit_tokens: 500000 }));
+  expect(line()?.textContent).toBe("120,000 of 500,000 tokens (24%)");
+  expect(gauge()?.getAttribute("aria-valuenow")).toBe("24");
+  expect(gauge()?.getAttribute("role")).toBe("progressbar");
+});
+
+test("an estimate is said to be one", async () => {
+  await open(withContext({ used_tokens: 120000, limit_tokens: 500000, estimate: true }));
+  expect(line()?.textContent).toBe("About 120,000 of 500,000 tokens (24%)");
+});
+
+test("Compact asks Rust once; it is off while the chat answers, compacts or is empty", async () => {
+  await open(withContext({}));
+  expect(compactButton()?.disabled).toBe(false);
+  await userEvent.click(compactButton()!);
+  expect(native.compact).toHaveBeenCalledExactlyOnceWith(SPACE, CONVERSATION);
+
+  await change(withContext({ compacting: true }));
+  expect(compactButton()?.disabled).toBe(true);
+  expect(line()?.textContent).toBe(m.ask2_compacting());
+
+  await change(withContext({}), status(WORKING));
+  await vi.waitFor(() => expect(compactButton()?.disabled).toBe(true));
+
+  await change(withContext({}), status([]));
+  await vi.waitFor(() => expect(compactButton()?.disabled).toBe(true));
+  expect(native.compact).toHaveBeenCalledTimes(1);
+});
+
+test("/compact compacts and sends no message; /compact now is an ordinary message", async () => {
+  await open(withContext({}));
+  await userEvent.click(field()!);
+  await userEvent.keyboard("/compact");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() =>
+    expect(native.compact).toHaveBeenCalledExactlyOnceWith(SPACE, CONVERSATION),
+  );
+  expect(native.ask).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(field()?.value).toBe(""));
+
+  await userEvent.keyboard("/compact now");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(native.ask).toHaveBeenCalledTimes(1));
+  expect(native.ask).toHaveBeenCalledWith(expect.objectContaining({ text: "/compact now" }));
+  expect(native.compact).toHaveBeenCalledTimes(1);
+});
+
+test("a failed compaction says so in the notice line, and nothing to compact says that", async () => {
+  await open(withContext({}));
+  native.compact.mockResolvedValueOnce({ ok: false, fault: { reason: "unavailable" } });
+  await userEvent.click(compactButton()!);
+  await expect.element(page.getByRole("alert")).toHaveTextContent(m.ask2_compact_failed());
+
+  native.compact.mockResolvedValueOnce({ ok: false, fault: { reason: "invalid" } });
+  await userEvent.click(field()!);
+  await userEvent.keyboard("/compact");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("alert")).toHaveTextContent(m.ask2_compact_nothing());
+});
+
+test("the meter keeps its size with no limit, with numbers, with a checkpoint and while compacting", async () => {
+  await open(withContext({ limit_tokens: 0, used_tokens: 0 }));
+  const measure = () => ({
+    meter: rect(meter()),
+    bar: rect(document.querySelector("[data-assist] .bar")),
+  });
+  const before = measure();
+  expect(line()?.textContent).toBe("");
+  expect(gauge()?.getAttribute("aria-valuenow")).toBe("0");
+
+  await change(withContext({}));
+  expect(measure()).toEqual(before);
+  await change(withContext({ checkpoint: true }));
+  expect(measure()).toEqual(before);
+  expect(line()?.textContent).toBe(m.ask2_compacted_note());
+  await change(withContext({ compacting: true }));
+  expect(measure()).toEqual(before);
+  expect(rect(line()).height).toBe(14);
+});
+
+test("long German and Russian lines stay in their slot and never widen the bar", async () => {
+  for (const locale of ["de", "ru"]) {
+    await applyLanguage(locale);
+    const screen = await open(withContext({ checkpoint: true }));
+    const barBox = document.querySelector<HTMLElement>("[data-assist] .bar")!;
+    expect(barBox.scrollWidth).toBeLessThanOrEqual(barBox.clientWidth);
+    expect(line()?.scrollWidth).toBeGreaterThan(0);
+    expect(getComputedStyle(line()!).textOverflow).toBe("ellipsis");
+    expect(rect(line()).height).toBe(14);
+    await screen.unmount();
+  }
+});
+
+test("the meter reads the same in light and dark themes", async () => {
+  for (const theme of ["dark", "light"]) {
+    document.documentElement.dataset.theme = theme;
+    const screen = await open(withContext({}));
+    expect(getComputedStyle(line()!).color).not.toBe("rgba(0, 0, 0, 0)");
+    await screen.unmount();
+  }
+});
+
+test("the keyboard reaches Compact and runs it once", async () => {
+  await open(withContext({}));
+  // A key press first: from here on Chromium shows the focus ring for focus moved in code.
+  await userEvent.keyboard("{Shift}");
+  compactButton()!.focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(native.compact).toHaveBeenCalledTimes(1));
+  expect(compactButton()?.matches(":focus-visible")).toBe(true);
+});
