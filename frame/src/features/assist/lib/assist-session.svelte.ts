@@ -4,12 +4,16 @@ import {
   type PageAssistAttachV1,
   type PageAssistChangedV1,
   type PageAssistCiteV1,
+  type PageAssistCompactV1,
+  type PageAssistContextV1,
   type PageAssistDecisionV1,
   type PageAssistFaultV1,
   type PageAssistPastV1,
+  type PageAssistPermissionV1,
   type PageAssistPickV1,
   type PageAssistStatusV1,
   type PageAssistSuggestionV1,
+  type PageAssistTabV1,
   type PageStylesV1,
   type WorkModelProvider,
 } from "$shared/ipc/bindings";
@@ -66,6 +70,16 @@ export type Pick = PageAssistPickV1 & { url: string | null };
 
 const quietly = <T>(promise: Promise<T>, fallback: T) => promise.catch(() => fallback);
 
+/** The meter before Rust has answered: nothing used, nothing known. */
+const NO_CONTEXT: PageAssistContextV1 = {
+  used_tokens: 0,
+  limit_tokens: 0,
+  estimate: false,
+  compacting: false,
+  checkpoint: false,
+  tainted: false,
+};
+
 /**
  * The panel's view of a Space's conversation. Rust owns it; this follows the
  * Space and the tab in front, takes Rust's snapshot, and folds each event once,
@@ -100,6 +114,14 @@ export class AssistSession {
   /** The Mail preset each conversation was started with, by conversation id.
    *  Memory only: nothing about mail is saved (T-492). */
   mailPresets = $state.raw<Readonly<Record<string, MailPreset>>>({});
+  /** The profile's open chat tabs, in order, as Rust lists them. */
+  tabs = $state.raw<PageAssistTabV1[]>([]);
+  /** The chat this Space shows, as Rust reports it ("" when none is open). */
+  activeChat = $state("");
+  /** The shown chat's permission mode, as Rust reports it. */
+  permission = $state<PageAssistPermissionV1>("always_ask");
+  /** The shown chat's context meter, as Rust reports it. */
+  context = $state.raw<PageAssistContextV1>(NO_CONTEXT);
 
   /** Why Rust refused the last message, including what the panel answers itself. */
   private refusal: PageAssistFaultV1 | null = null;
@@ -202,6 +224,7 @@ export class AssistSession {
     if (!space) return false;
     const generation = ++this.generation;
     this.queue ??= [];
+    void this.readChats(space, generation);
     let status: PageAssistStatusV1;
     try {
       status = await commands.pageAssistStatus(space, tab);
@@ -227,6 +250,31 @@ export class AssistSession {
     return true;
   }
 
+  /**
+   * Takes Rust's chat strip and the shown chat's mode and meter. A failed read
+   * keeps the last values; a read that a later one overtook changes nothing.
+   */
+  private async readChats(space: string, generation: number) {
+    const view = await quietly(commands.pageAssistChats(space), null);
+    if (!view || generation !== this.generation || this.space !== space) return;
+    this.tabs = view.tabs;
+    this.activeChat = view.active;
+    this.permission = view.permission;
+    this.context = view.context;
+  }
+
+  /**
+   * The strip belongs to the profile, so every Space takes it. The shown chat's
+   * mode follows its own row; a shown chat that is no longer listed (closed
+   * from elsewhere) is read again from Rust.
+   */
+  private applyTabs(tabs: PageAssistTabV1[]) {
+    this.tabs = tabs;
+    const shown = tabs.find((tab) => tab.id === this.activeChat);
+    if (shown) this.permission = shown.permission;
+    else if (this.space) void this.readChats(this.space, this.generation);
+  }
+
   private flush() {
     const queued = this.queue ?? [];
     this.queue = null;
@@ -234,7 +282,19 @@ export class AssistSession {
   }
 
   private receive(event: PageAssistChangedV1) {
-    if (event.space !== this.space) return;
+    const kind = event.kind;
+    // The strip and the meter are snapshots, not folds: they carry reply 0 and
+    // seq 0, so they are applied as they come and never join the ordered fold.
+    if (kind.type === "tabs") {
+      this.applyTabs(kind.tabs);
+      return;
+    }
+    if (kind.type === "context") {
+      if (event.conversation === this.conversation.id) this.context = kind.context;
+      return;
+    }
+    // A chat shown in two Spaces follows the events of either one.
+    if (event.space !== this.space && event.conversation !== this.conversation.id) return;
     if (this.queue) {
       this.queue.push(event);
       return;
@@ -248,7 +308,6 @@ export class AssistSession {
     if (!next) return;
     this.conversation = next;
     this.track(before, event);
-    const kind = event.kind;
     if (
       kind.type === "block" &&
       kind.value.kind === "style" &&
@@ -504,9 +563,58 @@ export class AssistSession {
     if (open.length !== this.others.length) this.others = open;
   }
 
+  /** Starts a chat next to the shown one, which stays open as a tab. */
   async newConversation() {
     if (!this.space || this.conversation.messages.length === 0) return;
     if (await quietly(commands.pageAssistNew(this.space), false)) this.refresh();
+  }
+
+  /** Runs a chat-tab command for this Space, then resyncs from Rust; a refusal shows as unavailable. */
+  private async chatAction(run: (space: string) => Promise<boolean>): Promise<boolean> {
+    const space = this.space;
+    if (!space) return false;
+    const done = await quietly(run(space), false);
+    if (!done) this.notice = { reason: "unavailable" };
+    this.refresh();
+    return done;
+  }
+
+  /** Shows one of the open chats in this Space. */
+  selectTab(id: string): Promise<boolean> {
+    return this.chatAction((space) => commands.pageAssistTabSelect(space, id));
+  }
+
+  /** Closes a chat tab; the chat stays in history and can be opened again. */
+  closeTab(id: string): Promise<boolean> {
+    return this.chatAction((space) => commands.pageAssistTabClose(space, id));
+  }
+
+  /**
+   * Sets the shown chat's mode. Rust decides: the mode shown changes only after
+   * its yes, so a refusal leaves the previous mode in place.
+   */
+  async setPermission(mode: PageAssistPermissionV1): Promise<boolean> {
+    const space = this.space;
+    const conversation = this.conversation.id;
+    if (!space || !conversation) return false;
+    const done = await this.chatAction(() =>
+      commands.pageAssistPermission(space, conversation, mode),
+    );
+    if (done) this.permission = mode;
+    return done;
+  }
+
+  /** Compacts the shown chat now and returns Rust's answer; the meter follows Rust. */
+  async compact(): Promise<PageAssistCompactV1> {
+    const space = this.space;
+    const conversation = this.conversation.id;
+    if (!space || !conversation) return { ok: false, fault: { reason: "invalid" } };
+    const answer = await quietly(commands.pageAssistCompact(space, conversation), {
+      ok: false,
+      fault: { reason: "unavailable" } as const,
+    });
+    this.refresh();
+    return answer;
   }
 
   async history() {
@@ -568,5 +676,9 @@ export class AssistSession {
     this.conversation = EMPTY;
     this.status = null;
     this.mailPresets = {};
+    this.tabs = [];
+    this.activeChat = "";
+    this.permission = "always_ask";
+    this.context = NO_CONTEXT;
   }
 }
