@@ -123,6 +123,131 @@ const fn split(mac: &'static str, other: &'static str) -> Keys {
     }
 }
 
+/// Risk class for launcher commands exposed to AI tools (deny-by-default).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CommandRisk {
+    Read,
+    Change,
+    Destructive,
+    Denied,
+}
+
+/// Explicit risk classification for every registered command id.
+/// Returns `None` for any unknown or unclassified command id.
+pub fn classify_command(id: &str) -> Option<CommandRisk> {
+    Some(match id {
+        // Read: opening/focusing read-only views, navigation, find, tab/space selection
+        "browser.settings"
+        | "browser.history"
+        | "browser.mail"
+        | "browser.calendar"
+        | "browser.tasks"
+        | "browser.notes"
+        | "browser.time"
+        | "tool.bookmarks"
+        | "tool.notes"
+        | "tool.ai"
+        | "tool.tasks"
+        | "tool.time"
+        | "tool.history"
+        | "tool.downloads"
+        | "settings.shortcuts"
+        | "find.show"
+        | "find.next"
+        | "find.previous"
+        | "page.viewSource"
+        | "page.devtools"
+        | "page.devtools.alt"
+        | "page.copyLink"
+        | "url.focus"
+        | "url.focus.alt"
+        | "tab.next"
+        | "tab.next.alt"
+        | "tab.previous"
+        | "tab.previous.alt"
+        | "tab.recent.next"
+        | "tab.recent.previous"
+        | "tab.above"
+        | "tab.below"
+        | "tab.select.1"
+        | "tab.select.2"
+        | "tab.select.3"
+        | "tab.select.4"
+        | "tab.select.5"
+        | "tab.select.6"
+        | "tab.select.7"
+        | "tab.select.8"
+        | "tab.select.last"
+        | "space.select.1"
+        | "space.select.2"
+        | "space.select.3"
+        | "space.select.4"
+        | "space.select.5"
+        | "space.select.6"
+        | "space.select.7"
+        | "space.select.8"
+        | "space.select.9"
+        | "space.next"
+        | "space.previous"
+        | "profile.next"
+        | "profile.previous"
+        | "nav.back"
+        | "nav.back.alt"
+        | "nav.forward"
+        | "nav.forward.alt"
+        | "nav.home" => CommandRisk::Read,
+
+        // Change: reversible UI/tab/note/bookmark/zoom/reload/theme changes
+        "tab.new"
+        | "tab.reopen"
+        | "window.newMini"
+        | "mini.openInMain"
+        | "mini.keepOnTop"
+        | "window.fullscreen"
+        | "note.new"
+        | "split.choose"
+        | "sidebar.toggleCompact"
+        | "bookmark.add"
+        | "nav.reload"
+        | "nav.reload.alt"
+        | "nav.hardReload"
+        | "nav.hardReload.alt"
+        | "nav.hardReload.alt2"
+        | "nav.stop"
+        | "zoom.in"
+        | "zoom.out"
+        | "zoom.reset"
+        | "work.pane.close"
+        | "work.pane.openInBrowse"
+        | "theme.system"
+        | "theme.light"
+        | "theme.dark" => CommandRisk::Change,
+
+        // Destructive: closing tabs
+        "tab.close" => CommandRisk::Destructive,
+
+        // Denied: private windows, password autofill, clearing data, file/print dialogs, mic/launcher
+        "window.newPrivate"
+        | "window.closePrivate"
+        | "window.togglePrivate"
+        | "window.showRegular"
+        | "window.showPrivate"
+        | "page.autofillPassword"
+        | "settings.clearData"
+        | "page.save"
+        | "page.print"
+        | "work.dictate"
+        | "launcher.toggle" => CommandRisk::Denied,
+
+        _ => return None,
+    })
+}
+
+/// Risk class for `id`, denying any unknown or unclassified command by default.
+pub fn command_risk(id: &str) -> CommandRisk {
+    classify_command(id).unwrap_or(CommandRisk::Denied)
+}
+
 pub const REGISTRY: &[CommandSpec] = &[
     command(
         "browser.settings",
@@ -1115,5 +1240,24 @@ mod tests {
         }
         assert_eq!(feature_of("tab.new"), None);
         assert_eq!(feature_of("tool.bookmarks"), None);
+    }
+
+    #[test]
+    fn every_registered_command_is_classified_and_unknown_ids_are_denied() {
+        for spec in REGISTRY {
+            assert!(
+                classify_command(spec.id).is_some(),
+                "command {} is missing from classify_command",
+                spec.id
+            );
+        }
+        assert_eq!(command_risk("unknown.command"), CommandRisk::Denied);
+        assert_eq!(command_risk(""), CommandRisk::Denied);
+        assert_eq!(command_risk("page.autofillPassword"), CommandRisk::Denied);
+        assert_eq!(command_risk("settings.clearData"), CommandRisk::Denied);
+        assert_eq!(command_risk("window.newPrivate"), CommandRisk::Denied);
+        assert_eq!(command_risk("tab.close"), CommandRisk::Destructive);
+        assert_eq!(command_risk("tab.new"), CommandRisk::Change);
+        assert_eq!(command_risk("browser.history"), CommandRisk::Read);
     }
 }
