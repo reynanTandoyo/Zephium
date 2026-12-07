@@ -91,6 +91,7 @@ mod keymap;
 mod launcher_trigger;
 // Fork (T-0008): AI apps on this computer as model backends.
 mod ai_apps;
+mod assist_sandbox;
 #[cfg(feature = "work-product")]
 mod assist_store;
 #[cfg(feature = "work-product")]
@@ -2116,6 +2117,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_assist::page_assist_delete,
             page_assist::page_assist_rename,
             page_assist::page_assist_pin,
+            assist_sandbox::assist_sandbox_status,
             assist_v2::page_assist_tab_select,
             assist_v2::page_assist_tab_close,
             assist_v2::page_assist_permission,
@@ -8334,6 +8336,8 @@ fn finish_browser_setup(
     }
     #[cfg(feature = "work-product")]
     page_assist::install(app, engine.clone(), store.clone());
+    #[cfg(feature = "work-product")]
+    assist_sandbox::install(&data_dir, store.clone());
     mini::install(
         app,
         engine.clone(),
