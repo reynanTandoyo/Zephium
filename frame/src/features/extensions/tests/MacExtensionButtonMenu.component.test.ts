@@ -26,7 +26,7 @@ vi.mock("$domain/extensions", async (importOriginal) => {
 });
 vi.mock("$domain/tabs", () => ({
   ZERO_PROJECTION_REVISION: "0".repeat(32),
-  tabs: { profile: () => ({ id: "profile" }), activeId: () => "tab" },
+  tabs: { profile: () => ({ id: "profile" }), activeId: () => "tab", activeTab: () => null },
 }));
 vi.mock("$domain/webext", () => ({
   webext: {

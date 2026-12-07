@@ -28,8 +28,9 @@ vi.mock("$domain/webext", () => ({
 vi.mock("$domain/tabs", () => ({
   tabs: { profile: () => ({ id: "profile" }), activeId: () => "tab" },
 }));
-vi.mock("$domain/extensions", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("$domain/extensions")>()),
+vi.mock("$domain/extensions", async () => ({
+  // The webext domain asks the real leaf module (no import cycle through this mock).
+  isPasswordManager: (await import("$domain/extensions/password-managers")).isPasswordManager,
   extensions: {
     activeActions: () => native.actions,
     isInvoking: () => false,
