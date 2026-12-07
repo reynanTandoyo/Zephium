@@ -14,4 +14,3 @@ export {
 } from "./choices";
 export type { CalendarAccountLike, CalendarLike } from "./choices";
 export { isWorkingDay, workingMinutes } from "./working-hours";
-export type { WorkingMinutes } from "./working-hours";
