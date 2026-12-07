@@ -129,24 +129,44 @@ test("HTML message iframe paints with non-zero size and fires load under product
   );
   const host = await mountPage(msg);
   try {
+    // srcdoc iframes can finish loading before vi.waitFor's 50 ms poll returns,
+    // so attach the load listener as soon as the iframe node is inserted.
+    let sawLoad = false;
+    const observer = new MutationObserver(() => {
+      const el = host.querySelector<HTMLIFrameElement>("iframe.html");
+      if (el) {
+        el.addEventListener(
+          "load",
+          () => {
+            sawLoad = true;
+          },
+          { once: true },
+        );
+        observer.disconnect();
+      }
+    });
+    observer.observe(host, { childList: true, subtree: true });
+
     const row = page.getByRole("button", { name: /HTML hello/u });
     await expect.element(row).toBeVisible();
     await row.click();
 
     await vi.waitFor(() => expect(host.querySelector("iframe.html")).not.toBeNull());
     const iframe = host.querySelector<HTMLIFrameElement>("iframe.html")!;
-    const loaded = new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("iframe load timed out after 2s")), 2000);
-      iframe.addEventListener(
-        "load",
-        () => {
-          clearTimeout(timer);
-          resolve();
-        },
-        { once: true },
-      );
-    });
-    await loaded;
+    if (!sawLoad) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("iframe load timed out after 2s")), 2000);
+        iframe.addEventListener(
+          "load",
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
+      });
+    }
+    observer.disconnect();
 
     const detailBox = rect(host.querySelector(".detail")!);
     const paneBox = rect(host.querySelector(".pane")!);
