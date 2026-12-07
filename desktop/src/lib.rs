@@ -2107,6 +2107,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_assist::page_assist_status,
             page_assist::page_assist_ask,
             page_assist::page_assist_stop,
+            page_assist::assist_global_stop,
             page_assist::page_assist_mail_notice_accept,
             page_assist::page_assist_cite,
             page_assist::page_assist_focus,
@@ -7403,6 +7404,9 @@ fn build_profile_menu(
 }
 
 fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
+    if matches!(event, tauri::RunEvent::Exit) {
+        page_assist::shutdown_sessions();
+    }
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     if matches!(event, tauri::RunEvent::Exit)
         && tao::event_loop::system_termination_deadline()
@@ -8172,6 +8176,9 @@ fn finish_browser_setup(
             #[cfg(feature = "adblock-qa")]
             blocker_bench::profiles(&view);
             private_window::follow(&emit_handle, &view);
+            if view.private {
+                page_assist::on_private_window_active();
+            }
             emit_to_privileged(&emit_handle, MAIN_LABEL, "zephium:profiles", &view)
         }
         Projection::RecentlyClosed(tabs) => recently_closed::follow(&emit_handle, &tabs),

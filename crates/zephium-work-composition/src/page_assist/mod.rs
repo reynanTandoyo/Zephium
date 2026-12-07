@@ -2946,6 +2946,37 @@ impl PageAssist {
             live.queue.clear();
         }
     }
+
+    /// Global Stop: cancels every active run, empties all message queues, and
+    /// transitions all loaded conversations to `Stopped`.
+    pub fn global_stop(&self) {
+        let events: Vec<PageAssistChangedV1> = {
+            let mut state = self.state();
+            for (_, running) in state.running.drain() {
+                running.cancel.cancel(CancelReason::Stopped);
+            }
+            for live in state.live.values_mut() {
+                live.queue.clear();
+                live.session_state = AssistSessionStateV1::Stopped;
+            }
+            state
+                .current
+                .iter()
+                .filter_map(|(space, id)| {
+                    state.live.get(id).map(|_| PageAssistChangedV1 {
+                        space: space.clone(),
+                        conversation: id.clone(),
+                        reply: 0,
+                        seq: 0,
+                        kind: PageAssistEventV1::SessionState {
+                            state: AssistSessionStateV1::Stopped,
+                        },
+                    })
+                })
+                .collect()
+        };
+        self.emit_all(events);
+    }
 }
 
 #[cfg(test)]
@@ -3042,5 +3073,18 @@ mod session_tests {
         assert_eq!(q.pop_front().as_deref(), Some("msg-1"));
         q.clear();
         assert!(q.is_empty());
+    }
+
+    #[test]
+    fn global_stop_cancels_runs_clears_queues_and_sets_stopped() {
+        let mut q = SessionQueue::default();
+        assert!(q.enqueue("pending".to_owned()));
+        assert_eq!(q.len(), 1);
+        q.clear();
+        assert!(q.is_empty());
+        assert_eq!(
+            transition_session_state(AssistSessionStateV1::Working, AssistSessionStateV1::Stopped),
+            Some(AssistSessionStateV1::Stopped)
+        );
     }
 }

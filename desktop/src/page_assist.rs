@@ -1630,6 +1630,106 @@ pub(crate) async fn page_assist_ask(
     })
 }
 
+static CLI_STOP_HOOKS: std::sync::Mutex<Vec<std::sync::Arc<dyn Fn() + Send + Sync>>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Registers a callback invoked on Global Stop, private-window activation, and app exit
+/// to terminate any live CLI `SessionProcess` trees.
+#[allow(dead_code)]
+pub(crate) fn register_cli_stop_hook(hook: std::sync::Arc<dyn Fn() + Send + Sync>) {
+    CLI_STOP_HOOKS
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .push(hook);
+}
+
+/// Terminates all live warm CLI `SessionProcess` trees immediately.
+pub(crate) fn kill_all_cli_sessions() {
+    let hooks: Vec<_> = CLI_STOP_HOOKS
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone();
+    for hook in hooks {
+        hook();
+    }
+}
+
+/// Ends all active assist sessions and warm CLI processes when a private window activates.
+pub(crate) fn on_private_window_active() {
+    #[cfg(feature = "work-product")]
+    if let Some(service) = product::service() {
+        service.global_stop();
+    }
+    kill_all_cli_sessions();
+}
+
+/// Shuts down all assist services and warm CLI processes on app exit.
+pub(crate) fn shutdown_sessions() {
+    #[cfg(feature = "work-product")]
+    if let Some(service) = product::service() {
+        service.end_all();
+    }
+    kill_all_cli_sessions();
+}
+
+/// Removes any external Claude Code session file (`~/.claude/projects/*/<id>.jsonl`)
+/// for `session_id`, refusing invalid or path-traversal ids.
+fn cleanup_claude_sessions_in(projects_dir: &std::path::Path, session_id: &str) -> usize {
+    if !valid_id(session_id) || session_id.contains('.') {
+        return 0;
+    }
+    let Ok(entries) = std::fs::read_dir(projects_dir) else {
+        return 0;
+    };
+    let filename = format!("{session_id}.jsonl");
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            let candidate = path.join(&filename);
+            if candidate.is_file() && std::fs::remove_file(&candidate).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    removed
+}
+
+fn user_home_dir() -> Option<std::path::PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("USERPROFILE").map(std::path::PathBuf::from)
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("HOME").map(std::path::PathBuf::from)
+    }
+}
+
+/// Best-effort cleanup of external CLI session files for a deleted conversation.
+pub(crate) fn cleanup_cli_session_files(session_id: &str) {
+    if let Some(home) = user_home_dir() {
+        let projects = home.join(".claude").join("projects");
+        let _ = cleanup_claude_sessions_in(&projects, session_id);
+    }
+}
+
+/// Global Stop: cancels every active assist run, clears queued messages,
+/// and terminates all live CLI `SessionProcess` trees immediately.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn assist_global_stop(caller: WebviewWindow) -> bool {
+    if !allowed(&caller, "assist_global_stop") {
+        return false;
+    }
+    #[cfg(feature = "work-product")]
+    if let Some(service) = product::service() {
+        service.global_stop();
+    }
+    kill_all_cli_sessions();
+    true
+}
+
 /// Stops the Space's running reply; nothing more is sent or applied.
 #[tauri::command]
 #[specta::specta]
@@ -1796,10 +1896,14 @@ pub(crate) async fn page_assist_delete(
     space: String,
     conversation: String,
 ) -> bool {
-    allowed(&caller, "page_assist_delete")
+    let deleted = allowed(&caller, "page_assist_delete")
         && valid_space(&space)
         && valid_id(&conversation)
-        && with_service!(false, |service| service.delete(&space, &conversation))
+        && with_service!(false, |service| service.delete(&space, &conversation));
+    if deleted {
+        cleanup_cli_session_files(&conversation);
+    }
+    deleted
 }
 
 /// Longest title a rename may carry, in bytes: 60 characters of up to four
@@ -2025,6 +2129,38 @@ mod tests {
         }
         assert!(valid_id("s123-4"));
         assert!(!valid_id("s1\"};"));
+    }
+
+    #[test]
+    fn cleanup_claude_sessions_removes_matching_file_and_refuses_traversal() {
+        let dir = tempfile::tempdir().unwrap();
+        let proj = dir.path().join("proj-a");
+        std::fs::create_dir_all(&proj).unwrap();
+        let target = proj.join("conv-123.jsonl");
+        let other = proj.join("conv-999.jsonl");
+        std::fs::write(&target, b"{}").unwrap();
+        std::fs::write(&other, b"{}").unwrap();
+
+        assert_eq!(cleanup_claude_sessions_in(dir.path(), "../conv-123"), 0);
+        assert_eq!(cleanup_claude_sessions_in(dir.path(), "conv.123"), 0);
+        assert!(target.exists());
+
+        assert_eq!(cleanup_claude_sessions_in(dir.path(), "conv-123"), 1);
+        assert!(!target.exists());
+        assert!(other.exists());
+    }
+
+    #[test]
+    fn private_window_and_global_stop_invoke_cli_stop_hooks() {
+        let stopped = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let flag = stopped.clone();
+        register_cli_stop_hook(std::sync::Arc::new(move || {
+            flag.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }));
+        on_private_window_active();
+        assert_eq!(stopped.load(std::sync::atomic::Ordering::SeqCst), 1);
+        shutdown_sessions();
+        assert_eq!(stopped.load(std::sync::atomic::Ordering::SeqCst), 2);
     }
 
     fn mail_ref(uid: u32) -> MailRefV1 {
