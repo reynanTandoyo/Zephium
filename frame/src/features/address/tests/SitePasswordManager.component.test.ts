@@ -6,6 +6,7 @@ import { applyLanguage } from "$shared/lib/locale.svelte";
 import * as m from "$shared/i18n/messages";
 import type { SitePage } from "../lib/address-model";
 import SiteDetailsBody from "../components/SiteDetailsBody.svelte";
+import SiteManagerChoice from "../components/SiteManagerChoice.svelte";
 
 const BITWARDEN = "nngceckbapebfimnlniiiahkandclblb";
 const ONE_PASSWORD = "aeblfdkhhhdcdjpifhhbdiojplfjncoa";
@@ -57,7 +58,9 @@ afterEach(async () => {
 function mount() {
   document.body.innerHTML = "";
   // Closed, so the permission section reads nothing from the desktop.
-  render(SiteDetailsBody, { props: { page: sitePage, open: false } });
+  render(SiteDetailsBody, {
+    props: { page: sitePage, open: false, manager: SiteManagerChoice },
+  });
   return document.querySelector<HTMLElement>(".details")!;
 }
 
@@ -69,6 +72,12 @@ function rect(element: Element) {
 test("is hidden with fewer than two password managers", () => {
   choice.managers = [{ id: BITWARDEN, name: "Bitwarden" }];
   mount();
+  expect(document.querySelector('[data-testid="site-manager"]')).toBeNull();
+});
+
+test("the panel alone has no row: the choice arrives as its own lazy component", () => {
+  document.body.innerHTML = "";
+  render(SiteDetailsBody, { props: { page: sitePage, open: false } });
   expect(document.querySelector('[data-testid="site-manager"]')).toBeNull();
 });
 

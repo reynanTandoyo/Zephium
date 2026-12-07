@@ -7,6 +7,7 @@
   let { page, open }: { page: SitePage | null; open: boolean } = $props();
 
   let Body = $state.raw<typeof import("./SiteDetailsBody.svelte").default | null>(null);
+  let Manager = $state.raw<typeof import("./SiteManagerChoice.svelte").default | null>(null);
   let failed = $state(false);
   let loading = false;
 
@@ -14,15 +15,24 @@
     if (!open || Body !== null || loading) return;
     loading = true;
     failed = false;
-    void import("./SiteDetailsBody.svelte")
-      .then((module) => (Body = module.default))
+    // The password manager choice comes from its own chunk and is set together
+    // with the body, so the row is there on the first paint and nothing moves.
+    // Without it the panel is complete, only without that row.
+    const manager = import("./SiteManagerChoice.svelte")
+      .then((module) => module.default)
+      .catch(() => null);
+    void Promise.all([import("./SiteDetailsBody.svelte"), manager])
+      .then(([module, choice]) => {
+        Manager = choice;
+        Body = module.default;
+      })
       .catch(() => (failed = true))
       .finally(() => (loading = false));
   });
 </script>
 
 {#if page && Body}
-  <Body {page} {open} />
+  <Body {page} {open} manager={Manager} />
 {:else if page && failed}
   <p role="status">{m.surface_render_failed()}</p>
 {/if}
