@@ -1,7 +1,12 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
-  import type { WorkModelEntry, WorkModelRole } from "$shared/ipc/bindings";
+  import {
+    commands,
+    type AssistSandboxStatusV1,
+    type WorkModelEntry,
+    type WorkModelRole,
+  } from "$shared/ipc/bindings";
   import { preferences } from "$domain/preferences";
   import { tabs } from "$domain/tabs";
   import {
@@ -112,6 +117,38 @@
     ]).ready.flatMap((group) => group.entries);
     return [automatic, ...offered.map((entry) => ({ value: entry.id, label: label(entry) }))];
   }
+
+  // The Python sandbox row says whether Python was found. Rust refuses a run
+  // when it was not, so the switch itself is never disabled; nothing is offered
+  // to install or download.
+  const sandboxField = fields["assist.sandbox_python"];
+  let sandbox = $state.raw<AssistSandboxStatusV1 | null>(null);
+  let sandboxAsked = 0;
+  async function askSandbox() {
+    const ask = ++sandboxAsked;
+    let answer: AssistSandboxStatusV1;
+    try {
+      answer = await commands.assistSandboxStatus();
+    } catch {
+      answer = { state: "unsupported", version: null };
+    }
+    if (ask === sandboxAsked) sandbox = answer;
+  }
+  // On open, and again whenever the switch changes.
+  $effect(() => {
+    preferences.value("assist.sandbox_python");
+    untrack(() => void askSandbox());
+  });
+  /** One line is reserved from the start (a no-break space), so the row never moves. */
+  const sandboxNote = $derived(
+    !sandbox
+      ? " "
+      : sandbox.state === "available"
+        ? m.ask2_settings_python_found({ version: sandbox.version ?? "" })
+        : sandbox.state === "python_missing"
+          ? m.ask2_settings_python_missing()
+          : m.ask2_settings_python_unsupported(),
+  );
 
   // Ask Zephium: the compaction size, and the email switch behind its dialog.
   const tokens = fields["assist.auto_compact_tokens"];
@@ -236,7 +273,11 @@
         onchange={(value) => void preferences.set("assist.auto_compact_tokens", value)}
       /></SettingsRow
     >
-    <PreferenceSwitch id="assist.sandbox_python" preference="assist.sandbox_python" />
+    <PreferenceSwitch
+      id="assist.sandbox_python"
+      preference="assist.sandbox_python"
+      description={`${sandboxField.description()}\n${sandboxNote}`}
+    />
     <SettingsRow
       settingId="assist.auto_send_email"
       title={autoSend.label()}
@@ -275,6 +316,11 @@
 
   /* Zero height: the confirmation floats over the group's rows and never
      pushes them (notices over the list, docs/fork-ui-rules.md). */
+  /* The sandbox description has a second line for the Python state. */
+  :global([data-setting="assist.sandbox_python"] .ui-settings-copy p) {
+    white-space: pre-line;
+  }
+
   .notice-slot {
     position: relative;
     block-size: 0;

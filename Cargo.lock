@@ -7981,6 +7981,7 @@ dependencies = [
  "zephium-mail",
  "zephium-notes",
  "zephium-oauth",
+ "zephium-sandbox",
  "zephium-store",
  "zephium-voice",
  "zephium-webext",

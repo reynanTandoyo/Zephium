@@ -14,6 +14,8 @@ use zephium_work_composition::page_assist::app_tools::{
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
+mod sandbox;
+
 /// Every adapter, in the order they were registered. A tool name offered twice
 /// belongs to the first adapter that offers it.
 pub(crate) struct Composite {
@@ -81,8 +83,8 @@ impl AppTools for Composite {
 
 /// The adapters registered so far. Each adapter task adds one `mod x;` line
 /// above and one `members.push(Arc::new(x::XTools::new(..)))` line here.
-pub(crate) fn build(_app: &tauri::AppHandle, _store: Arc<zephium_store::SqliteStore>) -> Composite {
-    let members: Vec<Arc<dyn AppTools>> = Vec::new();
+pub(crate) fn build(_app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStore>) -> Composite {
+    let members: Vec<Arc<dyn AppTools>> = vec![Arc::new(sandbox::SandboxTools::new(store))];
     Composite::new(members)
 }
 

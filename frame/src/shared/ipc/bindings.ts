@@ -396,6 +396,11 @@ export const commands = {
 	pageAssistRename: (space: string, conversation: string, title: string) => __TAURI_INVOKE<boolean>("page_assist_rename", { space, conversation, title }),
 	/**  Pins or unpins a saved conversation; at most ten stay pinned. */
 	pageAssistPin: (space: string, conversation: string, pinned: boolean) => __TAURI_INVOKE<boolean>("page_assist_pin", { space, conversation, pinned }),
+	/**
+	 *  Whether Python is available for the sandbox. It reveals nothing but that;
+	 *  Python is found by reading records and is never run.
+	 */
+	assistSandboxStatus: () => __TAURI_INVOKE<AssistSandboxStatusV1>("assist_sandbox_status"),
 	/**  Shows an open chat tab of the Space. */
 	pageAssistTabSelect: (space: string, conversation: string) => __TAURI_INVOKE<boolean>("page_assist_tab_select", { space, conversation }),
 	/**  Closes a chat tab; the chat stays saved and can be reopened from history. */
@@ -1032,6 +1037,14 @@ export type AboutInfo = {
  */
 export type AccessResult = {
 	savedForChoice: boolean,
+};
+
+/**  What Settings shows next to the sandbox switch. */
+export type AssistSandboxStatusV1 = {
+	/**  Exactly `available`, `python_missing` or `unsupported`. */
+	state: string,
+	/**  The Python version (for example `3.13`) when `state` is `available`. */
+	version: string | null,
 };
 
 /**  Domain-only blocked item entry (never contains full URLs, paths, or queries). */

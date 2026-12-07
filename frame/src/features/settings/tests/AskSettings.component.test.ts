@@ -8,7 +8,11 @@ import { models } from "$shared/testing/work-models";
 import AiPage from "../components/sections/AiPage.svelte";
 import { searchSettings } from "../lib/settings-model";
 
-const native = vi.hoisted(() => ({ state: null as unknown as PreferenceFixture }));
+type SandboxAnswer = { state: string; version: string | null };
+const native = vi.hoisted(() => ({
+  state: null as unknown as PreferenceFixture,
+  sandbox: (async () => ({ state: "unsupported", version: null })) as () => Promise<SandboxAnswer>,
+}));
 vi.mock("$domain/preferences", async () => {
   const { PreferenceFixture } = await import("$shared/testing/preferences.svelte");
   native.state = new PreferenceFixture();
@@ -20,6 +24,7 @@ vi.mock("$domain/tabs", () => ({
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
+    assistSandboxStatus: () => native.sandbox(),
     workModels: async () => models({}),
     workAiApps: async () => ({ apps: [] }),
     workLocalServers: async () => [],
@@ -100,6 +105,7 @@ beforeEach(async () => {
   await applyLanguage("en");
   native.state.reset();
   native.state.values = { ...DEFAULTS };
+  native.sandbox = async () => ({ state: "unsupported", version: null });
   vi.spyOn(native.state, "set").mockClear();
 });
 
@@ -291,5 +297,141 @@ describe("Ask Zephium rows in Settings > AI", () => {
     expect(document.activeElement?.getAttribute("role")).toBe("switch");
     expect(askGroup().contains(document.activeElement)).toBe(true);
     expect(native.state.set).not.toHaveBeenCalled();
+  });
+});
+
+/** The Python sandbox row and the line under its description. */
+const sandboxRow = () =>
+  document.querySelector<HTMLElement>('[data-setting="assist.sandbox_python"]')!;
+const sandboxText = () => sandboxRow().querySelector("p")!.textContent ?? "";
+
+/** Every row and the group's own box, in page coordinates. */
+const groupSnapshot = (group: HTMLElement) => ({
+  group: rect(group),
+  rows: [...group.querySelectorAll("[data-setting]")].map((row) => ({
+    id: row.getAttribute("data-setting"),
+    box: rect(row),
+  })),
+});
+
+describe("Python state on the sandbox row", () => {
+  const states: [string, SandboxAnswer, string][] = [
+    ["found", { state: "available", version: "3.13" }, "Python 3.13 found"],
+    [
+      "missing",
+      { state: "python_missing", version: null },
+      "Python was not found on this computer",
+    ],
+    [
+      "unsupported",
+      { state: "unsupported", version: null },
+      "The sandbox is not available on this system",
+    ],
+  ];
+
+  for (const [name, answer, text] of states) {
+    it(`${name}: shows its text, offers no install and still lets the switch be turned on`, async () => {
+      native.sandbox = async () => answer;
+      const screen = await render(AiPage);
+      await vi.waitFor(() => expect(sandboxText()).toContain(text));
+      expect(sandboxRow().querySelectorAll("a, [href]").length).toBe(0);
+      const labels = [...sandboxRow().querySelectorAll("button")].map((button) =>
+        (button.getAttribute("aria-label") ?? button.textContent ?? "").toLowerCase(),
+      );
+      expect(labels.some((label) => /install|download/.test(label))).toBe(false);
+      const toggle = screen.getByRole("switch", { name: "Run Python in a sandbox" });
+      await expect.element(toggle).toBeEnabled();
+      await toggle.click();
+      expect(native.state.set).toHaveBeenLastCalledWith("assist.sandbox_python", "true");
+    });
+  }
+
+  it("a failed status call reads as unsupported", async () => {
+    native.sandbox = async () => {
+      throw new Error("native refused");
+    };
+    await render(AiPage);
+    await vi.waitFor(() =>
+      expect(sandboxText()).toContain("The sandbox is not available on this system"),
+    );
+  });
+
+  it("asks again when the switch is turned on and shows the newer answer", async () => {
+    let calls = 0;
+    native.sandbox = async () => {
+      calls += 1;
+      return calls === 1
+        ? { state: "python_missing", version: null }
+        : { state: "available", version: "3.12" };
+    };
+    const screen = await render(AiPage);
+    await vi.waitFor(() => expect(sandboxText()).toContain("Python was not found"));
+    await screen.getByRole("switch", { name: "Run Python in a sandbox" }).click();
+    await vi.waitFor(() => expect(sandboxText()).toContain("Python 3.12 found"));
+    expect(calls).toBe(2);
+  });
+
+  for (const theme of ["dark", "light"] as const) {
+    for (const locale of ["en", "de", "ru"] as const) {
+      it(`${theme}, ${locale}: the answer arriving moves nothing and fits its box`, async () => {
+        document.documentElement.dataset.theme = theme;
+        await applyLanguage(locale);
+        let answer!: (value: SandboxAnswer) => void;
+        native.sandbox = () => new Promise<SandboxAnswer>((done) => (answer = done));
+        await render(AiPage);
+        const group = askGroup();
+        await settle(group);
+        const before = groupSnapshot(group);
+        const reserved = sandboxText();
+        expect(reserved.split("\n").length).toBe(2);
+
+        answer({ state: "python_missing", version: null });
+        await vi.waitFor(() => expect(sandboxText()).not.toBe(reserved));
+        await frame();
+        await frame();
+        expect(groupSnapshot(group)).toEqual(before);
+
+        const parent = rect(group.parentElement!);
+        expect(rect(group).x + rect(group).width).toBeLessThanOrEqual(parent.x + parent.width + 1);
+        const copy = sandboxRow().querySelector<HTMLElement>(".ui-settings-copy p")!;
+        fitsOrEllipsis(copy);
+        expect(copy.getBoundingClientRect().right).toBeLessThanOrEqual(
+          sandboxRow().getBoundingClientRect().right,
+        );
+      });
+    }
+  }
+
+  it("the keyboard turns the sandbox on and off and keeps a visible focus inside the group", async () => {
+    native.sandbox = async () => ({ state: "available", version: "3.13" });
+    const screen = await render(AiPage);
+    const toggle = screen
+      .getByRole("switch", { name: "Run Python in a sandbox" })
+      .element() as HTMLElement;
+    await vi.waitFor(() => expect(sandboxText()).toContain("Python 3.13 found"));
+    toggle.focus();
+    expect(document.activeElement).toBe(toggle);
+
+    await userEvent.keyboard(" ");
+    // After a key press, the ring is drawn.
+    expect(toggle.matches(":focus-visible")).toBe(true);
+    expect(native.state.set).toHaveBeenLastCalledWith("assist.sandbox_python", "true");
+    expect(document.activeElement).toBe(toggle);
+    await userEvent.keyboard("{Enter}");
+    expect(native.state.set).toHaveBeenCalledTimes(2);
+
+    // Arrows and Escape leave it alone.
+    await userEvent.keyboard("{ArrowRight}{ArrowLeft}{Escape}");
+    expect(native.state.set).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(toggle);
+
+    await userEvent.tab({ shift: true });
+    expect(askGroup().contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(toggle);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(toggle);
+    await userEvent.tab();
+    expect(askGroup().contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(toggle);
   });
 });
