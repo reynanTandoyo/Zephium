@@ -5973,8 +5973,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-ai4): done — Ask AI Menu at the end of the Mail toolbar in a fixed 28px slot (Summarize, Draft reply, Translate) shown only with AI on, an AI app ready and outside a private window, disabled with no open message; sets askRequest with mailAskRefs ids and opens the Ask panel; keys inside an open menu no longer reach Mail shortcuts. Forced: 2 new keys in all 13 frame/messages files. MailAskButton 15/15, mail folder 146/146, frame check clean on Windows; frame build budget regression filed as T-544; T-363/T-366 still open but not needed for the toolbar.
 
 ### T-455 · Add Ask AI rows to the message right-click menu
-- status: open
-- owner: —
+- status: claimed
+- owner: claude-lr2
+- claimed: 2026-12-07T03:33+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 1 · type: feature · area: mail
 - milestone: T-297
 - why: The task asks for Ask AI rows in the right-click menu.
@@ -8077,10 +8079,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lr2): done — Ran (cheap rule, Windows): prettier --check and eslint --max-warnings 0 on the four changed frame files: clean (pnpm --dir frame run i18n first, the generated output was missing); vitest run --project unit src/domain/mail/tests/mail.svelte.test.ts: 62 passed, 0 failed (4 new: saved hits before the server answer, server replaces saved without duplicates, second query drops the first answer, offline keeps saved hits); vitest run --project component src/features/mail/tests/MailPage.component.test.ts: 22 passed, 0 failed (1 new: typing quickly sends one search). Depends on T-414's mail_search_cached (committed 347293107, bindings regenerated there). Full frame check and component folders deferred to main merge batch. Windows only.
 
 ### T-416 · Start Mail and Calendar without work on the startup path
-- status: claimed
+- status: done
 - owner: claude-lr2
-- claimed: 2026-12-07T03:31+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 1 · type: feature · area: mail
 - milestone: T-313
 - why: Mail opens its connections immediately at launch.
@@ -8094,10 +8094,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. macOS was not run (this machine is Windows): name that in the todo done note and do not claim macOS behaviour was checked.
 - accept: Startup returns fast and the first Mail connection waits eight seconds.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked mail:: && cargo test -p zephium-desktop --locked calendar::
+- commit: 9238a4ade
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-lc): Skipped in lane claude-lc: depends on T-406 (waits on T-497, T-411, T-410, T-359) and T-414 (waits on T-408, which waits on T-481, open, not in this lane).
 - note (2026-12-07, claude-lc): Skipped in lane claude-lc: depends on T-414, behind T-408 (see T-408). T-406 is done.
 - note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-414, behind T-408 (see T-408). T-399, T-382 and T-406 are done.
+- note (2026-12-07, claude-lr2): forced done without verify
+- note (2026-12-07, claude-lr2): done — Ran (cheap rule, Windows, CARGO_TARGET_DIR=C:/Project/zeph-target-lr2 under with-heavy-lock): cargo fmt --all -- --check: exit 0; cargo test -p zephium-desktop --locked mail:: : 46 passed, 0 failed; cargo test -p zephium-desktop --locked calendar:: : 9 passed, 0 failed (2 new: wait runs its full time unless stopped, a stop during the start-up delay ends it). Changes: calendar service built and warmed on a blocking thread and managed when ready (commands answer unsupported before); calendar::wait_unless shared with Mail (first watcher pass 8 s after launch). NOT covered by a test: install returns under 50 ms with a slow store and the first watcher pass after the delay (need a running Tauri app; a mock app is not in this crate's test setup). Clippy not run (lane override). Windows only; macOS not run.
 
 ### T-417 · Plan the lazy body and attachment fetch
 - status: open

@@ -304,7 +304,7 @@
     if (event.key !== "Tab") return;
     // Tab stays inside the dialog: it wraps between its buttons and the text.
     const stops = [
-      ...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), pre"),
+      ...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), .source-text"),
     ];
     const first = stops[0];
     const last = stops.at(-1);
@@ -845,12 +845,16 @@
               {#if sourceView.truncated}<p class="banner" role="status">
                   {m.mail_truncated()}
                 </p>{/if}
-              <pre
+              <div
+                class="source-text"
                 tabindex="0"
                 role="textbox"
                 aria-readonly="true"
                 aria-multiline="true"
-                aria-label={m.mail_menu_view_source()}>{sourceView.text}</pre>
+                aria-label={m.mail_menu_view_source()}
+              >
+                {sourceView.text}
+              </div>
             {/if}
           </div>
         {/if}
@@ -1005,7 +1009,7 @@
     font-size: var(--text-label);
   }
 
-  .source pre {
+  .source .source-text {
     min-block-size: 0;
     margin: 0;
     padding: 8px;
