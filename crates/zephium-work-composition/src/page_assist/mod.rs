@@ -19,7 +19,7 @@ mod tools;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
@@ -210,6 +210,93 @@ struct Live {
     compacting: bool,
     /// The compaction limit in tokens as last worked out; 0 until a call ran.
     limit: u32,
+    /// Current session lifecycle state, owned by Rust.
+    session_state: AssistSessionStateV1,
+    /// In-memory bounded queue of pending messages (at most `PAGE_ASSIST_MAX_QUEUE`).
+    queue: SessionQueue,
+}
+
+/// In-memory bounded message queue (at most `PAGE_ASSIST_MAX_QUEUE` items).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct SessionQueue {
+    items: VecDeque<String>,
+}
+
+impl SessionQueue {
+    /// Appends `text` if the queue has fewer than `PAGE_ASSIST_MAX_QUEUE` items.
+    pub fn enqueue(&mut self, text: String) -> bool {
+        if self.items.len() >= PAGE_ASSIST_MAX_QUEUE {
+            return false;
+        }
+        self.items.push_back(text);
+        true
+    }
+
+    /// Removes and returns the queued item at `index`, or `None` if out of bounds.
+    pub fn remove(&mut self, index: usize) -> Option<String> {
+        self.items.remove(index)
+    }
+
+    /// Pops the oldest queued item.
+    pub fn pop_front(&mut self) -> Option<String> {
+        self.items.pop_front()
+    }
+
+    /// Empties the queue.
+    pub fn clear(&mut self) {
+        self.items.clear();
+    }
+
+    /// Snapshot of queued items in FIFO order.
+    pub fn items(&self) -> Vec<String> {
+        self.items.iter().cloned().collect()
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+}
+
+/// Returns whether transitioning from `from` to `to` is valid under the Ask session lifecycle.
+pub fn can_transition_session_state(from: AssistSessionStateV1, to: AssistSessionStateV1) -> bool {
+    if from == to {
+        return true;
+    }
+    match to {
+        // `failed(reason)` and `stopped` are reachable from any state.
+        AssistSessionStateV1::Failed { .. } | AssistSessionStateV1::Stopped => true,
+        AssistSessionStateV1::Connecting => matches!(
+            from,
+            AssistSessionStateV1::Ready
+                | AssistSessionStateV1::Failed { .. }
+                | AssistSessionStateV1::Stopped
+        ),
+        AssistSessionStateV1::Ready => matches!(
+            from,
+            AssistSessionStateV1::Connecting
+                | AssistSessionStateV1::Working
+                | AssistSessionStateV1::Waiting
+                | AssistSessionStateV1::Failed { .. }
+                | AssistSessionStateV1::Stopped
+        ),
+        AssistSessionStateV1::Working => matches!(
+            from,
+            AssistSessionStateV1::Ready | AssistSessionStateV1::Waiting
+        ),
+        AssistSessionStateV1::Waiting => matches!(from, AssistSessionStateV1::Working),
+    }
+}
+
+/// Applies a validated Ask session state transition, returning `None` if invalid.
+pub fn transition_session_state(
+    from: AssistSessionStateV1,
+    to: AssistSessionStateV1,
+) -> Option<AssistSessionStateV1> {
+    can_transition_session_state(from, to).then_some(to)
 }
 
 impl Live {
@@ -233,6 +320,8 @@ impl Live {
             last_input_tokens: None,
             compacting: false,
             limit: 0,
+            session_state: AssistSessionStateV1::Ready,
+            queue: SessionQueue::default(),
         }
     }
 
@@ -2788,4 +2877,170 @@ fn stored_title(title: &str) -> String {
         end -= 1;
     }
     title[..end].to_owned()
+}
+
+impl PageAssist {
+    /// Current session lifecycle state for `conversation` (defaults to `Ready` if not loaded).
+    pub fn session_state(&self, conversation: &str) -> AssistSessionStateV1 {
+        self.state()
+            .live
+            .get(conversation)
+            .map_or(AssistSessionStateV1::Ready, |live| live.session_state)
+    }
+
+    /// Transitions `conversation` to `next` if valid, emitting `SessionState` to active spaces.
+    pub fn set_session_state(&self, conversation: &str, next: AssistSessionStateV1) -> bool {
+        let events: Vec<PageAssistChangedV1> = {
+            let mut state = self.state();
+            let Some(live) = state.live.get_mut(conversation) else {
+                return false;
+            };
+            let Some(updated) = transition_session_state(live.session_state, next) else {
+                return false;
+            };
+            live.session_state = updated;
+            state
+                .current
+                .iter()
+                .filter(|(_, id)| id.as_str() == conversation)
+                .map(|(space, _)| PageAssistChangedV1 {
+                    space: space.clone(),
+                    conversation: conversation.to_owned(),
+                    reply: 0,
+                    seq: 0,
+                    kind: PageAssistEventV1::SessionState { state: updated },
+                })
+                .collect()
+        };
+        self.emit_all(events);
+        true
+    }
+
+    /// Queued messages for `conversation` in FIFO order.
+    pub fn queued_messages(&self, conversation: &str) -> Vec<String> {
+        self.state()
+            .live
+            .get(conversation)
+            .map_or_else(Vec::new, |live| live.queue.items())
+    }
+
+    /// Enqueues `text` on `conversation` if under `PAGE_ASSIST_MAX_QUEUE`.
+    pub fn enqueue_message(&self, conversation: &str, text: String) -> bool {
+        let mut state = self.state();
+        let Some(live) = state.live.get_mut(conversation) else {
+            return false;
+        };
+        live.queue.enqueue(text)
+    }
+
+    /// Removes and returns the queued message at `index` for `conversation`.
+    pub fn remove_queued_message(&self, conversation: &str, index: usize) -> Option<String> {
+        let mut state = self.state();
+        let live = state.live.get_mut(conversation)?;
+        live.queue.remove(index)
+    }
+
+    /// Clears all queued messages for `conversation`.
+    pub fn clear_queued_messages(&self, conversation: &str) {
+        if let Some(live) = self.state().live.get_mut(conversation) {
+            live.queue.clear();
+        }
+    }
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::*;
+
+    #[test]
+    fn session_state_transitions_enforce_lifecycle() {
+        use AssistSessionFaultReasonV1 as R;
+        use AssistSessionStateV1 as S;
+
+        // Valid happy path: connecting -> ready -> working -> waiting -> working -> ready
+        assert_eq!(
+            transition_session_state(S::Ready, S::Connecting),
+            Some(S::Connecting)
+        );
+        assert_eq!(
+            transition_session_state(S::Connecting, S::Ready),
+            Some(S::Ready)
+        );
+        assert_eq!(
+            transition_session_state(S::Ready, S::Working),
+            Some(S::Working)
+        );
+        assert_eq!(
+            transition_session_state(S::Working, S::Waiting),
+            Some(S::Waiting)
+        );
+        assert_eq!(
+            transition_session_state(S::Waiting, S::Working),
+            Some(S::Working)
+        );
+        assert_eq!(
+            transition_session_state(S::Working, S::Ready),
+            Some(S::Ready)
+        );
+
+        // Failed and Stopped are reachable from any state
+        for from in [
+            S::Connecting,
+            S::Ready,
+            S::Working,
+            S::Waiting,
+            S::Failed {
+                reason: R::TimedOut,
+            },
+            S::Stopped,
+        ] {
+            assert!(can_transition_session_state(
+                from,
+                S::Failed {
+                    reason: R::ProcessExited,
+                }
+            ));
+            assert!(can_transition_session_state(from, S::Stopped));
+        }
+
+        // Recovery from Failed or Stopped
+        assert!(can_transition_session_state(
+            S::Failed {
+                reason: R::RateLimited
+            },
+            S::Connecting
+        ));
+        assert!(can_transition_session_state(S::Stopped, S::Ready));
+
+        // Invalid jumps
+        assert_eq!(transition_session_state(S::Connecting, S::Working), None);
+        assert_eq!(transition_session_state(S::Connecting, S::Waiting), None);
+        assert_eq!(transition_session_state(S::Ready, S::Waiting), None);
+        assert_eq!(transition_session_state(S::Stopped, S::Working), None);
+    }
+
+    #[test]
+    fn session_queue_caps_at_five_and_removes_by_index() {
+        let mut q = SessionQueue::default();
+        for i in 1..=5 {
+            assert!(q.enqueue(format!("msg-{i}")));
+        }
+        assert_eq!(q.len(), PAGE_ASSIST_MAX_QUEUE);
+        // 6th item is rejected
+        assert!(!q.enqueue("msg-6".to_owned()));
+        assert_eq!(q.len(), 5);
+
+        // Remove middle item by index
+        assert_eq!(q.remove(2).as_deref(), Some("msg-3"));
+        assert_eq!(q.items(), vec!["msg-1", "msg-2", "msg-4", "msg-5"]);
+        // Out-of-bounds removal returns None
+        assert_eq!(q.remove(10), None);
+
+        // Now one slot is free again
+        assert!(q.enqueue("msg-6".to_owned()));
+        assert_eq!(q.items(), vec!["msg-1", "msg-2", "msg-4", "msg-5", "msg-6"]);
+        assert_eq!(q.pop_front().as_deref(), Some("msg-1"));
+        q.clear();
+        assert!(q.is_empty());
+    }
 }

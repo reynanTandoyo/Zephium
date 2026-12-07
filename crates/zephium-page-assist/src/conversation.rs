@@ -375,7 +375,7 @@ impl Conversation {
             Event::Phase { phase: next } => *phase = next.clone(),
             // Conversation-wide events (the context meter and the tab strip) are
             // not part of any one reply.
-            Event::Context { .. } | Event::Tabs { .. } => return None,
+            Event::Context { .. } | Event::Tabs { .. } | Event::SessionState { .. } => return None,
             Event::Text { block, delta } => {
                 let index = usize::from(*block);
                 if index == blocks.len() && index < MAX_BLOCKS {

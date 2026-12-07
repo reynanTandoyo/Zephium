@@ -32,6 +32,8 @@ pub const PAGE_ASSIST_MAX_TOOL_BODY_BYTES: usize = 24 * 1024;
 pub const PAGE_ASSIST_MAX_TOOL_LABEL_CHARS: usize = 160;
 /// Most chat tabs one profile keeps open.
 pub const PAGE_ASSIST_MAX_TABS: usize = 24;
+/// Most queued messages one conversation holds in memory while working.
+pub const PAGE_ASSIST_MAX_QUEUE: usize = 5;
 /// Citation marks inside a text block: `⟦` the 1-based citation number `⟧`.
 pub const PAGE_ASSIST_CITE_OPEN: char = '\u{27E6}';
 /// Closes a citation mark.
@@ -933,6 +935,41 @@ pub enum PageAssistEventV1 {
     Tabs {
         tabs: Vec<PageAssistTabV1>,
     },
+    /// The session lifecycle state changed. Conversation-wide: sent with reply
+    /// 0 and seq 0.
+    SessionState {
+        state: AssistSessionStateV1,
+    },
+}
+
+/// Closed set of reasons an Ask session could not start or continue. Never
+/// carries raw program output.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AssistSessionFaultReasonV1 {
+    NotInstalled,
+    SignInNeeded,
+    RateLimited,
+    TimedOut,
+    ProcessExited,
+    ProtocolError,
+    Cancelled,
+}
+
+/// Lifecycle state of an Ask conversation session, owned by Rust and projected
+/// to the panel.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, Eq, PartialEq, Type)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum AssistSessionStateV1 {
+    Connecting,
+    #[default]
+    Ready,
+    Working,
+    Waiting,
+    Failed {
+        reason: AssistSessionFaultReasonV1,
+    },
+    Stopped,
 }
 
 /// Payload of `zephium:page-assist-changed`.

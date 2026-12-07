@@ -1059,6 +1059,18 @@ export type AssistSandboxStatusV1 = {
 	version: string | null,
 };
 
+/**
+ *  Closed set of reasons an Ask session could not start or continue. Never
+ *  carries raw program output.
+ */
+export type AssistSessionFaultReasonV1 = "not_installed" | "sign_in_needed" | "rate_limited" | "timed_out" | "process_exited" | "protocol_error" | "cancelled";
+
+/**
+ *  Lifecycle state of an Ask conversation session, owned by Rust and projected
+ *  to the panel.
+ */
+export type AssistSessionStateV1 = { state: "connecting" } | { state: "ready" } | { state: "working" } | { state: "waiting" } | { state: "failed"; reason: AssistSessionFaultReasonV1 } | { state: "stopped" };
+
 /**  Domain-only blocked item entry (never contains full URLs, paths, or queries). */
 export type BlockedItemView = {
 	domain: string,
@@ -3227,7 +3239,12 @@ export type PageAssistEventV1 =
  *  The chat tab strip changed. Conversation-wide: sent with reply 0 and
  *  seq 0.
  */
-{ type: "tabs"; tabs: PageAssistTabV1[] };
+{ type: "tabs"; tabs: PageAssistTabV1[] } |
+/**
+ *  The session lifecycle state changed. Conversation-wide: sent with reply
+ *  0 and seq 0.
+ */
+{ type: "session_state"; state: AssistSessionStateV1 };
 
 /**  Why a message could not start or finish. Closed; never provider or page text. */
 export type PageAssistFaultV1 = { reason: "ai_off" } | { reason: "private" } | { reason: "not_web" } | { reason: "sensitive" } | { reason: "no_model" } | { reason: "loading" } | { reason: "unsupported" } |
