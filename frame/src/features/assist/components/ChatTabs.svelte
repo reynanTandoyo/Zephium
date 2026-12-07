@@ -66,13 +66,20 @@
 </script>
 
 <div class="strip">
-  <div class="list" role="tablist" aria-label={m.ask2_tabs_label()} bind:this={list}>
+  <div
+    class="tablist-owns"
+    role="tablist"
+    aria-label={m.ask2_tabs_label()}
+    aria-owns={session.tabs.map((t) => `assist-tab-${t.id}`).join(" ") || undefined}
+  ></div>
+  <div class="list" bind:this={list}>
     {#each session.tabs as tab (tab.id)}
       {@const shown = tab.id === session.activeChat}
       <div class="chat" class:shown>
         <button
           type="button"
           role="tab"
+          id={`assist-tab-${tab.id}`}
           class="tab"
           data-tab={tab.id}
           aria-selected={shown}
@@ -111,6 +118,7 @@
 <style>
   /* One row of fixed height, always there, even with one chat or none. */
   .strip {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 4px;
@@ -118,6 +126,12 @@
     box-sizing: border-box;
     block-size: 36px;
     padding-inline: 12px 8px;
+  }
+
+  .tablist-owns {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
   }
 
   .list {

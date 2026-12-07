@@ -145,6 +145,12 @@ test("the tabs render in order, the shown one is selected, and the marks are nam
   await expect.element(page.getByRole("tab", { name: /Answering/ })).toBeInTheDocument();
   await expect.element(page.getByRole("tab", { name: /Waiting for you/ })).toBeInTheDocument();
   await expect.element(page.getByRole("tablist", { name: "Chats" })).toBeInTheDocument();
+  expect(document.querySelectorAll('[role="tablist"] button[aria-label="Close chat"]').length).toBe(
+    0,
+  );
+  const owned =
+    document.querySelector('[role="tablist"]')?.getAttribute("aria-owns")?.split(" ") ?? [];
+  expect(owned).toEqual(["assist-tab-c1", "assist-tab-c2", "assist-tab-c3"]);
 });
 
 test("a click selects a tab; its close button closes it and selects nothing", async () => {
