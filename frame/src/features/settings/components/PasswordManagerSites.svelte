@@ -152,7 +152,7 @@
     gap: 8px;
   }
 
-  @media (max-width: 520px) {
+  @media (width <= 520px) {
     .ps-row,
     .ps-add {
       grid-template-columns: minmax(0, 1fr);

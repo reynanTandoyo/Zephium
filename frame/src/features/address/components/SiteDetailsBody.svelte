@@ -104,12 +104,6 @@
     padding: 0 12px;
   }
 
-  .manager-row .label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .manager-row :global(.ui-select) {
     min-width: 0;
     max-width: 60%;
@@ -179,5 +173,11 @@
     flex: 1;
     min-inline-size: 0;
     text-wrap: balance;
+  }
+
+  .manager-row .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

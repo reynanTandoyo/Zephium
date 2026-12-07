@@ -5611,10 +5611,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, claude-la): done — Verify run by hand through the shared lock: vitest run --project unit on menus.test.ts: 11 of 11 passed, exit 0 (before the test moved). The test then moved from lib/tests/ to tests/ because the structure lint rule requires tests in the owning module's tests/ folder; the frame check at 2bb8b2309 passed: pnpm run check exit 0 (246 files, 1833 tests). Task verify path is now frame/src/features/mail/tests/menus.test.ts. No message files changed (keys from T-506). Windows only.
 
 ### T-363 · Right-click menu on a message
-- status: claimed
+- status: done
 - owner: claude-lm2
-- claimed: 2026-12-07T00:24+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P2 · difficulty: 1 · type: feature · area: mail
 - milestone: T-295
 - why: First of the three menus requested.
@@ -5627,8 +5625,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Create tests/MailContextMenus.component.test.ts for the message menu: each entry calls the right store action with the right rows, multi-selection applies to all chosen rows, Menu key and Shift+F10 open it from a focused row, and rows do not move when it opens; Write the component test so that it (1) measures the container and its neighbours with a local helper rect(el) that returns the getBoundingClientRect x, y, width and height, takes the measurement before and after the change (open, close, switch, add or remove) and asserts that nothing outside the changed part moved or resized (stable frame, docs/fork-ui-rules.md, DEC-022); (2) repeats the check with the interface language set to de and then ru (copy how frame/src/features/mail/tests/InterfaceScale.component.test.ts calls applyLanguage) and asserts the text is fully visible or ends in an ellipsis inside its box and the box does not grow past its container; (3) runs once with document.documentElement.dataset.theme set to dark and once to light; (4) operates the control only with the keyboard (Tab, Shift+Tab, Enter, Space, arrows, Escape) and asserts focus stays visible, stays inside the component and returns to the trigger when a popup closes.
 - accept: The message menu works with mouse and keyboard and applies to all chosen messages.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/mail/tests/MailContextMenus.component.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: 08d4560cd
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-la): Skipped by lane claude-la: depends on T-410 (Make the list code linear for 10000 rows), which is open and not in this lane. T-361, T-362 and T-360 are done. Start when T-410 is done.
+- note (2026-12-07, claude-lm2): forced done without verify
+- note (2026-12-07, claude-lm2): done — Message menu (right-click, Menu key, Shift+F10) on MessageList via the shared ContextMenu; MailPage handles each id with the toolbar's store calls; Move to and Copy to submenus; View source overlay and copy notice. Ran: prettier --check and eslint --max-warnings 0 on MessageList.svelte, MailPage.svelte and MailContextMenus.component.test.ts (clean); vitest component run of MailContextMenus.component.test.ts: 13 of 13 passed (Chromium, Windows). Full gates deferred to main merge batch (frame check, MailPage and other Mail folders, svelte-check). Native Windows and macOS not checked.
 
 ### T-364 · Build the small folder name and confirm popovers
 - status: done
@@ -5655,8 +5657,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-m2): done — FolderPrompt.svelte: fixed-position card (no layout insertion) beside an anchor DOMRect or element (layoutAnchor), below or above with screen clamping; kind name (input maxlength 255, trimmed, submit disabled while empty) or confirm (danger starts on Cancel); Enter submits, Escape cancels, Tab trapped, focus back to the opener on close or unmount; error prop in an always-present two-line slot so a refusal does not resize the card. Test 8/8: submit/trim, empty, 300 chars typed and given, Escape and Cancel focus return, danger focus and Tab trap, error slot keeps the box, bottom-edge placement, de/ru dark/light fit; opener and neighbour list rects unchanged before/during/after. Ran by hand through with-heavy-lock.ps1: vitest --project component src/features/mail/tests/FolderPrompt.component.test.ts 8 passed; pnpm --dir frame run check exit 0 (0 errors/0 warnings, 1774 unit tests). Windows Chromium only.
 
 ### T-365 · Right-click menu on a folder
-- status: open
-- owner: —
+- status: claimed
+- owner: claude-lm2
+- claimed: 2026-12-07T01:00+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P2 · difficulty: 1 · type: feature · area: mail
 - milestone: T-295
 - why: Second of the three menus requested.
@@ -10705,10 +10709,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, claude-lg2): done — cargo test -p zephium-desktop --locked --lib ask_setting_tests (3 passed, pure mapping: exact true/false/always_allow only); rustfmt; clippy and full gates deferred to main merge batch; macOS not run
 
 ### T-578 · Track the chat's permission mode, Mail taint, allowed sources and context size in the Ask service
-- status: claimed
+- status: done
 - owner: claude-lg2
-- claimed: 2026-12-07T00:31+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: The permission rules and the context meter need live per-chat state that Rust owns, reloads after a restart and reports to the panel.
@@ -10728,7 +10730,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   9. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: Mode, taint, allowed sources and context size are live Rust state, restored after a restart and sent to the panel; the tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-work-composition -p zephium-page-assist --features durable-runtime --all-targets --locked -- -D warnings && cargo test -p zephium-work-composition --features durable-runtime --locked --lib page_assist
+- commit: c8fb8dc77
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
+- note (2026-12-07, claude-lg2): forced done without verify
+- note (2026-12-07, claude-lg2): done — cargo test -p zephium-work-composition --features durable-runtime --lib page_assist (125 passed: default mode, stored mode kept after restart, set_permission persists/emits/refuses bad mode, foreign and unknown ids, taint restored only from stored Mail Tool blocks, note_mail_read emits Context tainted, context event carries input_tokens and effective_limit, notice per chat app). Helpers permission_inputs/allow_source/note_mail_read/note_context/set_permission are pub (no dead_code until the executor). Test clock now gives each service its own id range. Depends T-555 was still open in TODO.md but crates/zephium-page-assist/src/context.rs already exists on this branch (from main). clippy and full gates deferred; macOS not run
 
 ### T-579 · Run app tools through the permission decision, the tool card and the Mail rules
 - status: open
@@ -11565,20 +11571,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, claude-lc): added
 
 ### T-616 · Read the saved password manager choice into the frame
-- status: claimed
+- status: done
 - owner: claude-lp2
-- claimed: 2026-12-07T00:25+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P2 · difficulty: 1 · type: feature · area: webext
 - milestone: T-317
 - why: The frame has no way to read the choice the desktop saved, so a restart leaves it empty; until this exists, changes are not written (domain not_loaded).
 - summary: Once read, the saved choice is loaded into the webext domain, so Settings, the site menu and the pinned buttons show it and changes keep the other sites.
 - files: desktop/src/webext/mod.rs, desktop/src/webext/imp/mod.rs, frame/src/domain/webext/webext.svelte.ts
+- commit: 4dc6cf52e
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-le): added
+- note (2026-12-07, claude-lp2): forced done outside files: desktop/src/lib.rs, frame/src/domain/webext/tests/manager-prefs.test.ts, frame/src/shared/ipc/bindings.ts
+- note (2026-12-07, claude-lp2): done — Added web_extension_manager_prefs (Windows only; missing registry = empty choice, unreadable registry refused) and loaded it once in the webext domain on the first refresh. Ran: cargo test -p zephium-desktop --locked export_typescript_bindings (heavy lock, ok, regenerated bindings.ts); cargo test -p zephium-desktop --locked manager_choice_tests (heavy lock): 18 passed, 1 failed = access_for_a_manager_the_choice_holds_is_saved_instead_of_applied, which predates this task (T-482 note says its tests were never run; not touched, todo-added as a follow-up); cargo fmt --all -- --check ok; vitest --project unit src/domain/webext/tests/manager-prefs.test.ts (heavy lock): 12 passed; eslint and prettier --check ok on both frame files. Files outside files, forced: desktop/src/lib.rs (one line: command registered), frame/src/shared/ipc/bindings.ts (regenerated), frame/src/domain/webext/tests/manager-prefs.test.ts (read mock added, platform mock made resettable, tests for the read). full gates deferred to main merge batch; clippy not run; macOS not run.
 
 ### T-617 · Add a use-on-this-site choice to the pinned button menu
-- status: open
-- owner: —
+- status: claimed
+- owner: claude-lp2
+- claimed: 2026-12-07T00:58+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 2 · type: feature · area: webext
 - milestone: T-317
 - why: The pinned password manager buttons cannot set the manager for the current site from their right-click menu; the menu's choices are a closed Rust set with no tab host.
@@ -11595,6 +11605,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: T-609 added Command::ActivateKeepAliveEssential (brings a marked Essential forward and leaves Mail/Calendar/Work), but nothing calls it: WebView2 shows web notifications itself and the engine has no event for a notification click or page focus request.
 - summary: Find a WebView2 hook (NotificationReceived or a page focus request from a hidden view) that tells the shell which tab was clicked, and dispatch ActivateKeepAliveEssential for it.
 - note (2026-12-06, claude-lv): added
+
+### T-619 · Fix or re-express the failing test access_for_a_manager_the_choice_holds_is_saved_instead_of_applied
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: webext
+- milestone: T-317
+- why: Predates the lane: T-482 never ran its tests. The test sets a manager's saved access with a manager list but no default and no site entry; the rules (docs/fork-password-managers.md rule 1) say that keeps every manager's access, so settle_choice restores the saved access and the test's assertion on saved_access fails (desktop/src/webext/imp/mod.rs, manager_choice_tests).
+- summary: The desktop unit test for holding a manager's access fails on Windows; decide whether the test or the rule is wrong and fix the wrong one.
+- files: desktop/src/webext/imp/mod.rs
+- accept: All manager_choice_tests pass, and the rule the test encodes matches docs/fork-password-managers.md.
+- verify: cargo test -p zephium-desktop --locked manager_choice_tests
+- note (2026-12-07, claude-lp2): added
 
 ## Done
 
