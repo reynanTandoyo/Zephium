@@ -282,6 +282,12 @@ export const commands = {
 	/**  Searches one folder on the server by subject, sender and text. */
 	mailSearch: (account: string, folder: string, query: string) => typedError<MailMessageV1[], MailErrorV1>(__TAURI_INVOKE("mail_search", { account, folder, query })),
 	/**
+	 *  Searches the saved mail only and answers at once, without the server (T-414).
+	 *  `account` and `folder` narrow the search; each row carries only its header,
+	 *  so the frame scopes a search to the one account and folder it shows.
+	 */
+	mailSearchCached: (account: string | null, folder: string | null, query: string) => typedError<MailPageV1, MailErrorV1>(__TAURI_INVOKE("mail_search_cached", { account, folder, query })),
+	/**
 	 *  Starts or stops watching an account's inbox for new mail. The watcher
 	 *  announces changes through `zephium:mail-changed`.
 	 */

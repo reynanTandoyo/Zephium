@@ -2868,6 +2868,78 @@ pub(crate) async fn mail_cached_messages(
     outcome.map_err(Into::into)
 }
 
+/// Most saved hits one local search answers. The store caps it at the same 200.
+const CACHED_SEARCH_LIMIT: usize = 200;
+/// Longest local search query, in characters.
+const CACHED_QUERY_CHARS: usize = 256;
+
+/// The scope of a local search: an account id and a folder path when given.
+fn cached_scope_input(account: Option<&str>, folder: Option<&str>) -> Result<(), MailError> {
+    if account.is_some_and(|id| !mail::id_ok(id)) {
+        return Err(MailError::InvalidInput);
+    }
+    if folder.is_some_and(|path| !cached_folder_ok(path)) {
+        return Err(MailError::InvalidInput);
+    }
+    Ok(())
+}
+
+/// The text of a local search: not empty once trimmed, at most 256 characters.
+fn cached_query_input(query: &str) -> Result<&str, MailError> {
+    if query.chars().count() > CACHED_QUERY_CHARS || query.trim().is_empty() {
+        return Err(MailError::InvalidInput);
+    }
+    Ok(query.trim())
+}
+
+/// The saved hits as one page. A search has no next page, so `next_before` is
+/// always empty; the headers are the ones saved on this PC.
+fn search_page(hits: &[MailMessageRecord]) -> MailPageV1 {
+    let messages: Vec<MailMessageV1> = hits
+        .iter()
+        .map(|row| message_out(&header_from_record(row)))
+        .collect();
+    MailPageV1 {
+        total: messages.len() as u32,
+        messages,
+        next_before: None,
+        from_cache: true,
+    }
+}
+
+/// Searches the saved mail only and answers at once, without the server (T-414).
+/// `account` and `folder` narrow the search; each row carries only its header,
+/// so the frame scopes a search to the one account and folder it shows.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_search_cached(
+    caller: WebviewWindow,
+    account: Option<String>,
+    folder: Option<String>,
+    query: String,
+) -> Reply<MailPageV1> {
+    let _permit = gate(&caller, "mail_search_cached")?;
+    let started = std::time::Instant::now();
+    let outcome = async {
+        cached_scope_input(account.as_deref(), folder.as_deref())?;
+        let text = cached_query_input(&query)?.to_owned();
+        let hits = db(move |cache| {
+            cache.search_cached(
+                account.as_deref(),
+                folder.as_deref(),
+                &text,
+                CACHED_SEARCH_LIMIT,
+            )
+        })
+        .await?;
+        let rows: Vec<MailMessageRecord> = hits.into_iter().map(|hit| hit.message).collect();
+        Ok::<_, MailError>(search_page(&rows))
+    }
+    .await;
+    log_ms("search_cached", outcome.is_ok(), started);
+    outcome.map_err(Into::into)
+}
+
 /// One message with its body. Bodies are cached sealed after the first read.
 #[tauri::command]
 #[specta::specta]
@@ -4218,6 +4290,74 @@ mod tests {
         for error in [MailError::Timeout, MailError::Tls, MailError::Protocol] {
             assert!(matches!(watch_failure(error, 5), WatchStep::Retry { .. }));
         }
+    }
+
+    #[test]
+    fn cached_search_refuses_bad_scope_and_query_before_reading() {
+        // The gate runs first: private and off refuse before any input check.
+        assert_eq!(admission(true, true), Err(MailErrorV1::Private));
+        assert_eq!(admission(false, false), Err(MailErrorV1::Disabled));
+        assert_eq!(admission(false, true), Ok(()));
+        for bad in ["", "   ", "\t\n"] {
+            assert_eq!(
+                cached_query_input(bad).map_err(MailErrorV1::from),
+                Err(MailErrorV1::InvalidInput),
+                "query {bad:?}"
+            );
+        }
+        let too_long = "q".repeat(CACHED_QUERY_CHARS + 1);
+        assert_eq!(
+            cached_query_input(&too_long).map_err(MailErrorV1::from),
+            Err(MailErrorV1::InvalidInput)
+        );
+        let longest = "q".repeat(CACHED_QUERY_CHARS);
+        assert_eq!(
+            cached_query_input(&longest)
+                .map(str::len)
+                .map_err(MailErrorV1::from),
+            Ok(CACHED_QUERY_CHARS)
+        );
+        assert_eq!(
+            cached_query_input("  invoice  ").map_err(MailErrorV1::from),
+            Ok("invoice")
+        );
+        // Search syntax is data here: the store quotes every term.
+        assert!(cached_query_input("NEAR(\"x\" * OR)").is_ok());
+        for (account, folder) in [
+            (Some("bad id!"), None),
+            (None, Some("a\u{7}b")),
+            (Some(""), None),
+        ] {
+            assert_eq!(
+                cached_scope_input(account, folder).map_err(MailErrorV1::from),
+                Err(MailErrorV1::InvalidInput),
+                "scope {account:?} {folder:?}"
+            );
+        }
+        for (account, folder) in [(Some("a1"), Some("INBOX")), (None, None)] {
+            assert_eq!(
+                cached_scope_input(account, folder).map_err(MailErrorV1::from),
+                Ok(())
+            );
+        }
+    }
+
+    #[test]
+    fn a_cached_search_page_carries_saved_headers_and_never_pages() {
+        let base = message_record(&header()).expect("a header record");
+        let rows: Vec<MailMessageRecord> = (1..=CACHED_SEARCH_LIMIT as u32)
+            .map(|uid| MailMessageRecord {
+                uid,
+                ..base.clone()
+            })
+            .collect();
+        let page = search_page(&rows);
+        assert_eq!(page.total, CACHED_SEARCH_LIMIT as u32);
+        assert_eq!(page.messages.len(), CACHED_SEARCH_LIMIT);
+        assert!(page.from_cache);
+        assert_eq!(page.next_before, None, "a search has no next page");
+        let none = search_page(&[]);
+        assert!(none.messages.is_empty() && none.total == 0 && none.from_cache);
     }
 
     #[test]
