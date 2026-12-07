@@ -1,0 +1,223 @@
+<script lang="ts">
+  import { untrack } from "svelte";
+  import * as m from "$shared/i18n/messages";
+  import IconButton from "$shared/ui/IconButton";
+  import type { AssistSession } from "../lib/assist-session.svelte";
+  import { Add01Icon, Cancel01Icon } from "../lib/icons";
+
+  let { session }: { session: AssistSession } = $props();
+
+  /** Rust keeps at most this many chats open; a further one is refused. */
+  const LIMIT = 24;
+
+  let list = $state<HTMLElement>();
+  const atLimit = $derived(session.tabs.length >= LIMIT);
+  const emptyChat = $derived(session.conversation.messages.length === 0);
+  /** The tab Tab reaches: the shown chat, or the first one when none is shown. */
+  const reachable = $derived(
+    session.tabs.find((tab) => tab.id === session.activeChat)?.id ?? session.tabs[0]?.id,
+  );
+
+  function tabElements(): HTMLElement[] {
+    return [...(list?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
+  }
+
+  // The shown chat is brought into view when it changes. Only the strip scrolls:
+  // its height and the panel around it never change.
+  $effect(() => {
+    const id = session.activeChat;
+    untrack(() => {
+      const tab = tabElements().find((element) => element.dataset.tab === id);
+      if (!tab || !list) return;
+      const box = list.getBoundingClientRect();
+      const at = tab.getBoundingClientRect();
+      if (at.left < box.left) list.scrollLeft -= box.left - at.left;
+      else if (at.right > box.right) list.scrollLeft += at.right - box.right;
+    });
+  });
+
+  /** Arrows and Home/End move focus; Enter or Space (the button's own click) selects; Delete closes. */
+  function keydown(event: KeyboardEvent, id: string) {
+    const all = tabElements();
+    const at = all.findIndex((element) => element.dataset.tab === id);
+    if (at === -1) return;
+    const to =
+      event.key === "ArrowRight"
+        ? (at + 1) % all.length
+        : event.key === "ArrowLeft"
+          ? (at - 1 + all.length) % all.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? all.length - 1
+              : -1;
+    if (to !== -1) {
+      event.preventDefault();
+      all[to]?.focus();
+      return;
+    }
+    if (event.key === "Delete") {
+      event.preventDefault();
+      // Focus leaves the tab before it goes, to its neighbour that stays.
+      (all[at + 1] ?? all[at - 1])?.focus();
+      void session.closeTab(id);
+    }
+  }
+</script>
+
+<div class="strip">
+  <div class="list" role="tablist" aria-label={m.ask2_tabs_label()} bind:this={list}>
+    {#each session.tabs as tab (tab.id)}
+      {@const shown = tab.id === session.activeChat}
+      <div class="chat" class:shown>
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          data-tab={tab.id}
+          aria-selected={shown}
+          tabindex={tab.id === reachable ? 0 : -1}
+          onclick={() => void session.selectTab(tab.id)}
+          onkeydown={(event) => keydown(event, tab.id)}
+        >
+          {#if tab.waiting}
+            <span class="mark mark-waiting" aria-hidden="true"></span>
+            <span class="sr-only">{m.ask2_tab_waiting()}</span>
+          {:else if tab.running}
+            <span class="mark mark-running" aria-hidden="true"></span>
+            <span class="sr-only">{m.ask2_tab_running()}</span>
+          {/if}
+          <span class="title">{tab.title || m.ask2_tab_title_empty()}</span>
+        </button>
+        <IconButton
+          icon={Cancel01Icon}
+          label={m.ask2_tab_close()}
+          size={12}
+          buttonSize={22}
+          onclick={() => void session.closeTab(tab.id)}
+        />
+      </div>
+    {/each}
+  </div>
+  <IconButton
+    icon={Add01Icon}
+    label={atLimit ? m.ask2_tab_limit() : m.ask2_tab_new()}
+    disabled={emptyChat || atLimit}
+    class="new"
+    onclick={() => void session.newConversation()}
+  />
+</div>
+
+<style>
+  /* One row of fixed height, always there, even with one chat or none. */
+  .strip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    box-sizing: border-box;
+    block-size: 36px;
+    padding-inline: 12px 8px;
+  }
+
+  .list {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 1;
+    min-inline-size: 0;
+    block-size: 100%;
+    overflow-x: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chat {
+    display: flex;
+    align-items: center;
+    flex: none;
+    max-inline-size: 180px;
+    min-inline-size: 0;
+    border-radius: var(--radius-row);
+    transition: background-color var(--motion-fast) var(--ease-out);
+  }
+
+  .chat:hover {
+    background: var(--color-fill-hover);
+  }
+
+  .chat.shown {
+    background: var(--row-active);
+  }
+
+  .tab {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    block-size: 28px;
+    padding: 0 2px 0 8px;
+    border: 0;
+    border-radius: var(--radius-row);
+    background: transparent;
+    color: var(--color-muted);
+    font: inherit;
+    font-size: var(--text-label);
+    text-align: start;
+    cursor: default;
+  }
+
+  .chat.shown .tab {
+    color: var(--color-text);
+  }
+
+  .tab:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
+
+  .title {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The marks are shapes as well as colour, so they read without it. */
+  .mark {
+    flex: none;
+    inline-size: 6px;
+    block-size: 6px;
+    border-radius: 50%;
+  }
+
+  .mark-running {
+    background: var(--color-accent);
+    animation: chat-answering 1.2s var(--ease-smooth) infinite;
+  }
+
+  .mark-waiting {
+    box-shadow: inset 0 0 0 1.5px var(--color-warning);
+  }
+
+  @keyframes chat-answering {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mark-running {
+      animation: none;
+    }
+  }
+
+  :global(:root[data-reduce-motion="true"]) .mark-running {
+    animation: none;
+  }
+</style>
