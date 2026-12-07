@@ -24,6 +24,50 @@ pub(crate) fn set_delete_hook(hook: fn(&str)) {
 /// The Ask chat store over the fork database.
 pub(crate) struct ForkSessions(pub(crate) Arc<SqliteStore>);
 
+impl ForkSessions {
+    /// Persists an opaque CLI session id for non-mail, non-private chats.
+    #[allow(dead_code)]
+    pub(crate) fn set_cli_session_id(
+        &self,
+        profile: &ProfileId,
+        id: &str,
+        cli_session_id: &str,
+        is_mail: bool,
+        is_private: bool,
+    ) -> bool {
+        let (key, id, cli) = (
+            profile.to_string(),
+            id.to_owned(),
+            cli_session_id.to_owned(),
+        );
+        self.0
+            .with_assist_meta(move |conn| {
+                sessions::set_cli_session_id(conn, &key, &id, &cli, is_mail, is_private)
+                    .unwrap_or(false)
+            })
+            .unwrap_or(false)
+    }
+
+    /// Reads the stored CLI session id for `(profile, id)`.
+    #[allow(dead_code)]
+    pub(crate) fn cli_session_id(&self, profile: &ProfileId, id: &str) -> Option<String> {
+        let (key, id) = (profile.to_string(), id.to_owned());
+        self.0
+            .with_assist_meta(move |conn| sessions::cli_session_id(conn, &key, &id).ok().flatten())
+            .flatten()
+    }
+
+    /// Clears the stored CLI session id and removes any external CLI session file.
+    #[allow(dead_code)]
+    pub(crate) fn delete_cli_session_id(&self, profile: &ProfileId, id: &str) {
+        let (key, id_owned) = (profile.to_string(), id.to_owned());
+        let _ = self
+            .0
+            .with_assist_meta(move |conn| sessions::clear_cli_session_id(conn, &key, &id_owned));
+        crate::page_assist::cleanup_cli_session_files(id);
+    }
+}
+
 fn unix_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

@@ -39,6 +39,8 @@ const MAX_SPACE_BYTES: usize = 128;
 const MAX_PROFILE_BYTES: usize = 64;
 /// Longest chat id, in bytes.
 const MAX_CHAT_ID_BYTES: usize = 40;
+/// Longest CLI session id, in ASCII bytes.
+pub const MAX_CLI_SESSION_ID_BYTES: usize = 128;
 /// Highest open-tab position the schema allows.
 const MAX_TAB_POSITION: i64 = 1023;
 
@@ -125,6 +127,67 @@ fn valid_chat(chat: &str) -> bool {
 
 fn clean_text(value: &str, limit: usize) -> bool {
     value.len() <= limit && !value.chars().any(char::is_control)
+}
+
+/// Bounded ASCII id for external CLI session resume (never logged).
+pub fn valid_cli_session_id(id: &str) -> bool {
+    (1..=MAX_CLI_SESSION_ID_BYTES).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+}
+
+/// Stores `cli_session_id` on `assist_chat_meta` for non-mail, non-private chats.
+pub fn set_cli_session_id(
+    conn: &Connection,
+    profile: &str,
+    chat: &str,
+    cli_session_id: &str,
+    is_mail: bool,
+    is_private: bool,
+) -> CacheResult<bool> {
+    if is_mail
+        || is_private
+        || !valid_profile(profile)
+        || !valid_chat(chat)
+        || !valid_cli_session_id(cli_session_id)
+    {
+        return Ok(false);
+    }
+    conn.prepare_cached(
+        "INSERT INTO assist_chat_meta(profile_id, chat_id, cli_session_id)
+         VALUES (?1, ?2, ?3)
+         ON CONFLICT(profile_id, chat_id) DO UPDATE SET cli_session_id = excluded.cli_session_id",
+    )?
+    .execute(params![profile, chat, cli_session_id])?;
+    Ok(true)
+}
+
+/// Returns the stored `cli_session_id` for `(profile, chat)`, if any.
+pub fn cli_session_id(conn: &Connection, profile: &str, chat: &str) -> CacheResult<Option<String>> {
+    if !valid_profile(profile) || !valid_chat(chat) {
+        return Ok(None);
+    }
+    let found: Option<String> = conn
+        .prepare_cached(
+            "SELECT cli_session_id FROM assist_chat_meta WHERE profile_id = ?1 AND chat_id = ?2",
+        )?
+        .query_row(params![profile, chat], |row| row.get(0))
+        .optional()?;
+    Ok(found.filter(|s| !s.is_empty()))
+}
+
+/// Clears any stored `cli_session_id` for `(profile, chat)`.
+pub fn clear_cli_session_id(conn: &Connection, profile: &str, chat: &str) -> CacheResult<bool> {
+    if !valid_profile(profile) || !valid_chat(chat) {
+        return Ok(false);
+    }
+    let changed = conn
+        .prepare_cached(
+            "UPDATE assist_chat_meta SET cli_session_id = '' WHERE profile_id = ?1 AND chat_id = ?2",
+        )?
+        .execute(params![profile, chat])?;
+    Ok(changed > 0)
 }
 
 fn row_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRow> {
@@ -842,5 +905,40 @@ mod tests {
             .unwrap();
         assert_eq!(loaded.messages.len(), 2);
         assert_eq!(loaded.row.tab_pos, Some(0));
+    }
+
+    #[test]
+    fn cli_session_id_round_trips_excludes_mail_and_private_and_cleans_on_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = crate::actor::SqliteStore::open(dir.path()).unwrap();
+        store
+            .with_assist_meta(|conn| {
+                // Normal chat stores and reads back
+                assert!(
+                    set_cli_session_id(conn, "p1", "c1", "sess-abc-123", false, false).unwrap()
+                );
+                assert_eq!(
+                    cli_session_id(conn, "p1", "c1").unwrap().as_deref(),
+                    Some("sess-abc-123")
+                );
+
+                // Mail-tainted and private-window chats are excluded
+                assert!(!set_cli_session_id(conn, "p1", "c-mail", "sess-m", true, false).unwrap());
+                assert_eq!(cli_session_id(conn, "p1", "c-mail").unwrap(), None);
+
+                assert!(!set_cli_session_id(conn, "p1", "c-priv", "sess-p", false, true).unwrap());
+                assert_eq!(cli_session_id(conn, "p1", "c-priv").unwrap(), None);
+
+                // Bounds check (> 128 chars or non-ASCII / control)
+                let too_long = "a".repeat(MAX_CLI_SESSION_ID_BYTES + 1);
+                assert!(!set_cli_session_id(conn, "p1", "c1", &too_long, false, false).unwrap());
+                assert!(!set_cli_session_id(conn, "p1", "c1", "bad id", false, false).unwrap());
+
+                // Delete conversation removes both session and cli_session_id
+                assert_eq!(save(conn, "p1", "c1", 0, &bodies(1)), SaveOutcome::Saved);
+                assert!(delete_session(conn, "p1", "c1").unwrap());
+                assert_eq!(cli_session_id(conn, "p1", "c1").unwrap(), None);
+            })
+            .unwrap();
     }
 }
