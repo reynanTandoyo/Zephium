@@ -81,6 +81,24 @@
 
   const totalUnread = $derived(store.unread);
 
+  // A folder the pointer rests on for 250 ms is read in the background, so opening
+  // it shows its list at once (T-398). A quick pass reads nothing: leaving the
+  // folder or clicking it cancels the timer, and the tree's teardown clears it.
+  const REST_MS = 250;
+  let restTimer: ReturnType<typeof setTimeout> | undefined;
+  function rest(account: string, folder: string) {
+    clearTimeout(restTimer);
+    restTimer = setTimeout(() => {
+      restTimer = undefined;
+      void store.prefetch(account, folder);
+    }, REST_MS);
+  }
+  function unrest() {
+    clearTimeout(restTimer);
+    restTimer = undefined;
+  }
+  $effect(() => unrest);
+
   // The folder menu (T-365): right-click, the Menu key or Shift+F10 on a folder.
   let menu = $state<ReturnType<typeof ContextMenu> | undefined>();
   let menuEntries = $state.raw<MenuEntry[]>([]);
@@ -261,7 +279,10 @@
     class="folder"
     class:drop={dropTarget === `${account}/${folder.path}`}
     aria-current={selected(account, folder.path) ? "page" : undefined}
+    onpointerenter={() => rest(account, folder.path)}
+    onpointerleave={unrest}
     onclick={() => {
+      unrest();
       void store.select(account, folder.path);
       onselect?.();
     }}
