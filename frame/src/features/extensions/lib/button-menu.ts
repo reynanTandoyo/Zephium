@@ -42,12 +42,14 @@ function useHereEntries(
   ) {
     return [];
   }
+  const preferred = webext.preferredFor(site) === extension.id;
   return [
     {
       kind: "item",
       choice: "use_here",
       label: m.extensions_use_here(),
-      enabled: webext.preferredFor(site) !== extension.id,
+      enabled: !preferred,
+      checked: preferred,
     },
   ];
 }

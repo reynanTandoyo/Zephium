@@ -2045,7 +2045,7 @@ export type ExtensionButtonChoice = "pin" | "unpin" | "options" | "manage" | "re
  *  One row of an extension's toolbar button menu. The frame builds the list,
  *  the same on every platform; native only draws it and relays the choice.
  */
-export type ExtensionButtonMenuEntry = { kind: "item"; choice: ExtensionButtonChoice; label: string; enabled: boolean } | { kind: "separator" };
+export type ExtensionButtonMenuEntry = { kind: "item"; choice: ExtensionButtonChoice; label: string; enabled: boolean; checked?: boolean | null } | { kind: "separator" };
 
 /**
  *  One site icon: canonical base64 of exactly 32x32 RGBA bytes. Chrome never

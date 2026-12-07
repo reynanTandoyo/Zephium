@@ -6062,6 +6062,9 @@ pub enum ExtensionButtonMenuEntry {
         choice: ExtensionButtonChoice,
         label: String,
         enabled: bool,
+        #[serde(default)]
+        #[specta(optional)]
+        checked: Option<bool>,
     },
     Separator,
 }
@@ -6079,6 +6082,15 @@ fn extension_button_menu_rows(
     entries: &[ExtensionButtonMenuEntry],
     windows_mnemonics: bool,
 ) -> Option<Vec<ExtensionButtonMenuRow>> {
+    extension_button_menu_rows_with_checks(install_id, entries, windows_mnemonics)
+        .map(|rows| rows.into_iter().map(|(row, _)| row).collect())
+}
+
+fn extension_button_menu_rows_with_checks(
+    install_id: &str,
+    entries: &[ExtensionButtonMenuEntry],
+    windows_mnemonics: bool,
+) -> Option<Vec<(ExtensionButtonMenuRow, Option<bool>)>> {
     let install = ExtensionInstallId::parse(install_id)
         .filter(|install| install.to_string() == install_id)?;
     if entries.len() > EXTENSION_BUTTON_MENU_ENTRIES {
@@ -6092,30 +6104,34 @@ fn extension_button_menu_rows(
                 choice,
                 label,
                 enabled,
+                checked,
             } => {
                 if offered.contains(choice) || label.len() > EXTENSION_MENU_LABEL_BYTES {
                     return None;
                 }
                 offered.push(*choice);
-                rows.push(ExtensionButtonMenuRow::Item {
-                    id: format!("{EXTENSION_MENU_COMMAND}{}:{install}", choice.name()),
-                    label: if windows_mnemonics {
-                        extension_menu_label(label)
-                    } else {
-                        plain_extension_menu_label(label)
+                rows.push((
+                    ExtensionButtonMenuRow::Item {
+                        id: format!("{EXTENSION_MENU_COMMAND}{}:{install}", choice.name()),
+                        label: if windows_mnemonics {
+                            extension_menu_label(label)
+                        } else {
+                            plain_extension_menu_label(label)
+                        },
+                        enabled: *enabled,
                     },
-                    enabled: *enabled,
-                });
+                    *checked,
+                ));
             }
             // A rule only between rows.
             ExtensionButtonMenuEntry::Separator => {
-                if matches!(rows.last(), Some(ExtensionButtonMenuRow::Item { .. })) {
-                    rows.push(ExtensionButtonMenuRow::Separator);
+                if matches!(rows.last(), Some((ExtensionButtonMenuRow::Item { .. }, _))) {
+                    rows.push((ExtensionButtonMenuRow::Separator, None));
                 }
             }
         }
     }
-    if rows.last() == Some(&ExtensionButtonMenuRow::Separator) {
+    if matches!(rows.last(), Some((ExtensionButtonMenuRow::Separator, _))) {
         rows.pop();
     }
     (!offered.is_empty()).then_some(rows)
@@ -6123,17 +6139,28 @@ fn extension_button_menu_rows(
 
 fn build_extension_button_menu(
     handle: &tauri::AppHandle,
-    rows: &[ExtensionButtonMenuRow],
+    rows: &[(ExtensionButtonMenuRow, Option<bool>)],
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{Menu, MenuItemBuilder, PredefinedMenuItem};
+    use tauri::menu::{CheckMenuItemBuilder, Menu, MenuItemBuilder, PredefinedMenuItem};
     let menu = Menu::new(handle)?;
-    for row in rows {
+    for (row, checked) in rows {
         match row {
-            ExtensionButtonMenuRow::Item { id, label, enabled } => menu.append(
-                &MenuItemBuilder::with_id(id.as_str(), label)
-                    .enabled(*enabled)
-                    .build(handle)?,
-            )?,
+            ExtensionButtonMenuRow::Item { id, label, enabled } => {
+                if let Some(state) = checked {
+                    menu.append(
+                        &CheckMenuItemBuilder::with_id(id.as_str(), label)
+                            .checked(*state)
+                            .enabled(*enabled)
+                            .build(handle)?,
+                    )?;
+                } else {
+                    menu.append(
+                        &MenuItemBuilder::with_id(id.as_str(), label)
+                            .enabled(*enabled)
+                            .build(handle)?,
+                    )?;
+                }
+            }
             ExtensionButtonMenuRow::Separator => {
                 menu.append(&PredefinedMenuItem::separator(handle)?)?;
             }
@@ -6176,7 +6203,7 @@ fn extension_button_menu_popup(
     ) else {
         return false;
     };
-    let Some(rows) = extension_button_menu_rows(&install_id, &entries, true) else {
+    let Some(rows) = extension_button_menu_rows_with_checks(&install_id, &entries, true) else {
         return false;
     };
     let Ok(menu) = build_extension_button_menu(&app, &rows) else {
@@ -9781,6 +9808,7 @@ mod tests {
             choice,
             label: label.into(),
             enabled,
+            checked: None,
         };
         let rows = super::extension_button_menu_rows(
             &install,
@@ -9833,6 +9861,7 @@ mod tests {
                 choice: Choice::Options,
                 label: " Settings & privacy ".into(),
                 enabled: true,
+                checked: None,
             },
             Entry::Separator,
             Entry::Separator,
@@ -9840,6 +9869,7 @@ mod tests {
                 choice: Choice::Pin,
                 label: "Unpin one to pin another".into(),
                 enabled: false,
+                checked: None,
             },
             Entry::Separator,
         ];
@@ -9874,6 +9904,7 @@ mod tests {
             choice,
             label: "Entry".into(),
             enabled: true,
+            checked: None,
         };
         let rows = |install: &str, entries: &[Entry]| {
             let windows = super::extension_button_menu_rows(install, entries, true).is_some();
@@ -9908,6 +9939,7 @@ mod tests {
             choice: Choice::Options,
             label,
             enabled: true,
+            checked: None,
         };
         assert!(rows(
             &install,
@@ -9921,6 +9953,29 @@ mod tests {
             &install,
             &[labelled(" ".repeat(super::EXTENSION_MENU_LABEL_BYTES + 1))]
         ));
+    }
+
+    #[test]
+    fn extension_button_menu_preserves_checked_state() {
+        use super::{ExtensionButtonChoice as Choice, ExtensionButtonMenuEntry as Entry};
+        let install = super::ExtensionInstallId::generate().to_string();
+        let entries = [
+            Entry::Item {
+                choice: Choice::UseHere,
+                label: "Use on this site".into(),
+                enabled: false,
+                checked: Some(true),
+            },
+            Entry::Item {
+                choice: Choice::Manage,
+                label: "Manage".into(),
+                enabled: true,
+                checked: None,
+            },
+        ];
+        let rows = super::extension_button_menu_rows_with_checks(&install, &entries, true).unwrap();
+        assert_eq!(rows[0].1, Some(true));
+        assert_eq!(rows[1].1, None);
     }
 
     #[test]
