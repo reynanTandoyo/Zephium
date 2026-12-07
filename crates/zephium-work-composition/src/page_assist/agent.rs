@@ -2237,6 +2237,53 @@ async fn take_over(
     Ok(())
 }
 
+/// Outcome of a resumed model call with automatic fallback to bounded transcript replay.
+#[derive(Debug)]
+pub struct ResumeCallResult<T> {
+    pub outcome: Result<T, zephium_core::work::model::WorkModelError>,
+    pub cleared_stale_id: bool,
+}
+
+/// Attempts a call with `cli_session_id` (when non-mail and present); if resume
+/// fails with a protocol/network/bad-request error, clears the stale id and retries
+/// once with the bounded transcript replay.
+pub async fn call_with_resume_fallback<F, Fut, T>(
+    cli_session_id: Option<&str>,
+    is_mail: bool,
+    mut run: F,
+) -> ResumeCallResult<T>
+where
+    F: FnMut(Option<&str>) -> Fut,
+    Fut: std::future::Future<Output = Result<T, zephium_core::work::model::WorkModelError>>,
+{
+    let active_id = cli_session_id.filter(|_| !is_mail);
+    if let Some(id) = active_id {
+        match run(Some(id)).await {
+            Ok(v) => ResumeCallResult {
+                outcome: Ok(v),
+                cleared_stale_id: false,
+            },
+            Err(
+                zephium_core::work::model::WorkModelError::Protocol
+                | zephium_core::work::model::WorkModelError::Network
+                | zephium_core::work::model::WorkModelError::BadRequest,
+            ) => ResumeCallResult {
+                outcome: run(None).await,
+                cleared_stale_id: true,
+            },
+            Err(other) => ResumeCallResult {
+                outcome: Err(other),
+                cleared_stale_id: false,
+            },
+        }
+    } else {
+        ResumeCallResult {
+            outcome: run(None).await,
+            cleared_stale_id: false,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2254,5 +2301,36 @@ mod tests {
         let mut total = usage;
         add_usage(&mut total, &usage);
         assert_eq!(total, usage);
+    }
+
+    #[tokio::test]
+    async fn resume_falls_back_to_replay_and_clears_stale_id() {
+        let mut calls = Vec::new();
+        let res = call_with_resume_fallback(Some("stale-1"), false, |id| {
+            let has_id = id.is_some();
+            calls.push(id.map(str::to_owned));
+            async move {
+                if has_id {
+                    Err(zephium_core::work::model::WorkModelError::Protocol)
+                } else {
+                    Ok("replayed")
+                }
+            }
+        })
+        .await;
+        assert_eq!(res.outcome, Ok("replayed"));
+        assert!(res.cleared_stale_id);
+        assert_eq!(calls, vec![Some("stale-1".into()), None]);
+
+        // Mail chats never pass a resume id
+        let mut mail_calls = Vec::new();
+        let mail_res = call_with_resume_fallback(Some("sess-1"), true, |id| {
+            mail_calls.push(id.map(str::to_owned));
+            async move { Ok("ok") }
+        })
+        .await;
+        assert_eq!(mail_res.outcome, Ok("ok"));
+        assert!(!mail_res.cleared_stale_id);
+        assert_eq!(mail_calls, vec![None]);
     }
 }

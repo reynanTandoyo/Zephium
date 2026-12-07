@@ -72,6 +72,15 @@ or call MCP servers. Give the answer the request asks for through finish.\n";
 /// person's own settings allow them, and keep file access in the workspace.
 const AGY_SETTINGS: &str = r#"{"permissions":{"allow":[],"deny":["command(*)","read_file(*)","read_file(/)","write_file(*)","mcp(*)","read_url(*)"]},"allowNonWorkspaceAccess":false}"#;
 
+/// Session-resume options for a non-mail CLI conversation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CliResume {
+    pub session_id: String,
+    /// `true` resumes an existing external CLI session (`--resume`); `false`
+    /// starts a new named session (`--session-id`).
+    pub resume: bool,
+}
+
 /// A model call through an AI app on this computer.
 pub struct CliModelClient {
     app: CliApp,
@@ -103,6 +112,17 @@ impl CliModelClient {
         request: WorkModelRequest,
         events: &(dyn Fn(WorkModelEvent) + Send + Sync),
     ) -> Result<WorkModelOutcome, WorkModelError> {
+        self.run_with_resume(request, None, events).await
+    }
+
+    /// Runs a model call with optional CLI session resume flags (`--resume` /
+    /// `--session-id` for Claude Code, `--conversation` for Antigravity).
+    pub async fn run_with_resume(
+        &self,
+        request: WorkModelRequest,
+        resume: Option<&CliResume>,
+        events: &(dyn Fn(WorkModelEvent) + Send + Sync),
+    ) -> Result<WorkModelOutcome, WorkModelError> {
         if request.model.provider != self.app.provider()
             || request.model.wire != WorkModelWire::Cli
             || !valid_model(&request.model.model)
@@ -120,7 +140,7 @@ impl CliModelClient {
                 std::fs::write(&system, prompt::system(&request))
                     .map_err(|_| WorkModelError::Network)?;
                 (
-                    claude_args(&request, &system, &schema),
+                    claude_args_with_session(&request, &system, &schema, resume),
                     prompt::render(&request, false)?.into_bytes(),
                     &[
                         ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
@@ -139,7 +159,11 @@ impl CliModelClient {
                 });
                 let mut stdin = line.to_string().into_bytes();
                 stdin.push(b'\n');
-                (agy_args(&request, &schema, self.timeout), stdin, &[])
+                (
+                    agy_args_with_session(&request, &schema, self.timeout, resume),
+                    stdin,
+                    &[],
+                )
             }
             CliApp::OpenCode => return Err(WorkModelError::BadRequest),
         };
@@ -214,6 +238,47 @@ impl CliModelClient {
             assistant,
         })
     }
+
+    /// Attempts a resumed CLI call and, if resume fails (missing/expired session
+    /// or protocol error), clears the stale id (`cleared_stale_id = true`) and
+    /// retries once with `replay_request`.
+    pub async fn run_with_resume_or_replay(
+        &self,
+        request: WorkModelRequest,
+        resume: Option<&CliResume>,
+        replay_request: WorkModelRequest,
+        events: &(dyn Fn(WorkModelEvent) + Send + Sync),
+    ) -> (Result<WorkModelOutcome, WorkModelError>, bool) {
+        run_with_resume_or_replay_with(
+            request,
+            resume.cloned(),
+            replay_request,
+            |req, res| async move { self.run_with_resume(req, res.as_ref(), events).await },
+        )
+        .await
+    }
+}
+
+async fn run_with_resume_or_replay_with<F, Fut>(
+    request: WorkModelRequest,
+    resume: Option<CliResume>,
+    replay_request: WorkModelRequest,
+    mut runner: F,
+) -> (Result<WorkModelOutcome, WorkModelError>, bool)
+where
+    F: FnMut(WorkModelRequest, Option<CliResume>) -> Fut,
+    Fut: std::future::Future<Output = Result<WorkModelOutcome, WorkModelError>>,
+{
+    let Some(res) = resume else {
+        return (runner(replay_request, None).await, false);
+    };
+    match runner(request, Some(res)).await {
+        Ok(outcome) => (Ok(outcome), false),
+        Err(WorkModelError::Protocol | WorkModelError::Network | WorkModelError::BadRequest) => {
+            (runner(replay_request, None).await, true)
+        }
+        Err(other) => (Err(other), false),
+    }
 }
 
 impl WorkModelClient for CliModelClient {
@@ -246,10 +311,20 @@ fn effort(reasoning: WorkModelReasoning) -> &'static str {
 
 /// `claude -p` as a plain model: no tools, MCP servers, skills, settings files
 /// or saved session; the system text from a private file, the prompt on stdin.
+#[cfg(test)]
 pub(crate) fn claude_args(
     request: &WorkModelRequest,
     system: &Path,
     schema: &str,
+) -> Vec<OsString> {
+    claude_args_with_session(request, system, schema, None)
+}
+
+pub(crate) fn claude_args_with_session(
+    request: &WorkModelRequest,
+    system: &Path,
+    schema: &str,
+    resume: Option<&CliResume>,
 ) -> Vec<OsString> {
     // stream-json needs --verbose in print mode; the partial lines carry the
     // answer text as it is written, and the `result` line stays the authority.
@@ -259,23 +334,42 @@ pub(crate) fn claude_args(
         "stream-json",
         "--verbose",
         "--include-partial-messages",
-        "--no-session-persistence",
-        "--model",
-        &request.model.model,
-        "--setting-sources",
-        "",
-        "--strict-mcp-config",
-        "--tools",
-        "",
-        "--disable-slash-commands",
-        "--permission-prompts",
-        "none",
-        "--json-schema",
-        schema,
     ]
     .into_iter()
     .map(OsString::from)
     .collect();
+    match resume {
+        Some(res) => {
+            args.push(
+                if res.resume {
+                    "--resume"
+                } else {
+                    "--session-id"
+                }
+                .into(),
+            );
+            args.push(res.session_id.as_str().into());
+        }
+        None => args.push("--no-session-persistence".into()),
+    }
+    args.extend(
+        [
+            "--model",
+            &request.model.model,
+            "--setting-sources",
+            "",
+            "--strict-mcp-config",
+            "--tools",
+            "",
+            "--disable-slash-commands",
+            "--permission-prompts",
+            "none",
+            "--json-schema",
+            schema,
+        ]
+        .into_iter()
+        .map(OsString::from),
+    );
     args.push("--system-prompt-file".into());
     args.push(system.as_os_str().to_owned());
     if let Some(reasoning) = request.reasoning.filter(|_| request.model.model != "haiku") {
@@ -288,14 +382,24 @@ pub(crate) fn claude_args(
 }
 
 /// `agy` reading one stream-json turn from stdin, as the tool-less agent.
+#[cfg(test)]
 pub(crate) fn agy_args(
     request: &WorkModelRequest,
     schema: &str,
     timeout: Duration,
 ) -> Vec<OsString> {
+    agy_args_with_session(request, schema, timeout, None)
+}
+
+pub(crate) fn agy_args_with_session(
+    request: &WorkModelRequest,
+    schema: &str,
+    timeout: Duration,
+    resume: Option<&CliResume>,
+) -> Vec<OsString> {
     // Its own limit a little under ours, so it reports a partial answer itself.
     let limit = format!("{}s", timeout.as_secs().saturating_sub(5).max(1));
-    [
+    let mut args: Vec<OsString> = [
         "--input-format",
         "stream-json",
         "--output-format",
@@ -315,7 +419,12 @@ pub(crate) fn agy_args(
     ]
     .into_iter()
     .map(OsString::from)
-    .collect()
+    .collect();
+    if let Some(res) = resume {
+        args.push("--conversation".into());
+        args.push(res.session_id.as_str().into());
+    }
+    args
 }
 
 /// A closed failure for an app's own error text; the text is not kept.
@@ -648,5 +757,116 @@ mod tests {
             Some(WorkModelError::Network)
         );
         assert_eq!(classify("something odd"), None);
+    }
+
+    fn fake_request(app: CliApp) -> WorkModelRequest {
+        use zephium_core::work::model::*;
+        WorkModelRequest {
+            image_fence: None,
+            cache_key: None,
+            model: WorkModelRef {
+                provider: app.provider(),
+                model: "sonnet".into(),
+                wire: WorkModelWire::Cli,
+            },
+            system: Vec::new(),
+            tools: Vec::new(),
+            messages: vec![WorkModelMessage::User(vec![WorkModelPart::Text(
+                "hi".into(),
+            )])],
+            max_output_tokens: 1024,
+            reasoning: None,
+            native_search: false,
+            parallel_tools: false,
+            tool_choice: WorkModelToolChoice::Auto,
+            volatile_tail: 0,
+        }
+    }
+
+    #[test]
+    fn resume_args_include_session_or_conversation_and_keep_plain_model_flags() {
+        let req_claude = fake_request(CliApp::ClaudeCode);
+        let res = CliResume {
+            session_id: "sess-uuid-1".into(),
+            resume: true,
+        };
+        let args = claude_args_with_session(&req_claude, Path::new("sys.md"), "{}", Some(&res));
+        let strs: Vec<String> = args
+            .iter()
+            .map(|s| s.to_string_lossy().into_owned())
+            .collect();
+        assert!(strs.contains(&"--resume".to_owned()));
+        assert!(strs.contains(&"sess-uuid-1".to_owned()));
+        assert!(!strs.contains(&"--no-session-persistence".to_owned()));
+        assert!(strs.contains(&"--strict-mcp-config".to_owned()));
+        assert!(strs.contains(&"--tools".to_owned()));
+        assert!(strs.contains(&"--permission-prompts".to_owned()));
+
+        let req_agy = fake_request(CliApp::Antigravity);
+        let agy = agy_args_with_session(&req_agy, "{}", Duration::from_secs(30), Some(&res));
+        let agy_strs: Vec<String> = agy
+            .iter()
+            .map(|s| s.to_string_lossy().into_owned())
+            .collect();
+        assert!(agy_strs.contains(&"--conversation".to_owned()));
+        assert!(agy_strs.contains(&"sess-uuid-1".to_owned()));
+        assert!(agy_strs.contains(&"--sandbox".to_owned()));
+    }
+
+    #[tokio::test]
+    async fn fake_cli_resumes_and_falls_back_to_replay_on_expired_session() {
+        use zephium_core::work::model::{
+            WorkModelOutcome, WorkModelPart, WorkModelStop, WorkModelUsage,
+        };
+
+        let req = fake_request(CliApp::ClaudeCode);
+        let replay = fake_request(CliApp::ClaudeCode);
+
+        let ok_outcome = || WorkModelOutcome {
+            stop: WorkModelStop::EndTurn,
+            usage: WorkModelUsage::default(),
+            assistant: vec![WorkModelPart::Text("ok".into())],
+        };
+
+        // 1. Valid resume succeeds without clearing id
+        let good = CliResume {
+            session_id: "good-id".into(),
+            resume: true,
+        };
+        let mut seen = Vec::new();
+        let (res_ok, cleared) =
+            run_with_resume_or_replay_with(req.clone(), Some(good), replay.clone(), |_, res| {
+                seen.push(res.map(|r| r.session_id));
+                let out = ok_outcome();
+                async move { Ok(out) }
+            })
+            .await;
+        assert!(res_ok.is_ok());
+        assert!(!cleared);
+        assert_eq!(seen, vec![Some("good-id".into())]);
+
+        // 2. Expired resume fails with Protocol and automatically falls back to replay, clearing stale id
+        let expired = CliResume {
+            session_id: "expired-id".into(),
+            resume: true,
+        };
+        let mut seen2 = Vec::new();
+        let (res_fallback, cleared2) =
+            run_with_resume_or_replay_with(req, Some(expired), replay, |_, res| {
+                let is_resume = res.is_some();
+                seen2.push(res.map(|r| r.session_id));
+                let out = ok_outcome();
+                async move {
+                    if is_resume {
+                        Err(WorkModelError::Protocol)
+                    } else {
+                        Ok(out)
+                    }
+                }
+            })
+            .await;
+        assert!(res_fallback.is_ok());
+        assert!(cleared2);
+        assert_eq!(seen2, vec![Some("expired-id".into()), None]);
     }
 }
