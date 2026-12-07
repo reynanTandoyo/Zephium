@@ -425,6 +425,7 @@
     }
     askFolder({
       kind: "confirm",
+      value: "",
       title: m.mail_folder_prompt_delete_confirm({
         name: folderLabel(folder),
         messages: impact.value.messages,
@@ -452,6 +453,7 @@
       case "account.remove":
         askFolder({
           kind: "confirm",
+          value: "",
           title: m.mail_settings_remove_confirm({ email: account.email }),
           confirmLabel: m.mail_settings_remove_yes(),
           danger: true,
@@ -512,6 +514,7 @@
         // The count the person confirms is the count the server is asked to empty.
         askFolder({
           kind: "confirm",
+          value: "",
           title: m.mail_folder_prompt_empty_confirm({
             count: folder.total,
             name: folderLabel(folder),
@@ -812,6 +815,7 @@
           <div
             class="source"
             role="dialog"
+            tabindex="-1"
             aria-labelledby="mail-source-title"
             onkeydown={sourceKeys}
           >
@@ -843,7 +847,9 @@
                 </p>{/if}
               <pre
                 tabindex="0"
-                role="region"
+                role="textbox"
+                aria-readonly="true"
+                aria-multiline="true"
                 aria-label={m.mail_menu_view_source()}>{sourceView.text}</pre>
             {/if}
           </div>
