@@ -11,6 +11,7 @@ mod fault;
 pub mod permission;
 pub mod port;
 pub mod session_port;
+pub mod undo;
 pub use zephium_page_assist as core;
 mod readout;
 pub mod steps;
@@ -214,6 +215,8 @@ struct Live {
     session_state: AssistSessionStateV1,
     /// In-memory bounded queue of pending messages (at most `PAGE_ASSIST_MAX_QUEUE`).
     queue: SessionQueue,
+    /// Bounded in-memory undo stack for reversible Change tools.
+    undo: undo::UndoStack,
 }
 
 /// In-memory bounded message queue (at most `PAGE_ASSIST_MAX_QUEUE` items).
@@ -322,6 +325,7 @@ impl Live {
             limit: 0,
             session_state: AssistSessionStateV1::Ready,
             queue: SessionQueue::default(),
+            undo: undo::UndoStack::default(),
         }
     }
 
@@ -2976,6 +2980,32 @@ impl PageAssist {
                 .collect()
         };
         self.emit_all(events);
+    }
+
+    /// Records a reversible Change tool action on `conversation` and returns its undo id.
+    pub fn record_undo(&self, conversation: &str, action: undo::UndoAction) -> Option<String> {
+        let mut state = self.state();
+        let live = state.live.get_mut(conversation)?;
+        Some(live.undo.push(action))
+    }
+
+    /// Undoes a recorded Change tool action on `conversation` using `executor`, refusing unknown or double-undo ids.
+    pub fn undo_change(
+        &self,
+        conversation: &str,
+        undo_id: &str,
+        executor: &dyn undo::UndoExecutor,
+    ) -> Result<undo::UndoAction, undo::UndoError> {
+        let action = {
+            let mut state = self.state();
+            let live = state
+                .live
+                .get_mut(conversation)
+                .ok_or(undo::UndoError::Unknown)?;
+            live.undo.take(undo_id)?
+        };
+        undo::apply_undo(&action, executor)?;
+        Ok(action)
     }
 }
 

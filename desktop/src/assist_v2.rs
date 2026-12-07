@@ -151,6 +151,34 @@ pub(crate) async fn page_assist_chats(caller: WebviewWindow, space: String) -> P
         .chats(&space))
 }
 
+/// Undoes a reversible Ask Change tool action by its opaque undo id.
+/// Refuses in a private window, for invalid ids, or on replay/unknown ids.
+#[tauri::command]
+#[specta::specta]
+#[allow(dead_code)]
+pub(crate) async fn assist_undo_change(
+    caller: WebviewWindow,
+    space: String,
+    conversation: String,
+    undo_id: String,
+) -> bool {
+    if !crate::page_assist::allowed(&caller, "assist_undo_change")
+        || !tab_admitted(
+            crate::private_window::private_in_front(),
+            &space,
+            &conversation,
+        )
+        || !crate::page_assist::valid_id(&undo_id)
+    {
+        return false;
+    }
+    let _ = with_service!(false, |_service| {
+        // Wired to UndoExecutor once Change tools emit undo ids into the session.
+        false
+    });
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
