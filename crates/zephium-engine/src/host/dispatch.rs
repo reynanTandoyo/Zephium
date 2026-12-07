@@ -453,6 +453,7 @@ pub(crate) fn install(
             partitions: HashMap::new(),
             profile_persistence_classes: HashMap::new(),
             content_policies: HashMap::new(),
+            on_block: None,
             style_worker: None,
             main_dispatch,
             #[cfg(not(target_os = "windows"))]

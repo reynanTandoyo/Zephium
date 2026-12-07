@@ -3084,16 +3084,36 @@ fn protection_recorder() -> &'static zephium_blocker::ProtectionRecorder {
     PROTECTION_RECORDER.get_or_init(zephium_blocker::ProtectionRecorder::new)
 }
 
-#[tauri::command]
-#[specta::specta]
-fn blocker_protection_summary(
-    caller: WebviewWindow,
-    site: Option<String>,
-) -> zephium_ipc::ProtectionSummaryView {
-    if !authorize(&caller, CallerPolicy::Main, "blocker_protection_summary") {
-        return zephium_ipc::ProtectionSummaryView::default();
+fn clear_protection_page_for_url(recorder: &zephium_blocker::ProtectionRecorder, url: &str) {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"));
+    let Some(after_scheme) = rest else {
+        return;
+    };
+    let Some(authority) = after_scheme.split(['/', '?', '#']).next() else {
+        return;
+    };
+    let host_port = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host = if host_port.starts_with('[') {
+        host_port
+            .split(']')
+            .next()
+            .unwrap_or("")
+            .trim_start_matches('[')
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    if !host.is_empty() {
+        recorder.clear_page(host);
     }
-    let snap = protection_recorder().snapshot(site.as_deref());
+}
+
+fn build_protection_summary(
+    recorder: &zephium_blocker::ProtectionRecorder,
+    site: Option<&str>,
+) -> zephium_ipc::ProtectionSummaryView {
+    let snap = recorder.snapshot(site);
     let map_kind = |kind: zephium_blocker::BlockedKind| match kind {
         zephium_blocker::BlockedKind::Ad => zephium_ipc::BlockedKindView::Ad,
         zephium_blocker::BlockedKind::Tracker => zephium_ipc::BlockedKindView::Tracker,
@@ -3123,6 +3143,18 @@ fn blocker_protection_summary(
         recent_items: snap.recent_items.into_iter().map(map_item).collect(),
         paused: false,
     }
+}
+
+#[tauri::command]
+#[specta::specta]
+fn blocker_protection_summary(
+    caller: WebviewWindow,
+    site: Option<String>,
+) -> zephium_ipc::ProtectionSummaryView {
+    if !authorize(&caller, CallerPolicy::Main, "blocker_protection_summary") {
+        return zephium_ipc::ProtectionSummaryView::default();
+    }
+    build_protection_summary(protection_recorder(), site.as_deref())
 }
 
 static BLOCKER_STATS_QUERY_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
@@ -7848,6 +7880,9 @@ fn finish_browser_setup(
                 let _ = execute_command(&sink_app, command);
                 return;
             }
+            if let EngineEvent::UrlChanged { url, .. } = &event {
+                clear_protection_page_for_url(protection_recorder(), url);
+            }
             // Fork (T-0036): a clicked `mailto:` link opens Mail's compose when an
             // account exists; otherwise the event goes on to the shell unchanged.
             if mail::is_mailto_request(&event) {
@@ -7893,6 +7928,18 @@ fn finish_browser_setup(
     if !startup_engine.install(engine.clone()) {
         return Err(std::io::Error::other("startup engine cleanup owner is already armed").into());
     }
+    engine.set_on_block(Arc::new(
+        |page_host, request_host, kind, source_list, rule| {
+            let kind = match kind {
+                "script" => zephium_blocker::BlockedKind::Script,
+                "tracker" => zephium_blocker::BlockedKind::Tracker,
+                "element" => zephium_blocker::BlockedKind::Element,
+                _ => zephium_blocker::BlockedKind::Ad,
+            };
+            let rule = if rule.is_empty() { None } else { Some(rule) };
+            protection_recorder().record(page_host, request_host, kind, source_list, rule);
+        },
+    ));
     #[cfg(target_os = "windows")]
     runtime_engine_slot
         .set(engine.clone())
@@ -11950,5 +11997,30 @@ mod tests {
             super::route_launcher_command(|to_shell| to_shell(), super::rejected_operation);
         assert!(!admission.accepted);
         assert_eq!(settlement, super::LauncherSettlement::Shell);
+    }
+
+    #[test]
+    fn protection_summary_records_and_clear_page_resets_only_page_bucket() {
+        let recorder = zephium_blocker::ProtectionRecorder::new();
+        recorder.record(
+            "news.example",
+            "tracker.example",
+            zephium_blocker::BlockedKind::Tracker,
+            "EasyPrivacy",
+            Some("||tracker.example^"),
+        );
+        let summary = super::build_protection_summary(&recorder, Some("news.example"));
+        assert_eq!(summary.page_counts.total, 1);
+        assert_eq!(summary.page_counts.trackers, 1);
+        assert_eq!(summary.total_counts.total, 1);
+        assert_eq!(summary.page_items.len(), 1);
+        assert_eq!(summary.page_items[0].domain, "tracker.example");
+
+        super::clear_protection_page_for_url(&recorder, "https://news.example/article");
+        let after = super::build_protection_summary(&recorder, Some("news.example"));
+        assert_eq!(after.page_counts.total, 0);
+        assert!(after.page_items.is_empty());
+        assert_eq!(after.total_counts.total, 1);
+        assert_eq!(after.total_counts.trackers, 1);
     }
 }

@@ -736,6 +736,9 @@ impl EngineHost {
         if let Some(counter) = self.blocker_statistics.get(&partition.profile()) {
             site_scope.pause.set_statistics(counter.clone());
         }
+        if let Some(callback) = self.on_block.clone() {
+            site_scope.pause.set_on_block(callback);
+        }
         {
             let (sink, permit, id) = (self.sink.clone(), event_permit.clone(), id.clone());
             site_scope.protection.on_change(move |report| {

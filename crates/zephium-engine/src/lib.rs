@@ -1926,6 +1926,16 @@ impl WebviewEngine {
         ));
     }
 
+    /// Registers a host callback invoked on non-private Windows network blocks.
+    pub fn set_on_block(&self, callback: Arc<dyn Fn(&str, &str, &str, &str, &str) + Send + Sync>) {
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        let _ = self.run(move || {
+            host::try_with(move |host| host.set_on_block(callback));
+        });
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let _ = callback;
+    }
+
     /// Switches the Ask panel's Browse reader on with `policy`, or off with
     /// none. Off removes every script, handler and channel from every view.
     #[cfg(feature = "agentic-browser")]

@@ -606,6 +606,7 @@ pub(crate) struct EngineHost {
     #[cfg(not(target_os = "windows"))]
     retained_cache_digests: Vec<[u8; 32]>,
     blocker_statistics: HashMap<ProfileId, zephium_core::blocker::BlockedLoadCounter>,
+    on_block: Option<crate::platform::content_pause::BlockEventCallback>,
     /// Read by every view's navigation policy, so a focus change reaches
     /// views already open without touching them.
     focus_gate: focus::SharedFocusGate,

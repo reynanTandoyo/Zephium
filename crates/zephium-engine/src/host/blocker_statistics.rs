@@ -2,6 +2,13 @@ use super::*;
 use zephium_core::blocker::BlockedLoadCounter;
 
 impl EngineHost {
+    pub(crate) fn set_on_block(
+        &mut self,
+        callback: crate::platform::content_pause::BlockEventCallback,
+    ) {
+        self.on_block = Some(callback);
+    }
+
     pub(crate) fn set_blocker_statistics(
         &mut self,
         profile: ProfileId,
