@@ -316,6 +316,7 @@
 
   /* Zero height: the confirmation floats over the group's rows and never
      pushes them (notices over the list, docs/fork-ui-rules.md). */
+
   /* The sandbox description has a second line for the Python state. */
   :global([data-setting="assist.sandbox_python"] .ui-settings-copy p) {
     white-space: pre-line;

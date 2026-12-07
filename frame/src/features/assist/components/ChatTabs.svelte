@@ -172,13 +172,13 @@
     cursor: default;
   }
 
-  .chat.shown .tab {
-    color: var(--color-text);
-  }
-
   .tab:focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: -2px;
+  }
+
+  .chat.shown .tab {
+    color: var(--color-text);
   }
 
   .title {
