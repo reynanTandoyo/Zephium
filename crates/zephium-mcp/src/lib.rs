@@ -17,6 +17,7 @@ use serde_json::{Map, Value};
 
 #[cfg(feature = "keychain")]
 pub mod keychain;
+pub mod local_server;
 #[cfg(feature = "http")]
 pub mod oauth;
 mod stdio;
