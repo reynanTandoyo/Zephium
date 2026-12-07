@@ -83,8 +83,9 @@ struct ManagerPrefs {
     saved_access: BTreeMap<String, Access>,
 }
 
-/// The manager choice as the frame sends it. Saved access is never sent.
-#[derive(Clone, Debug, Default, Deserialize, specta::Type)]
+/// The manager choice as the frame sends it and reads it back. Saved access is
+/// never sent.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ManagerChoice {
     managers: Vec<String>,
@@ -722,6 +723,22 @@ pub(crate) async fn web_extension_set_manager_prefs(
         return Err(UNAVAILABLE.into());
     }
     imp::set_manager_prefs(&shell, &extensions, prefs).await
+}
+
+/// Reads the saved manager choice so the interface can load it once. Answers
+/// unavailable on every host but Windows, and fails while no profile is open,
+/// so the interface never treats a missing read as an empty choice.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn web_extension_manager_prefs(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    extensions: State<'_, WebExtensions>,
+) -> Result<ManagerChoice, String> {
+    if !authorize(&caller, CallerPolicy::Main, "web_extension_manager_prefs") {
+        return Err(UNAVAILABLE.into());
+    }
+    imp::manager_prefs(&shell, &extensions).await
 }
 
 #[tauri::command]

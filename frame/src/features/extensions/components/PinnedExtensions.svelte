@@ -1,5 +1,6 @@
 <script lang="ts">
   import { extensions } from "$domain/extensions";
+  import { pageSite } from "$domain/site-data";
   import { tabs } from "$domain/tabs";
   import { webext } from "$domain/webext";
   import type { ExtensionActionView } from "$shared/ipc/bindings";
@@ -43,7 +44,9 @@
     event.preventDefault();
     const target = event.currentTarget;
     if (profileId === null || !(target instanceof HTMLElement)) return;
-    openButtonMenu(profileId, action, target.getBoundingClientRect());
+    // The page's host lets a password manager be chosen for this site (T-617).
+    const site = pageSite(tabs.activeTab()?.url)?.host ?? null;
+    openButtonMenu(profileId, action, target.getBoundingClientRect(), site);
   }
 </script>
 

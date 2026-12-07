@@ -3,6 +3,7 @@ import type { WebExtensionView } from "$shared/ipc/bindings";
 
 const native = vi.hoisted(() => ({
   list: vi.fn(),
+  readPrefs: vi.fn(),
   setPrefs: vi.fn(),
   setPinned: vi.fn(),
 }));
@@ -11,6 +12,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
     webExtensionList: native.list,
+    webExtensionManagerPrefs: native.readPrefs,
     webExtensionSetManagerPrefs: native.setPrefs,
     webExtensionSetPinned: native.setPinned,
   });
@@ -20,9 +22,13 @@ vi.mock("$shared/ipc/native-events", () => ({
   events: { webExtensionAccessRequested: { listen: vi.fn() } },
 }));
 
+// A getter, so a test can switch the platform and the next test starts on Windows again.
+const platform = vi.hoisted(() => ({ windows: true }));
 vi.mock("$shared/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$shared/platform")>()),
-  IS_WINDOWS: true,
+  get IS_WINDOWS() {
+    return platform.windows;
+  },
 }));
 
 const BITWARDEN = "nngceckbapebfimnlniiiahkandclblb";
@@ -35,7 +41,12 @@ function view(id: string): WebExtensionView {
 beforeEach(() => {
   vi.resetModules();
   vi.resetAllMocks();
+  platform.windows = true;
   native.list.mockResolvedValue({ status: "ok", data: [view(BITWARDEN), view(OTHER)] });
+  native.readPrefs.mockResolvedValue({
+    status: "ok",
+    data: { managers: [], default: null, sites: {} },
+  });
   native.setPrefs.mockResolvedValue({ status: "ok", data: null });
   native.setPinned.mockResolvedValue({ status: "ok", data: null });
 });
@@ -114,13 +125,11 @@ test("the choice is hidden once the desktop says extensions are unavailable", as
   expect(webext.defaultManager()).toBeNull();
 });
 
-test("the choice is hidden off Windows", async () => {
-  vi.doMock("$shared/platform", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("$shared/platform")>()),
-    IS_WINDOWS: false,
-  }));
+test("the choice is hidden off Windows, and no saved choice is read there", async () => {
+  platform.windows = false;
   const webext = await loaded();
   expect(webext.managerChoiceAvailable()).toBe(false);
+  expect(native.readPrefs).not.toHaveBeenCalled();
 });
 
 test("a 65th site is refused locally and nothing is sent", async () => {
@@ -136,7 +145,71 @@ test("a 65th site is refused locally and nothing is sent", async () => {
   expect(native.setPrefs).toHaveBeenCalledTimes(1);
 });
 
+test("the saved choice is read on refresh and shown without any change", async () => {
+  native.readPrefs.mockResolvedValueOnce({
+    status: "ok",
+    data: {
+      managers: [BITWARDEN, OTHER],
+      default: BITWARDEN,
+      sites: { "example.com": OTHER },
+    },
+  });
+  const webext = await import("../webext.svelte");
+  await webext.refresh();
+  expect(native.readPrefs).toHaveBeenCalledTimes(1);
+  expect(webext.defaultManager()).toBe(BITWARDEN);
+  expect(webext.preferredFor("example.com")).toBe(OTHER);
+  expect(native.setPrefs).not.toHaveBeenCalled();
+  await webext.setPreferred("other.test", BITWARDEN);
+  expect(native.setPrefs).toHaveBeenCalledWith({
+    managers: [BITWARDEN],
+    default: BITWARDEN,
+    sites: { "example.com": OTHER, "other.test": BITWARDEN },
+  });
+});
+
+test("the saved choice is read once, and a later refresh keeps a newer change", async () => {
+  const webext = await import("../webext.svelte");
+  await webext.refresh();
+  await webext.setPreferred("example.com", BITWARDEN);
+  await webext.refresh();
+  expect(native.readPrefs).toHaveBeenCalledTimes(1);
+  expect(webext.preferredFor("example.com")).toBe(BITWARDEN);
+});
+
+test("a failed read leaves the choice unloaded: nothing is written, and the next refresh reads again", async () => {
+  native.readPrefs.mockResolvedValueOnce({
+    status: "error",
+    error: "Extension state is unavailable.",
+  });
+  const webext = await import("../webext.svelte");
+  await webext.refresh();
+  await webext.setPreferred("example.com", BITWARDEN);
+  expect(native.setPrefs).not.toHaveBeenCalled();
+  expect(webext.choiceError()).toBe("not_loaded");
+  expect(webext.managerChoiceAvailable()).toBe(true);
+  await webext.refresh();
+  expect(native.readPrefs).toHaveBeenCalledTimes(2);
+  await webext.setPreferred("example.com", BITWARDEN);
+  expect(native.setPrefs).toHaveBeenCalledTimes(1);
+});
+
+test("a read that says extensions are unavailable hides the choice", async () => {
+  native.readPrefs.mockResolvedValueOnce({
+    status: "error",
+    error: "Extensions are unavailable in this build.",
+  });
+  const webext = await import("../webext.svelte");
+  await webext.refresh();
+  expect(webext.managerChoiceAvailable()).toBe(false);
+  expect(native.setPrefs).not.toHaveBeenCalled();
+});
+
 test("nothing is written until the saved choice has been loaded", async () => {
+  native.readPrefs.mockResolvedValueOnce({
+    status: "error",
+    error: "Extension state is unavailable.",
+  });
   const webext = await import("../webext.svelte");
   await webext.refresh();
   await webext.setPreferred("example.com", BITWARDEN);
