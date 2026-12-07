@@ -18,6 +18,7 @@ mod browser;
 mod calendar_read;
 mod common;
 mod mail_read;
+mod notes;
 mod pdf;
 
 /// Every adapter, in the order they were registered. A tool name offered twice
@@ -94,7 +95,8 @@ pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStor
         Arc::new(browser::BrowserTools::new(app.clone())),
         Arc::new(pdf::PdfTools),
         Arc::new(mail_read::MailReadTools),
-        Arc::new(calendar_read::CalendarReadTools::new(app.clone(), store)),
+        Arc::new(calendar_read::CalendarReadTools::new(app.clone(), store.clone())),
+        Arc::new(notes::NotesTools::new(app.clone(), store)),
     ];
     Composite::new(members)
 }
