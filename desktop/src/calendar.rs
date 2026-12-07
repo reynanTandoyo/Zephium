@@ -423,6 +423,31 @@ fn service(
         .ok_or(CalendarError::Unsupported)
 }
 
+/// Calendar is on, for the Ask tool adapters (T-563, T-586).
+#[cfg(feature = "work-product")]
+pub(crate) fn ask_enabled() -> bool {
+    enabled()
+}
+
+/// The calendar service for the Ask tool adapters: the same switch and time
+/// zone rule as every `calendar_*` command, without a caller window.
+#[cfg(feature = "work-product")]
+pub(crate) fn ask_service(app: &tauri::AppHandle) -> Result<Arc<CalendarService>, CalendarError> {
+    if !enabled() {
+        return Err(CalendarError::Unsupported);
+    }
+    apply_time_zone();
+    app.try_state::<CalendarState>()
+        .map(|state| state.0.clone())
+        .ok_or(CalendarError::Unsupported)
+}
+
+/// After an Ask tool changed an event: re-plans reminders and tells the frame.
+#[cfg(feature = "work-product")]
+pub(crate) fn ask_changed(app: &tauri::AppHandle) {
+    changed(app);
+}
+
 /// Finds the CalDAV login address for an email address or URL.
 #[tauri::command]
 #[specta::specta]

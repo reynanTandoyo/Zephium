@@ -14,7 +14,19 @@ use zephium_work_composition::page_assist::app_tools::{
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
+mod browser;
+mod calendar_read;
+mod calendar_write;
+mod common;
+mod data;
+mod mail_org;
+mod mail_read;
+mod mail_send;
+mod notes;
+mod pdf;
 mod sandbox;
+mod settings;
+mod tasks;
 
 /// Every adapter, in the order they were registered. A tool name offered twice
 /// belongs to the first adapter that offers it.
@@ -83,8 +95,26 @@ impl AppTools for Composite {
 
 /// The adapters registered so far. Each adapter task adds one `mod x;` line
 /// above and one `members.push(Arc::new(x::XTools::new(..)))` line here.
-pub(crate) fn build(_app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStore>) -> Composite {
-    let members: Vec<Arc<dyn AppTools>> = vec![Arc::new(sandbox::SandboxTools::new(store))];
+pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStore>) -> Composite {
+    // One line per adapter; `vec!` rather than `Vec::new` plus `push` so the
+    // list needs no lint allowance.
+    let members: Vec<Arc<dyn AppTools>> = vec![
+        Arc::new(browser::BrowserTools::new(app.clone())),
+        Arc::new(pdf::PdfTools),
+        Arc::new(mail_read::MailReadTools),
+        Arc::new(mail_org::MailOrgTools::new(app.clone())),
+        Arc::new(mail_send::MailSendTools::new(app.clone())),
+        Arc::new(calendar_read::CalendarReadTools::new(
+            app.clone(),
+            store.clone(),
+        )),
+        Arc::new(calendar_write::CalendarWriteTools::new(app.clone())),
+        Arc::new(notes::NotesTools::new(app.clone(), store.clone())),
+        Arc::new(tasks::TasksTools::new(app.clone(), store.clone())),
+        Arc::new(settings::SettingsTools::new(app.clone(), store.clone())),
+        Arc::new(data::DataTools::new(app.clone(), store.clone())),
+        Arc::new(sandbox::SandboxTools::new(store)),
+    ];
     Composite::new(members)
 }
 

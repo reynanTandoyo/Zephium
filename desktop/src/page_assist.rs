@@ -120,6 +120,71 @@ mod product {
         apply(tabs.get_or_insert_with(HashMap::new))
     }
 
+    /// One tab of the profile as the Ask tools list it (T-560).
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub(crate) struct TabInfo {
+        pub(crate) id: String,
+        pub(crate) space: String,
+        pub(crate) host: String,
+        pub(crate) title: String,
+    }
+
+    /// The tabs `profile` lists in every Space, Spaces in id order and each
+    /// Space's tabs in tab order. A private tab, a tab of another profile and a
+    /// tab that moved to another Space since the Space listed it never appear.
+    fn visible_tabs(
+        spaces: &SpaceTabs,
+        tabs: &HashMap<String, TabEntry>,
+        profile: &ProfileId,
+    ) -> Vec<TabInfo> {
+        let mut order: Vec<_> = spaces
+            .iter()
+            .filter(|(_, (owner, _))| owner == profile)
+            .collect();
+        order.sort_by(|a, b| a.0.cmp(b.0));
+        let mut seen = std::collections::HashSet::new();
+        let mut found = Vec::new();
+        for (space, (_, ids)) in order {
+            for id in ids {
+                let Some(entry) = tabs.get(id) else {
+                    continue;
+                };
+                if entry.profile != *profile
+                    || entry.private
+                    || entry.space.as_deref() != Some(space.as_str())
+                    || !seen.insert(id.clone())
+                {
+                    continue;
+                }
+                found.push(TabInfo {
+                    id: id.clone(),
+                    space: space.clone(),
+                    host: entry
+                        .url
+                        .as_deref()
+                        .and_then(zephium_app::work_sites::host_of)
+                        .unwrap_or_default(),
+                    title: entry.title.clone(),
+                });
+            }
+        }
+        found
+    }
+
+    /// Every normal tab of `profile`, for `list_all_tabs`, `focus_tab` and
+    /// `close_tab`. The two registries are read one after the other, never
+    /// nested.
+    pub(crate) fn all_tabs(profile: &ProfileId) -> Vec<TabInfo> {
+        let spaces: SpaceTabs = with_spaces(|spaces| {
+            spaces
+                .iter()
+                .filter(|(_, (owner, _))| owner == profile)
+                .map(|(space, value)| (space.clone(), value.clone()))
+                .collect()
+        });
+        with_tabs(|tabs| visible_tabs(&spaces, tabs, profile))
+    }
+
     /// Follows one tab's committed address; a change is a navigation.
     fn follow(
         tabs: &mut HashMap<String, TabEntry>,
@@ -1320,6 +1385,90 @@ mod product {
     }
 
     #[cfg(test)]
+    mod tab_list_tests {
+        use super::*;
+
+        fn entry(profile: ProfileId, space: &str, private: bool, url: &str) -> TabEntry {
+            TabEntry {
+                profile,
+                space: Some(space.to_owned()),
+                private,
+                url: Some(url.to_owned()),
+                title: "Title".to_owned(),
+                loading: false,
+                viewer: false,
+                epoch: 1,
+            }
+        }
+
+        #[test]
+        fn only_normal_tabs_of_the_profile_are_listed_in_space_and_tab_order() {
+            let mine = ProfileId::generate();
+            let other = ProfileId::generate();
+            let mut spaces = SpaceTabs::new();
+            spaces.insert("sp-b".into(), (mine, vec!["t3".into()]));
+            spaces.insert("sp-a".into(), (mine, vec!["t2".into(), "t1".into()]));
+            spaces.insert("sp-x".into(), (other, vec!["t9".into()]));
+            let mut tabs = HashMap::new();
+            tabs.insert("t1".into(), entry(mine, "sp-a", false, "https://one.example/a"));
+            tabs.insert("t2".into(), entry(mine, "sp-a", false, "https://two.example/b"));
+            tabs.insert("t3".into(), entry(mine, "sp-b", false, "https://three.example/"));
+            tabs.insert("t9".into(), entry(other, "sp-x", false, "https://other.example/"));
+            let ids: Vec<_> = visible_tabs(&spaces, &tabs, &mine)
+                .into_iter()
+                .map(|tab| (tab.id, tab.space, tab.host))
+                .collect();
+            assert_eq!(
+                ids,
+                [
+                    ("t2".into(), "sp-a".into(), "two.example".into()),
+                    ("t1".into(), "sp-a".into(), "one.example".into()),
+                    ("t3".into(), "sp-b".into(), "three.example".into()),
+                ]
+            );
+        }
+
+        #[test]
+        fn a_private_tab_a_foreign_tab_and_a_moved_tab_are_never_listed() {
+            let mine = ProfileId::generate();
+            let other = ProfileId::generate();
+            let mut spaces = SpaceTabs::new();
+            spaces.insert(
+                "sp-a".into(),
+                (
+                    mine,
+                    vec!["priv".into(), "foreign".into(), "moved".into(), "gone".into()],
+                ),
+            );
+            spaces.insert("sp-b".into(), (mine, vec!["moved".into()]));
+            let mut tabs = HashMap::new();
+            tabs.insert("priv".into(), entry(mine, "sp-a", true, "https://p.example/"));
+            tabs.insert("foreign".into(), entry(other, "sp-a", false, "https://f.example/"));
+            tabs.insert("moved".into(), entry(mine, "sp-b", false, "https://m.example/"));
+            let listed = visible_tabs(&spaces, &tabs, &mine);
+            assert_eq!(listed.len(), 1, "{listed:?}");
+            assert_eq!(listed[0].id, "moved");
+            assert_eq!(listed[0].space, "sp-b");
+            assert!(visible_tabs(&spaces, &tabs, &ProfileId::generate()).is_empty());
+        }
+
+        #[test]
+        fn a_tab_without_an_address_has_an_empty_host() {
+            let mine = ProfileId::generate();
+            let mut spaces = SpaceTabs::new();
+            spaces.insert("sp-a".into(), (mine, vec!["t1".into(), "t2".into()]));
+            let mut tabs = HashMap::new();
+            let mut none = entry(mine, "sp-a", false, "");
+            none.url = None;
+            tabs.insert("t1".into(), none);
+            tabs.insert("t2".into(), entry(mine, "sp-a", false, "not a url"));
+            let listed = visible_tabs(&spaces, &tabs, &mine);
+            assert_eq!(listed.len(), 2);
+            assert!(listed.iter().all(|tab| tab.host.is_empty()));
+        }
+    }
+
+    #[cfg(test)]
     mod label_tests {
         use super::*;
 
@@ -1352,7 +1501,7 @@ mod product {
 }
 
 #[cfg(feature = "work-product")]
-pub(crate) use product::{install, observe_items, observe_tab, preference_changed};
+pub(crate) use product::{all_tabs, install, observe_items, observe_tab, preference_changed, TabInfo};
 
 #[cfg(not(feature = "work-product"))]
 pub(crate) fn observe_items(_state: &zephium_ipc::ItemsState) {}

@@ -5822,6 +5822,38 @@ fn setting_set(
     rejected_operation()
 }
 
+/// A preference change asked for by an Ask tool (T-565). It takes the plain
+/// `SetAppSetting` path with the same key and value checks as `setting_set`;
+/// keys that carry their own side effect (`work.screenshots`, `ai.enabled`,
+/// `work.enabled`, `search.shortcuts`, `blocker.list.*`) are refused here, so
+/// an Ask tool can never reach them. True when the shell admitted the change.
+#[cfg(feature = "work-product")]
+pub(crate) fn apply_preference(app: &tauri::AppHandle, key: &str, value: &str) -> bool {
+    let special = matches!(
+        key,
+        "work.screenshots" | "ai.enabled" | "work.enabled" | "search.shortcuts"
+    ) || key.starts_with("blocker.list.");
+    if special
+        || !SETTING_KEYS.contains(&key)
+        || !setting_value_allowed(key, value)
+        || shutdown_started(app)
+    {
+        return false;
+    }
+    let Some(shell) = app.try_state::<Handle>() else {
+        return false;
+    };
+    dispatch_operation(
+        app,
+        &shell,
+        Command::SetAppSetting {
+            key: key.to_owned(),
+            value: value.to_owned(),
+        },
+    )
+    .accepted
+}
+
 #[tauri::command]
 #[specta::specta]
 fn tab_menu_popup(

@@ -1,0 +1,825 @@
+//! Tasks for Ask Zephium (T-587): `tasks_list`, `task_create`, `task_edit` and
+//! `task_complete`. Every call goes through the shell's resource queue, the
+//! one the Tasks page uses. An edit or a completion names the revision the
+//! task had when it was listed and is refused, as a result line the model can
+//! act on, when the task changed since. There is no delete tool.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{json, Value};
+use tauri::Manager as _;
+use zephium_calendar::jiff::civil::Date;
+use zephium_core::ids::ProfileId;
+use zephium_core::ports::store::Store as _;
+use zephium_core::resources::{
+    ResourceCall, ResourceCommand, ResourceContent, ResourceDraft, ResourceError, ResourceIntent,
+    ResourceResponse, ResourceSummary, TaskActor, TaskDetails, TaskField, TaskQuery, TaskStatus,
+    TaskView,
+};
+use zephium_work_composition::page_assist::app_tools::{
+    only_keys, opt_str_arg, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview,
+    ToolRefusal, ToolRequest, ToolSpec,
+};
+use zephium_work_composition::page_assist::port::BoxFuture;
+
+use super::common::{feature_gate, fresh_request_id, join_bounded, one_line, private_now, spec};
+
+const LIST: &str = "tasks_list";
+const CREATE: &str = "task_create";
+const EDIT: &str = "task_edit";
+const COMPLETE: &str = "task_complete";
+const MAX_TITLE: usize = 256;
+const MAX_NOTES: usize = 2_000;
+const TITLE_CHARS: usize = 100;
+const WAIT: Duration = Duration::from_secs(8);
+/// What the model reads when the task changed under it.
+const CONFLICT: &str = "The task changed since you listed it. List it again.";
+
+pub(crate) struct TasksTools {
+    app: tauri::AppHandle,
+    store: Arc<zephium_store::SqliteStore>,
+}
+
+impl TasksTools {
+    pub(crate) fn new(app: tauri::AppHandle, store: Arc<zephium_store::SqliteStore>) -> Self {
+        Self { app, store }
+    }
+}
+
+// -- pure parts --------------------------------------------------------------
+
+/// A strict `YYYY-MM-DD` that is a real date.
+fn date_ok(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit())
+        && text.parse::<Date>().is_ok()
+}
+
+fn due_arg(args: &Value) -> Result<Option<String>, ToolRefusal> {
+    let due = opt_str_arg(args, "due", 10).map_err(|_| ToolRefusal::Invalid)?;
+    match due {
+        Some(date) if !date_ok(&date) => Err(ToolRefusal::Invalid),
+        other => Ok(other),
+    }
+}
+
+fn id_arg(args: &Value, key: &str) -> Result<String, ToolRefusal> {
+    let id = str_arg(args, key, 64).ok_or(ToolRefusal::Invalid)?;
+    zephium_core::resources::valid_id(&id)
+        .then_some(id)
+        .ok_or(ToolRefusal::Invalid)
+}
+
+fn revision_arg(args: &Value) -> Result<String, ToolRefusal> {
+    let revision = str_arg(args, "expected_revision", 32).ok_or(ToolRefusal::Invalid)?;
+    zephium_core::resources::revision(&revision)
+        .is_some()
+        .then_some(revision)
+        .ok_or(ToolRefusal::Invalid)
+}
+
+/// A title on one line, 1 to 256 characters.
+fn title_arg(args: &Value) -> Result<Option<String>, ToolRefusal> {
+    match args.get("title") {
+        None | Some(Value::Null) => Ok(None),
+        Some(_) => {
+            let title = one_line(
+                &str_arg(args, "title", MAX_TITLE).ok_or(ToolRefusal::Invalid)?,
+                MAX_TITLE,
+            );
+            (!title.is_empty())
+                .then_some(Some(title))
+                .ok_or(ToolRefusal::Invalid)
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ListArgs {
+    view: TaskView,
+    search: String,
+    limit: u16,
+}
+
+fn parse_list(args: &Value) -> Result<ListArgs, ToolRefusal> {
+    if !only_keys(args, &["view", "search", "limit"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let view = match args.get("view") {
+        None | Some(Value::Null) => TaskView::All,
+        Some(Value::String(view)) => match view.as_str() {
+            "all" => TaskView::All,
+            "today" => TaskView::Today,
+            "upcoming" => TaskView::Upcoming,
+            _ => return Err(ToolRefusal::Invalid),
+        },
+        Some(_) => return Err(ToolRefusal::Invalid),
+    };
+    let search = opt_str_arg(args, "search", 200)
+        .map_err(|_| ToolRefusal::Invalid)?
+        .unwrap_or_default();
+    let limit = match args.get("limit") {
+        None | Some(Value::Null) => 15,
+        Some(_) => uint_arg(args, "limit", 1, 30).ok_or(ToolRefusal::Invalid)?,
+    };
+    Ok(ListArgs {
+        view,
+        search,
+        limit: u16::try_from(limit).map_err(|_| ToolRefusal::Invalid)?,
+    })
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct CreateArgs {
+    title: String,
+    due: Option<String>,
+    list: Option<String>,
+}
+
+fn parse_create(args: &Value) -> Result<CreateArgs, ToolRefusal> {
+    if !only_keys(args, &["title", "due", "list"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let list = match args.get("list") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(id_arg(args, "list")?),
+    };
+    Ok(CreateArgs {
+        title: title_arg(args)?.ok_or(ToolRefusal::Invalid)?,
+        due: due_arg(args)?,
+        list,
+    })
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct EditArgs {
+    id: String,
+    revision: String,
+    title: Option<String>,
+    due: Option<String>,
+    notes: Option<String>,
+}
+
+fn parse_edit(args: &Value) -> Result<EditArgs, ToolRefusal> {
+    if !only_keys(args, &["id", "expected_revision", "title", "due", "notes"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let edit = EditArgs {
+        id: id_arg(args, "id")?,
+        revision: revision_arg(args)?,
+        title: title_arg(args)?,
+        due: due_arg(args)?,
+        notes: opt_str_arg(args, "notes", MAX_NOTES).map_err(|_| ToolRefusal::Invalid)?,
+    };
+    // At least one change.
+    if edit.title.is_none() && edit.due.is_none() && edit.notes.is_none() {
+        return Err(ToolRefusal::Invalid);
+    }
+    Ok(edit)
+}
+
+fn parse_complete(args: &Value) -> Result<(String, String), ToolRefusal> {
+    if !only_keys(args, &["id", "expected_revision"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    Ok((id_arg(args, "id")?, revision_arg(args)?))
+}
+
+/// The new task as the store takes it: open, owned by the person, in the inbox
+/// when it has neither a list nor a day.
+fn create_draft(args: &CreateArgs) -> ResourceDraft {
+    ResourceDraft {
+        title: args.title.clone(),
+        pinned: false,
+        related: Vec::new(),
+        content: ResourceContent::Task {
+            details: TaskDetails {
+                inbox: args.list.is_none() && args.due.is_none(),
+                list: args.list.clone(),
+                ..TaskDetails::default()
+            },
+            description: String::new(),
+            completed: false,
+            due_date: args.due.clone(),
+            due_time: None,
+            status: TaskStatus::Open,
+            assignee: TaskActor::User,
+            origin: TaskActor::User,
+            context: None,
+            sort_key: None,
+            work: None,
+        },
+    }
+}
+
+/// The fields an edit writes, onto the task as it is now.
+fn edit_fields(edit: &EditArgs) -> Vec<TaskField> {
+    let mut set = Vec::new();
+    if let Some(title) = &edit.title {
+        set.push(TaskField::Title {
+            value: title.clone(),
+        });
+    }
+    if let Some(date) = &edit.due {
+        set.push(TaskField::Schedule {
+            date: Some(date.clone()),
+            time: None,
+        });
+    }
+    if let Some(notes) = &edit.notes {
+        set.push(TaskField::Description {
+            value: notes.clone(),
+        });
+    }
+    set
+}
+
+/// `<id> | <title> | <due or none> | <revision>`.
+fn task_line(task: &ResourceSummary) -> String {
+    format!(
+        "{} | {} | {} | {}",
+        task.id,
+        one_line(&task.title, TITLE_CHARS),
+        task.due_date.as_deref().unwrap_or("none"),
+        task.revision
+    )
+}
+
+fn list_text(tasks: &[ResourceSummary], limit: usize) -> String {
+    if tasks.is_empty() {
+        return "No tasks.".to_owned();
+    }
+    let lines: Vec<String> = tasks.iter().take(limit).map(task_line).collect();
+    join_bounded(&lines)
+}
+
+/// What a resource error means to the model: a refusal of the call, or the
+/// conflict line it can act on.
+fn error_outcome(error: ResourceError) -> Result<String, ToolRefusal> {
+    match error {
+        ResourceError::Conflict => Ok(CONFLICT.to_owned()),
+        ResourceError::NotFound => Err(ToolRefusal::NotFound),
+        ResourceError::Invalid => Err(ToolRefusal::Invalid),
+        _ => Err(ToolRefusal::Unavailable),
+    }
+}
+
+fn tool_specs() -> Vec<ToolSpec> {
+    let id = json!({"type": "string", "description": "A task id from tasks_list."});
+    let revision =
+        json!({"type": "string", "description": "The revision tasks_list printed for this task."});
+    let date = json!({"type": "string", "description": "YYYY-MM-DD"});
+    vec![
+        spec(
+            LIST,
+            "List the person's tasks. One per line as: id | title | due | revision.",
+            json!({
+                "view": {"type": "string", "enum": ["all", "today", "upcoming"]},
+                "search": {"type": "string", "maxLength": 200},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 30}
+            }),
+            &[],
+            Source::Tasks,
+            Risk::ReadPrivate,
+        ),
+        spec(
+            CREATE,
+            "Add a task.",
+            json!({
+                "title": {"type": "string", "maxLength": MAX_TITLE},
+                "due": date.clone(),
+                "list": {"type": "string", "description": "A task list id."}
+            }),
+            &["title"],
+            Source::Tasks,
+            Risk::Change,
+        ),
+        spec(
+            EDIT,
+            "Change a task's title, due date or notes. Give the revision tasks_list printed; the edit is refused if the task changed since.",
+            json!({
+                "id": id.clone(),
+                "expected_revision": revision.clone(),
+                "title": {"type": "string", "maxLength": MAX_TITLE},
+                "due": date,
+                "notes": {"type": "string", "maxLength": MAX_NOTES}
+            }),
+            &["id", "expected_revision"],
+            Source::Tasks,
+            Risk::Change,
+        ),
+        spec(
+            COMPLETE,
+            "Mark a task done. Give the revision tasks_list printed.",
+            json!({"id": id, "expected_revision": revision}),
+            &["id", "expected_revision"],
+            Source::Tasks,
+            Risk::Change,
+        ),
+    ]
+}
+
+/// Validates a call and describes it. No gate, no shell.
+fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
+    let mut preview = ToolPreview::default();
+    match tool {
+        LIST => {
+            parse_list(args)?;
+            preview.label = "List your tasks".to_owned();
+        }
+        CREATE => {
+            let create = parse_create(args)?;
+            preview.label = "Add a task".to_owned();
+            preview.rows = vec![
+                ("Title".to_owned(), create.title),
+                (
+                    "Due".to_owned(),
+                    create.due.unwrap_or_else(|| "none".to_owned()),
+                ),
+            ];
+        }
+        EDIT => {
+            let edit = parse_edit(args)?;
+            preview.label = "Change a task".to_owned();
+            if let Some(title) = edit.title {
+                preview.rows.push(("Title".to_owned(), title));
+            }
+            if let Some(due) = edit.due {
+                preview.rows.push(("Due".to_owned(), due));
+            }
+        }
+        COMPLETE => {
+            parse_complete(args)?;
+            preview.label = "Mark a task done".to_owned();
+        }
+        _ => return Err(ToolRefusal::Invalid),
+    }
+    Ok(preview)
+}
+
+// -- the shell ---------------------------------------------------------------
+
+impl TasksTools {
+    fn gate(&self) -> Result<(), ToolRefusal> {
+        private_now()?;
+        feature_gate(zephium_core::preferences::feature_enabled(
+            |key| self.store.app_setting(key),
+            "tasks",
+        ))
+    }
+
+    async fn call(
+        &self,
+        profile: ProfileId,
+        call: ResourceCall,
+    ) -> Result<ResourceResponse, ToolRefusal> {
+        if !call.validate() {
+            return Err(ToolRefusal::Invalid);
+        }
+        let shell = self.app.state::<zephium_app::Handle>().inner().clone();
+        let receiver = shell.resource_call(profile, call);
+        let reply = tokio::task::spawn_blocking(move || receiver.recv_timeout(WAIT))
+            .await
+            .map_err(|_| ToolRefusal::Unavailable)?
+            .map_err(|_| ToolRefusal::Unavailable)?;
+        match (&reply.profile, &reply.response) {
+            (Some(owner), _) if *owner == profile.to_string() => Ok(reply.response),
+            (None, ResourceResponse::Error { .. }) => Ok(reply.response),
+            _ => Err(ToolRefusal::Unavailable),
+        }
+    }
+
+    fn command(intent: ResourceIntent) -> ResourceCall {
+        ResourceCall::Mutate {
+            command: Box::new(ResourceCommand {
+                version: 1,
+                request_id: fresh_request_id(),
+                intent,
+            }),
+        }
+    }
+
+    /// The task's current revision, or why it cannot be had.
+    async fn current_revision(&self, profile: ProfileId, id: &str) -> Result<String, ToolRefusal> {
+        match self
+            .call(profile, ResourceCall::Get { id: id.to_owned() })
+            .await?
+        {
+            ResourceResponse::Record { record }
+                if !record.trashed
+                    && matches!(record.draft.content, ResourceContent::Task { .. }) =>
+            {
+                Ok(record.revision)
+            }
+            ResourceResponse::Record { .. } => Err(ToolRefusal::NotFound),
+            ResourceResponse::Error { error } => Err(match error {
+                ResourceError::NotFound => ToolRefusal::NotFound,
+                _ => ToolRefusal::Unavailable,
+            }),
+            _ => Err(ToolRefusal::Unavailable),
+        }
+    }
+
+    /// Writes `set` onto the task when it still has `expected`; otherwise the
+    /// conflict line.
+    async fn update(
+        &self,
+        profile: ProfileId,
+        id: String,
+        expected: &str,
+        set: Vec<TaskField>,
+        done: &str,
+    ) -> Result<String, ToolRefusal> {
+        if self.current_revision(profile, &id).await? != expected {
+            return Ok(CONFLICT.to_owned());
+        }
+        match self
+            .call(
+                profile,
+                Self::command(ResourceIntent::UpdateTask {
+                    id,
+                    set,
+                    expect: Vec::new(),
+                }),
+            )
+            .await?
+        {
+            ResourceResponse::Applied { record, .. } => {
+                Ok(format!("{done} revision: {}", record.revision))
+            }
+            ResourceResponse::Error { error } => error_outcome(error),
+            _ => Err(ToolRefusal::Unavailable),
+        }
+    }
+}
+
+impl AppTools for TasksTools {
+    fn specs(&self) -> Vec<ToolSpec> {
+        tool_specs()
+    }
+
+    fn preview<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
+        Box::pin(async move {
+            self.gate()?;
+            check(&request.name, &request.args)
+        })
+    }
+
+    fn run<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
+        Box::pin(async move {
+            self.gate()?;
+            check(&request.name, &request.args)?;
+            let profile = request.profile;
+            let content = match request.name.as_str() {
+                LIST => {
+                    let args = parse_list(&request.args)?;
+                    let today = zephium_calendar::jiff::Timestamp::now()
+                        .to_zoned(zephium_calendar::tz::viewer_zone())
+                        .strftime("%Y-%m-%d")
+                        .to_string();
+                    let response = self
+                        .call(
+                            profile,
+                            ResourceCall::ListTasks {
+                                query: TaskQuery {
+                                    list: None,
+                                    view: args.view,
+                                    today,
+                                    search: args.search,
+                                    after: None,
+                                    limit: args.limit,
+                                },
+                            },
+                        )
+                        .await?;
+                    match response {
+                        ResourceResponse::TaskPage { items, .. } => {
+                            list_text(&items, usize::from(args.limit))
+                        }
+                        ResourceResponse::Error { error } => error_outcome(error)?,
+                        _ => return Err(ToolRefusal::Unavailable),
+                    }
+                }
+                CREATE => {
+                    let args = parse_create(&request.args)?;
+                    let draft = create_draft(&args);
+                    if !draft.validate() {
+                        return Err(ToolRefusal::Invalid);
+                    }
+                    match self
+                        .call(profile, Self::command(ResourceIntent::Create { draft }))
+                        .await?
+                    {
+                        ResourceResponse::Applied { record, .. } => {
+                            format!(
+                                "Task added. id: {}\nrevision: {}",
+                                record.id, record.revision
+                            )
+                        }
+                        ResourceResponse::Error { error } => error_outcome(error)?,
+                        _ => return Err(ToolRefusal::Unavailable),
+                    }
+                }
+                EDIT => {
+                    let edit = parse_edit(&request.args)?;
+                    let set = edit_fields(&edit);
+                    self.update(profile, edit.id, &edit.revision, set, "Task changed.")
+                        .await?
+                }
+                COMPLETE => {
+                    let (id, revision) = parse_complete(&request.args)?;
+                    self.update(
+                        profile,
+                        id,
+                        &revision,
+                        vec![TaskField::Status {
+                            value: TaskStatus::Done,
+                        }],
+                        "Task marked done.",
+                    )
+                    .await?
+                }
+                _ => return Err(ToolRefusal::Invalid),
+            };
+            Ok(ToolOutput { content })
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+
+    #[test]
+    fn dates_must_be_real_calendar_days() {
+        for ok in ["2026-12-31", "2028-02-29"] {
+            assert!(date_ok(ok), "{ok}");
+        }
+        for bad in [
+            "2026-02-30",
+            "2026-13-01",
+            "2026-12-32",
+            "2027-02-29",
+            "2026-1-1",
+            "20261201",
+            "2026-12-01T09:00",
+            "tomorrow",
+            "",
+        ] {
+            assert!(!date_ok(bad), "{bad}");
+        }
+        assert_eq!(
+            parse_create(&json!({"title": "x", "due": "2026-02-30"})),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn titles_are_bounded_to_256_characters_and_one_line() {
+        assert!(parse_create(&json!({"title": "t".repeat(256)})).is_ok());
+        for bad in [
+            json!({"title": "t".repeat(257)}),
+            json!({"title": ""}),
+            json!({"title": "   "}),
+            json!({}),
+            json!({"title": 5}),
+            json!({"title": "x", "extra": 1}),
+        ] {
+            assert_eq!(parse_create(&bad), Err(ToolRefusal::Invalid), "{bad}");
+        }
+        assert_eq!(
+            parse_create(&json!({"title": "a\nb"})).unwrap().title,
+            "a b"
+        );
+    }
+
+    #[test]
+    fn an_edit_needs_an_id_a_revision_and_at_least_one_change() {
+        let base = json!({"id": ID, "expected_revision": "7"});
+        assert_eq!(parse_edit(&base), Err(ToolRefusal::Invalid), "no change");
+        let mut with_title = base.clone();
+        with_title["title"] = json!("New");
+        assert!(parse_edit(&with_title).is_ok());
+        for change in [json!({"due": "2026-12-24"}), json!({"notes": "details"})] {
+            let mut args = base.clone();
+            args[change.as_object().unwrap().keys().next().unwrap().as_str()] =
+                change.as_object().unwrap().values().next().unwrap().clone();
+            assert!(parse_edit(&args).is_ok(), "{args}");
+        }
+        for bad in [
+            json!({"id": "nope", "expected_revision": "7", "title": "x"}),
+            json!({"id": ID, "title": "x"}),
+            json!({"id": ID, "expected_revision": "0", "title": "x"}),
+            json!({"id": ID, "expected_revision": "07", "title": "x"}),
+            json!({"id": ID, "expected_revision": "-1", "title": "x"}),
+            json!({"id": ID, "expected_revision": "7", "notes": "n".repeat(2_001)}),
+            json!({"id": ID, "expected_revision": "7", "title": "x", "completed": true}),
+        ] {
+            assert_eq!(parse_edit(&bad), Err(ToolRefusal::Invalid), "{bad}");
+        }
+    }
+
+    #[test]
+    fn list_limits_and_views_are_bounded() {
+        assert_eq!(
+            parse_list(&json!({})),
+            Ok(ListArgs {
+                view: TaskView::All,
+                search: String::new(),
+                limit: 15
+            })
+        );
+        assert_eq!(
+            parse_list(&json!({"view": "today", "limit": 30}))
+                .unwrap()
+                .limit,
+            30
+        );
+        for bad in [
+            json!({"limit": 0}),
+            json!({"limit": 31}),
+            json!({"view": "trash"}),
+            json!({"view": "completed"}),
+            json!({"search": "s".repeat(201)}),
+            json!({"extra": 1}),
+        ] {
+            assert_eq!(parse_list(&bad), Err(ToolRefusal::Invalid), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_created_task_is_a_valid_open_task_of_the_person() {
+        let plain = create_draft(&parse_create(&json!({"title": "Buy milk"})).unwrap());
+        assert!(plain.validate());
+        let ResourceContent::Task {
+            details,
+            completed,
+            status,
+            assignee,
+            ..
+        } = &plain.content
+        else {
+            panic!("a task");
+        };
+        assert!(details.inbox && !completed);
+        assert_eq!((*status, *assignee), (TaskStatus::Open, TaskActor::User));
+        let planned =
+            create_draft(&parse_create(&json!({"title": "Pay", "due": "2026-12-24"})).unwrap());
+        assert!(planned.validate());
+        let ResourceContent::Task {
+            details, due_date, ..
+        } = &planned.content
+        else {
+            panic!("a task");
+        };
+        assert!(!details.inbox);
+        assert_eq!(due_date.as_deref(), Some("2026-12-24"));
+        let listed = create_draft(&parse_create(&json!({"title": "x", "list": ID})).unwrap());
+        assert!(listed.validate());
+    }
+
+    #[test]
+    fn an_edit_writes_only_the_fields_that_were_given() {
+        let edit = parse_edit(
+            &json!({"id": ID, "expected_revision": "3", "title": "T", "due": "2026-12-24"}),
+        )
+        .unwrap();
+        assert_eq!(
+            edit_fields(&edit),
+            vec![
+                TaskField::Title { value: "T".into() },
+                TaskField::Schedule {
+                    date: Some("2026-12-24".into()),
+                    time: None
+                },
+            ]
+        );
+        let notes = parse_edit(&json!({"id": ID, "expected_revision": "3", "notes": "n"})).unwrap();
+        assert_eq!(
+            edit_fields(&notes),
+            vec![TaskField::Description { value: "n".into() }]
+        );
+    }
+
+    #[test]
+    fn a_conflict_is_a_result_the_model_can_retry_and_other_errors_are_refusals() {
+        assert_eq!(
+            error_outcome(ResourceError::Conflict),
+            Ok(CONFLICT.to_owned())
+        );
+        assert_eq!(
+            error_outcome(ResourceError::NotFound),
+            Err(ToolRefusal::NotFound)
+        );
+        assert_eq!(
+            error_outcome(ResourceError::Invalid),
+            Err(ToolRefusal::Invalid)
+        );
+        assert_eq!(
+            error_outcome(ResourceError::Unavailable),
+            Err(ToolRefusal::Unavailable)
+        );
+        assert_eq!(
+            error_outcome(ResourceError::Capacity),
+            Err(ToolRefusal::Unavailable)
+        );
+        assert_eq!(
+            error_outcome(ResourceError::OutcomeUnknown),
+            Err(ToolRefusal::Unavailable)
+        );
+        assert_eq!(
+            CONFLICT,
+            "The task changed since you listed it. List it again."
+        );
+    }
+
+    #[test]
+    fn a_task_line_has_id_title_due_and_revision_on_one_line() {
+        let summary = ResourceSummary {
+            id: ID.to_owned(),
+            revision: "4".to_owned(),
+            title: "Pay\nrent".to_owned(),
+            pinned: false,
+            updated_at: "0".to_owned(),
+            completed: Some(false),
+            due_date: None,
+            due_time: None,
+            status: None,
+            assignee: None,
+            origin: None,
+            context: None,
+            sort_key: None,
+            work: None,
+        };
+        assert_eq!(task_line(&summary), format!("{ID} | Pay rent | none | 4"));
+        assert_eq!(list_text(&[], 5), "No tasks.");
+        assert_eq!(list_text(&vec![summary; 9], 3).lines().count(), 3);
+    }
+
+    #[test]
+    fn previews_show_title_and_due_and_there_is_no_delete_tool() {
+        let create = check(CREATE, &json!({"title": "Pay", "due": "2026-12-24"})).unwrap();
+        assert_eq!(create.label, "Add a task");
+        assert_eq!(
+            create.rows,
+            [
+                ("Title".to_owned(), "Pay".to_owned()),
+                ("Due".to_owned(), "2026-12-24".to_owned())
+            ]
+        );
+        assert_eq!(check(LIST, &json!({})).unwrap().label, "List your tasks");
+        assert_eq!(
+            check(COMPLETE, &json!({"id": ID, "expected_revision": "2"}))
+                .unwrap()
+                .label,
+            "Mark a task done"
+        );
+        assert_eq!(
+            check(
+                EDIT,
+                &json!({"id": ID, "expected_revision": "2", "title": "N"})
+            )
+            .unwrap()
+            .label,
+            "Change a task"
+        );
+        for name in ["task_delete", "task_trash", "tasks_clear"] {
+            assert_eq!(check(name, &json!({})), Err(ToolRefusal::Invalid));
+        }
+        assert!(tool_specs()
+            .iter()
+            .all(|tool| !tool.def.name.contains("delete")));
+    }
+
+    #[test]
+    fn the_tools_carry_the_risk_classes_of_the_design() {
+        let seen: Vec<_> = tool_specs()
+            .iter()
+            .map(|tool| (tool.def.name.clone(), tool.source, tool.risk))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (LIST.to_owned(), Source::Tasks, Risk::ReadPrivate),
+                (CREATE.to_owned(), Source::Tasks, Risk::Change),
+                (EDIT.to_owned(), Source::Tasks, Risk::Change),
+                (COMPLETE.to_owned(), Source::Tasks, Risk::Change),
+            ]
+        );
+    }
+}
