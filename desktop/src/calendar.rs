@@ -831,6 +831,16 @@ fn known_invitation(id: &str) -> Result<(Invitation, Vec<String>), CalendarError
     }
 }
 
+/// Looks up a parsed invitation for Ask Zephium tools (sender already verified).
+pub(crate) fn ask_known_invitation(id: &str) -> Result<(Invitation, Vec<String>), CalendarError> {
+    known_invitation(id)
+}
+
+/// Reads the configured invitation-decline mode for Ask Zephium tools.
+pub(crate) fn ask_decline_mode() -> DeclineMode {
+    decline_mode(app_setting(DECLINE_SETTING).as_deref())
+}
+
 /// Reads an iTIP object (`text/calendar` part or `.ics` attachment, base64)
 /// and describes it: the event, the attendees with their status, the user's
 /// own entry (matched against `own_addresses`), the stored copy and a

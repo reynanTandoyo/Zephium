@@ -27,6 +27,7 @@ use super::common::{feature_gate, one_line, private_now, spec};
 const CREATE: &str = "calendar_create";
 const UPDATE: &str = "calendar_update";
 const DELETE: &str = "calendar_delete";
+const RESPOND: &str = "calendar_respond";
 const MAX_TITLE: usize = 200;
 const MAX_LOCATION: usize = 200;
 const MAX_NOTES: usize = 2_000;
@@ -515,7 +516,64 @@ fn tool_specs() -> Vec<ToolSpec> {
             Source::Calendar,
             Risk::Destructive,
         ),
+        spec(
+            RESPOND,
+            "Answer a parsed calendar invitation (accept, tentative, or decline) and send the iTIP REPLY to the organizer.",
+            json!({
+                "invitation_id": {"type": "string", "maxLength": MAX_ID},
+                "response": {"type": "string", "enum": ["accept", "tentative", "decline"]},
+                "calendar": {"type": "string", "maxLength": MAX_ID},
+                "account": {"type": "string", "maxLength": MAX_ID}
+            }),
+            &["invitation_id", "response"],
+            Source::Calendar,
+            Risk::Outward,
+        ),
     ]
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct RespondArgs {
+    invitation_id: String,
+    response: zephium_calendar::invite::Response,
+    calendar: Option<String>,
+    account: Option<String>,
+}
+
+fn parse_respond(args: &Value) -> Result<RespondArgs, ToolRefusal> {
+    if !only_keys(args, &["invitation_id", "response", "calendar", "account"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let invitation_id = str_arg(args, "invitation_id", MAX_ID).ok_or(ToolRefusal::Invalid)?;
+    if invitation_id.chars().any(char::is_control) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let response = match str_arg(args, "response", 16).as_deref() {
+        Some("accept") => zephium_calendar::invite::Response::Accept,
+        Some("tentative") => zephium_calendar::invite::Response::Tentative,
+        Some("decline") => zephium_calendar::invite::Response::Decline,
+        _ => return Err(ToolRefusal::Invalid),
+    };
+    let calendar = opt_str_arg(args, "calendar", MAX_ID).map_err(|_| ToolRefusal::Invalid)?;
+    if calendar
+        .as_deref()
+        .is_some_and(|c| c.chars().any(char::is_control))
+    {
+        return Err(ToolRefusal::Invalid);
+    }
+    let account = opt_str_arg(args, "account", MAX_ID).map_err(|_| ToolRefusal::Invalid)?;
+    if account
+        .as_deref()
+        .is_some_and(|a| a.chars().any(char::is_control))
+    {
+        return Err(ToolRefusal::Invalid);
+    }
+    Ok(RespondArgs {
+        invitation_id,
+        response,
+        calendar,
+        account,
+    })
 }
 
 /// Validates the arguments against `zone`; no gate, no service.
@@ -524,6 +582,7 @@ fn check(tool: &str, args: &Value, zone: &TimeZone) -> Result<(), ToolRefusal> {
         CREATE => parse_create(args, zone).map(|_| ()),
         UPDATE => parse_update(args).map(|_| ()),
         DELETE => parse_delete(args).map(|_| ()),
+        RESPOND => parse_respond(args).map(|_| ()),
         _ => Err(ToolRefusal::Invalid),
     }
 }
@@ -626,6 +685,29 @@ impl CalendarWriteTools {
                     ("Calendar".to_owned(), one_line(&calendar.name, 100)),
                 ];
             }
+            RESPOND => {
+                let respond = parse_respond(args)?;
+                let (invitation, own) =
+                    crate::calendar::ask_known_invitation(&respond.invitation_id)
+                        .map_err(|_| ToolRefusal::NotFound)?;
+                let described = service.describe_invitation(&invitation, &own);
+                let target_cal = respond
+                    .calendar
+                    .as_deref()
+                    .or(described.suggested_calendar.as_deref());
+                let calendar = Self::calendar_for(&service, target_cal)?;
+                let answer_label = match respond.response {
+                    zephium_calendar::invite::Response::Accept => "Accept",
+                    zephium_calendar::invite::Response::Tentative => "Tentative",
+                    zephium_calendar::invite::Response::Decline => "Decline",
+                };
+                preview.label = "Answer a calendar invitation".to_owned();
+                preview.rows = vec![
+                    ("Event".to_owned(), one_line(&described.summary, 100)),
+                    ("Response".to_owned(), answer_label.to_owned()),
+                    ("Calendar".to_owned(), one_line(&calendar.name, 100)),
+                ];
+            }
             _ => return Err(ToolRefusal::Invalid),
         }
         Ok(preview)
@@ -690,6 +772,44 @@ impl AppTools for CalendarWriteTools {
                         .await
                         .map_err(|_| ToolRefusal::Unavailable)?;
                     "Event deleted.".to_owned()
+                }
+                RESPOND => {
+                    let respond = parse_respond(&request.args)?;
+                    let (invitation, own) =
+                        crate::calendar::ask_known_invitation(&respond.invitation_id)
+                            .map_err(|_| ToolRefusal::NotFound)?;
+                    let target_cal = match respond.calendar {
+                        Some(id) => Some(id),
+                        None => {
+                            service
+                                .describe_invitation(&invitation, &own)
+                                .suggested_calendar
+                        }
+                    };
+                    let calendar = Self::calendar_for(&service, target_cal.as_deref())?;
+                    let decline = crate::calendar::ask_decline_mode();
+                    let reply = service
+                        .respond_invitation(
+                            &invitation,
+                            &own,
+                            respond.response,
+                            Some(&calendar.id),
+                            decline,
+                        )
+                        .await
+                        .map_err(|_| ToolRefusal::Unavailable)?;
+                    if !reply.to.is_empty() {
+                        crate::mail::ask_tools::ask_send_invitation_reply(
+                            respond.account.as_deref(),
+                            &reply.to,
+                            &reply.subject,
+                            &reply.body_text,
+                            &reply.ics,
+                        )
+                        .await
+                        .map_err(|_| ToolRefusal::Unavailable)?;
+                    }
+                    "Invitation answered and reply sent.".to_owned()
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
@@ -1092,11 +1212,7 @@ mod tests {
     }
 
     #[test]
-    fn check_refuses_unknown_tools_and_there_is_no_respond_tool() {
-        assert_eq!(
-            check("calendar_respond", &json!({}), &utc()),
-            Err(ToolRefusal::Invalid)
-        );
+    fn check_refuses_unknown_tools_and_includes_respond_tool() {
         assert_eq!(
             check("calendar_create_series", &json!({}), &utc()),
             Err(ToolRefusal::Invalid)
@@ -1104,7 +1220,7 @@ mod tests {
         assert!(check(CREATE, &create(json!({})), &utc()).is_ok());
         assert!(tool_specs()
             .iter()
-            .all(|tool| tool.def.name != "calendar_respond"));
+            .any(|tool| tool.def.name == "calendar_respond"));
     }
 
     #[test]
@@ -1141,7 +1257,43 @@ mod tests {
                     Risk::Destructive,
                     json!(false)
                 ),
+                (
+                    RESPOND.to_owned(),
+                    Source::Calendar,
+                    Risk::Outward,
+                    json!(false)
+                ),
             ]
+        );
+    }
+
+    #[test]
+    fn respond_argument_validation() {
+        let ok = parse_respond(&json!({
+            "invitation_id": "inv-123",
+            "response": "accept",
+            "calendar": "cal-1",
+            "account": "acc-1"
+        }))
+        .unwrap();
+        assert_eq!(ok.invitation_id, "inv-123");
+        assert_eq!(ok.response, zephium_calendar::invite::Response::Accept);
+
+        assert_eq!(
+            parse_respond(&json!({"invitation_id": "", "response": "accept"})),
+            Err(ToolRefusal::Invalid)
+        );
+        assert_eq!(
+            parse_respond(&json!({"invitation_id": "inv-1", "response": "maybe"})),
+            Err(ToolRefusal::Invalid)
+        );
+        assert_eq!(
+            parse_respond(&json!({"invitation_id": "inv\n1", "response": "decline"})),
+            Err(ToolRefusal::Invalid)
+        );
+        assert_eq!(
+            parse_respond(&json!({"invitation_id": "inv-1", "response": "tentative", "extra": 1})),
+            Err(ToolRefusal::Invalid)
         );
     }
 }

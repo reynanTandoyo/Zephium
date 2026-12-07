@@ -3172,7 +3172,7 @@ pub(crate) use ask_tools::{
 /// address, folder, subject or text. Messages only move, never leave the
 /// account: no wrapper removes a message for good.
 #[cfg(feature = "work-product")]
-mod ask_tools {
+pub(crate) mod ask_tools {
     use super::*;
 
     /// Most cached rows one search reads before the unread filter.
@@ -3486,6 +3486,54 @@ mod ask_tools {
         }
         .await;
         log("ask_send", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
+    /// Sends one iTIP `METHOD:REPLY` message produced by `zephium_calendar`.
+    /// The caller supplies the validated `CalendarItipReplyV1` fields; the
+    /// model never crafts raw iCalendar text.
+    pub(crate) async fn ask_send_invitation_reply(
+        account: Option<&str>,
+        to: &str,
+        subject: &str,
+        body_text: &str,
+        ics: &str,
+    ) -> Result<(), MailErrorV1> {
+        let _permit = permit()?;
+        let outcome = async {
+            let account = match account {
+                Some(id) => load_account(id).await?,
+                None => {
+                    let accounts = db(|cache| cache.accounts()).await?;
+                    accounts
+                        .into_iter()
+                        .find_map(account_from_record)
+                        .ok_or(MailError::NotFound)?
+                }
+            };
+            let draft = Draft {
+                to: vec![Address {
+                    name: None,
+                    email: to.to_owned(),
+                }],
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                subject: subject.to_owned(),
+                text: body_text.to_owned(),
+                html: None,
+                attachments: Vec::new(),
+                in_reply_to: None,
+                references: Vec::new(),
+                calendar: Some(zephium_mail::model::CalendarBody {
+                    method: "REPLY".to_owned(),
+                    ics: ics.to_owned(),
+                }),
+            };
+            runtime().engine.send(&account, &draft).await?;
+            Ok::<_, MailError>(())
+        }
+        .await;
+        log("ask_send_invitation_reply", outcome.is_ok());
         outcome.map_err(Into::into)
     }
 
