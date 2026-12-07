@@ -576,12 +576,22 @@
     { kind: "item", id: "extract", label: m.assist_mail_menu_extract() },
     { kind: "item", id: "suggest", label: m.assist_mail_menu_suggest() },
     { kind: "item", id: "sort_label", label: m.assist_mail_menu_sort_label() },
+    { kind: "item", id: "find", label: m.assist_mail_menu_find() },
   ]);
 
   /** The one place a Mail AI action starts, from the toolbar or a menu row. */
   function askAi(preset: AskRequest["preset"]) {
+    if (!aiUsable) return;
+    if (preset === "find") {
+      const cached = store.threads.flatMap((t) => t.rows);
+      const mail = mailAskRefs({ open: null, threadRows: [], selectedRows: cached });
+      if (!mail) return;
+      askRequest.set({ preset, mail: { ...mail, scope: "selection" } });
+      tools.open("ai");
+      return;
+    }
     const open = row;
-    if (!open || !aiUsable) return;
+    if (!open) return;
     const thread = store.threads.find((t) => t.rows.some((r) => r.key === open.key));
     const mail = mailAskRefs({
       open: { row: open },

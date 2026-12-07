@@ -14,7 +14,7 @@
   }: {
     text: string;
     profile: string;
-    mode?: "extract" | "suggest" | "sort_label";
+    mode?: "extract" | "suggest" | "sort_label" | "find";
     mailRefs?: readonly MailRefV1[];
   } = $props();
 
@@ -22,12 +22,14 @@
   type ProposedEvent = { title: string; start: string; end: string; location: string };
   type ProposedRule = { field: string; value: string; folder: string };
   type ProposedSortItem = { uid: number; folder: string | null; flag: boolean; label: string };
+  type ProposedMatch = { uid: number; subject: string; reason: string };
   type ParsedProposals = {
     tasks: ProposedTask[];
     events: ProposedEvent[];
     folder: string | null;
     rule: ProposedRule | null;
     items: ProposedSortItem[];
+    matches: ProposedMatch[];
   };
 
   function parseProposals(raw: string): ParsedProposals {
@@ -50,6 +52,7 @@
           folder?: unknown;
           rule?: { field?: unknown; value?: unknown; folder?: unknown } | null;
           items?: Array<{ uid?: unknown; folder?: unknown; flag?: unknown; label?: unknown }>;
+          matches?: Array<{ uid?: unknown; subject?: unknown; reason?: unknown }>;
         };
         const tasks: ProposedTask[] = (Array.isArray(parsed.tasks) ? parsed.tasks : [])
           .slice(0, 10)
@@ -119,12 +122,29 @@
                 ? item.label.trim().slice(0, 120)
                 : `#${item.uid}`,
           }));
-        return { tasks, events, folder, rule, items };
+        const matches: ProposedMatch[] = (Array.isArray(parsed.matches) ? parsed.matches : [])
+          .slice(0, 50)
+          .filter(
+            (match): match is { uid: number; subject?: unknown; reason?: unknown } =>
+              typeof match?.uid === "number" && Number.isInteger(match.uid) && match.uid > 0,
+          )
+          .map((match) => ({
+            uid: match.uid,
+            subject:
+              typeof match.subject === "string" && match.subject.trim()
+                ? match.subject.trim().slice(0, 160)
+                : `#${match.uid}`,
+            reason:
+              typeof match.reason === "string" && match.reason.trim()
+                ? match.reason.trim().slice(0, 200)
+                : "",
+          }));
+        return { tasks, events, folder, rule, items, matches };
       } catch {
         // Ignore malformed JSON: mail text is untrusted data.
       }
     }
-    return { tasks: [], events: [], folder: null, rule: null, items: [] };
+    return { tasks: [], events: [], folder: null, rule: null, items: [], matches: [] };
   }
 
   const proposals = $derived(parseProposals(text));
@@ -224,9 +244,12 @@
     }
     if (ok) appliedSort = true;
   }
+  async function openMatch() {
+    await surface.open("mail");
+  }
 </script>
 
-{#if mode === "extract" ? proposals.tasks.length > 0 || proposals.events.length > 0 : mode === "suggest" ? !!proposals.folder || !!proposals.rule : proposals.items.length > 0}
+{#if mode === "extract" ? proposals.tasks.length > 0 || proposals.events.length > 0 : mode === "suggest" ? !!proposals.folder || !!proposals.rule : mode === "sort_label" ? proposals.items.length > 0 : proposals.matches.length > 0}
   <section class="proposals" data-mail-proposals>
     {#if mode === "extract"}
       {#each proposals.tasks as task, i (`task:${i}:${task.title}`)}
@@ -284,7 +307,7 @@
           </Button>
         </div>
       {/if}
-    {:else}
+    {:else if mode === "sort_label"}
       {#each proposals.items as item, i (`sort:${i}:${item.uid}`)}
         <label class="proposal-row" data-proposal-sort={i}>
           <input
@@ -310,6 +333,17 @@
           {appliedSort ? m.assist_mail_applied_sort() : m.assist_mail_apply_sort()}
         </Button>
       </div>
+    {:else}
+      {#each proposals.matches as match, i (`match:${i}:${match.uid}`)}
+        <div class="proposal-row" data-proposal-match={i}>
+          <span class="proposal-title"
+            >{match.subject}{match.reason ? ` — ${match.reason}` : ""}</span
+          >
+          <Button variant="ghost" size="compact" onclick={() => void openMatch()}>
+            {m.assist_mail_open_message()}
+          </Button>
+        </div>
+      {/each}
     {/if}
   </section>
 {/if}

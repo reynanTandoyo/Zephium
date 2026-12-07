@@ -61,6 +61,7 @@ function presetText(preset: MailPreset): string {
   if (preset === "extract") return m.assist_mail_extract();
   if (preset === "suggest") return m.assist_mail_suggest();
   if (preset === "sort_label") return m.assist_mail_sort_label();
+  if (preset === "find") return m.assist_mail_find();
   return m.assist_mail_translate({ language: languageName() });
 }
 

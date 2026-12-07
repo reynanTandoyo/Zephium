@@ -54,6 +54,7 @@
   const extractMode = $derived(session.mailPresets[session.conversation.id] === "extract");
   const suggestMode = $derived(session.mailPresets[session.conversation.id] === "suggest");
   const sortLabelMode = $derived(session.mailPresets[session.conversation.id] === "sort_label");
+  const findMode = $derived(session.mailPresets[session.conversation.id] === "find");
 
   /** Hands the reply to Mail as the text of a draft. Mail opens it; nothing is sent. */
   function useAsReply() {
@@ -168,11 +169,17 @@
     <p class="assist-quiet">{m.assist_stopped()}</p>
   {/if}
   {#if settled && words}
-    {#if extractMode || suggestMode || sortLabelMode}
+    {#if extractMode || suggestMode || sortLabelMode || findMode}
       <MailProposals
         text={words}
         profile={session.profile}
-        mode={sortLabelMode ? "sort_label" : suggestMode ? "suggest" : "extract"}
+        mode={findMode
+          ? "find"
+          : sortLabelMode
+            ? "sort_label"
+            : suggestMode
+              ? "suggest"
+              : "extract"}
         mailRefs={session.mailRefs[session.conversation.id] ?? []}
       />
     {/if}

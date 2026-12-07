@@ -236,3 +236,33 @@ test("sort_label checklist applies only checked items after Apply click", async 
     .element(page.getByRole("button", { name: m.assist_mail_applied_sort(), exact: true }))
     .toBeDisabled();
 });
+
+test("find matches render as clickable items that open Mail on click", async () => {
+  const found = JSON.stringify({
+    matches: [{ uid: 10, subject: "Q4 Budget", reason: "Mentions deadline" }],
+  });
+  render(Reply, {
+    props: {
+      reply: finished(found),
+      session: session(
+        "c1",
+        { c1: "find" },
+        {
+          c1: [{ account: "acc-1", folder: "INBOX", uid: 10 }],
+        },
+      ),
+      latest: true,
+      onwork: () => {},
+    },
+  });
+
+  await expect
+    .element(page.getByText("Q4 Budget — Mentions deadline", { exact: true }))
+    .toBeVisible();
+  expect(native.openPage).not.toHaveBeenCalled();
+
+  await userEvent.click(
+    page.getByRole("button", { name: m.assist_mail_open_message(), exact: true }),
+  );
+  expect(native.openPage).toHaveBeenCalledExactlyOnceWith("mail");
+});
