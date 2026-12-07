@@ -1799,6 +1799,9 @@ async fn read_after_watch(
 /// How often the supervisor compares the running watchers with the accounts
 /// and the `mail.enabled` switch.
 const WATCH_RECONCILE: Duration = Duration::from_secs(15);
+/// The first watcher pass comes this long after launch (T-416), as the
+/// calendar's start-up work does.
+const WATCH_START_DELAY: Duration = Duration::from_secs(8);
 
 /// What the supervisor does: `(accounts to start, watchers to stop)`. With
 /// Mail off every watcher stops and none starts; with Mail on each account
@@ -2101,6 +2104,11 @@ async fn reconcile_watchers(app: &tauri::AppHandle, runtime: &std::sync::Arc<Run
 pub(crate) fn install(app: &tauri::AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
+        // The shell and the first page come first, as the calendar's reminders do
+        // (T-416). Shutdown during the delay starts nothing.
+        if crate::calendar::wait_unless(WATCH_START_DELAY, || shutdown_started(&app)).await {
+            return;
+        }
         let runtime = runtime();
         loop {
             reconcile_watchers(&app, &runtime).await;

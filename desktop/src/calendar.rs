@@ -168,34 +168,46 @@ pub(crate) fn install(app: &tauri::AppHandle, data_dir: &std::path::Path) {
         write_diagnostic(format_args!("calendar: unavailable: no application store"));
         return;
     };
-    let persistent = Arc::new(StoreCalendar::new(
-        store,
-        Some(data_dir.join("calendar.json")),
-    ));
-    let built = ReqwestClient::new().and_then(|http| {
-        CalendarService::with_cache(
-            Arc::new(http),
-            persistent.clone(),
-            Arc::new(VaultSecrets),
-            persistent,
-            zephium_calendar::service::system_clock(),
-        )
-        .map(|service| service.with_oauth(crate::oauth::token_manager()))
-    });
-    let service = match built {
-        Ok(service) => Arc::new(service),
-        Err(error) => {
-            write_diagnostic(format_args!("calendar: unavailable: {error}"));
-            return;
-        }
-    };
-    app.manage(CalendarState(service.clone()));
-    spawn_reminders(app.clone(), service.clone());
+    let data_dir = data_dir.to_path_buf();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        // Read the saved events off the setup path.
-        let warm = service.clone();
-        let _ = tokio::task::spawn_blocking(move || warm.warm()).await;
+        // The saved accounts and the event cache are read on a blocking thread, so
+        // startup never waits for them (T-416). Until the service is managed below,
+        // every `calendar_*` command answers `unsupported`.
+        let built = tokio::task::spawn_blocking(move || {
+            let persistent = Arc::new(StoreCalendar::new(
+                store,
+                Some(data_dir.join("calendar.json")),
+            ));
+            let built = ReqwestClient::new().and_then(|http| {
+                CalendarService::with_cache(
+                    Arc::new(http),
+                    persistent.clone(),
+                    Arc::new(VaultSecrets),
+                    persistent,
+                    zephium_calendar::service::system_clock(),
+                )
+                .map(|service| service.with_oauth(crate::oauth::token_manager()))
+            });
+            built.map(|service| {
+                service.warm();
+                service
+            })
+        })
+        .await;
+        let service = match built {
+            Ok(Ok(service)) => Arc::new(service),
+            Ok(Err(error)) => {
+                write_diagnostic(format_args!("calendar: unavailable: {error}"));
+                return;
+            }
+            Err(_) => {
+                write_diagnostic(format_args!("calendar: unavailable: startup task ended"));
+                return;
+            }
+        };
+        app.manage(CalendarState(service.clone()));
+        spawn_reminders(app.clone(), service.clone());
         if wait_or_shutdown(&app, std::time::Duration::from_secs(8)).await {
             return;
         }
@@ -394,16 +406,22 @@ async fn wait_for_replan(app: &tauri::AppHandle, wait: std::time::Duration, seen
 
 /// Sleeps for `duration`; `true` when shutdown began meanwhile.
 async fn wait_or_shutdown(app: &tauri::AppHandle, duration: std::time::Duration) -> bool {
+    wait_unless(duration, || shutdown_started(app)).await
+}
+
+/// Waits up to `duration`, looking at `stopped` every step. True when it was
+/// stopped first. Shared with Mail's start-up delay (T-416).
+pub(crate) async fn wait_unless(duration: std::time::Duration, stopped: impl Fn() -> bool) -> bool {
     let mut waited = std::time::Duration::ZERO;
     while waited < duration {
-        if shutdown_started(app) {
+        if stopped() {
             return true;
         }
         let step = SHUTDOWN_POLL.min(duration - waited);
         tokio::time::sleep(step).await;
         waited += step;
     }
-    shutdown_started(app)
+    stopped()
 }
 
 fn service(
@@ -995,6 +1013,39 @@ mod invitation_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_wait_runs_its_full_time_unless_it_is_stopped() {
+        let started = std::time::Instant::now();
+        assert!(!wait_unless(std::time::Duration::from_millis(60), || false).await);
+        assert!(started.elapsed() >= std::time::Duration::from_millis(60));
+        // Already stopped: the wait ends before its first step.
+        let stopped_at_once = std::time::Instant::now();
+        assert!(wait_unless(std::time::Duration::from_secs(8), || true).await);
+        assert!(stopped_at_once.elapsed() < std::time::Duration::from_secs(1));
+    }
+
+    #[tokio::test]
+    async fn a_stop_during_the_start_delay_ends_the_wait() {
+        // Shutdown arrives while the start-up delay runs: the wait reports it and
+        // returns within one step, long before the delay is over.
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let raised = stop.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+            raised.store(true, std::sync::atomic::Ordering::Release);
+        });
+        let started = std::time::Instant::now();
+        let delay = std::time::Duration::from_secs(8);
+        assert!(
+            wait_unless(delay, || stop.load(std::sync::atomic::Ordering::Acquire)).await,
+            "the wait reports the stop"
+        );
+        assert!(
+            started.elapsed() < delay,
+            "the delay did not run to its end"
+        );
+    }
 
     fn reminder_with(meeting_url: Option<&str>) -> Reminder {
         Reminder {
