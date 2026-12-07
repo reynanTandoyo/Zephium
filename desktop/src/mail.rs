@@ -2868,6 +2868,368 @@ mod ask {
     }
 }
 
+#[cfg(feature = "work-product")]
+pub(crate) use ask_tools::{
+    ask_account, ask_account_label, ask_enabled, ask_open_compose, ask_organize, ask_search,
+    ask_send, AskHeader, AskOrg,
+};
+
+/// What the Ask tool adapters (`assist_tools/mail_*.rs`) may do with Mail
+/// (T-562, T-584, T-585). Every function here passes the same admission as the
+/// Mail commands: `Private` while a private window is in front (DEC-008),
+/// `Disabled` while Mail is off, and the same in-flight limit. Nothing here
+/// returns a password, Bcc, raw source or attachment, and nothing logs an
+/// address, folder, subject or text. Messages only move, never leave the
+/// account: no wrapper removes a message for good.
+#[cfg(feature = "work-product")]
+mod ask_tools {
+    use super::*;
+
+    /// Most cached rows one search reads before the unread filter.
+    const MAX_SEARCH_SCAN: usize = 200;
+
+    /// One search hit: header fields only (no To, Cc, Bcc or text).
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub(crate) struct AskHeader {
+        pub(crate) account: String,
+        pub(crate) folder: String,
+        pub(crate) uid: u32,
+        pub(crate) from: String,
+        pub(crate) subject: String,
+        pub(crate) date: Option<i64>,
+        pub(crate) unread: bool,
+    }
+
+    /// What an organize call does to the named messages.
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub(crate) enum AskOrg {
+        MarkRead(bool),
+        Flag(bool),
+        Move(String),
+        Archive,
+        Trash,
+    }
+
+    /// Mail is on (the `mail.enabled` setting is not an explicit off).
+    pub(crate) fn ask_enabled() -> bool {
+        enabled()
+    }
+
+    fn live_admission() -> Result<(), MailErrorV1> {
+        admission(crate::private_window::private_in_front(), enabled())
+    }
+
+    /// The admission plus the short, non-waiting permit of `gate`.
+    fn permit() -> Result<tokio::sync::SemaphorePermit<'static>, MailErrorV1> {
+        live_admission()?;
+        ADMISSION.try_acquire().map_err(|_| MailErrorV1::Busy)
+    }
+
+    /// Searches the local cache (subject, sender, recipients): no network.
+    /// `unread_only` keeps messages without the seen flag.
+    pub(crate) async fn ask_search(
+        query: &str,
+        account: Option<&str>,
+        folder: Option<&str>,
+        unread_only: bool,
+        limit: usize,
+    ) -> Result<Vec<AskHeader>, MailErrorV1> {
+        let _permit = permit()?;
+        let outcome = async {
+            if account.is_some_and(|id| !mail::id_ok(id)) {
+                return Err(MailError::InvalidInput);
+            }
+            if let Some(path) = folder {
+                folder_path_input(path)?;
+            }
+            let scan = if unread_only {
+                limit.saturating_mul(5).min(MAX_SEARCH_SCAN)
+            } else {
+                limit
+            };
+            let (query, account, folder) = (
+                query.to_owned(),
+                account.map(str::to_owned),
+                folder.map(str::to_owned),
+            );
+            let hits = db(move |cache| {
+                cache.search_cached(account.as_deref(), folder.as_deref(), &query, scan)
+            })
+            .await?;
+            Ok::<_, MailError>(
+                hits.into_iter()
+                    .filter(|hit| !unread_only || hit.message.flags & FLAG_SEEN == 0)
+                    .take(limit)
+                    .map(|hit| {
+                        let header = header_from_record(&hit.message);
+                        AskHeader {
+                            account: hit.account_id,
+                            folder: hit.folder,
+                            uid: hit.message.uid,
+                            from: ask::ask_header(&header).from,
+                            subject: header.subject,
+                            date: header.date,
+                            unread: hit.message.flags & FLAG_SEEN == 0,
+                        }
+                    })
+                    .collect(),
+            )
+        }
+        .await;
+        log("ask_search", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
+    /// The name an account shows (its display name, else its address).
+    pub(crate) async fn ask_account_label(id: &str) -> Result<String, MailErrorV1> {
+        live_admission()?;
+        let outcome = async {
+            let account = load_account(id).await?;
+            Ok::<_, MailError>(if account.display_name.trim().is_empty() {
+                account.email
+            } else {
+                account.display_name
+            })
+        }
+        .await;
+        outcome.map_err(Into::into)
+    }
+
+    /// The account a message is sent from: the named one, else the default
+    /// account setting, else the first account. Returns its id and address.
+    pub(crate) async fn ask_account(
+        requested: Option<&str>,
+    ) -> Result<(String, String), MailErrorV1> {
+        live_admission()?;
+        let outcome = async {
+            if let Some(id) = requested {
+                let account = load_account(id).await?;
+                return Ok((account.id, account.email));
+            }
+            let records = db(|cache| cache.accounts()).await?;
+            let accounts: Vec<Account> = records
+                .into_iter()
+                .filter_map(account_from_record)
+                .collect();
+            let mut accounts = apply_order(accounts, &account_order(), |account| &account.id);
+            let preferred = {
+                use zephium_core::ports::store::Store;
+                APP_STORE
+                    .get()
+                    .and_then(|store| store.app_setting("mail.default_account"))
+            };
+            let chosen = preferred
+                .as_deref()
+                .and_then(|id| accounts.iter().position(|account| account.id == id))
+                .unwrap_or(0);
+            if accounts.is_empty() {
+                return Err(MailError::NotFound);
+            }
+            let account = accounts.swap_remove(chosen);
+            Ok::<_, MailError>((account.id, account.email))
+        }
+        .await;
+        outcome.map_err(Into::into)
+    }
+
+    /// The folder holding `role`, from the cached folder list, else the server.
+    async fn role_folder(account: &Account, role: FolderRole) -> Result<Option<String>, MailError> {
+        let id = account.id.clone();
+        let cached = db(move |cache| cache.folders(&id)).await?;
+        if let Some(found) = cached
+            .iter()
+            .find(|record| FolderRole::parse(&record.role) == role)
+        {
+            return Ok(Some(found.path.clone()));
+        }
+        if !cached.is_empty() {
+            return Ok(None);
+        }
+        let live = runtime().engine.folders(account).await?;
+        Ok(live
+            .into_iter()
+            .find(|folder| folder.role == role)
+            .map(|folder| folder.path))
+    }
+
+    /// Marks, flags, moves, archives or trashes messages of one folder. Trash
+    /// and Archive are moves into the account's own role folder; a missing
+    /// Trash answers `NoTrash` and a missing Archive `Unsupported`. A message
+    /// already in the target folder is refused.
+    pub(crate) async fn ask_organize(
+        app: &tauri::AppHandle,
+        account: &str,
+        folder: &str,
+        uids: &[u32],
+        action: &AskOrg,
+    ) -> Result<(), MailErrorV1> {
+        let _permit = permit()?;
+        let outcome = async {
+            folder_path_input(folder)?;
+            if uids.is_empty() || uids.len() > ask::MAX_ASK_REFS || uids.contains(&0) {
+                return Err(MailError::InvalidInput);
+            }
+            let account = load_account(account).await?;
+            match action {
+                AskOrg::MarkRead(on) => {
+                    set_flag_of(
+                        app,
+                        &account,
+                        folder,
+                        uids,
+                        (FlagKind::Seen, FLAG_SEEN),
+                        *on,
+                    )
+                    .await
+                }
+                AskOrg::Flag(on) => {
+                    set_flag_of(
+                        app,
+                        &account,
+                        folder,
+                        uids,
+                        (FlagKind::Flagged, FLAG_FLAGGED),
+                        *on,
+                    )
+                    .await
+                }
+                AskOrg::Move(destination) => {
+                    folder_path_input(destination)?;
+                    move_to(app, &account, folder, uids, destination).await
+                }
+                AskOrg::Archive => {
+                    let target = role_folder(&account, FolderRole::Archive)
+                        .await?
+                        .ok_or(MailError::Unsupported)?;
+                    move_to(app, &account, folder, uids, &target).await
+                }
+                AskOrg::Trash => {
+                    let target = role_folder(&account, FolderRole::Trash)
+                        .await?
+                        .ok_or(MailError::NoTrash)?;
+                    move_to(app, &account, folder, uids, &target).await
+                }
+            }
+        }
+        .await;
+        log("ask_organize", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
+    async fn set_flag_of(
+        app: &tauri::AppHandle,
+        account: &Account,
+        folder: &str,
+        uids: &[u32],
+        (kind, bit): (FlagKind, u8),
+        on: bool,
+    ) -> Result<(), MailError> {
+        runtime()
+            .engine
+            .set_flag(account, folder, uids, kind, on)
+            .await?;
+        let (id, path, list) = (account.id.clone(), folder.to_owned(), uids.to_vec());
+        let _ = db(move |cache| cache.update_flag_bit(&id, &path, &list, bit, on)).await;
+        emit(
+            app,
+            &MailChanged {
+                account: account.id.clone(),
+                kind: MailChangeKindV1::Counts,
+                folder: Some(folder.to_owned()),
+                unread: 0,
+                new_messages: 0,
+            },
+        );
+        Ok(())
+    }
+
+    async fn move_to(
+        app: &tauri::AppHandle,
+        account: &Account,
+        folder: &str,
+        uids: &[u32],
+        destination: &str,
+    ) -> Result<(), MailError> {
+        if destination == folder {
+            return Err(MailError::InvalidInput);
+        }
+        runtime()
+            .engine
+            .move_messages(account, folder, uids, destination)
+            .await?;
+        let (id, path, gone) = (account.id.clone(), folder.to_owned(), uids.to_vec());
+        let _ = db(move |cache| cache.remove_messages(&id, &path, &gone)).await;
+        announce_removed(app, &account.id, folder);
+        Ok(())
+    }
+
+    /// Sends one plain-text message: no Bcc, attachment, HTML or reply header.
+    /// The caller has checked the addresses; the engine checks them again.
+    pub(crate) async fn ask_send(
+        account: &str,
+        to: &[String],
+        cc: &[String],
+        subject: &str,
+        body: &str,
+    ) -> Result<(), MailErrorV1> {
+        let _permit = permit()?;
+        let outcome = async {
+            let account = load_account(account).await?;
+            let address = |email: &String| Address {
+                name: None,
+                email: email.clone(),
+            };
+            let draft = Draft {
+                to: to.iter().map(address).collect(),
+                cc: cc.iter().map(address).collect(),
+                bcc: Vec::new(),
+                subject: subject.to_owned(),
+                text: body.to_owned(),
+                html: None,
+                attachments: Vec::new(),
+                in_reply_to: None,
+                references: Vec::new(),
+                calendar: None,
+            };
+            runtime().engine.send(&account, &draft).await?;
+            Ok::<_, MailError>(())
+        }
+        .await;
+        log("ask_send", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
+    /// Opens Mail's compose window with the fields filled in; nothing is sent
+    /// until the person presses Send. False when the window could not be told.
+    pub(crate) fn ask_open_compose(
+        app: &tauri::AppHandle,
+        to: &[String],
+        cc: &[String],
+        subject: &str,
+        body: &str,
+    ) -> bool {
+        if live_admission().is_err() || shutdown_started(app) {
+            return false;
+        }
+        let request = MailComposeRequested {
+            mailto: MailtoV1 {
+                to: to.to_vec(),
+                cc: cc.to_vec(),
+                bcc: Vec::new(),
+                subject: subject.to_owned(),
+                body: body.to_owned(),
+            },
+        };
+        let shown = try_emit_to_privileged(app, MAIN_LABEL, EVENT_COMPOSE, &request);
+        if shown {
+            let _ = execute_command(app, "mode.mail");
+        }
+        log("ask_compose", shown);
+        shown
+    }
+}
+// ask_tools ends here
+
 /// Fetches the remote images ("Load images") of one message as `data:` URLs.
 /// Only `https:` images that the message's own HTML references are fetched,
 /// with bounded count, size, time and redirects, from public addresses only,

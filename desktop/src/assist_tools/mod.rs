@@ -16,6 +16,7 @@ use zephium_work_composition::page_assist::port::BoxFuture;
 
 mod browser;
 mod common;
+mod mail_read;
 mod pdf;
 
 /// Every adapter, in the order they were registered. A tool name offered twice
@@ -91,6 +92,7 @@ pub(crate) fn build(app: &tauri::AppHandle, _store: Arc<zephium_store::SqliteSto
     let members: Vec<Arc<dyn AppTools>> = vec![
         Arc::new(browser::BrowserTools::new(app.clone())),
         Arc::new(pdf::PdfTools),
+        Arc::new(mail_read::MailReadTools),
     ];
     Composite::new(members)
 }
