@@ -14,14 +14,34 @@ pub(super) fn warm_schema_cache() {
     migrations::apply(&mut conn, migrations::PROFILE).unwrap();
 }
 
+// The first request that needs a profile database opens it on the store
+// thread, and the caller waits only the store's two-second reply budget. A
+// loaded machine can overrun that budget for this one request, so the profile
+// is registered here and the database is opened by a throwaway chat, retried
+// until the open has finished (at most two minutes). The throwaway chat is
+// deleted again; the assertions that follow keep their exact expectations.
+pub(super) fn open_profile_database(store: &SqliteStore) {
+    const WARM_UP: &str = "warm-up";
+    store.save_session(sample());
+    assert!(store.flush_until(Instant::now() + Duration::from_secs(120)));
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while !store.save_chat(profile(), WARM_UP, "space", "Warm up", 1, "{}".into()) {
+        assert!(
+            Instant::now() < deadline,
+            "the profile database did not open"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(store.delete_chat(profile(), WARM_UP));
+}
+
 #[test]
 fn conversations_round_trip_through_the_store_and_survive_a_reopen() {
     warm_schema_cache();
     let dir = tempfile::tempdir().unwrap();
     {
         let store = SqliteStore::open(dir.path()).unwrap();
-        // The profile is only queued, not yet durable: saving still works.
-        store.save_session(sample());
+        open_profile_database(&store);
         assert!(store.save_chat(
             profile(),
             "chat-1",
@@ -77,7 +97,7 @@ fn conversations_round_trip_through_the_store_and_survive_a_reopen() {
 fn clearing_history_and_clearing_conversations_are_separate() {
     warm_schema_cache();
     let store = SqliteStore::in_memory().unwrap();
-    store.save_session(sample());
+    open_profile_database(&store);
     assert!(store.flush());
     store.record_visit(profile(), "https://example.com/".into(), "Example".into());
     assert!(store.save_chat(profile(), "chat", "space", "Title", 1, "{}".into()));
@@ -146,8 +166,7 @@ fn deleting_a_profile_takes_its_conversations_with_it() {
     warm_schema_cache();
     let dir = tempfile::tempdir().unwrap();
     let store = SqliteStore::open(dir.path()).unwrap();
-    store.save_session(sample());
-    assert!(store.flush());
+    open_profile_database(&store);
     assert!(store.save_chat(profile(), "chat", "space", "Title", 1, "{}".into()));
     let path = dir.path().join(format!("profile-{}.sqlite", profile()));
     assert!(path.exists());

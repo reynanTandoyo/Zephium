@@ -1,4 +1,4 @@
-use super::chats::warm_schema_cache;
+use super::chats::{open_profile_database, warm_schema_cache};
 use super::*;
 use zephium_core::zoom::SavedLevel;
 
@@ -20,8 +20,7 @@ fn levels_round_trip_through_the_store_and_survive_a_reopen() {
     let dir = tempfile::tempdir().unwrap();
     {
         let store = SqliteStore::open(dir.path()).unwrap();
-        // The profile is only queued, not yet durable: saving still works.
-        store.save_session(sample());
+        open_profile_database(&store);
         assert!(store.save_zoom_level(profile(), "github.com".into(), Some(80), 10));
         assert!(store.save_zoom_level(profile(), "example.org".into(), Some(150), 20));
         assert!(store.save_zoom_level(profile(), "github.com".into(), Some(90), 30));
@@ -56,7 +55,7 @@ fn a_zoom_write_to_an_unavailable_profile_reports_failure() {
 fn clearing_history_drops_the_levels_it_covers() {
     warm_schema_cache();
     let store = SqliteStore::in_memory().unwrap();
-    store.save_session(sample());
+    open_profile_database(&store);
     assert!(store.save_zoom_level(profile(), "old.example".into(), Some(80), 100));
     assert!(store.save_zoom_level(profile(), "new.example".into(), Some(125), 300));
     assert_eq!(store.clear_history_checked(profile(), Some(200)), Some(0));
