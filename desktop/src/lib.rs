@@ -5919,6 +5919,9 @@ pub enum ExtensionButtonChoice {
     Options,
     Manage,
     Remove,
+    /// Makes this password manager the one that acts on the page's site. The
+    /// frame offers it only for a password manager, with a page to act on.
+    UseHere,
 }
 
 impl ExtensionButtonChoice {
@@ -5929,6 +5932,7 @@ impl ExtensionButtonChoice {
             Self::Options => "options",
             Self::Manage => "manage",
             Self::Remove => "remove",
+            Self::UseHere => "use_here",
         }
     }
 }

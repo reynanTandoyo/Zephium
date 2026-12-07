@@ -1969,7 +1969,12 @@ export type ExtensionActionsView = {
 };
 
 /**  A browser entry on an extension's toolbar button menu. */
-export type ExtensionButtonChoice = "pin" | "unpin" | "options" | "manage" | "remove";
+export type ExtensionButtonChoice = "pin" | "unpin" | "options" | "manage" | "remove" |
+/**
+ *  Makes this password manager the one that acts on the page's site. The
+ *  frame offers it only for a password manager, with a page to act on.
+ */
+"use_here";
 
 /**
  *  One row of an extension's toolbar button menu. The frame builds the list,

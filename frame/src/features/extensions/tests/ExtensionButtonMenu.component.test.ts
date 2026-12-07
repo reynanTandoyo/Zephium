@@ -15,6 +15,12 @@ const native = vi.hoisted(() => ({
   setPinned: vi.fn(async () => {}),
   openOptions: vi.fn(async () => {}),
   requestRemoval: vi.fn(),
+  // Password managers installed (by extension id), the page in front, and the
+  // manager each site prefers (T-617).
+  managerIds: [] as string[],
+  activeUrl: null as string | null,
+  preferred: {} as Record<string, string>,
+  setPreferred: vi.fn(async (..._args: unknown[]) => {}),
 }));
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
 vi.mock("$shared/ipc/bindings", () => ({
@@ -29,12 +35,21 @@ vi.mock("$domain/webext", () => ({
     setPinned: native.setPinned,
     openOptions: native.openOptions,
     requestRemoval: native.requestRemoval,
+    managerChoiceAvailable: () => true,
+    managerChoices: () => native.managerIds.map((id) => ({ id })),
+    preferredFor: (host: string) => native.preferred[host] ?? null,
+    setPreferred: native.setPreferred,
   },
 }));
 vi.mock("$domain/tabs", () => ({
-  tabs: { profile: () => ({ id: "profile" }), activeId: () => "tab" },
+  tabs: {
+    profile: () => ({ id: "profile" }),
+    activeId: () => "tab",
+    activeTab: () => (native.activeUrl === null ? undefined : { url: native.activeUrl }),
+  },
 }));
 vi.mock("$domain/extensions", () => ({
+  isPasswordManager: (id: string) => native.managerIds.includes(id),
   extensions: {
     activeActions: () => [action("install-a")],
     isInvoking: () => false,
@@ -72,6 +87,60 @@ afterEach(() => {
   vi.clearAllMocks();
   native.extensions.clear();
   native.pinnedCount = 1;
+  native.managerIds = [];
+  native.activeUrl = null;
+  native.preferred = {};
+});
+
+test("a pinned password manager offers Use on this site for the page, and choosing it sets the site", async () => {
+  installed("install-a");
+  native.managerIds = ["extension-install-a", "extension-install-b"];
+  native.activeUrl = "https://Example.com/login";
+  const screen = await render(PinnedExtensions);
+  await userEvent.click(screen.getByRole("button", { name: "Dark Reader" }), { button: "right" });
+
+  const [, entries] = native.popup.mock.calls[0] ?? [];
+  expect(entries).toEqual([
+    { kind: "item", choice: "unpin", label: "Unpin from sidebar", enabled: true },
+    { kind: "item", choice: "options", label: "Options", enabled: true },
+    { kind: "item", choice: "use_here", label: "Use on this site", enabled: true },
+    { kind: "separator" },
+    { kind: "item", choice: "manage", label: "Manage extensions", enabled: true },
+    { kind: "item", choice: "remove", label: "Remove…", enabled: true },
+  ]);
+
+  const openExtensions = vi.fn();
+  expect(chooseFromButtonMenu("extension.menu=use_here:install-a", openExtensions)).toBe(true);
+  expect(native.setPreferred).toHaveBeenCalledExactlyOnceWith("example.com", "extension-install-a");
+  expect(openExtensions).not.toHaveBeenCalled();
+});
+
+test("Use on this site is left out without a page, with one manager, or for an extension that is not a manager, and is disabled once chosen", async () => {
+  installed("install-a");
+  const { openButtonMenu } = await import("../lib/button-menu");
+  const anchor = new DOMRect(10, 20, 30, 30);
+  const hasRow = (call: number) =>
+    (native.popup.mock.calls[call]?.[1] as Array<{ choice?: string }>).some(
+      (entry) => entry.choice === "use_here",
+    );
+
+  native.managerIds = ["extension-install-a"];
+  openButtonMenu("profile", action("install-a") as never, anchor, "example.com");
+  native.managerIds = ["extension-install-a", "extension-install-b"];
+  openButtonMenu("profile", action("install-a") as never, anchor, null);
+  native.managerIds = ["extension-install-b", "extension-install-c"];
+  openButtonMenu("profile", action("install-a") as never, anchor, "example.com");
+  expect([hasRow(0), hasRow(1), hasRow(2)]).toEqual([false, false, false]);
+
+  native.managerIds = ["extension-install-a", "extension-install-b"];
+  native.preferred = { "example.com": "extension-install-a" };
+  openButtonMenu("profile", action("install-a") as never, anchor, "example.com");
+  expect(native.popup.mock.calls[3]?.[1]).toContainEqual({
+    kind: "item",
+    choice: "use_here",
+    label: "Use on this site",
+    enabled: false,
+  });
 });
 
 test("right-clicking a pinned extension opens the browser's own entries under it", async () => {

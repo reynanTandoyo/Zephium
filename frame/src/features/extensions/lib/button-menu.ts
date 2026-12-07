@@ -5,14 +5,52 @@ import {
   type ExtensionButtonMenuEntry,
   type WebExtensionView,
 } from "$shared/ipc/bindings";
-import { extensions } from "$domain/extensions";
+import { extensions, isPasswordManager } from "$domain/extensions";
 import { webext } from "$domain/webext";
 import { IS_MAC } from "$shared/platform";
 import * as m from "$shared/i18n/messages";
 
 /** How native names a choice made in the menu, followed by `<choice>:<install>`. */
 const CHOSEN = "extension.menu=";
-const CHOICES: readonly ExtensionButtonChoice[] = ["pin", "unpin", "options", "manage", "remove"];
+const CHOICES: readonly ExtensionButtonChoice[] = [
+  "pin",
+  "unpin",
+  "options",
+  "use_here",
+  "manage",
+  "remove",
+];
+
+// The page's host while a pinned button's menu is open (T-617). Only the
+// pinned buttons pass one, so the tray's menu never offers the choice.
+let menuSite: string | null = null;
+
+/**
+ * "Use on this site" for a password manager, when a page is in front, two or
+ * more managers are installed and the choice is available here (Windows).
+ * Disabled once it is already the manager for that site.
+ */
+function useHereEntries(
+  extension: WebExtensionView,
+  site: string | null,
+): ExtensionButtonMenuEntry[] {
+  if (
+    site === null ||
+    !isPasswordManager(extension.id) ||
+    !webext.managerChoiceAvailable() ||
+    webext.managerChoices().length < 2
+  ) {
+    return [];
+  }
+  return [
+    {
+      kind: "item",
+      choice: "use_here",
+      label: m.extensions_use_here(),
+      enabled: webext.preferredFor(site) !== extension.id,
+    },
+  ];
+}
 
 /**
  * The browser's own entries for an extension's toolbar button, which follow
@@ -22,6 +60,7 @@ const CHOICES: readonly ExtensionButtonChoice[] = ["pin", "unpin", "options", "m
 function buttonMenuEntries(
   extension: WebExtensionView | null,
   roomToPin: boolean,
+  site: string | null,
 ): ExtensionButtonMenuEntry[] {
   const manage = {
     kind: "item",
@@ -50,22 +89,28 @@ function buttonMenuEntries(
           } satisfies ExtensionButtonMenuEntry,
         ]
       : []),
+    ...useHereEntries(extension, site),
     { kind: "separator" },
     manage,
     { kind: "item", choice: "remove", label: `${m.webext_remove()}…`, enabled: true },
   ];
 }
 
-/** A right click on an extension's toolbar button, pinned or in the tray. */
+/**
+ * A right click on an extension's toolbar button, pinned or in the tray. `site`
+ * is the host of the page in front, given by the pinned buttons only.
+ */
 export function openButtonMenu(
   profileId: string,
   action: ExtensionActionView,
   anchor: DOMRect,
+  site: string | null = null,
 ): void {
   const install = action.runtime.install_id;
   const extension = webext.byInstall(install);
   if (!extension && !IS_MAC) return;
-  const entries = buttonMenuEntries(extension, webext.pinnedCount() < webext.MAX_PINNED);
+  menuSite = site;
+  const entries = buttonMenuEntries(extension, webext.pinnedCount() < webext.MAX_PINNED, site);
   // WebKit adds the extension's own `contexts: ["action"]` items.
   if (IS_MAC) {
     extensions.menu(profileId, action, anchor, entries);
@@ -105,6 +150,9 @@ export function chooseFromButtonMenu(command: string, openExtensions: () => void
       break;
     case "options":
       void webext.openOptions(extension.id);
+      break;
+    case "use_here":
+      if (menuSite !== null) void webext.setPreferred(menuSite, extension.id);
       break;
     case "manage":
       openExtensions();
