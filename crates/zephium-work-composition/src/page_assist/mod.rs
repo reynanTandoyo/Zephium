@@ -1913,6 +1913,14 @@ impl PageAssist {
         }
     }
 
+    /// The AI app the chat's latest reply started with, when one did.
+    pub(crate) fn chat_app(&self, conversation: &str) -> Option<String> {
+        self.state()
+            .live
+            .get(conversation)
+            .and_then(|live| live.model.as_ref().map(|(app, _)| app.clone()))
+    }
+
     /// The person allowed reading `source` in this chat.
     pub fn allow_source(&self, conversation: &str, source: app_tools::Source) {
         if let Some(live) = self.state().live.get_mut(conversation) {

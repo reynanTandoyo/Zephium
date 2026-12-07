@@ -71,7 +71,7 @@ enum End {
 }
 
 /// The open text block and what streams into it.
-struct Text {
+pub(super) struct Text {
     block: Option<u16>,
     rewriter: CiteRewriter,
     pacer: Pacer<String>,
@@ -91,14 +91,14 @@ impl Default for Text {
     }
 }
 
-type ToolOutcome = Result<String, String>;
+pub(super) type ToolOutcome = Result<String, String>;
 
 impl Reply {
     fn apply(&self, kind: PageAssistEventV1) -> bool {
         self.service.apply(&self.conversation, self.reply, kind)
     }
 
-    fn note(&self, fact: std::fmt::Arguments<'_>) {
+    pub(super) fn note(&self, fact: std::fmt::Arguments<'_>) {
         self.service.ports().diagnostics.note(format_args!(
             "assist: conversation={} reply={} {fact}",
             self.conversation, self.reply
@@ -146,7 +146,7 @@ impl Reply {
             .map_or(0, |live| live.conversation.next_block(self.reply))
     }
 
-    fn add_block(&self, text: &mut Text, value: PageAssistBlockV1) -> u16 {
+    pub(super) fn add_block(&self, text: &mut Text, value: PageAssistBlockV1) -> u16 {
         self.flush(text);
         text.block = None;
         text.cites.clear();
@@ -156,7 +156,7 @@ impl Reply {
         block
     }
 
-    fn set_block(&self, block: u16, value: PageAssistBlockV1) {
+    pub(super) fn set_block(&self, block: u16, value: PageAssistBlockV1) {
         self.apply(PageAssistEventV1::Block { block, value });
     }
 
@@ -890,7 +890,18 @@ async fn body(reply: &Reply) -> End {
     }];
     // Once a conversation has held mail, every turn is answered in text only.
     let tools = if model.entry.supports.tools && !reply.service.held_mail(&reply.conversation) {
-        tools::definitions()
+        // The page tools first, then the app tools, in the same order every
+        // call so the cache key stays stable.
+        let mut definitions = tools::definitions();
+        definitions.extend(
+            reply
+                .service
+                .app_tools()
+                .specs()
+                .into_iter()
+                .map(|spec| spec.def),
+        );
+        definitions
     } else {
         Vec::new()
     };
@@ -975,10 +986,13 @@ async fn body(reply: &Reply) -> End {
                             Err(end) => return end,
                         }
                     }
-                    None => Err(format!(
-                        "{} was called with arguments it does not take.",
-                        call.name
-                    )),
+                    None => match super::app_run::run(reply, &mut text, &call).await {
+                        Some(outcome) => outcome,
+                        None => Err(format!(
+                            "{} was called with arguments it does not take.",
+                            call.name
+                        )),
+                    },
                 }
             };
             let (content, is_error) = match outcome {
@@ -1977,7 +1991,10 @@ fn planned_label(step: &Step, record: &ReadRecord) -> String {
     }
 }
 
-async fn decision(reply: &Reply, block: u16) -> Result<PageAssistDecisionV1, CancelReason> {
+pub(super) async fn decision(
+    reply: &Reply,
+    block: u16,
+) -> Result<PageAssistDecisionV1, CancelReason> {
     let (sender, receiver) = oneshot::channel();
     reply
         .service
