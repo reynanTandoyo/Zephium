@@ -1,0 +1,1147 @@
+//! Calendar writes for Ask Zephium (T-586): `calendar_create`,
+//! `calendar_update` and `calendar_delete`, through the calendar module's own
+//! service functions. A new event has no attendees and no repeat rule (there is
+//! no such argument, and an unknown key is refused), so no invitation leaves
+//! this computer. An event that repeats or has guests is never edited or
+//! deleted here. Answering an invitation (`calendar_respond`) is not offered:
+//! the module's answer path only builds the REPLY for the Mail side to send and
+//! needs the invitation message, which a stored event does not keep; see the
+//! note on T-586.
+
+use std::sync::Arc;
+
+use serde_json::{json, Value};
+use zephium_calendar::api::CalendarEventDraftV1;
+use zephium_calendar::jiff::civil::{Date, DateTime};
+use zephium_calendar::jiff::tz::TimeZone;
+use zephium_calendar::jiff::{Span, Timestamp};
+use zephium_calendar::model::{Event, EventTime, TimeKind};
+use zephium_work_composition::page_assist::app_tools::{
+    only_keys, opt_str_arg, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview,
+    ToolRefusal, ToolRequest, ToolSpec,
+};
+use zephium_work_composition::page_assist::port::BoxFuture;
+
+use super::common::{feature_gate, one_line, private_now, spec};
+
+const CREATE: &str = "calendar_create";
+const UPDATE: &str = "calendar_update";
+const DELETE: &str = "calendar_delete";
+const MAX_TITLE: usize = 200;
+const MAX_LOCATION: usize = 200;
+const MAX_NOTES: usize = 2_000;
+const MAX_ID: usize = 64;
+const MAX_UID: usize = 255;
+/// Longest event, in days.
+const MAX_DAYS: i64 = 14;
+const REMINDERS: [u32; 6] = [0, 5, 10, 15, 30, 60];
+
+pub(crate) struct CalendarWriteTools {
+    app: tauri::AppHandle,
+}
+
+impl CalendarWriteTools {
+    pub(crate) fn new(app: tauri::AppHandle) -> Self {
+        Self { app }
+    }
+}
+
+// -- pure parts --------------------------------------------------------------
+
+/// A strict local `YYYY-MM-DDTHH:MM`.
+fn parse_local(text: &str) -> Option<DateTime> {
+    let bytes = text.as_bytes();
+    let shaped = bytes.len() == 16
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes[10] == b'T'
+        && bytes[13] == b':'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| matches!(i, 4 | 7 | 10 | 13) || b.is_ascii_digit());
+    if !shaped {
+        return None;
+    }
+    format!("{text}:00").parse::<DateTime>().ok()
+}
+
+/// A strict `YYYY-MM-DD`.
+fn parse_day(text: &str) -> Option<Date> {
+    let bytes = text.as_bytes();
+    let shaped = bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit());
+    if !shaped {
+        return None;
+    }
+    text.parse::<Date>().ok()
+}
+
+/// The instant of a wall-clock time in `zone`. A time the zone skips (a clock
+/// change) is refused rather than shifted without the person knowing.
+fn instant(dt: DateTime, zone: &TimeZone) -> Option<Timestamp> {
+    let zoned = dt.to_zoned(zone.clone()).ok()?;
+    (zoned.datetime() == dt).then(|| zoned.timestamp())
+}
+
+/// The span between two wall-clock times, checked in `zone`: the end is after
+/// the start and at most 14 days later.
+fn span_ok(start: DateTime, end: DateTime, zone: &TimeZone) -> bool {
+    let (Some(from), Some(to)) = (instant(start, zone), instant(end, zone)) else {
+        return false;
+    };
+    let seconds = to.as_second() - from.as_second();
+    seconds > 0 && seconds <= MAX_DAYS * 86_400
+}
+
+fn text_arg(args: &Value, key: &str, max: usize) -> Result<Option<String>, ToolRefusal> {
+    opt_str_arg(args, key, max).map_err(|_| ToolRefusal::Invalid)
+}
+
+fn id_arg(args: &Value, key: &str, max: usize) -> Result<Option<String>, ToolRefusal> {
+    let id = text_arg(args, key, max)?;
+    match id {
+        Some(id) if id.chars().any(char::is_control) => Err(ToolRefusal::Invalid),
+        other => Ok(other),
+    }
+}
+
+/// When a new event takes place.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum When {
+    Timed { start: DateTime, end: DateTime },
+    AllDay(Date),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct CreateArgs {
+    title: String,
+    when: When,
+    calendar: Option<String>,
+    location: String,
+    notes: String,
+    reminder: Option<u32>,
+}
+
+fn parse_create(args: &Value, zone: &TimeZone) -> Result<CreateArgs, ToolRefusal> {
+    // `attendees`, `rrule`, `repeat` and every other key end here.
+    if !only_keys(
+        args,
+        &[
+            "title",
+            "start",
+            "end",
+            "date",
+            "calendar",
+            "location",
+            "notes",
+            "reminder_minutes",
+        ],
+    ) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let title = one_line(
+        &str_arg(args, "title", MAX_TITLE).ok_or(ToolRefusal::Invalid)?,
+        MAX_TITLE,
+    );
+    if title.is_empty() {
+        return Err(ToolRefusal::Invalid);
+    }
+    let has = |key: &str| !matches!(args.get(key), None | Some(Value::Null));
+    let when = match (has("date"), has("start"), has("end")) {
+        (true, false, false) => When::AllDay(
+            args.get("date")
+                .and_then(Value::as_str)
+                .and_then(parse_day)
+                .ok_or(ToolRefusal::Invalid)?,
+        ),
+        (false, true, true) => {
+            let at = |key: &str| {
+                args.get(key)
+                    .and_then(Value::as_str)
+                    .and_then(parse_local)
+                    .ok_or(ToolRefusal::Invalid)
+            };
+            let (start, end) = (at("start")?, at("end")?);
+            if !span_ok(start, end, zone) {
+                return Err(ToolRefusal::Invalid);
+            }
+            When::Timed { start, end }
+        }
+        _ => return Err(ToolRefusal::Invalid),
+    };
+    let reminder = match args.get("reminder_minutes") {
+        None | Some(Value::Null) => None,
+        Some(_) => {
+            let minutes = uint_arg(args, "reminder_minutes", 0, 60).ok_or(ToolRefusal::Invalid)?;
+            let minutes = u32::try_from(minutes).map_err(|_| ToolRefusal::Invalid)?;
+            if !REMINDERS.contains(&minutes) {
+                return Err(ToolRefusal::Invalid);
+            }
+            Some(minutes)
+        }
+    };
+    Ok(CreateArgs {
+        title,
+        when,
+        calendar: id_arg(args, "calendar", MAX_ID)?,
+        location: text_arg(args, "location", MAX_LOCATION)?
+            .map(|text| one_line(&text, MAX_LOCATION))
+            .unwrap_or_default(),
+        notes: text_arg(args, "notes", MAX_NOTES)?.unwrap_or_default(),
+        reminder,
+    })
+}
+
+/// A draft time: `YYYY-MM-DDTHH:MM:SS` wall clock.
+fn wall_text(dt: DateTime) -> String {
+    dt.strftime("%Y-%m-%dT%H:%M:%S").to_string()
+}
+
+fn create_draft(args: &CreateArgs, zone_name: Option<&str>) -> CalendarEventDraftV1 {
+    let (start, end, all_day, tzid) = match &args.when {
+        When::Timed { start, end } => (
+            wall_text(*start),
+            wall_text(*end),
+            false,
+            zone_name.map(str::to_owned),
+        ),
+        When::AllDay(date) => {
+            let next = date.checked_add(Span::new().days(1)).unwrap_or(*date);
+            (
+                date.strftime("%Y-%m-%d").to_string(),
+                next.strftime("%Y-%m-%d").to_string(),
+                true,
+                None,
+            )
+        }
+    };
+    CalendarEventDraftV1 {
+        summary: args.title.clone(),
+        description: args.notes.clone(),
+        location: args.location.clone(),
+        start,
+        end,
+        all_day,
+        tzid,
+        rrule: None,
+        reminders: args.reminder.into_iter().collect(),
+        recurrence: None,
+        url: None,
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct UpdateArgs {
+    uid: String,
+    calendar: String,
+    title: Option<String>,
+    start: Option<DateTime>,
+    end: Option<DateTime>,
+    location: Option<String>,
+    notes: Option<String>,
+}
+
+fn parse_target(args: &Value) -> Result<(String, String), ToolRefusal> {
+    let uid = str_arg(args, "uid", MAX_UID).ok_or(ToolRefusal::Invalid)?;
+    let calendar = str_arg(args, "calendar", MAX_ID).ok_or(ToolRefusal::Invalid)?;
+    if uid.chars().chain(calendar.chars()).any(char::is_control) {
+        return Err(ToolRefusal::Invalid);
+    }
+    Ok((uid, calendar))
+}
+
+fn parse_update(args: &Value) -> Result<UpdateArgs, ToolRefusal> {
+    if !only_keys(
+        args,
+        &[
+            "uid", "calendar", "title", "start", "end", "location", "notes",
+        ],
+    ) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let (uid, calendar) = parse_target(args)?;
+    let local = |key: &str| -> Result<Option<DateTime>, ToolRefusal> {
+        match args.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) => value
+                .as_str()
+                .and_then(parse_local)
+                .map(Some)
+                .ok_or(ToolRefusal::Invalid),
+        }
+    };
+    let title = match args.get("title") {
+        None | Some(Value::Null) => None,
+        Some(_) => {
+            let title = one_line(
+                &str_arg(args, "title", MAX_TITLE).ok_or(ToolRefusal::Invalid)?,
+                MAX_TITLE,
+            );
+            (!title.is_empty())
+                .then_some(Some(title))
+                .ok_or(ToolRefusal::Invalid)?
+        }
+    };
+    let update = UpdateArgs {
+        uid,
+        calendar,
+        title,
+        start: local("start")?,
+        end: local("end")?,
+        location: text_arg(args, "location", MAX_LOCATION)?.map(|t| one_line(&t, MAX_LOCATION)),
+        notes: text_arg(args, "notes", MAX_NOTES)?,
+    };
+    if update.title.is_none()
+        && update.start.is_none()
+        && update.end.is_none()
+        && update.location.is_none()
+        && update.notes.is_none()
+    {
+        return Err(ToolRefusal::Invalid);
+    }
+    Ok(update)
+}
+
+fn parse_delete(args: &Value) -> Result<(String, String), ToolRefusal> {
+    if !only_keys(args, &["uid", "calendar"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    parse_target(args)
+}
+
+/// The names of the fields an update changes, for the card.
+fn change_names(update: &UpdateArgs) -> String {
+    let mut names = Vec::new();
+    if update.title.is_some() {
+        names.push("title");
+    }
+    if update.start.is_some() {
+        names.push("start");
+    }
+    if update.end.is_some() {
+        names.push("end");
+    }
+    if update.location.is_some() {
+        names.push("location");
+    }
+    if update.notes.is_some() {
+        names.push("notes");
+    }
+    names.join(", ")
+}
+
+/// This module edits and deletes only a single event without guests.
+fn plain_event(event: &Event) -> Result<(), ToolRefusal> {
+    if event.is_recurring() || event.recurrence_id.is_some() || !event.overrides.is_empty() {
+        return Err(ToolRefusal::Invalid);
+    }
+    if !event.attendees.is_empty() {
+        return Err(ToolRefusal::Invalid);
+    }
+    Ok(())
+}
+
+/// A stored time as a draft writes it: a day, an instant (`...Z`) or a wall
+/// clock time.
+fn stored_text(time: &EventTime) -> String {
+    match &time.kind {
+        TimeKind::Date => time.local.strftime("%Y-%m-%d").to_string(),
+        TimeKind::Utc => time.local.strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        TimeKind::Zoned(_) | TimeKind::Floating => wall_text(time.local),
+    }
+}
+
+fn stored_zone(time: &EventTime) -> Option<TimeZone> {
+    match &time.kind {
+        TimeKind::Zoned(zone) => Some(zone.clone()),
+        _ => None,
+    }
+}
+
+/// The draft that writes `event` back as it is.
+fn draft_of_event(event: &Event) -> Result<CalendarEventDraftV1, ToolRefusal> {
+    let (start_zone, end_zone) = (stored_zone(&event.start), stored_zone(&event.end));
+    // A draft carries one zone for both ends.
+    if start_zone
+        .as_ref()
+        .and_then(|z| z.iana_name().map(str::to_owned))
+        != end_zone
+            .as_ref()
+            .and_then(|z| z.iana_name().map(str::to_owned))
+    {
+        return Err(ToolRefusal::Invalid);
+    }
+    let tzid = match &start_zone {
+        Some(zone) => Some(zone.iana_name().ok_or(ToolRefusal::Invalid)?.to_owned()),
+        None => None,
+    };
+    Ok(CalendarEventDraftV1 {
+        summary: event.summary.clone(),
+        description: event.description.clone(),
+        location: event.location.clone(),
+        start: stored_text(&event.start),
+        end: stored_text(&event.end),
+        all_day: event.start.is_date(),
+        tzid,
+        rrule: None,
+        reminders: event
+            .alarms
+            .iter()
+            .filter(|alarm| {
+                alarm.action == "DISPLAY" && !alarm.from_end && alarm.minutes_before >= 0
+            })
+            .filter_map(|alarm| u32::try_from(alarm.minutes_before).ok())
+            .collect(),
+        recurrence: None,
+        url: event.url.clone(),
+    })
+}
+
+/// A new wall-clock time written the way `time` is anchored. A time in a zone
+/// the draft cannot express, or one the zone skips, is refused.
+fn moved_text(dt: DateTime, like: &EventTime, viewer: &TimeZone) -> Option<String> {
+    match &like.kind {
+        TimeKind::Date => None,
+        TimeKind::Zoned(zone) => instant(dt, zone).map(|_| wall_text(dt)),
+        TimeKind::Floating => instant(dt, viewer).map(|_| wall_text(dt)),
+        TimeKind::Utc => instant(dt, viewer).map(|at| {
+            at.to_zoned(TimeZone::UTC)
+                .strftime("%Y-%m-%dT%H:%M:%SZ")
+                .to_string()
+        }),
+    }
+}
+
+/// `event` with the changes of `update` applied to its draft. An all-day event
+/// keeps its days; a new start without an end keeps the event's length; the
+/// result must end after it starts and within 14 days.
+fn updated_draft(
+    event: &Event,
+    update: &UpdateArgs,
+    viewer: &TimeZone,
+) -> Result<CalendarEventDraftV1, ToolRefusal> {
+    plain_event(event)?;
+    let mut draft = draft_of_event(event)?;
+    if let Some(title) = &update.title {
+        draft.summary.clone_from(title);
+    }
+    if let Some(location) = &update.location {
+        draft.location.clone_from(location);
+    }
+    if let Some(notes) = &update.notes {
+        draft.description.clone_from(notes);
+    }
+    if update.start.is_some() || update.end.is_some() {
+        if event.start.is_date() {
+            return Err(ToolRefusal::Invalid);
+        }
+        let length = event.end.local - event.start.local;
+        let start = update.start.unwrap_or(event.start.local);
+        let end = match (update.end, update.start) {
+            (Some(end), _) => end,
+            (None, Some(start)) => start
+                .checked_add(length)
+                .map_err(|_| ToolRefusal::Invalid)?,
+            (None, None) => event.end.local,
+        };
+        let zone = stored_zone(&event.start).unwrap_or_else(|| viewer.clone());
+        if !span_ok(start, end, &zone) {
+            return Err(ToolRefusal::Invalid);
+        }
+        draft.start = moved_text(start, &event.start, viewer).ok_or(ToolRefusal::Invalid)?;
+        draft.end = moved_text(end, &event.end, viewer).ok_or(ToolRefusal::Invalid)?;
+    }
+    Ok(draft)
+}
+
+fn tool_specs() -> Vec<ToolSpec> {
+    let local = json!({"type": "string", "description": "Local time as YYYY-MM-DDTHH:MM"});
+    let target = json!({
+        "uid": {"type": "string", "description": "An event uid from calendar_list."},
+        "calendar": {"type": "string", "description": "The calendar id from calendar_list."}
+    });
+    let mut update = target.as_object().cloned().unwrap_or_default();
+    update.insert(
+        "title".into(),
+        json!({"type": "string", "maxLength": MAX_TITLE}),
+    );
+    update.insert("start".into(), local.clone());
+    update.insert("end".into(), local.clone());
+    update.insert(
+        "location".into(),
+        json!({"type": "string", "maxLength": MAX_LOCATION}),
+    );
+    update.insert(
+        "notes".into(),
+        json!({"type": "string", "maxLength": MAX_NOTES}),
+    );
+    vec![
+        spec(
+            CREATE,
+            "Create one event without guests. Give start and end as local times, or date for an all-day event. No invitation is sent.",
+            json!({
+                "title": {"type": "string", "maxLength": MAX_TITLE},
+                "start": local.clone(),
+                "end": local,
+                "date": {"type": "string", "description": "YYYY-MM-DD, for an all-day event"},
+                "calendar": {"type": "string", "maxLength": MAX_ID},
+                "location": {"type": "string", "maxLength": MAX_LOCATION},
+                "notes": {"type": "string", "maxLength": MAX_NOTES},
+                "reminder_minutes": {"type": "integer", "enum": REMINDERS}
+            }),
+            &["title"],
+            Source::Calendar,
+            Risk::Change,
+        ),
+        spec(
+            UPDATE,
+            "Change one event without guests that does not repeat. Use the uid and calendar from calendar_list.",
+            Value::Object(update),
+            &["uid", "calendar"],
+            Source::Calendar,
+            Risk::Change,
+        ),
+        spec(
+            DELETE,
+            "Delete one event without guests that does not repeat. This cannot be undone.",
+            target,
+            &["uid", "calendar"],
+            Source::Calendar,
+            Risk::Destructive,
+        ),
+    ]
+}
+
+/// Validates the arguments against `zone`; no gate, no service.
+fn check(tool: &str, args: &Value, zone: &TimeZone) -> Result<(), ToolRefusal> {
+    match tool {
+        CREATE => parse_create(args, zone).map(|_| ()),
+        UPDATE => parse_update(args).map(|_| ()),
+        DELETE => parse_delete(args).map(|_| ()),
+        _ => Err(ToolRefusal::Invalid),
+    }
+}
+
+fn when_text(when: &When) -> String {
+    match when {
+        When::Timed { start, end } => format!(
+            "{} - {}",
+            start.strftime("%Y-%m-%d %H:%M"),
+            end.strftime("%Y-%m-%d %H:%M")
+        ),
+        When::AllDay(date) => format!("{date} (all day)"),
+    }
+}
+
+// -- the calendar module -----------------------------------------------------
+
+impl CalendarWriteTools {
+    fn gate(&self) -> Result<(), ToolRefusal> {
+        private_now()?;
+        feature_gate(crate::calendar::ask_enabled())
+    }
+
+    fn service(&self) -> Result<Arc<zephium_calendar::service::CalendarService>, ToolRefusal> {
+        crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)
+    }
+
+    /// The writable calendar named, or the first writable visible one.
+    fn calendar_for(
+        service: &zephium_calendar::service::CalendarService,
+        wanted: Option<&str>,
+    ) -> Result<zephium_calendar::api::CalendarV1, ToolRefusal> {
+        let calendars = service.calendars();
+        let found = match wanted {
+            Some(id) => calendars.into_iter().find(|calendar| calendar.id == id),
+            None => calendars
+                .into_iter()
+                .find(|calendar| !calendar.read_only && calendar.visible),
+        };
+        match found {
+            Some(calendar) if !calendar.read_only => Ok(calendar),
+            Some(_) => Err(ToolRefusal::Invalid),
+            None => Err(ToolRefusal::NotFound),
+        }
+    }
+
+    /// The stored event `uid` of `calendar`, or `NotFound`.
+    fn stored(
+        service: &zephium_calendar::service::CalendarService,
+        calendar: &str,
+        uid: &str,
+    ) -> Result<Event, ToolRefusal> {
+        service
+            .find_by_uid(uid)
+            .into_iter()
+            .find(|item| item.calendar_id == calendar)
+            .map(|item| item.event)
+            .ok_or(ToolRefusal::NotFound)
+    }
+
+    fn preview_of(
+        &self,
+        tool: &str,
+        args: &Value,
+        zone: &TimeZone,
+    ) -> Result<ToolPreview, ToolRefusal> {
+        let service = self.service()?;
+        let mut preview = ToolPreview::default();
+        match tool {
+            CREATE => {
+                let create = parse_create(args, zone)?;
+                let calendar = Self::calendar_for(&service, create.calendar.as_deref())?;
+                preview.label = "Create a calendar event".to_owned();
+                preview.rows = vec![
+                    ("Title".to_owned(), create.title),
+                    ("When".to_owned(), when_text(&create.when)),
+                    ("Calendar".to_owned(), one_line(&calendar.name, 100)),
+                ];
+            }
+            UPDATE => {
+                let update = parse_update(args)?;
+                let calendar = Self::calendar_for(&service, Some(&update.calendar))?;
+                let event = Self::stored(&service, &calendar.id, &update.uid)?;
+                updated_draft(&event, &update, zone)?;
+                preview.label = "Change a calendar event".to_owned();
+                preview.rows = vec![
+                    ("Title".to_owned(), one_line(&event.summary, 100)),
+                    ("Calendar".to_owned(), one_line(&calendar.name, 100)),
+                    ("Changes".to_owned(), change_names(&update)),
+                ];
+            }
+            DELETE => {
+                let (uid, id) = parse_delete(args)?;
+                let calendar = Self::calendar_for(&service, Some(&id))?;
+                let event = Self::stored(&service, &calendar.id, &uid)?;
+                plain_event(&event)?;
+                preview.label = "Delete a calendar event".to_owned();
+                preview.rows = vec![
+                    ("Event".to_owned(), one_line(&event.summary, 100)),
+                    ("Calendar".to_owned(), one_line(&calendar.name, 100)),
+                ];
+            }
+            _ => return Err(ToolRefusal::Invalid),
+        }
+        Ok(preview)
+    }
+}
+
+impl AppTools for CalendarWriteTools {
+    fn specs(&self) -> Vec<ToolSpec> {
+        tool_specs()
+    }
+
+    fn preview<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
+        Box::pin(async move {
+            self.gate()?;
+            let zone = zephium_calendar::tz::viewer_zone();
+            check(&request.name, &request.args, &zone)?;
+            self.preview_of(&request.name, &request.args, &zone)
+        })
+    }
+
+    fn run<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
+        Box::pin(async move {
+            self.gate()?;
+            let zone = zephium_calendar::tz::viewer_zone();
+            check(&request.name, &request.args, &zone)?;
+            let service = self.service()?;
+            let content = match request.name.as_str() {
+                CREATE => {
+                    let create = parse_create(&request.args, &zone)?;
+                    let calendar = Self::calendar_for(&service, create.calendar.as_deref())?;
+                    let draft = create_draft(&create, zone.iana_name());
+                    service
+                        .create_event(&calendar.id, &draft)
+                        .await
+                        .map_err(|_| ToolRefusal::Unavailable)?;
+                    "Event created.".to_owned()
+                }
+                UPDATE => {
+                    let update = parse_update(&request.args)?;
+                    let calendar = Self::calendar_for(&service, Some(&update.calendar))?;
+                    let event = Self::stored(&service, &calendar.id, &update.uid)?;
+                    let draft = updated_draft(&event, &update, &zone)?;
+                    service
+                        .update_event(&calendar.id, &update.uid, &draft)
+                        .await
+                        .map_err(|_| ToolRefusal::Unavailable)?;
+                    "Event changed.".to_owned()
+                }
+                DELETE => {
+                    let (uid, id) = parse_delete(&request.args)?;
+                    let calendar = Self::calendar_for(&service, Some(&id))?;
+                    let event = Self::stored(&service, &calendar.id, &uid)?;
+                    plain_event(&event)?;
+                    service
+                        .delete_event(&calendar.id, &uid)
+                        .await
+                        .map_err(|_| ToolRefusal::Unavailable)?;
+                    "Event deleted.".to_owned()
+                }
+                _ => return Err(ToolRefusal::Invalid),
+            };
+            crate::calendar::ask_changed(&self.app);
+            Ok(ToolOutput { content })
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zephium_calendar::model::{Alarm, EventStatus, PartStat, Person};
+
+    fn berlin() -> TimeZone {
+        TimeZone::get("Europe/Berlin").unwrap()
+    }
+
+    fn utc() -> TimeZone {
+        TimeZone::UTC
+    }
+
+    fn create(extra: Value) -> Value {
+        let mut args = json!({
+            "title": "Dentist",
+            "start": "2026-12-08T09:00",
+            "end": "2026-12-08T10:00"
+        });
+        for (key, value) in extra.as_object().cloned().unwrap_or_default() {
+            args[key] = value;
+        }
+        args
+    }
+
+    fn event() -> Event {
+        let start = EventTime {
+            kind: TimeKind::Zoned(berlin()),
+            local: "2026-12-08T09:00:00".parse().unwrap(),
+        };
+        let end = EventTime {
+            kind: TimeKind::Zoned(berlin()),
+            local: "2026-12-08T10:30:00".parse().unwrap(),
+        };
+        Event {
+            uid: "uid-1".to_owned(),
+            summary: "Dentist".to_owned(),
+            description: "Bring card".to_owned(),
+            location: "Main St".to_owned(),
+            start,
+            end,
+            status: EventStatus::Confirmed,
+            organizer: None,
+            attendees: Vec::new(),
+            alarms: vec![Alarm {
+                minutes_before: 15,
+                from_end: false,
+                action: "DISPLAY".to_owned(),
+            }],
+            url: None,
+            sequence: 0,
+            rrule: None,
+            rdates: Vec::new(),
+            exdates: Vec::new(),
+            recurrence_id: None,
+            overrides: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_timed_event_needs_start_and_end_with_the_end_after_the_start() {
+        assert!(parse_create(&create(json!({})), &utc()).is_ok());
+        for bad in [
+            json!({"end": "2026-12-08T09:00"}),
+            json!({"end": "2026-12-08T08:59"}),
+            json!({"end": "2026-12-22T09:01"}),
+            json!({"start": "2026-12-08"}),
+            json!({"start": "2026-12-08 09:00"}),
+            json!({"start": "2026-12-08T25:00"}),
+            json!({"start": "2026-02-30T09:00"}),
+            json!({"start": "2026-12-08T09:00:00"}),
+        ] {
+            assert_eq!(
+                parse_create(&create(bad.clone()), &utc()),
+                Err(ToolRefusal::Invalid),
+                "{bad}"
+            );
+        }
+        let mut no_end = create(json!({}));
+        no_end.as_object_mut().unwrap().remove("end");
+        assert_eq!(parse_create(&no_end, &utc()), Err(ToolRefusal::Invalid));
+        // 14 days exactly is allowed, 15 is not.
+        assert!(parse_create(&create(json!({"end": "2026-12-22T09:00"})), &utc()).is_ok());
+        assert_eq!(
+            parse_create(&create(json!({"end": "2026-12-23T09:00"})), &utc()),
+            Err(ToolRefusal::Invalid),
+            "15 days"
+        );
+    }
+
+    #[test]
+    fn a_time_the_zone_skips_is_refused() {
+        // Europe/Berlin jumps from 02:00 to 03:00 on 2026-03-29.
+        let gap = create(json!({"start": "2026-03-29T02:30", "end": "2026-03-29T04:00"}));
+        assert_eq!(parse_create(&gap, &berlin()), Err(ToolRefusal::Invalid));
+        assert!(parse_create(&gap, &utc()).is_ok(), "no gap in UTC");
+        let fine = create(json!({"start": "2026-03-29T03:30", "end": "2026-03-29T04:00"}));
+        assert!(parse_create(&fine, &berlin()).is_ok());
+    }
+
+    #[test]
+    fn an_all_day_event_takes_a_date_and_nothing_timed() {
+        let day = json!({"title": "Holiday", "date": "2026-12-24"});
+        let parsed = parse_create(&day, &utc()).unwrap();
+        assert_eq!(parsed.when, When::AllDay("2026-12-24".parse().unwrap()));
+        let draft = create_draft(&parsed, Some("Europe/Berlin"));
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2026-12-24", "2026-12-25")
+        );
+        assert!(draft.all_day && draft.tzid.is_none());
+        for bad in [
+            json!({"title": "x", "date": "2026-12-24", "start": "2026-12-24T09:00", "end": "2026-12-24T10:00"}),
+            json!({"title": "x", "date": "2026-13-40"}),
+            json!({"title": "x", "date": "24.12.2026"}),
+            json!({"title": "x"}),
+        ] {
+            assert_eq!(
+                parse_create(&bad, &utc()),
+                Err(ToolRefusal::Invalid),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_guests_and_no_repeat_can_be_asked_for() {
+        for key in [
+            "attendees",
+            "guests",
+            "rrule",
+            "repeat",
+            "recurrence",
+            "invite",
+            "organizer",
+            "url",
+        ] {
+            assert_eq!(
+                parse_create(&create(json!({ key: ["a@b.cc"] })), &utc()),
+                Err(ToolRefusal::Invalid),
+                "{key}"
+            );
+        }
+        for key in ["attendees", "rrule", "all_day"] {
+            assert_eq!(
+                parse_update(&json!({"uid": "u", "calendar": "c", "title": "x", key: 1})),
+                Err(ToolRefusal::Invalid),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn reminders_are_one_of_the_allowed_minutes() {
+        for minutes in REMINDERS {
+            let args = create(json!({"reminder_minutes": minutes}));
+            assert_eq!(parse_create(&args, &utc()).unwrap().reminder, Some(minutes));
+            assert_eq!(
+                create_draft(&parse_create(&args, &utc()).unwrap(), None).reminders,
+                vec![minutes]
+            );
+        }
+        for bad in [
+            json!(1),
+            json!(7),
+            json!(61),
+            json!(120),
+            json!(-5),
+            json!("10"),
+            json!(2.5),
+        ] {
+            assert_eq!(
+                parse_create(&create(json!({"reminder_minutes": bad.clone()})), &utc()),
+                Err(ToolRefusal::Invalid),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            parse_create(&create(json!({})), &utc()).unwrap().reminder,
+            None
+        );
+    }
+
+    #[test]
+    fn text_fields_are_bounded() {
+        assert!(parse_create(&create(json!({"title": "t".repeat(200)})), &utc()).is_ok());
+        for bad in [
+            json!({"title": "t".repeat(201)}),
+            json!({"title": ""}),
+            json!({"location": "l".repeat(201)}),
+            json!({"notes": "n".repeat(2_001)}),
+            json!({"calendar": "c".repeat(65)}),
+            json!({"calendar": "c\nd"}),
+        ] {
+            assert_eq!(
+                parse_create(&create(bad.clone()), &utc()),
+                Err(ToolRefusal::Invalid),
+                "{bad}"
+            );
+        }
+        let parsed = parse_create(
+            &create(json!({"title": "a\nb", "location": "x\ny"})),
+            &utc(),
+        )
+        .unwrap();
+        assert_eq!(
+            (parsed.title.as_str(), parsed.location.as_str()),
+            ("a b", "x y")
+        );
+    }
+
+    #[test]
+    fn a_new_event_is_written_as_wall_clock_in_the_viewers_zone() {
+        let parsed = parse_create(&create(json!({"notes": "n", "location": "L"})), &utc()).unwrap();
+        let draft = create_draft(&parsed, Some("Europe/Berlin"));
+        assert_eq!(draft.start, "2026-12-08T09:00:00");
+        assert_eq!(draft.end, "2026-12-08T10:00:00");
+        assert_eq!(draft.tzid.as_deref(), Some("Europe/Berlin"));
+        assert!(!draft.all_day && draft.rrule.is_none() && draft.recurrence.is_none());
+        assert_eq!(
+            (draft.description.as_str(), draft.location.as_str()),
+            ("n", "L")
+        );
+        assert!(
+            create_draft(&parsed, None).tzid.is_none(),
+            "floating when the zone has no name"
+        );
+    }
+
+    #[test]
+    fn an_update_needs_a_target_and_one_change() {
+        let base = json!({"uid": "uid-1", "calendar": "cal-1"});
+        assert_eq!(parse_update(&base), Err(ToolRefusal::Invalid));
+        let mut with = base.clone();
+        with["title"] = json!("New");
+        assert!(parse_update(&with).is_ok());
+        for bad in [
+            json!({"calendar": "cal-1", "title": "x"}),
+            json!({"uid": "uid-1", "title": "x"}),
+            json!({"uid": "u".repeat(256), "calendar": "c", "title": "x"}),
+            json!({"uid": "u\nv", "calendar": "c", "title": "x"}),
+            json!({"uid": "u", "calendar": "c", "start": "tomorrow"}),
+        ] {
+            assert_eq!(parse_update(&bad), Err(ToolRefusal::Invalid), "{bad}");
+        }
+        assert_eq!(
+            parse_delete(&base),
+            Ok(("uid-1".to_owned(), "cal-1".to_owned()))
+        );
+        assert_eq!(
+            parse_delete(&json!({"uid": "u", "calendar": "c", "title": "x"})),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn repeating_and_guest_events_are_not_edited_or_deleted() {
+        assert!(plain_event(&event()).is_ok());
+        let mut repeating = event();
+        repeating.rrule = Some("FREQ=WEEKLY".to_owned());
+        assert_eq!(plain_event(&repeating), Err(ToolRefusal::Invalid));
+        let mut with_dates = event();
+        with_dates.rdates = vec![event().start];
+        assert_eq!(plain_event(&with_dates), Err(ToolRefusal::Invalid));
+        let mut guests = event();
+        guests.attendees = vec![Person {
+            email: "a@b.cc".to_owned(),
+            name: None,
+            partstat: PartStat::NeedsAction,
+        }];
+        assert_eq!(plain_event(&guests), Err(ToolRefusal::Invalid));
+        let mut instance = event();
+        instance.recurrence_id = Some(event().start);
+        assert_eq!(plain_event(&instance), Err(ToolRefusal::Invalid));
+        let update = parse_update(&json!({"uid": "uid-1", "calendar": "c", "title": "x"})).unwrap();
+        assert_eq!(
+            updated_draft(&repeating, &update, &utc()).err(),
+            Some(ToolRefusal::Invalid)
+        );
+        assert_eq!(
+            updated_draft(&guests, &update, &utc()).err(),
+            Some(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn an_update_keeps_everything_it_was_not_asked_to_change() {
+        let update =
+            parse_update(&json!({"uid": "uid-1", "calendar": "c", "title": "Checkup"})).unwrap();
+        let draft = updated_draft(&event(), &update, &utc()).unwrap();
+        assert_eq!(draft.summary, "Checkup");
+        assert_eq!(draft.description, "Bring card");
+        assert_eq!(draft.location, "Main St");
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2026-12-08T09:00:00", "2026-12-08T10:30:00")
+        );
+        assert_eq!(draft.tzid.as_deref(), Some("Europe/Berlin"));
+        assert_eq!(draft.reminders, vec![15]);
+        assert!(draft.rrule.is_none() && draft.recurrence.is_none());
+    }
+
+    #[test]
+    fn a_new_start_keeps_the_length_and_a_new_end_is_checked() {
+        let moved =
+            parse_update(&json!({"uid": "u", "calendar": "c", "start": "2026-12-09T14:00"}))
+                .unwrap();
+        let draft = updated_draft(&event(), &moved, &utc()).unwrap();
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2026-12-09T14:00:00", "2026-12-09T15:30:00")
+        );
+        let end_only =
+            parse_update(&json!({"uid": "u", "calendar": "c", "end": "2026-12-08T11:00"})).unwrap();
+        assert_eq!(
+            updated_draft(&event(), &end_only, &utc()).unwrap().end,
+            "2026-12-08T11:00:00"
+        );
+        let before =
+            parse_update(&json!({"uid": "u", "calendar": "c", "end": "2026-12-08T08:00"})).unwrap();
+        assert_eq!(
+            updated_draft(&event(), &before, &utc()).err(),
+            Some(ToolRefusal::Invalid)
+        );
+        let too_long =
+            parse_update(&json!({"uid": "u", "calendar": "c", "end": "2026-12-30T08:00"})).unwrap();
+        assert_eq!(
+            updated_draft(&event(), &too_long, &utc()).err(),
+            Some(ToolRefusal::Invalid)
+        );
+        let gap = parse_update(&json!({"uid": "u", "calendar": "c", "start": "2027-03-28T02:30"}))
+            .unwrap();
+        assert_eq!(
+            updated_draft(&event(), &gap, &utc()).err(),
+            Some(ToolRefusal::Invalid),
+            "Berlin skips 02:30"
+        );
+    }
+
+    #[test]
+    fn an_all_day_event_keeps_its_days() {
+        let mut all_day = event();
+        all_day.start = EventTime::date("2026-12-24".parse().unwrap());
+        all_day.end = EventTime::date("2026-12-25".parse().unwrap());
+        let times =
+            parse_update(&json!({"uid": "u", "calendar": "c", "start": "2026-12-24T09:00"}))
+                .unwrap();
+        assert_eq!(
+            updated_draft(&all_day, &times, &utc()).err(),
+            Some(ToolRefusal::Invalid)
+        );
+        let title = parse_update(&json!({"uid": "u", "calendar": "c", "title": "X-mas"})).unwrap();
+        let draft = updated_draft(&all_day, &title, &utc()).unwrap();
+        assert!(draft.all_day);
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2026-12-24", "2026-12-25")
+        );
+    }
+
+    #[test]
+    fn utc_and_floating_events_are_written_back_in_their_own_form() {
+        let mut stored_utc = event();
+        stored_utc.start = EventTime::utc("2026-12-08T08:00:00Z".parse().unwrap());
+        stored_utc.end = EventTime::utc("2026-12-08T09:00:00Z".parse().unwrap());
+        let draft = draft_of_event(&stored_utc).unwrap();
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2026-12-08T08:00:00Z", "2026-12-08T09:00:00Z")
+        );
+        assert!(draft.tzid.is_none());
+        let berlin_text =
+            parse_update(&json!({"uid": "u", "calendar": "c", "start": "2026-12-09T10:00"}))
+                .unwrap();
+        let moved = updated_draft(&stored_utc, &berlin_text, &berlin()).unwrap();
+        assert_eq!(
+            moved.start, "2026-12-09T09:00:00Z",
+            "10:00 in Berlin is 09:00 UTC"
+        );
+        let mut floating = event();
+        floating.start.kind = TimeKind::Floating;
+        floating.end.kind = TimeKind::Floating;
+        let draft = draft_of_event(&floating).unwrap();
+        assert!(draft.tzid.is_none() && draft.start == "2026-12-08T09:00:00");
+    }
+
+    #[test]
+    fn changes_are_named_without_their_content() {
+        let update = parse_update(&json!({"uid": "u", "calendar": "c", "title": "secret", "notes": "secret", "start": "2026-12-09T09:00"})).unwrap();
+        assert_eq!(change_names(&update), "title, start, notes");
+    }
+
+    #[test]
+    fn check_refuses_unknown_tools_and_there_is_no_respond_tool() {
+        assert_eq!(
+            check("calendar_respond", &json!({}), &utc()),
+            Err(ToolRefusal::Invalid)
+        );
+        assert_eq!(
+            check("calendar_create_series", &json!({}), &utc()),
+            Err(ToolRefusal::Invalid)
+        );
+        assert!(check(CREATE, &create(json!({})), &utc()).is_ok());
+        assert!(tool_specs()
+            .iter()
+            .all(|tool| tool.def.name != "calendar_respond"));
+    }
+
+    #[test]
+    fn create_and_update_are_changes_and_delete_is_destructive() {
+        let seen: Vec<_> = tool_specs()
+            .iter()
+            .map(|tool| {
+                (
+                    tool.def.name.clone(),
+                    tool.source,
+                    tool.risk,
+                    tool.def.schema["additionalProperties"].clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (
+                    CREATE.to_owned(),
+                    Source::Calendar,
+                    Risk::Change,
+                    json!(false)
+                ),
+                (
+                    UPDATE.to_owned(),
+                    Source::Calendar,
+                    Risk::Change,
+                    json!(false)
+                ),
+                (
+                    DELETE.to_owned(),
+                    Source::Calendar,
+                    Risk::Destructive,
+                    json!(false)
+                ),
+            ]
+        );
+    }
+}

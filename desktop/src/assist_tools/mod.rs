@@ -16,6 +16,7 @@ use zephium_work_composition::page_assist::port::BoxFuture;
 
 mod browser;
 mod calendar_read;
+mod calendar_write;
 mod common;
 mod data;
 mod mail_org;
@@ -102,6 +103,7 @@ pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStor
         Arc::new(mail_org::MailOrgTools::new(app.clone())),
         Arc::new(mail_send::MailSendTools::new(app.clone())),
         Arc::new(calendar_read::CalendarReadTools::new(app.clone(), store.clone())),
+        Arc::new(calendar_write::CalendarWriteTools::new(app.clone())),
         Arc::new(notes::NotesTools::new(app.clone(), store.clone())),
         Arc::new(settings::SettingsTools::new(app.clone(), store.clone())),
         Arc::new(data::DataTools::new(app.clone(), store)),
