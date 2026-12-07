@@ -1,0 +1,261 @@
+//! The Zephium-app tools Ask Zephium may use, collected in one place. Each tool
+//! family lives in its own adapter file next to this one and implements
+//! [`AppTools`]; this registry combines them and is handed to the page-assist
+//! service once at startup, so adding a tool never touches the service. The
+//! service, not an adapter, decides whether a call may run
+//! (`docs/fork-ask-zephium.md`, D6).
+
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use zephium_work_composition::page_assist::app_tools::{
+    AppTools, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
+};
+use zephium_work_composition::page_assist::port::BoxFuture;
+
+/// Every adapter, in the order they were registered. A tool name offered twice
+/// belongs to the first adapter that offers it.
+pub(crate) struct Composite {
+    members: Vec<Arc<dyn AppTools>>,
+    duplicate_logged: AtomicBool,
+}
+
+impl Composite {
+    pub(crate) fn new(members: Vec<Arc<dyn AppTools>>) -> Self {
+        Self {
+            members,
+            duplicate_logged: AtomicBool::new(false),
+        }
+    }
+
+    /// The member that owns `name`: the first one whose specs list it.
+    fn owner(&self, name: &str) -> Option<&Arc<dyn AppTools>> {
+        self.members
+            .iter()
+            .find(|member| member.specs().iter().any(|spec| spec.def.name == name))
+    }
+}
+
+impl AppTools for Composite {
+    fn specs(&self) -> Vec<ToolSpec> {
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut specs = Vec::new();
+        for member in &self.members {
+            for spec in member.specs() {
+                if seen.insert(spec.def.name.clone()) {
+                    specs.push(spec);
+                } else if !self.duplicate_logged.swap(true, Ordering::Relaxed) {
+                    // The name only: a tool name is a fixed identifier, never text
+                    // from a page, a message or the model.
+                    crate::write_diagnostic(format_args!(
+                        "assist: tool name offered twice, the first is kept: {}",
+                        spec.def.name
+                    ));
+                }
+            }
+        }
+        specs
+    }
+
+    fn preview<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
+        match self.owner(&request.name) {
+            Some(member) => member.preview(request),
+            None => Box::pin(async { Err(ToolRefusal::Invalid) }),
+        }
+    }
+
+    fn run<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
+        match self.owner(&request.name) {
+            Some(member) => member.run(request),
+            None => Box::pin(async { Err(ToolRefusal::Invalid) }),
+        }
+    }
+}
+
+/// The adapters registered so far. Each adapter task adds one `mod x;` line
+/// above and one `members.push(Arc::new(x::XTools::new(..)))` line here.
+pub(crate) fn build(_app: &tauri::AppHandle, _store: Arc<zephium_store::SqliteStore>) -> Composite {
+    let members: Vec<Arc<dyn AppTools>> = Vec::new();
+    Composite::new(members)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use serde_json::json;
+    use zephium_core::ids::ProfileId;
+    use zephium_core::work::model::WorkModelTool;
+    use zephium_work_composition::page_assist::app_tools::{Risk, Source};
+
+    use super::*;
+
+    /// A member that offers the given tool names and answers with its own tag.
+    struct Member {
+        tag: &'static str,
+        names: Vec<&'static str>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl Member {
+        fn new(tag: &'static str, names: &[&'static str]) -> Arc<Self> {
+            Arc::new(Self {
+                tag,
+                names: names.to_vec(),
+                calls: Mutex::new(Vec::new()),
+            })
+        }
+
+        fn calls(&self) -> Vec<String> {
+            self.calls.lock().unwrap().clone()
+        }
+    }
+
+    impl AppTools for Member {
+        fn specs(&self) -> Vec<ToolSpec> {
+            self.names
+                .iter()
+                .map(|name| ToolSpec {
+                    def: WorkModelTool {
+                        name: (*name).into(),
+                        description: self.tag.into(),
+                        schema: json!({"type": "object"}),
+                        strict: true,
+                    },
+                    source: Source::Notes,
+                    risk: Risk::Read,
+                })
+                .collect()
+        }
+
+        fn preview<'a>(
+            &'a self,
+            request: &'a ToolRequest,
+        ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("preview:{}", request.name));
+            let label = self.tag.to_owned();
+            Box::pin(async move {
+                Ok(ToolPreview {
+                    label,
+                    ..ToolPreview::default()
+                })
+            })
+        }
+
+        fn run<'a>(
+            &'a self,
+            request: &'a ToolRequest,
+        ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("run:{}", request.name));
+            let content = self.tag.to_owned();
+            Box::pin(async move { Ok(ToolOutput { content }) })
+        }
+    }
+
+    fn request(name: &str) -> ToolRequest {
+        ToolRequest {
+            profile: ProfileId::from(1),
+            space: "space-1".into(),
+            conversation: "chat-1".into(),
+            name: name.into(),
+            args: json!({}),
+        }
+    }
+
+    fn composite(members: &[&Arc<Member>]) -> Composite {
+        Composite::new(
+            members
+                .iter()
+                .map(|member| Arc::clone(*member) as Arc<dyn AppTools>)
+                .collect(),
+        )
+    }
+
+    fn names(composite: &Composite) -> Vec<String> {
+        composite
+            .specs()
+            .into_iter()
+            .map(|spec| spec.def.name)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_tool_is_found_by_name_and_goes_to_its_own_member() {
+        let notes = Member::new("notes", &["notes_read", "notes_edit"]);
+        let tasks = Member::new("tasks", &["tasks_list"]);
+        let all = composite(&[&notes, &tasks]);
+        assert_eq!(names(&all), ["notes_read", "notes_edit", "tasks_list"]);
+        let preview = all.preview(&request("tasks_list")).await.unwrap();
+        assert_eq!(preview.label, "tasks");
+        let output = all.run(&request("notes_edit")).await.unwrap();
+        assert_eq!(output.content, "notes");
+        assert_eq!(tasks.calls(), ["preview:tasks_list"]);
+        assert_eq!(notes.calls(), ["run:notes_edit"]);
+    }
+
+    #[tokio::test]
+    async fn a_name_offered_twice_keeps_the_first_member() {
+        let first = Member::new("first", &["shared", "only_first"]);
+        let second = Member::new("second", &["shared", "only_second"]);
+        let all = composite(&[&first, &second]);
+        assert_eq!(names(&all), ["shared", "only_first", "only_second"]);
+        let kept = all.specs();
+        assert_eq!(kept[0].def.description, "first");
+        assert_eq!(all.run(&request("shared")).await.unwrap().content, "first");
+        assert!(second.calls().is_empty(), "the duplicate never runs");
+        assert_eq!(
+            all.run(&request("only_second")).await.unwrap().content,
+            "second"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unknown_name_is_refused_as_invalid_by_preview_and_run() {
+        let notes = Member::new("notes", &["notes_read"]);
+        let all = composite(&[&notes]);
+        for name in ["", "unknown", "NOTES_READ", "notes_read ", "../notes_read"] {
+            assert_eq!(
+                all.preview(&request(name)).await,
+                Err(ToolRefusal::Invalid),
+                "{name:?}"
+            );
+            assert_eq!(
+                all.run(&request(name)).await,
+                Err(ToolRefusal::Invalid),
+                "{name:?}"
+            );
+        }
+        assert!(notes.calls().is_empty(), "no member was asked");
+        let none = Composite::new(Vec::new());
+        assert!(none.specs().is_empty());
+        assert_eq!(
+            none.run(&request("notes_read")).await,
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn the_order_of_specs_is_stable_across_calls() {
+        let first = Member::new("first", &["b_tool", "a_tool"]);
+        let second = Member::new("second", &["c_tool", "a_tool"]);
+        let all = composite(&[&first, &second]);
+        let before = names(&all);
+        assert_eq!(before, ["b_tool", "a_tool", "c_tool"]);
+        for _ in 0..5 {
+            assert_eq!(names(&all), before);
+        }
+    }
+}

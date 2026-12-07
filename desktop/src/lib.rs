@@ -93,6 +93,8 @@ mod launcher_trigger;
 mod ai_apps;
 #[cfg(feature = "work-product")]
 mod assist_store;
+#[cfg(feature = "work-product")]
+mod assist_tools;
 mod assist_v2;
 mod calendar;
 #[cfg(target_os = "linux")]
