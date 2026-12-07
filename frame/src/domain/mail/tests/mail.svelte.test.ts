@@ -14,10 +14,10 @@ const host = vi.hoisted(() => ({
   move: vi.fn(),
   del: vi.fn(),
   search: vi.fn(),
-  searchCached: vi.fn(() =>
+  searchCached: vi.fn((_account?: string | null, _folder?: string | null, _query?: string) =>
     Promise.resolve({
       status: "ok" as const,
-      data: { messages: [], next_before: null, total: 0, from_cache: true },
+      data: { messages: [] as MailMessageV1[], next_before: null, total: 0, from_cache: true },
     }),
   ),
   removeAccount: vi.fn(),
@@ -424,8 +424,9 @@ test("a second query drops the answer of the first, saved and server alike", asy
   const store = new MailStore();
   await store.start();
   await store.select("a1", "INBOX");
-  host.searchCached.mockImplementation((_account: string, _folder: string, query: string) =>
-    saved(query === "first" ? 5 : 6),
+  host.searchCached.mockImplementation(
+    (_account?: string | null, _folder?: string | null, query?: string) =>
+      saved(query === "first" ? 5 : 6),
   );
   let slow: (value: unknown) => void = () => {};
   host.search.mockImplementation((_account: string, _folder: string, query: string) =>

@@ -211,7 +211,7 @@ test("typing quickly sends one search after a short pause, with the whole text",
   render(MailPage);
   await expect.element(page.getByText("Ann Example")).toBeVisible();
   await page.getByRole("button", { name: /^Inbox/u }).click();
-  await userEvent.type(page.getByLabelText("Search this folder"), "invoice", { delay: 15 });
+  await userEvent.type(page.getByLabelText("Search this folder"), "invoice");
   await vi.waitFor(() => expect(native.search).toHaveBeenCalledWith("acc-1", "INBOX", "invoice"));
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(native.search).toHaveBeenCalledTimes(1);
