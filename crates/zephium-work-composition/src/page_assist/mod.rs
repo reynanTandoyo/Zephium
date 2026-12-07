@@ -1736,10 +1736,10 @@ impl PageAssist {
             if state.running.contains_key(id) {
                 return Err(PageAssistFaultV1::Busy);
             }
-            if !state
+            if state
                 .live
                 .get(id)
-                .is_some_and(|live| live.profile == profile)
+                .is_none_or(|live| live.profile != profile)
             {
                 return Err(PageAssistFaultV1::Invalid);
             }

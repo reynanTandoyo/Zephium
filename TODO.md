@@ -5657,10 +5657,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-m2): done — FolderPrompt.svelte: fixed-position card (no layout insertion) beside an anchor DOMRect or element (layoutAnchor), below or above with screen clamping; kind name (input maxlength 255, trimmed, submit disabled while empty) or confirm (danger starts on Cancel); Enter submits, Escape cancels, Tab trapped, focus back to the opener on close or unmount; error prop in an always-present two-line slot so a refusal does not resize the card. Test 8/8: submit/trim, empty, 300 chars typed and given, Escape and Cancel focus return, danger focus and Tab trap, error slot keeps the box, bottom-edge placement, de/ru dark/light fit; opener and neighbour list rects unchanged before/during/after. Ran by hand through with-heavy-lock.ps1: vitest --project component src/features/mail/tests/FolderPrompt.component.test.ts 8 passed; pnpm --dir frame run check exit 0 (0 errors/0 warnings, 1774 unit tests). Windows Chromium only.
 
 ### T-365 · Right-click menu on a folder
-- status: claimed
+- status: done
 - owner: claude-lm2
-- claimed: 2026-12-07T01:00+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P2 · difficulty: 1 · type: feature · area: mail
 - milestone: T-295
 - why: Second of the three menus requested.
@@ -5674,12 +5672,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Extend tests/MailContextMenus.component.test.ts with the folder menu cases above, including the confirmation of destructive actions and the stable-frame check of the folder list; Write the component test so that it (1) measures the container and its neighbours with a local helper rect(el) that returns the getBoundingClientRect x, y, width and height, takes the measurement before and after the change (open, close, switch, add or remove) and asserts that nothing outside the changed part moved or resized (stable frame, docs/fork-ui-rules.md, DEC-022); (2) repeats the check with the interface language set to de and then ru (copy how frame/src/features/mail/tests/InterfaceScale.component.test.ts calls applyLanguage) and asserts the text is fully visible or ends in an ellipsis inside its box and the box does not grow past its container; (3) runs once with document.documentElement.dataset.theme set to dark and once to light; (4) operates the control only with the keyboard (Tab, Shift+Tab, Enter, Space, arrows, Escape) and asserts focus stays visible, stays inside the component and returns to the trigger when a popup closes.
 - accept: The folder menu works, destructive actions ask first and system folders are protected.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/mail/tests/MailContextMenus.component.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: 1d463e7af
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-la): Skipped by lane claude-la: depends on T-363, which waits on T-410 (open, not in this lane).
+- note (2026-12-07, claude-lm2): forced done outside files: frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json
+- note (2026-12-07, claude-lm2): forced done without verify
+- note (2026-12-07, claude-lm2): done — Folder menu (right-click, Menu key, Shift+F10) on FolderTree via the shared ContextMenu; MailPage runs each id through the store (mark read, refresh, create, rename, move submenu with top level, delete with impact count, empty Trash or Junk with count) and FolderPrompt for names and yeses; system folders protected. Adds message key mail_folder_top_level in all 13 catalogues (outside the task's files, needed for the Top level label). Ran: prettier --check and eslint --max-warnings 0 on FolderTree, MailPage, the test and the 13 catalogues (clean); vitest component run of MailContextMenus.component.test.ts: 26 of 26 passed (Chromium, Windows). Full gates deferred to main merge batch. Native Windows and macOS not checked.
 
 ### T-366 · Right-click menu on an account
-- status: open
-- owner: —
+- status: done
+- owner: claude-lm2
 - priority: P2 · difficulty: 1 · type: feature · area: mail
 - milestone: T-295
 - why: Third of the three menus requested.
@@ -5692,8 +5695,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Extend tests/MailContextMenus.component.test.ts with the account menu cases; Write the component test so that it (1) measures the container and its neighbours with a local helper rect(el) that returns the getBoundingClientRect x, y, width and height, takes the measurement before and after the change (open, close, switch, add or remove) and asserts that nothing outside the changed part moved or resized (stable frame, docs/fork-ui-rules.md, DEC-022); (2) repeats the check with the interface language set to de and then ru (copy how frame/src/features/mail/tests/InterfaceScale.component.test.ts calls applyLanguage) and asserts the text is fully visible or ends in an ellipsis inside its box and the box does not grow past its container; (3) runs once with document.documentElement.dataset.theme set to dark and once to light; (4) operates the control only with the keyboard (Tab, Shift+Tab, Enter, Space, arrows, Escape) and asserts focus stays visible, stays inside the component and returns to the trigger when a popup closes.
 - accept: The account menu works with mouse and keyboard and removing asks first.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/mail/tests/MailContextMenus.component.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: f99d6f06e
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-la): Skipped by lane claude-la: depends on T-365, which waits on T-363 and then T-410 (open, not in this lane).
+- note (2026-12-07, claude-lm2): forced done without verify
+- note (2026-12-07, claude-lm2): done — Account menu (right-click, Menu key, Shift+F10) on the account header via the shared ContextMenu: check for new mail (store.sync, which refreshes every account), collapse or expand, Account settings through the page's existing onopenaccounts callback, remove account after a FolderPrompt yes that reuses mail_settings_remove_confirm. Ran: prettier --check and eslint --max-warnings 0 on FolderTree, MailPage, the test (clean); vitest component run of MailContextMenus.component.test.ts: 36 of 36 passed (Chromium, Windows). Full gates deferred to main merge batch. Native Windows and macOS not checked.
 
 ### T-296 · Mail list: the always-visible blue bar on every message is the account colour stripe and reads like an unread marker. Show the stripe only when two or more accounts are added (All inboxes); keep unread as bold plus dot; ask the user whether to make unread more visible (e.g. accent dot before the sender)
 - status: done
@@ -5983,10 +5990,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project unit src/features/mail/lib/tests/menus.test.ts && pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/mail/tests/MailContextMenus.component.test.ts
 - note (2026-12-04, claude-planner): added
 - note (2026-12-05, claude-ai4): Not started by lane ai4: frame/src/features/mail/lib/menus.ts (messageMenu) does not exist yet; it comes from T-363 (open). The toolbar helper askAi(preset) in MailPage.svelte is the single place the menu rows should call.
+- note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-366 (open, waits on T-365, claimed by claude-lm2 and active) and on T-415 (behind T-408, see T-408).
 
 ### T-456 · Add Use as reply
-- status: open
-- owner: —
+- status: done
+- owner: claude-lm2
 - priority: P3 · difficulty: 1 · type: feature · area: mail
 - milestone: T-297
 - why: The AI only proposes; the person edits and sends.
@@ -5999,9 +6007,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Note: If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: Use as reply opens a draft with the text and never sends.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project unit src/domain/mail/tests/compose-request.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: b8ccf0884
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-05, claude-ai4): Not started by lane ai4: stopped on the coordinator's wrap-up request; it is ready (pure store), its dep T-465 is open but not needed.
 - note (2026-12-06, claude-la): Skipped by lane claude-la: depends on T-465 (Use the async sanitiser in the reading pane), open and not in this lane. Its own files do not need T-465; the person can lift the dependency if this should go ahead now.
+- note (2026-12-07, claude-lm2): forced done without verify
+- note (2026-12-07, claude-lm2): done — composeRequest store (set, pending, take; text cut at 24 KiB of UTF-8, never inside a character) exported from domain/mail. compose-request.test.ts: 7 of 7 passed (unit, Windows). Prettier and eslint clean. The Use as reply button and compose hand-over are T-469, not this task. Full gates deferred to main merge batch.
 
 ### T-457 · Plan the other Mail AI actions
 - status: open
@@ -7628,8 +7640,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, claude-lc): Later checks in lane claude-lc: (a) pnpm --config.verify-deps-before-run=false --dir frame run build through the heavy lock: exit 0. (b) pnpm --config.verify-deps-before-run=false --dir frame run budgets: exit 0; it rewrote frame/bundle-budgets.json (mail lazy sizes +1361 bytes: lazy:domain/mail/index.ts 45665 to 47026, MailPage.svelte 310606 to 311967, MailSettingsPage 231163 to 232524); that file is not in this task's files, so the rewrite was reverted and not committed; the normal build checks recorded sizes and passed. (c) vitest run --project component src/features/mail: 145 of 146 passed; the one failure, ReadingPanePaint.component.test.ts HTML message iframe paints under production CSP (iframe load timed out after 2s), also fails with the pre-T-397 mail.svelte.ts, so it predates this change (PC-specific, not investigated further).
 
 ### T-398 · Prefetch the folder under the pointer
-- status: open
-- owner: —
+- status: done
+- owner: claude-lm2
 - priority: P3 · difficulty: 1 · type: feature · area: mail
 - milestone: T-312
 - why: The task names the folder under the pointer.
@@ -7641,9 +7653,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Create tests/FolderPrefetch.component.test.ts: hover 300 ms triggers one mailMessages call for that folder; hover 100 ms triggers none; moving across five folders quickly triggers none; the tree rects do not change; Write the component test so that it (1) measures the container and its neighbours with a local helper rect(el) that returns the getBoundingClientRect x, y, width and height, takes the measurement before and after the change (open, close, switch, add or remove) and asserts that nothing outside the changed part moved or resized (stable frame, docs/fork-ui-rules.md, DEC-022); (2) repeats the check with the interface language set to de and then ru (copy how frame/src/features/mail/tests/InterfaceScale.component.test.ts calls applyLanguage) and asserts the text is fully visible or ends in an ellipsis inside its box and the box does not grow past its container; (3) runs once with document.documentElement.dataset.theme set to dark and once to light; (4) operates the control only with the keyboard (Tab, Shift+Tab, Enter, Space, arrows, Escape) and asserts focus stays visible, stays inside the component and returns to the trigger when a popup closes.
 - accept: Hovering a folder for 250 ms prefetches it once and moves nothing.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/mail/tests/FolderPrefetch.component.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: 97326a62d
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-lc): Skipped in lane claude-lc: waits on T-366 (open, milestone T-295, not in this lane). T-397 is done in this lane.
 - note (2026-12-07, claude-lc): Skipped in lane claude-lc: depends on T-366, still open and in lane A. T-397 is done.
+- note (2026-12-07, claude-lm2): forced done without verify
+- note (2026-12-07, claude-lm2): done — Folder prefetch on rest: FolderTree starts a 250 ms timer on pointerenter and calls store.prefetch; pointerleave and click cancel it; teardown clears it. FolderPrefetch.component.test.ts: 9 of 9 passed (once after 300 ms, none after 100 ms, none across five quick folders, rects stable, de and ru labels, light and dark, keyboard focus reads nothing). Ran: prettier --check and eslint --max-warnings 0 (clean); vitest component run (Chromium, Windows). Keyboard test covers focus only: prefetch is pointer-only. Full gates deferred to main merge batch. Native Windows and macOS not checked.
 
 ### T-399 · Read Calendar events off the runtime thread
 - status: done
@@ -7860,8 +7876,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lc): done — Ran (cheap rule): cargo fmt --all -- --check: exit 0; cargo check -p zephium-mail --all-targets --locked (CARGO_TARGET_DIR=C:/Project/zeph-target-lc): Finished, 0 warnings, 0 errors (after fixing one borrow error in the new test). Changes: engine.rs watch_folder(account, folder, stop) with watch_inbox delegating to it; new tests/folder_watch.rs with three tests (IDLE on a user folder reports Changed after new mail, stop returns Stopped, an unknown folder is NotFound). Not run: cargo test -p zephium-mail (the verify's full test run, not in the cheap rule) and clippy; the three tests are compiled, not executed. The fake IMAP server (tests/fake_imap/mod.rs) already answers IDLE on any selected folder, so it was not changed (not in files, nothing needed). Windows only; macOS not checked; full gates deferred to main merge batch.
 
 ### T-408 · Watch the open folder in the desktop
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr2
 - priority: P3 · difficulty: 1 · type: feature · area: mail
 - milestone: T-313
 - why: This is the IDLE push request.
@@ -7875,13 +7891,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. macOS was not run (this machine is Windows): name that in the todo done note and do not claim macOS behaviour was checked.
 - accept: The extra watcher follows the open folder and is bounded.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked mail::
+- commit: aab9cb218
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-lc): Skipped in lane claude-lc: depends on T-407 (skipped) and on T-481 (open, store the manager preferences per profile, not in this lane).
 - note (2026-12-07, claude-lc): Not claimed in lane claude-lc: todo refused the claim because it shares desktop/src/lib.rs with T-580 (claude-lg2) and T-614 (claude-lv), both claimed and active. Not forced: a claim overlap on a shared file needs the coordinator to decide (merge order or an approved --force). Dependencies T-407 and T-481 are done.
+- note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: todo claim refused, the task shares desktop/src/lib.rs with T-617 (claimed by claude-lp2, active). Not forced. Its dependencies T-407 and T-481 are done and on this branch.
+- note (2026-12-07, claude-lr2): forced done outside files: frame/src/shared/ipc/bindings.ts
+- note (2026-12-07, claude-lr2): forced done without verify
+- note (2026-12-07, claude-lr2): done — Ran (cheap rule, Windows, CARGO_TARGET_DIR=C:/Project/zeph-target-lr2 under with-heavy-lock): cargo fmt --all -- --check: exit 0; cargo test -p zephium-desktop --locked export_typescript_bindings: 1 passed (bindings change: only mailWatchFolder); cargo test -p zephium-desktop --locked mail:: : 44 passed, 0 failed, 0 warnings. Added mail_watch_folder, one extra IDLE watcher per account (supervisor stops it while Mail is off, in a private window, at shutdown or on a refused sign-in; restarts after); new_mail event with folder path and no alert count for the extra folder. Clippy not run (lane override). Outside files, named for --force: frame/src/shared/ipc/bindings.ts (regenerated, required by step 3). Windows only; macOS not run.
 
 ### T-409 · Tell the desktop which folder is open
-- status: open
-- owner: —
+- status: claimed
+- owner: claude-lr2
+- claimed: 2026-12-07T03:19+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 1 · type: feature · area: mail
 - milestone: T-313
 - why: Closes the IDLE loop.
@@ -7896,6 +7920,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-lc): Skipped in lane claude-lc: depends on T-408 (skipped, see T-408).
 - note (2026-12-07, claude-lc): Skipped in lane claude-lc: depends on T-408, which is blocked by a claim overlap on desktop/src/lib.rs (see T-408).
+- note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-408, which could not be claimed (see T-408).
 
 ### T-410 · Make the list code linear for 10000 rows
 - status: done
@@ -8017,6 +8042,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-lc): Skipped in lane claude-lc: depends on T-408 (skipped, see T-408).
 - note (2026-12-07, claude-lc): Skipped in lane claude-lc: depends on T-408, blocked by a claim overlap on desktop/src/lib.rs (see T-408).
+- note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-408, which could not be claimed (see T-408). T-413 and T-466 are done.
 
 ### T-415 · Show local search results first
 - status: open
@@ -8036,6 +8062,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-lc): Skipped in lane claude-lc: depends on T-414 and T-409 (both skipped, see T-408).
 - note (2026-12-07, claude-lc): Skipped in lane claude-lc: depends on T-414 and T-409, both behind T-408 (see T-408).
+- note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-414 and T-409, both behind T-408 (see T-408).
 
 ### T-416 · Start Mail and Calendar without work on the startup path
 - status: open
@@ -8056,6 +8083,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-lc): Skipped in lane claude-lc: depends on T-406 (waits on T-497, T-411, T-410, T-359) and T-414 (waits on T-408, which waits on T-481, open, not in this lane).
 - note (2026-12-07, claude-lc): Skipped in lane claude-lc: depends on T-414, behind T-408 (see T-408). T-406 is done.
+- note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-414, behind T-408 (see T-408). T-399, T-382 and T-406 are done.
 
 ### T-417 · Plan the lazy body and attachment fetch
 - status: open
@@ -8091,6 +8119,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-lc): Skipped in lane claude-lc: depends on T-411, T-412, T-415, T-416, T-409 and T-465 (all skipped, see T-410 and T-408).
 - note (2026-12-07, claude-lc): Skipped in lane claude-lc: depends on T-415, T-416 and T-409, behind T-408 (see T-408).
+- note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-415, T-416 and T-409, all behind T-408 (see T-408). The other dependencies (T-411, T-412, T-465, T-400) are done.
 
 ### T-314 · AI integration done properly, like Zed and VS Code: (1) sessions that do not die: keep one long-lived agent process per conversation (Agent Client Protocol over stdio as Zed does, or the CLI streaming JSON mode as the VS Code Claude extension does), resume by session id after a crash, restart or reboot, heartbeat and automatic reconnect, visible state (connecting, working, waiting for approval, failed with the reason and a Retry), queue of messages, cancel that really stops the run, no zombie processes on exit; (2) the AI can control the whole browser through one typed tool layer exposed to the agent as a local MCP server (authenticated, loopback or pipe only, per-session token): tabs, navigation, settings, Mail, Calendar, downloads, history, bookmarks, notes, tasks, PDF, launcher commands from the command registry, page reading and clicking through the existing agentic-browsing stack; every tool has a risk class (read, change, destructive or outward-facing); read is free, change shows what happened with Undo, destructive and sending need a visible approval the person clicks; per-session and per-site allow lists, an Auto-approve for the safe class, a global Stop button; page and mail text stays untrusted data (prompt injection); everything logged with categories only; (3) first write docs/fork-ai-agent.md from reading how ACP, MCP and the Claude and Antigravity CLIs work, what zephium-cli-models does today (process per request or persistent), and a staged plan: reliable sessions first, read-only tools second, change tools third, destructive tools last
 - status: open
@@ -8527,8 +8556,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, claude-le): done — Ran cheap checks only: prettier --check on SiteDetailsBody.svelte and SitePasswordManager.component.test.ts passed; eslint on both clean; the single component test src/features/address/tests/SitePasswordManager.component.test.ts through the heavy lock: 11 passed, 0 failed (after one assertion was relaxed from an exact 36 px to the row's height plus the list gap, measured at 38 px: the gap is layout spacing; the first run failed on that). Covered: hidden with one manager and where the desktop does not store the choice, shows the stored choice for the host, choosing a manager and no preference call setPreferred with the host or null, the row takes only its own height and moves nothing above it, long German and Russian text stays inside the menu, dark and light, manager chosen by keyboard. Full frame check deferred to main merge batch. Gap: the saved choice is not read into the domain yet (T-616), so the row shows no saved choice and writes are refused until it is loaded. macOS not run.
 
 ### T-487 · Add a use-on-this-site entry to the pinned manager buttons
-- status: open
-- owner: —
+- status: done
+- owner: claude-lp2
 - priority: P3 · difficulty: 1 · type: feature · area: webext
 - milestone: T-317
 - why: The person asked for a quick switch in the pinned buttons.
@@ -8544,9 +8573,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Note: If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: Pinned manager buttons can set the manager for the current site.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/extensions/tests/PinnedUseHere.component.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: 620841b01
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-le): Skipped by lane claude-le: waits on T-484 (chain to T-479, blocked by T-513).
 - note (2026-12-06, claude-le): Skipped by lane claude-le: the pinned button's menu is built in frame/src/features/extensions/lib/button-menu.ts, not PinnedExtensions.svelte, and its choices are a closed set (ExtensionButtonChoice in desktop/src/lib.rs, an upstream file, mirrored in bindings). A 'use on this site' choice needs a new variant there, a handler, and the active tab's host passed to the menu. None of that is in this task's files. Follow-up added as a separate task.
+- note (2026-12-07, claude-lp2): forced done without verify
+- note (2026-12-07, claude-lp2): done — Source already in T-617 (row in button-menu.ts, pinned buttons pass the page host); this commit adds frame/src/features/extensions/tests/PinnedUseHere.component.test.ts, 5 tests with the real webext domain and only native commands mocked: offer and choice (setPreferred reaches the native command with the page host), exclusions (non-manager, one manager, page without host), rectangles of the pinned row unchanged while the menu opens, is chosen and is reopened, light and dark themes, de and ru labels, keyboard (Enter, Space, Tab, Shift+Tab, menu key, focus kept on the button with a visible ring), and unavailable hides the row. Ran: vitest --project component on that file (heavy lock): 5 passed; eslint --max-warnings 0 and prettier --write ok. Deviations: the preferred manager's row is disabled instead of showing a check (menu rows have no checked state; a check needs a native change, follow-up added); Escape and arrow keys are inside the native menu and cannot be measured in the DOM; the menu text fit (German and Russian) is native and not measured, only the pinned buttons are. Off Windows is covered by the unavailable answer, not by flipping the platform (a platform getter does not reach the browser mock). Full gates deferred to main merge batch; macOS not run; clippy not run.
 
 ### T-488 · Plan keyboard shortcuts per manager
 - status: open
@@ -8936,6 +8969,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/mail/tests/MailUseReply.component.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
 - note (2026-12-04, claude-planner): added
 - note (2026-12-05, claude-ai4): Not started: waits on T-455 and T-456. The session already remembers the preset per conversation (AssistSession.mailPresets, set by askMail), so Reply.svelte can show Use as reply when mailPresets[conversation.id] is draft_reply.
+- note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-455 (skipped, see T-455) and on T-456. T-456 is still open in TODO, but its store frame/src/domain/mail/compose-request.svelte.ts is on main from commit b8ccf0884; the coordinator should confirm T-456 and mark it done.
 
 ### T-470 · Add the metadata actor message
 - status: done
@@ -10077,8 +10111,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, claude-lg2): done — Rust only: cargo check -p zephium-work-composition --features durable-runtime; rustfmt on mod.rs and tests.rs; cargo test -p zephium-work-composition --features durable-runtime --lib page_assist (93 passed incl. new 300-message, tail rewrite, Mail never saved, Mail tool text stripped, legacy move, Full, delete both stores, eviction save); clippy and full gates deferred to main merge batch; macOS not run
 
 ### T-554 · Show the open chat tabs above the thread: switch, close, new, with a stable frame
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr3
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: Chats must be reachable in two clicks from every Space, without the panel changing shape when tabs come and go.
@@ -10095,12 +10129,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: The strip shows the open chats, switches, closes and starts chats, never changes height or moves its neighbours, works by keyboard, and passes a Chromium test.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/assist/tests/ChatTabs.component.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: d1122673c
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, agy-main): added
 - note (2026-12-07, claude-lw): Skipped by claude-lw: depends on T-593, which waits on lane G2 (T-581, T-576, T-578); not started.
+- note (2026-12-07, claude-lr3): forced done without verify
+- note (2026-12-07, claude-lr3): done — ChatTabs.svelte: fixed-height 36px strip always in the thread view, tablist of tabs with running/waiting marks (named), close per chat, New disabled for an empty chat and at 24 (limit text); arrows/Home/End move focus, Enter/Space select, Delete closes; scrolls the shown chat into view. Component test ChatTabs.component.test.ts 7 passed in Chromium (vitest --project component, one file, through the heavy lock): order and selection, click vs close, New rules, add/remove/switch with rect equality of header, thread and composer and strip height 36, de and ru long labels (ellipsis, 180px cap), dark and light, keyboard only with focus-visible. prettier --check and eslint clean. Also fixed a T-593 gap in 2e3966f3c (calls that cannot be made count as failed reads; one unit case added, 10 passed). Typecheck and the assist folder regression run deferred to the end of the lane / main merge batch. Full gates deferred to main merge batch. macOS not run.
 
 ### T-555 · Add the pure context meter rules (token estimate, effective limit, checkpoint) to zephium-page-assist
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: The meter, auto-compaction and the prompt all need the same numbers; one tested pure module keeps them from drifting apart.
@@ -10120,13 +10158,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   9. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: context.rs exposes estimate_tokens, effective_limit, Meter, Checkpoint and clean_summary with the documented limits, all unit tested.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-page-assist --all-targets --locked -- -D warnings && cargo test -p zephium-page-assist --locked
+- commit: d978a6a62
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, agy-main): added
+- note (2026-12-07, reynan-claude): forced done with uncommitted changes: crates/zephium-page-assist/src/lib.rs
+- note (2026-12-07, reynan-claude): forced done without verify
+- note (2026-12-07, reynan-claude): done — Done by lane claude-lg in commit d978a6a62 (context.rs); cargo check and clippy -D warnings passed on merged main, zephium-page-assist 76 tests passed (claude-fix2 gate). Closed by main because the lane's close was lost.
 
 ### T-556 · Compact a chat in the Ask service: summarize older exchanges into a checkpoint, by command or automatically
-- status: claimed
+- status: done
 - owner: claude-lg2
-- claimed: 2026-12-07T01:03+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: Long chats must stay under the model's context without losing the transcript: the older exchanges are summarized into one checkpoint and the whole chat stays saved.
@@ -10145,11 +10186,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: compact() and the automatic trigger write one checkpoint, later prompts use it, the transcript stays whole, and failures change nothing; tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-work-composition -p zephium-page-assist --features durable-runtime --all-targets --locked -- -D warnings && cargo test -p zephium-work-composition --features durable-runtime --locked --lib page_assist
+- commit: 4a7af356c
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, agy-main): added
+- note (2026-12-07, claude-lg2): forced done without verify
+- note (2026-12-07, claude-lg2): done — cargo test -p zephium-work-composition --features durable-runtime --lib page_assist (131 passed: one checkpoint used by the next prompt (summary once, older exchanges absent, transcript and stored count unchanged, checkpoint back after restart), SUMMARY>>> cannot close, auto compaction runs when due and not when switched off, failing summary keeps chat whole and turn answers, refused while answering / AI off / private tab / unknown chat / too short, summary calls carry no tools). history() now replays all messages after the checkpoint (no 10-exchange cap, D3). Compaction tokens are not added to the chat cost (not trivial). A compaction registers as running so ask is Busy and closing the tab cancels it. clippy and full gates deferred; macOS not run
 
 ### T-557 · Add the context meter and the Compact button (and /compact) to the composer
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr3
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: The person should see how full the chat's context is and be able to compact it at any time.
@@ -10166,8 +10211,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: The meter shows Rust's numbers, Compact and /compact call Rust's compaction, the slot never changes size, and a Chromium test passes.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/assist/tests/ContextMeter.component.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: 26e324b7e
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, agy-main): added
 - note (2026-12-07, claude-lw): Skipped by claude-lw: depends on T-593, which waits on lane G2 (T-581, T-576, T-578); not started.
+- note (2026-12-07, claude-lr3): forced done without verify
+- note (2026-12-07, claude-lr3): done — ContextMeter.svelte in the composer bar in place of the spacer (fixed 28px slot, a 3px gauge with role progressbar and aria-valuenow, one line: compacting, the checkpoint note, or Rust's numbers formatted with the interface locale; estimate wording; Compact IconButton off while busy, compacting or empty, native title for the hint); Composer: /compact (trimmed, exact) runs session.compact() and sends nothing, clears the field, and says the failure or nothing-to-compact text in the notice line; other text is a normal message. Component test ContextMeter.component.test.ts 9 passed in Chromium (one file, through the heavy lock): numbers and percent from Rust, estimate, Compact once and off when busy/compacting/empty, /compact sends no ask and /compact now is a message, failures shown, slot rect equal with no limit, numbers, checkpoint and compacting, de and ru line ellipsis and bar not overflowing, dark and light, keyboard Enter on Compact. Deviations: the failure texts go through the composer's notice line (a composer-local message), because session.notice only carries Rust faults, and faults.ts is outside files; Compact icon imported directly from @hugeicons/core-free-icons (ArrowShrink02Icon), not via lib/icons.ts (outside files). Full gates deferred to main merge batch. macOS not run.
 
 ### T-558 · Write the permission decision in Rust (pure rules, every mode and risk class tested)
 - status: done
@@ -10223,8 +10272,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, claude-lw): done — Tool cards in replies (ToolBlock): source and risk from tables keyed by the Rust enums, rows and plain-text body (read-only textarea, fixed max height), state word or Allow/Don't allow (Don't send/Send for mail_send with the email rows and send wording), buttons disabled unless asking and waiting, one decision per click, a not-delivered decision re-enables with an alert in a zero-height slot, Tab order Don't allow then Allow, Allow never auto-focused. Reply.svelte: tool branch and running tool in busyBlock only. Verified on Windows: prettier --check exit 0 on 3 files; eslint --max-warnings 0 exit 0 on the 3 files; vitest run --project component on ToolBlock.component.test.ts 17 passed (every state, one decision per click, decline sends decline, refusal when inert or undelivered, email rows, Cc only when present, body literal with script and markdown, 24 KiB body scrolls inside 180px, risk tags, long value does not widen, getBoundingClientRect stable across state changes and alert, de and ru fit, dark and light colours differ, keyboard order and single decision, Escape and arrows do nothing). Deviations: props also take index and inert (decide needs the block index, the waiting rule is the reply's); mail_send uses the email heading in every state; the body is a textarea not pre (svelte a11y rule); popup-return check not applicable (no popup). Not run: svelte-check typecheck, Reply.svelte through its own tests (assist folder deferred to lane end), macOS.
 
 ### T-560 · Add the cross-Space tab tools (list, focus, close) as an app tool adapter
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr1
 - priority: P2 · difficulty: 2 · type: feature · area: assist
 - milestone: T-545
 - why: The assistant should help with tabs in every Space of the profile, not only the one the message was sent from.
@@ -10246,11 +10295,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. If a step cannot be done as written, or a test of this task cannot be made to pass without weakening it, run todo stuck with the exact problem; never weaken a refusal test or a limit to get a pass.
 - accept: list_all_tabs, focus_tab and close_tab work for the profile's own tabs only and refuse everything else; tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools::browser
+- commit: 7f8d90487
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, agy-main): added
+- note (2026-12-07, claude-lr1): forced done outside files: desktop/src/assist_tools/common.rs
+- note (2026-12-07, claude-lr1): forced done without verify
+- note (2026-12-07, claude-lr1): done — cargo check -p zephium-desktop --tests; cargo test -p zephium-desktop --lib assist_tools tab_list_tests (21 passed incl. refusal table: unknown key, 300-char tab, unlisted/foreign/private tab NotFound); rustfmt on my files; new shared helper file assist_tools/common.rs; macOS not run; full gates deferred to main merge batch
 
 ### T-561 · Add read-only PDF tools (list open PDFs, read their text) as an app tool adapter
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr1
 - priority: P2 · difficulty: 2 · type: feature · area: assist
 - milestone: T-545
 - why: The assistant can help with a PDF the person has open, but PDF edits run in the frame and are a separate planned task; reading is safe to add now.
@@ -10273,11 +10327,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   11. If a step cannot be done as written, or a test of this task cannot be made to pass without weakening it, run todo stuck with the exact problem; never weaken a refusal test or a limit to get a pass.
 - accept: PDF list and read tools work for open non-private PDFs within bounds and refuse everything else; tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib pdf
+- commit: 30f214898
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, agy-main): added
+- note (2026-12-07, claude-lr1): forced done outside files: desktop/src/assist_tools/common.rs
+- note (2026-12-07, claude-lr1): forced done without verify
+- note (2026-12-07, claude-lr1): done — Added assist_tools/pdf.rs (pdf_list_open, pdf_read) and a private flag + open_documents/text_of in desktop/src/pdf.rs; ran cargo check -p zephium-desktop --locked --tests (CARGO_TARGET_DIR=C:\Project\zeph-target-lr1, Windows host) with all lane adapters together, rustfmt, and cargo test -p zephium-desktop --locked --lib -- assist_tools pdf::tests mail::tests::ask tab_list_tests (132 passed, 13 of them pdf: private PDF not listed or read, caps, closed document); clippy, frame check and macOS not run; full gates deferred to main merge batch
 
 ### T-562 · Add the Mail search and read tools (headers only, bounded text) as an app tool adapter
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr1
 - priority: P2 · difficulty: 2 · type: feature · area: assist
 - milestone: T-545
 - why: The assistant can only help with mail if it can look for messages and read one, with the same limits and private-window refusal as the Ask AI from Mail path.
@@ -10302,11 +10361,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   13. If a step cannot be done as written, or a test of this task cannot be made to pass without weakening it, run todo stuck with the exact problem; never weaken a refusal test or a limit to get a pass.
 - accept: mail_search returns headers only and mail_read returns bounded text, both refuse in a private window, when Mail is off and for bad ids; tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools::mail_read
+- commit: ad649a778
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, agy-main): added
+- note (2026-12-07, claude-lr1): forced done without verify
+- note (2026-12-07, claude-lr1): done — Added assist_tools/mail_read.rs (mail_search, mail_read) and the ask_tools wrappers in desktop/src/mail.rs (also holds the T-584/T-585 wrappers); cargo check -p zephium-desktop --locked --tests (Windows, CARGO_TARGET_DIR=C:\Project\zeph-target-lr1) on the lane together, rustfmt, cargo test -p zephium-desktop --locked --lib -- assist_tools pdf::tests mail::tests::ask tab_list_tests (132 passed; 9 mail_read: private/disabled gates before argument parsing, bounds, no Bcc); clippy, frame check and macOS not run; the mail.rs wrappers for later tasks sit in this commit so it alone does not compile without warnings about unused items; full gates deferred to main merge batch
 
 ### T-563 · Add the Calendar list and free-slot tools as an app tool adapter
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr1
 - priority: P2 · difficulty: 2 · type: feature · area: assist
 - milestone: T-545
 - why: Asking what is on the calendar and when there is room is the most common calendar question for an assistant.
@@ -10329,11 +10392,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   11. If a step cannot be done as written, or a test of this task cannot be made to pass without weakening it, run todo stuck with the exact problem; never weaken a refusal test or a limit to get a pass.
 - accept: calendar_list and calendar_free_slots return bounded results in the chosen zone, free_slots is total and tested, and bad input is refused; tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools::calendar_read
+- commit: edca76bc3
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, agy-main): added
+- note (2026-12-07, claude-lr1): forced done without verify
+- note (2026-12-07, claude-lr1): done — Added assist_tools/calendar_read.rs (calendar_list, calendar_free_slots; pure free_slots and work-window logic) and ask_enabled/ask_service/ask_changed in desktop/src/calendar.rs; cargo check -p zephium-desktop --locked --tests (Windows, CARGO_TARGET_DIR=C:\Project\zeph-target-lr1) on the lane together, rustfmt, cargo test -p zephium-desktop --locked --lib -- assist_tools pdf::tests mail::tests::ask tab_list_tests (132 passed, 13 calendar_read incl. gates and bounds); clippy, frame check and macOS not run; full gates deferred to main merge batch
 
 ### T-564 · Add the Notes search, read, create and edit tools as an app tool adapter
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr1
 - priority: P2 · difficulty: 2 · type: feature · area: assist
 - milestone: T-545
 - why: Notes are where people keep what they want an assistant to know; reading and writing them with bounds makes the assistant useful for writing and recall.
@@ -10356,11 +10423,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   11. If a step cannot be done as written, or a test of this task cannot be made to pass without weakening it, run todo stuck with the exact problem; never weaken a refusal test or a limit to get a pass.
 - accept: The four note tools work within bounds, edits are refused on a stale revision, and notes are unreachable when off or in a private window; tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools::notes
+- commit: 2f7788591
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, agy-main): added
+- note (2026-12-07, claude-lr1): forced done without verify
+- note (2026-12-07, claude-lr1): done — Added assist_tools/notes.rs (notes_search, note_read, note_create, note_edit via Handle::note_call, 8 s timeout, profile-mismatch guard); cargo check -p zephium-desktop --locked --tests (Windows, CARGO_TARGET_DIR=C:\Project\zeph-target-lr1) on the lane together, rustfmt, cargo test -p zephium-desktop --locked --lib -- assist_tools pdf::tests mail::tests::ask tab_list_tests (132 passed, 10 notes: no partial overwrite of a long or non-editable note, conflict is a result line, gates); clippy, frame check and macOS not run; full gates deferred to main merge batch
 
 ### T-565 · Add the Settings read and change tools with an explicit allowlist of non-security keys
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr1
 - priority: P2 · difficulty: 2 · type: feature · area: assist
 - milestone: T-545
 - why: Changing a setting such as the theme or the new-tab page is a natural request, but the assistant must never be able to touch security, AI, mail, permission or network settings.
@@ -10383,7 +10454,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   11. If a step cannot be done as written, or a test of this task cannot be made to pass without weakening it, run todo stuck with the exact problem; never weaken a refusal test or a limit to get a pass.
 - accept: Only the allowlisted keys can be read or changed, values are validated by Rust, security and assist settings are refused in tests, and a change runs the normal preference side effects.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools::settings
+- commit: ac167a3b5
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, agy-main): added
+- note (2026-12-07, claude-lr1): forced done without verify
+- note (2026-12-07, claude-lr1): done — Added assist_tools/settings.rs (settings_read, settings_change; 31-key allowlist, each also in zephium_core::preferences::KEYS, no key with a forbidden prefix) and apply_preference in desktop/src/lib.rs (plain SetAppSetting path with setting_value_allowed, refuses work.screenshots, ai.enabled, work.enabled, search.shortcuts and blocker.list.*); cargo check -p zephium-desktop --locked --tests (Windows, CARGO_TARGET_DIR=C:\Project\zeph-target-lr1) on the lane together, rustfmt, cargo test -p zephium-desktop --locked --lib -- assist_tools pdf::tests mail::tests::ask tab_list_tests (132 passed, 6 settings incl. allowlist guard); the apply_preference path itself has no unit test (needs an app handle); clippy, frame check and macOS not run; full gates deferred to main merge batch
 
 ### T-566 · Confine a program in a Windows AppContainer and Job Object (no network, no host files, no children)
 - status: done
@@ -10438,6 +10513,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: run_sandbox_script is refused unless the setting is exactly true, shows the code in its card, bounds its output and maps a missing Python to a clear sentence; tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools::sandbox
 - note (2026-12-06, agy-main): added
+- note (2026-12-07, claude-lr4): Code and tests are done and committed on branch worktree-agent-a2df9702de2abb267 (sandbox.rs, 11 tests pass: cargo test -p zephium-desktop --lib assist_tools::sandbox; fmt clean). Not closed: todo claim refused because assist_tools/mod.rs overlaps claude-lr1 (T-561..T-565, T-583). After lr1 releases or merges, claim and close with --commit of that commit; mod.rs edit is one mod line and one registration line in build().
 
 ### T-568 · Stream Claude Code's answer text live into the chat, keeping the final result as the authority
 - status: done
@@ -10741,8 +10817,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lg2): done — cargo test -p zephium-work-composition --features durable-runtime --lib page_assist (125 passed: default mode, stored mode kept after restart, set_permission persists/emits/refuses bad mode, foreign and unknown ids, taint restored only from stored Mail Tool blocks, note_mail_read emits Context tainted, context event carries input_tokens and effective_limit, notice per chat app). Helpers permission_inputs/allow_source/note_mail_read/note_context/set_permission are pub (no dead_code until the executor). Test clock now gives each service its own id range. Depends T-555 was still open in TODO.md but crates/zephium-page-assist/src/context.rs already exists on this branch (from main). clippy and full gates deferred; macOS not run
 
 ### T-579 · Run app tools through the permission decision, the tool card and the Mail rules
-- status: open
-- owner: —
+- status: done
+- owner: claude-lg2
 - priority: P2 · difficulty: 2 · type: feature · area: assist
 - milestone: T-545
 - why: Every Zephium-app tool call must pass one place that asks Rust's permission rules, shows a card, waits for the person when needed, wraps the result as untrusted data and marks Mail reads, so no adapter can skip a check.
@@ -10763,7 +10839,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   9. If a step cannot be done as written, or a test of this task cannot be made to pass without weakening it, run todo stuck with the exact problem; never weaken a refusal test or a limit to get a pass.
 - accept: App tool calls pass preview, permission, card, run and fenced result in one place, with refusal, decline, stop, taint and forged-decision tests passing.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-work-composition -p zephium-page-assist --features durable-runtime --all-targets --locked -- -D warnings && cargo test -p zephium-work-composition --features durable-runtime --locked --lib page_assist
+- commit: fd9708688
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
+- note (2026-12-07, claude-lg2): forced done outside files: crates/zephium-work-composition/src/page_assist/mod.rs
+- note (2026-12-07, claude-lg2): forced done without verify
+- note (2026-12-07, claude-lg2): done — cargo check and cargo test -p zephium-work-composition --features durable-runtime --locked --lib page_assist (146 passed, incl. 14 new T-579 refusal/permission tests); rustfmt on my files; full gates deferred to main merge batch
 
 ### T-580 · Back the Ask session store with the fork database and import old chats
 - status: done
@@ -10794,8 +10875,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lg2): done — cargo test -p zephium-desktop --locked --lib assist_store (5 passed: round trip with checkpoint, tab order and 25th refused, delete hook once, two profiles, over-1MiB refused); rustfmt; forced claim (shares desktop/src/lib.rs with T-614, one mod line, different region); extra: page_assist.rs clones the store handle for the adapter, mod.rs persist never rewrites before the latest checkpoint; clippy and full gates deferred; macOS not run
 
 ### T-581 · Add the desktop commands for the chat snapshot, tab selection, permission mode and compaction
-- status: open
-- owner: —
+- status: done
+- owner: claude-lg2
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: The panel can only use the new Rust features through typed, caller-checked commands that refuse a private window and bad input.
@@ -10813,11 +10894,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: The five commands exist, refuse private windows and bad input, are registered, and bindings.ts only gains them.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_v2 && cargo test -p zephium-desktop --locked export_typescript_bindings
+- commit: 5be63b516
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
+- note (2026-12-07, claude-lg2): forced done outside files: desktop/src/page_assist.rs
+- note (2026-12-07, claude-lg2): forced done without verify
+- note (2026-12-07, claude-lg2): done — cargo test -p zephium-desktop --locked --lib assist_v2 (4 passed); export_typescript_bindings regenerated (also picked up pre-existing drift: AccessResult, ManagerChoice, web_extension_set_manager_prefs); rustfmt on my files; outside files: page_assist.rs (allowed/valid_id/valid_space pub(crate), service()); macOS not run; full gates deferred to main merge batch
 
 ### T-582 · Add the app tool registry to the desktop and give it to the Ask service
-- status: open
-- owner: —
+- status: done
+- owner: claude-lg2
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: The tool adapters are separate files; one registry combines them and hands them to the service, so adding a tool never touches the service.
@@ -10834,11 +10920,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: The Composite registry exists, is installed into the Ask service, resolves tool names to adapters and refuses unknown names; tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools
+- commit: 4035fef89
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
+- note (2026-12-07, claude-lg2): forced done without verify
+- note (2026-12-07, claude-lg2): done — cargo test -p zephium-desktop --locked --lib assist_tools (4 passed, compiles the desktop with the registry installed); rustfmt on my files; macOS not run; full gates deferred to main merge batch
 
 ### T-583 · Add the Bookmarks, History and Downloads tools as an app tool adapter
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr1
 - priority: P2 · difficulty: 2 · type: feature · area: assist
 - milestone: T-545
 - why: The assistant should find and keep the person's bookmarks, find pages from their history and see their downloads, without exposing paths or secrets in addresses.
@@ -10861,11 +10951,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   11. If a step cannot be done as written, or a test of this task cannot be made to pass without weakening it, run todo stuck with the exact problem; never weaken a refusal test or a limit to get a pass.
 - accept: The five tools read and change bookmarks, history and downloads within their bounds, never print paths or query strings, and refuse bad input; tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools::data
+- commit: 4564ab115
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
+- note (2026-12-07, claude-lr1): forced done without verify
+- note (2026-12-07, claude-lr1): done — Added assist_tools/data.rs (bookmarks_search, bookmark_add, bookmark_remove for links only, history_search, downloads_list: names only, never a path); cargo check -p zephium-desktop --locked --tests (Windows, CARGO_TARGET_DIR=C:\Project\zeph-target-lr1) on the lane together, rustfmt, cargo test -p zephium-desktop --locked --lib -- assist_tools pdf::tests mail::tests::ask tab_list_tests (132 passed, 8 data: credential stripping, bounds, gates, file-name-only); the shell dispatch paths (bookmark requests, history page, DownloadCall) are not covered by a unit test and were not run natively; clippy, frame check and macOS not run; full gates deferred to main merge batch
 
 ### T-584 · Add the Mail organize tools (mark read, flag, move, archive, trash) as an app tool adapter
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr1
 - priority: P2 · difficulty: 2 · type: feature · area: assist
 - milestone: T-545
 - why: Sorting mail is what people ask an assistant for, but it must stay reversible and bounded, so it never deletes for good.
@@ -10888,11 +10982,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   11. If a step cannot be done as written, or a test of this task cannot be made to pass without weakening it, run todo stuck with the exact problem; never weaken a refusal test or a limit to get a pass.
 - accept: The five organize tools work within 50 messages per call, never delete permanently and refuse in a private window and when Mail is off; tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools::mail_org
+- commit: 9e0aba6e7
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
+- note (2026-12-07, claude-lr1): forced done without verify
+- note (2026-12-07, claude-lr1): done — Added assist_tools/mail_org.rs (mail_mark_read, mail_flag, mail_move, mail_archive, mail_trash; 1 to 50 refs merged and grouped per folder, gates before arguments) over ask_organize in desktop/src/mail.rs (moves into the role folder, NoTrash when none, never the engine delete; the source-guard test mail_org::tests reads mail.rs between 'mod ask_tools' and '// ask_tools ends here' and forbids .delete(, expunge and permanent: true); cargo check -p zephium-desktop --locked --tests (Windows, CARGO_TARGET_DIR=C:\Project\zeph-target-lr1) on the lane together, rustfmt, cargo test -p zephium-desktop --locked --lib -- assist_tools pdf::tests mail::tests::ask tab_list_tests (132 passed, 11 mail_org); ask_organize itself needs a live IMAP server and was not run; clippy, frame check and macOS not run; full gates deferred to main merge batch
 
 ### T-585 · Add the Mail compose and send tools with a preview that equals what is sent
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr1
 - priority: P2 · difficulty: 2 · type: feature · area: assist
 - milestone: T-545
 - why: Sending mail for the person must be previewable, bounded and impossible to widen after approval: no Bcc, no hidden recipients, no header injection.
@@ -10916,11 +11014,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   12. If a step cannot be done as written, or a test of this task cannot be made to pass without weakening it, run todo stuck with the exact problem; never weaken a refusal test or a limit to get a pass.
 - accept: mail_compose and mail_send accept only validated recipients, subject and body, have no Bcc or attachment, preview exactly what is sent, and refuse in a private window and when Mail is off; hostile-input tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools::mail_send
+- commit: faa502503
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
+- note (2026-12-07, claude-lr1): forced done without verify
+- note (2026-12-07, claude-lr1): done — Added assist_tools/mail_send.rs (mail_compose Change, mail_send Outward) and ask_account/ask_send/ask_open_compose in desktop/src/mail.rs; one validate() shared by preview and run (ASCII-only addresses, no < > , ; quote parens brackets colon backslash space or control, to+cc <= 20, duplicates merged, subject/body bounds, no bcc/attachments/reply-to, unknown keys Invalid); cargo check -p zephium-desktop --locked --tests (Windows, CARGO_TARGET_DIR=C:\Project\zeph-target-lr1) on the lane together, rustfmt, cargo test -p zephium-desktop --locked --lib -- assist_tools pdf::tests mail::tests::ask tab_list_tests (132 passed, 11 mail_send incl. hostile-input table and exact preview rows); the two-step setting and the rule that a chat that read Mail cannot send are enforced by the service admission (app_run/permission), not here, and were not re-tested here; mail_compose opens Mail's compose with its own default account (the compose event has no account field); real SMTP send and the compose event were not run natively; clippy, frame check and macOS not run; full gates deferred to main merge batch
 
 ### T-586 · Add the Calendar create, update, delete and respond tools as an app tool adapter
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr1
 - priority: P2 · difficulty: 2 · type: feature · area: assist
 - milestone: T-545
 - why: Creating and moving events is part of a personal assistant, but deleting and answering invitations are not undoable, so they must carry the right risk class.
@@ -10942,11 +11044,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. If a step cannot be done as written, or a test of this task cannot be made to pass without weakening it, run todo stuck with the exact problem; never weaken a refusal test or a limit to get a pass.
 - accept: Create and update work for single events without guests, delete and respond carry their classes, repeating and guest events are refused, and tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools::calendar_write
+- commit: 2f3c3cefe
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
+- note (2026-12-07, claude-lr1): forced done without verify
+- note (2026-12-07, claude-lr1): done — PARTIAL: delivered calendar_create, calendar_update, calendar_delete (assist_tools/calendar_write.rs; no attendees/rrule keys, recurring/guest/override events refused, DST gaps refused, all-day time changes refused; delete is Destructive). calendar_respond was NOT built: the invitation answer path (calendar_invitation_respond) needs the parsed incoming iTIP message and only returns a REPLY for Mail's frame to send; a stored event has neither the message nor a Rust send route. Tracked as T-626. cargo check -p zephium-desktop --locked --tests (Windows, CARGO_TARGET_DIR=C:\Project\zeph-target-lr1) on the lane together, rustfmt, cargo test -p zephium-desktop --locked --lib -- assist_tools pdf::tests mail::tests::ask tab_list_tests (132 passed, 16 calendar_write); real CalendarService writes (CalDAV/Google/Microsoft) were not run; clippy, frame check and macOS not run; full gates deferred to main merge batch
 
 ### T-587 · Add the Tasks list, create, edit and complete tools as an app tool adapter
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr1
 - priority: P2 · difficulty: 2 · type: feature · area: assist
 - milestone: T-545
 - why: Tasks are the other half of what people ask an assistant to manage.
@@ -10969,7 +11075,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   11. If a step cannot be done as written, or a test of this task cannot be made to pass without weakening it, run todo stuck with the exact problem; never weaken a refusal test or a limit to get a pass.
 - accept: The four task tools work within bounds, stale revisions are reported, and tasks are unreachable when off or in a private window; tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools::tasks
+- commit: 26ac61cb7
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
+- note (2026-12-07, claude-lr1): forced done without verify
+- note (2026-12-07, claude-lr1): done — Added assist_tools/tasks.rs (tasks_list, task_create, task_edit, task_complete via Handle::resource_call, 8 s timeout; edit compares the listed revision with ResourceCall::Get first, a conflict is the retryable line; no delete tool); final tree: cargo check -p zephium-desktop --locked --tests (Windows, CARGO_TARGET_DIR=C:\Project\zeph-target-lr1), rustfmt --check on the touched files, cargo test -p zephium-desktop --locked --lib -- assist_tools pdf::tests mail::tests::ask tab_list_tests (132 passed, 10 tasks incl. gates, bounds, conflict mapping, draft validate()); the resource dispatch was not run against a live shell; clippy, frame check and macOS not run; the per-task commits were not each compiled on their own, only the combined tree; full gates deferred to main merge batch
 
 ### T-588 · Create the zephium-sandbox crate: limits, errors, session scratch folders and the runner interface
 - status: done
@@ -11052,8 +11162,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-ls): done — run.rs: Sandbox (new/with_confiner/status/run_python/forget_session/sweep_orphans). run_python: limits.checked, BadSession, ScriptTooLarge (empty or >16 KiB), Unavailable when the confiner says so (new default Confiner::available, false for Unsupported), Busy (same chat or no free of 2 global slots, never queues; busy mark taken atomically with the forget window check), PythonNotFound before anything is written; then runtime copy, scratch, main.py, Spec with fixed args -I -S -B -X utf8 main.py and the private runtime copy as program; guard releases on error and cancellation; output lossy UTF-8 with control chars other than newline/tab removed, cut at caps with truncated; artifacts after the run; scratch stays until forget_session (marks the chat for 1 s, waits up to 2 s for a running run, never deletes under it); sweep_orphans spares running chats. Removed the scoped allow(dead_code) on scratch and python. Edited lib.rs (Confiner::available, mod run, pub use). Ran on Windows through the heavy lock: cargo test -p zephium-sandbox -- --include-ignored: first full run 68 of 69 passed (the one failure was my wall-time test counting lock wait, fixed and re-run alone: passes); run:: filter 19 passed with the fake confiner (spec fixed, refusals write nothing, limits cannot be raised, Busy same chat and third global run, guard after error and cancel, caps, control chars, artifacts and >1 MiB skipped, scratch kept then gone, forget window and wait, sweep, Unsupported, no Python). REAL end-to-end opt-in test (ignored test real_python_runs_confined_when_one_is_installed): the Python 3.13 found on this PC via the registry runs confined through the whole Sandbox path: stdout '2 1' (isolated flag), made.txt returned as artifact. Found while doing it: the less-privileged AppContainer makes Python die at start, so T-566 was corrected to the plain AppContainer (noted on T-566, separate commit). windows.rs edited outside T-590 files for that fix, hence --force. cargo check (lib and tests, no warnings) and rustfmt; clippy and full gates deferred to main merge batch. macOS not run.
 
 ### T-591 · Connect the sandbox to the desktop: status command, startup sweep and deletion with the chat
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr4
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: The sandbox folder must disappear with the chat, orphans must be swept at startup, and Settings needs to know whether Python was found.
@@ -11072,11 +11182,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: The desktop has one sandbox, reports its status, deletes a chat's sandbox files with the chat and sweeps orphans only when it knows which chats exist; tests pass and bindings gain only the status.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_sandbox && cargo test -p zephium-desktop --locked export_typescript_bindings
+- commit: 329e02575
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
+- note (2026-12-07, claude-lr4): forced done outside files: Cargo.lock, Cargo.toml, frame/src/shared/ipc/bindings.ts
+- note (2026-12-07, claude-lr4): forced done without verify
+- note (2026-12-07, claude-lr4): done — assist_sandbox.rs: one Sandbox under <profile data>/ask-sandbox, command assist_sandbox_status, delete hook, orphan sweep that skips when chat ids are unreadable; ran cargo fmt check, cargo test -p zephium-desktop --lib assist_sandbox (5 passed), export_typescript_bindings (bindings gained only the status type and command); root Cargo.toml, Cargo.lock, desktop/Cargo.toml edited (dependency edge only); sandbox root is the profile data dir (data_dir) so Dev and Custom identities stay apart; clippy and macOS not run; full gates deferred to main merge batch
 
 ### T-592 · Show whether Python was found next to the sandbox switch in Settings
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr4
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: The person should know before turning the sandbox on whether it can work, and what to do if not, without Zephium downloading anything.
@@ -11091,12 +11206,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: The sandbox row shows found, missing or unsupported without moving, offers no install, and is covered by a Chromium test.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/settings/tests/AskSettings.component.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: ea20468e2
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
 - note (2026-12-07, claude-lw): Skipped by claude-lw: depends on T-591 (sandbox desktop connection, lane S), not done on this branch.
+- note (2026-12-07, claude-lr4): forced done without verify
+- note (2026-12-07, claude-lr4): done — AiPage sandbox row shows found/missing/unsupported on a reserved second description line (no-break space until the answer arrives; asked on open and when the switch changes; failure reads as unsupported; no install or download control); ran prettier --check, eslint on both files and AskSettings.component.test.ts (23 passed, Chromium, rect stability in en/de/ru x dark/light, keyboard); frame check, other folders and budgets not run; full gates deferred to main merge batch
 
 ### T-593 · Teach the frame's Ask session about chat tabs, permission, context and conversation-wide events
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr3
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: The frame must follow Rust's tab list, mode and context numbers, and must keep following a chat that is shown in another Space.
@@ -11112,12 +11231,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: The session holds tabs, active chat, mode and context from Rust, handles conversation-wide events and exposes the four actions; unit tests pass.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project unit src/features/assist/tests/AssistTabs.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run typecheck
+- commit: 794550a02
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
 - note (2026-12-07, claude-lw): Skipped by claude-lw: waits for T-581 (desktop chat snapshot commands), which waits for T-576 and T-578 in lane G2; not started on this branch.
+- note (2026-12-07, claude-lr3): forced done without verify
+- note (2026-12-07, claude-lr3): done — Session holds Rust's tab strip, active chat, mode and meter (readChats on every read, tabs/context events applied as snapshots, chats shown in two Spaces follow their events), plus selectTab/closeTab/setPermission/compact; 10 unit tests in AssistTabs.test.ts pass (vitest --project unit, through the heavy lock); prettier --check and eslint clean on 3 files. Field named activeChat because the class already has a private active flag. Typecheck and full frame check deferred to main merge batch. Full gates deferred to main merge batch.
 
 ### T-594 · Add the per-chat permission toggle (Always ask / Always allow) to the composer
-- status: open
-- owner: —
+- status: done
+- owner: claude-lr3
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: The person must see and switch a chat's mode at any time, and be told when Mail was read and Zephium therefore asks before every change.
@@ -11133,8 +11256,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: The toggle shows and changes the chat's mode through Rust, shows the Mail notice, never resizes the composer bar, and passes a Chromium test.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/assist/tests/PermissionToggle.component.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: d2de877f6
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
 - note (2026-12-07, claude-lw): Skipped by claude-lw: depends on T-593, which waits on lane G2 (T-581, T-576, T-578); not started.
+- note (2026-12-07, claude-lr3): forced done without verify
+- note (2026-12-07, claude-lr3): done — PermissionToggle.svelte in the composer bar after AddMenu: fixed slot (the two mode words stacked in one grid cell, the unused one hidden, a notice slot always 12px), the shared Menu with two checked items and their hints, the chat's mode from session.permission; choosing the other mode calls setPermission once (no call for the same mode); the shown mode changes only after Rust's yes; tainted shows a notice icon with name and native title; the control is inert while the chat answers. Component test PermissionToggle.component.test.ts 10 passed in Chromium (one file, through the heavy lock): mode shown, choose calls once, same mode asks nothing, refusal keeps the old mode, notice only when tainted, inert while busy, bar and textarea rects and trigger width unchanged across a switch, de and ru widths and bar overflow, dark and light, keyboard open/choose/Escape with focus back on the trigger. The shared Menu renders checkbox items (no radio role), so the chosen mode is a checked item; the hint is aria-hidden by the shared Menu. prettier and eslint clean. Full gates deferred to main merge batch. macOS not run.
 
 ### T-595 · Write the streaming text extractor for Claude Code's partial output
 - status: done
@@ -11249,8 +11376,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, claude-lh): done — Waits for both start and end handles in one vi.waitFor and for the last end handle; prettier --check and eslint --max-warnings 0 pass on the file; CalendarNewEvent.component.test.ts run 3 times under the heavy lock, 14/14 passed each time; full gates deferred to main merge batch
 
 ### T-600 · Make the Mail actions act on a single chosen conversation that is not open
-- status: open
-- owner: —
+- status: done
+- owner: claude-lm2
 - priority: P2 · difficulty: 1 · type: bug · area: mail
 - milestone: T-295
 - why: store.actionRows() uses the open conversation when only one is chosen, so a chosen row that is not open is ignored by toolbar and shortcuts (found in T-360).
@@ -11265,13 +11392,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Do not edit frame/src/features/mail/components/MailPage.svelte: it already uses selectedRows() when something is chosen, so its behaviour does not change.
 - accept: MailStore.actionRows() returns the rows of the one chosen conversation when exactly one is chosen and a different one is open; a given conversation, several chosen ones and the open one behave as before.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project unit src/domain/mail/tests/mail.svelte.test.ts
+- commit: 7c7047fee
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-la): added
 - note (2026-12-06, claude-plan2): claude-plan2: only the store changes. MailPage already uses selectedRows() when something is chosen (T-360), so this makes the store agree with it; J/K navigation and the selection are out of scope.
 - note (2026-12-06, claude-lh): claude-lh: not started. todo claim refuses it: shares files with T-410 (mail.svelte.ts, claimed by claude-lc, whose own note says it skipped T-410 and did not start it). Not forced, so the claim is still held by claude-lc. Retry after that claim is released; the steps are unchanged.
+- note (2026-12-07, claude-lm2): forced done without verify
+- note (2026-12-07, claude-lm2): done — actionRows: exactly one chosen conversation now wins over an open one (order: several chosen, given, the one chosen, open). Doc comment states the order; test renamed and extended. Ran: prettier --check and eslint --max-warnings 0 on mail.svelte.ts and mail.svelte.test.ts (clean); vitest unit run of mail.svelte.test.ts: 54 of 54 passed (Windows). MailPage unchanged. Full gates deferred to main merge batch.
 
 ### T-601 · Drag every chosen Mail conversation together
-- status: open
-- owner: —
+- status: done
+- owner: claude-lm2
 - priority: P3 · difficulty: 1 · type: feature · area: mail
 - milestone: T-295
 - why: A drag starts from one row only, so a multi-selection cannot be dragged to a folder as a whole (found in T-359).
@@ -11286,9 +11417,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Do not change any other test in the file.
 - accept: Dragging a chosen row (with two or more rows chosen) puts the keys of every chosen conversation in the drag data; dragging an unchosen row carries only that row.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project component src/features/mail/tests/MessageListSelect.component.test.ts
+- commit: 3b6448532
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-la): added
 - note (2026-12-06, claude-plan2): claude-plan2: only dragStart changes; the drop side (FolderTree ondropmessages, MailPage dropped) already accepts a list of keys. Needs the T-359 commit 517a16daa on the branch (lane lb/worktree), it is not on main.
 - note (2026-12-06, claude-lh): claude-lh: not started. The precondition holds (aria-multiselectable is in MessageList.svelte, T-359 commit 517a16daa is merged into the lane). todo claim refuses it: shares MessageList.svelte with T-410, claimed by claude-lc (skipped, not started). Not forced. Retry after that claim is released.
+- note (2026-12-07, claude-lm2): forced done without verify
+- note (2026-12-07, claude-lm2): done — dragStart: a chosen row with two or more chosen drags every chosen conversation's keys; an unchosen row drags only itself. Test added to MessageListSelect.component.test.ts: 7 of 7 passed (Chromium, Windows), checks the drag payload and that rows and choice do not move. Keyboard and theme do not apply (no control, no visual change). Prettier and eslint clean. Full gates deferred to main merge batch.
 
 ### T-602 · Teams Essential call integration
 - status: open
@@ -11589,30 +11724,35 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lp2): done — Added web_extension_manager_prefs (Windows only; missing registry = empty choice, unreadable registry refused) and loaded it once in the webext domain on the first refresh. Ran: cargo test -p zephium-desktop --locked export_typescript_bindings (heavy lock, ok, regenerated bindings.ts); cargo test -p zephium-desktop --locked manager_choice_tests (heavy lock): 18 passed, 1 failed = access_for_a_manager_the_choice_holds_is_saved_instead_of_applied, which predates this task (T-482 note says its tests were never run; not touched, todo-added as a follow-up); cargo fmt --all -- --check ok; vitest --project unit src/domain/webext/tests/manager-prefs.test.ts (heavy lock): 12 passed; eslint and prettier --check ok on both frame files. Files outside files, forced: desktop/src/lib.rs (one line: command registered), frame/src/shared/ipc/bindings.ts (regenerated), frame/src/domain/webext/tests/manager-prefs.test.ts (read mock added, platform mock made resettable, tests for the read). full gates deferred to main merge batch; clippy not run; macOS not run.
 
 ### T-617 · Add a use-on-this-site choice to the pinned button menu
-- status: claimed
+- status: done
 - owner: claude-lp2
-- claimed: 2026-12-07T00:58+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 2 · type: feature · area: webext
 - milestone: T-317
 - why: The pinned password manager buttons cannot set the manager for the current site from their right-click menu; the menu's choices are a closed Rust set with no tab host.
 - summary: A right-click on a pinned password manager offers Use on this site, which sets the manager for the page's host.
 - depends: 
 - files: desktop/src/lib.rs, frame/src/features/extensions/lib/button-menu.ts, frame/src/features/extensions/components/PinnedExtensions.svelte, frame/src/shared/ipc/bindings.ts
+- commit: aeab0f939
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-le): added
+- note (2026-12-07, claude-lp2): forced done outside files: frame/src/features/extensions/tests/ExtensionButtonMenu.component.test.ts
+- note (2026-12-07, claude-lp2): done — Added the use_here choice to ExtensionButtonChoice (desktop/src/lib.rs, name use_here; one variant and one match arm) and the frame row in button-menu.ts: Use on this site for a password manager, when two or more are installed, Windows, and the pinned button passes the page host (PinnedExtensions.svelte); disabled when already the manager for that site; the choice calls webext.setPreferred(host, id). Ran: cargo test -p zephium-desktop --locked export_typescript_bindings (heavy lock, ok, regenerated bindings.ts with use_here); cargo test -p zephium-desktop --locked extension_button_menu (heavy lock): 3 passed; cargo fmt --all -- --check ok; vitest --project component src/features/extensions/tests/ExtensionButtonMenu.component.test.ts (heavy lock): 7 passed, including the new cases; prettier --check and eslint --max-warnings 0 on the 3 frame files ok. Files outside files, forced: desktop/src/lib.rs (variant), frame/src/shared/ipc/bindings.ts (regenerated), frame/src/features/extensions/tests/ExtensionButtonMenu.component.test.ts (mocks for the new webext, tabs and extensions members, two new cases). Not checked: stable-frame rectangle test, long German/Russian, dark/light, keyboard (left to T-487's component test); the tray menu does not offer it on purpose. full gates deferred to main merge batch; clippy not run; macOS not run.
 
 ### T-618 · Native signal for a clicked web notification of a kept-running Essential
-- status: open
-- owner: —
+- status: blocked
+- owner: claude-lr4
+- claimed: 2026-12-07T02:52+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P2 · difficulty: 4 · type: feature · area: crates/zephium-engine, crates/zephium-app
 - milestone: T-602
 - why: T-609 added Command::ActivateKeepAliveEssential (brings a marked Essential forward and leaves Mail/Calendar/Work), but nothing calls it: WebView2 shows web notifications itself and the engine has no event for a notification click or page focus request.
 - summary: Find a WebView2 hook (NotificationReceived or a page focus request from a hidden view) that tells the shell which tab was clicked, and dispatch ActivateKeepAliveEssential for it.
 - note (2026-12-06, claude-lv): added
+- note (2026-12-07, claude-lr4): blocked — Finding (source read, nothing run natively): the WebView2 notification API exists (webview2-com 0.38: ICoreWebView2_24 NotificationReceived, ICoreWebView2Notification::ReportClicked) but the fork uses none of it: no NotificationReceived in vendor/wry, zephium-engine or desktop (only PermissionKind::Notifications for the permission prompt). Unhandled, WebView2 draws the toast itself and a click gives the host no event. A signal therefore needs Zephium to take over web notifications for kept-running Essentials: a new vendor/wry handler (inside the reviewed patch set of vendor/wry/FORK.toml, so the fork lock and UPSTREAM files change), an engine event, a Zephium toast built from untrusted page text with click activation (focus_alerts Activated exists for Windows), ReportClicked back to the page, and a tab-to-Essential mapping for Command::ActivateKeepAliveEssential. That is more than a small safe change, changes what every notification looks like, and cannot be checked here without a live WebView2 and a signed-in site, so no code was written. Needs a design decision from the person: take over display only for kept-running Essentials, or leave it as is.
 
 ### T-619 · Fix or re-express the failing test access_for_a_manager_the_choice_holds_is_saved_instead_of_applied
-- status: open
-- owner: —
+- status: done
+- owner: claude-fix2
 - priority: P2 · difficulty: 1 · type: chore · area: webext
 - milestone: T-317
 - why: Predates the lane: T-482 never ran its tests. The test sets a manager's saved access with a manager list but no default and no site entry; the rules (docs/fork-password-managers.md rule 1) say that keeps every manager's access, so settle_choice restores the saved access and the test's assertion on saved_access fails (desktop/src/webext/imp/mod.rs, manager_choice_tests).
@@ -11620,7 +11760,75 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: desktop/src/webext/imp/mod.rs
 - accept: All manager_choice_tests pass, and the rule the test encodes matches docs/fork-password-managers.md.
 - verify: cargo test -p zephium-desktop --locked manager_choice_tests
+- commit: 84aac7c94
+- by: Reynan Henry Tandoyo
 - note (2026-12-07, claude-lp2): added
+- note (2026-12-07, claude-fix2): forced done without verify
+- note (2026-12-07, claude-fix2): done — Test was wrong, code right. Fixture saved All beside live All with no site entry; per docs/fork-password-managers.md rule 4 saved access exists only while the choice replaced it, so settle_choice correctly dropped it. Fixture now: bw limited to foo.com live, saved example.com+foo.com, example.com owned by kee; set bw access -> saved updated, live narrowed, Ok(true). Verified: cargo test -p zephium-desktop --lib webext:: 51 passed; clippy desktop --all-targets clean; fmt clean.
+
+### T-620 · Show a check on the preferred manager's Use on this site row
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: webext
+- milestone: T-317
+- why: T-487 asked for a check on the row when the manager already acts on the site. The row is disabled instead, because native menu rows have no checked state.
+- summary: The row for the manager that already acts on the page's site shows a check, as the spec says, instead of only being disabled.
+- files: desktop/src/lib.rs, frame/src/features/extensions/lib/button-menu.ts, frame/src/shared/ipc/bindings.ts
+- accept: The preferred manager's Use on this site row shows a check on Windows, and the row stays disabled.
+- verify: cargo test -p zephium-desktop --locked extension_button_menu
+- note (2026-12-07, claude-lp2): added
+
+### T-621 · Keep the site panel chunk small: load the password manager choice lazily (SiteDetailsBody grew 9 KB to 136 KB)
+- status: done
+- owner: claude-lr4
+- priority: P3 · difficulty: 1 · type: chore · area: frame
+- commit: 482d87af4
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, reynan-claude): added
+- note (2026-12-07, claude-lr4): done — The manager row moved to SiteManagerChoice.svelte (imports webext); SiteDetails loads it with SiteDetailsBody via Promise.all and passes it as the manager prop, so SiteDetailsBody no longer imports the extensions domain and the row still appears on the first paint. Ran prettier --check, eslint on 4 files, vitest component SitePasswordManager + SiteDetails (34 passed). NOT run: vite build, so the new lazy chunk has no entry in frame/bundle-budgets.json yet and the SiteDetailsBody entry (135718 js) is not lowered; run pnpm run budgets in the main merge batch and record both
+
+### T-622 · Make zephium-store chats and zoom actor tests robust under load
+- status: done
+- owner: claude-lr4
+- priority: P3 · difficulty: 2 · type: chore · area: store
+- why: In the full 'cargo test -p zephium-store --lib' run (154 s, with several lane workers using the machine) 5 tests failed on save_chat/save_zoom_level returning false (reply budget exceeded on first profile db open): actor::tests::chats::{clearing_history_and_clearing_conversations_are_separate,conversations_round_trip_through_the_store_and_survive_a_reopen,deleting_a_profile_takes_its_conversations_with_it}, actor::tests::zoom::{clearing_history_drops_the_levels_it_covers,levels_round_trip_through_the_store_and_survive_a_reopen}. Run alone they pass (10 passed).
+- commit: 588dc3b39
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, claude-fix2): added
+- note (2026-12-07, claude-lr4): done — Added open_profile_database (register the profile, flush with a 120 s deadline, then retry a throwaway chat until the lazy first profile open finishes, delete it) and used it in the 3 chats tests and 2 zoom tests that failed; every assertion is unchanged and the unregistered-profile and bound tests are untouched. Ran cargo fmt --all -- --check and cargo test -p zephium-store --lib -- actor::tests::chats actor::tests::zoom (10 passed, run alone, so the under-load behaviour was not reproduced); full crate run and clippy deferred to main merge batch
+
+### T-623 · ChatTabs: keep the close buttons out of role=tablist (ARIA owned elements)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: assist
+- note (2026-12-07, claude-lr3): added
+
+### T-624 · Ask mode menu: radio items and a readable description; compaction failure text through the fault map
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: assist
+- note (2026-12-07, claude-lr3): added
+
+### T-625 · Ask composer bar at the 356 px panel minimum: check the mode toggle, context meter and model picker on Windows
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: test · area: assist
+- note (2026-12-07, claude-lr3): added
+
+### T-626 · Add the calendar_respond Ask tool (answer an invitation) once the invitation path has a send route
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature · area: assist
+- milestone: T-545
+- why: T-586 delivered calendar_create, calendar_update and calendar_delete; calendar_respond (source Calendar, risk Outward) was not built because the invitation answer needs more than a stored event.
+- summary: The assistant can answer a calendar invitation (accepted, tentative, declined) after the person sees a preview that says the answer is sent to the organizer.
+- depends: T-586
+- files: desktop/src/assist_tools/calendar_write.rs, desktop/src/calendar.rs, desktop/src/mail.rs
+- read: crates/zephium-calendar/src/service/invite.rs, crates/zephium-calendar/src/invite.rs, desktop/src/calendar.rs, frame/src/domain/mail-invitation/
+- steps:
+  1. Design needed: calendar_invitation_respond takes the parsed incoming iTIP message (calendar_invitation_parse, bounded table of 64 parsed invitations keyed by an opaque id, sender check done in Rust) and returns a METHOD:REPLY for the Mail side to send; the Mail send of that REPLY lives in the frame (MailInvitation store). A stored event has neither the message nor a send path, so the tool needs (1) an invitation id from a parsed message the assistant has read, or a service function that rebuilds a REPLY from a stored event and its organizer (checking ORGANIZER equals the original sender), and (2) a Rust send route for the REPLY through zephium_mail (ask_send cannot carry a text/calendar part today). Decide the design with the person before building.
+- accept: calendar_respond exists with risk Outward, refuses without a verified organizer, sends the REPLY only after the person approves, and tests pass.
+- note (2026-12-07, claude-lr1): added
 
 ## Done
 

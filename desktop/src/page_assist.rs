@@ -1410,10 +1410,22 @@ mod product {
             spaces.insert("sp-a".into(), (mine, vec!["t2".into(), "t1".into()]));
             spaces.insert("sp-x".into(), (other, vec!["t9".into()]));
             let mut tabs = HashMap::new();
-            tabs.insert("t1".into(), entry(mine, "sp-a", false, "https://one.example/a"));
-            tabs.insert("t2".into(), entry(mine, "sp-a", false, "https://two.example/b"));
-            tabs.insert("t3".into(), entry(mine, "sp-b", false, "https://three.example/"));
-            tabs.insert("t9".into(), entry(other, "sp-x", false, "https://other.example/"));
+            tabs.insert(
+                "t1".into(),
+                entry(mine, "sp-a", false, "https://one.example/a"),
+            );
+            tabs.insert(
+                "t2".into(),
+                entry(mine, "sp-a", false, "https://two.example/b"),
+            );
+            tabs.insert(
+                "t3".into(),
+                entry(mine, "sp-b", false, "https://three.example/"),
+            );
+            tabs.insert(
+                "t9".into(),
+                entry(other, "sp-x", false, "https://other.example/"),
+            );
             let ids: Vec<_> = visible_tabs(&spaces, &tabs, &mine)
                 .into_iter()
                 .map(|tab| (tab.id, tab.space, tab.host))
@@ -1437,14 +1449,28 @@ mod product {
                 "sp-a".into(),
                 (
                     mine,
-                    vec!["priv".into(), "foreign".into(), "moved".into(), "gone".into()],
+                    vec![
+                        "priv".into(),
+                        "foreign".into(),
+                        "moved".into(),
+                        "gone".into(),
+                    ],
                 ),
             );
             spaces.insert("sp-b".into(), (mine, vec!["moved".into()]));
             let mut tabs = HashMap::new();
-            tabs.insert("priv".into(), entry(mine, "sp-a", true, "https://p.example/"));
-            tabs.insert("foreign".into(), entry(other, "sp-a", false, "https://f.example/"));
-            tabs.insert("moved".into(), entry(mine, "sp-b", false, "https://m.example/"));
+            tabs.insert(
+                "priv".into(),
+                entry(mine, "sp-a", true, "https://p.example/"),
+            );
+            tabs.insert(
+                "foreign".into(),
+                entry(other, "sp-a", false, "https://f.example/"),
+            );
+            tabs.insert(
+                "moved".into(),
+                entry(mine, "sp-b", false, "https://m.example/"),
+            );
             let listed = visible_tabs(&spaces, &tabs, &mine);
             assert_eq!(listed.len(), 1, "{listed:?}");
             assert_eq!(listed[0].id, "moved");
@@ -1501,7 +1527,9 @@ mod product {
 }
 
 #[cfg(feature = "work-product")]
-pub(crate) use product::{all_tabs, install, observe_items, observe_tab, preference_changed, TabInfo};
+pub(crate) use product::{
+    all_tabs, install, observe_items, observe_tab, preference_changed, TabInfo,
+};
 
 #[cfg(not(feature = "work-product"))]
 pub(crate) fn observe_items(_state: &zephium_ipc::ItemsState) {}
