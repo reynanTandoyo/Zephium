@@ -9,6 +9,7 @@
 pub mod ask_text;
 pub mod auth;
 pub mod autoconfig;
+pub mod bodystructure;
 pub mod cache_seal;
 pub mod engine;
 pub mod error;
