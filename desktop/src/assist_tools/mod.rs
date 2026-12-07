@@ -103,7 +103,10 @@ pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStor
         Arc::new(mail_read::MailReadTools),
         Arc::new(mail_org::MailOrgTools::new(app.clone())),
         Arc::new(mail_send::MailSendTools::new(app.clone())),
-        Arc::new(calendar_read::CalendarReadTools::new(app.clone(), store.clone())),
+        Arc::new(calendar_read::CalendarReadTools::new(
+            app.clone(),
+            store.clone(),
+        )),
         Arc::new(calendar_write::CalendarWriteTools::new(app.clone())),
         Arc::new(notes::NotesTools::new(app.clone(), store.clone())),
         Arc::new(tasks::TasksTools::new(app.clone(), store.clone())),
