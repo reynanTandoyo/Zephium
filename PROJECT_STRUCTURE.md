@@ -127,6 +127,7 @@ app → features → session           lib.rs: specta_builder() registers       
 | `zephium-mcp` | MCP client over `rmcp` (stdio; HTTP with OAuth) | 3k |
 | **System** | | |
 | `zephium-credentials` | OS vault (Windows Credential Manager, macOS Keychain) | <1k |
+| `zephium-sandbox` | Isolated per-chat Python sandbox (Windows AppContainer/Job Object, private runtime copy, zero host file access) | 2k |
 | `zephium-voice` | Dictation: mic capture (WASAPI, Apple Speech), level meter | 2k |
 | **Qualification** | | |
 | `zephium-terra-macos-probe` | Release-excluded live agent probes (macOS and Windows binaries) | 23k |
@@ -150,7 +151,7 @@ use it as evidence that a feature works.
 | Extensions | `webext/`, `webext_qa.rs` |
 | Platform chrome | `platform/` (`windows*.rs` for caption, menus, renderer, pointer; `macos/`), `default_browser/` |
 | Windows/overlays | `overlay/`, `panel.rs`, `tab_switcher`, `tab_previews`, `history_menu` |
-| Browser features | `blocker_service`, `browser_import`, `profiles`, `private_window`, `spaces`, `notes`, `page_assist`, `search_providers`, `media`, `voice`, … |
+| Browser features | `blocker_service`, `browser_import`, `profiles`, `private_window`, `spaces`, `notes`, `page_assist`, `assist_store`, `assist_v2`, `assist_sandbox`, `assist_tools/*`, `search_providers`, `media`, `voice`, … |
 | System | `login_item`, `taskbar_badge`, `memory_pressure`, `relaunch`, `focus_alerts`, `windows_privacy`, `frame_sources`, … |
 | Diagnostics | `diagnostic_report/` (redaction), `legacy_vault.rs` (fork: one-time removal of the old Zephium account token) |
 | Probes | `navigation_probe`, `foreground_rendering_probe`, `favicon_probe`, `blocker_bench` |
