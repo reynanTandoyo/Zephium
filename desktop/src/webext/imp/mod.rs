@@ -843,22 +843,39 @@ mod manager_choice_tests {
         let root = tempfile::tempdir().unwrap();
         let profile = ProfileId::from(4);
         let extensions = webext_in(&root);
+        // Docs "Using several managers", rule 4: access is saved only while the
+        // choice has replaced it. Here the choice gives example.com to kee, so
+        // bw's list lost that site and its own list is held aside.
         let registry = Registry {
-            extensions: vec![installed("bw")],
+            extensions: vec![
+                Entry {
+                    access: limited(&["foo.com"]),
+                    ..installed("bw")
+                },
+                Entry {
+                    access: limited(&["example.com"]),
+                    ..installed("kee")
+                },
+            ],
             prefs: ManagerPrefs {
-                managers: vec!["bw".to_owned()],
-                saved_access: BTreeMap::from([("bw".to_owned(), Access::All)]),
-                ..Default::default()
+                saved_access: BTreeMap::from([(
+                    "bw".to_owned(),
+                    limited(&["example.com", "foo.com"]),
+                )]),
+                ..prefs_for(&["bw", "kee"], &[("example.com", "kee")])
             },
         };
         extensions.save(profile, &registry).unwrap();
+        let wanted = limited(&["example.com", "foo.com", "bar.com"]);
         assert_eq!(
-            set_access_mode(&extensions, profile, Access::Click),
+            set_access_mode(&extensions, profile, wanted.clone()),
             Ok(true)
         );
         let read = extensions.registry(profile);
-        assert_eq!(read.prefs.saved_access["bw"], Access::Click);
-        assert_eq!(read.extensions[0].access, Access::All);
+        // The new list is what is saved; the live list is that list without
+        // the site the choice gave away.
+        assert_eq!(read.prefs.saved_access["bw"], wanted);
+        assert_eq!(read.extensions[0].access, limited(&["bar.com", "foo.com"]));
     }
 
     #[test]
