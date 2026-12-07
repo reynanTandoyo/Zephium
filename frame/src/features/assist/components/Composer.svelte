@@ -18,6 +18,7 @@
     Target02Icon,
   } from "../lib/icons";
   import AddMenu from "./AddMenu.svelte";
+  import PermissionToggle from "./PermissionToggle.svelte";
   import { parkCaret } from "$shared/lib/parked-caret";
   import { isComposing } from "$shared/lib/keyboard";
 
@@ -237,6 +238,7 @@
   {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
   <div class="bar">
     <AddMenu {session} onpick={pick} />
+    <PermissionToggle {session} />
     <span class="grow"></span>
     <span class="model">
       {#await loadModelPicker() then picker}<picker.default
