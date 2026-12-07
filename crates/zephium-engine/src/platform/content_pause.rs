@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 type ApplyPause = Rc<dyn Fn(bool)>;
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+pub(crate) type BlockEventCallback = Arc<dyn Fn(&str, &str, &str, &str, &str) + Send + Sync>;
 
 #[derive(Clone, Default)]
 pub(crate) struct ContentPause(Rc<Inner>);
@@ -16,6 +18,8 @@ pub(crate) struct ContentPause(Rc<Inner>);
 struct Inner {
     paused: Arc<AtomicBool>,
     statistics: std::cell::OnceCell<zephium_core::blocker::BlockedLoadCounter>,
+    on_block: std::cell::OnceCell<BlockEventCallback>,
+    private_partition: AtomicBool,
     callbacks: RefCell<Vec<ApplyPause>>,
 }
 
@@ -32,6 +36,26 @@ impl ContentPause {
     #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
     pub(crate) fn statistics(&self) -> Option<&zephium_core::blocker::BlockedLoadCounter> {
         self.0.statistics.get()
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn set_on_block(&self, callback: BlockEventCallback) {
+        let _ = self.0.on_block.set(callback);
+    }
+
+    #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+    pub(crate) fn on_block(&self) -> Option<BlockEventCallback> {
+        self.0.on_block.get().cloned()
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn set_private_partition(&self, private: bool) {
+        self.0.private_partition.store(private, Ordering::Relaxed);
+    }
+
+    #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+    pub(crate) fn is_private_partition(&self) -> bool {
+        self.0.private_partition.load(Ordering::Relaxed)
     }
 
     #[cfg(any(target_os = "windows", test))]
@@ -101,6 +125,31 @@ pub(crate) fn record_installed_block(
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn record_installed_block_event(
+    counter: Option<&zephium_core::blocker::BlockedLoadCounter>,
+    on_block: Option<&BlockEventCallback>,
+    private_partition: bool,
+    paused: bool,
+    installed: bool,
+    page_host: &str,
+    request_host: &str,
+    kind: &str,
+    source_list: &str,
+    rule: &str,
+) {
+    if !installed || paused {
+        return;
+    }
+    record_installed_block(counter, true);
+    if !private_partition {
+        if let Some(callback) = on_block {
+            callback(page_host, request_host, kind, source_list, rule);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,5 +193,87 @@ mod tests {
         );
         drop(second);
         assert!(pause.0.callbacks.borrow().is_empty());
+    }
+
+    #[test]
+    fn block_event_callback_respects_installed_paused_and_private_guards() {
+        let pause = ContentPause::default();
+        let counter: zephium_core::blocker::BlockedLoadCounter = Arc::default();
+        let events = Arc::new(std::sync::Mutex::new(Vec::<(String, String, String)>::new()));
+        let seen = events.clone();
+        pause.set_on_block(Arc::new(move |page, req, kind, _list, _rule| {
+            seen.lock()
+                .unwrap()
+                .push((page.to_string(), req.to_string(), kind.to_string()));
+        }));
+
+        let cb = pause.on_block();
+        pause.set_private_partition(true);
+        assert!(pause.is_private_partition());
+        pause.set_private_partition(false);
+        // Never fires when installed == false.
+        record_installed_block_event(
+            Some(&counter),
+            cb.as_ref(),
+            false,
+            false,
+            false,
+            "example.com",
+            "ads.example.com",
+            "ad",
+            "built-in",
+            "",
+        );
+        // Never fires when paused == true.
+        record_installed_block_event(
+            Some(&counter),
+            cb.as_ref(),
+            false,
+            true,
+            true,
+            "example.com",
+            "ads.example.com",
+            "ad",
+            "built-in",
+            "",
+        );
+        // Never fires for private partitions.
+        record_installed_block_event(
+            Some(&counter),
+            cb.as_ref(),
+            true,
+            false,
+            true,
+            "example.com",
+            "ads.example.com",
+            "ad",
+            "built-in",
+            "",
+        );
+        assert_eq!(counter.0.load(Ordering::Relaxed), 1);
+        assert!(events.lock().unwrap().is_empty());
+
+        // Fires when installed == true, not paused, and not private.
+        record_installed_block_event(
+            Some(&counter),
+            cb.as_ref(),
+            false,
+            false,
+            true,
+            "example.com",
+            "tracker.example.com",
+            "tracker",
+            "built-in",
+            "||tracker.example.com^",
+        );
+        assert_eq!(counter.0.load(Ordering::Relaxed), 2);
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec![(
+                "example.com".to_string(),
+                "tracker.example.com".to_string(),
+                "tracker".to_string()
+            )]
+        );
     }
 }

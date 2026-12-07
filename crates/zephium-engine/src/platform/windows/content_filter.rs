@@ -296,6 +296,19 @@ pub(crate) fn install_scoped_on_view(
     .map_err(|_| ContentRuleApplyFailure::NativeInstallation)?;
     let paused = pause.signal();
     let statistics = pause.statistics().cloned();
+    let on_block = pause.on_block();
+    let is_private_partition = pause.is_private_partition()
+        || core
+            .cast::<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_13>()
+            .ok()
+            .and_then(|c| unsafe { c.Profile() }.ok())
+            .and_then(|p| {
+                let mut priv_mode = windows_core::BOOL::default();
+                unsafe { p.IsInPrivateModeEnabled(&mut priv_mode) }
+                    .ok()
+                    .map(|()| priv_mode.as_bool())
+            })
+            .unwrap_or(false);
     let top_document = top_document.clone();
     let handler = WebResourceRequestedEventHandler::create(Box::new(move |_sender, args| {
         #[cfg(test)]
@@ -314,20 +327,61 @@ pub(crate) fn install_scoped_on_view(
             let Some(args) = args else {
                 return Ok(());
             };
-            match decide_observed_request(&args, callback_policy.as_ref(), &top_document) {
-                Some(NetworkDecision::Block) => {}
-                Some(NetworkDecision::Allow) => {
-                    #[cfg(test)]
-                    sample.outcome("allowed");
-                    return Ok(());
-                }
-                None => return Ok(()),
-            }
+            let resource_type =
+                match decide_observed_request(&args, callback_policy.as_ref(), &top_document) {
+                    Some((NetworkDecision::Block, resource_type)) => resource_type,
+                    Some((NetworkDecision::Allow, _)) => {
+                        #[cfg(test)]
+                        sample.outcome("allowed");
+                        return Ok(());
+                    }
+                    None => return Ok(()),
+                };
             if paused.load(std::sync::atomic::Ordering::Relaxed) {
                 return Ok(());
             }
             let installed = unsafe { args.SetResponse(&blocked_response) }.is_ok();
-            crate::platform::content_pause::record_installed_block(statistics.as_ref(), installed);
+            if installed && !is_private_partition && on_block.is_some() {
+                let top = top_document.current();
+                let page_host = top.as_deref().and_then(url_host_str).unwrap_or("");
+                let kind = match resource_type {
+                    NetworkResourceType::Script => "script",
+                    NetworkResourceType::Ping
+                    | NetworkResourceType::Fetch
+                    | NetworkResourceType::XmlHttpRequest => "tracker",
+                    _ => "ad",
+                };
+                REQUEST_BUFFERS
+                    .try_with(|buffers| {
+                        let req_host = buffers
+                            .try_borrow()
+                            .ok()
+                            .and_then(|b| url_host_str(&b.url).map(str::to_string));
+                        crate::platform::content_pause::record_installed_block_event(
+                            statistics.as_ref(),
+                            on_block.as_ref(),
+                            is_private_partition,
+                            paused.load(std::sync::atomic::Ordering::Relaxed),
+                            installed,
+                            page_host,
+                            req_host.as_deref().unwrap_or(""),
+                            kind,
+                            "built-in",
+                            "",
+                        );
+                    })
+                    .unwrap_or_else(|_| {
+                        crate::platform::content_pause::record_installed_block(
+                            statistics.as_ref(),
+                            installed,
+                        );
+                    });
+            } else {
+                crate::platform::content_pause::record_installed_block(
+                    statistics.as_ref(),
+                    installed,
+                );
+            }
             #[cfg(test)]
             sample.outcome(if installed {
                 "blocked"
@@ -662,7 +716,7 @@ fn decide_observed_request(
     args: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2WebResourceRequestedEventArgs,
     policy: &dyn NetworkRequestPolicy,
     top_document: &crate::platform::top_document::TopDocument,
-) -> Option<NetworkDecision> {
+) -> Option<(NetworkDecision, NetworkResourceType)> {
     REQUEST_BUFFERS
         .try_with(|buffers| {
             let mut buffers = buffers.try_borrow_mut().ok()?;
@@ -694,10 +748,26 @@ fn decide_observed_request(
             let decision = policy.decide(&request);
             #[cfg(test)]
             qualification::record_matcher(started.elapsed());
-            Some(decision)
+            Some((decision, resource_type))
         })
         .ok()
         .flatten()
+}
+
+fn url_host_str(raw: &str) -> Option<&str> {
+    let after_scheme = raw.split_once("://").map_or(raw, |(_, rest)| rest);
+    let authority = after_scheme.split(['/', '?', '#']).next()?;
+    let host_port = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host = if host_port.starts_with('[') {
+        host_port.split(']').next()?.trim_start_matches('[')
+    } else {
+        host_port.split(':').next()?
+    };
+    if host.is_empty() {
+        None
+    } else {
+        Some(host)
+    }
 }
 
 fn extract_request_into(
