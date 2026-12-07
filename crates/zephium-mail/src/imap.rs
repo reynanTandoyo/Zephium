@@ -19,10 +19,10 @@ use crate::bodystructure::{self, BodyStructureParts, PartKind, TransferEncoding}
 use crate::error::{MailError, Result};
 use crate::limits::{
     COMMAND_TIMEOUT, CONNECT_TIMEOUT, FETCH_DEADLINE, IDLE_RENEW, LIST_DEADLINE,
-    MAX_BODY_TEXT_BYTES, MAX_FETCH_OVERHEAD_BYTES, MAX_FOLDERS, MAX_FOLDER_NAME_BYTES,
-    MAX_HEADERS_REPLY_BYTES, MAX_HEADER_BYTES, MAX_INVITATION_BYTES, MAX_LIST_ANSWERS,
-    MAX_MESSAGE_BYTES, MAX_PAGE, MAX_QUERY_BYTES, MAX_REPLY_BYTES, MAX_SEARCH_HITS,
-    MAX_SEARCH_REPLY_BYTES,
+    MAX_ATTACHMENT_BYTES, MAX_BODY_TEXT_BYTES, MAX_FETCH_OVERHEAD_BYTES, MAX_FOLDERS,
+    MAX_FOLDER_NAME_BYTES, MAX_HEADERS_REPLY_BYTES, MAX_HEADER_BYTES, MAX_INVITATION_BYTES,
+    MAX_LIST_ANSWERS, MAX_MESSAGE_BYTES, MAX_PAGE, MAX_QUERY_BYTES, MAX_REPLY_BYTES,
+    MAX_SEARCH_HITS, MAX_SEARCH_REPLY_BYTES,
 };
 use crate::metered::{Metered, ReadBudget};
 use crate::mime;
@@ -1072,6 +1072,86 @@ impl ImapSession {
         Ok(raw)
     }
 
+    /// Fetches and decodes one MIME part (`BODY.PEEK[<part_id>]`) within `max_decoded_bytes`.
+    pub async fn fetch_decoded_part(
+        &mut self,
+        folder: &str,
+        uid: u32,
+        part_id: &str,
+        encoding: &TransferEncoding,
+        max_decoded_bytes: usize,
+    ) -> Result<Vec<u8>> {
+        if max_decoded_bytes == 0 {
+            return Err(MailError::InvalidInput);
+        }
+        let wire_cap = match encoding {
+            TransferEncoding::Base64 => max_decoded_bytes
+                .saturating_mul(4)
+                .saturating_div(3)
+                .saturating_add(4096),
+            TransferEncoding::QuotedPrintable => {
+                max_decoded_bytes.saturating_mul(3).saturating_add(4096)
+            }
+            _ => max_decoded_bytes.saturating_add(4096),
+        };
+        let raw = self.fetch_part(folder, uid, part_id, wire_cap).await?;
+        let decoded = decode_transfer_bytes(&raw, encoding);
+        if decoded.len() > max_decoded_bytes {
+            return Err(MailError::TooLarge);
+        }
+        Ok(decoded)
+    }
+
+    /// Fetches one attachment on demand by 1-based `BODYSTRUCTURE` part index,
+    /// returning `Ok(None)` when `BODYSTRUCTURE` is unavailable or the part is missing.
+    pub async fn fetch_attachment(
+        &mut self,
+        folder: &str,
+        uid: u32,
+        part: u32,
+    ) -> Result<Option<(AttachmentInfo, Vec<u8>)>> {
+        if uid == 0 || part == 0 {
+            return Err(MailError::InvalidInput);
+        }
+        let Some(structure) = self.fetch_body_structure(folder, uid).await? else {
+            return Ok(None);
+        };
+        if structure.truncated {
+            return Ok(None);
+        }
+        let Some(entry) = structure.parts.get((part as usize).saturating_sub(1)) else {
+            return Ok(None);
+        };
+        if !matches!(entry.kind, PartKind::Attachment | PartKind::TextCalendar) {
+            return Ok(None);
+        }
+        if entry.octets as usize > MAX_ATTACHMENT_BYTES.saturating_mul(2) {
+            return Err(MailError::TooLarge);
+        }
+        let decoded = self
+            .fetch_decoded_part(
+                folder,
+                uid,
+                &entry.section,
+                &entry.encoding,
+                MAX_ATTACHMENT_BYTES,
+            )
+            .await?;
+        let info = AttachmentInfo {
+            part,
+            filename: entry
+                .filename
+                .clone()
+                .unwrap_or_else(|| format!("attachment-{part}")),
+            content_type: entry.content_type.clone(),
+            size: u32::try_from(decoded.len()).unwrap_or(u32::MAX),
+            content_id: entry.content_id.clone(),
+            inline: false,
+            method: None,
+        };
+        Ok(Some((info, decoded)))
+    }
+
     async fn try_fetch_message_parts(
         &mut self,
         folder: &str,
@@ -1854,6 +1934,171 @@ mod tests {
         assert!(log.iter().any(|c| c.contains("BODYSTRUCTURE")));
         assert!(log.iter().any(|c| c.contains("BODY.PEEK[1]")));
         assert!(!log.iter().any(|c| c.contains("BODY.PEEK[2]")));
+        assert!(!log.iter().any(|c| c.contains("BODY.PEEK[]")));
+    }
+
+    #[tokio::test]
+    async fn fetch_attachment_downloads_base64_and_qp_and_refuses_oversized() {
+        use std::sync::{Arc, Mutex};
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let commands_seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let commands_log = Arc::clone(&commands_seen);
+
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read_half, mut write_half) = stream.into_split();
+            let mut reader = BufReader::new(read_half);
+            write_half
+                .write_all(b"* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] Ready\r\n")
+                .await
+                .unwrap();
+            let mut line = String::new();
+            while reader.read_line(&mut line).await.unwrap() > 0 {
+                let trimmed = line.trim().to_string();
+                commands_log.lock().unwrap().push(trimmed.clone());
+                let tag = trimmed.split_whitespace().next().unwrap_or("A0");
+                let upper = trimmed.to_ascii_uppercase();
+                if upper.contains(" CAPABILITY") {
+                    write_half
+                        .write_all(
+                            format!("* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n{tag} OK Capability\r\n")
+                                .as_bytes(),
+                        )
+                        .await
+                        .unwrap();
+                } else if upper.contains(" LOGIN ") {
+                    write_half
+                        .write_all(format!("{tag} OK Logged in\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                } else if upper.contains(" SELECT ") || upper.contains(" EXAMINE ") {
+                    write_half
+                        .write_all(
+                            format!(
+                                "* 1 EXISTS\r\n* FLAGS (\\Seen)\r\n* OK [UIDVALIDITY 1] UIDs valid\r\n{tag} OK [READ-ONLY] Selected\r\n"
+                            )
+                            .as_bytes(),
+                        )
+                        .await
+                        .unwrap();
+                } else if upper.contains("BODYSTRUCTURE") {
+                    let bs = r#"* 1 FETCH (UID 42 BODYSTRUCTURE (("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "7BIT" 5 1 NIL NIL NIL)("APPLICATION" "OCTET-STREAM" ("NAME" "data.bin") NIL NIL "BASE64" 8 NIL ("ATTACHMENT" ("FILENAME" "data.bin")) NIL)("TEXT" "CSV" ("NAME" "note.csv") NIL NIL "QUOTED-PRINTABLE" 12 1 NIL ("ATTACHMENT" ("FILENAME" "note.csv")) NIL) "MIXED" ("BOUNDARY" "b") NIL NIL))"#;
+                    write_half
+                        .write_all(format!("{bs}\r\n{tag} OK Fetch done\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                } else if upper.contains("BODY.PEEK[2]") {
+                    let b64 = b"aGVsbG8h"; // "hello!"
+                    write_half
+                        .write_all(
+                            format!("* 1 FETCH (UID 42 BODY[2] {{{}}}\r\n", b64.len()).as_bytes(),
+                        )
+                        .await
+                        .unwrap();
+                    write_half.write_all(b64).await.unwrap();
+                    write_half
+                        .write_all(format!(")\r\n{tag} OK Fetch done\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                } else if upper.contains("BODY.PEEK[3]") {
+                    let qp = b"a=3D1";
+                    write_half
+                        .write_all(
+                            format!("* 1 FETCH (UID 42 BODY[3] {{{}}}\r\n", qp.len()).as_bytes(),
+                        )
+                        .await
+                        .unwrap();
+                    write_half.write_all(qp).await.unwrap();
+                    write_half
+                        .write_all(format!(")\r\n{tag} OK Fetch done\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                } else if upper.contains(" LOGOUT") {
+                    write_half
+                        .write_all(format!("* BYE\r\n{tag} OK Logout\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                    break;
+                } else {
+                    write_half
+                        .write_all(format!("{tag} BAD Unexpected\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                }
+                line.clear();
+            }
+        });
+
+        struct PlainTcpConnector;
+        impl Connector for PlainTcpConnector {
+            fn connect<'a>(
+                &'a self,
+                endpoint: &'a Endpoint,
+            ) -> crate::BoxFuture<'a, Result<BoxStream>> {
+                Box::pin(async move {
+                    let stream =
+                        tokio::net::TcpStream::connect((endpoint.host.as_str(), endpoint.port))
+                            .await
+                            .map_err(|_| MailError::Offline)?;
+                    Ok(Box::new(stream) as BoxStream)
+                })
+            }
+        }
+
+        let endpoint = Endpoint {
+            host: "127.0.0.1".to_string(),
+            port,
+            security: Security::Tls,
+        };
+        let mut session = ImapSession::connect(
+            &PlainTcpConnector,
+            &endpoint,
+            "alice",
+            &Credential::Password(zeroize::Zeroizing::new("secret".to_string())),
+        )
+        .await
+        .unwrap();
+
+        let (info2, bytes2) = session
+            .fetch_attachment("INBOX", 42, 2)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(info2.filename, "data.bin");
+        assert_eq!(bytes2, b"hello!");
+
+        let (info3, bytes3) = session
+            .fetch_attachment("INBOX", 42, 3)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(info3.filename, "note.csv");
+        assert_eq!(bytes3, b"a=1");
+
+        // Missing part index falls back cleanly (Ok(None)).
+        assert!(session
+            .fetch_attachment("INBOX", 42, 99)
+            .await
+            .unwrap()
+            .is_none());
+
+        // Oversized decoded part is refused.
+        let err = session
+            .fetch_decoded_part("INBOX", 42, "2", &TransferEncoding::Base64, 3)
+            .await
+            .unwrap_err();
+        assert_eq!(err, MailError::TooLarge);
+
+        session.logout().await;
+        server.await.unwrap();
+
+        let log = commands_seen.lock().unwrap();
+        assert!(log.iter().any(|c| c.contains("BODY.PEEK[2]")));
+        assert!(log.iter().any(|c| c.contains("BODY.PEEK[3]")));
         assert!(!log.iter().any(|c| c.contains("BODY.PEEK[]")));
     }
 }

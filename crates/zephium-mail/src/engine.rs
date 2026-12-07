@@ -417,6 +417,11 @@ impl MailEngine {
         uid: u32,
         part: u32,
     ) -> Result<(AttachmentInfo, Vec<u8>)> {
+        if let Some(found) = with_session!(self, account, |session| session
+            .fetch_attachment(folder, uid, part))?
+        {
+            return Ok(found);
+        }
         let raw = with_session!(self, account, |session| session.fetch_raw(folder, uid))?;
         mime::attachment_bytes(&raw, part)
     }
