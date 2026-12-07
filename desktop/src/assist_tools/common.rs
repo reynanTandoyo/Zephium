@@ -50,6 +50,29 @@ pub(super) fn spec(
     }
 }
 
+/// A feature switched off in Settings (Calendar, Notes, Tasks) refuses its tools.
+pub(super) fn feature_gate(enabled: bool) -> Result<(), ToolRefusal> {
+    if enabled {
+        Ok(())
+    } else {
+        Err(ToolRefusal::Disabled)
+    }
+}
+
+/// A fresh request id for a write: `ask-` and 128 random bits in hex, which
+/// the notes and resource services accept as a request id (16 to 128 letters,
+/// digits and dashes).
+pub(super) fn fresh_request_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let mut bytes = [0_u8; 16];
+    // A failed system source leaves zeros; the counter still keeps ids unique
+    // within this run.
+    let _ = getrandom::fill(&mut bytes);
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("ask-{hex}-{}", COUNTER.fetch_add(1, Ordering::Relaxed))
+}
+
 /// The arguments of a tool that takes none: an empty object or `null`.
 pub(super) fn no_arguments(args: &Value) -> bool {
     match args {
@@ -104,6 +127,22 @@ mod tests {
     fn the_private_gate_refuses_only_while_private_is_in_front() {
         assert_eq!(private_gate(true), Err(ToolRefusal::Private));
         assert_eq!(private_gate(false), Ok(()));
+    }
+
+    #[test]
+    fn a_switched_off_feature_refuses_as_disabled() {
+        assert_eq!(feature_gate(false), Err(ToolRefusal::Disabled));
+        assert_eq!(feature_gate(true), Ok(()));
+    }
+
+    #[test]
+    fn request_ids_are_unique_and_valid_for_the_services() {
+        let first = fresh_request_id();
+        let second = fresh_request_id();
+        assert_ne!(first, second);
+        for id in [&first, &second] {
+            assert!(zephium_core::resources::valid_request(id), "{id}");
+        }
     }
 
     #[test]

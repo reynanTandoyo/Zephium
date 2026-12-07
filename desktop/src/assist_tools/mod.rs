@@ -16,6 +16,7 @@ use zephium_work_composition::page_assist::port::BoxFuture;
 
 mod browser;
 mod common;
+mod pdf;
 
 /// Every adapter, in the order they were registered. A tool name offered twice
 /// belongs to the first adapter that offers it.
@@ -87,7 +88,10 @@ impl AppTools for Composite {
 pub(crate) fn build(app: &tauri::AppHandle, _store: Arc<zephium_store::SqliteStore>) -> Composite {
     // One line per adapter; `vec!` rather than `Vec::new` plus `push` so the
     // list needs no lint allowance.
-    let members: Vec<Arc<dyn AppTools>> = vec![Arc::new(browser::BrowserTools::new(app.clone()))];
+    let members: Vec<Arc<dyn AppTools>> = vec![
+        Arc::new(browser::BrowserTools::new(app.clone())),
+        Arc::new(pdf::PdfTools),
+    ];
     Composite::new(members)
 }
 

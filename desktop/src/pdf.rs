@@ -59,6 +59,9 @@ struct PdfEntry {
     filename: String,
     bytes: Vec<u8>,
     source_path: Option<PathBuf>,
+    /// Opened while a private window was in front. Ask Zephium's PDF tools
+    /// never list or read such a document.
+    private: bool,
 }
 
 #[derive(Default)]
@@ -85,6 +88,7 @@ impl PdfStore {
         filename: String,
         bytes: Vec<u8>,
         source_path: Option<PathBuf>,
+        private: bool,
     ) -> Result<PdfDocumentMetaView, &'static str> {
         validate_pdf_bytes(&bytes)?;
         let id = format!("pdf-{}", self.next_id.fetch_add(1, Ordering::Relaxed));
@@ -112,9 +116,54 @@ impl PdfStore {
                 filename,
                 bytes,
                 source_path,
+                private,
             },
         );
         Ok(meta)
+    }
+
+    /// The open documents that are not private, newest first, at most `max`:
+    /// document id and file name, never a path.
+    #[cfg(any(feature = "work-product", test))]
+    fn open_documents(&self, max: usize) -> Vec<(String, String)> {
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state
+            .order
+            .iter()
+            .rev()
+            .filter_map(|id| {
+                let entry = state.entries.get(id).filter(|entry| !entry.private)?;
+                Some((id.clone(), entry.filename.clone()))
+            })
+            .take(max)
+            .collect()
+    }
+
+    /// At most `max_chars` characters of a non-private document's text from
+    /// character `from_char`, and whether more text follows.
+    #[cfg(any(feature = "work-product", test))]
+    fn text_range(
+        &self,
+        document_id: &str,
+        from_char: usize,
+        max_chars: usize,
+    ) -> Option<(String, bool)> {
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let entry = state
+            .entries
+            .get(document_id)
+            .filter(|entry| !entry.private)?;
+        let (text, extractor_cut) = extract_bounded_pdf_text(&entry.bytes, MAX_PDF_TEXT_CHARS);
+        let mut rest = text.chars().skip(from_char);
+        let window: String = rest.by_ref().take(max_chars).collect();
+        let more = rest.next().is_some() || (extractor_cut && !window.is_empty());
+        Some((window, more))
     }
 
     fn read_chunk(&self, document_id: &str, offset: u32, len: u32) -> Option<PdfChunkView> {
@@ -183,6 +232,28 @@ impl PdfStore {
 fn store() -> &'static PdfStore {
     static STORE: OnceLock<PdfStore> = OnceLock::new();
     STORE.get_or_init(PdfStore::new)
+}
+
+/// Most open documents Ask Zephium lists.
+#[cfg(feature = "work-product")]
+const MAX_ASK_DOCUMENTS: usize = 20;
+
+/// The documents Ask Zephium may see: id and file name of each open PDF that
+/// was not opened in a private window, newest first, at most 20.
+#[cfg(feature = "work-product")]
+pub(crate) fn open_documents() -> Vec<(String, String)> {
+    store().open_documents(MAX_ASK_DOCUMENTS)
+}
+
+/// Bounded text of one such document from character `from_char`, and whether
+/// more follows. `None` for a closed, unknown or private document.
+#[cfg(feature = "work-product")]
+pub(crate) fn text_of(
+    document_id: &str,
+    from_char: usize,
+    max_chars: usize,
+) -> Option<(String, bool)> {
+    store().text_range(document_id, from_char, max_chars)
 }
 
 /// Validates `%PDF-` header and upper size bound.
@@ -281,7 +352,12 @@ pub(crate) async fn pdf_open_dialog(
             .unwrap_or("document.pdf")
             .to_owned();
         store()
-            .insert(filename, bytes, Some(path))
+            .insert(
+                filename,
+                bytes,
+                Some(path),
+                crate::private_window::private_in_front(),
+            )
             .map(Some)
             .map_err(str::to_owned)
     })
@@ -419,6 +495,7 @@ mod tests {
                 "sample.pdf".into(),
                 b"%PDF-1.7\n(Hello World) Tj".to_vec(),
                 None,
+                false,
             )
             .unwrap();
         let chunk = store.read_chunk(&meta.document_id, 0, 8).unwrap();
@@ -432,6 +509,82 @@ mod tests {
         assert_eq!(extracted.text, "Hello World");
         assert!(!extracted.truncated);
         assert!(store.close(&meta.document_id));
+    }
+
+    fn pdf_with(text: &str) -> Vec<u8> {
+        format!("%PDF-1.7\n({text}) Tj").into_bytes()
+    }
+
+    #[test]
+    fn a_private_document_is_not_listed_and_not_readable() {
+        let store = PdfStore::new();
+        let open = store
+            .insert("open.pdf".into(), pdf_with("visible"), None, false)
+            .unwrap();
+        let private = store
+            .insert("secret.pdf".into(), pdf_with("hidden"), None, true)
+            .unwrap();
+        let listed = store.open_documents(20);
+        assert_eq!(
+            listed,
+            vec![(open.document_id.clone(), "open.pdf".to_owned())]
+        );
+        assert_eq!(
+            store.text_range(&open.document_id, 0, 100),
+            Some(("visible".to_owned(), false))
+        );
+        assert_eq!(store.text_range(&private.document_id, 0, 100), None);
+        // The reader itself still holds the private document.
+        assert!(store.read_chunk(&private.document_id, 0, 8).is_some());
+    }
+
+    #[test]
+    fn the_list_is_newest_first_capped_and_holds_no_path() {
+        let store = PdfStore::new();
+        let mut ids = Vec::new();
+        for n in 0..MAX_OPEN_PDFS {
+            let meta = store
+                .insert(
+                    format!("doc{n}.pdf"),
+                    pdf_with("x"),
+                    Some(PathBuf::from(format!("C:\\Users\\someone\\doc{n}.pdf"))),
+                    false,
+                )
+                .unwrap();
+            ids.push(meta.document_id);
+        }
+        let listed = store.open_documents(20);
+        assert_eq!(listed.len(), MAX_OPEN_PDFS);
+        assert_eq!(listed[0].0, *ids.last().unwrap());
+        assert!(listed.iter().all(|(_, name)| !name.contains('\\')));
+        assert_eq!(store.open_documents(3).len(), 3);
+        assert!(store.open_documents(0).is_empty());
+    }
+
+    #[test]
+    fn an_extraction_is_capped_at_max_chars_and_continues_from_a_character() {
+        let store = PdfStore::new();
+        let meta = store
+            .insert("t.pdf".into(), pdf_with(&"a".repeat(100)), None, false)
+            .unwrap();
+        let (first, more) = store.text_range(&meta.document_id, 0, 30).unwrap();
+        assert_eq!((first.len(), more), (30, true));
+        let (last, more) = store.text_range(&meta.document_id, 90, 30).unwrap();
+        assert_eq!((last.len(), more), (10, false));
+        let (none, more) = store.text_range(&meta.document_id, 500, 30).unwrap();
+        assert_eq!((none.as_str(), more), ("", false));
+    }
+
+    #[test]
+    fn a_closed_document_is_not_found() {
+        let store = PdfStore::new();
+        let meta = store
+            .insert("t.pdf".into(), pdf_with("hello"), None, false)
+            .unwrap();
+        assert!(store.close(&meta.document_id));
+        assert_eq!(store.text_range(&meta.document_id, 0, 10), None);
+        assert!(store.open_documents(20).is_empty());
+        assert_eq!(store.text_range("pdf-999", 0, 10), None);
     }
 
     #[test]
