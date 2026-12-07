@@ -4525,5 +4525,7 @@
   "ask2_session_reason_cancelled": "Cancelled",
   "ask2_session_retry": "Retry",
   "ask2_session_global_stop": "Stop all",
-  "ask2_session_queue_remove": "Remove queued message"
+  "ask2_session_queue_remove": "Remove queued message",
+  "ask2_tool_undo": "Undo",
+  "ask2_tool_undone": "Undone"
 }

@@ -4432,5 +4432,7 @@
   "ask2_session_reason_cancelled": "Скасовано",
   "ask2_session_retry": "Повторити",
   "ask2_session_global_stop": "Зупинити все",
-  "ask2_session_queue_remove": "Видалити з черги"
+  "ask2_session_queue_remove": "Видалити з черги",
+  "ask2_tool_undo": "Скасувати",
+  "ask2_tool_undone": "Скасовано"
 }

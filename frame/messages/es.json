@@ -4432,5 +4432,7 @@
   "ask2_session_reason_cancelled": "Cancelado",
   "ask2_session_retry": "Reintentar",
   "ask2_session_global_stop": "Detener todo",
-  "ask2_session_queue_remove": "Quitar mensaje en cola"
+  "ask2_session_queue_remove": "Quitar mensaje en cola",
+  "ask2_tool_undo": "Deshacer",
+  "ask2_tool_undone": "Deshecho"
 }

@@ -8,9 +8,13 @@ import ToolBlock from "../components/blocks/ToolBlock.svelte";
 import { AssistSession } from "../lib/assist-session.svelte";
 
 const decideCommand = vi.hoisted(() => vi.fn());
+const undoCommand = vi.hoisted(() => vi.fn());
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
-  return mockBindings({ pageAssistDecide: decideCommand });
+  return mockBindings({
+    pageAssistDecide: decideCommand,
+    assistUndoChange: undoCommand,
+  });
 });
 
 type Tool = PageAssistToolV1;
@@ -46,6 +50,8 @@ const savedTheme = document.documentElement.dataset.theme;
 
 beforeEach(() => {
   decideCommand.mockReset().mockResolvedValue(true);
+  undoCommand.mockReset().mockResolvedValue(true);
+  session.space = "space-1";
   session.conversation = { id: "conversation", title: null, messages: [], seq: 0 };
 });
 
@@ -380,4 +386,45 @@ test("Space on Don't send declines once, and the answer keeps its focus", async 
   await expect.element(button("Don't send")).toBeDisabled();
   await userEvent.keyboard(" ");
   expect(decideCommand).toHaveBeenCalledTimes(1);
+});
+
+test("reversible Change tool shows Undo without shifting neighbours and refuses double-undo", async () => {
+  const screen = await mount({
+    name: "bookmark_add",
+    source: "bookmarks",
+    risk: "change",
+    label: "Add bookmark",
+    rows: [{ label: "Site", value: "example.com" }],
+    body: null,
+    state: "done",
+  });
+  const { above, below } = beside(screen.container);
+  await frame();
+  const beforeAbove = rect(above);
+  const beforeBelow = rect(below);
+
+  const undoBtn = button("Undo");
+  await expect.element(undoBtn).toBeVisible();
+  await userEvent.click(undoBtn);
+  expect(undoCommand).toHaveBeenCalledExactlyOnceWith(
+    "space-1",
+    "conversation",
+    "bookmark_add-2-1",
+  );
+
+  await expect.element(button("Undone")).toBeDisabled();
+  expect(rect(above)).toEqual(beforeAbove);
+  expect(rect(below)).toEqual(beforeBelow);
+
+  // Destructive and Outward tools never show Undo
+  const destructive = await mount({
+    name: "tab_close",
+    source: "browser",
+    risk: "destructive",
+    label: "Close tab",
+    rows: [],
+    body: null,
+    state: "done",
+  });
+  expect(destructive.container.querySelector("[data-tool-undo]")).toBeNull();
 });

@@ -4432,5 +4432,7 @@
   "ask2_session_reason_cancelled": "취소됨",
   "ask2_session_retry": "다시 시도",
   "ask2_session_global_stop": "모두 중지",
-  "ask2_session_queue_remove": "대기열에서 제거"
+  "ask2_session_queue_remove": "대기열에서 제거",
+  "ask2_tool_undo": "실행 취소",
+  "ask2_tool_undone": "실행 취소됨"
 }

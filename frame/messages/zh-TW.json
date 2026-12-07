@@ -4432,5 +4432,7 @@
   "ask2_session_reason_cancelled": "已取消",
   "ask2_session_retry": "重試",
   "ask2_session_global_stop": "全部停止",
-  "ask2_session_queue_remove": "從佇列移除"
+  "ask2_session_queue_remove": "從佇列移除",
+  "ask2_tool_undo": "復原",
+  "ask2_tool_undone": "已復原"
 }

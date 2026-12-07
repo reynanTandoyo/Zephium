@@ -155,7 +155,6 @@ pub(crate) async fn page_assist_chats(caller: WebviewWindow, space: String) -> P
 /// Refuses in a private window, for invalid ids, or on replay/unknown ids.
 #[tauri::command]
 #[specta::specta]
-#[allow(dead_code)]
 pub(crate) async fn assist_undo_change(
     caller: WebviewWindow,
     space: String,

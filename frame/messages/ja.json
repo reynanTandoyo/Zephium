@@ -4432,5 +4432,7 @@
   "ask2_session_reason_cancelled": "キャンセル済み",
   "ask2_session_retry": "再試行",
   "ask2_session_global_stop": "すべて停止",
-  "ask2_session_queue_remove": "キューから削除"
+  "ask2_session_queue_remove": "キューから削除",
+  "ask2_tool_undo": "元に戻す",
+  "ask2_tool_undone": "元に戻しました"
 }

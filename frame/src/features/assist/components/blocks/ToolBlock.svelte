@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
+  import { commands } from "$shared/ipc/bindings";
   import Button from "$shared/ui/Button";
   import type {
     PageAssistBlockV1,
@@ -63,8 +64,20 @@
     Attachments: m.ask2_send_attachments,
   };
 
+  const REVERSIBLE_CHANGE_TOOLS = new Set([
+    "settings_change",
+    "bookmark_add",
+    "note_create",
+    "task_create",
+    "focus_tab",
+  ]);
   const sendCard = $derived(block.tool.name === "mail_send");
   const asking = $derived(block.tool.state === "asking");
+  const canUndo = $derived(
+    block.tool.risk === "change" &&
+      block.tool.state === "done" &&
+      REVERSIBLE_CHANGE_TOOLS.has(block.tool.name),
+  );
   const heading = $derived(sendCard ? m.ask2_send_title() : block.tool.label);
   const tag = $derived(RISK[block.tool.risk]?.() ?? null);
   const word = $derived(STATE[block.tool.state]?.() ?? null);
@@ -81,11 +94,33 @@
   // for this block; only a decision that never reached Rust brings them back.
   let answered = $state(false);
   let notSent = $state(false);
+  let undoing = $state(false);
+  let undone = $state(false);
   $effect(() => {
     void block.tool.state;
     answered = false;
     notSent = false;
+    undoing = false;
+    undone = false;
   });
+
+  async function undoChange() {
+    if (undoing || undone || inert || !canUndo) return;
+    undoing = true;
+    notSent = false;
+    const undoId =
+      block.tool.rows.find((row) => row.label === "undo_id")?.value ??
+      `${block.tool.name}-${reply}-${index}`;
+    const ok = await commands
+      .assistUndoChange(session.space ?? "", session.conversation.id, undoId)
+      .catch(() => false);
+    undoing = false;
+    if (ok) {
+      undone = true;
+    } else {
+      notSent = true;
+    }
+  }
 
   async function decide(decision: PageAssistDecisionV1) {
     if (answered || inert || !asking) return;
@@ -145,6 +180,17 @@
       </div>
     {:else}
       <p class="word" data-state={block.tool.state}>{word}</p>
+      {#if canUndo}
+        <Button
+          variant="ghost"
+          size="compact"
+          data-tool-undo
+          disabled={undoing || undone || inert}
+          onclick={() => void undoChange()}
+        >
+          {undone ? m.ask2_tool_undone() : m.ask2_tool_undo()}
+        </Button>
+      {/if}
     {/if}
   </div>
   <div class="notice-slot">
@@ -273,6 +319,8 @@
   .state {
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     min-block-size: 32px;
     min-inline-size: 0;
   }

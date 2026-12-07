@@ -125,6 +125,55 @@ pub fn decide(i: &Inputs) -> Verdict {
     }
 }
 
+/// A narrower per-session / per-site allow entry that can only permit a
+/// specific `Change`-class tool for a matching `(tool, source, site)` when untainted.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AllowEntry {
+    pub tool: String,
+    pub source: Source,
+    /// When `Some`, restricts the entry to that exact site/host.
+    pub site: Option<String>,
+}
+
+impl AllowEntry {
+    pub fn matches(&self, tool: &str, source: Source, site: Option<&str>) -> bool {
+        if self.tool != tool || self.source != source {
+            return false;
+        }
+        match (&self.site, site) {
+            (Some(expected), Some(actual)) => expected.eq_ignore_ascii_case(actual),
+            (Some(_), None) => false,
+            (None, _) => true,
+        }
+    }
+}
+
+/// Evaluates `decide(i)` and applies per-session/per-site `allows` narrowing.
+/// Allow entries never widen past `Risk::Change` (never `Destructive` or `Outward`)
+/// and never override `tainted` or missing `mail_notice_accepted`.
+pub fn decide_with_allows(
+    i: &Inputs,
+    tool: &str,
+    site: Option<&str>,
+    allows: &[AllowEntry],
+) -> Verdict {
+    let base = decide(i);
+    if base != Verdict::Ask(Ask::Action) {
+        return base;
+    }
+    if i.risk != Risk::Change || i.tainted {
+        return base;
+    }
+    if allows
+        .iter()
+        .any(|entry| entry.matches(tool, i.source, site))
+    {
+        Verdict::Run
+    } else {
+        base
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,5 +366,60 @@ mod tests {
         for mode in MODES {
             assert_eq!(Mode::from_name(mode.name()), Some(mode));
         }
+    }
+
+    #[test]
+    fn allow_entries_narrow_change_only_and_never_widen_or_override_taint() {
+        let allows = [AllowEntry {
+            tool: "bookmark_add".into(),
+            source: Source::Bookmarks,
+            site: Some("example.com".into()),
+        }];
+
+        // Matching untainted Change tool on the exact site runs in AlwaysAsk.
+        let change = inputs(Mode::AlwaysAsk, Source::Bookmarks, Risk::Change);
+        assert_eq!(
+            decide_with_allows(&change, "bookmark_add", Some("example.com"), &allows),
+            Verdict::Run
+        );
+
+        // Wrong site or wrong tool stays Ask(Action).
+        assert_eq!(
+            decide_with_allows(&change, "bookmark_add", Some("other.com"), &allows),
+            Verdict::Ask(Ask::Action)
+        );
+        assert_eq!(
+            decide_with_allows(&change, "bookmark_add", None, &allows),
+            Verdict::Ask(Ask::Action)
+        );
+        assert_eq!(
+            decide_with_allows(&change, "settings_change", Some("example.com"), &allows),
+            Verdict::Ask(Ask::Action)
+        );
+
+        // Tainted chat is never widened by allow entries.
+        let mut tainted = change;
+        tainted.tainted = true;
+        assert_eq!(
+            decide_with_allows(&tainted, "bookmark_add", Some("example.com"), &allows),
+            Verdict::Ask(Ask::Action)
+        );
+
+        // Destructive and Outward are NEVER widened even if named in an AllowEntry.
+        let wide = [AllowEntry {
+            tool: "danger_tool".into(),
+            source: Source::Browser,
+            site: None,
+        }];
+        let destructive = inputs(Mode::AlwaysAllow, Source::Browser, Risk::Destructive);
+        assert_eq!(
+            decide_with_allows(&destructive, "danger_tool", Some("example.com"), &wide),
+            Verdict::Ask(Ask::Action)
+        );
+        let outward = inputs(Mode::AlwaysAllow, Source::Browser, Risk::Outward);
+        assert_eq!(
+            decide_with_allows(&outward, "danger_tool", Some("example.com"), &wide),
+            Verdict::Ask(Ask::Action)
+        );
     }
 }

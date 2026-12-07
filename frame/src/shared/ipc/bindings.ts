@@ -431,6 +431,11 @@ export const commands = {
 	 *  Empty while a private window is in front or without a service.
 	 */
 	pageAssistChats: (space: string) => __TAURI_INVOKE<PageAssistChatsV1>("page_assist_chats", { space }),
+	/**
+	 *  Undoes a reversible Ask Change tool action by its opaque undo id.
+	 *  Refuses in a private window, for invalid ids, or on replay/unknown ids.
+	 */
+	assistUndoChange: (space: string, conversation: string, undoId: string) => __TAURI_INVOKE<boolean>("assist_undo_change", { space, conversation, undoId }),
 	/**  The person picks an element on the tab; resolves when they pick or cancel. */
 	pageAssistPick: (space: string, tab: string) => __TAURI_INVOKE<PageAssistPickResponseV1>("page_assist_pick", { space, tab }),
 	/**  Ends a pick in progress. */

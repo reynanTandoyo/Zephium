@@ -2126,6 +2126,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             assist_v2::page_assist_permission,
             assist_v2::page_assist_compact,
             assist_v2::page_assist_chats,
+            assist_v2::assist_undo_change,
             page_assist::page_assist_pick,
             page_assist::page_assist_pick_cancel,
             page_assist::page_assist_detach,

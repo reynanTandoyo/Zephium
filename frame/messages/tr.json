@@ -4432,5 +4432,7 @@
   "ask2_session_reason_cancelled": "İptal edildi",
   "ask2_session_retry": "Yeniden dene",
   "ask2_session_global_stop": "Tümünü durdur",
-  "ask2_session_queue_remove": "Kuyruktan kaldır"
+  "ask2_session_queue_remove": "Kuyruktan kaldır",
+  "ask2_tool_undo": "Geri al",
+  "ask2_tool_undone": "Geri alındı"
 }

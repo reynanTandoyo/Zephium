@@ -4432,5 +4432,7 @@
   "ask2_session_reason_cancelled": "Abgebrochen",
   "ask2_session_retry": "Erneut",
   "ask2_session_global_stop": "Alle stoppen",
-  "ask2_session_queue_remove": "Nachricht aus Warteschlange entfernen"
+  "ask2_session_queue_remove": "Nachricht aus Warteschlange entfernen",
+  "ask2_tool_undo": "Rückgängig",
+  "ask2_tool_undone": "Rückgängig gemacht"
 }
