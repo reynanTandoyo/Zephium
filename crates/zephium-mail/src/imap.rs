@@ -6,26 +6,29 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use async_imap::imap_proto::types::{MailboxDatum, NameAttribute, Response, Status};
+use async_imap::imap_proto::types::{MailboxDatum, NameAttribute, Response, SectionPath, Status};
 use async_imap::types::Flag;
 use async_imap::{Client, Session};
+use base64::Engine;
 use futures::TryStreamExt;
 use tokio::sync::Notify;
 use tokio::time::timeout;
 
 use crate::auth::{Credential, XOauth2};
+use crate::bodystructure::{self, BodyStructureParts, PartKind, TransferEncoding};
 use crate::error::{MailError, Result};
 use crate::limits::{
     COMMAND_TIMEOUT, CONNECT_TIMEOUT, FETCH_DEADLINE, IDLE_RENEW, LIST_DEADLINE,
-    MAX_FETCH_OVERHEAD_BYTES, MAX_FOLDERS, MAX_FOLDER_NAME_BYTES, MAX_HEADERS_REPLY_BYTES,
-    MAX_LIST_ANSWERS, MAX_MESSAGE_BYTES, MAX_PAGE, MAX_QUERY_BYTES, MAX_REPLY_BYTES,
-    MAX_SEARCH_HITS, MAX_SEARCH_REPLY_BYTES,
+    MAX_BODY_TEXT_BYTES, MAX_FETCH_OVERHEAD_BYTES, MAX_FOLDERS, MAX_FOLDER_NAME_BYTES,
+    MAX_HEADERS_REPLY_BYTES, MAX_HEADER_BYTES, MAX_INVITATION_BYTES, MAX_LIST_ANSWERS,
+    MAX_MESSAGE_BYTES, MAX_PAGE, MAX_QUERY_BYTES, MAX_REPLY_BYTES, MAX_SEARCH_HITS,
+    MAX_SEARCH_REPLY_BYTES,
 };
 use crate::metered::{Metered, ReadBudget};
 use crate::mime;
 use crate::model::{
-    Endpoint, FlagKind, Flags, Folder, FolderCounts, FolderRole, HeaderPage, MessageBody,
-    MessageHeader, Security, WatchOutcome,
+    AttachmentInfo, Endpoint, FlagKind, Flags, Folder, FolderCounts, FolderRole, HeaderPage,
+    MessageBody, MessageHeader, Security, WatchOutcome,
 };
 use crate::transport::{BoxStream, Connector};
 use crate::utf7;
@@ -978,8 +981,195 @@ impl ImapSession {
         Ok(raw)
     }
 
-    /// Fetches and parses one message.
+    /// Queries `BODYSTRUCTURE` for one message and walks it within strict bounds.
+    pub async fn fetch_body_structure(
+        &mut self,
+        folder: &str,
+        uid: u32,
+    ) -> Result<Option<BodyStructureParts>> {
+        if uid == 0 {
+            return Err(MailError::InvalidInput);
+        }
+        self.select(folder, false).await?;
+        self.arm(MAX_REPLY_BYTES);
+        let mut parsed = None;
+        {
+            let stream = timeout(
+                COMMAND_TIMEOUT,
+                self.session
+                    .uid_fetch(uid.to_string(), "(UID BODYSTRUCTURE)"),
+            )
+            .await?
+            .map_err(MailError::from)?;
+            futures::pin_mut!(stream);
+            while let Some(fetch) = timeout(COMMAND_TIMEOUT, stream.try_next())
+                .await?
+                .map_err(MailError::from)?
+            {
+                if fetch.uid == Some(uid) {
+                    if let Some(bs) = fetch.bodystructure() {
+                        parsed = Some(bodystructure::extract_parts(bs));
+                    }
+                }
+            }
+        }
+        self.drain_unsolicited();
+        Ok(parsed)
+    }
+
+    /// Fetches one bounded `BODY.PEEK[<section>]` part for `uid` in `folder`.
+    pub async fn fetch_part(
+        &mut self,
+        folder: &str,
+        uid: u32,
+        section: &str,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>> {
+        if uid == 0 || max_bytes == 0 || !is_valid_section(section) {
+            return Err(MailError::InvalidInput);
+        }
+        self.select(folder, false).await?;
+        self.fetch_part_selected(uid, section, max_bytes).await
+    }
+
+    async fn fetch_part_selected(
+        &mut self,
+        uid: u32,
+        section: &str,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>> {
+        let mut raw = None;
+        self.arm(max_bytes as u64 + MAX_FETCH_OVERHEAD_BYTES);
+        let query = format!("(UID BODY.PEEK[{section}])");
+        let downloading = async {
+            let stream = timeout(
+                COMMAND_TIMEOUT * 4,
+                self.session.uid_fetch(uid.to_string(), &query),
+            )
+            .await?
+            .map_err(MailError::from)?;
+            futures::pin_mut!(stream);
+            while let Some(fetch) = timeout(COMMAND_TIMEOUT * 4, stream.try_next())
+                .await?
+                .map_err(MailError::from)?
+            {
+                if fetch.uid == Some(uid) {
+                    raw = extract_section_bytes(&fetch, section);
+                }
+            }
+            Ok::<(), MailError>(())
+        };
+        let downloaded = timeout(FETCH_DEADLINE, downloading).await;
+        if self.is_poisoned() {
+            return Err(MailError::TooLarge);
+        }
+        downloaded??;
+        self.drain_unsolicited();
+        let raw = raw.ok_or(MailError::NotFound)?;
+        if raw.len() > max_bytes {
+            return Err(MailError::TooLarge);
+        }
+        Ok(raw)
+    }
+
+    async fn try_fetch_message_parts(
+        &mut self,
+        folder: &str,
+        uid: u32,
+    ) -> Result<Option<MessageBody>> {
+        let Some(structure) = self.fetch_body_structure(folder, uid).await? else {
+            return Ok(None);
+        };
+        if structure.truncated || structure.parts.is_empty() {
+            return Ok(None);
+        }
+        let header_bytes = self
+            .fetch_part_selected(uid, "HEADER", MAX_HEADER_BYTES)
+            .await?;
+        let mut header = mime::parse_list_header(&header_bytes, None)?;
+        header.uid = uid;
+
+        let mut text = None;
+        let mut html = None;
+        let mut truncated = false;
+        let mut attachments = Vec::new();
+
+        for (idx, part) in structure.parts.iter().enumerate() {
+            let part_index = u32::try_from(idx + 1).unwrap_or(u32::MAX);
+            match part.kind {
+                PartKind::TextPlain if text.is_none() => {
+                    let cap = MAX_BODY_TEXT_BYTES.saturating_mul(2).max(4096);
+                    let raw = self.fetch_part_selected(uid, &part.section, cap).await?;
+                    let (decoded, cut) =
+                        decode_text_part(&raw, &part.encoding, MAX_BODY_TEXT_BYTES);
+                    text = Some(decoded);
+                    truncated |= cut;
+                }
+                PartKind::TextHtml if html.is_none() => {
+                    let cap = MAX_BODY_TEXT_BYTES.saturating_mul(2).max(4096);
+                    let raw = self.fetch_part_selected(uid, &part.section, cap).await?;
+                    let (decoded, cut) =
+                        decode_text_part(&raw, &part.encoding, MAX_BODY_TEXT_BYTES);
+                    html = Some(decoded);
+                    truncated |= cut;
+                }
+                PartKind::TextCalendar => {
+                    let raw = self
+                        .fetch_part_selected(uid, &part.section, MAX_INVITATION_BYTES)
+                        .await?;
+                    let decoded = decode_transfer_bytes(&raw, &part.encoding);
+                    attachments.push(AttachmentInfo {
+                        part: part_index,
+                        filename: part
+                            .filename
+                            .clone()
+                            .unwrap_or_else(|| "invite.ics".to_string()),
+                        content_type: part.content_type.clone(),
+                        size: u32::try_from(decoded.len()).unwrap_or(u32::MAX),
+                        content_id: part.content_id.clone(),
+                        inline: false,
+                        method: None,
+                    });
+                }
+                PartKind::Attachment => {
+                    attachments.push(AttachmentInfo {
+                        part: part_index,
+                        filename: part
+                            .filename
+                            .clone()
+                            .unwrap_or_else(|| format!("attachment-{part_index}")),
+                        content_type: part.content_type.clone(),
+                        size: part.octets,
+                        content_id: part.content_id.clone(),
+                        inline: false,
+                        method: None,
+                    });
+                }
+                PartKind::TextPlain | PartKind::TextHtml | PartKind::Other => {}
+            }
+        }
+
+        if text.is_none() && html.is_none() && attachments.is_empty() {
+            return Ok(None);
+        }
+
+        Ok(Some(MessageBody {
+            header,
+            reply_to: Vec::new(),
+            text,
+            html,
+            truncated,
+            attachments,
+            inline_images: Vec::new(),
+        }))
+    }
+
+    /// Fetches and parses one message, fetching only text/calendar parts when
+    /// `BODYSTRUCTURE` is available and falling back to full `fetch_raw`.
     pub async fn fetch_message(&mut self, folder: &str, uid: u32) -> Result<MessageBody> {
+        if let Ok(Some(body)) = self.try_fetch_message_parts(folder, uid).await {
+            return Ok(body);
+        }
         let raw = self.fetch_raw(folder, uid).await?;
         let mut body = mime::parse_message(&raw)?;
         body.header.uid = uid;
@@ -1324,6 +1514,92 @@ impl ImapSession {
     }
 }
 
+fn extract_section_bytes(fetch: &async_imap::types::Fetch, section: &str) -> Option<Vec<u8>> {
+    if section == "HEADER" {
+        return fetch.header().map(<[u8]>::to_vec);
+    }
+    let nums: std::result::Result<Vec<u32>, _> =
+        section.split('.').map(str::parse::<u32>).collect();
+    let path = SectionPath::Part(nums.ok()?, None);
+    fetch.section(&path).map(<[u8]>::to_vec)
+}
+
+fn is_valid_section(section: &str) -> bool {
+    section == "HEADER"
+        || (!section.is_empty()
+            && section.len() <= 64
+            && section
+                .split('.')
+                .all(|seg| !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_digit())))
+}
+
+fn decode_transfer_bytes(raw: &[u8], encoding: &TransferEncoding) -> Vec<u8> {
+    match encoding {
+        TransferEncoding::Base64 => {
+            let filtered: Vec<u8> = raw
+                .iter()
+                .copied()
+                .filter(|b| !b.is_ascii_whitespace())
+                .collect();
+            base64::engine::general_purpose::STANDARD
+                .decode(&filtered)
+                .unwrap_or_else(|_| raw.to_vec())
+        }
+        TransferEncoding::QuotedPrintable => decode_quoted_printable(raw),
+        TransferEncoding::SevenBit
+        | TransferEncoding::EightBit
+        | TransferEncoding::Binary
+        | TransferEncoding::Other(_) => raw.to_vec(),
+    }
+}
+
+fn decode_text_part(raw: &[u8], encoding: &TransferEncoding, max_bytes: usize) -> (String, bool) {
+    let decoded = decode_transfer_bytes(raw, encoding);
+    let truncated = decoded.len() > max_bytes;
+    let slice = if truncated {
+        &decoded[..max_bytes]
+    } else {
+        &decoded[..]
+    };
+    (String::from_utf8_lossy(slice).into_owned(), truncated)
+}
+
+fn decode_quoted_printable(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        if input[i] == b'=' {
+            if i + 2 < input.len() && input[i + 1] == b'\r' && input[i + 2] == b'\n' {
+                i += 3;
+                continue;
+            }
+            if i + 1 < input.len() && input[i + 1] == b'\n' {
+                i += 2;
+                continue;
+            }
+            if i + 2 < input.len() {
+                if let (Some(hi), Some(lo)) = (hex_val(input[i + 1]), hex_val(input[i + 2])) {
+                    out.push((hi << 4) | lo);
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(input[i]);
+        i += 1;
+    }
+    out
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1427,5 +1703,157 @@ mod tests {
         assert_eq!(wire_name("Entwürfe").unwrap(), "Entw&APw-rfe");
         assert_eq!(wire_name("a\r\nb"), Err(MailError::InvalidInput));
         assert_eq!(wire_name(""), Err(MailError::InvalidInput));
+    }
+
+    #[tokio::test]
+    async fn fetch_message_skips_attachment_bytes_when_bodystructure_present() {
+        use std::sync::{Arc, Mutex};
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let commands_seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let commands_log = Arc::clone(&commands_seen);
+
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read_half, mut write_half) = stream.into_split();
+            let mut reader = BufReader::new(read_half);
+            write_half
+                .write_all(b"* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] Ready\r\n")
+                .await
+                .unwrap();
+            let mut line = String::new();
+            while reader.read_line(&mut line).await.unwrap() > 0 {
+                let trimmed = line.trim().to_string();
+                commands_log.lock().unwrap().push(trimmed.clone());
+                let tag = trimmed.split_whitespace().next().unwrap_or("A0");
+                let upper = trimmed.to_ascii_uppercase();
+                if upper.contains(" CAPABILITY") {
+                    write_half
+                        .write_all(
+                            format!("* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n{tag} OK Capability\r\n")
+                                .as_bytes(),
+                        )
+                        .await
+                        .unwrap();
+                } else if upper.contains(" LOGIN ") {
+                    write_half
+                        .write_all(format!("{tag} OK Logged in\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                } else if upper.contains(" SELECT ") || upper.contains(" EXAMINE ") {
+                    write_half
+                        .write_all(
+                            format!(
+                                "* 1 EXISTS\r\n* FLAGS (\\Seen)\r\n* OK [UIDVALIDITY 1] UIDs valid\r\n{tag} OK [READ-ONLY] Selected\r\n"
+                            )
+                            .as_bytes(),
+                        )
+                        .await
+                        .unwrap();
+                } else if upper.contains("BODYSTRUCTURE") {
+                    let bs = r#"* 1 FETCH (UID 42 BODYSTRUCTURE (("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "7BIT" 11 1 NIL NIL NIL)("APPLICATION" "PDF" ("NAME" "big.pdf") NIL NIL "BASE64" 5242880 NIL ("ATTACHMENT" ("FILENAME" "big.pdf")) NIL) "MIXED" ("BOUNDARY" "b") NIL NIL))"#;
+                    write_half
+                        .write_all(format!("{bs}\r\n{tag} OK Fetch done\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                } else if upper.contains("BODY.PEEK[HEADER]") {
+                    let hdr = b"From: alice@example.com\r\nSubject: Lazy test\r\n\r\n";
+                    write_half
+                        .write_all(
+                            format!("* 1 FETCH (UID 42 BODY[HEADER] {{{}}}\r\n", hdr.len())
+                                .as_bytes(),
+                        )
+                        .await
+                        .unwrap();
+                    write_half.write_all(hdr).await.unwrap();
+                    write_half
+                        .write_all(format!(")\r\n{tag} OK Fetch done\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                } else if upper.contains("BODY.PEEK[1]") {
+                    let txt = b"Hello lazy!";
+                    write_half
+                        .write_all(
+                            format!("* 1 FETCH (UID 42 BODY[1] {{{}}}\r\n", txt.len()).as_bytes(),
+                        )
+                        .await
+                        .unwrap();
+                    write_half.write_all(txt).await.unwrap();
+                    write_half
+                        .write_all(format!(")\r\n{tag} OK Fetch done\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                } else if upper.contains(" LOGOUT") {
+                    write_half
+                        .write_all(format!("* BYE\r\n{tag} OK Logout\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                    break;
+                } else {
+                    write_half
+                        .write_all(format!("{tag} BAD Unexpected\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                }
+                line.clear();
+            }
+        });
+
+        struct PlainTcpConnector;
+        impl Connector for PlainTcpConnector {
+            fn connect<'a>(
+                &'a self,
+                endpoint: &'a Endpoint,
+            ) -> crate::BoxFuture<'a, Result<BoxStream>> {
+                Box::pin(async move {
+                    let stream =
+                        tokio::net::TcpStream::connect((endpoint.host.as_str(), endpoint.port))
+                            .await
+                            .map_err(|_| MailError::Offline)?;
+                    Ok(Box::new(stream) as BoxStream)
+                })
+            }
+        }
+
+        let endpoint = Endpoint {
+            host: "127.0.0.1".to_string(),
+            port,
+            security: Security::Tls,
+        };
+        let mut session = ImapSession::connect(
+            &PlainTcpConnector,
+            &endpoint,
+            "alice",
+            &Credential::Password(zeroize::Zeroizing::new("secret".to_string())),
+        )
+        .await
+        .unwrap();
+
+        let body = session
+            .fetch_message("INBOX", 42)
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "fetch_message failed: {e:?}; commands seen: {:?}",
+                    commands_seen.lock().unwrap()
+                )
+            });
+        assert_eq!(body.text.as_deref(), Some("Hello lazy!"));
+        assert_eq!(body.attachments.len(), 1);
+        assert_eq!(body.attachments[0].filename, "big.pdf");
+        assert_eq!(body.attachments[0].size, 5_242_880);
+        assert_eq!(body.attachments[0].part, 2);
+
+        session.logout().await;
+        server.await.unwrap();
+
+        let log = commands_seen.lock().unwrap();
+        assert!(log.iter().any(|c| c.contains("BODYSTRUCTURE")));
+        assert!(log.iter().any(|c| c.contains("BODY.PEEK[1]")));
+        assert!(!log.iter().any(|c| c.contains("BODY.PEEK[2]")));
+        assert!(!log.iter().any(|c| c.contains("BODY.PEEK[]")));
     }
 }
