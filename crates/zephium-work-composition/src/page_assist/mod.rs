@@ -248,6 +248,34 @@ impl Live {
     }
 }
 
+/// An estimate of the tokens the model would be sent again for `live`: the
+/// checkpoint's summary and every message after it.
+fn replay_tokens_of(live: &Live) -> u32 {
+    use zephium_page_assist::context::estimate_tokens;
+    let base = live.conversation.base();
+    let skip = live.checkpoint.as_ref().map_or(0, |checkpoint| {
+        usize::try_from(checkpoint.up_to.saturating_sub(base)).unwrap_or(usize::MAX)
+    });
+    let summary = live
+        .checkpoint
+        .as_ref()
+        .map_or(0, |checkpoint| estimate_tokens(&checkpoint.summary));
+    live.conversation
+        .all_messages()
+        .skip(skip)
+        .map(|message| match message {
+            PageAssistMessageV1::Person { text, .. } => estimate_tokens(text),
+            PageAssistMessageV1::Reply { blocks, .. } => blocks
+                .iter()
+                .map(|block| match block {
+                    PageAssistBlockV1::Text { text, .. } => estimate_tokens(text),
+                    _ => 0,
+                })
+                .fold(0, u32::saturating_add),
+        })
+        .fold(summary, u32::saturating_add)
+}
+
 /// Whether `message` is a reply that called a Mail tool.
 fn message_called_mail_tool(message: &PageAssistMessageV1) -> bool {
     match message {
@@ -1596,28 +1624,16 @@ impl PageAssist {
     /// The context meter of a chat: the last call's input tokens, or an
     /// estimate from its text before any call ran.
     fn context_of(&self, live: &Live) -> PageAssistContextV1 {
-        use zephium_page_assist::context::{effective_limit, estimate_tokens};
+        use zephium_page_assist::context::effective_limit;
         let limit = if live.limit > 0 {
             live.limit
         } else {
             effective_limit(self.ports().settings.auto_compact_tokens(), 0)
         };
         let estimate = live.last_input_tokens.is_none();
-        let used = live.last_input_tokens.unwrap_or_else(|| {
-            live.conversation
-                .all_messages()
-                .map(|message| match message {
-                    PageAssistMessageV1::Person { text, .. } => estimate_tokens(text),
-                    PageAssistMessageV1::Reply { blocks, .. } => blocks
-                        .iter()
-                        .map(|block| match block {
-                            PageAssistBlockV1::Text { text, .. } => estimate_tokens(text),
-                            _ => 0,
-                        })
-                        .fold(0, u32::saturating_add),
-                })
-                .fold(0, u32::saturating_add)
-        });
+        let used = live
+            .last_input_tokens
+            .unwrap_or_else(|| replay_tokens_of(live));
         PageAssistContextV1 {
             used_tokens: used,
             limit_tokens: limit,
@@ -1626,6 +1642,134 @@ impl PageAssist {
             checkpoint: live.checkpoint.is_some(),
             tainted: live.mail_read,
         }
+    }
+
+    /// The input tokens of the chat's latest model call, when one ran.
+    pub(crate) fn last_input_tokens(&self, conversation: &str) -> Option<u32> {
+        self.state()
+            .live
+            .get(conversation)
+            .and_then(|live| live.last_input_tokens)
+    }
+
+    /// An estimate of the tokens the chat's next call replays.
+    pub(crate) fn replay_tokens(&self, conversation: &str) -> u32 {
+        self.state()
+            .live
+            .get(conversation)
+            .map_or(0, replay_tokens_of)
+    }
+
+    /// Marks a compaction as running or finished and tells the panel.
+    pub(crate) fn set_compacting(&self, conversation: &str, compacting: bool) {
+        if let Some(live) = self.state().live.get_mut(conversation) {
+            live.compacting = compacting;
+        }
+        self.emit_context(conversation);
+    }
+
+    /// Keeps a new checkpoint: the meter restarts from an estimate of the
+    /// shorter replay until the next call reports its own count.
+    pub(crate) fn set_checkpoint(
+        &self,
+        conversation: &str,
+        checkpoint: zephium_page_assist::context::Checkpoint,
+    ) {
+        if let Some(live) = self.state().live.get_mut(conversation) {
+            live.checkpoint = Some(checkpoint);
+            live.last_input_tokens = None;
+        }
+        self.emit_context(conversation);
+    }
+
+    /// Summarizes the older exchanges of the chat `id` into a checkpoint, on
+    /// request. The transcript stays whole; a refusal or failure changes
+    /// nothing. Refused while the chat is answering, with AI off, with no model
+    /// and in a private window.
+    pub async fn compact(&self, space: &str, id: &str) -> Result<(), PageAssistFaultV1> {
+        let profile = self
+            .ports()
+            .tabs
+            .profile(space)
+            .ok_or(PageAssistFaultV1::Invalid)?;
+        let private = self.ports().tabs.list(&profile, space).iter().any(|tab| {
+            self.ports()
+                .page
+                .facts(&tab.id)
+                .is_some_and(|facts| facts.private)
+        });
+        if private {
+            return Err(PageAssistFaultV1::Private);
+        }
+        if !self.ports().settings.ai_enabled(&profile) {
+            return Err(PageAssistFaultV1::AiOff);
+        }
+        if self.ports().models.entry(&profile).await.is_none() {
+            return Err(PageAssistFaultV1::NoModel);
+        }
+        let in_space = {
+            let state = self.state();
+            state.current.get(space).map(String::as_str) == Some(id)
+                && state
+                    .live
+                    .get(id)
+                    .is_some_and(|live| live.profile == profile)
+        };
+        if !in_space && !self.open_tabs(profile).iter().any(|tab| tab.id == id) {
+            return Err(PageAssistFaultV1::Invalid);
+        }
+        if !self.state().live.contains_key(id) {
+            let live = self
+                .load_chat(profile, id, space)
+                .ok_or(PageAssistFaultV1::Invalid)?;
+            self.state().live.entry(id.to_owned()).or_insert(live);
+        }
+        let model = self
+            .ports()
+            .models
+            .resolve(&profile)
+            .await
+            .map_err(fault::model_fault)?;
+        let cancel = Arc::new(Cancel::default());
+        {
+            let mut state = self.state();
+            if state.running.contains_key(id) {
+                return Err(PageAssistFaultV1::Busy);
+            }
+            if !state
+                .live
+                .get(id)
+                .is_some_and(|live| live.profile == profile)
+            {
+                return Err(PageAssistFaultV1::Invalid);
+            }
+            state.running.insert(
+                id.to_owned(),
+                Running {
+                    reply: 0,
+                    cancel: cancel.clone(),
+                    decision: None,
+                    resume: None,
+                    leased: Arc::new(AtomicBool::new(false)),
+                    took_over: Arc::new(AtomicBool::new(false)),
+                    acting: None,
+                },
+            );
+        }
+        self.emit_tabs(profile);
+        let result = agent::compact_core(self, id, &model, &cancel).await;
+        {
+            let mut state = self.state();
+            if state
+                .running
+                .get(id)
+                .is_some_and(|running| Arc::ptr_eq(&running.cancel, &cancel))
+            {
+                state.running.remove(id);
+            }
+        }
+        self.emit_tabs(profile);
+        result
     }
 
     /// Tells every Space showing `conversation` how full its context is.

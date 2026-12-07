@@ -451,12 +451,23 @@ impl Reply {
     }
 
     fn history(&self) -> Vec<WorkModelMessage> {
+        let checkpoint;
+        let skip_messages;
         let messages = {
             let mut state = self.service.state();
             let Some(live) = state.live.get_mut(&self.conversation) else {
                 return Vec::new();
             };
-            let messages = live.conversation.messages().to_vec();
+            // Every message the chat holds in memory, not only the panel's newest
+            // ones: the model replays everything after the latest checkpoint.
+            let messages: Vec<PageAssistMessageV1> =
+                live.conversation.all_messages().cloned().collect();
+            let skip = live.checkpoint.as_ref().map_or(0, |checkpoint| {
+                usize::try_from(checkpoint.up_to.saturating_sub(live.conversation.base()))
+                    .unwrap_or(usize::MAX)
+            });
+            checkpoint = live.checkpoint.clone();
+            skip_messages = skip;
             let mut sites = std::collections::BTreeSet::new();
             let mut unknown = false;
             for message in &messages {
@@ -495,7 +506,7 @@ impl Reply {
             messages
         };
         let mut model = Vec::new();
-        for exchange in prompt::history(&messages) {
+        for exchange in prompt::history_after(&messages, skip_messages, checkpoint.as_ref()) {
             model.push(WorkModelMessage::User(vec![WorkModelPart::Text(
                 exchange.person,
             )]));
@@ -619,6 +630,169 @@ fn add_usage(total: &mut WorkModelUsage, usage: &WorkModelUsage) {
     };
 }
 
+const SUMMARY_SYSTEM: &str = "You write short summaries of conversations for the assistant's own \
+later use. Reply with the summary text only.";
+
+/// One summary call: no tools, bounded, and cut short when `cancel` fires.
+async fn summary_call(
+    model: &ResolvedModel,
+    request_text: String,
+    cancel: &Cancel,
+) -> Result<String, PageAssistFaultV1> {
+    let request = WorkModelRequest {
+        image_fence: None,
+        cache_key: None,
+        model: model.entry.model.clone(),
+        system: vec![WorkModelSystemBlock {
+            text: SUMMARY_SYSTEM.to_owned(),
+            cache: false,
+        }],
+        tools: Vec::new(),
+        messages: vec![WorkModelMessage::User(vec![WorkModelPart::Text(
+            request_text,
+        )])],
+        max_output_tokens: 4_000.min(model.entry.max_output.max(1_024)),
+        reasoning: None,
+        native_search: false,
+        parallel_tools: false,
+        tool_choice: WorkModelToolChoice::Auto,
+        volatile_tail: 0,
+    };
+    let ignore = |_event: WorkModelEvent| {};
+    let call = tokio::time::timeout(CALL_OVERALL_TIMEOUT, model.client.call(request, &ignore));
+    let outcome = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return Err(PageAssistFaultV1::Unavailable),
+        outcome = call => outcome,
+    };
+    match outcome {
+        Ok(Ok(outcome)) => Ok(outcome
+            .assistant
+            .iter()
+            .filter_map(|part| match part {
+                WorkModelPart::Text(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("")),
+        Ok(Err(error)) => Err(fault::model_fault(error)),
+        Err(_) => Err(PageAssistFaultV1::TimedOut),
+    }
+}
+
+/// Summarizes the older exchanges of `conversation` into one checkpoint and
+/// stores it. The transcript is never touched: a failure, a cancel or a
+/// refusal by the store leaves the previous checkpoint as it was.
+pub(super) async fn compact_core(
+    service: &PageAssist,
+    conversation: &str,
+    model: &ResolvedModel,
+    cancel: &Cancel,
+) -> Result<(), PageAssistFaultV1> {
+    service.set_compacting(conversation, true);
+    let result = compact_rounds(service, conversation, model, cancel).await;
+    service.set_compacting(conversation, false);
+    result
+}
+
+async fn compact_rounds(
+    service: &PageAssist,
+    conversation: &str,
+    model: &ResolvedModel,
+    cancel: &Cancel,
+) -> Result<(), PageAssistFaultV1> {
+    use zephium_page_assist::compact;
+    use zephium_page_assist::context::{effective_limit, estimate_tokens};
+    let limit = effective_limit(
+        service.ports().settings.auto_compact_tokens(),
+        model.entry.context_window,
+    );
+    let (profile, messages, base, checkpoint) = {
+        let state = service.state();
+        let live = state
+            .live
+            .get(conversation)
+            .ok_or(PageAssistFaultV1::Invalid)?;
+        (
+            live.profile,
+            live.conversation
+                .all_messages()
+                .cloned()
+                .collect::<Vec<PageAssistMessageV1>>(),
+            live.conversation.base(),
+            live.checkpoint.clone(),
+        )
+    };
+    let skip = checkpoint.as_ref().map_or(0, |checkpoint| {
+        usize::try_from(checkpoint.up_to.saturating_sub(base)).unwrap_or(usize::MAX)
+    });
+    // Each answered exchange with the message count it ends at.
+    let mut pairs: Vec<(usize, prompt::Exchange)> = Vec::new();
+    let mut person: Option<usize> = None;
+    for (index, message) in messages.iter().enumerate().skip(skip) {
+        match message {
+            PageAssistMessageV1::Person { .. } => person = Some(index),
+            PageAssistMessageV1::Reply { .. } => {
+                if let Some(start) = person.take() {
+                    let exchange = prompt::history_after(&messages[start..=index], 0, None)
+                        .into_iter()
+                        .next();
+                    if let Some(exchange) = exchange {
+                        pairs.push((index + 1, exchange));
+                    }
+                }
+            }
+        }
+    }
+    let exchanges: Vec<prompt::Exchange> =
+        pairs.iter().map(|(_, exchange)| exchange.clone()).collect();
+    let plan = compact::plan(&exchanges, limit).ok_or(PageAssistFaultV1::Invalid)?;
+    let mut previous = checkpoint
+        .as_ref()
+        .map(|checkpoint| checkpoint.summary.clone());
+    for range in &plan.rounds {
+        let request = compact::request(previous.as_deref(), &exchanges[range.clone()]);
+        let raw = summary_call(model, request, cancel).await?;
+        previous = Some(compact::accept(&raw).ok_or(PageAssistFaultV1::NoAnswer)?);
+    }
+    let summary = previous.ok_or(PageAssistFaultV1::NoAnswer)?;
+    let covered_end = plan
+        .covered
+        .checked_sub(1)
+        .and_then(|last| pairs.get(last))
+        .map(|(end, _)| *end)
+        .ok_or(PageAssistFaultV1::Invalid)?;
+    let up_to = base.saturating_add(u32::try_from(covered_end).unwrap_or(u32::MAX));
+    // The store takes a checkpoint only over messages it holds.
+    service.persist(conversation);
+    let stored = {
+        let state = service.state();
+        state
+            .live
+            .get(conversation)
+            .is_some_and(|live| live.saved >= up_to)
+    };
+    let checkpoint = zephium_page_assist::context::Checkpoint {
+        up_to,
+        summary: summary.clone(),
+    };
+    if !stored
+        || !service.sessions().save_checkpoint(
+            &profile,
+            conversation,
+            &super::session_port::SessionCheckpoint {
+                up_to,
+                summary,
+                tokens: estimate_tokens(&checkpoint.summary),
+            },
+        )
+    {
+        return Err(PageAssistFaultV1::Unavailable);
+    }
+    service.set_checkpoint(conversation, checkpoint);
+    Ok(())
+}
+
 /// Runs one admitted reply to its end.
 pub(super) async fn run(reply: Reply) {
     let end = tokio::select! {
@@ -689,6 +863,22 @@ async fn body(reply: &Reply) -> End {
         reply.attachments.len(),
         reply.suggestion
     ));
+    if ports.settings.auto_compact() {
+        let limit = zephium_page_assist::context::effective_limit(
+            ports.settings.auto_compact_tokens(),
+            model.entry.context_window,
+        );
+        let meter = zephium_page_assist::context::meter(
+            reply.service.last_input_tokens(&reply.conversation),
+            reply.service.replay_tokens(&reply.conversation),
+            limit,
+        );
+        if zephium_page_assist::compact::due(&meter, true) {
+            // Once for this turn; a failure leaves the chat as it was and the
+            // turn goes on without compaction.
+            let _ = compact_core(&reply.service, &reply.conversation, &model, &reply.cancel).await;
+        }
+    }
     let parts = reply.context().await;
     let mut messages = reply.history();
     messages.push(WorkModelMessage::User(
