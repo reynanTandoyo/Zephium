@@ -20,6 +20,7 @@ mod common;
 mod mail_read;
 mod notes;
 mod pdf;
+mod settings;
 
 /// Every adapter, in the order they were registered. A tool name offered twice
 /// belongs to the first adapter that offers it.
@@ -96,7 +97,8 @@ pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStor
         Arc::new(pdf::PdfTools),
         Arc::new(mail_read::MailReadTools),
         Arc::new(calendar_read::CalendarReadTools::new(app.clone(), store.clone())),
-        Arc::new(notes::NotesTools::new(app.clone(), store)),
+        Arc::new(notes::NotesTools::new(app.clone(), store.clone())),
+        Arc::new(settings::SettingsTools::new(app.clone(), store)),
     ];
     Composite::new(members)
 }
