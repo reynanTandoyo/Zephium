@@ -22,6 +22,7 @@
 
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
+  import type { MailFolderV1 } from "$shared/ipc/bindings";
   import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
   import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
   import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
@@ -51,6 +52,7 @@
   import { tooltip } from "$shared/ui/Tooltip";
   import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
+  import FolderPrompt from "./FolderPrompt.svelte";
   import FolderTree from "./FolderTree.svelte";
   import MessageList from "./MessageList.svelte";
   import ReadingPane from "./ReadingPane.svelte";
@@ -231,8 +233,8 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    // The source dialog keeps its own keys (Escape, Tab); the message keys wait.
-    if (store.view !== "mail" || store.compose || sourceView) return;
+    // The source dialog and a folder prompt keep their own keys; the message keys wait.
+    if (store.view !== "mail" || store.compose || sourceView || folderAsk) return;
     // An open menu (Move, Ask AI) keeps its own arrows, letters and Enter.
     if (event.target instanceof Element && event.target.closest("[role=menu]")) return;
     const action = shortcutFor(event);
@@ -387,6 +389,117 @@
     };
   }
 
+  // The folder menu (T-365). A name or a yes opens FolderPrompt over the folder's row;
+  // an action that needs no answer runs at once. Failures stay on the store's notice.
+  type FolderAsk = {
+    kind: "name" | "confirm";
+    title: string;
+    value: string;
+    confirmLabel: string;
+    danger: boolean;
+    anchor: HTMLElement;
+    error: string;
+    answer: (value: string) => Promise<boolean>;
+  };
+  let folderAsk = $state.raw<FolderAsk | null>(null);
+
+  function askFolder(ask: Omit<FolderAsk, "error">) {
+    folderAsk = { ...ask, error: "" };
+  }
+
+  /** A prompt that was answered closes; one the server refused stays open with the reason. */
+  async function answerFolderAsk(value: string) {
+    const ask = folderAsk;
+    if (!ask) return;
+    const done = await ask.answer(value);
+    if (folderAsk !== ask) return;
+    folderAsk = done ? null : { ...ask, error: reasonText(store.notice?.error ?? "internal") };
+  }
+
+  async function askDelete(account: string, folder: MailFolderV1, anchor: HTMLElement) {
+    const impact = await store.deleteImpact(account, folder.path);
+    if (!impact.ok) {
+      store.notice = { action: "folder", error: impact.error };
+      return;
+    }
+    askFolder({
+      kind: "confirm",
+      title: m.mail_folder_prompt_delete_confirm({
+        name: folderLabel(folder),
+        messages: impact.value.messages,
+        folders: impact.value.subfolders,
+      }),
+      confirmLabel: m.mail_menu_delete_folder(),
+      danger: true,
+      anchor,
+      answer: () => store.deleteFolder(account, folder.path, true),
+    });
+  }
+
+  function folderAction(id: string, account: string, folder: MailFolderV1, anchor: HTMLElement) {
+    const path = folder.path;
+    const movePrefix = "folder.move:";
+    if (id.startsWith(movePrefix)) {
+      // The top level is the empty target.
+      void store.moveFolder(account, path, id.slice(movePrefix.length) || null);
+      return;
+    }
+    switch (id) {
+      case "folder.mark_read":
+        void store.markFolderRead(account, path);
+        return;
+      case "folder.refresh":
+        void store.sync();
+        return;
+      case "folder.new":
+      case "folder.new_sub":
+        askFolder({
+          kind: "name",
+          title: m.mail_folder_prompt_new(),
+          value: "",
+          confirmLabel: m.mail_folder_prompt_create(),
+          danger: false,
+          anchor,
+          answer: async (name) =>
+            (await store.createFolder(
+              account,
+              id === "folder.new_sub" ? path : null,
+              name.trim(),
+            )) !== null,
+        });
+        return;
+      case "folder.rename":
+        askFolder({
+          kind: "name",
+          title: m.mail_folder_prompt_rename(),
+          value: folder.name,
+          confirmLabel: m.mail_menu_rename(),
+          danger: false,
+          anchor,
+          answer: async (name) => (await store.renameFolder(account, path, name.trim())) !== null,
+        });
+        return;
+      case "folder.delete":
+        void askDelete(account, folder, anchor);
+        return;
+      case "folder.empty":
+        // The count the person confirms is the count the server is asked to empty.
+        askFolder({
+          kind: "confirm",
+          title: m.mail_folder_prompt_empty_confirm({
+            count: folder.total,
+            name: folderLabel(folder),
+          }),
+          confirmLabel:
+            folder.role === "trash" ? m.mail_menu_empty_trash() : m.mail_menu_empty_junk(),
+          danger: true,
+          anchor,
+          answer: async () => (await store.emptyFolder(account, path, folder.total)) !== null,
+        });
+        return;
+    }
+  }
+
   // Ask AI (T-454): offered only while AI is on, outside a private window, and
   // an AI app on this PC is installed and signed in. Choosing an action hands
   // the Ask panel the preset and the ids of the mail; it reads nothing here.
@@ -455,7 +568,22 @@
             {m.mail_action_new()}
           </Button>
         </div>
-        <FolderTree {store} ondropmessages={dropped} />
+        <FolderTree {store} ondropmessages={dropped} onmenu={folderAction} />
+        {#key folderAsk}
+          {#if folderAsk}
+            <FolderPrompt
+              kind={folderAsk.kind}
+              title={folderAsk.title}
+              value={folderAsk.value}
+              confirmLabel={folderAsk.confirmLabel}
+              danger={folderAsk.danger}
+              anchor={folderAsk.anchor}
+              error={folderAsk.error}
+              onsubmit={(value) => void answerFolderAsk(value)}
+              oncancel={() => (folderAsk = null)}
+            />
+          {/if}
+        {/key}
         <!-- Accounts and Settings live in the profile menu (T-335); only sync stays. -->
         <div class="side-foot">
           <IconButton

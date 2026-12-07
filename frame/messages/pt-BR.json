@@ -4259,6 +4259,7 @@
   "mail_folder_prompt_empty_confirm": "Excluir permanentemente todas as {count} mensagens de “{name}”? Isso não pode ser desfeito.",
   "mail_folder_prompt_create": "Criar",
   "mail_folder_prompt_cancel": "Cancelar",
+  "mail_folder_top_level": "Nível superior",
   "section_permissions": "Permissões",
   "section_permissions_description": "Escolha permissões padrão para sites e gerencie exceções por site.",
   "permissions_defaults_title": "Permissões padrão",

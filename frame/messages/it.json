@@ -4259,6 +4259,7 @@
   "mail_folder_prompt_empty_confirm": "Eliminare definitivamente tutti i {count} messaggi in «{name}»? L'operazione non può essere annullata.",
   "mail_folder_prompt_create": "Crea",
   "mail_folder_prompt_cancel": "Annulla",
+  "mail_folder_top_level": "Livello superiore",
   "section_permissions": "Autorizzazioni",
   "section_permissions_description": "Scegli le autorizzazioni predefinite per i siti e gestisci le eccezioni.",
   "permissions_defaults_title": "Autorizzazioni predefinite",

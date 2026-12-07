@@ -4259,6 +4259,7 @@
   "mail_folder_prompt_empty_confirm": "Остаточно видалити всі повідомлення ({count}) у «{name}»? Цю дію не можна скасувати.",
   "mail_folder_prompt_create": "Створити",
   "mail_folder_prompt_cancel": "Скасувати",
+  "mail_folder_top_level": "Верхній рівень",
   "section_permissions": "Дозволи",
   "section_permissions_description": "Виберіть типові дозволи для сайтів і керуйте винятками.",
   "permissions_defaults_title": "Типові дозволи",

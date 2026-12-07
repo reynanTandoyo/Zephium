@@ -4259,6 +4259,7 @@
   "mail_folder_prompt_empty_confirm": "永久删除“{name}”中的全部 {count} 封邮件？此操作无法撤消。",
   "mail_folder_prompt_create": "创建",
   "mail_folder_prompt_cancel": "取消",
+  "mail_folder_top_level": "顶层",
   "section_permissions": "权限",
   "section_permissions_description": "选择网站的默认权限并管理单个网站的例外情况。",
   "permissions_defaults_title": "默认权限",

@@ -19,18 +19,26 @@
   import * as m from "$shared/i18n/messages";
   import { ALL_INBOXES, folderFold, type MailStore } from "$domain/mail";
   import Icon from "$shared/ui/Icon";
+  import { ContextMenu, contextMenuTrigger, type MenuEntry } from "$shared/ui/Menu";
   import { splitFolders } from "../lib/folder-groups";
+  import { folderMenu } from "../lib/menus";
   import { folderLabel } from "../lib/text";
 
   let {
     store,
     ondropmessages,
     onselect,
+    onmenu,
   }: {
     store: MailStore;
     /** Message keys dropped on a folder of an account. */
     ondropmessages: (keys: string[], account: string, folder: string) => void;
     onselect?: () => void;
+    /**
+     * A folder menu entry was chosen. `anchor` is the folder's row, where a
+     * prompt for a name or a yes opens.
+     */
+    onmenu?: (id: string, account: string, folder: MailFolderV1, anchor: HTMLElement) => void;
   } = $props();
 
   const icons: Record<MailFolderRoleV1, IconSvgElement> = {
@@ -69,6 +77,65 @@
   }
 
   const totalUnread = $derived(store.unread);
+
+  // The folder menu (T-365): right-click, the Menu key or Shift+F10 on a folder.
+  let menu = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let menuEntries = $state.raw<MenuEntry[]>([]);
+  let menuLabel = $state("");
+  let menuTarget: { account: string; folder: MailFolderV1; anchor: HTMLElement } | null = null;
+  // Entries that open a prompt move focus to it: the menu must not hand it back to the row.
+  let menuKeepsFocus = false;
+  const opensPrompt = (id: string) =>
+    ["folder.new", "folder.new_sub", "folder.rename", "folder.delete", "folder.empty"].includes(id);
+
+  /** The folder menu; Move to is a submenu of the account's user folders and the top level. */
+  function entriesFor(account: string, folder: MailFolderV1): MenuEntry[] {
+    const delimiter = folder.delimiter || "/";
+    // A folder cannot move under itself or under one of its own subfolders.
+    const inside = (path: string) =>
+      path === folder.path || path.startsWith(folder.path + delimiter);
+    const targets: MenuEntry[] = [
+      { kind: "item", id: "folder.move:", label: m.mail_folder_top_level() },
+      ...store
+        .foldersOf(account)
+        .filter((candidate) => candidate.role === "other" && !inside(candidate.path))
+        .map((candidate): MenuEntry => ({
+          kind: "item",
+          id: `folder.move:${candidate.path}`,
+          label: folderLabel(candidate),
+        })),
+    ];
+    return folderMenu({
+      role: folder.role,
+      protected: store.isProtected(folder),
+      unread: folder.unread,
+    }).map((entry): MenuEntry => {
+      if (entry.kind === "item" && entry.id === "folder.move") {
+        return { kind: "submenu", label: entry.label, entries: targets };
+      }
+      return entry;
+    });
+  }
+
+  function openFolderMenu(
+    event: MouseEvent | KeyboardEvent,
+    account: string,
+    folder: MailFolderV1,
+  ) {
+    const anchor = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    if (!anchor) return;
+    menuTarget = { account, folder, anchor };
+    menuLabel = folderLabel(folder);
+    menuEntries = entriesFor(account, folder);
+    menuKeepsFocus = false;
+    menu?.open(event);
+  }
+
+  function menuChose(id: string) {
+    if (!menuTarget) return;
+    menuKeepsFocus = opensPrompt(id);
+    onmenu?.(id, menuTarget.account, menuTarget.folder, menuTarget.anchor);
+  }
 </script>
 
 <nav class="tree" aria-label={m.mail_folders()}>
@@ -174,6 +241,7 @@
     }}
     ondragleave={() => (dropTarget = null)}
     ondrop={(event) => drop(event, account, folder)}
+    use:contextMenuTrigger={(event) => openFolderMenu(event, account, folder)}
   >
     <Icon icon={icons[folder.role]} size={16} />
     <span class="name">{folderLabel(folder)}</span>
@@ -183,6 +251,14 @@
       >{/if}
   </button>
 {/snippet}
+
+<ContextMenu
+  bind:this={menu}
+  label={menuLabel}
+  entries={menuEntries}
+  returnFocus={() => !menuKeepsFocus}
+  onselect={menuChose}
+/>
 
 <style>
   .tree {
