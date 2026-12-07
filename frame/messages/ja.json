@@ -4259,6 +4259,7 @@
   "mail_folder_prompt_empty_confirm": "「{name}」内の {count} 件のメッセージをすべて完全に削除しますか？この操作は元に戻せません。",
   "mail_folder_prompt_create": "作成",
   "mail_folder_prompt_cancel": "キャンセル",
+  "mail_folder_top_level": "最上位",
   "section_permissions": "権限",
   "section_permissions_description": "サイトの既定の権限を設定し、サイトごとの例外を管理します。",
   "permissions_defaults_title": "既定の権限",

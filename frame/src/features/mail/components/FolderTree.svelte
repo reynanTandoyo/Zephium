@@ -15,22 +15,33 @@
   import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
   import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
   import type { IconSvgElement } from "@hugeicons/svelte";
-  import type { MailFolderRoleV1, MailFolderV1 } from "$shared/ipc/bindings";
+  import type { MailAccountV1, MailFolderRoleV1, MailFolderV1 } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import { ALL_INBOXES, folderFold, type MailStore } from "$domain/mail";
   import Icon from "$shared/ui/Icon";
+  import { ContextMenu, contextMenuTrigger, type MenuEntry } from "$shared/ui/Menu";
   import { splitFolders } from "../lib/folder-groups";
+  import { accountMenu, folderMenu } from "../lib/menus";
   import { folderLabel } from "../lib/text";
 
   let {
     store,
     ondropmessages,
     onselect,
+    onmenu,
+    onaccountmenu,
   }: {
     store: MailStore;
     /** Message keys dropped on a folder of an account. */
     ondropmessages: (keys: string[], account: string, folder: string) => void;
     onselect?: () => void;
+    /**
+     * A folder menu entry was chosen. `anchor` is the folder's row, where a
+     * prompt for a name or a yes opens.
+     */
+    onmenu?: (id: string, account: string, folder: MailFolderV1, anchor: HTMLElement) => void;
+    /** An account menu entry was chosen; `anchor` is the account's header. */
+    onaccountmenu?: (id: string, account: MailAccountV1, anchor: HTMLElement) => void;
   } = $props();
 
   const icons: Record<MailFolderRoleV1, IconSvgElement> = {
@@ -69,6 +80,110 @@
   }
 
   const totalUnread = $derived(store.unread);
+
+  // A folder the pointer rests on for 250 ms is read in the background, so opening
+  // it shows its list at once (T-398). A quick pass reads nothing: leaving the
+  // folder or clicking it cancels the timer, and the tree's teardown clears it.
+  const REST_MS = 250;
+  let restTimer: ReturnType<typeof setTimeout> | undefined;
+  function rest(account: string, folder: string) {
+    clearTimeout(restTimer);
+    restTimer = setTimeout(() => {
+      restTimer = undefined;
+      void store.prefetch(account, folder);
+    }, REST_MS);
+  }
+  function unrest() {
+    clearTimeout(restTimer);
+    restTimer = undefined;
+  }
+  $effect(() => unrest);
+
+  // The folder menu (T-365): right-click, the Menu key or Shift+F10 on a folder.
+  let menu = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let menuEntries = $state.raw<MenuEntry[]>([]);
+  let menuLabel = $state("");
+  let menuTarget: { account: string; folder: MailFolderV1; anchor: HTMLElement } | null = null;
+  // Entries that open a prompt move focus to it: the menu must not hand it back to the row.
+  let menuKeepsFocus = false;
+  const opensPrompt = (id: string) =>
+    ["folder.new", "folder.new_sub", "folder.rename", "folder.delete", "folder.empty"].includes(id);
+
+  /** The folder menu; Move to is a submenu of the account's user folders and the top level. */
+  function entriesFor(account: string, folder: MailFolderV1): MenuEntry[] {
+    const delimiter = folder.delimiter || "/";
+    // A folder cannot move under itself or under one of its own subfolders.
+    const inside = (path: string) =>
+      path === folder.path || path.startsWith(folder.path + delimiter);
+    const targets: MenuEntry[] = [
+      { kind: "item", id: "folder.move:", label: m.mail_folder_top_level() },
+      ...store
+        .foldersOf(account)
+        .filter((candidate) => candidate.role === "other" && !inside(candidate.path))
+        .map((candidate): MenuEntry => ({
+          kind: "item",
+          id: `folder.move:${candidate.path}`,
+          label: folderLabel(candidate),
+        })),
+    ];
+    return folderMenu({
+      role: folder.role,
+      protected: store.isProtected(folder),
+      unread: folder.unread,
+    }).map((entry): MenuEntry => {
+      if (entry.kind === "item" && entry.id === "folder.move") {
+        return { kind: "submenu", label: entry.label, entries: targets };
+      }
+      return entry;
+    });
+  }
+
+  function openFolderMenu(
+    event: MouseEvent | KeyboardEvent,
+    account: string,
+    folder: MailFolderV1,
+  ) {
+    const anchor = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    if (!anchor) return;
+    menuTarget = { account, folder, anchor };
+    menuLabel = folderLabel(folder);
+    menuEntries = entriesFor(account, folder);
+    menuKeepsFocus = false;
+    menu?.open(event);
+  }
+
+  function menuChose(id: string) {
+    if (!menuTarget) return;
+    menuKeepsFocus = opensPrompt(id);
+    onmenu?.(id, menuTarget.account, menuTarget.folder, menuTarget.anchor);
+  }
+
+  // The account menu (T-366): right-click, the Menu key or Shift+F10 on an account header.
+  let accountMenuRef = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let accountEntries = $state.raw<MenuEntry[]>([]);
+  let accountLabel = $state("");
+  let accountTarget: { account: MailAccountV1; anchor: HTMLElement } | null = null;
+  // Settings and remove open a page or a prompt: the menu must not take focus back.
+  let accountKeepsFocus = false;
+
+  function openAccountMenu(event: MouseEvent | KeyboardEvent, account: MailAccountV1) {
+    const anchor = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    if (!anchor) return;
+    accountTarget = { account, anchor };
+    accountLabel = account.display_name;
+    accountEntries = accountMenu({
+      name: account.display_name,
+      collapsed: folderFold.isCollapsed(account.id),
+    });
+    accountKeepsFocus = false;
+    accountMenuRef?.open(event);
+  }
+
+  function accountChose(id: string) {
+    if (!accountTarget) return;
+    accountKeepsFocus = id === "account.settings" || id === "account.remove";
+    onaccountmenu?.(id, accountTarget.account, accountTarget.anchor);
+  }
 </script>
 
 <nav class="tree" aria-label={m.mail_folders()}>
@@ -108,6 +223,7 @@
             ? m.mail_account_expand({ name: account.display_name })
             : m.mail_account_collapse({ name: account.display_name })}
           onclick={() => folderFold.toggleAccount(account.id)}
+          use:contextMenuTrigger={(event) => openAccountMenu(event, account)}
         >
           <span class="chevron" aria-hidden="true"><Icon icon={ArrowDown01Icon} size={12} /></span>
           <span class="dot" style:background={account.colour} aria-hidden="true"></span>
@@ -163,7 +279,10 @@
     class="folder"
     class:drop={dropTarget === `${account}/${folder.path}`}
     aria-current={selected(account, folder.path) ? "page" : undefined}
+    onpointerenter={() => rest(account, folder.path)}
+    onpointerleave={unrest}
     onclick={() => {
+      unrest();
       void store.select(account, folder.path);
       onselect?.();
     }}
@@ -174,6 +293,7 @@
     }}
     ondragleave={() => (dropTarget = null)}
     ondrop={(event) => drop(event, account, folder)}
+    use:contextMenuTrigger={(event) => openFolderMenu(event, account, folder)}
   >
     <Icon icon={icons[folder.role]} size={16} />
     <span class="name">{folderLabel(folder)}</span>
@@ -183,6 +303,21 @@
       >{/if}
   </button>
 {/snippet}
+
+<ContextMenu
+  bind:this={menu}
+  label={menuLabel}
+  entries={menuEntries}
+  returnFocus={() => !menuKeepsFocus}
+  onselect={menuChose}
+/>
+<ContextMenu
+  bind:this={accountMenuRef}
+  label={accountLabel}
+  entries={accountEntries}
+  returnFocus={() => !accountKeepsFocus}
+  onselect={accountChose}
+/>
 
 <style>
   .tree {

@@ -1006,13 +1006,16 @@ export class MailStore {
   }
 
   /**
-   * What an action applies to: the chosen conversations when more than one
-   * is chosen, else the given conversation or the open one.
+   * What an action applies to, in this order: (1) more than one conversation
+   * chosen: all their rows; (2) a given conversation: its rows; (3) exactly one
+   * conversation chosen, even when another is open: its rows; (4) otherwise the
+   * open conversation's rows, or none. A chosen key no longer in the list is ignored.
    */
   actionRows(fallback?: MailThread): MailRow[] {
     const chosen = this.threads.filter((thread) => this.selected.has(thread.key));
     if (chosen.length > 1) return chosen.flatMap((thread) => thread.rows);
     if (fallback) return [...fallback.rows];
+    if (chosen.length === 1) return [...chosen[0]!.rows];
     const openKey = this.open?.row.key;
     const open = openKey
       ? this.threads.find((thread) => thread.rows.some((row) => row.key === openKey))

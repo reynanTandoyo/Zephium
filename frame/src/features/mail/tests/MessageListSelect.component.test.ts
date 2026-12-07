@@ -169,6 +169,29 @@ test("choosing rows by mouse and keyboard moves no row and resizes nothing, in e
   expect(rows().map(rect)).toEqual(before.rows);
 });
 
+test("dragging a chosen row carries every chosen conversation", async () => {
+  render(MessageList, { store: storeWith(5), onopen: vi.fn() });
+  await expect.element(page.getByText("Subject 1")).toBeVisible();
+  click(2, { ctrlKey: true });
+  click(4, { ctrlKey: true });
+  await tick();
+  const before = rows().map(rect);
+
+  const chosen = new DataTransfer();
+  rows()[3]!.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: chosen }));
+  const carried = JSON.parse(chosen.getData("application/x-zephium-mail")) as string[];
+  expect([...carried].sort()).toEqual([`${account.id}:INBOX:2`, `${account.id}:INBOX:4`]);
+  // The drag moves no row and changes no choice.
+  expect(rows().map(rect)).toEqual(before);
+  expect(chosenSubjects()).toEqual(["Subject 2", "Subject 4"]);
+
+  const plain = new DataTransfer();
+  rows()[0]!.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: plain }));
+  expect(JSON.parse(plain.getData("application/x-zephium-mail"))).toEqual([
+    `${account.id}:INBOX:1`,
+  ]);
+});
+
 test("in German and Russian chosen rows keep their size and every label fits or ends in an ellipsis", async () => {
   const long = (uid: number) =>
     `Eine sehr lange Betreffzeile für die Nachricht Nummer ${uid} mit viel zusätzlichem Text`;

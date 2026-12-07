@@ -8,9 +8,11 @@
   import {
     holdMailStore,
     keptMailStore,
+    folderFold,
     mailtoInbox,
     MailStore,
     releaseMailStore,
+    type MailFailure,
     type MailRow,
     type MailThread,
   } from "$domain/mail";
@@ -20,7 +22,8 @@
 </script>
 
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
+  import type { MailAccountV1, MailFolderV1 } from "$shared/ipc/bindings";
   import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
   import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
   import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
@@ -50,6 +53,7 @@
   import { tooltip } from "$shared/ui/Tooltip";
   import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
+  import FolderPrompt from "./FolderPrompt.svelte";
   import FolderTree from "./FolderTree.svelte";
   import MessageList from "./MessageList.svelte";
   import ReadingPane from "./ReadingPane.svelte";
@@ -58,8 +62,8 @@
   import { folderLabel, reasonText, tip } from "../lib/text";
 
   let {
-    // Kept for the account right-click menu (T-366); not rendered (T-335).
-    onopenaccounts: _onopenaccounts,
+    // Account settings from the account menu (T-366); the page itself has no accounts list (T-335).
+    onopenaccounts,
     profile,
   }: { onopenaccounts?: () => void; profile?: string } = $props();
 
@@ -74,12 +78,24 @@
   let searchField = $state<HTMLInputElement | undefined>();
   let list = $state<ReturnType<typeof MessageList> | undefined>();
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  // The message menu's source view and short notices (T-363).
+  type SourceView =
+    | { state: "loading" }
+    | { state: "ready"; text: string; truncated: boolean }
+    | { state: "failed"; error: MailFailure };
+  let sourceView = $state<SourceView | null>(null);
+  let sourceSeq = 0;
+  let sourceOpener: HTMLElement | null = null;
+  let sourceClose = $state<HTMLButtonElement | undefined>();
+  let flash = $state<string | null>(null);
+  let flashTimer: ReturnType<typeof setTimeout> | undefined;
 
   onMount(() => {
     if (profileId !== null) holdMailStore(profileId);
     void store.start();
     return () => {
       clearTimeout(searchTimer);
+      clearTimeout(flashTimer);
       if (profileId === null) store.dispose();
       else releaseMailStore(profileId);
     };
@@ -132,7 +148,10 @@
   const showSetup = $derived(
     store.view === "add" || (store.accountsState === "ready" && store.accounts.length === 0),
   );
-  const detailShown = $derived(store.compose !== null || store.open !== null);
+  // The source view lives in the detail column, so it shows the column even with no message open (T-363).
+  const detailShown = $derived(
+    store.compose !== null || store.open !== null || sourceView !== null,
+  );
   const title = $derived.by(() => {
     const current = store.current;
     if (current.combined) return m.mail_all_inboxes();
@@ -215,7 +234,8 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    if (store.view !== "mail" || store.compose) return;
+    // The source dialog and a folder prompt keep their own keys; the message keys wait.
+    if (store.view !== "mail" || store.compose || sourceView || folderAsk) return;
     // An open menu (Move, Ask AI) keeps its own arrows, letters and Enter.
     if (event.target instanceof Element && event.target.closest("[role=menu]")) return;
     const action = shortcutFor(event);
@@ -232,6 +252,133 @@
 
   const selectedRows = (): MailRow[] => (row ? [row] : []);
 
+  function flashNotice(text: string) {
+    flash = text;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (flash = null), 2000);
+  }
+
+  /** Copies text and says so, or says that the clipboard refused it. */
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      flashNotice(m.assist_copied());
+    } catch {
+      flashNotice(m.mail_notice_failed({ reason: reasonText("internal") }));
+    }
+  }
+
+  /** Opens the read-only source of one message; a newer request wins over an older answer. */
+  async function viewSource(target: MailRow) {
+    const seq = ++sourceSeq;
+    const threadKey = store.threads.find((t) => t.rows.some((r) => r.key === target.key))?.key;
+    sourceOpener = threadKey
+      ? document.querySelector<HTMLElement>(`[data-thread="${CSS.escape(threadKey)}"]`)
+      : null;
+    sourceView = { state: "loading" };
+    void tick().then(() => sourceClose?.focus());
+    const outcome = await store.source(target);
+    if (seq !== sourceSeq) return;
+    sourceView = outcome.ok
+      ? { state: "ready", text: outcome.value.text, truncated: outcome.value.truncated }
+      : { state: "failed", error: outcome.error };
+  }
+
+  function closeSource() {
+    sourceSeq++;
+    sourceView = null;
+    // The list comes back with the column on a narrow window, so focus after it renders.
+    const opener = sourceOpener;
+    sourceOpener = null;
+    void tick().then(() => {
+      if (opener?.isConnected) opener.focus();
+    });
+  }
+
+  function sourceKeys(event: KeyboardEvent & { currentTarget: HTMLDivElement }) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeSource();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    // Tab stays inside the dialog: it wraps between its buttons and the text.
+    const stops = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), pre"),
+    ];
+    const first = stops[0];
+    const last = stops.at(-1);
+    if (!first || !last) return;
+    const active = document.activeElement;
+    const inside = active instanceof HTMLElement && stops.includes(active);
+    if (event.shiftKey && (!inside || active === first)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (!inside || active === last)) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  /**
+   * The message menu (T-363). Each entry makes the same store call as the toolbar,
+   * on the rows the menu was opened for. Reply, forward and the source work on one
+   * message: the newest of its conversation.
+   */
+  async function menuAction(id: string, rows: MailRow[]) {
+    const first = rows[0];
+    if (!first) return;
+    const latest =
+      store.threads.find((t) => t.rows.some((r) => r.key === first.key))?.latest ?? first;
+    const moveTo = "message.move:";
+    const copyTo = "message.copy:";
+    if (id.startsWith(moveTo)) {
+      void store.move(rows, id.slice(moveTo.length));
+      return;
+    }
+    if (id.startsWith(copyTo)) {
+      void store.copy(rows, { account: first.account, folder: id.slice(copyTo.length) });
+      return;
+    }
+    switch (id) {
+      case "message.reply":
+      case "message.reply_all":
+      case "message.forward": {
+        // Compose needs its message open: a row that is not open is opened first.
+        if (store.selected.size > 1) return;
+        if (store.open?.row.key !== latest.key || store.open.state !== "ready") {
+          await store.openRow(latest);
+        }
+        if (store.open?.row.key !== latest.key) return;
+        store.startCompose(id.slice("message.".length) as "reply" | "reply_all" | "forward");
+        return;
+      }
+      case "message.toggle_read":
+        void store.setSeen(rows, !first.message.flags.seen);
+        return;
+      case "message.toggle_flag":
+        void store.setFlagged(rows, !first.message.flags.flagged);
+        return;
+      case "message.archive":
+        void store.moveToRole(rows, "archive");
+        return;
+      case "message.junk":
+        void store.moveToRole(rows, "junk");
+        return;
+      case "message.delete":
+        void store.remove(rows);
+        return;
+      case "message.copy_sender": {
+        const address = first.message.from[0]?.email;
+        if (address) await copyText(address);
+        return;
+      }
+      case "message.view_source":
+        void viewSource(latest);
+        return;
+    }
+  }
+
   /** Gives the menu trigger inside `box` the shared tooltip, keeping its own name. */
   function triggerTooltip(box: HTMLElement, label: string) {
     const button = box.querySelector<HTMLElement>("button");
@@ -241,6 +388,142 @@
       update: (next: string) => handle.update({ label: next }),
       destroy: () => handle.destroy(),
     };
+  }
+
+  // The folder menu (T-365). A name or a yes opens FolderPrompt over the folder's row;
+  // an action that needs no answer runs at once. Failures stay on the store's notice.
+  type FolderAsk = {
+    kind: "name" | "confirm";
+    title: string;
+    value: string;
+    confirmLabel: string;
+    danger: boolean;
+    anchor: HTMLElement;
+    error: string;
+    answer: (value: string) => Promise<boolean>;
+  };
+  let folderAsk = $state.raw<FolderAsk | null>(null);
+
+  function askFolder(ask: Omit<FolderAsk, "error">) {
+    folderAsk = { ...ask, error: "" };
+  }
+
+  /** A prompt that was answered closes; one the server refused stays open with the reason. */
+  async function answerFolderAsk(value: string) {
+    const ask = folderAsk;
+    if (!ask) return;
+    const done = await ask.answer(value);
+    if (folderAsk !== ask) return;
+    folderAsk = done ? null : { ...ask, error: reasonText(store.notice?.error ?? "internal") };
+  }
+
+  async function askDelete(account: string, folder: MailFolderV1, anchor: HTMLElement) {
+    const impact = await store.deleteImpact(account, folder.path);
+    if (!impact.ok) {
+      store.notice = { action: "folder", error: impact.error };
+      return;
+    }
+    askFolder({
+      kind: "confirm",
+      title: m.mail_folder_prompt_delete_confirm({
+        name: folderLabel(folder),
+        messages: impact.value.messages,
+        folders: impact.value.subfolders,
+      }),
+      confirmLabel: m.mail_menu_delete_folder(),
+      danger: true,
+      anchor,
+      answer: () => store.deleteFolder(account, folder.path, true),
+    });
+  }
+
+  /** The account menu (T-366): refresh, collapse or expand, Account settings, and removal after a yes. */
+  function accountAction(id: string, account: MailAccountV1, anchor: HTMLElement) {
+    switch (id) {
+      case "account.refresh":
+        void store.sync();
+        return;
+      case "account.toggle":
+        folderFold.toggleAccount(account.id);
+        return;
+      case "account.settings":
+        onopenaccounts?.();
+        return;
+      case "account.remove":
+        askFolder({
+          kind: "confirm",
+          title: m.mail_settings_remove_confirm({ email: account.email }),
+          confirmLabel: m.mail_settings_remove_yes(),
+          danger: true,
+          anchor,
+          answer: () => store.removeAccount(account.id),
+        });
+        return;
+    }
+  }
+
+  function folderAction(id: string, account: string, folder: MailFolderV1, anchor: HTMLElement) {
+    const path = folder.path;
+    const movePrefix = "folder.move:";
+    if (id.startsWith(movePrefix)) {
+      // The top level is the empty target.
+      void store.moveFolder(account, path, id.slice(movePrefix.length) || null);
+      return;
+    }
+    switch (id) {
+      case "folder.mark_read":
+        void store.markFolderRead(account, path);
+        return;
+      case "folder.refresh":
+        void store.sync();
+        return;
+      case "folder.new":
+      case "folder.new_sub":
+        askFolder({
+          kind: "name",
+          title: m.mail_folder_prompt_new(),
+          value: "",
+          confirmLabel: m.mail_folder_prompt_create(),
+          danger: false,
+          anchor,
+          answer: async (name) =>
+            (await store.createFolder(
+              account,
+              id === "folder.new_sub" ? path : null,
+              name.trim(),
+            )) !== null,
+        });
+        return;
+      case "folder.rename":
+        askFolder({
+          kind: "name",
+          title: m.mail_folder_prompt_rename(),
+          value: folder.name,
+          confirmLabel: m.mail_menu_rename(),
+          danger: false,
+          anchor,
+          answer: async (name) => (await store.renameFolder(account, path, name.trim())) !== null,
+        });
+        return;
+      case "folder.delete":
+        void askDelete(account, folder, anchor);
+        return;
+      case "folder.empty":
+        // The count the person confirms is the count the server is asked to empty.
+        askFolder({
+          kind: "confirm",
+          title: m.mail_folder_prompt_empty_confirm({
+            count: folder.total,
+            name: folderLabel(folder),
+          }),
+          confirmLabel:
+            folder.role === "trash" ? m.mail_menu_empty_trash() : m.mail_menu_empty_junk(),
+          danger: true,
+          anchor,
+          answer: async () => (await store.emptyFolder(account, path, folder.total)) !== null,
+        });
+        return;
+    }
   }
 
   // Ask AI (T-454): offered only while AI is on, outside a private window, and
@@ -311,7 +594,27 @@
             {m.mail_action_new()}
           </Button>
         </div>
-        <FolderTree {store} ondropmessages={dropped} />
+        <FolderTree
+          {store}
+          ondropmessages={dropped}
+          onmenu={folderAction}
+          onaccountmenu={accountAction}
+        />
+        {#key folderAsk}
+          {#if folderAsk}
+            <FolderPrompt
+              kind={folderAsk.kind}
+              title={folderAsk.title}
+              value={folderAsk.value}
+              confirmLabel={folderAsk.confirmLabel}
+              danger={folderAsk.danger}
+              anchor={folderAsk.anchor}
+              error={folderAsk.error}
+              onsubmit={(value) => void answerFolderAsk(value)}
+              oncancel={() => (folderAsk = null)}
+            />
+          {/if}
+        {/key}
         <!-- Accounts and Settings live in the profile menu (T-335); only sync stays. -->
         <div class="side-foot">
           <IconButton
@@ -349,7 +652,7 @@
             >
           {/if}
         </div>
-        <MessageList {store} bind:this={list} onopen={openThread} />
+        <MessageList {store} bind:this={list} onopen={openThread} onmenu={menuAction} />
       </div>
 
       <div class="detail">
@@ -504,6 +807,47 @@
           </div>
         {/if}
 
+        <!-- Laid over the reading pane (zero height in the column), so nothing moves. -->
+        {#if sourceView}
+          <div
+            class="source"
+            role="dialog"
+            aria-labelledby="mail-source-title"
+            onkeydown={sourceKeys}
+          >
+            <div class="source-head">
+              <h3 id="mail-source-title">{m.mail_menu_view_source()}</h3>
+              <div class="actions">
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  disabled={sourceView.state !== "ready"}
+                  onclick={() => {
+                    if (sourceView?.state === "ready") void copyText(sourceView.text);
+                  }}>{m.assist_copy()}</Button
+                >
+                <Button bind:ref={sourceClose} variant="ghost" size="compact" onclick={closeSource}
+                  >{m.panel_close()}</Button
+                >
+              </div>
+            </div>
+            {#if sourceView.state === "loading"}
+              <p class="source-state" role="status">{m.mail_loading()}</p>
+            {:else if sourceView.state === "failed"}
+              <p class="source-state" role="alert">
+                {m.mail_notice_failed({ reason: reasonText(sourceView.error) })}
+              </p>
+            {:else}
+              {#if sourceView.truncated}<p class="banner" role="status">
+                  {m.mail_truncated()}
+                </p>{/if}
+              <pre
+                tabindex="0"
+                role="region"
+                aria-label={m.mail_menu_view_source()}>{sourceView.text}</pre>
+            {/if}
+          </div>
+        {/if}
         {#if store.compose}
           <ComposePane {store} compose={store.compose} onclose={() => store.closeCompose()} />
         {:else}
@@ -512,10 +856,13 @@
       </div>
     </div>
   {/if}
+  <!-- Short notices (a copied address) float over the whole page, so no column moves. -->
+  {#if flash}<p class="flash" role="status">{flash}</p>{/if}
 </section>
 
 <style>
   .page {
+    position: relative;
     display: flex;
     flex-direction: column;
     block-size: 100%;
@@ -611,10 +958,74 @@
   }
 
   .detail {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-block-size: 0;
     min-inline-size: 0;
+  }
+
+  /* Read-only source of one message, over the reading pane (T-363). */
+  .source {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px 16px;
+    background: var(--color-raised);
+  }
+
+  .source-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .source-head h3 {
+    margin: 0;
+    font-size: var(--text-body);
+    font-weight: 600;
+  }
+
+  .source-state,
+  .banner {
+    margin: 0;
+    padding: 6px 12px;
+    background: var(--color-fill);
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
+  .source pre {
+    min-block-size: 0;
+    margin: 0;
+    padding: 8px;
+    overflow: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control-compact);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .flash {
+    position: absolute;
+    inset-block-end: 12px;
+    inset-inline: 0;
+    z-index: 2;
+    width: max-content;
+    margin: 0 auto;
+    padding: 6px 12px;
+    border-radius: var(--radius-capsule);
+    background: var(--color-raised);
+    color: var(--color-text);
+    font-size: var(--text-label);
+    box-shadow: var(--shadow-popover);
+    pointer-events: none;
   }
 
   .detail > :global(:last-child),

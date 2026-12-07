@@ -4259,6 +4259,7 @@
   "mail_folder_prompt_empty_confirm": "¿Eliminar definitivamente los {count} mensajes de «{name}»? Esta acción no se puede deshacer.",
   "mail_folder_prompt_create": "Crear",
   "mail_folder_prompt_cancel": "Cancelar",
+  "mail_folder_top_level": "Nivel superior",
   "section_permissions": "Permisos",
   "section_permissions_description": "Elige los permisos predeterminados para sitios y gestiona excepciones.",
   "permissions_defaults_title": "Permisos predeterminados",

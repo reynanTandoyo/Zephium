@@ -4259,6 +4259,7 @@
   "mail_folder_prompt_empty_confirm": "“{name}” içindeki {count} iletinin tümü kalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
   "mail_folder_prompt_create": "Oluştur",
   "mail_folder_prompt_cancel": "İptal",
+  "mail_folder_top_level": "Üst düzey",
   "section_permissions": "İzinler",
   "section_permissions_description": "Siteler için varsayılan izinleri seçin ve site bazlı istisnaları yönetin.",
   "permissions_defaults_title": "Varsayılan izinler",

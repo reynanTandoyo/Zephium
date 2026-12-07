@@ -4259,6 +4259,7 @@
   "mail_folder_prompt_empty_confirm": "Supprimer définitivement les {count} messages de « {name} » ? Cette action est irréversible.",
   "mail_folder_prompt_create": "Créer",
   "mail_folder_prompt_cancel": "Annuler",
+  "mail_folder_top_level": "Premier niveau",
   "section_permissions": "Autorisations",
   "section_permissions_description": "Définir les autorisations par défaut des sites et gérer les exceptions.",
   "permissions_defaults_title": "Autorisations par défaut",

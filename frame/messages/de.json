@@ -4259,6 +4259,7 @@
   "mail_folder_prompt_empty_confirm": "Alle {count} Nachrichten in „{name}“ endgültig löschen? Das kann nicht rückgängig gemacht werden.",
   "mail_folder_prompt_create": "Erstellen",
   "mail_folder_prompt_cancel": "Abbrechen",
+  "mail_folder_top_level": "Oberste Ebene",
   "section_permissions": "Berechtigungen",
   "section_permissions_description": "Standardberechtigungen für Websites festlegen und Ausnahmen verwalten.",
   "permissions_defaults_title": "Standardberechtigungen",

@@ -4352,6 +4352,7 @@
   "mail_folder_prompt_empty_confirm": "Permanently delete all {count} messages in \"{name}\"? This cannot be undone.",
   "mail_folder_prompt_create": "Create",
   "mail_folder_prompt_cancel": "Cancel",
+  "mail_folder_top_level": "Top level",
   "section_permissions": "Permissions",
   "section_permissions_description": "Choose default permissions for sites and manage per-site exceptions.",
   "permissions_defaults_title": "Default permissions",

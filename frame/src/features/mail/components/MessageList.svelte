@@ -8,20 +8,31 @@
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
   import * as m from "$shared/i18n/messages";
-  import { ALL_INBOXES, displayName, type MailStore, type MailThread } from "$domain/mail";
+  import {
+    ALL_INBOXES,
+    displayName,
+    type MailRow,
+    type MailStore,
+    type MailThread,
+  } from "$domain/mail";
   import { fonts } from "$domain/appearance";
   import { preferences } from "$domain/preferences";
   import { createVirtualWindow } from "$shared/lib/virtual-window.svelte";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
-  import { formatWhen, reasonText } from "../lib/text";
+  import { ContextMenu, contextMenuTrigger, type MenuEntry } from "$shared/ui/Menu";
+  import { messageMenu } from "../lib/menus";
+  import { folderLabel, formatWhen, reasonText } from "../lib/text";
 
   let {
     store,
     onopen,
+    onmenu,
   }: {
     store: MailStore;
     onopen: (thread: MailThread) => void;
+    /** A message menu entry was chosen; `rows` are the chosen messages it applies to. */
+    onmenu?: (id: string, rows: MailRow[]) => void;
   } = $props();
 
   // A row is three lines (name, subject, snippet) at 1.25 plus its padding and
@@ -186,13 +197,87 @@
     }
   }
 
+  /**
+   * Dragging a chosen row carries every chosen conversation (T-601); an unchosen
+   * row carries only itself and leaves the choice alone. The drop side takes any list of keys.
+   */
   function dragStart(event: DragEvent, thread: MailThread) {
     if (!event.dataTransfer) return;
+    const dragged =
+      store.selected.has(thread.key) && store.selected.size > 1
+        ? store.selectedRows()
+        : thread.rows;
     event.dataTransfer.setData(
       "application/x-zephium-mail",
-      JSON.stringify(thread.rows.map((row) => row.key)),
+      JSON.stringify(dragged.map((row) => row.key)),
     );
     event.dataTransfer.effectAllowed = "move";
+  }
+
+  // The message menu (T-363): right-click, the Menu key or Shift+F10 on a row. A
+  // row that is not chosen becomes the only chosen one first, so the menu acts
+  // on the rows it shows. The rows are kept when it opens, not read on choice.
+  let menu = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let menuEntries = $state.raw<MenuEntry[]>([]);
+  let menuRows: MailRow[] = [];
+
+  /** The message menu for the chosen rows; Move and Copy open their folders as submenus. */
+  function entriesFor(): MenuEntry[] {
+    const chosen = store.selectedRows();
+    const lead = chosen[0];
+    const sameAccount = chosen.every((row) => row.account === lead?.account);
+    const folderItems = (account: string, prefix: string, skip: string | null): MenuEntry[] =>
+      store
+        .foldersOf(account)
+        .filter((folder) => folder.path !== skip)
+        .map((folder): MenuEntry => ({
+          kind: "item",
+          id: `${prefix}${folder.path}`,
+          label: folderLabel(folder),
+        }));
+    return messageMenu({
+      count: store.selected.size,
+      flagged: lead?.message.flags.flagged ?? false,
+      seen: lead?.message.flags.seen ?? true,
+      sameAccount,
+    }).map((entry): MenuEntry => {
+      if (entry.kind !== "item" || !lead) return entry;
+      if (entry.id === "message.move") {
+        const targets = folderItems(lead.account, "message.move:", lead.folder);
+        return targets.length
+          ? { kind: "submenu", label: entry.label, entries: targets }
+          : { ...entry, disabled: true };
+      }
+      if (entry.id === "message.copy" && !entry.disabled) {
+        const targets = folderItems(lead.account, "message.copy:", null);
+        return targets.length
+          ? { kind: "submenu", label: entry.label, entries: targets }
+          : { ...entry, disabled: true };
+      }
+      return entry;
+    });
+  }
+
+  // An entry that moves focus itself (a reply draft, the source view) must keep it:
+  // when the menu closes it would otherwise hand focus back to the row.
+  let menuKeepsFocus = false;
+  const movesFocus = (id: string) =>
+    id === "message.view_source" ||
+    id === "message.reply" ||
+    id === "message.reply_all" ||
+    id === "message.forward";
+
+  function openMenu(event: MouseEvent | KeyboardEvent, thread: MailThread) {
+    if (!store.selected.has(thread.key)) store.selectOnly(thread);
+    menuRows = store.selectedRows();
+    menuEntries = entriesFor();
+    menuKeepsFocus = false;
+    menu?.open(event);
+  }
+
+  function menuChose(id: string) {
+    menuKeepsFocus = movesFocus(id);
+    onmenu?.(id, menuRows);
   }
 
   const sender = (thread: MailThread) =>
@@ -247,6 +332,7 @@
               data-thread={thread.key}
               onclick={(event) => choose(event, thread)}
               ondragstart={(event) => dragStart(event, thread)}
+              use:contextMenuTrigger={(event) => openMenu(event, thread)}
             >
               <span
                 class="rail"
@@ -288,6 +374,13 @@
         </div>
       {/if}
     </div>
+    <ContextMenu
+      bind:this={menu}
+      label={m.mail_actions()}
+      entries={menuEntries}
+      returnFocus={() => !menuKeepsFocus}
+      onselect={menuChose}
+    />
   {/if}
 </div>
 

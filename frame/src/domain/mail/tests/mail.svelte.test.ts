@@ -1114,7 +1114,7 @@ test("chosen rows flatten whole conversations", async () => {
   store.dispose();
 });
 
-test("with one conversation or none chosen, actions fall back to the given or open one", async () => {
+test("with one conversation or none chosen, actions fall back to the given, the only chosen or the open one", async () => {
   const store = await fiveThreads();
   const threads = store.threads;
   host.message.mockReturnValue(new Promise(() => {}));
@@ -1124,6 +1124,8 @@ test("with one conversation or none chosen, actions fall back to the given or op
   store.selectOnly(threads[0]!);
   // One chosen conversation is not a multi-selection: the given one wins.
   expect(uidsOf(store.actionRows(threads[4]))).toEqual([1]);
+  // With no fallback, the one chosen conversation wins over the open one (threads[2]).
+  expect(uidsOf(store.actionRows())).toEqual(uidsOf(threads[0]!.rows));
   store.close();
   store.clearSelection();
   expect(store.actionRows()).toEqual([]);
