@@ -3663,6 +3663,7 @@
   "assist_mail_use_reply": "Usar como respuesta",
   "assist_mail_ask": "Preguntar a la IA",
   "assist_mail_menu_draft_reply": "Redactar respuesta",
+  "assist_mail_use_reply": "Usar como respuesta",
   "assist_mail_menu_translate": "Traducir",
   "assist_fault_mail_notice": "El correo solo se envía a la app de IA después de que aceptes el aviso.",
   "assist_attached_mail_message": "Este correo",

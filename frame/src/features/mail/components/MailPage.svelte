@@ -8,6 +8,7 @@
   import {
     holdMailStore,
     keptMailStore,
+    composeRequest,
     folderFold,
     mailtoInbox,
     MailStore,
@@ -136,6 +137,20 @@
 
   const ready = $derived(store.open?.state === "ready" ? store.open : null);
   const row = $derived(ready?.row ?? null);
+  // A reply an AI app wrote (T-469) becomes a reply draft on the open message, with
+  // the text on top. It is only a draft: nothing is sent. It waits while a draft
+  // with text is open, so no typed text is lost, and until a message is open.
+  $effect(() => {
+    const waiting = composeRequest.pending();
+    if (waiting === null || !ready?.body || store.accountsState !== "ready") return;
+    if (store.compose?.dirty) return;
+    untrack(() => {
+      if (!store.startCompose("reply")) return;
+      const draft = store.compose;
+      if (draft) draft.text = `${waiting}\n\n${draft.text}`;
+      composeRequest.take();
+    });
+  });
   // List actions act on every chosen conversation; with none chosen, on the open
   // one (T-360). A single chosen conversation is the one acted on, even when
   // another is open, so the highlighted row and the action always agree.

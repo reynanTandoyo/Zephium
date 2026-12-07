@@ -1,6 +1,8 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
   import { tabs } from "$domain/tabs";
+  import { composeRequest } from "$domain/mail";
+  import { surface as browserPage } from "$domain/surface";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import { commands, type PageAssistBlockV1 } from "$shared/ipc/bindings";
@@ -46,6 +48,14 @@
   );
   const words = $derived(replyText(reply.blocks));
   const site = $derived(session.status?.page?.host ?? null);
+  // A conversation started from Mail's "Draft reply" offers its replies for Mail (T-469).
+  const draftReply = $derived(session.mailPresets[session.conversation.id] === "draft_reply");
+
+  /** Hands the reply to Mail as the text of a draft. Mail opens it; nothing is sent. */
+  function useAsReply() {
+    composeRequest.set({ text: words });
+    void browserPage.open("mail");
+  }
 
   let copied = $state(false);
   async function copy() {
@@ -155,6 +165,11 @@
   {/if}
   {#if settled && words}
     <footer class="foot">
+      {#if draftReply}
+        <button type="button" class="tool use" onclick={useAsReply}
+          >{m.assist_mail_use_reply()}</button
+        ><span class="dot" aria-hidden="true">·</span>
+      {/if}
       <button type="button" class="tool" onclick={copy}>
         <Icon icon={copied ? Tick02Icon : Copy01Icon} size={13} strokeWidth={1.8} />{copied
           ? m.assist_copied()
@@ -244,6 +259,15 @@
 
   .tool:focus-visible {
     outline: 2px solid var(--color-ring);
+  }
+
+  /* The label may be long in German or Russian: it ends in an ellipsis inside the footer. */
+  .use {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   .cost {
