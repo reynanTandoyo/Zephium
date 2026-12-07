@@ -239,6 +239,33 @@ test("long German and Russian lines stay in their slot and never widen the bar",
   }
 });
 
+test("at the 356 px panel minimum the mode toggle, meter, model picker and action fit without overlap", async () => {
+  for (const locale of ["en", "de", "ru"]) {
+    await applyLanguage(locale);
+    const screen = await open(withContext({ checkpoint: true }));
+    const bar = document.querySelector<HTMLElement>("[data-assist] .bar")!;
+    const toggle = bar.querySelector<HTMLElement>(".toggle")!;
+    const meterEl = bar.querySelector<HTMLElement>(".meter")!;
+    const model = bar.querySelector<HTMLElement>(".model")!;
+    const action = bar.querySelector<HTMLElement>(".action")!;
+
+    expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+    const barRect = bar.getBoundingClientRect();
+    expect(Math.round(barRect.height)).toBe(32);
+
+    const boxes = [toggle, meterEl, model, action].map((el) => el.getBoundingClientRect());
+    for (const box of boxes) {
+      expect(box.width).toBeGreaterThan(0);
+      expect(box.left).toBeGreaterThanOrEqual(barRect.left - 1);
+      expect(box.right).toBeLessThanOrEqual(barRect.right + 1);
+    }
+    for (let i = 0; i < boxes.length - 1; i++) {
+      expect(boxes[i]!.right).toBeLessThanOrEqual(boxes[i + 1]!.left + 1);
+    }
+    await screen.unmount();
+  }
+});
+
 test("the meter reads the same in light and dark themes", async () => {
   for (const theme of ["dark", "light"]) {
     document.documentElement.dataset.theme = theme;
