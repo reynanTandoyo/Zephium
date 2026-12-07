@@ -4434,5 +4434,7 @@
   "ask2_session_global_stop": "全部停止",
   "ask2_session_queue_remove": "从队列移除",
   "ask2_tool_undo": "撤销",
-  "ask2_tool_undone": "已撤销"
+  "ask2_tool_undone": "已撤销",
+  "assist_mail_menu_explain": "解释",
+  "assist_mail_explain": "用通俗语言解释这封邮件，包括关键术语和待办事项。"
 }

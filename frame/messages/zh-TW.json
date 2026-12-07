@@ -4434,5 +4434,7 @@
   "ask2_session_global_stop": "全部停止",
   "ask2_session_queue_remove": "從佇列移除",
   "ask2_tool_undo": "復原",
-  "ask2_tool_undone": "已復原"
+  "ask2_tool_undone": "已復原",
+  "assist_mail_menu_explain": "解釋",
+  "assist_mail_explain": "用淺顯語言解釋這封郵件，包括關鍵術語與待辦事項。"
 }

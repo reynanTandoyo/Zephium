@@ -4434,5 +4434,7 @@
   "ask2_session_global_stop": "すべて停止",
   "ask2_session_queue_remove": "キューから削除",
   "ask2_tool_undo": "元に戻す",
-  "ask2_tool_undone": "元に戻しました"
+  "ask2_tool_undone": "元に戻しました",
+  "assist_mail_menu_explain": "解説",
+  "assist_mail_explain": "このメールの内容を重要な用語や対応事項を含めてわかりやすく説明してください。"
 }

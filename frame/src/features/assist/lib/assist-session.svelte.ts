@@ -56,6 +56,7 @@ function languageName(): string {
 function presetText(preset: MailPreset): string {
   if (preset === "summarize") return m.assist_mail_summarize();
   if (preset === "draft_reply") return m.assist_mail_draft_reply();
+  if (preset === "explain") return m.assist_mail_explain();
   return m.assist_mail_translate({ language: languageName() });
 }
 

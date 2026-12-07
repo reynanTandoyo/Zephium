@@ -4434,5 +4434,7 @@
   "ask2_session_global_stop": "Ferma tutto",
   "ask2_session_queue_remove": "Rimuovi dalla coda",
   "ask2_tool_undo": "Annulla",
-  "ask2_tool_undone": "Annullato"
+  "ask2_tool_undone": "Annullato",
+  "assist_mail_menu_explain": "Spiega",
+  "assist_mail_explain": "Spiega questa email in linguaggio semplice, inclusi i termini chiave e le azioni richieste."
 }

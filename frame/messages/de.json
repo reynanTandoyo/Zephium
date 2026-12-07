@@ -4434,5 +4434,7 @@
   "ask2_session_global_stop": "Alle stoppen",
   "ask2_session_queue_remove": "Nachricht aus Warteschlange entfernen",
   "ask2_tool_undo": "Rückgängig",
-  "ask2_tool_undone": "Rückgängig gemacht"
+  "ask2_tool_undone": "Rückgängig gemacht",
+  "assist_mail_menu_explain": "Erklären",
+  "assist_mail_explain": "Erkläre diese E-Mail in einfacher Sprache, einschließlich wichtiger Begriffe und Aufgaben."
 }

@@ -4434,5 +4434,7 @@
   "ask2_session_global_stop": "Tout arrêter",
   "ask2_session_queue_remove": "Retirer de la file",
   "ask2_tool_undo": "Annuler",
-  "ask2_tool_undone": "Annulé"
+  "ask2_tool_undone": "Annulé",
+  "assist_mail_menu_explain": "Expliquer",
+  "assist_mail_explain": "Explique cet e-mail en langage simple, y compris les termes clés et les actions à mener."
 }

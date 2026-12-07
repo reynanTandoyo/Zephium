@@ -4434,5 +4434,7 @@
   "ask2_session_global_stop": "Зупинити все",
   "ask2_session_queue_remove": "Видалити з черги",
   "ask2_tool_undo": "Скасувати",
-  "ask2_tool_undone": "Скасовано"
+  "ask2_tool_undone": "Скасовано",
+  "assist_mail_menu_explain": "Пояснити",
+  "assist_mail_explain": "Поясни цей лист простою мовою, включно з ключовими термінами та діями."
 }

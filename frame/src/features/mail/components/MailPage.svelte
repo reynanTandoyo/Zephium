@@ -572,6 +572,7 @@
     { kind: "item", id: "summarize", label: m.assist_suggest_summarize() },
     { kind: "item", id: "draft_reply", label: m.assist_mail_menu_draft_reply() },
     { kind: "item", id: "translate", label: m.assist_mail_menu_translate() },
+    { kind: "item", id: "explain", label: m.assist_mail_menu_explain() },
   ]);
 
   /** The one place a Mail AI action starts, from the toolbar or a menu row. */

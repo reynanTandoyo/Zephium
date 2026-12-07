@@ -4434,5 +4434,7 @@
   "ask2_session_global_stop": "Tümünü durdur",
   "ask2_session_queue_remove": "Kuyruktan kaldır",
   "ask2_tool_undo": "Geri al",
-  "ask2_tool_undone": "Geri alındı"
+  "ask2_tool_undone": "Geri alındı",
+  "assist_mail_menu_explain": "Açıkla",
+  "assist_mail_explain": "Bu e-postayı önemli terimler ve yapılacaklarla birlikte sade bir dille açıkla."
 }

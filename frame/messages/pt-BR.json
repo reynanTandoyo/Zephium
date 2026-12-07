@@ -4434,5 +4434,7 @@
   "ask2_session_global_stop": "Parar tudo",
   "ask2_session_queue_remove": "Remover da fila",
   "ask2_tool_undo": "Desfazer",
-  "ask2_tool_undone": "Desfeito"
+  "ask2_tool_undone": "Desfeito",
+  "assist_mail_menu_explain": "Explicar",
+  "assist_mail_explain": "Explique este e-mail em linguagem simples, incluindo termos-chave e pendências."
 }

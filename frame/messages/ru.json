@@ -4434,5 +4434,7 @@
   "ask2_session_global_stop": "Остановить все",
   "ask2_session_queue_remove": "Удалить из очереди",
   "ask2_tool_undo": "Отменить",
-  "ask2_tool_undone": "Отменено"
+  "ask2_tool_undone": "Отменено",
+  "assist_mail_menu_explain": "Объяснить",
+  "assist_mail_explain": "Объясни это письмо простым языком, включая ключевые термины и задачи."
 }

@@ -4527,5 +4527,7 @@
   "ask2_session_global_stop": "Stop all",
   "ask2_session_queue_remove": "Remove queued message",
   "ask2_tool_undo": "Undo",
-  "ask2_tool_undone": "Undone"
+  "ask2_tool_undone": "Undone",
+  "assist_mail_menu_explain": "Explain",
+  "assist_mail_explain": "Explain this email in plain language, including key terms and any action items."
 }
