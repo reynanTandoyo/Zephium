@@ -4436,5 +4436,11 @@
   "ask2_tool_undo": "復原",
   "ask2_tool_undone": "已復原",
   "assist_mail_menu_explain": "解釋",
-  "assist_mail_explain": "用淺顯語言解釋這封郵件，包括關鍵術語與待辦事項。"
+  "assist_mail_explain": "用淺顯語言解釋這封郵件，包括關鍵術語與待辦事項。",
+  "assist_mail_menu_extract": "擷取工作與行程",
+  "assist_mail_extract": "從此郵件擷取待辦工作與行程日期，輸出包含 tasks 與 events 陣列的 JSON。",
+  "assist_mail_add_task": "新增至工作",
+  "assist_mail_task_added": "已新增至工作",
+  "assist_mail_add_event": "新增至行事曆",
+  "assist_mail_event_added": "已新增至行事曆"
 }

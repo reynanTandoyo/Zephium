@@ -4436,5 +4436,11 @@
   "ask2_tool_undo": "撤销",
   "ask2_tool_undone": "已撤销",
   "assist_mail_menu_explain": "解释",
-  "assist_mail_explain": "用通俗语言解释这封邮件，包括关键术语和待办事项。"
+  "assist_mail_explain": "用通俗语言解释这封邮件，包括关键术语和待办事项。",
+  "assist_mail_menu_extract": "提取任务和日程",
+  "assist_mail_extract": "从此邮件中提取待办任务和日程日期，输出包含 tasks 和 events 数组的 JSON。",
+  "assist_mail_add_task": "添加到任务",
+  "assist_mail_task_added": "已添加到任务",
+  "assist_mail_add_event": "添加到日历",
+  "assist_mail_event_added": "已添加到日历"
 }

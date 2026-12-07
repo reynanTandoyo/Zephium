@@ -4436,5 +4436,11 @@
   "ask2_tool_undo": "실행 취소",
   "ask2_tool_undone": "실행 취소됨",
   "assist_mail_menu_explain": "설명",
-  "assist_mail_explain": "핵심 용어와 해야 할 일을 포함해 이 이메일을 쉬운 말로 설명해 주세요."
+  "assist_mail_explain": "핵심 용어와 해야 할 일을 포함해 이 이메일을 쉬운 말로 설명해 주세요.",
+  "assist_mail_menu_extract": "할 일 및 일정 추출",
+  "assist_mail_extract": "이 이메일에서 할 일과 일정 날짜를 tasks 및 events JSON 배열로 추출하세요.",
+  "assist_mail_add_task": "할 일에 추가",
+  "assist_mail_task_added": "할 일에 추가됨",
+  "assist_mail_add_event": "캘린더에 추가",
+  "assist_mail_event_added": "캘린더에 추가됨"
 }

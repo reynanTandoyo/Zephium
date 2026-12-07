@@ -4436,5 +4436,11 @@
   "ask2_tool_undo": "Desfazer",
   "ask2_tool_undone": "Desfeito",
   "assist_mail_menu_explain": "Explicar",
-  "assist_mail_explain": "Explique este e-mail em linguagem simples, incluindo termos-chave e pendências."
+  "assist_mail_explain": "Explique este e-mail em linguagem simples, incluindo termos-chave e pendências.",
+  "assist_mail_menu_extract": "Extrair tarefas e eventos",
+  "assist_mail_extract": "Extraia tarefas e datas de eventos deste e-mail em JSON com listas tasks e events.",
+  "assist_mail_add_task": "Adicionar às Tarefas",
+  "assist_mail_task_added": "Adicionado às Tarefas",
+  "assist_mail_add_event": "Adicionar ao Calendário",
+  "assist_mail_event_added": "Adicionado ao Calendário"
 }

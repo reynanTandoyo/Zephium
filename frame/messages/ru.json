@@ -4436,5 +4436,11 @@
   "ask2_tool_undo": "Отменить",
   "ask2_tool_undone": "Отменено",
   "assist_mail_menu_explain": "Объяснить",
-  "assist_mail_explain": "Объясни это письмо простым языком, включая ключевые термины и задачи."
+  "assist_mail_explain": "Объясни это письмо простым языком, включая ключевые термины и задачи.",
+  "assist_mail_menu_extract": "Извлечь задачи и события",
+  "assist_mail_extract": "Извлеки задачи и даты встреч из этого письма в JSON со списками tasks и events.",
+  "assist_mail_add_task": "В задачи",
+  "assist_mail_task_added": "Добавлено в задачи",
+  "assist_mail_add_event": "В календарь",
+  "assist_mail_event_added": "Добавлено в календарь"
 }

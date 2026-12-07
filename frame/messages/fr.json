@@ -4436,5 +4436,11 @@
   "ask2_tool_undo": "Annuler",
   "ask2_tool_undone": "Annulé",
   "assist_mail_menu_explain": "Expliquer",
-  "assist_mail_explain": "Explique cet e-mail en langage simple, y compris les termes clés et les actions à mener."
+  "assist_mail_explain": "Explique cet e-mail en langage simple, y compris les termes clés et les actions à mener.",
+  "assist_mail_menu_extract": "Extraire tâches et événements",
+  "assist_mail_extract": "Extrais les tâches et les dates d’événements de cet e-mail en JSON avec les listes tasks et events.",
+  "assist_mail_add_task": "Ajouter aux tâches",
+  "assist_mail_task_added": "Ajouté aux tâches",
+  "assist_mail_add_event": "Ajouter au calendrier",
+  "assist_mail_event_added": "Ajouté au calendrier"
 }

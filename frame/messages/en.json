@@ -4529,5 +4529,11 @@
   "ask2_tool_undo": "Undo",
   "ask2_tool_undone": "Undone",
   "assist_mail_menu_explain": "Explain",
-  "assist_mail_explain": "Explain this email in plain language, including key terms and any action items."
+  "assist_mail_explain": "Explain this email in plain language, including key terms and any action items.",
+  "assist_mail_menu_extract": "Extract tasks & events",
+  "assist_mail_extract": "Extract action items (tasks) and meeting/event dates from this email as JSON with tasks and events arrays.",
+  "assist_mail_add_task": "Add to Tasks",
+  "assist_mail_task_added": "Added to Tasks",
+  "assist_mail_add_event": "Add to Calendar",
+  "assist_mail_event_added": "Added to Calendar"
 }

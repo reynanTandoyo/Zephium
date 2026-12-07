@@ -4436,5 +4436,11 @@
   "ask2_tool_undo": "Geri al",
   "ask2_tool_undone": "Geri alındı",
   "assist_mail_menu_explain": "Açıkla",
-  "assist_mail_explain": "Bu e-postayı önemli terimler ve yapılacaklarla birlikte sade bir dille açıkla."
+  "assist_mail_explain": "Bu e-postayı önemli terimler ve yapılacaklarla birlikte sade bir dille açıkla.",
+  "assist_mail_menu_extract": "Görevleri ve etkinlikleri çıkar",
+  "assist_mail_extract": "Bu e-postadaki görevleri ve etkinlik tarihlerini tasks ve events JSON dizileri olarak çıkar.",
+  "assist_mail_add_task": "Görevlere ekle",
+  "assist_mail_task_added": "Görevlere eklendi",
+  "assist_mail_add_event": "Takvime ekle",
+  "assist_mail_event_added": "Takvime eklendi"
 }

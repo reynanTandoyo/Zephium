@@ -4436,5 +4436,11 @@
   "ask2_tool_undo": "Deshacer",
   "ask2_tool_undone": "Deshecho",
   "assist_mail_menu_explain": "Explicar",
-  "assist_mail_explain": "Explica este correo en lenguaje sencillo, incluyendo términos clave y acciones."
+  "assist_mail_explain": "Explica este correo en lenguaje sencillo, incluyendo términos clave y acciones.",
+  "assist_mail_menu_extract": "Extraer tareas y eventos",
+  "assist_mail_extract": "Extrae tareas y fechas de eventos de este correo como JSON con listas tasks y events.",
+  "assist_mail_add_task": "Añadir a Tareas",
+  "assist_mail_task_added": "Añadido a Tareas",
+  "assist_mail_add_event": "Añadir al Calendario",
+  "assist_mail_event_added": "Añadido al Calendario"
 }

@@ -4436,5 +4436,11 @@
   "ask2_tool_undo": "Rückgängig",
   "ask2_tool_undone": "Rückgängig gemacht",
   "assist_mail_menu_explain": "Erklären",
-  "assist_mail_explain": "Erkläre diese E-Mail in einfacher Sprache, einschließlich wichtiger Begriffe und Aufgaben."
+  "assist_mail_explain": "Erkläre diese E-Mail in einfacher Sprache, einschließlich wichtiger Begriffe und Aufgaben.",
+  "assist_mail_menu_extract": "Aufgaben & Termine extrahieren",
+  "assist_mail_extract": "Extrahiere Aufgaben und Termine aus dieser E-Mail als JSON mit tasks- und events-Listen.",
+  "assist_mail_add_task": "Zu Aufgaben",
+  "assist_mail_task_added": "Zu Aufgaben hinzugefügt",
+  "assist_mail_add_event": "Zum Kalender",
+  "assist_mail_event_added": "Zum Kalender hinzugefügt"
 }

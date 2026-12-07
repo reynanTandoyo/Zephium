@@ -4436,5 +4436,11 @@
   "ask2_tool_undo": "Скасувати",
   "ask2_tool_undone": "Скасовано",
   "assist_mail_menu_explain": "Пояснити",
-  "assist_mail_explain": "Поясни цей лист простою мовою, включно з ключовими термінами та діями."
+  "assist_mail_explain": "Поясни цей лист простою мовою, включно з ключовими термінами та діями.",
+  "assist_mail_menu_extract": "Витягти завдання та події",
+  "assist_mail_extract": "Витягни завдання та дати подій із цього листа у JSON зі списками tasks та events.",
+  "assist_mail_add_task": "Додати до завдань",
+  "assist_mail_task_added": "Додано до завдань",
+  "assist_mail_add_event": "Додати до календаря",
+  "assist_mail_event_added": "Додано до календаря"
 }

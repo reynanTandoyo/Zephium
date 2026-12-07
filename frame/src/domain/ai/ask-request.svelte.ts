@@ -1,7 +1,7 @@
 import type { MailRefV1, MailScopeV1 } from "$shared/ipc/bindings";
 
 /** The preset prompts Mail can start the Ask panel with. */
-type AskPreset = "summarize" | "draft_reply" | "translate" | "explain";
+type AskPreset = "summarize" | "draft_reply" | "translate" | "explain" | "extract";
 
 /** Mail named by ids, with a subject label to show. Never mail text. */
 type AskMailContext = { scope: MailScopeV1; refs: MailRefV1[]; label: string };
@@ -10,7 +10,13 @@ export type AskRequest = { preset: AskPreset; mail: AskMailContext };
 
 const MAX_REFS = 50;
 const MAX_LABEL_CHARS = 120;
-const PRESETS: readonly AskPreset[] = ["summarize", "draft_reply", "translate", "explain"];
+const PRESETS: readonly AskPreset[] = [
+  "summarize",
+  "draft_reply",
+  "translate",
+  "explain",
+  "extract",
+];
 const SCOPES: readonly MailScopeV1[] = ["message", "thread", "selection"];
 
 // Rebuilt field by field, so nothing but the ids and a short label is held,

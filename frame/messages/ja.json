@@ -4436,5 +4436,11 @@
   "ask2_tool_undo": "元に戻す",
   "ask2_tool_undone": "元に戻しました",
   "assist_mail_menu_explain": "解説",
-  "assist_mail_explain": "このメールの内容を重要な用語や対応事項を含めてわかりやすく説明してください。"
+  "assist_mail_explain": "このメールの内容を重要な用語や対応事項を含めてわかりやすく説明してください。",
+  "assist_mail_menu_extract": "タスクと予定を抽出",
+  "assist_mail_extract": "このメールからタスクと予定の日時を tasks と events の JSON 配列で抽出してください。",
+  "assist_mail_add_task": "タスクに追加",
+  "assist_mail_task_added": "タスクに追加済み",
+  "assist_mail_add_event": "カレンダーに追加",
+  "assist_mail_event_added": "カレンダーに追加済み"
 }

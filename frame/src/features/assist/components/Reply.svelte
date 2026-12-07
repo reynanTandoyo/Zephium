@@ -14,6 +14,7 @@
   import WorkingLine from "./WorkingLine.svelte";
   import HandoffCard from "./blocks/HandoffCard.svelte";
   import ItemsBlock from "./blocks/ItemsBlock.svelte";
+  import MailProposals from "./MailProposals.svelte";
   import OpenedBlock from "./blocks/OpenedBlock.svelte";
   import StepsBlock from "./blocks/StepsBlock.svelte";
   import SearchBlock from "./blocks/SearchBlock.svelte";
@@ -50,6 +51,7 @@
   const site = $derived(session.status?.page?.host ?? null);
   // A conversation started from Mail's "Draft reply" offers its replies for Mail (T-469).
   const draftReply = $derived(session.mailPresets[session.conversation.id] === "draft_reply");
+  const extractMode = $derived(session.mailPresets[session.conversation.id] === "extract");
 
   /** Hands the reply to Mail as the text of a draft. Mail opens it; nothing is sent. */
   function useAsReply() {
@@ -164,6 +166,9 @@
     <p class="assist-quiet">{m.assist_stopped()}</p>
   {/if}
   {#if settled && words}
+    {#if extractMode}
+      <MailProposals text={words} profile={session.profile} />
+    {/if}
     <footer class="foot">
       {#if draftReply}
         <button type="button" class="tool use" onclick={useAsReply}
