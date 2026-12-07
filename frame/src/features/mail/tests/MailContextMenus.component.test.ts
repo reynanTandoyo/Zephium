@@ -22,6 +22,7 @@ const native = vi.hoisted(() => ({
   watch: vi.fn(),
   markRead: vi.fn(),
   sync: vi.fn(),
+  removeAccount: vi.fn(),
   create: vi.fn(),
   rename: vi.fn(),
   impact: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailWatch: native.watch,
     mailMarkFolderRead: native.markRead,
     mailSync: native.sync,
+    mailRemoveAccount: native.removeAccount,
     mailCreateFolder: native.create,
     mailRenameFolder: native.rename,
     mailFolderDeleteImpact: native.impact,
@@ -656,4 +658,177 @@ test("the folder menu opens in light theme and keeps the frame still", async () 
 
 test("the folder menu opens in dark theme and keeps the frame still", async () => {
   await checkFolderTheme("dark");
+});
+
+// Account menu (T-366) ------------------------------------------------------
+
+const accountHeader = () => document.querySelector<HTMLElement>(".account-toggle")!;
+const accountMenu = (name: string) => page.getByRole("menu", { name });
+
+test("the account menu offers refresh, collapse, settings and removal", async () => {
+  withMail(message(1));
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+
+  rightClick(accountHeader());
+  await expect.element(accountMenu("Work")).toBeVisible();
+  expect(menuLabels()).toEqual([
+    "Check for new mail",
+    "Collapse Work",
+    "Account settings",
+    "Remove account",
+  ]);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(accountMenu("Work")).not.toBeInTheDocument();
+});
+
+test("Collapse hides the account's folders, Expand shows them again, and the header keeps its place", async () => {
+  withMail(message(1));
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+  const header = accountHeader();
+  const before = rect(header);
+
+  rightClick(header);
+  await item("Collapse Work").click();
+  await expect
+    .element(page.getByRole("button", { name: "Expand Work", exact: true }))
+    .toBeVisible();
+  expect(header.getAttribute("aria-expanded")).toBe("false");
+  expect((folderEl("Inbox").parentElement as HTMLElement).hidden).toBe(true);
+  expect(rect(header)).toEqual(before);
+
+  rightClick(header);
+  await item("Expand Work").click();
+  await expect
+    .element(page.getByRole("button", { name: "Collapse Work", exact: true }))
+    .toBeVisible();
+  expect((folderEl("Inbox").parentElement as HTMLElement).hidden).toBe(false);
+  expect(rect(header)).toEqual(before);
+});
+
+test("Account settings opens Settings > Accounts from the menu", async () => {
+  withMail(message(1));
+  const onopenaccounts = vi.fn();
+  render(MailPage, { onopenaccounts });
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+
+  rightClick(accountHeader());
+  await item("Account settings").click();
+  expect(onopenaccounts).toHaveBeenCalledTimes(1);
+});
+
+test("Check for new mail reads the account's folders from the server", async () => {
+  withMail(message(1));
+  native.sync.mockResolvedValue(ok(folders));
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+
+  rightClick(accountHeader());
+  await item("Check for new mail").click();
+  await vi.waitFor(() => expect(native.sync).toHaveBeenCalledWith("acc-1"));
+});
+
+test("Remove account asks first and removes only after a yes; the setup comes back with no account left", async () => {
+  withMail(message(1));
+  native.removeAccount.mockResolvedValue(ok(null));
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+
+  rightClick(accountHeader());
+  await item("Remove account").click();
+  await expect
+    .element(
+      page.getByText(
+        "Remove me@example.com from Zephium? Its saved password and cached mail are deleted from this PC. Mail on the server is not touched.",
+        { exact: true },
+      ),
+    )
+    .toBeVisible();
+  await page.getByRole("button", { name: m.mail_folder_prompt_cancel(), exact: true }).click();
+  expect(native.removeAccount).not.toHaveBeenCalled();
+
+  rightClick(accountHeader());
+  await item("Remove account").click();
+  native.accounts.mockResolvedValue(ok([]));
+  await page.getByRole("button", { name: m.mail_settings_remove_yes(), exact: true }).click();
+  await vi.waitFor(() => expect(native.removeAccount).toHaveBeenCalledWith("acc-1"));
+  await expect.element(page.getByRole("heading", { name: "Add your email account" })).toBeVisible();
+});
+
+test("the account menu opens from the keyboard, keeps the frame still, and gives focus back to the header", async () => {
+  withMail(message(1));
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+  const header = accountHeader();
+  const before = frameRects();
+
+  header.focus();
+  header.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }),
+  );
+  await expect.element(accountMenu("Work")).toBeVisible();
+  expect(frameRects()).toEqual(before);
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(accountMenu("Work")).not.toBeInTheDocument();
+  expect(document.activeElement).toBe(header);
+  expect(frameRects()).toEqual(before);
+});
+
+/** The account menu in one interface language: labels fit, the menu stays in the window, the frame does not move. */
+async function checkAccountLocale(language: "de" | "ru") {
+  withMail(message(1));
+  await applyLanguage(language);
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+  const before = frameRects();
+
+  rightClick(accountHeader());
+  await expect.element(page.getByRole("menu")).toBeVisible();
+  expect(frameRects()).toEqual(before);
+  const entries = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  expect(entries.length).toBeGreaterThan(0);
+  for (const entry of entries) {
+    expect(entry.scrollWidth).toBeLessThanOrEqual(entry.clientWidth + 1);
+  }
+  const box = rect(document.querySelector('[role="menu"]'));
+  expect(box && box.x + box.width).toBeLessThanOrEqual(window.innerWidth);
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  expect(frameRects()).toEqual(before);
+}
+
+test("the account menu fits long German labels and keeps the frame still", async () => {
+  await checkAccountLocale("de");
+});
+
+test("the account menu fits long Russian labels and keeps the frame still", async () => {
+  await checkAccountLocale("ru");
+});
+
+/** The account menu in one theme: it opens with its own surface and the frame does not move. */
+async function checkAccountTheme(theme: "light" | "dark") {
+  document.documentElement.dataset.theme = theme;
+  withMail(message(1));
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+  const before = frameRects();
+  rightClick(accountHeader());
+  await expect.element(page.getByRole("menu")).toBeVisible();
+  expect(frameRects()).toEqual(before);
+  const surface = getComputedStyle(document.querySelector('[role="menu"]')!).backgroundColor;
+  expect(surface).not.toBe("rgba(0, 0, 0, 0)");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  expect(frameRects()).toEqual(before);
+}
+
+test("the account menu opens in light theme and keeps the frame still", async () => {
+  await checkAccountTheme("light");
+});
+
+test("the account menu opens in dark theme and keeps the frame still", async () => {
+  await checkAccountTheme("dark");
 });

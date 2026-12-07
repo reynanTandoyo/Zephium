@@ -8,6 +8,7 @@
   import {
     holdMailStore,
     keptMailStore,
+    folderFold,
     mailtoInbox,
     MailStore,
     releaseMailStore,
@@ -22,7 +23,7 @@
 
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import type { MailFolderV1 } from "$shared/ipc/bindings";
+  import type { MailAccountV1, MailFolderV1 } from "$shared/ipc/bindings";
   import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
   import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
   import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
@@ -61,8 +62,8 @@
   import { folderLabel, reasonText, tip } from "../lib/text";
 
   let {
-    // Kept for the account right-click menu (T-366); not rendered (T-335).
-    onopenaccounts: _onopenaccounts,
+    // Account settings from the account menu (T-366); the page itself has no accounts list (T-335).
+    onopenaccounts,
     profile,
   }: { onopenaccounts?: () => void; profile?: string } = $props();
 
@@ -436,6 +437,31 @@
     });
   }
 
+  /** The account menu (T-366): refresh, collapse or expand, Account settings, and removal after a yes. */
+  function accountAction(id: string, account: MailAccountV1, anchor: HTMLElement) {
+    switch (id) {
+      case "account.refresh":
+        void store.sync();
+        return;
+      case "account.toggle":
+        folderFold.toggleAccount(account.id);
+        return;
+      case "account.settings":
+        onopenaccounts?.();
+        return;
+      case "account.remove":
+        askFolder({
+          kind: "confirm",
+          title: m.mail_settings_remove_confirm({ email: account.email }),
+          confirmLabel: m.mail_settings_remove_yes(),
+          danger: true,
+          anchor,
+          answer: () => store.removeAccount(account.id),
+        });
+        return;
+    }
+  }
+
   function folderAction(id: string, account: string, folder: MailFolderV1, anchor: HTMLElement) {
     const path = folder.path;
     const movePrefix = "folder.move:";
@@ -568,7 +594,12 @@
             {m.mail_action_new()}
           </Button>
         </div>
-        <FolderTree {store} ondropmessages={dropped} onmenu={folderAction} />
+        <FolderTree
+          {store}
+          ondropmessages={dropped}
+          onmenu={folderAction}
+          onaccountmenu={accountAction}
+        />
         {#key folderAsk}
           {#if folderAsk}
             <FolderPrompt

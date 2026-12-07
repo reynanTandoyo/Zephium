@@ -15,13 +15,13 @@
   import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
   import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
   import type { IconSvgElement } from "@hugeicons/svelte";
-  import type { MailFolderRoleV1, MailFolderV1 } from "$shared/ipc/bindings";
+  import type { MailAccountV1, MailFolderRoleV1, MailFolderV1 } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import { ALL_INBOXES, folderFold, type MailStore } from "$domain/mail";
   import Icon from "$shared/ui/Icon";
   import { ContextMenu, contextMenuTrigger, type MenuEntry } from "$shared/ui/Menu";
   import { splitFolders } from "../lib/folder-groups";
-  import { folderMenu } from "../lib/menus";
+  import { accountMenu, folderMenu } from "../lib/menus";
   import { folderLabel } from "../lib/text";
 
   let {
@@ -29,6 +29,7 @@
     ondropmessages,
     onselect,
     onmenu,
+    onaccountmenu,
   }: {
     store: MailStore;
     /** Message keys dropped on a folder of an account. */
@@ -39,6 +40,8 @@
      * prompt for a name or a yes opens.
      */
     onmenu?: (id: string, account: string, folder: MailFolderV1, anchor: HTMLElement) => void;
+    /** An account menu entry was chosen; `anchor` is the account's header. */
+    onaccountmenu?: (id: string, account: MailAccountV1, anchor: HTMLElement) => void;
   } = $props();
 
   const icons: Record<MailFolderRoleV1, IconSvgElement> = {
@@ -136,6 +139,33 @@
     menuKeepsFocus = opensPrompt(id);
     onmenu?.(id, menuTarget.account, menuTarget.folder, menuTarget.anchor);
   }
+
+  // The account menu (T-366): right-click, the Menu key or Shift+F10 on an account header.
+  let accountMenuRef = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let accountEntries = $state.raw<MenuEntry[]>([]);
+  let accountLabel = $state("");
+  let accountTarget: { account: MailAccountV1; anchor: HTMLElement } | null = null;
+  // Settings and remove open a page or a prompt: the menu must not take focus back.
+  let accountKeepsFocus = false;
+
+  function openAccountMenu(event: MouseEvent | KeyboardEvent, account: MailAccountV1) {
+    const anchor = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    if (!anchor) return;
+    accountTarget = { account, anchor };
+    accountLabel = account.display_name;
+    accountEntries = accountMenu({
+      name: account.display_name,
+      collapsed: folderFold.isCollapsed(account.id),
+    });
+    accountKeepsFocus = false;
+    accountMenuRef?.open(event);
+  }
+
+  function accountChose(id: string) {
+    if (!accountTarget) return;
+    accountKeepsFocus = id === "account.settings" || id === "account.remove";
+    onaccountmenu?.(id, accountTarget.account, accountTarget.anchor);
+  }
 </script>
 
 <nav class="tree" aria-label={m.mail_folders()}>
@@ -175,6 +205,7 @@
             ? m.mail_account_expand({ name: account.display_name })
             : m.mail_account_collapse({ name: account.display_name })}
           onclick={() => folderFold.toggleAccount(account.id)}
+          use:contextMenuTrigger={(event) => openAccountMenu(event, account)}
         >
           <span class="chevron" aria-hidden="true"><Icon icon={ArrowDown01Icon} size={12} /></span>
           <span class="dot" style:background={account.colour} aria-hidden="true"></span>
@@ -258,6 +289,13 @@
   entries={menuEntries}
   returnFocus={() => !menuKeepsFocus}
   onselect={menuChose}
+/>
+<ContextMenu
+  bind:this={accountMenuRef}
+  label={accountLabel}
+  entries={accountEntries}
+  returnFocus={() => !accountKeepsFocus}
+  onselect={accountChose}
 />
 
 <style>
