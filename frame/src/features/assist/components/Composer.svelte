@@ -110,7 +110,11 @@
     const answer = await session.compact();
     if (!answer.ok)
       compactNote =
-        answer.fault?.reason === "invalid" ? m.ask2_compact_nothing() : m.ask2_compact_failed();
+        answer.fault?.reason === "invalid"
+          ? m.ask2_compact_nothing()
+          : answer.fault
+            ? faultView(answer.fault).message
+            : m.ask2_compact_failed();
   }
 
   function onkeydown(event: KeyboardEvent) {

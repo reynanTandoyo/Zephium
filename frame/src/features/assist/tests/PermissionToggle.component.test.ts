@@ -123,7 +123,9 @@ test("choosing the other mode asks Rust once; the mode shown follows Rust's answ
   await open(ASK);
   native.chats = ALLOW;
   await userEvent.click(trigger()!);
-  await userEvent.click(page.getByRole("menuitemcheckbox", { name: "Always allow" }).element());
+  const allowItem = page.getByRole("menuitemradio", { name: /Always allow/u });
+  await expect.element(allowItem).toHaveTextContent(m.ask2_permission_allow_hint());
+  await userEvent.click(allowItem.element());
   await vi.waitFor(() => expect(native.permission).toHaveBeenCalledTimes(1));
   expect(native.permission).toHaveBeenCalledExactlyOnceWith(SPACE, CONVERSATION, "always_allow");
   await vi.waitFor(() => expect(shown()).toContain("Always allow"));
@@ -132,7 +134,7 @@ test("choosing the other mode asks Rust once; the mode shown follows Rust's answ
 test("choosing the mode the chat already has asks nothing", async () => {
   await open(ASK);
   await userEvent.click(trigger()!);
-  await userEvent.click(page.getByRole("menuitemcheckbox", { name: "Always ask" }).element());
+  await userEvent.click(page.getByRole("menuitemradio", { name: /Always ask/u }).element());
   await settle();
   expect(native.permission).not.toHaveBeenCalled();
 });
@@ -141,7 +143,9 @@ test("a refused change leaves the old mode shown: the frame holds no decision of
   await open(ASK);
   native.permission.mockResolvedValueOnce(false);
   await userEvent.click(trigger()!);
-  await userEvent.click(page.getByRole("menuitemcheckbox", { name: "Always allow" }).element());
+  const allowItem = page.getByRole("menuitemradio", { name: /Always allow/u });
+  await expect.element(allowItem).toHaveTextContent(m.ask2_permission_allow_hint());
+  await userEvent.click(allowItem.element());
   await vi.waitFor(() => expect(native.permission).toHaveBeenCalledTimes(1));
   await settle();
   expect(shown()).toContain("Always ask");

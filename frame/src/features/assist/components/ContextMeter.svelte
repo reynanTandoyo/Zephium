@@ -4,6 +4,7 @@
   import IconButton from "$shared/ui/IconButton";
   import ArrowShrink02Icon from "@hugeicons/core-free-icons/ArrowShrink02Icon";
   import type { AssistSession } from "../lib/assist-session.svelte";
+  import { faultView } from "../lib/faults";
 
   let {
     session,
@@ -51,7 +52,11 @@
     const answer = await session.compact();
     if (!answer.ok)
       onfault?.(
-        answer.fault?.reason === "invalid" ? m.ask2_compact_nothing() : m.ask2_compact_failed(),
+        answer.fault?.reason === "invalid"
+          ? m.ask2_compact_nothing()
+          : answer.fault
+            ? faultView(answer.fault).message
+            : m.ask2_compact_failed(),
       );
   }
 </script>

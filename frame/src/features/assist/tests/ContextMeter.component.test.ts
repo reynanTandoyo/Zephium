@@ -9,6 +9,7 @@ import type {
   PageAssistStatusV1,
 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
+import { faultView } from "../lib/faults";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import { PROFILE } from "$shared/testing/work-models";
 import { emitNativeEvent } from "$shared/testing/native-events";
@@ -194,7 +195,9 @@ test("a failed compaction says so in the notice line, and nothing to compact say
   await open(withContext({}));
   native.compact.mockResolvedValueOnce({ ok: false, fault: { reason: "unavailable" } });
   await userEvent.click(compactButton()!);
-  await expect.element(page.getByRole("alert")).toHaveTextContent(m.ask2_compact_failed());
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent(faultView({ reason: "unavailable" }).message);
 
   native.compact.mockResolvedValueOnce({ ok: false, fault: { reason: "invalid" } });
   await userEvent.click(field()!);

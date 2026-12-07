@@ -11,7 +11,11 @@
         /** A mark shipped with the app, drawn in place of `icon`. */
         image?: string;
         hint?: string;
+        /** Readable description shown beside the label and exposed to assistive tech. */
+        description?: string;
         checked?: boolean;
+        /** Renders as a `menuitemradio` instead of `menuitemcheckbox`. */
+        radio?: boolean;
         danger?: boolean;
         disabled?: boolean;
       }
@@ -95,6 +99,22 @@
 
 {#snippet list(items: MenuEntry[])}
   {@const choice = choosing(items)}
+  {@const hasRadio = items.some((e) => e.kind === "item" && e.radio === true)}
+  {#if hasRadio}
+    {@const radioValue =
+      items.find(
+        (e): e is Extract<MenuEntry, { kind: "item" }> =>
+          e.kind === "item" && e.radio === true && e.checked === true,
+      )?.id ?? ""}
+    <DropdownMenu.RadioGroup value={radioValue}>
+      {@render listBody(items, choice)}
+    </DropdownMenu.RadioGroup>
+  {:else}
+    {@render listBody(items, choice)}
+  {/if}
+{/snippet}
+
+{#snippet listBody(items: MenuEntry[], choice: boolean)}
   {#each items as entry, index (index)}
     {#if entry.kind === "separator"}
       <DropdownMenu.Separator class="ui-menu-separator" />
@@ -123,6 +143,22 @@
           </DropdownMenu.SubContent>
         </DropdownMenu.Portal>
       </DropdownMenu.Sub>
+    {:else if entry.radio === true}
+      <DropdownMenu.RadioItem
+        value={entry.id}
+        class="ui-menu-item"
+        textValue={entry.label}
+        disabled={entry.disabled}
+        data-danger={entry.danger || undefined}
+        onSelect={() => onselect(entry.id)}
+      >
+        {@render lead(entry)}
+        {entry.label}
+        {#if entry.description}<span class="ui-menu-hint">{entry.description}</span
+          >{:else if entry.hint}<span class="ui-menu-hint" aria-hidden="true">{entry.hint}</span
+          >{/if}
+        {#if choice}<Mark on={entry.checked === true} />{/if}
+      </DropdownMenu.RadioItem>
     {:else}
       {@const Item = "checked" in entry ? DropdownMenu.CheckboxItem : DropdownMenu.Item}
       <Item
@@ -135,7 +171,9 @@
       >
         {@render lead(entry)}
         {entry.label}
-        {#if entry.hint}<span class="ui-menu-hint" aria-hidden="true">{entry.hint}</span>{/if}
+        {#if entry.description}<span class="ui-menu-hint">{entry.description}</span
+          >{:else if entry.hint}<span class="ui-menu-hint" aria-hidden="true">{entry.hint}</span
+          >{/if}
         {#if choice}<Mark on={entry.checked === true} />{/if}
       </Item>
     {/if}

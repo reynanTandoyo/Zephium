@@ -22,15 +22,17 @@
       kind: "item",
       id: "always_ask",
       label: m.ask2_permission_ask(),
-      hint: m.ask2_permission_ask_hint(),
+      description: m.ask2_permission_ask_hint(),
       checked: !always,
+      radio: true,
     },
     {
       kind: "item",
       id: "always_allow",
       label: m.ask2_permission_allow(),
-      hint: m.ask2_permission_allow_hint(),
+      description: m.ask2_permission_allow_hint(),
       checked: always,
+      radio: true,
     },
   ]);
 
