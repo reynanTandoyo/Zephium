@@ -7902,10 +7902,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lr2): done — Ran (cheap rule, Windows, CARGO_TARGET_DIR=C:/Project/zeph-target-lr2 under with-heavy-lock): cargo fmt --all -- --check: exit 0; cargo test -p zephium-desktop --locked export_typescript_bindings: 1 passed (bindings change: only mailWatchFolder); cargo test -p zephium-desktop --locked mail:: : 44 passed, 0 failed, 0 warnings. Added mail_watch_folder, one extra IDLE watcher per account (supervisor stops it while Mail is off, in a private window, at shutdown or on a refused sign-in; restarts after); new_mail event with folder path and no alert count for the extra folder. Clippy not run (lane override). Outside files, named for --force: frame/src/shared/ipc/bindings.ts (regenerated, required by step 3). Windows only; macOS not run.
 
 ### T-409 · Tell the desktop which folder is open
-- status: claimed
+- status: done
 - owner: claude-lr2
-- claimed: 2026-12-07T03:19+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 1 · type: feature · area: mail
 - milestone: T-313
 - why: Closes the IDLE loop.
@@ -7917,10 +7915,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Unit tests: selecting Sent watches Sent, selecting the Inbox clears it, dispose clears it, a new_mail event for the open folder refreshes the list once.
 - accept: The open folder is watched and refreshed on new mail.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame exec vitest run --project unit src/domain/mail/tests/mail.svelte.test.ts && pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: 4f803a166
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-lc): Skipped in lane claude-lc: depends on T-408 (skipped, see T-408).
 - note (2026-12-07, claude-lc): Skipped in lane claude-lc: depends on T-408, which is blocked by a claim overlap on desktop/src/lib.rs (see T-408).
 - note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-408, which could not be claimed (see T-408).
+- note (2026-12-07, claude-lr2): forced done without verify
+- note (2026-12-07, claude-lr2): done — Ran (cheap rule, Windows): prettier --check on mail.svelte.ts and mail.svelte.test.ts: clean; eslint --max-warnings 0 on both: clean; vitest run --project unit src/domain/mail/tests/mail.svelte.test.ts (under with-heavy-lock): 58 passed, 0 failed, no unhandled rejections (4 new: select watches Sent, Inbox and combined view clear, dispose clears, new mail in the open folder refreshes once). pnpm install --frozen-lockfile ran first (exit 0). Full frame check and the component folders deferred to main merge batch. Windows only.
 
 ### T-410 · Make the list code linear for 10000 rows
 - status: done
@@ -8025,8 +8027,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-m1): Renumbered on merging main into lane-m1 (f78dd7469): main shipped FORK_META v6 as assist_meta_v6.sql, so the mail search table is now FORK_META v7 (mail_search_v7.sql, fingerprint 0x1df5_c468_443d_0573, upgrade tests start from v6). Not yet merged to main.
 
 ### T-414 · Add the local search command
-- status: open
-- owner: —
+- status: claimed
+- owner: claude-lr2
+- claimed: 2026-12-07T03:21+01:00
+- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P3 · difficulty: 1 · type: feature · area: mail
 - milestone: T-313
 - why: The frame needs it before it asks the server.

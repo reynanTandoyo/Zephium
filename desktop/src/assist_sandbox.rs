@@ -90,7 +90,7 @@ pub(crate) fn install(data_dir: &std::path::Path, store: Arc<zephium_store::Sqli
         return;
     }
     crate::assist_store::set_delete_hook(forget_chat);
-    let _ = tauri::async_runtime::spawn_blocking(move || {
+    std::thread::spawn(move || {
         let _ = sweep_with(&sandbox, || {
             store
                 .with_assist_meta(|conn| zephium_store::assist_sessions::all_ids(conn).ok())
