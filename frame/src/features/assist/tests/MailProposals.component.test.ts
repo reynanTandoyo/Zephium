@@ -12,6 +12,7 @@ const native = vi.hoisted(() => ({
   createEvent: vi.fn(async () => true),
   openPage: vi.fn(async () => true),
   mailMove: vi.fn(async () => true),
+  mailSetFlags: vi.fn(async () => true),
 }));
 
 vi.mock("$domain/resources", () => ({
@@ -29,7 +30,14 @@ vi.mock("$domain/surface", async (original) => {
 });
 vi.mock("$shared/ipc/bindings", async (original) => {
   const actual = await original<typeof import("$shared/ipc/bindings")>();
-  return { ...actual, commands: { ...actual.commands, mailMove: native.mailMove } };
+  return {
+    ...actual,
+    commands: {
+      ...actual.commands,
+      mailMove: native.mailMove,
+      mailSetFlags: native.mailSetFlags,
+    },
+  };
 });
 
 const EXTRACTED = JSON.stringify({
@@ -175,4 +183,56 @@ test("suggest proposals render folder and rule actions and move nothing without 
     page.getByRole("button", { name: m.assist_mail_open_rule_editor(), exact: true }),
   );
   expect(native.openPage).toHaveBeenCalledExactlyOnceWith("settings");
+});
+
+test("sort_label checklist applies only checked items after Apply click", async () => {
+  const sorted = JSON.stringify({
+    items: [
+      { uid: 10, label: "Invoice #1", folder: "Finance", flag: true },
+      { uid: 11, label: "Newsletter", folder: "Archive", flag: false },
+    ],
+  });
+  render(Reply, {
+    props: {
+      reply: finished(sorted),
+      session: session(
+        "c1",
+        { c1: "sort_label" },
+        {
+          c1: [
+            { account: "acc-1", folder: "INBOX", uid: 10 },
+            { account: "acc-1", folder: "INBOX", uid: 11 },
+          ],
+        },
+      ),
+      latest: true,
+      onwork: () => {},
+    },
+  });
+
+  await expect
+    .element(page.getByText("Invoice #1 -> Finance (Flag)", { exact: true }))
+    .toBeVisible();
+  await expect.element(page.getByText("Newsletter -> Archive", { exact: true })).toBeVisible();
+
+  expect(native.mailMove).not.toHaveBeenCalled();
+  expect(native.mailSetFlags).not.toHaveBeenCalled();
+
+  const checkboxes = page.getByRole("checkbox");
+  await userEvent.click(checkboxes.nth(1));
+
+  await userEvent.click(
+    page.getByRole("button", { name: m.assist_mail_apply_sort(), exact: true }),
+  );
+  expect(native.mailSetFlags).toHaveBeenCalledExactlyOnceWith(
+    "acc-1",
+    "INBOX",
+    [10],
+    "flagged",
+    true,
+  );
+  expect(native.mailMove).toHaveBeenCalledExactlyOnceWith("acc-1", "INBOX", [10], "Finance");
+  await expect
+    .element(page.getByRole("button", { name: m.assist_mail_applied_sort(), exact: true }))
+    .toBeDisabled();
 });

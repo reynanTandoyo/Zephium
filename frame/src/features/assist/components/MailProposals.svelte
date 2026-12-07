@@ -14,18 +14,20 @@
   }: {
     text: string;
     profile: string;
-    mode?: "extract" | "suggest";
+    mode?: "extract" | "suggest" | "sort_label";
     mailRefs?: readonly MailRefV1[];
   } = $props();
 
   type ProposedTask = { title: string; deadline?: string | null };
   type ProposedEvent = { title: string; start: string; end: string; location: string };
   type ProposedRule = { field: string; value: string; folder: string };
+  type ProposedSortItem = { uid: number; folder: string | null; flag: boolean; label: string };
   type ParsedProposals = {
     tasks: ProposedTask[];
     events: ProposedEvent[];
     folder: string | null;
     rule: ProposedRule | null;
+    items: ProposedSortItem[];
   };
 
   function parseProposals(raw: string): ParsedProposals {
@@ -47,6 +49,7 @@
           }>;
           folder?: unknown;
           rule?: { field?: unknown; value?: unknown; folder?: unknown } | null;
+          items?: Array<{ uid?: unknown; folder?: unknown; flag?: unknown; label?: unknown }>;
         };
         const tasks: ProposedTask[] = (Array.isArray(parsed.tasks) ? parsed.tasks : [])
           .slice(0, 10)
@@ -95,12 +98,33 @@
                     : (folder ?? ""),
               }
             : null;
-        return { tasks, events, folder, rule };
+        const items: ProposedSortItem[] = (Array.isArray(parsed.items) ? parsed.items : [])
+          .slice(0, 50)
+          .filter(
+            (item): item is { uid: number; folder?: unknown; flag?: unknown; label?: unknown } =>
+              typeof item?.uid === "number" &&
+              Number.isInteger(item.uid) &&
+              item.uid > 0 &&
+              (typeof item.folder === "string" || item.flag === true),
+          )
+          .map((item) => ({
+            uid: item.uid,
+            folder:
+              typeof item.folder === "string" && item.folder.trim()
+                ? item.folder.trim().slice(0, 200)
+                : null,
+            flag: item.flag === true,
+            label:
+              typeof item.label === "string" && item.label.trim()
+                ? item.label.trim().slice(0, 120)
+                : `#${item.uid}`,
+          }));
+        return { tasks, events, folder, rule, items };
       } catch {
         // Ignore malformed JSON: mail text is untrusted data.
       }
     }
-    return { tasks: [], events: [], folder: null, rule: null };
+    return { tasks: [], events: [], folder: null, rule: null, items: [] };
   }
 
   const proposals = $derived(parseProposals(text));
@@ -108,6 +132,8 @@
   let addedEvents = $state<Record<number, boolean>>({});
   let movedFolder = $state(false);
   let openedRuleEditor = $state(false);
+  let uncheckedItems = $state<Record<number, boolean>>({});
+  let appliedSort = $state(false);
 
   async function addTask(index: number, task: ProposedTask) {
     if (addedTasks[index]) return;
@@ -169,9 +195,38 @@
     await surface.open("settings");
     openedRuleEditor = true;
   }
+
+  async function applySort() {
+    if (appliedSort || !mailRefs.length) return;
+    const refByUid: Record<number, MailRefV1> = {};
+    for (const ref of mailRefs) refByUid[ref.uid] = ref;
+    let ok = true;
+    for (let i = 0; i < proposals.items.length; i++) {
+      if (uncheckedItems[i]) continue;
+      const item = proposals.items[i];
+      if (!item) continue;
+      const ref = refByUid[item.uid];
+      if (!ref) continue;
+      if (item.flag) {
+        const flagged = await commands.mailSetFlags(
+          ref.account,
+          ref.folder,
+          [ref.uid],
+          "flagged",
+          true,
+        );
+        if (!flagged) ok = false;
+      }
+      if (item.folder && item.folder !== ref.folder) {
+        const moved = await commands.mailMove(ref.account, ref.folder, [ref.uid], item.folder);
+        if (!moved) ok = false;
+      }
+    }
+    if (ok) appliedSort = true;
+  }
 </script>
 
-{#if mode === "extract" ? proposals.tasks.length > 0 || proposals.events.length > 0 : !!proposals.folder || !!proposals.rule}
+{#if mode === "extract" ? proposals.tasks.length > 0 || proposals.events.length > 0 : mode === "suggest" ? !!proposals.folder || !!proposals.rule : proposals.items.length > 0}
   <section class="proposals" data-mail-proposals>
     {#if mode === "extract"}
       {#each proposals.tasks as task, i (`task:${i}:${task.title}`)}
@@ -200,7 +255,7 @@
           </Button>
         </div>
       {/each}
-    {:else}
+    {:else if mode === "suggest"}
       {#if proposals.folder}
         <div class="proposal-row" data-proposal-folder>
           <span class="proposal-title"
@@ -229,6 +284,32 @@
           </Button>
         </div>
       {/if}
+    {:else}
+      {#each proposals.items as item, i (`sort:${i}:${item.uid}`)}
+        <label class="proposal-row" data-proposal-sort={i}>
+          <input
+            type="checkbox"
+            checked={!uncheckedItems[i]}
+            disabled={appliedSort}
+            onchange={(e) => {
+              uncheckedItems = { ...uncheckedItems, [i]: !e.currentTarget.checked };
+            }}
+          />
+          <span class="proposal-title"
+            >{item.label}{item.folder ? ` -> ${item.folder}` : ""}{item.flag ? " (Flag)" : ""}</span
+          >
+        </label>
+      {/each}
+      <div class="proposal-row">
+        <Button
+          variant="ghost"
+          size="compact"
+          disabled={appliedSort || !mailRefs.length}
+          onclick={() => void applySort()}
+        >
+          {appliedSort ? m.assist_mail_applied_sort() : m.assist_mail_apply_sort()}
+        </Button>
+      </div>
     {/if}
   </section>
 {/if}

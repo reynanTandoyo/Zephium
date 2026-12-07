@@ -145,6 +145,7 @@ const entries = [
   ["explain", () => m.assist_mail_menu_explain()],
   ["extract", () => m.assist_mail_menu_extract()],
   ["suggest", () => m.assist_mail_menu_suggest()],
+  ["sort_label", () => m.assist_mail_menu_sort_label()],
 ] as const;
 
 for (const [preset, label] of entries) {
@@ -154,7 +155,7 @@ for (const [preset, label] of entries) {
     await page.getByRole("menuitem", { name: label() }).click();
     const request = askRequest.pending()!;
     expect(request.preset).toBe(preset);
-    expect(request.mail.scope).toBe("thread");
+    expect(request.mail.scope).toBe(preset === "sort_label" ? "selection" : "thread");
     expect(request.mail.refs).toEqual([
       { account: "acc-1", folder: "INBOX", uid: 2 },
       { account: "acc-1", folder: "INBOX", uid: 1 },

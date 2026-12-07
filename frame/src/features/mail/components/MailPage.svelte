@@ -575,6 +575,7 @@
     { kind: "item", id: "explain", label: m.assist_mail_menu_explain() },
     { kind: "item", id: "extract", label: m.assist_mail_menu_extract() },
     { kind: "item", id: "suggest", label: m.assist_mail_menu_suggest() },
+    { kind: "item", id: "sort_label", label: m.assist_mail_menu_sort_label() },
   ]);
 
   /** The one place a Mail AI action starts, from the toolbar or a menu row. */
@@ -588,7 +589,8 @@
       selectedRows: selectedRows(),
     });
     if (!mail) return;
-    askRequest.set({ preset, mail });
+    const bounded = preset === "sort_label" ? { ...mail, scope: "selection" as const } : mail;
+    askRequest.set({ preset, mail: bounded });
     tools.open("ai");
   }
 </script>
