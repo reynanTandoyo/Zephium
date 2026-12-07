@@ -197,11 +197,19 @@
     }
   }
 
+  /**
+   * Dragging a chosen row carries every chosen conversation (T-601); an unchosen
+   * row carries only itself and leaves the choice alone. The drop side takes any list of keys.
+   */
   function dragStart(event: DragEvent, thread: MailThread) {
     if (!event.dataTransfer) return;
+    const dragged =
+      store.selected.has(thread.key) && store.selected.size > 1
+        ? store.selectedRows()
+        : thread.rows;
     event.dataTransfer.setData(
       "application/x-zephium-mail",
-      JSON.stringify(thread.rows.map((row) => row.key)),
+      JSON.stringify(dragged.map((row) => row.key)),
     );
     event.dataTransfer.effectAllowed = "move";
   }
