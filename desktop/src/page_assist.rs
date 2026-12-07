@@ -12,7 +12,7 @@ pub(crate) struct PageAssistChanged(pub(crate) PageAssistChangedV1);
 const VERSION: u16 = 2;
 const EVENT: &str = "zephium:page-assist-changed";
 
-fn allowed(caller: &WebviewWindow, command: &'static str) -> bool {
+pub(crate) fn allowed(caller: &WebviewWindow, command: &'static str) -> bool {
     authorize(caller, CallerPolicy::Main, command)
 }
 
@@ -61,7 +61,7 @@ fn valid_tab(tab: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
             .bytes()
@@ -1375,8 +1375,14 @@ macro_rules! with_service {
     }};
 }
 
-fn valid_space(space: &str) -> bool {
+pub(crate) fn valid_space(space: &str) -> bool {
     valid_tab(space)
+}
+
+/// The service, for the chat-tab commands in `assist_v2.rs`.
+#[cfg(feature = "work-product")]
+pub(crate) fn service() -> Option<&'static zephium_work_composition::page_assist::PageAssist> {
+    product::service()
 }
 
 /// The assistant for a Space with `tab` in front: availability, the page chip and

@@ -396,6 +396,19 @@ export const commands = {
 	pageAssistRename: (space: string, conversation: string, title: string) => __TAURI_INVOKE<boolean>("page_assist_rename", { space, conversation, title }),
 	/**  Pins or unpins a saved conversation; at most ten stay pinned. */
 	pageAssistPin: (space: string, conversation: string, pinned: boolean) => __TAURI_INVOKE<boolean>("page_assist_pin", { space, conversation, pinned }),
+	/**  Shows an open chat tab of the Space. */
+	pageAssistTabSelect: (space: string, conversation: string) => __TAURI_INVOKE<boolean>("page_assist_tab_select", { space, conversation }),
+	/**  Closes a chat tab; the chat stays saved and can be reopened from history. */
+	pageAssistTabClose: (space: string, conversation: string) => __TAURI_INVOKE<boolean>("page_assist_tab_close", { space, conversation }),
+	/**  Sets a chat's permission mode: exactly `always_ask` or `always_allow`. */
+	pageAssistPermission: (space: string, conversation: string, mode: string) => __TAURI_INVOKE<boolean>("page_assist_permission", { space, conversation, mode }),
+	/**  Compacts a chat now: the older exchanges become one summary. */
+	pageAssistCompact: (space: string, conversation: string) => __TAURI_INVOKE<PageAssistCompactV1>("page_assist_compact", { space, conversation }),
+	/**
+	 *  The open chat tabs of the Space with the active chat's mode and context.
+	 *  Empty while a private window is in front or without a service.
+	 */
+	pageAssistChats: (space: string) => __TAURI_INVOKE<PageAssistChatsV1>("page_assist_chats", { space }),
 	/**  The person picks an element on the tab; resolves when they pick or cancel. */
 	pageAssistPick: (space: string, tab: string) => __TAURI_INVOKE<PageAssistPickResponseV1>("page_assist_pick", { space, tab }),
 	/**  Ends a pick in progress. */
@@ -545,7 +558,12 @@ export const commands = {
 	 *  Chooses which sites an extension may use: `all` it asked for, only on
 	 *  `click`, or the listed `sites`.
 	 */
-	webExtensionSetAccess: (id: string, mode: string, sites: string[]) => typedError<null, string>(__TAURI_INVOKE("web_extension_set_access", { id, mode, sites })),
+	webExtensionSetAccess: (id: string, mode: string, sites: string[]) => typedError<AccessResult, string>(__TAURI_INVOKE("web_extension_set_access", { id, mode, sites })),
+	/**
+	 *  Chooses which password manager acts on each site. Only Windows stores it;
+	 *  every other host answers unavailable and stores nothing.
+	 */
+	webExtensionSetManagerPrefs: (prefs: ManagerChoice) => typedError<null, string>(__TAURI_INVOKE("web_extension_set_manager_prefs", { prefs })),
 	webExtensionOpenOptions: (id: string) => typedError<null, string>(__TAURI_INVOKE("web_extension_open_options", { id })),
 	/**
 	 *  Lets the user pick a `.crx` or `.zip` file, or with `folder` an unpacked
@@ -989,6 +1007,14 @@ export type AboutInfo = {
 	/**  Product name and version, such as "macOS 26.1.0". */
 	os: string,
 	arch: string,
+};
+
+/**
+ *  What a site-access change did. `saved_for_choice` is true when the choice
+ *  sets this manager's access, so the new access waits for the choice to end.
+ */
+export type AccessResult = {
+	savedForChoice: boolean,
 };
 
 /**  Domain-only blocked item entry (never contains full URLs, paths, or queries). */
@@ -2602,6 +2628,13 @@ export type MailtoV1 = {
 	body: string,
 };
 
+/**  The manager choice as the frame sends it. Saved access is never sent. */
+export type ManagerChoice = {
+	managers: string[],
+	default: string | null,
+	sites: { [key in string]: string },
+};
+
 export type Material = "none" | "vibrancy" | "liquid_glass" | "acrylic" | "mica" | "mica_alt";
 
 /**  Outcome of admitting one public image for a subject on the canvas. */
@@ -3028,6 +3061,20 @@ export type PageAssistChangedV1 = {
 };
 
 /**
+ *  The chat tabs of a profile and the active chat, as one snapshot that
+ *  replaces the previous one.
+ */
+export type PageAssistChatsV1 = {
+	/**  Snapshot schema version (1). */
+	version: number,
+	tabs: PageAssistTabV1[],
+	/**  Id of the active chat, empty when none is open. */
+	active: string,
+	permission: PageAssistPermissionV1,
+	context: PageAssistContextV1,
+};
+
+/**
  *  One numbered source on a page. `excerpt` is the page's own words
  *  (≤ 80 characters), never the model's.
  */
@@ -3041,6 +3088,12 @@ export type PageAssistCiteV1 = {
 	/**  The tab it is on, to bring it forward before jumping. */
 	tab: string,
 	host: string,
+};
+
+/**  The answer of `page_assist_compact`: done, or the reason it was not. */
+export type PageAssistCompactV1 = {
+	ok: boolean,
+	fault: PageAssistFaultV1 | null,
 };
 
 /**  The context meter of the active chat. */

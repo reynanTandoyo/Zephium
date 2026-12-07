@@ -93,6 +93,7 @@ mod launcher_trigger;
 mod ai_apps;
 #[cfg(feature = "work-product")]
 mod assist_store;
+mod assist_v2;
 mod calendar;
 #[cfg(target_os = "linux")]
 mod linux_global_shortcuts;
@@ -2113,6 +2114,11 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_assist::page_assist_delete,
             page_assist::page_assist_rename,
             page_assist::page_assist_pin,
+            assist_v2::page_assist_tab_select,
+            assist_v2::page_assist_tab_close,
+            assist_v2::page_assist_permission,
+            assist_v2::page_assist_compact,
+            assist_v2::page_assist_chats,
             page_assist::page_assist_pick,
             page_assist::page_assist_pick_cancel,
             page_assist::page_assist_detach,
