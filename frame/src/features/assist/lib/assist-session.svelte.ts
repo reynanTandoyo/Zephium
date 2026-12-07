@@ -70,6 +70,10 @@ export type Pick = PageAssistPickV1 & { url: string | null };
 
 const quietly = <T>(promise: Promise<T>, fallback: T) => promise.catch(() => fallback);
 
+/** A command call that fails, or cannot be made at all, answers the fallback. */
+const attempt = <T>(call: () => Promise<T>, fallback: T) =>
+  quietly(Promise.resolve().then(call), fallback);
+
 /** The meter before Rust has answered: nothing used, nothing known. */
 const NO_CONTEXT: PageAssistContextV1 = {
   used_tokens: 0,
@@ -255,7 +259,7 @@ export class AssistSession {
    * keeps the last values; a read that a later one overtook changes nothing.
    */
   private async readChats(space: string, generation: number) {
-    const view = await quietly(commands.pageAssistChats(space), null);
+    const view = await attempt(() => commands.pageAssistChats(space), null);
     if (!view || generation !== this.generation || this.space !== space) return;
     this.tabs = view.tabs;
     this.activeChat = view.active;
@@ -573,7 +577,7 @@ export class AssistSession {
   private async chatAction(run: (space: string) => Promise<boolean>): Promise<boolean> {
     const space = this.space;
     if (!space) return false;
-    const done = await quietly(run(space), false);
+    const done = await attempt(() => run(space), false);
     if (!done) this.notice = { reason: "unavailable" };
     this.refresh();
     return done;
@@ -609,7 +613,7 @@ export class AssistSession {
     const space = this.space;
     const conversation = this.conversation.id;
     if (!space || !conversation) return { ok: false, fault: { reason: "invalid" } };
-    const answer = await quietly(commands.pageAssistCompact(space, conversation), {
+    const answer = await attempt(() => commands.pageAssistCompact(space, conversation), {
       ok: false,
       fault: { reason: "unavailable" } as const,
     });

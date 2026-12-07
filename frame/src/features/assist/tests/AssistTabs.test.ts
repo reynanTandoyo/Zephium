@@ -131,6 +131,14 @@ test("a failed chats read keeps the last strip and meter", async () => {
   expect(host.chats).toHaveBeenCalledTimes(2);
   expect(session.tabs.map((tab) => tab.id)).toEqual([CONVERSATION]);
   expect(session.activeChat).toBe(CONVERSATION);
+  // A command that cannot be called at all (not mocked here) is a failed read too.
+  host.chats.mockImplementationOnce(() => {
+    throw new Error("Unmocked native command");
+  });
+  session.refresh();
+  await settle();
+  expect(host.chats).toHaveBeenCalledTimes(3);
+  expect(session.tabs.map((tab) => tab.id)).toEqual([CONVERSATION]);
 });
 
 test("a tabs event replaces the strip for every Space and takes the shown chat's mode", async () => {
