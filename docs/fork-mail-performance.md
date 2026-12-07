@@ -37,3 +37,23 @@ This report records the measured timings from the local test harness before and 
 - Local SQLite search index before server search (`T-413`)
 - Lazy body and attachment fetch plan (`T-417`)
 - Native Windows/macOS live-server timing checks
+
+## Budgets
+
+| Budget                                                 | Baseline                                               | Now                                                                                              | Status |
+| ------------------------------------------------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ------ |
+| 50-folder Gmail-like `LIST` + `STATUS`                 | 53 commands, 1670 ms (`LIST` + 50 `STATUS`)            | `list-status: commands=3` (plain `52`), `baseline: commands=4`, `list_ms=159` (`perf_budget.rs`) | Pass   |
+| 500-message folder header page (`MAX_PAGE = 200`)      | 72 ms (`connect=86 ms`, `select=31 ms`, `fetch=41 ms`) | `headers_ms=76`, `fetched=712` bytes vs `full_header=10514` bytes (`perf_budget.rs`)             | Pass   |
+| `buildThreads(10,000)` + `sanitizeMailHtml(500 KB)`    | 370 ms combined                                        | Both tests pass in 325 ms (`mail-perf.test.ts`)                                                  | Pass   |
+| 10,000-row list scroll (100 steps, < 80 rendered rows) | Unmeasured                                             | 4060 ms total across 100 steps within frame budget (`ListScrollBudget.component.test.ts`)        | Pass   |
+
+Done:
+
+- Folder list commands reduced via `LIST-STATUS` and role-only first `STATUS` (`commands=3` for 50 folders) and header fetch narrowed to `LIST_HEADER_FIELDS` (`712` vs `10514` bytes).
+- Virtualised list scroll for 10,000 rows (`ListScrollBudget.component.test.ts`), incremental `ThreadIndex` (`thread.ts`), and off-thread HTML sanitiser worker with safe fallback (`sanitize-client.ts`).
+- Persistent per-account IMAP connection reuse (`reused = true`, `connect_ms = 0`), IDLE watch on the open folder, local FTS5 search before server search, and non-blocking startup delay for Mail/Calendar.
+- Lazy `BODYSTRUCTURE` text/calendar fetch (`T-644`, `T-645`) and on-demand attachment download by IMAP part number (`T-646`).
+
+Open:
+
+- Live IMAP/CalDAV server timing verification on Windows and macOS (`T-051`).
