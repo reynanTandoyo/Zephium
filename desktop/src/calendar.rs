@@ -189,9 +189,8 @@ pub(crate) fn install(app: &tauri::AppHandle, data_dir: &std::path::Path) {
                 )
                 .map(|service| service.with_oauth(crate::oauth::token_manager()))
             });
-            built.map(|service| {
+            built.inspect(|service| {
                 service.warm();
-                service
             })
         })
         .await;
