@@ -282,10 +282,22 @@ export const commands = {
 	/**  Searches one folder on the server by subject, sender and text. */
 	mailSearch: (account: string, folder: string, query: string) => typedError<MailMessageV1[], MailErrorV1>(__TAURI_INVOKE("mail_search", { account, folder, query })),
 	/**
+	 *  Searches the saved mail only and answers at once, without the server (T-414).
+	 *  `account` and `folder` narrow the search; each row carries only its header,
+	 *  so the frame scopes a search to the one account and folder it shows.
+	 */
+	mailSearchCached: (account: string | null, folder: string | null, query: string) => typedError<MailPageV1, MailErrorV1>(__TAURI_INVOKE("mail_search_cached", { account, folder, query })),
+	/**
 	 *  Starts or stops watching an account's inbox for new mail. The watcher
 	 *  announces changes through `zephium:mail-changed`.
 	 */
 	mailWatch: (account: string, on: boolean) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_watch", { account, on })),
+	/**
+	 *  Makes `folder` the one extra folder the account's IDLE watcher follows, so
+	 *  new mail in it arrives without a refresh (T-408). `None`, or the Inbox,
+	 *  stops it. Refused while a private window is in front or Mail is off.
+	 */
+	mailWatchFolder: (account: string, folder: string | null) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_watch_folder", { account, folder })),
 	/**
 	 *  Addresses from cached mail that match what is being typed, best first.
 	 *  Reads only the local cache: no network, bounded rows and results.

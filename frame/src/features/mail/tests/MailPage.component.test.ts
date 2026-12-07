@@ -205,6 +205,18 @@ test("search runs against the current folder", async () => {
   await expect.element(page.getByText("Invoice", { exact: true })).toBeVisible();
 });
 
+test("typing quickly sends one search after a short pause, with the whole text", async () => {
+  withAccount(message(1));
+  native.search.mockResolvedValue(ok([]));
+  render(MailPage);
+  await expect.element(page.getByText("Ann Example")).toBeVisible();
+  await page.getByRole("button", { name: /^Inbox/u }).click();
+  await userEvent.type(page.getByLabelText("Search this folder"), "invoice", { delay: 15 });
+  await vi.waitFor(() => expect(native.search).toHaveBeenCalledWith("acc-1", "INBOX", "invoice"));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(native.search).toHaveBeenCalledTimes(1);
+});
+
 test("shortcut keys act on the open message and tooltips name them", async () => {
   const first = message(1);
   withAccount(first);

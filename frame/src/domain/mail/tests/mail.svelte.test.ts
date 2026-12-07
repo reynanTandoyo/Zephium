@@ -14,8 +14,15 @@ const host = vi.hoisted(() => ({
   move: vi.fn(),
   del: vi.fn(),
   search: vi.fn(),
+  searchCached: vi.fn(() =>
+    Promise.resolve({
+      status: "ok" as const,
+      data: { messages: [], next_before: null, total: 0, from_cache: true },
+    }),
+  ),
   removeAccount: vi.fn(),
   watch: vi.fn(),
+  watchFolder: vi.fn(() => Promise.resolve({ status: "ok" as const, data: null })),
   images: vi.fn(),
   order: vi.fn(),
   parse: vi.fn(),
@@ -40,8 +47,10 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailMove: host.move,
     mailDelete: host.del,
     mailSearch: host.search,
+    mailSearchCached: host.searchCached,
     mailRemoveAccount: host.removeAccount,
     mailWatch: host.watch,
+    mailWatchFolder: host.watchFolder,
     mailFetchRemoteImages: host.images,
     mailSetAccountOrder: host.order,
     mailParseMailto: host.parse,
@@ -76,7 +85,7 @@ vi.mock("$shared/ipc/native-events", () => ({
   },
 }));
 
-const { MailStore } = await import("../mail.svelte");
+const { MailStore, ALL_INBOXES } = await import("../mail.svelte");
 
 const ok = <T>(data: T) => Promise.resolve({ status: "ok" as const, data });
 const err = (error: string) => Promise.resolve({ status: "error" as const, error });
@@ -305,6 +314,145 @@ test("events refresh counts and the visible list; search results are left alone"
   expect(host.messages).not.toHaveBeenCalled();
   expect(store.searching).toBe(true);
   expect(host.search).toHaveBeenCalledWith("a1", "INBOX", "invoice");
+  store.dispose();
+});
+
+test("selecting a folder other than the Inbox tells the desktop to watch it for new mail", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  expect(host.watchFolder).not.toHaveBeenCalled();
+  await store.select("a1", "Sent");
+  await vi.waitFor(() => expect(host.watchFolder).toHaveBeenLastCalledWith("a1", "Sent"));
+  store.dispose();
+});
+
+test("selecting the Inbox clears the watch, and the combined view clears the account's", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "Sent");
+  await store.select("a1", "INBOX");
+  await vi.waitFor(() => expect(host.watchFolder).toHaveBeenLastCalledWith("a1", null));
+  await store.select("a1", "Sent");
+  host.watchFolder.mockClear();
+  await store.select(ALL_INBOXES, "INBOX");
+  await vi.waitFor(() => expect(host.watchFolder).toHaveBeenCalledWith("a1", null));
+  expect(host.watchFolder.mock.calls).toEqual([["a1", null]]);
+  store.dispose();
+});
+
+test("disposing the store clears the watch of the open folder", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a2", "Work");
+  host.watchFolder.mockClear();
+  store.dispose();
+  await vi.waitFor(() => expect(host.watchFolder).toHaveBeenCalledWith("a2", null));
+  expect(host.watchFolder.mock.calls).toEqual([["a2", null]]);
+});
+
+test("new mail in the open folder refreshes its list once, and another folder's does not", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "Sent");
+  host.messages.mockClear();
+  const sent: MailChanged = {
+    account: "a1",
+    kind: "new_mail",
+    folder: "Sent",
+    unread: 0,
+    new_messages: 0,
+  };
+  host.changed!({ payload: sent });
+  host.changed!({ payload: sent });
+  await vi.waitFor(() => expect(host.messages).toHaveBeenCalledTimes(1));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(host.messages).toHaveBeenCalledTimes(1);
+  host.changed!({ payload: { ...sent, folder: "Work" } });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(host.messages).toHaveBeenCalledTimes(1);
+  store.dispose();
+});
+
+const saved = (...uids: number[]) =>
+  ok({
+    messages: uids.map((uid) => message(uid)),
+    next_before: null,
+    total: uids.length,
+    from_cache: true,
+  });
+const uids = (store: InstanceType<typeof MailStore>) =>
+  store.rows.map((row) => row.message.uid).toSorted((a, b) => a - b);
+
+test("a search shows the saved hits at once, then the server answer replaces them", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "INBOX");
+  host.searchCached.mockReturnValue(saved(5));
+  let answer: (value: unknown) => void = () => {};
+  host.search.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  const searching = store.search("invoice");
+  await vi.waitFor(() => expect(uids(store)).toEqual([5]));
+  expect(store.searching).toBe(true);
+  expect(store.refreshing).toBe(true);
+  answer({ status: "ok", data: [message(5), message(9)] });
+  await searching;
+  expect(uids(store)).toEqual([5, 9]);
+  expect(store.refreshing).toBe(false);
+  store.dispose();
+});
+
+test("server hits replace saved hits of the same message without duplicates", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "INBOX");
+  host.searchCached.mockReturnValue(saved(5, 4));
+  host.search.mockReturnValue(ok([message(5), message(9)]));
+  await store.search("invoice");
+  expect(uids(store)).toEqual([5, 9]);
+  expect(new Set(store.rows.map((row) => row.key)).size).toBe(store.rows.length);
+  store.dispose();
+});
+
+test("a second query drops the answer of the first, saved and server alike", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "INBOX");
+  host.searchCached.mockImplementation((_account: string, _folder: string, query: string) =>
+    saved(query === "first" ? 5 : 6),
+  );
+  let slow: (value: unknown) => void = () => {};
+  host.search.mockImplementation((_account: string, _folder: string, query: string) =>
+    query === "first"
+      ? new Promise((resolve) => (slow = resolve))
+      : ok([message(query === "first" ? 5 : 6)]),
+  );
+  const first = store.search("first");
+  await vi.waitFor(() => expect(host.search).toHaveBeenCalledWith("a1", "INBOX", "first"));
+  await store.search("second");
+  expect(uids(store)).toEqual([6]);
+  slow({ status: "ok", data: [message(5)] });
+  await first;
+  expect(uids(store)).toEqual([6]);
+  store.dispose();
+});
+
+test("an offline search keeps the saved hits and says they are from the cache", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "INBOX");
+  host.searchCached.mockReturnValue(saved(5));
+  host.search.mockReturnValue(err("offline"));
+  await store.search("invoice");
+  expect(uids(store)).toEqual([5]);
+  expect(store.fromCache).toBe(true);
   store.dispose();
 });
 

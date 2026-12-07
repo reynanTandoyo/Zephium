@@ -10,6 +10,7 @@ import * as m from "$shared/i18n/messages";
 /** A row of a Mail menu; structurally a subset of the shared `MenuEntry`. */
 export type MailMenuEntry =
   | { kind: "item"; id: string; label: string; danger?: boolean; disabled?: boolean }
+  | { kind: "submenu"; id: string; label: string; entries: MailMenuEntry[] }
   | { kind: "separator" };
 
 export type MessageMenuContext = {
@@ -19,6 +20,8 @@ export type MessageMenuContext = {
   seen: boolean;
   /** Every chosen message is in one account, so it can be copied between its folders. */
   sameAccount: boolean;
+  /** AI is on, outside a private window, and an AI app is ready: the Ask AI rows show (T-455). */
+  ai: boolean;
 };
 
 export type FolderMenuContext = {
@@ -47,7 +50,7 @@ const SEPARATOR: MailMenuEntry = { kind: "separator" };
 /** Entries for one message, or for several chosen conversations. */
 export function messageMenu(ctx: MessageMenuContext): MailMenuEntry[] {
   const several = ctx.count > 1;
-  return [
+  const entries: MailMenuEntry[] = [
     item("message.reply", m.mail_action_reply(), { disabled: several }),
     item("message.reply_all", m.mail_menu_reply_all(), { disabled: several }),
     item("message.forward", m.mail_action_forward(), { disabled: several }),
@@ -62,6 +65,20 @@ export function messageMenu(ctx: MessageMenuContext): MailMenuEntry[] {
     item("message.copy_sender", m.mail_menu_copy_sender(), { disabled: several }),
     item("message.view_source", m.mail_menu_view_source(), { disabled: several }),
   ];
+  if (ctx.ai) {
+    // The same three actions as the toolbar's Ask AI menu (T-454), in a submenu.
+    entries.push(SEPARATOR, {
+      kind: "submenu",
+      id: "message.ask",
+      label: m.assist_mail_ask(),
+      entries: [
+        item("message.ask.summarize", m.assist_suggest_summarize()),
+        item("message.ask.draft_reply", m.assist_mail_menu_draft_reply()),
+        item("message.ask.translate", m.assist_mail_menu_translate()),
+      ],
+    });
+  }
+  return entries;
 }
 
 /** Entries for a folder: user folders can be changed, system folders only read or emptied. */

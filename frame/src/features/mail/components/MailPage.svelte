@@ -8,6 +8,7 @@
   import {
     holdMailStore,
     keptMailStore,
+    composeRequest,
     folderFold,
     mailtoInbox,
     MailStore,
@@ -136,6 +137,20 @@
 
   const ready = $derived(store.open?.state === "ready" ? store.open : null);
   const row = $derived(ready?.row ?? null);
+  // A reply an AI app wrote (T-469) becomes a reply draft on the open message, with
+  // the text on top. It is only a draft: nothing is sent. It waits while a draft
+  // with text is open, so no typed text is lost, and until a message is open.
+  $effect(() => {
+    const waiting = composeRequest.pending();
+    if (waiting === null || !ready?.body || store.accountsState !== "ready") return;
+    if (store.compose?.dirty) return;
+    untrack(() => {
+      if (!store.startCompose("reply")) return;
+      const draft = store.compose;
+      if (draft) draft.text = `${waiting}\n\n${draft.text}`;
+      composeRequest.take();
+    });
+  });
   // List actions act on every chosen conversation; with none chosen, on the open
   // one (T-360). A single chosen conversation is the one acted on, even when
   // another is open, so the highlighted row and the action always agree.
@@ -169,7 +184,8 @@
   function onsearch(value: string) {
     store.searchText = value;
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => void store.search(value), 300);
+    // Saved hits answer at once (T-415); the pause only spares the server typing.
+    searchTimer = setTimeout(() => void store.search(value), 200);
   }
 
   function clearSearch() {
@@ -338,6 +354,16 @@
     }
     if (id.startsWith(copyTo)) {
       void store.copy(rows, { account: first.account, folder: id.slice(copyTo.length) });
+      return;
+    }
+    const ask = "message.ask.";
+    if (id.startsWith(ask)) {
+      // The Ask panel works on the open message, as the toolbar does: the chosen
+      // message is opened first, the same way Reply does.
+      if (store.open?.row.key !== latest.key || store.open.state !== "ready") {
+        await store.openRow(latest);
+      }
+      askAi(id.slice(ask.length) as AskRequest["preset"]);
       return;
     }
     switch (id) {
@@ -655,7 +681,13 @@
             >
           {/if}
         </div>
-        <MessageList {store} bind:this={list} onopen={openThread} onmenu={menuAction} />
+        <MessageList
+          {store}
+          bind:this={list}
+          onopen={openThread}
+          onmenu={menuAction}
+          aiRows={aiUsable}
+        />
       </div>
 
       <div class="detail">

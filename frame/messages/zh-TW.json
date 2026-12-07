@@ -3663,6 +3663,7 @@
   "assist_mail_use_reply": "用作回覆",
   "assist_mail_ask": "詢問 AI",
   "assist_mail_menu_draft_reply": "草擬回覆",
+  "assist_mail_use_reply": "用作回覆",
   "assist_mail_menu_translate": "翻譯",
   "assist_fault_mail_notice": "只有在你同意提示後，郵件才會傳送給 AI 應用程式。",
   "assist_attached_mail_message": "這封郵件",

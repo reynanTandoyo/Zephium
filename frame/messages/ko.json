@@ -3663,6 +3663,7 @@
   "assist_mail_use_reply": "답장으로 사용",
   "assist_mail_ask": "AI에게 묻기",
   "assist_mail_menu_draft_reply": "답장 초안 작성",
+  "assist_mail_use_reply": "답장으로 사용",
   "assist_mail_menu_translate": "번역",
   "assist_fault_mail_notice": "알림에 동의한 후에만 메일이 AI 앱으로 전송됩니다.",
   "assist_attached_mail_message": "이 이메일",

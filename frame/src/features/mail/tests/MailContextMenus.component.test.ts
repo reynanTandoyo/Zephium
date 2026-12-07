@@ -3,11 +3,21 @@ import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
 import { disposeAllMailStores, folderFold } from "$domain/mail";
-import type { MailFolderV1 } from "$shared/ipc/bindings";
+import { askRequest } from "$domain/ai";
+import type { MailFolderV1, WorkAiAppV1 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
 import { applyLanguage } from "$shared/lib/locale.svelte";
+import { aiApp } from "$shared/testing/work-models";
 import MailPage from "../components/MailPage.svelte";
 import { account, body, folders, message, ok, pageOf } from "./fixtures";
+
+// The Ask AI rows follow the installed AI apps; the tab's profile is a regular one.
+const aiState = vi.hoisted(() => ({
+  apps: [] as WorkAiAppV1[],
+  settings: {} as Record<string, string>,
+  openTool: vi.fn(),
+}));
+vi.mock("$session/tools.svelte", () => ({ open: aiState.openTool }));
 
 const native = vi.hoisted(() => ({
   accounts: vi.fn(),
@@ -50,7 +60,10 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailFolderDeleteImpact: native.impact,
     mailDeleteFolder: native.deleteFolder,
     mailEmptyFolder: native.empty,
-  });
+    workAiApps: async () => ({ apps: aiState.apps }),
+    settingGet: async (key: string) => aiState.settings[key] ?? null,
+    settingSet: async () => ({ accepted: true, operation_id: null }),
+  } as never);
 });
 
 afterEach(async () => {
@@ -58,6 +71,10 @@ afterEach(async () => {
   folderFold.collapsed.clear();
   folderFold.labelsOpen.clear();
   for (const mock of Object.values(native)) mock.mockReset();
+  aiState.apps = [];
+  aiState.settings = {};
+  aiState.openTool.mockClear();
+  askRequest.clear();
   await applyLanguage("en");
   delete document.documentElement.dataset.theme;
   vi.restoreAllMocks();
@@ -831,4 +848,88 @@ test("the account menu opens in light theme and keeps the frame still", async ()
 
 test("the account menu opens in dark theme and keeps the frame still", async () => {
   await checkAccountTheme("dark");
+});
+
+// Ask AI rows (T-455): the message menu offers them only while an AI app is ready.
+const askRow = () => page.getByRole("menuitem", { name: m.assist_mail_ask(), exact: true });
+const activeText = () => document.activeElement?.textContent?.trim();
+
+/** The toolbar's Ask AI button shows only once AI is usable, so waiting for it waits for the scan. */
+async function readyAi(...messages: ReturnType<typeof message>[]) {
+  aiState.apps = [aiApp("claude_code", "ready")];
+  withMail(...messages);
+  native.message.mockResolvedValue(ok(body(messages[0]!)));
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+  // The toolbar's Ask slot holds a disabled button while no message is open: wait for it in the DOM.
+  await expect.poll(() => document.querySelector("[data-ask-slot] button")).not.toBeNull();
+}
+
+test("the message menu has no Ask AI row while no AI app is ready, and the frame stays still", async () => {
+  aiState.apps = [aiApp("claude_code", "missing")];
+  withMail(message(1));
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+  const before = frameRects();
+  await openMenuOn(1);
+  await expect.element(item("Move to…")).toBeVisible();
+  await expect.element(askRow()).not.toBeInTheDocument();
+  expect(frameRects()).toEqual(before);
+});
+
+test("with an AI app ready the message menu offers Ask AI, and opening it keeps the frame still", async () => {
+  await readyAi(message(1));
+  const before = frameRects();
+  await openMenuOn(1);
+  await expect.element(askRow()).toBeVisible();
+  expect(frameRects()).toEqual(before);
+  await askRow().click();
+  await expect.element(item(m.assist_suggest_summarize())).toBeVisible();
+  expect(frameRects()).toEqual(before);
+});
+
+const askActions = [
+  ["summarize", () => m.assist_suggest_summarize()],
+  ["draft_reply", () => m.assist_mail_menu_draft_reply()],
+  ["translate", () => m.assist_mail_menu_translate()],
+] as const;
+
+for (const [preset, label] of askActions) {
+  test(`Ask AI > ${preset} sets the request with the chosen mail and opens the panel`, async () => {
+    await readyAi(message(1));
+    await openMenuOn(1);
+    await askRow().click();
+    await item(label()).click();
+    await vi.waitFor(() => expect(askRequest.pending()?.preset).toBe(preset));
+    const request = askRequest.pending()!;
+    expect(request.mail.refs.map((ref) => ref.uid)).toEqual([1]);
+    // The subject is only a label for the panel's chip; what Rust receives is the ids.
+    expect(Object.keys(request.mail.refs[0]!).sort()).toEqual(["account", "folder", "uid"]);
+    expect(aiState.openTool).toHaveBeenCalledWith("ai");
+    expect(native.setFlags).not.toHaveBeenCalled();
+    expect(native.move).not.toHaveBeenCalled();
+    expect(native.del).not.toHaveBeenCalled();
+  });
+}
+
+test("Ask AI opens from the keyboard: the Menu key, arrows to the row, then Enter on an action", async () => {
+  await readyAi(message(1));
+  rowEl(1).focus();
+  rowEl(1).dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true }),
+  );
+  await expect.element(menu()).toBeVisible();
+  for (let step = 0; step < 20 && activeText() !== m.assist_mail_ask(); step++) {
+    await userEvent.keyboard("{ArrowDown}");
+  }
+  expect(activeText()).toBe(m.assist_mail_ask());
+  await userEvent.keyboard("{Enter}");
+  await expect.element(item(m.assist_suggest_summarize())).toBeVisible();
+  for (let step = 0; step < 5 && activeText() !== m.assist_suggest_summarize(); step++) {
+    await userEvent.keyboard("{ArrowDown}");
+  }
+  expect(activeText()).toBe(m.assist_suggest_summarize());
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(askRequest.pending()?.preset).toBe("summarize"));
+  expect(aiState.openTool).toHaveBeenCalledWith("ai");
 });
