@@ -2238,6 +2238,7 @@ async fn take_over(
 }
 
 /// Outcome of a resumed model call with automatic fallback to bounded transcript replay.
+#[allow(dead_code)]
 #[derive(Debug)]
 pub struct ResumeCallResult<T> {
     pub outcome: Result<T, zephium_core::work::model::WorkModelError>,
@@ -2247,6 +2248,7 @@ pub struct ResumeCallResult<T> {
 /// Attempts a call with `cli_session_id` (when non-mail and present); if resume
 /// fails with a protocol/network/bad-request error, clears the stale id and retries
 /// once with the bounded transcript replay.
+#[allow(dead_code)]
 pub async fn call_with_resume_fallback<F, Fut, T>(
     cli_session_id: Option<&str>,
     is_mail: bool,

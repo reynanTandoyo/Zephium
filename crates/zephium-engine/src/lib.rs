@@ -625,6 +625,7 @@ use zephium_core::split::Pane;
 /// Runs a closure on the main thread (where the webviews live). Provided by the
 /// composition root over the event loop, so this crate stays Tauri-free.
 pub type MainThreadDispatch = Arc<dyn Fn(Box<dyn FnOnce() + Send + 'static>) -> bool + Send + Sync>;
+pub type BlockEventCallback = Arc<dyn Fn(&str, &str, &str, &str, &str) + Send + Sync>;
 
 /// Renderer-layer guard for WebView2's currently un-interceptable
 /// page-initiated print surface. Install as the first document-start script
@@ -1927,7 +1928,7 @@ impl WebviewEngine {
     }
 
     /// Registers a host callback invoked on non-private Windows network blocks.
-    pub fn set_on_block(&self, callback: Arc<dyn Fn(&str, &str, &str, &str, &str) + Send + Sync>) {
+    pub fn set_on_block(&self, callback: BlockEventCallback) {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         let _ = self.run(move || {
             host::try_with(move |host| host.set_on_block(callback));
