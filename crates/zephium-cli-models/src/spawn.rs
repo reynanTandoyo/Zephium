@@ -193,8 +193,8 @@ pub(crate) fn environment(program: &Path, extra: &[(&str, &str)]) -> Vec<(OsStri
 }
 
 /// Ends the run's whole process tree when dropped.
-struct Tree {
-    child: tokio::process::Child,
+pub(crate) struct Tree {
+    pub(crate) child: tokio::process::Child,
     #[cfg(windows)]
     job: windows::Job,
     /// Cleared once the app is reaped, when its group id may be reused.
@@ -202,12 +202,13 @@ struct Tree {
     group: Option<i32>,
 }
 
-impl Drop for Tree {
-    fn drop(&mut self) {
+impl Tree {
+    /// Terminates the entire process tree immediately.
+    pub(crate) fn stop(&mut self) {
         #[cfg(windows)]
         self.job.stop();
         #[cfg(unix)]
-        if let Some(group) = self.group {
+        if let Some(group) = self.group.take() {
             // SAFETY: a negative pid names only the process group this run
             // created for its own child.
             unsafe {
@@ -218,17 +219,37 @@ impl Drop for Tree {
     }
 }
 
-pub(crate) async fn run(run: Run<'_>) -> Result<Output, SpawnError> {
-    if !run.program.is_absolute() || !run.cwd.is_absolute() || run.args.len() > MAX_ARGS {
+impl Drop for Tree {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// Long-lived child process whose entire process tree is terminated on drop or kill.
+pub(crate) struct SpawnedSession {
+    pub(crate) tree: Tree,
+    pub(crate) stdin: tokio::process::ChildStdin,
+    pub(crate) stdout: tokio::process::ChildStdout,
+    pub(crate) stderr: tokio::process::ChildStderr,
+}
+
+fn spawn_tree(
+    program: &Path,
+    args: &[OsString],
+    cwd: &Path,
+    extra_env: &[(&str, &str)],
+    piped_stdin: bool,
+) -> Result<Tree, SpawnError> {
+    if !program.is_absolute() || !cwd.is_absolute() || args.len() > MAX_ARGS {
         return Err(SpawnError::Spawn);
     }
-    let mut command = tokio::process::Command::new(run.program);
+    let mut command = tokio::process::Command::new(program);
     command
-        .args(&run.args)
+        .args(args)
         .env_clear()
-        .envs(environment(run.program, run.extra_env))
-        .current_dir(run.cwd)
-        .stdin(if run.stdin.is_some() {
+        .envs(environment(program, extra_env))
+        .current_dir(cwd)
+        .stdin(if piped_stdin {
             Stdio::piped()
         } else {
             Stdio::null()
@@ -245,19 +266,48 @@ pub(crate) async fn run(run: Run<'_>) -> Result<Output, SpawnError> {
     command.process_group(0);
     let child = command.spawn().map_err(|_| SpawnError::Spawn)?;
     #[cfg(windows)]
-    let mut tree = {
+    let tree = {
         let assigned = job.assign_and_resume(&child);
         let tree = Tree { child, job };
         assigned.map_err(|()| SpawnError::Spawn)?;
         tree
     };
     #[cfg(unix)]
-    let mut tree = {
+    let tree = {
         let group = child.id().and_then(|id| i32::try_from(id).ok());
         Tree { child, group }
     };
     #[cfg(not(any(windows, unix)))]
-    let mut tree = Tree { child };
+    let tree = Tree { child };
+    Ok(tree)
+}
+
+pub(crate) fn spawn_session(
+    program: &Path,
+    args: &[OsString],
+    cwd: &Path,
+    extra_env: &[(&str, &str)],
+) -> Result<SpawnedSession, SpawnError> {
+    let mut tree = spawn_tree(program, args, cwd, extra_env, true)?;
+    let stdin = tree.child.stdin.take().ok_or(SpawnError::Spawn)?;
+    let stdout = tree.child.stdout.take().ok_or(SpawnError::Spawn)?;
+    let stderr = tree.child.stderr.take().ok_or(SpawnError::Spawn)?;
+    Ok(SpawnedSession {
+        tree,
+        stdin,
+        stdout,
+        stderr,
+    })
+}
+
+pub(crate) async fn run(run: Run<'_>) -> Result<Output, SpawnError> {
+    let mut tree = spawn_tree(
+        run.program,
+        &run.args,
+        run.cwd,
+        run.extra_env,
+        run.stdin.is_some(),
+    )?;
     let stdin = tree.child.stdin.take();
     let mut stdout = tree.child.stdout.take().ok_or(SpawnError::Spawn)?;
     let mut stderr = tree.child.stderr.take().ok_or(SpawnError::Spawn)?;

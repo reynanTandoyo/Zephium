@@ -19,6 +19,7 @@ use zephium_core::work::model::{
 mod client;
 mod locate;
 mod prompt;
+pub mod session;
 mod spawn;
 mod stream;
 
