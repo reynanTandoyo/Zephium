@@ -11,6 +11,7 @@ const native = vi.hoisted(() => ({
   createTask: vi.fn(async () => "task-1"),
   createEvent: vi.fn(async () => true),
   openPage: vi.fn(async () => true),
+  mailMove: vi.fn(async () => true),
 }));
 
 vi.mock("$domain/resources", () => ({
@@ -25,6 +26,10 @@ vi.mock("$domain/calendar", () => ({
 vi.mock("$domain/surface", async (original) => {
   const actual = await original<typeof import("$domain/surface")>();
   return { ...actual, surface: { ...actual.surface, open: native.openPage } };
+});
+vi.mock("$shared/ipc/bindings", async (original) => {
+  const actual = await original<typeof import("$shared/ipc/bindings")>();
+  return { ...actual, commands: { ...actual.commands, mailMove: native.mailMove } };
 });
 
 const EXTRACTED = JSON.stringify({
@@ -48,11 +53,13 @@ function finished(text: string): AssistReply {
 function session(
   conversation = "c1",
   presets: Record<string, string> = { c1: "extract" },
+  mailRefs: Record<string, Array<{ account: string; folder: string; uid: number }>> = {},
 ): AssistSession {
   return {
     profile: "prof-1",
     conversation: { id: conversation, title: null, messages: [], seq: 0 },
     mailPresets: presets,
+    mailRefs,
     status: null,
     arrivals: {},
     styles: null,
@@ -110,4 +117,62 @@ test("extract proposals render with confirmation buttons and create nothing with
   await expect
     .element(page.getByRole("button", { name: m.assist_mail_event_added(), exact: true }))
     .toBeDisabled();
+});
+
+test("suggest proposals render folder and rule actions and move nothing without a click", async () => {
+  const suggested = JSON.stringify({
+    folder: "Finance/Invoices",
+    rule: { field: "from", value: "billing@vendor.test", folder: "Finance/Invoices" },
+  });
+  render(Reply, {
+    props: {
+      reply: finished(suggested),
+      session: session(
+        "c1",
+        { c1: "suggest" },
+        {
+          c1: [{ account: "acc-1", folder: "INBOX", uid: 42 }],
+        },
+      ),
+      latest: true,
+      onwork: () => {},
+    },
+  });
+
+  await expect
+    .element(
+      page.getByText(m.assist_mail_suggested_folder({ folder: "Finance/Invoices" }), {
+        exact: true,
+      }),
+    )
+    .toBeVisible();
+  await expect
+    .element(
+      page.getByText(
+        m.assist_mail_suggested_rule({ field: "from", value: "billing@vendor.test" }),
+        { exact: true },
+      ),
+    )
+    .toBeVisible();
+
+  expect(native.mailMove).not.toHaveBeenCalled();
+  expect(native.openPage).not.toHaveBeenCalled();
+
+  await userEvent.click(
+    page.getByRole("button", { name: m.assist_mail_move_message(), exact: true }),
+  );
+  expect(native.mailMove).toHaveBeenCalledExactlyOnceWith(
+    "acc-1",
+    "INBOX",
+    [42],
+    "Finance/Invoices",
+  );
+  await expect
+    .element(page.getByRole("button", { name: m.assist_mail_moved_message(), exact: true }))
+    .toBeDisabled();
+
+  await userEvent.click(
+    page.getByRole("button", { name: m.assist_mail_open_rule_editor(), exact: true }),
+  );
+  expect(native.openPage).toHaveBeenCalledExactlyOnceWith("settings");
 });

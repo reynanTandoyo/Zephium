@@ -2,6 +2,7 @@ import { entryOf, isApp, mailNotice, providerName, type AskRequest } from "$doma
 import {
   commands,
   type AssistSessionStateV1,
+  type MailRefV1,
   type PageAssistAttachV1,
   type PageAssistChangedV1,
   type PageAssistCiteV1,
@@ -58,6 +59,7 @@ function presetText(preset: MailPreset): string {
   if (preset === "draft_reply") return m.assist_mail_draft_reply();
   if (preset === "explain") return m.assist_mail_explain();
   if (preset === "extract") return m.assist_mail_extract();
+  if (preset === "suggest") return m.assist_mail_suggest();
   return m.assist_mail_translate({ language: languageName() });
 }
 
@@ -121,6 +123,8 @@ export class AssistSession {
   /** The Mail preset each conversation was started with, by conversation id.
    *  Memory only: nothing about mail is saved (T-492). */
   mailPresets = $state.raw<Readonly<Record<string, MailPreset>>>({});
+  /** The Mail references each Mail preset conversation was started with, in memory only. */
+  mailRefs = $state.raw<Readonly<Record<string, readonly MailRefV1[]>>>({});
   /** The profile's open chat tabs, in order, as Rust lists them. */
   tabs = $state.raw<PageAssistTabV1[]>([]);
   /** The chat this Space shows, as Rust reports it ("" when none is open). */
@@ -419,6 +423,7 @@ export class AssistSession {
     };
     if (await this.send(space, presetText(request.preset), null, [attachment], false)) {
       this.mailPresets = { ...this.mailPresets, [conversation]: request.preset };
+      this.mailRefs = { ...this.mailRefs, [conversation]: attachment.refs };
       return { state: "sent" };
     }
     if (this.refusal?.reason !== "mail_notice_required") return { state: "refused" };
@@ -721,6 +726,7 @@ export class AssistSession {
     this.conversation = EMPTY;
     this.status = null;
     this.mailPresets = {};
+    this.mailRefs = {};
     this.tabs = [];
     this.activeChat = "";
     this.permission = "always_ask";

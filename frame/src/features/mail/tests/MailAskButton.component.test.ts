@@ -144,6 +144,7 @@ const entries = [
   ["translate", () => m.assist_mail_menu_translate()],
   ["explain", () => m.assist_mail_menu_explain()],
   ["extract", () => m.assist_mail_menu_extract()],
+  ["suggest", () => m.assist_mail_menu_suggest()],
 ] as const;
 
 for (const [preset, label] of entries) {

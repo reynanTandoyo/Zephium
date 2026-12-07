@@ -3,14 +3,32 @@
   import { taskSession } from "$domain/resources";
   import { surface } from "$domain/surface";
   import * as m from "$shared/i18n/messages";
+  import { commands, type MailRefV1 } from "$shared/ipc/bindings";
   import Button from "$shared/ui/Button";
 
-  let { text, profile }: { text: string; profile: string } = $props();
+  let {
+    text,
+    profile,
+    mode = "extract",
+    mailRefs = [],
+  }: {
+    text: string;
+    profile: string;
+    mode?: "extract" | "suggest";
+    mailRefs?: readonly MailRefV1[];
+  } = $props();
 
   type ProposedTask = { title: string; deadline?: string | null };
   type ProposedEvent = { title: string; start: string; end: string; location: string };
+  type ProposedRule = { field: string; value: string; folder: string };
+  type ParsedProposals = {
+    tasks: ProposedTask[];
+    events: ProposedEvent[];
+    folder: string | null;
+    rule: ProposedRule | null;
+  };
 
-  function parseProposals(raw: string): { tasks: ProposedTask[]; events: ProposedEvent[] } {
+  function parseProposals(raw: string): ParsedProposals {
     const trimmed = raw.trim();
     const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
     const candidate = (fence?.[1] ?? trimmed).trim();
@@ -27,6 +45,8 @@
             end?: unknown;
             location?: unknown;
           }>;
+          folder?: unknown;
+          rule?: { field?: unknown; value?: unknown; folder?: unknown } | null;
         };
         const tasks: ProposedTask[] = (Array.isArray(parsed.tasks) ? parsed.tasks : [])
           .slice(0, 10)
@@ -53,17 +73,41 @@
             const location = typeof e.location === "string" ? e.location.trim().slice(0, 200) : "";
             return { title, start, end, location };
           });
-        return { tasks, events };
+        const folder =
+          typeof parsed.folder === "string" && parsed.folder.trim()
+            ? parsed.folder.trim().slice(0, 200)
+            : null;
+        const ruleRaw = parsed.rule;
+        const rule =
+          ruleRaw &&
+          typeof ruleRaw === "object" &&
+          typeof ruleRaw.value === "string" &&
+          ruleRaw.value.trim()
+            ? {
+                field:
+                  typeof ruleRaw.field === "string" && ruleRaw.field.trim()
+                    ? ruleRaw.field.trim().slice(0, 40)
+                    : "from",
+                value: ruleRaw.value.trim().slice(0, 200),
+                folder:
+                  typeof ruleRaw.folder === "string" && ruleRaw.folder.trim()
+                    ? ruleRaw.folder.trim().slice(0, 200)
+                    : (folder ?? ""),
+              }
+            : null;
+        return { tasks, events, folder, rule };
       } catch {
         // Ignore malformed JSON: mail text is untrusted data.
       }
     }
-    return { tasks: [], events: [] };
+    return { tasks: [], events: [], folder: null, rule: null };
   }
 
   const proposals = $derived(parseProposals(text));
   let addedTasks = $state<Record<number, boolean>>({});
   let addedEvents = $state<Record<number, boolean>>({});
+  let movedFolder = $state(false);
+  let openedRuleEditor = $state(false);
 
   async function addTask(index: number, task: ProposedTask) {
     if (addedTasks[index]) return;
@@ -101,36 +145,91 @@
       addedEvents = { ...addedEvents, [index]: true };
     }
   }
+
+  async function moveMessage(folder: string) {
+    if (movedFolder || !mailRefs.length) return;
+    const grouped: Record<string, { account: string; folder: string; uids: number[] }> = {};
+    for (const ref of mailRefs) {
+      if (ref.folder === folder) continue;
+      const key = `${ref.account}\0${ref.folder}`;
+      const existing = grouped[key];
+      if (existing) existing.uids.push(ref.uid);
+      else grouped[key] = { account: ref.account, folder: ref.folder, uids: [ref.uid] };
+    }
+    let ok = true;
+    for (const group of Object.values(grouped)) {
+      const res = await commands.mailMove(group.account, group.folder, group.uids, folder);
+      if (!res) ok = false;
+    }
+    if (ok) movedFolder = true;
+  }
+
+  async function openRuleEditor() {
+    if (openedRuleEditor) return;
+    await surface.open("settings");
+    openedRuleEditor = true;
+  }
 </script>
 
-{#if proposals.tasks.length > 0 || proposals.events.length > 0}
+{#if mode === "extract" ? proposals.tasks.length > 0 || proposals.events.length > 0 : !!proposals.folder || !!proposals.rule}
   <section class="proposals" data-mail-proposals>
-    {#each proposals.tasks as task, i (`task:${i}:${task.title}`)}
-      <div class="proposal-row" data-proposal-task={i}>
-        <span class="proposal-title">{task.title}</span>
-        <Button
-          variant="ghost"
-          size="compact"
-          disabled={!!addedTasks[i]}
-          onclick={() => void addTask(i, task)}
-        >
-          {addedTasks[i] ? m.assist_mail_task_added() : m.assist_mail_add_task()}
-        </Button>
-      </div>
-    {/each}
-    {#each proposals.events as ev, i (`event:${i}:${ev.title}`)}
-      <div class="proposal-row" data-proposal-event={i}>
-        <span class="proposal-title">{ev.title}{ev.start ? ` (${ev.start})` : ""}</span>
-        <Button
-          variant="ghost"
-          size="compact"
-          disabled={!!addedEvents[i]}
-          onclick={() => void addEvent(i, ev)}
-        >
-          {addedEvents[i] ? m.assist_mail_event_added() : m.assist_mail_add_event()}
-        </Button>
-      </div>
-    {/each}
+    {#if mode === "extract"}
+      {#each proposals.tasks as task, i (`task:${i}:${task.title}`)}
+        <div class="proposal-row" data-proposal-task={i}>
+          <span class="proposal-title">{task.title}</span>
+          <Button
+            variant="ghost"
+            size="compact"
+            disabled={!!addedTasks[i]}
+            onclick={() => void addTask(i, task)}
+          >
+            {addedTasks[i] ? m.assist_mail_task_added() : m.assist_mail_add_task()}
+          </Button>
+        </div>
+      {/each}
+      {#each proposals.events as ev, i (`event:${i}:${ev.title}`)}
+        <div class="proposal-row" data-proposal-event={i}>
+          <span class="proposal-title">{ev.title}{ev.start ? ` (${ev.start})` : ""}</span>
+          <Button
+            variant="ghost"
+            size="compact"
+            disabled={!!addedEvents[i]}
+            onclick={() => void addEvent(i, ev)}
+          >
+            {addedEvents[i] ? m.assist_mail_event_added() : m.assist_mail_add_event()}
+          </Button>
+        </div>
+      {/each}
+    {:else}
+      {#if proposals.folder}
+        <div class="proposal-row" data-proposal-folder>
+          <span class="proposal-title"
+            >{m.assist_mail_suggested_folder({ folder: proposals.folder })}</span
+          >
+          <Button
+            variant="ghost"
+            size="compact"
+            disabled={movedFolder || !mailRefs.length}
+            onclick={() => void moveMessage(proposals.folder!)}
+          >
+            {movedFolder ? m.assist_mail_moved_message() : m.assist_mail_move_message()}
+          </Button>
+        </div>
+      {/if}
+      {#if proposals.rule}
+        <div class="proposal-row" data-proposal-rule>
+          <span class="proposal-title"
+            >{m.assist_mail_suggested_rule({
+              field: proposals.rule.field,
+              value: proposals.rule.value,
+            })}</span
+          >
+          <Button variant="ghost" size="compact" onclick={() => void openRuleEditor()}>
+            {m.assist_mail_open_rule_editor()}
+          </Button>
+        </div>
+      {/if}
+    {/if}
   </section>
 {/if}
 
