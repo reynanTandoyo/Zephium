@@ -1,6 +1,7 @@
 import { entryOf, isApp, mailNotice, providerName, type AskRequest } from "$domain/ai";
 import {
   commands,
+  type AssistSessionStateV1,
   type PageAssistAttachV1,
   type PageAssistChangedV1,
   type PageAssistCiteV1,
@@ -126,6 +127,10 @@ export class AssistSession {
   permission = $state<PageAssistPermissionV1>("always_ask");
   /** The shown chat's context meter, as Rust reports it. */
   context = $state.raw<PageAssistContextV1>(NO_CONTEXT);
+  /** The shown chat's session lifecycle state, as Rust reports it. */
+  sessionState = $state.raw<AssistSessionStateV1>({ state: "ready" });
+  /** In-memory bounded message queue (max 5 items). */
+  queuedMessages = $state.raw<string[]>([]);
 
   /** Why Rust refused the last message, including what the panel answers itself. */
   private refusal: PageAssistFaultV1 | null = null;
@@ -297,6 +302,10 @@ export class AssistSession {
       if (event.conversation === this.conversation.id) this.context = kind.context;
       return;
     }
+    if (kind.type === "session_state") {
+      if (event.conversation === this.conversation.id) this.sessionState = kind.state;
+      return;
+    }
     // A chat shown in two Spaces follows the events of either one.
     if (event.space !== this.space && event.conversation !== this.conversation.id) return;
     if (this.queue) {
@@ -356,7 +365,10 @@ export class AssistSession {
   async ask(text: string, suggestion: PageAssistSuggestionV1 | null = null): Promise<boolean> {
     const words = text.trim().slice(0, MESSAGE_LIMIT);
     const space = this.space;
-    if (!space || (!words && !suggestion) || this.busy || !this.talks || this.sending) return false;
+    if (!space || (!words && !suggestion) || !this.talks || this.sending) return false;
+    if (this.busy || this.sessionState.state === "working") {
+      return words ? this.enqueueMessage(words) : false;
+    }
     return this.send(space, words, suggestion, this.attachments(), true);
   }
 
@@ -644,6 +656,32 @@ export class AssistSession {
 
   deleteCurrent() {
     if (this.conversation.messages.length) return this.deletePast(this.conversation.id);
+  }
+
+  enqueueMessage(text: string): boolean {
+    const trimmed = text.trim();
+    if (!trimmed || this.queuedMessages.length >= 5) return false;
+    this.queuedMessages = [...this.queuedMessages, trimmed];
+    return true;
+  }
+
+  removeQueuedMessage(index: number) {
+    if (index < 0 || index >= this.queuedMessages.length) return;
+    this.queuedMessages = this.queuedMessages.filter((_, i) => i !== index);
+  }
+
+  async retrySession(): Promise<boolean> {
+    this.sessionState = { state: "connecting" };
+    this.refresh();
+    return true;
+  }
+
+  async globalStop(): Promise<boolean> {
+    this.queuedMessages = [];
+    const ok = await attempt(() => commands.assistGlobalStop(), false);
+    if (ok) this.sessionState = { state: "stopped" };
+    this.refresh();
+    return ok;
   }
 
   async readStyles() {

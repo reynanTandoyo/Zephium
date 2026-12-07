@@ -22,6 +22,7 @@
   import Composer from "./Composer.svelte";
   import HistoryView from "./HistoryView.svelte";
   import MailNotice from "./MailNotice.svelte";
+  import SessionStatus from "./SessionStatus.svelte";
   import SiteStyles from "./SiteStyles.svelte";
   import Thread from "./Thread.svelte";
 
@@ -183,6 +184,11 @@
       session.cancelPick();
       return;
     }
+    if (session?.busy || session?.sessionState.state === "working") {
+      event.preventDefault();
+      void session.globalStop();
+      return;
+    }
     if (view !== "thread") view = "thread";
     else viewProps.onclose();
   }}
@@ -215,6 +221,7 @@
       {:else if view === "styles"}<SiteStyles {session} onback={() => (view = "thread")} />
       {:else}
         <ChatTabs {session} />
+        <SessionStatus {session} />
         <Thread {session} onwork={(work) => void openWork(work)} onexit={() => composer?.focus()} />
       {/if}
       <!-- A zero-height layer: the notice hangs over the end of the thread, so
@@ -226,12 +233,34 @@
       </div>
     {/if}
     {#snippet footer()}
-      {#if session}<Composer
+      {#if session}
+        {#if session.queuedMessages.length > 0}
+          <div class="queue-layer">
+            <ul class="queue-strip" data-session-queue>
+              {#each session.queuedMessages.slice(0, 5) as item, index (`${index}:${item}`)}
+                <li class="queue-item">
+                  <span class="queue-text">{item}</span>
+                  <button
+                    type="button"
+                    class="queue-remove"
+                    data-queue-remove={index}
+                    aria-label={m.ask2_session_queue_remove()}
+                    onclick={() => session?.removeQueuedMessage(index)}
+                  >
+                    ×
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+        <Composer
           {session}
           draft={viewProps.state.draft}
           ondraft={(draft) => viewProps.edit({ draft })}
           bind:this={composer}
-        />{/if}
+        />
+      {/if}
     {/snippet}
   </Frame>
 </div>
@@ -255,6 +284,54 @@
     border-radius: var(--radius-card);
     background: var(--color-float);
     box-shadow: var(--shadow-popover);
+  }
+
+  .queue-layer {
+    position: relative;
+    z-index: 2;
+    flex: none;
+    block-size: 0;
+  }
+
+  .queue-strip {
+    position: absolute;
+    inset-block-end: 6px;
+    inset-inline: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 6px 8px;
+    list-style: none;
+    border-radius: var(--radius-card);
+    background: var(--color-float);
+    box-shadow: var(--shadow-popover);
+  }
+
+  .queue-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-caption);
+    color: var(--color-ink-1);
+  }
+
+  .queue-text {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .queue-remove {
+    flex: none;
+    border: 0;
+    background: transparent;
+    color: var(--color-ink-2);
+    cursor: pointer;
+    padding: 0 4px;
+    line-height: 1;
   }
 
   /* While one of the panel's menus is open, the column beside it steps back,

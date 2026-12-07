@@ -381,6 +381,11 @@ export const commands = {
 	/**  Stops the Space's running reply; nothing more is sent or applied. */
 	pageAssistStop: (space: string) => __TAURI_INVOKE<boolean>("page_assist_stop", { space }),
 	/**
+	 *  Global Stop: cancels every active assist run, clears queued messages,
+	 *  and terminates all live CLI `SessionProcess` trees immediately.
+	 */
+	assistGlobalStop: () => __TAURI_INVOKE<boolean>("assist_global_stop"),
+	/**
 	 *  The person said yes to the Mail notice for this AI app (once per session,
 	 *  T-491). Rust keeps the answer; until it is given a Mail attach for that app
 	 *  is refused with `mail_notice_required` and nothing is read.
