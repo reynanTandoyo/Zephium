@@ -211,6 +211,8 @@ export class MailStore {
   private prefetchRunning = false;
   /** List reads in flight; a background read waits while this is above zero. */
   private listReads = 0;
+  /** The folder the desktop watches for new mail as the open one (T-409). */
+  private watched: { account: string; folder: string | null } | null = null;
 
   /** Subscribes before the first read so a change in between is not lost. */
   async start() {
@@ -243,6 +245,7 @@ export class MailStore {
   }
 
   dispose() {
+    this.watchOpenFolder(null, null);
     this.threadIndex.reset();
     this.active = false;
     this.generation++;
@@ -323,6 +326,7 @@ export class MailStore {
     this.folders = Object.fromEntries(kept);
     if (this.selection.account !== ALL_INBOXES && !known.includes(this.selection.account)) {
       this.selection = { account: ALL_INBOXES, folder: "INBOX" };
+      this.syncWatch();
     }
     await Promise.all(outcome.value.map((account) => this.loadFolders(account.id)));
     if (generation === this.generation && outcome.value.length) await this.loadList();
@@ -459,11 +463,42 @@ export class MailStore {
   select(account: string, folder: string) {
     this.threadIndex.reset();
     this.selection = { account, folder };
+    this.syncWatch();
     this.query = "";
     this.open = null;
     this.clearSelection();
     this.notice = null;
     return this.loadList();
+  }
+
+  /**
+   * Tells the desktop which folder is open, so its new mail arrives without a
+   * refresh (T-409). The Inbox and the combined view send null: the Inbox has
+   * its own watch (T-408), and the combined view watches nothing.
+   */
+  private syncWatch() {
+    const { account, folder } = this.selection;
+    if (account === ALL_INBOXES) {
+      this.watchOpenFolder(null, null);
+      return;
+    }
+    const inbox = this.inboxOf(account)?.path ?? "INBOX";
+    this.watchOpenFolder(account, folder === inbox ? null : folder);
+  }
+
+  /** The desktop keeps one extra folder per account: a change clears the old account. */
+  private watchOpenFolder(account: string | null, folder: string | null) {
+    const previous = this.watched;
+    const next = account === null ? null : { account, folder };
+    if (previous?.account === next?.account && previous?.folder === next?.folder) return;
+    this.watched = next;
+    if (previous && previous.account !== next?.account) this.sendWatch(previous.account, null);
+    if (next) this.sendWatch(next.account, next.folder);
+  }
+
+  /** Fire and forget: a refusal (a private window, Mail off) leaves the list as it is. */
+  private sendWatch(account: string, folder: string | null) {
+    void callMail(() => commands.mailWatchFolder(account, folder), READ_TIMEOUT);
   }
 
   /** A folder's title and whether it is the combined inbox, for the header. */
@@ -1076,6 +1111,7 @@ export class MailStore {
     const delimiter = this.delimiterOf(account, to);
     if (current !== from && !current.startsWith(from + delimiter)) return;
     this.selection = { account, folder: to + current.slice(from.length) };
+    this.syncWatch();
     void this.loadList();
   }
 
