@@ -18,6 +18,7 @@ mod browser;
 mod calendar_read;
 mod common;
 mod data;
+mod mail_org;
 mod mail_read;
 mod notes;
 mod pdf;
@@ -97,6 +98,7 @@ pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStor
         Arc::new(browser::BrowserTools::new(app.clone())),
         Arc::new(pdf::PdfTools),
         Arc::new(mail_read::MailReadTools),
+        Arc::new(mail_org::MailOrgTools::new(app.clone())),
         Arc::new(calendar_read::CalendarReadTools::new(app.clone(), store.clone())),
         Arc::new(notes::NotesTools::new(app.clone(), store.clone())),
         Arc::new(settings::SettingsTools::new(app.clone(), store.clone())),

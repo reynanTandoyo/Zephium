@@ -1,0 +1,522 @@
+//! Mail organizing for Ask Zephium (T-584): `mail_mark_read`, `mail_flag`,
+//! `mail_move`, `mail_archive` and `mail_trash`, up to 50 messages per call.
+//! Everything here can be undone: nothing is ever deleted for good. Trash moves
+//! to the account's Trash folder and refuses when there is none (the Mail
+//! module's own delete is never called, since it expunges from Trash), Archive
+//! needs an Archive folder, and no request carries a "permanent" flag at all.
+//! The Mail gates (private window, `mail.enabled`) come first, in the preview
+//! and in the run (`docs/fork-mail-ai.md`).
+
+use std::collections::HashSet;
+
+use serde_json::{json, Value};
+use zephium_ipc::page_assist::MailRefV1;
+use zephium_work_composition::page_assist::app_tools::{
+    only_keys, str_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest,
+    ToolSpec,
+};
+use zephium_work_composition::page_assist::port::BoxFuture;
+
+use super::common::{one_line, spec};
+use super::mail_read::{id_text_ok, mail_gate, parse_ref, refusal_of};
+use crate::mail::AskOrg;
+
+const MARK_READ: &str = "mail_mark_read";
+const FLAG: &str = "mail_flag";
+const MOVE: &str = "mail_move";
+const ARCHIVE: &str = "mail_archive";
+const TRASH: &str = "mail_trash";
+/// Most messages one call names.
+const MAX_REFS: usize = 50;
+const MAX_FOLDER: usize = 256;
+
+pub(crate) struct MailOrgTools {
+    app: tauri::AppHandle,
+}
+
+impl MailOrgTools {
+    pub(crate) fn new(app: tauri::AppHandle) -> Self {
+        Self { app }
+    }
+}
+
+/// A checked call: what to do and to which messages (duplicates merged).
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Plan {
+    action: AskOrg,
+    refs: Vec<MailRefV1>,
+}
+
+fn parse_refs(args: &Value) -> Result<Vec<MailRefV1>, ToolRefusal> {
+    let list = args
+        .get("refs")
+        .and_then(Value::as_array)
+        .ok_or(ToolRefusal::Invalid)?;
+    if list.is_empty() || list.len() > MAX_REFS {
+        return Err(ToolRefusal::Invalid);
+    }
+    let mut seen = HashSet::new();
+    let mut refs = Vec::with_capacity(list.len());
+    for value in list {
+        let reference = parse_ref(value)?;
+        if seen.insert((
+            reference.account.clone(),
+            reference.folder.clone(),
+            reference.uid,
+        )) {
+            refs.push(reference);
+        }
+    }
+    Ok(refs)
+}
+
+fn flag_arg(args: &Value, key: &str) -> Result<bool, ToolRefusal> {
+    args.get(key)
+        .and_then(Value::as_bool)
+        .ok_or(ToolRefusal::Invalid)
+}
+
+/// The checked plan of `tool`, or why it is refused. No gate, no store.
+fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
+    let allowed: &[&str] = match tool {
+        MARK_READ => &["refs", "read"],
+        FLAG => &["refs", "flagged"],
+        MOVE => &["refs", "to_folder"],
+        ARCHIVE | TRASH => &["refs"],
+        _ => return Err(ToolRefusal::Invalid),
+    };
+    if !only_keys(args, allowed) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let action = match tool {
+        MARK_READ => AskOrg::MarkRead(flag_arg(args, "read")?),
+        FLAG => AskOrg::Flag(flag_arg(args, "flagged")?),
+        MOVE => {
+            let folder = str_arg(args, "to_folder", MAX_FOLDER)
+                .filter(|folder| id_text_ok(folder, MAX_FOLDER))
+                .ok_or(ToolRefusal::Invalid)?;
+            AskOrg::Move(folder)
+        }
+        ARCHIVE => AskOrg::Archive,
+        _ => AskOrg::Trash,
+    };
+    Ok(Plan {
+        action,
+        refs: parse_refs(args)?,
+    })
+}
+
+fn label(tool: &str) -> &'static str {
+    match tool {
+        MARK_READ => "Mark mail as read",
+        FLAG => "Flag mail",
+        MOVE => "Move mail",
+        ARCHIVE => "Archive mail",
+        _ => "Move mail to Trash",
+    }
+}
+
+/// `Messages` = the count, and for a move `To` = the folder. Never a subject.
+fn preview_of(tool: &str, plan: &Plan) -> ToolPreview {
+    let mut rows = vec![("Messages".to_owned(), plan.refs.len().to_string())];
+    if let AskOrg::Move(folder) = &plan.action {
+        rows.push(("To".to_owned(), one_line(folder, 100)));
+    }
+    ToolPreview {
+        label: label(tool).to_owned(),
+        rows,
+        body: None,
+    }
+}
+
+/// The messages grouped by account and folder, in the order first named. One
+/// group is one server call.
+fn groups(refs: &[MailRefV1]) -> Vec<(String, String, Vec<u32>)> {
+    let mut groups: Vec<(String, String, Vec<u32>)> = Vec::new();
+    for reference in refs {
+        match groups.iter_mut().find(|(account, folder, _)| {
+            *account == reference.account && *folder == reference.folder
+        }) {
+            Some((_, _, uids)) => uids.push(reference.uid),
+            None => groups.push((
+                reference.account.clone(),
+                reference.folder.clone(),
+                vec![reference.uid],
+            )),
+        }
+    }
+    groups
+}
+
+fn done_text(done: usize) -> String {
+    format!("Done: {done} message(s)")
+}
+
+fn tool_specs() -> Vec<ToolSpec> {
+    let refs = json!({
+        "type": "array",
+        "minItems": 1,
+        "maxItems": MAX_REFS,
+        "description": "Messages as listed by mail_search.",
+        "items": {
+            "type": "object",
+            "properties": {
+                "account": {"type": "string", "maxLength": 64},
+                "folder": {"type": "string", "maxLength": MAX_FOLDER},
+                "uid": {"type": "integer", "minimum": 1}
+            },
+            "required": ["account", "folder", "uid"],
+            "additionalProperties": false
+        }
+    });
+    vec![
+        spec(
+            MARK_READ,
+            "Mark up to 50 emails as read or unread.",
+            json!({"refs": refs.clone(), "read": {"type": "boolean"}}),
+            &["refs", "read"],
+            Source::Mail,
+            Risk::Change,
+        ),
+        spec(
+            FLAG,
+            "Flag or unflag up to 50 emails.",
+            json!({"refs": refs.clone(), "flagged": {"type": "boolean"}}),
+            &["refs", "flagged"],
+            Source::Mail,
+            Risk::Change,
+        ),
+        spec(
+            MOVE,
+            "Move up to 50 emails to another folder of the same account.",
+            json!({"refs": refs.clone(), "to_folder": {"type": "string", "maxLength": MAX_FOLDER}}),
+            &["refs", "to_folder"],
+            Source::Mail,
+            Risk::Change,
+        ),
+        spec(
+            ARCHIVE,
+            "Move up to 50 emails to the account's Archive folder.",
+            json!({"refs": refs.clone()}),
+            &["refs"],
+            Source::Mail,
+            Risk::Change,
+        ),
+        spec(
+            TRASH,
+            "Move up to 50 emails to the account's Trash folder. Nothing is deleted for good.",
+            json!({"refs": refs}),
+            &["refs"],
+            Source::Mail,
+            Risk::Change,
+        ),
+    ]
+}
+
+/// Gates first, then the arguments; shared by the preview and the run.
+fn check(private: bool, enabled: bool, tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
+    mail_gate(private, enabled)?;
+    plan(tool, args)
+}
+
+/// [`check`] on the live window roster and the `mail.enabled` setting.
+fn live_check(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
+    check(
+        crate::private_window::private_in_front(),
+        crate::mail::ask_enabled(),
+        tool,
+        args,
+    )
+}
+
+impl AppTools for MailOrgTools {
+    fn specs(&self) -> Vec<ToolSpec> {
+        tool_specs()
+    }
+
+    fn preview<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
+        Box::pin(async move {
+            let plan = live_check(&request.name, &request.args)?;
+            Ok(preview_of(&request.name, &plan))
+        })
+    }
+
+    fn run<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
+        Box::pin(async move {
+            let plan = live_check(&request.name, &request.args)?;
+            let mut done = 0_usize;
+            for (account, folder, uids) in groups(&plan.refs) {
+                match crate::mail::ask_organize(&self.app, &account, &folder, &uids, &plan.action)
+                    .await
+                {
+                    Ok(()) => done += uids.len(),
+                    // Nothing was done: the refusal itself. Some was done: say
+                    // how many, so the model does not repeat them.
+                    Err(error) if done == 0 => return Err(organize_refusal(error)),
+                    Err(_) => {
+                        return Ok(ToolOutput {
+                            content: format!("{}; the rest was not done.", done_text(done)),
+                        })
+                    }
+                }
+            }
+            Ok(ToolOutput {
+                content: done_text(done),
+            })
+        })
+    }
+}
+
+/// The closed mapping of the Mail tools, except that a missing Trash or
+/// Archive folder is "not available" rather than an invalid call.
+fn organize_refusal(error: crate::mail::MailErrorV1) -> ToolRefusal {
+    use crate::mail::MailErrorV1 as E;
+    match error {
+        E::NoTrash | E::Unsupported => ToolRefusal::Unavailable,
+        other => refusal_of(other),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference(uid: u32) -> Value {
+        json!({"account": "m1", "folder": "INBOX", "uid": uid})
+    }
+
+    fn refs(count: u32) -> Value {
+        Value::Array((1..=count).map(reference).collect())
+    }
+
+    #[test]
+    fn one_to_fifty_references_are_accepted_and_zero_and_fifty_one_are_not() {
+        for count in [1, 2, 50] {
+            let plan = plan(TRASH, &json!({"refs": refs(count)})).unwrap();
+            assert_eq!(plan.refs.len(), usize::try_from(count).unwrap());
+        }
+        for bad in [
+            json!({"refs": []}),
+            json!({"refs": refs(51)}),
+            json!({}),
+            json!({"refs": "x"}),
+            json!({"refs": 5}),
+        ] {
+            assert_eq!(plan(TRASH, &bad), Err(ToolRefusal::Invalid), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_bad_reference_refuses_the_whole_call() {
+        let mut bad_uid = refs(2);
+        bad_uid[1]["uid"] = json!(0);
+        let mut extra = refs(2);
+        extra[0]["bcc"] = json!("a@b.c");
+        let mut long = refs(1);
+        long[0]["folder"] = json!("f".repeat(257));
+        let mut control = refs(1);
+        control[0]["account"] = json!("m\u{7}1");
+        for bad in [bad_uid, extra, long, control, json!([1])] {
+            assert_eq!(
+                plan(ARCHIVE, &json!({"refs": bad})),
+                Err(ToolRefusal::Invalid),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn duplicate_references_are_merged() {
+        let plan = plan(
+            MARK_READ,
+            &json!({"refs": [reference(5), reference(5), reference(6)], "read": true}),
+        )
+        .unwrap();
+        assert_eq!(plan.refs.len(), 2);
+        assert_eq!(plan.action, AskOrg::MarkRead(true));
+        assert_eq!(
+            groups(&plan.refs),
+            vec![("m1".to_owned(), "INBOX".to_owned(), vec![5, 6])]
+        );
+    }
+
+    #[test]
+    fn references_are_grouped_by_account_and_folder_in_first_seen_order() {
+        let other = json!({"account": "m2", "folder": "INBOX", "uid": 1});
+        let sent = json!({"account": "m1", "folder": "Sent", "uid": 3});
+        let plan = plan(
+            TRASH,
+            &json!({"refs": [reference(1), other, sent, reference(2)]}),
+        )
+        .unwrap();
+        assert_eq!(
+            groups(&plan.refs),
+            vec![
+                ("m1".to_owned(), "INBOX".to_owned(), vec![1, 2]),
+                ("m2".to_owned(), "INBOX".to_owned(), vec![1]),
+                ("m1".to_owned(), "Sent".to_owned(), vec![3]),
+            ]
+        );
+    }
+
+    #[test]
+    fn each_tool_takes_its_own_arguments_only() {
+        assert_eq!(
+            plan(MARK_READ, &json!({"refs": refs(1)})),
+            Err(ToolRefusal::Invalid),
+            "read is required"
+        );
+        assert_eq!(
+            plan(MARK_READ, &json!({"refs": refs(1), "read": "yes"})),
+            Err(ToolRefusal::Invalid)
+        );
+        assert_eq!(
+            plan(FLAG, &json!({"refs": refs(1), "flagged": false}))
+                .unwrap()
+                .action,
+            AskOrg::Flag(false)
+        );
+        assert_eq!(
+            plan(
+                FLAG,
+                &json!({"refs": refs(1), "flagged": true, "read": true})
+            ),
+            Err(ToolRefusal::Invalid)
+        );
+        for permanent in [
+            json!({"refs": refs(1), "permanent": true}),
+            json!({"refs": refs(1), "permanent": false}),
+        ] {
+            assert_eq!(plan(TRASH, &permanent), Err(ToolRefusal::Invalid));
+            assert_eq!(plan(ARCHIVE, &permanent), Err(ToolRefusal::Invalid));
+        }
+        assert_eq!(
+            plan("mail_delete", &json!({"refs": refs(1)})),
+            Err(ToolRefusal::Invalid)
+        );
+        assert_eq!(
+            plan("mail_empty_trash", &json!({})),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn the_destination_folder_is_checked() {
+        let ok = plan(
+            MOVE,
+            &json!({"refs": refs(1), "to_folder": "Receipts/2026"}),
+        )
+        .unwrap();
+        assert_eq!(ok.action, AskOrg::Move("Receipts/2026".to_owned()));
+        for bad in [
+            json!(""),
+            json!("f".repeat(257)),
+            json!("a\nb"),
+            json!("a\u{0}b"),
+            json!(5),
+            Value::Null,
+        ] {
+            assert_eq!(
+                plan(MOVE, &json!({"refs": refs(1), "to_folder": bad})),
+                Err(ToolRefusal::Invalid),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            plan(MOVE, &json!({"refs": refs(1)})),
+            Err(ToolRefusal::Invalid)
+        );
+        assert!(plan(
+            MOVE,
+            &json!({"refs": refs(1), "to_folder": "f".repeat(256)})
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn the_gates_come_before_the_arguments_in_the_preview_and_the_run() {
+        for tool in [MARK_READ, FLAG, MOVE, ARCHIVE, TRASH] {
+            assert_eq!(
+                check(true, true, tool, &json!({"junk": 1})).map(|_| ()),
+                Err(ToolRefusal::Private),
+                "{tool}"
+            );
+            assert_eq!(
+                check(false, false, tool, &json!({"junk": 1})).map(|_| ()),
+                Err(ToolRefusal::Disabled),
+                "{tool}"
+            );
+        }
+        assert!(check(false, true, TRASH, &json!({"refs": refs(1)})).is_ok());
+    }
+
+    #[test]
+    fn the_preview_shows_a_count_and_a_folder_and_never_a_subject() {
+        let plan_ = plan(MOVE, &json!({"refs": refs(3), "to_folder": "Archive 2026"})).unwrap();
+        let preview = preview_of(MOVE, &plan_);
+        assert_eq!(preview.label, "Move mail");
+        assert_eq!(
+            preview.rows,
+            [
+                ("Messages".to_owned(), "3".to_owned()),
+                ("To".to_owned(), "Archive 2026".to_owned()),
+            ]
+        );
+        assert!(preview.body.is_none());
+        let trash = preview_of(TRASH, &plan(TRASH, &json!({"refs": refs(1)})).unwrap());
+        assert_eq!(trash.label, "Move mail to Trash");
+        assert_eq!(trash.rows, [("Messages".to_owned(), "1".to_owned())]);
+        for (tool, text) in [
+            (MARK_READ, "Mark mail as read"),
+            (FLAG, "Flag mail"),
+            (ARCHIVE, "Archive mail"),
+        ] {
+            assert_eq!(label(tool), text);
+        }
+    }
+
+    #[test]
+    fn the_result_counts_done_messages() {
+        assert_eq!(done_text(3), "Done: 3 message(s)");
+    }
+
+    #[test]
+    fn a_missing_trash_folder_is_not_available_and_never_a_permanent_delete() {
+        use crate::mail::MailErrorV1 as E;
+        assert_eq!(organize_refusal(E::NoTrash), ToolRefusal::Unavailable);
+        assert_eq!(organize_refusal(E::Private), ToolRefusal::Private);
+        assert_eq!(organize_refusal(E::NotFound), ToolRefusal::NotFound);
+        // The Mail wrapper behind these tools never calls the module's delete,
+        // which expunges from Trash, and has no permanent option.
+        let source = include_str!("../mail.rs");
+        let wrapper = source
+            .split("mod ask_tools")
+            .nth(1)
+            .expect("the Ask tool wrappers live in mail.rs");
+        assert!(wrapper.contains("// ask_tools ends here"), "end marker");
+        let wrapper = wrapper
+            .split("// ask_tools ends here")
+            .next()
+            .expect("the module has an end marker");
+        assert!(!wrapper.contains(".delete("), "no engine delete");
+        assert!(!wrapper.contains("expunge"), "no expunge");
+        assert!(!wrapper.contains("permanent: true"), "no permanent delete");
+    }
+
+    #[test]
+    fn all_five_tools_are_closed_changes_of_mail() {
+        let specs = tool_specs();
+        assert_eq!(specs.len(), 5);
+        for tool in &specs {
+            assert_eq!(tool.source, Source::Mail);
+            assert_eq!(tool.risk, Risk::Change);
+            assert_eq!(tool.def.schema["additionalProperties"], json!(false));
+        }
+    }
+}
