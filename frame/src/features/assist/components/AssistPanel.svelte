@@ -18,6 +18,7 @@
     PencilEdit02Icon,
     Settings02Icon,
   } from "../lib/icons";
+  import ChatTabs from "./ChatTabs.svelte";
   import Composer from "./Composer.svelte";
   import HistoryView from "./HistoryView.svelte";
   import MailNotice from "./MailNotice.svelte";
@@ -212,11 +213,10 @@
     {#if session}
       {#if view === "history"}<HistoryView {session} onback={() => (view = "thread")} />
       {:else if view === "styles"}<SiteStyles {session} onback={() => (view = "thread")} />
-      {:else}<Thread
-          {session}
-          onwork={(work) => void openWork(work)}
-          onexit={() => composer?.focus()}
-        />{/if}
+      {:else}
+        <ChatTabs {session} />
+        <Thread {session} onwork={(work) => void openWork(work)} onexit={() => composer?.focus()} />
+      {/if}
       <!-- A zero-height layer: the notice hangs over the end of the thread, so
            neither the thread nor the composer moves when it comes or goes. -->
       <div class="mail-layer">

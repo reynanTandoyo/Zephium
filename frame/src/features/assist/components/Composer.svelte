@@ -18,6 +18,8 @@
     Target02Icon,
   } from "../lib/icons";
   import AddMenu from "./AddMenu.svelte";
+  import PermissionToggle from "./PermissionToggle.svelte";
+  import ContextMeter from "./ContextMeter.svelte";
   import { parkCaret } from "$shared/lib/parked-caret";
   import { isComposing } from "$shared/lib/keyboard";
 
@@ -61,7 +63,11 @@
   const busy = $derived(session.busy);
   const ready = $derived(!!draft.trim() && session.talks && !busy && !session.sending);
   const picking = $derived(session.picking !== null);
-  const notice = $derived(session.notice ? faultView(session.notice).message : null);
+  /** A compaction that did not happen, said in the notice line; null when there is none. */
+  let compactNote = $state<string | null>(null);
+  const notice = $derived(
+    compactNote ?? (session.notice ? faultView(session.notice).message : null),
+  );
   const chips = $derived(
     !!page || others.length > 0 || selection !== null || session.picks.length > 0 || picking,
   );
@@ -89,10 +95,22 @@
   });
 
   async function send() {
+    // `/compact` on its own is a command, not a message: Rust compacts the chat.
+    if (draft.trim() === "/compact") return compactNow();
     if (!ready) return;
     const sent = draft;
     // Words typed while the question was on its way stay in the field.
     if ((await session.ask(sent)) && draft === sent) ondraft("");
+  }
+
+  async function compactNow() {
+    if (busy || session.sending) return;
+    compactNote = null;
+    ondraft("");
+    const answer = await session.compact();
+    if (!answer.ok)
+      compactNote =
+        answer.fault?.reason === "invalid" ? m.ask2_compact_nothing() : m.ask2_compact_failed();
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -237,7 +255,8 @@
   {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
   <div class="bar">
     <AddMenu {session} onpick={pick} />
-    <span class="grow"></span>
+    <PermissionToggle {session} />
+    <ContextMeter {session} onfault={(message) => (compactNote = message)} />
     <span class="model">
       {#await loadModelPicker() then picker}<picker.default
           profile={session.profile}
@@ -432,10 +451,6 @@
     gap: 2px;
     min-inline-size: 0;
     block-size: 32px;
-  }
-
-  .grow {
-    flex: 1;
   }
 
   .bar :global(.tool) {

@@ -1,14 +1,48 @@
 import type {
   PageAssistBlockV1,
   PageAssistChangedV1,
+  PageAssistChatsV1,
   PageAssistEventV1,
   PageAssistMessageV1,
   PageAssistStatusV1,
+  PageAssistTabV1,
 } from "$shared/ipc/bindings";
 
 export const SPACE = "space-1";
 export const TAB = "tab-1";
 export const CONVERSATION = "c1";
+
+/** One chat of the strip: idle, always asking, unless the patch says otherwise. */
+export const chatTab = (
+  id: string,
+  title: string,
+  patch: Partial<PageAssistTabV1> = {},
+): PageAssistTabV1 => ({
+  id,
+  title,
+  running: false,
+  waiting: false,
+  pinned: false,
+  permission: "always_ask",
+  ...patch,
+});
+
+/** Rust's chat snapshot: the default is one open chat, shown and asking before it acts. */
+export const chats = (patch: Partial<PageAssistChatsV1> = {}): PageAssistChatsV1 => ({
+  version: 1,
+  tabs: [chatTab(CONVERSATION, "Worth reading")],
+  active: CONVERSATION,
+  permission: "always_ask",
+  context: {
+    used_tokens: 12000,
+    limit_tokens: 500000,
+    estimate: false,
+    compacting: false,
+    checkpoint: false,
+    tainted: false,
+  },
+  ...patch,
+});
 
 export const status = (
   messages: PageAssistMessageV1[] = [],
