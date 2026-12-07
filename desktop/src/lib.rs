@@ -2083,6 +2083,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail::mail_save_draft,
             mail::mail_search,
             mail::mail_watch,
+            mail::mail_watch_folder,
             mail::mail_contacts,
             mail::mail_rules,
             mail::mail_set_rules,

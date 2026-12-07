@@ -1236,6 +1236,17 @@ struct Runtime {
     sign_in_failed: Mutex<std::collections::HashSet<String>>,
     /// Labels whose counts are being read in the background (T-404).
     pending_counts: PendingCounts,
+    /// The folder each account has open, when it is not the Inbox (T-408). The
+    /// account's extra watcher follows it while Mail may watch.
+    open_folders: Mutex<HashMap<String, String>>,
+    /// The running extra watchers, at most one per account (T-408).
+    folder_watchers: Mutex<HashMap<String, FolderWatch>>,
+}
+
+/// An extra watcher: the folder it waits on and the handle that stops it.
+struct FolderWatch {
+    folder: String,
+    stop: std::sync::Arc<Notify>,
 }
 
 /// Per account, the folders whose counts a background read is still filling
@@ -1295,6 +1306,8 @@ fn runtime() -> std::sync::Arc<Runtime> {
                 watchers: Mutex::new(HashMap::new()),
                 sign_in_failed: Mutex::new(load_sign_in_failed()),
                 pending_counts: PendingCounts::default(),
+                open_folders: Mutex::new(HashMap::new()),
+                folder_watchers: Mutex::new(HashMap::new()),
             })
         })
         .clone()
@@ -1630,66 +1643,157 @@ async fn run_rules(
     Some((fresh, u32::try_from(silenced.len()).unwrap_or(u32::MAX)))
 }
 
+/// Starts a watcher task. `folder` None is the account's Inbox watcher; `Some`
+/// is the extra watcher of the open folder (T-408).
 fn spawn_watcher(
     app: tauri::AppHandle,
     runtime: std::sync::Arc<Runtime>,
     account_id: String,
+    folder: Option<String>,
     stop: std::sync::Arc<Notify>,
 ) {
     tauri::async_runtime::spawn(async move {
-        const POLL: Duration = Duration::from_secs(120);
-        let mut backoff = 5u64;
-        loop {
-            // Switched off or shutting down: end without touching the server.
-            if shutdown_started(&app) || !enabled() {
-                break;
-            }
-            let Ok(account) = load_account(&account_id).await else {
-                break;
-            };
-            let pause = match runtime.engine.watch_inbox(&account, &stop).await {
-                Ok(WatchOutcome::Stopped) => break,
-                Ok(WatchOutcome::Changed) => {
-                    backoff = 5;
-                    let _ = refresh_folders(&app, &runtime, &account).await;
-                    None
-                }
-                Ok(WatchOutcome::Idle) => {
-                    backoff = 5;
-                    None
-                }
-                // No IDLE: poll instead.
-                Err(MailError::Unsupported) => {
-                    let _ = refresh_folders(&app, &runtime, &account).await;
-                    Some(POLL)
-                }
-                Err(error) => match watch_failure(error, backoff) {
-                    WatchStep::StopSignIn => {
-                        set_sign_in_failed(&app, &runtime, &account_id, true);
-                        break;
-                    }
-                    WatchStep::Retry { wait, next } => {
-                        backoff = next;
-                        Some(wait)
-                    }
-                },
-            };
-            if let Some(wait) = pause {
-                tokio::select! {
-                    () = tokio::time::sleep(wait) => {}
-                    () = stop.notified() => break,
-                }
-            }
-        }
-        if let Ok(mut watchers) = runtime.watchers.lock() {
-            if watchers
-                .get(&account_id)
-                .is_some_and(|current| std::sync::Arc::ptr_eq(current, &stop))
-            {
-                watchers.remove(&account_id);
-            }
-        }
+        watch_loop(&app, &runtime, &account_id, folder.as_deref(), &stop).await;
+        forget_watcher(&runtime, &account_id, folder.is_some(), &stop);
     });
+}
+
+/// Drops the handle of a finished watcher, unless a newer one replaced it.
+fn forget_watcher(runtime: &Runtime, account_id: &str, extra: bool, stop: &std::sync::Arc<Notify>) {
+    if extra {
+        if let Ok(mut watches) = runtime.folder_watchers.lock() {
+            if watches
+                .get(account_id)
+                .is_some_and(|watch| std::sync::Arc::ptr_eq(&watch.stop, stop))
+            {
+                watches.remove(account_id);
+            }
+        }
+        return;
+    }
+    if let Ok(mut watchers) = runtime.watchers.lock() {
+        if watchers
+            .get(account_id)
+            .is_some_and(|current| std::sync::Arc::ptr_eq(current, stop))
+        {
+            watchers.remove(account_id);
+        }
+    }
+}
+
+/// Waits for new mail in the Inbox (`folder` None) or in the one open folder,
+/// until `stop` is notified, the account goes away or Mail is switched off.
+async fn watch_loop(
+    app: &tauri::AppHandle,
+    runtime: &std::sync::Arc<Runtime>,
+    account_id: &str,
+    folder: Option<&str>,
+    stop: &std::sync::Arc<Notify>,
+) {
+    const POLL: Duration = Duration::from_secs(120);
+    let mut backoff = 5u64;
+    loop {
+        // Switched off or shutting down: end without touching the server.
+        if shutdown_started(app) || !enabled() {
+            break;
+        }
+        let Ok(account) = load_account(account_id).await else {
+            break;
+        };
+        let pause = match watch_target(runtime, &account, folder, stop).await {
+            Ok(WatchOutcome::Stopped) => break,
+            Ok(WatchOutcome::Changed) => {
+                backoff = 5;
+                read_after_watch(app, runtime, &account, folder, true).await;
+                None
+            }
+            Ok(WatchOutcome::Idle) => {
+                backoff = 5;
+                None
+            }
+            // No IDLE: poll instead.
+            Err(MailError::Unsupported) => {
+                read_after_watch(app, runtime, &account, folder, false).await;
+                Some(POLL)
+            }
+            Err(error) => match watch_failure(error, backoff) {
+                WatchStep::StopSignIn => {
+                    set_sign_in_failed(app, runtime, account_id, true);
+                    break;
+                }
+                WatchStep::Retry { wait, next } => {
+                    backoff = next;
+                    Some(wait)
+                }
+            },
+        };
+        if let Some(wait) = pause {
+            tokio::select! {
+                () = tokio::time::sleep(wait) => {}
+                () = stop.notified() => break,
+            }
+        }
+    }
+}
+
+/// One IDLE (or poll) wait on the Inbox or on the extra folder.
+async fn watch_target(
+    runtime: &Runtime,
+    account: &Account,
+    folder: Option<&str>,
+    stop: &Notify,
+) -> Result<WatchOutcome, MailError> {
+    match folder {
+        None => runtime.engine.watch_inbox(account, stop).await,
+        Some(folder) => runtime.engine.watch_folder(account, folder, stop).await,
+    }
+}
+
+/// Reads the folder list again after a wait. The Inbox keeps its own refresh,
+/// whose `classify` raises `new_mail`. An extra folder announces its change as
+/// `new_mail` too (T-408): `changed` means the server reported one, otherwise
+/// only arrivals (a higher UIDNEXT) are announced.
+async fn read_after_watch(
+    app: &tauri::AppHandle,
+    runtime: &std::sync::Arc<Runtime>,
+    account: &Account,
+    folder: Option<&str>,
+    changed: bool,
+) {
+    let Some(folder) = folder else {
+        let _ = refresh_folders(app, runtime, account).await;
+        return;
+    };
+    let id = account.id.clone();
+    let before = db(move |cache| cache.folders(&id))
+        .await
+        .unwrap_or_default();
+    let Ok(live) = refresh_folders(app, runtime, account).await else {
+        return;
+    };
+    let Some(now) = live.iter().find(|candidate| candidate.path == folder) else {
+        return;
+    };
+    let was = before
+        .iter()
+        .find(|old| old.path == folder)
+        .and_then(|old| old.uid_next);
+    let arrived = matches!((was, now.uid_next), (Some(old), Some(new)) if new > old);
+    if !changed && !arrived {
+        return;
+    }
+    // Not the Inbox: its arrivals stay out of the alert count (T-033), so the
+    // event carries no `new_messages`. The frame only re-reads the list.
+    emit(
+        app,
+        &MailChanged {
+            account: account.id.clone(),
+            kind: MailChangeKindV1::NewMail,
+            folder: Some(folder.to_owned()),
+            unread: now.unread,
+            new_messages: 0,
+        },
+    );
 }
 
 /// How often the supervisor compares the running watchers with the accounts
@@ -1833,8 +1937,97 @@ fn start_watcher(
     let stop = std::sync::Arc::new(Notify::new());
     watchers.insert(account_id.to_owned(), stop.clone());
     drop(watchers);
-    spawn_watcher(app.clone(), runtime.clone(), account_id.to_owned(), stop);
+    spawn_watcher(
+        app.clone(),
+        runtime.clone(),
+        account_id.to_owned(),
+        None,
+        stop,
+    );
     Ok(())
+}
+
+/// The folder an account's extra watcher should follow: the open folder, when
+/// Mail may watch now (`allowed`) and the account is not refused a sign-in.
+fn wanted_folder(open: Option<String>, allowed: bool, refused: bool) -> Option<String> {
+    if allowed && !refused {
+        open
+    } else {
+        None
+    }
+}
+
+/// Makes the account's extra watcher follow `wanted` (T-408): starts it, stops
+/// the one it replaces, or stops it when `wanted` is None. Returns the new
+/// watcher to spawn. An account never has more than one extra watcher.
+fn change_folder_watch(
+    watches: &mut HashMap<String, FolderWatch>,
+    account_id: &str,
+    wanted: Option<&str>,
+) -> Option<(String, std::sync::Arc<Notify>)> {
+    let same = watches
+        .get(account_id)
+        .is_some_and(|watch| Some(watch.folder.as_str()) == wanted);
+    if same {
+        return None;
+    }
+    if let Some(old) = watches.remove(account_id) {
+        old.stop.notify_one();
+    }
+    let folder = wanted?;
+    let stop = std::sync::Arc::new(Notify::new());
+    watches.insert(
+        account_id.to_owned(),
+        FolderWatch {
+            folder: folder.to_owned(),
+            stop: stop.clone(),
+        },
+    );
+    Some((folder.to_owned(), stop))
+}
+
+/// Brings the account's extra watcher in line with the folder it has open.
+/// `allowed` is false while Mail is off, a private window is in front, shutdown
+/// started or the account is gone: then the watcher stops and waits.
+fn apply_folder_watch(
+    app: &tauri::AppHandle,
+    runtime: &std::sync::Arc<Runtime>,
+    account_id: &str,
+    allowed: bool,
+) {
+    let refused = runtime
+        .sign_in_failed
+        .lock()
+        .is_ok_and(|set| set.contains(account_id));
+    let open = runtime
+        .open_folders
+        .lock()
+        .ok()
+        .and_then(|open| open.get(account_id).cloned());
+    let wanted = wanted_folder(open, allowed, refused);
+    let started =
+        runtime.folder_watchers.lock().ok().and_then(|mut watches| {
+            change_folder_watch(&mut watches, account_id, wanted.as_deref())
+        });
+    if let Some((folder, stop)) = started {
+        spawn_watcher(
+            app.clone(),
+            runtime.clone(),
+            account_id.to_owned(),
+            Some(folder),
+            stop,
+        );
+    }
+}
+
+/// The folder an extra watch follows. The Inbox has its own watcher, so it is
+/// not an extra folder; a path is checked like the other folder commands.
+fn watched_folder_input(folder: Option<String>) -> Result<Option<String>, MailError> {
+    let Some(path) = folder else {
+        return Ok(None);
+    };
+    folder_path_input(&path)?;
+    Ok((!path.eq_ignore_ascii_case("INBOX")).then_some(path))
 }
 
 fn stop_watchers(runtime: &Runtime, ids: &[String]) {
@@ -1872,6 +2065,23 @@ async fn reconcile_watchers(app: &tauri::AppHandle, runtime: &std::sync::Arc<Run
     stop_watchers(runtime, &stop);
     for id in start {
         let _ = start_watcher(app, runtime, &id, false);
+    }
+    // The extra watchers follow the open folders (T-408): they wait while Mail is
+    // off, a private window is in front or shutdown started, and resume after.
+    let may_watch = on && !crate::private_window::private_in_front();
+    let mut extra: std::collections::HashSet<String> = runtime
+        .folder_watchers
+        .lock()
+        .map(|watches| watches.keys().cloned().collect())
+        .unwrap_or_default();
+    extra.extend(accounts.iter().cloned());
+    for id in &extra {
+        apply_folder_watch(app, runtime, id, may_watch && accounts.contains(id));
+    }
+    if on {
+        if let Ok(mut open) = runtime.open_folders.lock() {
+            open.retain(|id, _| accounts.contains(id));
+        }
     }
     // An idle cached connection gets a NOOP so the server keeps it (T-406). Each
     // account runs on its own task, so a slow server never holds up the watchers.
@@ -3639,6 +3849,42 @@ pub(crate) async fn mail_watch(caller: WebviewWindow, account: String, on: bool)
     outcome.map_err(Into::into)
 }
 
+/// Makes `folder` the one extra folder the account's IDLE watcher follows, so
+/// new mail in it arrives without a refresh (T-408). `None`, or the Inbox,
+/// stops it. Refused while a private window is in front or Mail is off.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_watch_folder(
+    caller: WebviewWindow,
+    account: String,
+    folder: Option<String>,
+) -> Reply<()> {
+    let _permit = gate(&caller, "mail_watch_folder")?;
+    let app = caller.app_handle().clone();
+    let outcome = async {
+        let watched = watched_folder_input(folder)?;
+        let account = load_account(&account).await?;
+        let runtime = runtime();
+        {
+            let mut open = runtime
+                .open_folders
+                .lock()
+                .map_err(|_| MailError::Internal)?;
+            match watched {
+                Some(path) => open.insert(account.id.clone(), path),
+                None => open.remove(&account.id),
+            };
+        }
+        let allowed =
+            enabled() && !shutdown_started(&app) && !crate::private_window::private_in_front();
+        apply_folder_watch(&app, &runtime, &account.id, allowed);
+        Ok::<_, MailError>(())
+    }
+    .await;
+    log("watch_folder", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3972,6 +4218,73 @@ mod tests {
         for error in [MailError::Timeout, MailError::Tls, MailError::Protocol] {
             assert!(matches!(watch_failure(error, 5), WatchStep::Retry { .. }));
         }
+    }
+
+    #[test]
+    fn the_extra_watch_follows_the_open_folder_only_while_mail_may_watch() {
+        let open = Some("Sent".to_owned());
+        assert_eq!(wanted_folder(open.clone(), true, false), open);
+        // A private window, Mail off or a refused sign-in: nothing is watched.
+        assert_eq!(wanted_folder(open.clone(), false, false), None);
+        assert_eq!(wanted_folder(open.clone(), true, true), None);
+        assert_eq!(wanted_folder(None, true, false), None);
+        // Refused while private or off, like every Mail command.
+        assert_eq!(admission(true, true), Err(MailErrorV1::Private));
+        assert_eq!(admission(false, false), Err(MailErrorV1::Disabled));
+        assert_eq!(admission(false, true), Ok(()));
+    }
+
+    #[test]
+    fn the_inbox_is_never_an_extra_folder_and_paths_are_checked() {
+        assert_eq!(
+            watched_folder_input(None).map_err(MailErrorV1::from),
+            Ok(None)
+        );
+        for inbox in ["INBOX", "inbox"] {
+            assert_eq!(
+                watched_folder_input(Some(inbox.into())).map_err(MailErrorV1::from),
+                Ok(None)
+            );
+        }
+        assert_eq!(
+            watched_folder_input(Some("Projects/Alpha".into())).map_err(MailErrorV1::from),
+            Ok(Some("Projects/Alpha".into()))
+        );
+        let long_path = "p".repeat(zephium_mail::limits::MAX_FOLDER_NAME_BYTES + 1);
+        for bad in ["", "a\rb", "INBOX\u{0}", long_path.as_str()] {
+            assert_eq!(
+                watched_folder_input(Some(bad.into())).map_err(MailErrorV1::from),
+                Err(MailErrorV1::InvalidInput),
+                "path {bad:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn an_account_has_one_extra_watcher_and_a_replaced_one_stops() {
+        let quiet = Duration::from_millis(20);
+        let mut watches = HashMap::new();
+        let (folder, first) =
+            change_folder_watch(&mut watches, "a", Some("Sent")).expect("the watch starts");
+        assert_eq!(folder, "Sent");
+        // The same folder again keeps the running watcher.
+        assert!(change_folder_watch(&mut watches, "a", Some("Sent")).is_none());
+        assert!(tokio::time::timeout(quiet, first.notified()).await.is_err());
+        // Another folder replaces it: the old one is told to stop, one remains.
+        let (folder, second) =
+            change_folder_watch(&mut watches, "a", Some("Drafts")).expect("the watch moves");
+        assert_eq!(folder, "Drafts");
+        assert!(tokio::time::timeout(quiet, first.notified()).await.is_ok());
+        assert_eq!(watches.len(), 1);
+        // Each account keeps its own extra watcher.
+        assert!(change_folder_watch(&mut watches, "b", Some("Sent")).is_some());
+        assert_eq!(watches.len(), 2);
+        // No folder open any more: the watcher stops and nothing is left behind.
+        assert!(change_folder_watch(&mut watches, "a", None).is_none());
+        assert!(tokio::time::timeout(quiet, second.notified()).await.is_ok());
+        assert!(!watches.contains_key("a"));
+        assert!(change_folder_watch(&mut watches, "a", None).is_none());
+        assert_eq!(watches.len(), 1);
     }
 
     #[test]

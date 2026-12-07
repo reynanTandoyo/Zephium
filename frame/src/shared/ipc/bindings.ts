@@ -287,6 +287,12 @@ export const commands = {
 	 */
 	mailWatch: (account: string, on: boolean) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_watch", { account, on })),
 	/**
+	 *  Makes `folder` the one extra folder the account's IDLE watcher follows, so
+	 *  new mail in it arrives without a refresh (T-408). `None`, or the Inbox,
+	 *  stops it. Refused while a private window is in front or Mail is off.
+	 */
+	mailWatchFolder: (account: string, folder: string | null) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_watch_folder", { account, folder })),
+	/**
 	 *  Addresses from cached mail that match what is being typed, best first.
 	 *  Reads only the local cache: no network, bounded rows and results.
 	 */
