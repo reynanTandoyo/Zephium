@@ -3233,6 +3233,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Clicking "Sign in with a passkey" on GitHub with Bitwarden unlocked either renders Bitwarden's passkey prompt cleanly or falls back without leaving a blank extension tab.
 - note (2026-12-08, agent): added from user Windows QA screenshot (`media_1796767176586_7e155878.png`)
 
+### T-651 · Fix Bitwarden inline autofill suggestions on form fields not appearing on Windows
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: crates/zephium-engine
+- milestone: T-173
+- why: User QA on Windows (2026-12-08, GitHub login): even with Bitwarden unlocked and "Show autofill suggestions on form fields" enabled in Bitwarden's Autofill settings, no inline Bitwarden icon or dropdown appears on login fields (sidebar click-to-fill still works).
+- summary: Investigate why Bitwarden's inline autofill overlay (`chrome-extension://.../overlay/...` frames or content-script injection) does not render on login fields in WebView2 and fix extension frame/script support if blocked by Zephium.
+- depends: T-180
+- accept: With Bitwarden unlocked and inline autofill suggestions enabled, the inline Bitwarden icon and dropdown appear on standard login fields on Windows.
+- note (2026-12-08, agent): added from user Windows QA screenshots (`media_1796766410042_74a2ba65.png`, `media_1796768011002_d8332020.png`)
+
+### T-652 · Fix Bitwarden "Make Bitwarden your default password manager" toggle freezing/crashing Zephium on Windows
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: crates/zephium-webext
+- milestone: T-173
+- why: User QA on Windows (2026-12-08): toggling "Make Bitwarden your default password manager" inside Bitwarden's Autofill settings froze/crashed Zephium.
+- summary: Investigate WebView2 `chrome.privacy.services.passwordSavingEnabled` (and related autofill privacy API calls) when Bitwarden toggles default password manager mode, and prevent the freeze/crash.
+- depends: T-180
+- accept: Toggling "Make Bitwarden your default password manager" in Bitwarden on Windows neither freezes nor crashes Zephium.
+- note (2026-12-08, agent): added from user Windows QA report (2026-12-08)
+
 ### T-194 · Shared size of the Windows window buttons for full-window pages
 - status: done
 - owner: agent-winbuttons
