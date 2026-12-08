@@ -12456,6 +12456,73 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-08, agy-dev): forced claim (owner was —)
 - note (2026-12-08, agy-dev): done — Added calendar_respond (Source::Calendar, Risk::Outward) in calendar_write.rs, ask_known_invitation/ask_decline_mode in calendar.rs, and ask_send_invitation_reply (CalendarBody METHOD:REPLY) in mail.rs (cargo fmt, clippy -p zephium-desktop, assist_tools::calendar_write 17/17 passed; live IMAP/CalDAV send and macOS not run).
 
+### T-653 · Remove clipped description hint from AI panel PermissionToggle menu
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: frame/src/features/assist
+- why: User QA on Windows (2026-12-08): in `Zephium AI`, the `Always ask` / `Always allow` popup menu shows `"Run safe actions without asking..."` clipped at the right edge of the panel (`media_1796768282782_b394455c.png`).
+- summary: Remove the `description` hint from `PermissionToggle.svelte` entries so `Always ask` and `Always allow` render cleanly without clipping, and update `PermissionToggle.component.test.ts`.
+- files: frame/src/features/assist/components/PermissionToggle.svelte, frame/src/features/assist/tests/PermissionToggle.component.test.ts
+- accept: Opening the permission menu in the AI panel shows `Always ask` and `Always allow` cleanly with no clipped description text; `PermissionToggle.component.test.ts` passes.
+- note (2026-12-08, agent): added from user Windows QA (`media_1796768282782_b394455c.png`)
+
+### T-654 · Replace inline AI context meter text with circular progress ring and click popover
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/assist
+- why: User QA on Windows (2026-12-08): the inline context meter in the AI composer renders `"About 0 of 50..."` truncated and cramped (`media_1796768430992_a787e932.png`).
+- summary: Replace the inline `"About X of Y"` text in `ContextMeter` with a compact circular progress ring button that opens a Context Window breakdown popover on click (like `media_1796768489986_6898b527.png` and `media_1796768498466_5383fc43.png`), formatting numbers with `K`/`M` or dot thousand separators.
+- accept: The AI composer shows a circular progress ring instead of truncated inline text, and clicking it opens a Context Window breakdown popover; `ContextMeter.component.test.ts` passes.
+- note (2026-12-08, agent): added from user Windows QA
+
+### T-655 · Show recent conversations list directly in AI panel instead of hiding behind menu
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/assist
+- why: User QA on Windows (2026-12-08): in `Zephium AI` (`media_1796768523702_9b6f41b5.png`), past chat sessions are hidden inside `... -> History`, leaving a large empty area above the suggested prompts.
+- summary: Surface a compact recent `Conversations` list (with `+` for new chat, as in `media_1796768547991_251cfceb.png`) directly in `AssistPanel` when starting/browsing chats while keeping full `HistoryView` search/management working.
+- files: frame/src/features/assist/components/AssistPanel.svelte
+- accept: Past conversations are visible and clickable directly in the AI panel alongside `+` without needing to open `... -> History` first.
+- note (2026-12-08, agent): added from user Windows QA
+
+### T-656 · Select model first then thinking level dropdown for Claude Code and Antigravity
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: feature · area: frame/src/features/work, desktop/src
+- why: User QA on Windows (2026-12-08): Claude Code models (`Fable`, `Opus`, `Sonnet`, `Haiku`) show `"Its own pace"` with no thinking-level control, while Antigravity exposes each thinking level (`(Low)`, `(Medium)`, `(High)`, `(XHigh)`) as separate models (`media_1796768581290_b78e5750.png`, `media_1796768589855_92f50edd.png`).
+- summary: Group thinking-level variants under their base model (for Antigravity) and expose thinking/effort levels for Claude Code models, letting the user pick (1) the model first and (2) the thinking level from a dropdown (no slider/scroll).
+- accept: Users pick a single base model first and then select its thinking level from a dropdown for both Claude Code and Antigravity.
+- note (2026-12-08, agent): added from user Windows QA (`media_1796768708241_ee134004.png`)
+
+### T-657 · Update Ask Zephium "Compact at" options to 100K, 250K, 500K, 1M
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: frame/src/features/settings
+- why: User QA on Windows (2026-12-08): Settings > Ask Zephium > `"Compact at"` currently shows `100,000`, `200,000`, `500,000`, `1,000,000`, `2,000,000` (`media_1796768734849_b3c3091e.png`).
+- summary: Change the `"Compact at"` selector options to `100K`, `250K`, `500K`, and `1M` (remove `2M`, replace `200K` with `250K`, and format with `K`/`M` instead of zeroes and commas; use dot thousand separators if full numbers are shown).
+- accept: Settings > Ask Zephium > `"Compact at"` offers `100K`, `250K`, `500K`, and `1M` and persists the chosen threshold cleanly.
+- note (2026-12-08, agent): added from user Windows QA (`media_1796768734849_b3c3091e.png`)
+
+### T-658 · Clarify compact-rail Chrome Web Store install/remove button
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/webext
+- why: User QA on Windows (2026-12-08): in `StoreInstallRail.svelte` (`media_1796768363824_a4b43da9.jpg`), the lone trash icon at the top of the compact rail gives no visible indication that it uninstalls the extension viewed in the active Chrome Web Store tab, and clicking it twice switches it to a download icon.
+- summary: Make the compact-rail Chrome Web Store install/uninstall state clearer (e.g. clearer visual cue/confirmation or badge) so users don't mistake the extension-uninstall button for a tab/sidebar action.
+- files: frame/src/features/webext/components/StoreInstallRail.svelte
+- accept: At compact rail width on a Chrome Web Store listing, users can clearly tell whether the top-left button installs or uninstalls the extension.
+- note (2026-12-08, agent): added from user Windows QA (`media_1796768363824_a4b43da9.jpg`)
+
+### T-659 · Fix top hover bar / window buttons not appearing in Settings on Windows
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: desktop/src/platform
+- why: User QA on Windows (2026-12-08): hovering the pointer at the top edge while Settings is open fails to reveal the top window controls (`media_1796768827238_45b96504.png`).
+- summary: Investigate `windows_caption.rs` (`set_page_left(None)` / `reveal_height` / `edge` window z-order and hover tracking when Settings or other internal surfaces are active) and restore reliable top-edge hover reveal for window buttons in Settings.
+- files: desktop/src/platform/windows_caption.rs
+- accept: Hovering at the top edge while Settings is open reliably reveals the Windows window controls (`_`, `□`, `X`).
+- note (2026-12-08, agent): added from user Windows QA (`media_1796768827238_45b96504.png`)
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
