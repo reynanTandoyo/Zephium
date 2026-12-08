@@ -122,59 +122,30 @@ test("plain-text message paints with visible non-zero geometry under production 
   }
 });
 
-test("HTML message iframe paints with non-zero size and fires load under production CSP", async () => {
+test("HTML message paints with non-zero size and shadow content under production CSP", async () => {
   const msg = message(2, { subject: "HTML hello" });
   native.message.mockResolvedValue(
     ok(body(msg, { text: null, html: "<p>Hello <strong>HTML</strong> world</p>" })),
   );
   const host = await mountPage(msg);
   try {
-    // srcdoc iframes can finish loading before vi.waitFor's 50 ms poll returns,
-    // so attach the load listener as soon as the iframe node is inserted.
-    let sawLoad = false;
-    const observer = new MutationObserver(() => {
-      const el = host.querySelector<HTMLIFrameElement>("iframe.html");
-      if (el) {
-        el.addEventListener(
-          "load",
-          () => {
-            sawLoad = true;
-          },
-          { once: true },
-        );
-        observer.disconnect();
-      }
-    });
-    observer.observe(host, { childList: true, subtree: true });
-
     const row = page.getByRole("button", { name: /HTML hello/u });
     await expect.element(row).toBeVisible();
     await row.click();
 
-    await vi.waitFor(() => expect(host.querySelector("iframe.html")).not.toBeNull());
-    const iframe = host.querySelector<HTMLIFrameElement>("iframe.html")!;
-    if (!sawLoad) {
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("iframe load timed out after 2s")), 2000);
-        iframe.addEventListener(
-          "load",
-          () => {
-            clearTimeout(timer);
-            resolve();
-          },
-          { once: true },
-        );
-      });
-    }
-    observer.disconnect();
+    await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>(".html");
+      expect(el?.shadowRoot?.textContent).toContain("Hello HTML world");
+    });
+    const htmlEl = host.querySelector<HTMLElement>(".html")!;
 
     const detailBox = rect(host.querySelector(".detail")!);
     const paneBox = rect(host.querySelector(".pane")!);
-    const iframeBox = rect(iframe);
+    const htmlBox = rect(htmlEl);
     expect(detailBox.height).toBeGreaterThan(0);
     expect(paneBox.height).toBeGreaterThan(0);
-    expect(iframeBox.width).toBeGreaterThan(200);
-    expect(iframeBox.height).toBeGreaterThanOrEqual(320);
+    expect(htmlBox.width).toBeGreaterThan(200);
+    expect(htmlBox.height).toBeGreaterThanOrEqual(320);
   } finally {
     host.remove();
   }

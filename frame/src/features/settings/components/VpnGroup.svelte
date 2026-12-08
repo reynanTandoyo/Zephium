@@ -4,42 +4,39 @@
   import { VPN_EXTENSIONS, isVpnExtension, vpnExtensionListing } from "$domain/extensions";
   import { surface } from "$domain/surface";
   import { webext } from "$domain/webext";
-  import Button from "$shared/ui/Button";
-  import Select from "$shared/ui/Select";
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
   import Switch from "$shared/ui/Switch";
   import * as m from "$shared/i18n/messages";
+  import PasswordManagerCard from "./PasswordManagerCard.svelte";
+  import PasswordManagerPicker from "./PasswordManagerPicker.svelte";
 
   let installed = $derived(webext.list().filter((extension) => isVpnExtension(extension.id)));
   let offered = $derived(
     VPN_EXTENSIONS.filter((vpn) => !installed.some((extension) => extension.id === vpn.id)),
   );
-  let picked = $state("");
-  let choice = $derived(offered.some((vpn) => vpn.id === picked) ? picked : offered[0]?.id);
-  let armed = $state<string | null>(null);
-
-  $effect(() => {
-    if (armed === null) return;
-    const timer = setTimeout(() => (armed = null), 3000);
-    return () => clearTimeout(timer);
-  });
-
-  function remove(id: string) {
-    if (armed !== id) {
-      armed = id;
-      return;
-    }
-    armed = null;
-    void webext.uninstall(id);
-  }
+  let anyEnabled = $derived(installed.some((extension) => extension.enabled));
 
   const canPin = (extension: { pinned: boolean }) =>
     extension.pinned || webext.pinnedCount() < webext.MAX_PINNED;
 
-  function add() {
-    if (!choice || !isVpnExtension(choice)) return;
-    void commands.browserOpenUrl(vpnExtensionListing(choice), true);
+  function pinReason(name: string): string {
+    const full = m.settings_vpn_pin_desc({ name, max: webext.MAX_PINNED });
+    const parts = full.split(/(?<=[.。！？!?])\s+/u).filter(Boolean);
+    return parts.length > 1 ? parts[parts.length - 1]! : full;
+  }
+
+  function toggleAll(next: boolean) {
+    for (const extension of installed) {
+      if (extension.enabled !== next) {
+        void webext.setEnabled(extension.id, next);
+      }
+    }
+  }
+
+  function add(id: string) {
+    if (!isVpnExtension(id)) return;
+    void commands.browserOpenUrl(vpnExtensionListing(id), true);
     void surface.close();
   }
 </script>
@@ -48,79 +45,73 @@
   title={m.settings_vpn_title()}
   description={IS_MAC ? m.settings_vpn_mac_note() : undefined}
 >
-  {#each installed as extension (extension.id)}
-    <SettingsRow
-      settingId="vpn-{extension.id}"
-      title={m.settings_vpn_use({ name: extension.name })}
-      description={m.settings_vpn_use_desc()}
-    >
-      <div class="controls">
-        {#if extension.has_options && extension.enabled}
-          <Button
-            size="compact"
-            variant="secondary"
-            onclick={() => void webext.openOptions(extension.id)}>{m.webext_options()}</Button
-          >
-        {/if}
-        <Button
-          size="compact"
-          variant={armed === extension.id ? "danger" : "secondary"}
-          aria-label={armed === extension.id
-            ? m.webext_store_remove_again({ name: extension.name })
-            : undefined}
-          onclick={() => remove(extension.id)}
-          >{armed === extension.id ? m.action_remove() : m.webext_remove()}</Button
-        >
-        <Switch
-          label={m.settings_vpn_use({ name: extension.name })}
-          labelHidden
-          checked={extension.enabled}
-          onchange={(value) => void webext.setEnabled(extension.id, value)}
-        />
-      </div>
-    </SettingsRow>
-    <SettingsRow
-      settingId="vpn-pin-{extension.id}"
-      title={m.settings_vpn_pin()}
-      description={m.settings_vpn_pin_desc({
-        name: extension.name,
-        max: webext.MAX_PINNED,
-      })}
-    >
-      <Switch
-        label={m.settings_vpn_pin_label({ name: extension.name })}
-        labelHidden
-        checked={extension.pinned}
-        disabled={!extension.enabled || !canPin(extension)}
-        onchange={(value) => void webext.setPinned(extension.id, value)}
-      />
-    </SettingsRow>
-  {/each}
-  {#if installed.length === 0}
-    <SettingsRow settingId="vpn-none" title={m.settings_vpn_none_installed()}>
-      <span></span>
-    </SettingsRow>
-  {/if}
-  {#if !IS_MAC && offered.length > 0}
-    <SettingsRow settingId="vpn-add" title={m.settings_vpn_add()}>
-      <div class="controls">
-        <Select
-          label={m.settings_vpn_add()}
-          labelHidden
-          options={offered.map((vpn) => ({ value: vpn.id, label: vpn.name }))}
-          value={choice}
-          onchange={(value) => (picked = value)}
-        />
-        <Button size="compact" variant="primary" onclick={add}>{m.action_add()}</Button>
-      </div>
-    </SettingsRow>
-  {/if}
+  <SettingsRow
+    settingId="vpn-master"
+    title={m.settings_vpn_title()}
+    description={m.settings_vpn_use_desc()}
+  >
+    <Switch
+      label={m.settings_vpn_title()}
+      labelHidden
+      checked={anyEnabled}
+      disabled={installed.length === 0}
+      onchange={toggleAll}
+    />
+  </SettingsRow>
+
+  <div class="pm-body">
+    {#if installed.length === 0}
+      <p class="pm-empty">{m.settings_vpn_none_installed()}</p>
+    {/if}
+
+    <div class="pm-grid" role="list">
+      {#each installed as extension (extension.id)}
+        <div class="pm-item" role="listitem">
+          <PasswordManagerCard
+            view={extension}
+            name={extension.name}
+            canPin={canPin(extension)}
+            pinReason={pinReason(extension.name)}
+            onuse={(enabled) => void webext.setEnabled(extension.id, enabled)}
+            onpin={(pinned) => void webext.setPinned(extension.id, pinned)}
+            onremove={() => void webext.uninstall(extension.id)}
+            onoptions={extension.has_options && extension.enabled
+              ? () => void webext.openOptions(extension.id)
+              : undefined}
+          />
+        </div>
+      {/each}
+      {#if !IS_MAC}
+        <div class="pm-item" role="listitem">
+          <PasswordManagerPicker {offered} addLabel={m.settings_vpn_add()} onpick={add} />
+        </div>
+      {/if}
+    </div>
+  </div>
 </SettingsGroup>
 
 <style>
-  .controls {
+  .pm-body {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: 10px;
+    padding: 0 16px 14px;
+  }
+
+  .pm-empty {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    line-height: 1.45;
+  }
+
+  .pm-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 168px);
+    gap: 12px;
+  }
+
+  .pm-item {
+    display: flex;
   }
 </style>

@@ -533,6 +533,11 @@ export function mailFrameDocument(sanitizedBody: string): string {
   );
 }
 
+/** Style-isolated markup for a Shadow DOM container around already sanitised HTML. */
+export function mailShadowDocument(sanitizedBody: string): string {
+  return `<style>:host{display:block;background:#fff;color:#1b1b1f}${FRAME_STYLE}.mail-body{margin:0;padding:12px;background:#fff;color:#1b1b1f;font:14px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}</style><div class="mail-body">${sanitizedBody}</div>`;
+}
+
 const URL_PATTERN = /\b(?:https?:\/\/|mailto:)[^\s<>"')\]]+/giu;
 
 type TextSegment = { text: string; url?: undefined } | { text: string; url: string };

@@ -18,5 +18,11 @@ export { callCalendar, callMail, READ_TIMEOUT, SLOW_TIMEOUT, WRITE_TIMEOUT } fro
 export type { CalendarFailure, MailFailure } from "./call";
 export type { MailRow, MailThread } from "./thread";
 export { completeEntry, displayName, formatAddresses, parseAddresses } from "./address";
-export { inlineImageUrl, linkify, mailFrameDocument, sanitizeMailHtml } from "./sanitize";
+export {
+  inlineImageUrl,
+  linkify,
+  mailFrameDocument,
+  mailShadowDocument,
+  sanitizeMailHtml,
+} from "./sanitize";
 export { sanitizeAsync } from "./sanitize-client";

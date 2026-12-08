@@ -21,7 +21,7 @@
     formatAddresses,
     inlineImageUrl,
     linkify,
-    mailFrameDocument,
+    mailShadowDocument,
     sanitizeAsync,
     sanitizeMailHtml,
     type MailStore,
@@ -42,7 +42,7 @@
   let target = $state<string | null>(null);
   let saved = $state<Record<number, "saved" | "failed">>({});
   let linksOpen = $state(false);
-  let htmlFrame = $state<HTMLIFrameElement | null>(null);
+  let htmlHost = $state<HTMLDivElement | null>(null);
 
   /** The cleaned message; null until it is ready, so the plain text shows meanwhile (T-465). */
   let rendered = $state<ReturnType<typeof sanitizeMailHtml> | null>(null);
@@ -85,11 +85,12 @@
       rendered = result && result.html.trim().length > 0 ? result : null;
     });
   });
-  const frame = $derived(rendered ? mailFrameDocument(rendered.html) : null);
+  const frame = $derived(rendered ? mailShadowDocument(rendered.html) : null);
 
   $effect(() => {
-    if (htmlFrame && frame !== null) {
-      htmlFrame.srcdoc = frame;
+    if (htmlHost && frame !== null) {
+      const root = htmlHost.shadowRoot ?? htmlHost.attachShadow({ mode: "open" });
+      root.innerHTML = frame;
     }
   });
   /** Remote images that are still not shown (not asked for, refused, or not https). */
@@ -232,14 +233,7 @@
     {/if}
 
     {#if frame}
-      <iframe
-        bind:this={htmlFrame}
-        class="html"
-        title={m.mail_body_frame()}
-        sandbox=""
-        referrerpolicy="no-referrer"
-        srcdoc={frame}
-      ></iframe>
+      <div bind:this={htmlHost} class="html" role="region" aria-label={m.mail_body_frame()}></div>
     {:else if segments}
       <div class="text">
         {#each segments as part, at (at)}{#if part.url}<button
@@ -415,7 +409,9 @@
     block-size: 100%;
     min-block-size: 320px;
     inline-size: 100%;
+    overflow: auto;
     border: 0;
+    background: var(--color-surface);
   }
 
   .text {

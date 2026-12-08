@@ -8,10 +8,12 @@
   let {
     offered,
     onpick,
+    addLabel = m.settings_passwords_add(),
     trigger: customTrigger,
   }: {
     offered: ReadonlyArray<{ id: string; name: string }>;
     onpick: (id: string) => void;
+    addLabel?: string;
     trigger?: Snippet;
   } = $props();
 
@@ -29,11 +31,11 @@
   <span class="pm-add-plus" aria-hidden="true">
     <Icon icon={Add01Icon} size={22} />
   </span>
-  <span class="pm-add-label">{m.settings_passwords_add()}</span>
+  <span class="pm-add-label">{addLabel}</span>
 {/snippet}
 
 {#if empty}
-  <button type="button" class="pm-add-card" aria-label={m.settings_passwords_add()} disabled>
+  <button type="button" class="pm-add-card" aria-label={addLabel} disabled>
     {#if customTrigger}
       {@render customTrigger()}
     {:else}
@@ -41,12 +43,7 @@
     {/if}
   </button>
 {:else}
-  <Menu
-    label={m.settings_passwords_add()}
-    {entries}
-    triggerClass="pm-add-card"
-    onselect={(id) => onpick(id)}
-  >
+  <Menu label={addLabel} {entries} triggerClass="pm-add-card" onselect={(id) => onpick(id)}>
     {#snippet trigger()}
       {#if customTrigger}
         {@render customTrigger()}

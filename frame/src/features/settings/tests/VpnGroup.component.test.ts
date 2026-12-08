@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
+import { page } from "vitest/browser";
 import "$styles/global.css";
 import { VPN_EXTENSIONS } from "$domain/extensions";
 import VpnGroup from "../components/VpnGroup.svelte";
@@ -25,13 +26,14 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-test("offers standalone VPN extensions and opens the Chrome Web Store page on Add", async () => {
+test("offers standalone VPN extensions as a card grid and opens the Chrome Web Store page on Add", async () => {
   const screen = await render(VpnGroup);
-  await expect.element(screen.getByText("VPN extensions")).toBeVisible();
+  await expect.element(screen.getByText("VPN extensions").first()).toBeVisible();
   await expect.element(screen.getByText("No VPN extension installed.")).toBeVisible();
-  await screen.getByRole("button", { name: "Add", exact: true }).click();
+  await screen.getByRole("button", { name: "Add a VPN extension" }).click();
+  await page.getByRole("menuitem", { name: VPN_EXTENSIONS[0]!.name, exact: true }).click();
   expect(native.openUrl).toHaveBeenCalledWith(
-    `https://chromewebstore.google.com/detail/${VPN_EXTENSIONS[0].id}`,
+    `https://chromewebstore.google.com/detail/${VPN_EXTENSIONS[0]!.id}`,
     true,
   );
 });

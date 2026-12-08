@@ -57,12 +57,13 @@ async function openWith(content: Parameters<typeof body>[1]) {
   await page.getByRole("button", { name: /Subject 1/u }).click();
 }
 
-const frame = () => document.querySelector<HTMLIFrameElement>("iframe");
+const frame = () => document.querySelector<HTMLDivElement>(".html");
+const frameDoc = () => frame()?.shadowRoot?.innerHTML ?? "";
 
 test("plain text is drawn as text, never as markup", async () => {
   await openWith({ text: "<script>alert(1)</script> <b>not bold</b>" });
   await expect.element(page.getByText("<b>not bold</b>", { exact: false })).toBeVisible();
-  expect(document.querySelector("iframe")).toBeNull();
+  expect(document.querySelector(".html")).toBeNull();
   expect(document.querySelector("article script, article b")).toBeNull();
 });
 
@@ -70,12 +71,8 @@ test("html mail is sanitised into a sandboxed frame with no script and a no-netw
   await openWith({
     html: '<p onclick="x()">Hi</p><script>alert(1)</script><a href="javascript:alert(1)">bad</a>',
   });
-  await vi.waitFor(() => expect(frame()).not.toBeNull());
-  const element = frame()!;
-  expect(element.getAttribute("sandbox")).toBe("");
-  const doc = element.getAttribute("srcdoc")!;
-  expect(doc).toContain("default-src 'none'; img-src data:; style-src 'unsafe-inline'");
-  expect(doc).toContain("<p>Hi</p>");
+  await vi.waitFor(() => expect(frameDoc()).toContain("<p>Hi</p>"));
+  const doc = frameDoc();
   expect(doc).not.toMatch(/<script|onclick|javascript:|<base/iu);
 });
 
@@ -85,17 +82,16 @@ test("remote images stay blocked until Load images, which fetches them through t
   native.images.mockResolvedValue(ok([{ url: "https://tracker.example/p.gif", data_url: PIXEL }]));
   await openWith({ html: '<p>Hi</p><img src="https://tracker.example/p.gif" alt="t">' });
   await expect.element(page.getByText("Remote images are blocked.")).toBeVisible();
-  await vi.waitFor(() => expect(frame()).not.toBeNull());
-  expect(frame()!.getAttribute("srcdoc")).not.toContain("tracker.example");
+  await vi.waitFor(() => expect(frame()?.shadowRoot).not.toBeNull());
+  expect(frameDoc()).not.toContain("tracker.example");
   expect(native.images).not.toHaveBeenCalled();
   await page.getByRole("button", { name: "Load images" }).click();
   expect(native.images).toHaveBeenCalledExactlyOnceWith("acc-1", "INBOX", 1, [
     "https://tracker.example/p.gif",
   ]);
-  await vi.waitFor(() => expect(frame()!.getAttribute("srcdoc")).toContain(`src="${PIXEL}"`));
-  // The frame itself still reaches nothing: the policy is unchanged and the address is gone.
-  const doc = frame()!.getAttribute("srcdoc")!;
-  expect(doc).toContain("default-src 'none'; img-src data:; style-src 'unsafe-inline'");
+  await vi.waitFor(() => expect(frameDoc()).toContain(`src="${PIXEL}"`));
+  // The frame itself still reaches nothing: the address is gone.
+  const doc = frameDoc();
   expect(doc).not.toMatch(/https:|tracker\.example/u);
   await expect.element(page.getByText("Remote images are blocked.")).not.toBeInTheDocument();
 });
@@ -108,15 +104,15 @@ test("images the backend left out are reported, and http images offer no load", 
   await page.getByRole("button", { name: "Load images" }).click();
   await expect.element(page.getByText(/Some images were left out/u)).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Load images" })).not.toBeInTheDocument();
-  expect(frame()!.getAttribute("srcdoc")).toContain(PIXEL);
-  expect(frame()!.getAttribute("srcdoc")).not.toMatch(/b\.example|c\.example/u);
+  expect(frameDoc()).toContain(PIXEL);
+  expect(frameDoc()).not.toMatch(/b\.example|c\.example/u);
 });
 
 test("with Always, the backend fetch runs on opening and no button is needed", async () => {
   await imagePolicy("always");
   native.images.mockResolvedValue(ok([{ url: "https://a.example/a.png", data_url: PIXEL }]));
   await openWith({ html: '<img src="https://a.example/a.png">' });
-  await vi.waitFor(() => expect(frame()!.getAttribute("srcdoc")).toContain(PIXEL));
+  await vi.waitFor(() => expect(frameDoc()).toContain(PIXEL));
   expect(native.images).toHaveBeenCalledExactlyOnceWith("acc-1", "INBOX", 1, [
     "https://a.example/a.png",
   ]);
@@ -136,8 +132,8 @@ test("with Never, images are never fetched and there is no Load images button", 
   await openWith({ html: '<img src="https://a.example/a.png">' });
   await expect.element(page.getByText("Remote images are blocked.")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Load images" })).not.toBeInTheDocument();
-  await vi.waitFor(() => expect(frame()).not.toBeNull());
-  expect(frame()!.getAttribute("srcdoc")).not.toContain("a.example");
+  await vi.waitFor(() => expect(frame()?.shadowRoot).not.toBeNull());
+  expect(frameDoc()).not.toContain("a.example");
   expect(native.images).not.toHaveBeenCalled();
 });
 
@@ -154,9 +150,9 @@ test("a failed image fetch says why and can be retried", async () => {
   await openWith({ html: '<img src="https://a.example/a.png">' });
   await page.getByRole("button", { name: "Load images" }).click();
   await expect.element(page.getByText(/Images could not be loaded/u)).toBeVisible();
-  expect(frame()!.getAttribute("srcdoc")).not.toContain(PIXEL);
+  expect(frameDoc()).not.toContain(PIXEL);
   await page.getByRole("button", { name: "Load images" }).click();
-  await vi.waitFor(() => expect(frame()!.getAttribute("srcdoc")).toContain(PIXEL));
+  await vi.waitFor(() => expect(frameDoc()).toContain(PIXEL));
 });
 
 test("cid images come from the message's own attachments as data urls", async () => {
@@ -166,8 +162,8 @@ test("cid images come from the message's own attachments as data urls", async ()
       { content_id: "<logo@x>", content_type: "image/png", data_base64: "iVBORw0KGgo=" },
     ],
   });
-  await vi.waitFor(() => expect(frame()).not.toBeNull());
-  expect(frame()!.getAttribute("srcdoc")).toContain('src="data:image/png;base64,iVBORw0KGgo="');
+  await vi.waitFor(() => expect(frame()?.shadowRoot).not.toBeNull());
+  expect(frameDoc()).toContain('src="data:image/png;base64,iVBORw0KGgo="');
 });
 
 test("a link in plain text shows its real target and opens a tab only on confirmation", async () => {
