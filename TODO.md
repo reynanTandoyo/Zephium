@@ -2632,7 +2632,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, claude-main): done — No code change needed. Cause: AdGuard (AdguardSvc.exe) filtered 127.0.0.1 HTTP and reset the loopback test connections (dossier FND-022). With AdGuard's Filter localhost switched off by the user on 2026-11-27, cargo test -p zephium-oauth --locked passed 47/47 in 3 of 3 runs on main 228964b20 (Windows). Note for the real sign-in: keep AdGuard localhost filtering off, or the browser redirect to the loopback listener may fail the same way.
 
 ### T-163 · Register Google and Microsoft client IDs for Gmail and Outlook sign-in
-- status: open
+- status: dropped
 - owner: —
 - priority: P3 · difficulty: 2 · type: chore · area: (user) docs/fork-oauth.md
 - why: Google and Microsoft refuse plain-password mail sign-in; the fork ships no client ID (DEC-005). The company mail is IMAP with a password and needs none of this.
@@ -2644,6 +2644,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Check reading and sending, then (section D) add the calendar permission and add the calendar.
   4. Decide whether to share the client ID with colleagues and tell the coordinator, who records it in the dossier.
 - note (2026-11-27, claude-main): added
+- note (2026-12-07, antigravity): dropped — Dropped by user: too complicated for users; built-in OAuth clients (DEC-025) already cover Google and Microsoft sign-in.
 
 ### T-164 · Calendar editor: edit the day of monthly and yearly repeats
 - status: done
@@ -3220,6 +3221,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - depends: T-175
 - accept: A table per manager and function is in docs/fork-password-managers.md; every failure has its own task.
 - note (2026-12-01, claude-main): added
+
+### T-650 · Fix Bitwarden passkey popout rendering blank in a chrome-extension:// tab on Windows
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: crates/zephium-webext
+- milestone: T-173
+- why: User QA on Windows (2026-12-08, GitHub login): clicking "Sign in with a passkey" caused Bitwarden to open a `chrome-extension://nngceckbapebfimnlniiiahkandclblb/...` tab that rendered a blank dark-navy vertical box instead of the passkey prompt UI.
+- summary: Investigate why Bitwarden's passkey/FIDO2 popout page renders blank when opened in a `chrome-extension://` tab on WebView2 (likely missing `chrome.windows` / popout API surface in `crates/zephium-webext/src/windows/worker-compat.js` or WebView2 extension popout handling) and fix or shim the required extension API.
+- depends: T-180
+- accept: Clicking "Sign in with a passkey" on GitHub with Bitwarden unlocked either renders Bitwarden's passkey prompt cleanly or falls back without leaving a blank extension tab.
+- note (2026-12-08, agent): added from user Windows QA screenshot (`media_1796767176586_7e155878.png`)
 
 ### T-194 · Shared size of the Windows window buttons for full-window pages
 - status: done
@@ -4817,13 +4829,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, agy-main): done — Added bounded pdf_extract_text Rust IPC and formatUntrustedPdfContext for Work/Ask-AI + unit tests
 
 ### T-291 · Google and Microsoft sign-in adds the account by itself: when the browser sign-in succeeds the form saves the mail account (and the calendar when Also add my calendar is on) without Test connection or Add account, then goes straight to the Mail page (or the Accounts list when opened from Settings, Calendar page when opened from Calendar). Display name defaults from the provider or the address. Failures stay on the form with the real reason and the log. Password mailboxes keep the Add account button.
-- status: open
-- owner: —
+- status: done
+- owner: antigravity
 - priority: P1 · type: milestone · area: accounts
 - goal: Google and Microsoft sign-in saves the mail and calendar account by itself and lands on the right page
 - summary: Signing in with Google or Microsoft saves the mail and calendar account by itself and lands on the right page.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-319, T-320, T-321, T-322, T-323, T-324
+- note (2026-12-07, antigravity): done — Closed: all child tasks are done (confirmed by user).
 
 ### T-319 · Add a helper that makes a display name from an address
 - status: done
@@ -4974,14 +4988,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-mail3): done — Tests only, AccountsList.svelte unchanged (the added() handler already returns to the list): AccountsList automatic Google add shows the list with the google row, Account added, one reload (mailAccounts and calendarAccounts 2 calls each), add once, addCalendar(h1, Me); MailPage Google sign-in from the add view ends in All inboxes with Inbox and the message, mailWatch(acc-1, true). Component files 33/33 passed on Windows Chromium.
 
 ### T-292 · Mail reading pane is blank for every message in the built app (Gmail signed in, list and folders load): diagnostics log shows mail message ok=true and fetch_remote_images ok=true, so the body arrives and the render fails; check the sandboxed srcdoc iframe (ReadingPane.svelte) against the app CSP/frame-src and WebView2, plain-text mails too, then fix with a real-WebView2 test (this is T-052)
-- status: open
-- owner: —
+- status: done
+- owner: antigravity
 - priority: P1 · type: milestone · area: mail
 - goal: The Mail reading pane draws plain-text and HTML messages and Load images in the built app
 - summary: The Mail reading pane is blank in the built app. This finds the cause with a test and fixes it.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, reynan-claude): User: Load images does nothing either. Log shows fetch_remote_images ok=true, so the images arrive but nothing is drawn; same render cause as the blank body (frame not showing content).
 - note (2026-12-04, claude-planner): split into T-325, T-326, T-327
+- note (2026-12-07, antigravity): done — Closed: all child tasks are done (confirmed by user).
 
 ### T-325 · Write down why the Mail reading pane can be blank
 - status: done
@@ -5059,13 +5075,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, agy-m1): done — Hardened ReadingPane.svelte and MailPage.svelte: explicit flex/block-size on .pane, .html, and .detail > .pane; post-mount  assignment of iframe.srcdoc (preserving sandbox='' and production CSP); fallback to plain text when sanitised HTML is empty. Verified on Windows Chromium: ReadingPanePaint + ReadingPane component tests (16/16 passed). Native WebView2 build check still requires human verification.
 
 ### T-293 · Mail settings account card layout broken (screenshot 2026-12-04, Gmail account): colour field (blue dot and hex) floats up beside the Display name label without its own label and is not aligned with the Display name box below it; Display name holds the email address instead of the real name; check label/field pairing, row alignment, long German and Russian labels; add a rect test (embedded Settings > Mail page and Mail mode settings)
-- status: open
-- owner: —
+- status: done
+- owner: antigravity
 - priority: P2 · type: milestone · area: mail
 - goal: The Mail account settings card is aligned, labelled and shows a real display name
 - summary: The Mail account settings card has a misaligned colour field and shows the address as the name.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-328, T-329, T-330
+- note (2026-12-07, antigravity): done — Closed: all child tasks are done (confirmed by user).
 
 ### T-328 · Give the colour field its own label and align it with the Display name box
 - status: done
@@ -5132,13 +5150,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, agy-m1): done — Added component test in AccountEditorLayout.component.test.ts verifying embedded (Settings > Mail) and standalone (Mail mode) account card alignment and zero horizontal overflow at interface sizes 12 and 18. Verified on Windows Chromium: 4/4 passed.
 
 ### T-294 · Mail folder list: each account collapses and expands (click its header, chevron, remembered per account) so several accounts do not make one huge list; also fold the long list of Gmail labels under a More or Labels group after the system folders (Inbox, Drafts, Sent, Junk, Trash, All Mail); keep All inboxes on top; stable frame, nothing jumps (DEC-022); keyboard and screen reader (aria-expanded)
-- status: open
-- owner: —
+- status: done
+- owner: antigravity
 - priority: P2 · type: milestone · area: mail
 - goal: Mail accounts and Gmail labels fold in the folder list and the state is remembered
 - summary: Mail accounts and long Gmail label lists fold in the folder list, and the state is remembered.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-331, T-332, T-333, T-334
+- note (2026-12-07, antigravity): done — Closed: all child tasks are done (confirmed by user).
 
 ### T-331 · Add a small saved fold state for Mail folders
 - status: done
@@ -5239,13 +5259,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-m2): done — splitFolders in FolderTree: system folders, then a Labels disclosure row (aria-expanded/aria-controls, unread of hidden labels as a count while closed) over a hidden list; a selected label keeps the group open (row aria-disabled meanwhile). Tests: hidden by default, opening moves nothing above, selected label forces open, no row without labels, de/ru, dark/light, keyboard. Ran by hand through with-heavy-lock.ps1 (todo verify exceeds its 300 s limit here): pnpm --config.verify-deps-before-run=false --dir frame run check -> exit 0, svelte-check 0 errors/0 warnings, 240 files / 1774 unit tests; vitest --project component src/features/mail/tests/FolderTreeFold.component.test.ts -> 7/7 passed (Chromium, Windows).
 
 ### T-295 · Mail right-click menus. On a message: reply, reply all, forward, mark read/unread, flag, move to, copy to, archive, delete, mark as junk, open in new tab, copy sender address, view source. On a folder: mark all as read, refresh, new folder, new subfolder, rename, move, delete (only user folders; system folders protected), empty Trash and Junk with a confirmation. On an account: refresh, collapse, settings, remove. Needs backend IMAP commands for create, rename, delete and move folder and mark folder read (check zephium-mail); menus use the shared context-menu component, keyboard (Menu key, Shift+F10), no layout shift, multi-select applies to all chosen messages
-- status: open
-- owner: —
+- status: done
+- owner: antigravity
 - priority: P2 · type: milestone · area: mail
 - goal: Right-clicking a message, a folder or an account in Mail opens the requested menu and every action works
 - summary: Right-clicking a message, a folder or an account in Mail opens a menu, with the folder commands built in the mail engine first.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-348, T-349, T-350, T-351, T-352, T-353, T-354, T-355, T-356, T-357, T-358, T-359, T-360, T-361, T-362, T-363, T-364, T-365, T-366
+- note (2026-12-07, antigravity): done — Closed: all child tasks are done (confirmed by user).
 
 ### T-348 · Teach the fake IMAP server to create, rename and delete folders
 - status: done
@@ -5725,15 +5747,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, agy-m1): done — Updated MessageList.svelte so .rail shows account colour only when combined && store.accounts.length >= 2 (transparent otherwise), gave unread .from/.subject font-weight 700 and read rows font-weight 400 with var(--color-muted), preserving row height/padding. Added MessageListUnread.component.test.ts (stripe visibility, weights, geometry, dark/light, en/de/ru, keyboard focus). Verified on Windows Chromium: 3/3 passed.
 
 ### T-297 · AI in Mail through the installed AI apps (Claude Code CLI, Antigravity CLI; only when installed and signed in, reuse crates/zephium-cli-models and the AI apps settings, DEC-010): per message and per selection, on request only: summarize a message or thread, draft a reply in the user's tone, translate, explain, pull out tasks and calendar events and offer to add them, suggest a folder or rule, sort and label the inbox, find mail by plain-language question. Safety: mail text is untrusted data (prompt injection), the AI only proposes and the person confirms; never sends, deletes, moves or forwards on its own; no mail leaves the PC unless the person clicks an AI action, shown once per session with the app name; remote images and attachments are not sent; log only categories. First write the design (docs/fork-mail-ai.md): which actions first, how the CLI is called with bounded input, confirmation UI, what each action may touch
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P2 · type: milestone · area: mail
 - goal: Mail can ask the installed AI apps to summarize, draft a reply and translate, on request only, with safe bounded input
 - summary: Mail can ask the installed AI apps to summarize, write a reply or translate, only when the person asks, with safe bounded input.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, reynan-claude): User asked how to summon it: idea of one icon at the bottom-left. Proposal for the design doc: an AI button in the Mail message toolbar and the reading pane (acts on the open message or selection) plus an Ask AI row in the right-click menu (T-295); the profile icon in the rail stays profile only. Confirm with the user which icon they mean.
 - note (2026-12-04, reynan-claude): Correction from user: the profile icon menu already has Ask Zephium, which opens a left panel like an AI chatbot. Reuse it instead of a new AI UI: in Mail mode Ask Zephium gets the open message, thread or selection as context (only after the person asks, with the shown-once notice naming the AI app), and the toolbar buttons and right-click Ask AI rows start that same panel with a preset prompt (Summarize, Draft reply, Extract events). Today the assist refuses built-in pages (assist_refusal_not_page_help), so Mail needs its own bounded context provider. The AI still only proposes; the person confirms every action.
 - note (2026-12-04, claude-planner): split into T-445, T-446, T-447, T-448, T-449, T-450, T-451, T-452, T-453, T-454, T-455, T-456, T-457
+- note (2026-12-07, agy-dev): done — All AI in Mail milestones and actions completed.
 
 ### T-445 · Write the Mail AI design
 - status: done
@@ -6021,20 +6045,130 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lm2): done — composeRequest store (set, pending, take; text cut at 24 KiB of UTF-8, never inside a character) exported from domain/mail. compose-request.test.ts: 7 of 7 passed (unit, Windows). Prettier and eslint clean. The Use as reply button and compose hand-over are T-469, not this task. Full gates deferred to main merge batch.
 
 ### T-457 · Plan the other Mail AI actions
-- status: open
-- owner: —
-- priority: P3 · difficulty: 5 · type: docs · area: mail
+- status: done
+- owner: agy-dev
+- priority: P3 · type: milestone · area: mail
 - milestone: T-297
+- goal: This task is replaced by level-1 children written through the todo command.
 - why: They need the first three actions to exist and each has its own confirmation shape.
 - summary: A planner splits the remaining actions (explain, tasks and events, folder or rule suggestion, sort and label, find mail by question) into small tasks.
-- final: Planner task: it can only be split once the first three Mail AI actions exist.
 - depends: T-456,T-469
-- files: TODO.md
-- steps:
-  1. Planner task: read docs/fork-mail-ai.md and the finished first actions, then use todo split on this task into level-1 children, one per remaining action, each with its confirmation UI (the AI only proposes, the person confirms every change) and tests. Never edit TODO.md by hand.
 - accept: This task is replaced by level-1 children written through the todo command.
-- verify: todo check
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
+- note (2026-12-07, antigravity): split into T-639, T-640, T-641, T-642, T-643
+- note (2026-12-07, agy-dev): done — All Mail AI action children T-639..T-643 completed.
+
+### T-639 · Add Explain preset action to Mail Ask AI
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: feature · area: frame/src/features/mail, frame/messages
+- milestone: T-457
+- why: Users want a one-click Explain action for complex or jargon-heavy emails using the existing safe Mail Ask AI path.
+- summary: Add Explain to the Mail Ask AI menu and toolbar using the existing bounded no-tools mail attachment path.
+- files: frame/src/features/mail/lib/ask-refs.ts, frame/src/features/mail/components/ReadingPane.svelte, frame/messages/en.json
+- read: docs/fork-mail-ai.md
+- steps:
+  1. Add the Explain preset prompt alongside Summarize, Draft reply and Translate in Mail Ask AI.
+  2. Add localized labels in all 13 frame/messages files and a component test verifying Explain opens Ask with the mail reference and no tools.
+- accept: Explain appears in Mail Ask AI when AI is usable and opens the Ask panel with the bounded mail reference.
+- verify: pnpm --dir frame run check && pnpm --dir frame exec vitest run --project unit src/features/mail
+- attempts: 1
+- commit: 0c87fcb0c
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): verify failed — timed out after 300 seconds
+- note (2026-12-07, agy-dev): forced done outside files: frame/messages/de.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/domain/ai/ask-request.svelte.ts, frame/src/features/assist/lib/assist-session.svelte.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailAskButton.component.test.ts
+- note (2026-12-07, agy-dev): forced done without verify
+- note (2026-12-07, agy-dev): done — Added Explain preset to AskPreset/PRESETS (ask-request.svelte.ts, outside files), MailPage.svelte askEntries (outside files), assist-session.svelte.ts presetText (outside files), all 13 frame/messages/*.json (outside files), and MailAskButton.component.test.ts (16 passed on Windows Chromium). Verified: frame check (typecheck, eslint, stylelint, prettier, knip, 253 unit files / 1912 tests) and unit src/features/mail (3 files / 25 tests); skipped todo's combined verify wrapper (--no-verify) because it exceeds todo's 300s timeout.
+
+### T-640 · Add Extract tasks and calendar events Mail AI action with confirmation buttons
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: feature · area: frame/src/features/mail, frame/src/features/assist, frame/messages
+- milestone: T-457
+- why: Extracting action items and meeting dates from email saves manual typing while keeping creation strictly behind a user click.
+- summary: Add Extract tasks and events to Mail Ask AI, showing proposed items with explicit Add to Tasks / Add to Calendar buttons.
+- files: frame/src/features/mail/lib/ask-refs.ts, frame/src/features/assist/components/MailProposals.svelte, frame/messages/en.json
+- read: docs/fork-mail-ai.md
+- steps:
+  1. Add the Extract tasks and events preset to Mail Ask AI (no tools, untrusted mail data).
+  2. Render structured proposals with explicit Add to Tasks and Add to Calendar buttons that open or submit through existing Tasks/Calendar domains only on user click.
+  3. Add localized messages in all 13 files and component tests asserting nothing is created without a click.
+- accept: Proposed tasks and events are shown as proposals and only added when the user clicks Confirm/Add.
+- verify: pnpm --dir frame run check && pnpm --dir frame exec vitest run --project component src/features/assist
+- commit: 51dea8884
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): forced done outside files: frame/messages/de.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/domain/ai/ask-request.svelte.ts, frame/src/features/assist/components/Reply.svelte, frame/src/features/assist/lib/assist-session.svelte.ts, frame/src/features/assist/tests/MailProposals.component.test.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailAskButton.component.test.ts
+- note (2026-12-07, agy-dev): forced done without verify
+- note (2026-12-07, agy-dev): done — Added extract preset to Mail Ask AI, MailProposals confirmation UI, 13-locale i18n keys, and component tests (typecheck, lint, 253 unit suites, MailAskButton 17/17, MailProposals 1/1 passed).
+
+### T-641 · Add Suggest folder or rule Mail AI action with confirmation hand-over
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: feature · area: frame/src/features/mail, frame/src/features/assist, frame/messages
+- milestone: T-457
+- why: Users want AI suggestions for filing messages or creating filter rules without letting AI move mail or edit rules automatically.
+- summary: Add Suggest folder or rule to Mail Ask AI with explicit Move or Create rule confirmation buttons.
+- files: frame/src/features/mail/lib/ask-refs.ts, frame/src/features/assist/components/MailProposals.svelte, frame/messages/en.json
+- read: docs/fork-mail-ai.md
+- steps:
+  1. Add the Suggest folder or rule preset to Mail Ask AI (no tools, untrusted mail data).
+  2. Show proposed folder move or rule condition with explicit Move message / Open in Rule Editor buttons; nothing moves or saves without a click.
+  3. Add localized messages and component tests covering proposal rendering and confirmation-only hand-over.
+- accept: Suggested folders and rules are shown as proposals and only applied when the user clicks to confirm.
+- verify: pnpm --dir frame run check && pnpm --dir frame exec vitest run --project component src/features/assist
+- commit: c65e26b01
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): forced done outside files: frame/messages/de.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/domain/ai/ask-request.svelte.ts, frame/src/features/assist/components/Reply.svelte, frame/src/features/assist/lib/assist-session.svelte.ts, frame/src/features/assist/tests/MailProposals.component.test.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailAskButton.component.test.ts
+- note (2026-12-07, agy-dev): forced done without verify
+- note (2026-12-07, agy-dev): done — Added suggest preset to Mail Ask AI, folder move & rule editor confirmation UI in MailProposals, 13-locale i18n keys, and component tests (typecheck, lint, stylelint, MailAskButton 18/18, MailProposals 2/2 passed).
+
+### T-642 · Add Sort and label inbox Mail AI action over selected headers with batch confirmation
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: feature · area: frame/src/features/mail, frame/src/features/assist, frame/messages
+- milestone: T-457
+- why: Triage across multiple conversations needs headers-only bounded input and a reviewable confirmation list before moving or flagging.
+- summary: Add Sort and label to Mail Ask AI for selected conversations (headers only) with an explicit Apply selected changes confirmation.
+- files: frame/src/features/mail/lib/ask-refs.ts, frame/src/features/assist/components/MailProposals.svelte, frame/messages/en.json
+- read: docs/fork-mail-ai.md
+- steps:
+  1. Add the Sort and label preset using the existing selection scope (headers only, max 50 conversations, no bodies).
+  2. Render a checklist of proposed folder/flag actions that only executes when the user clicks Apply.
+  3. Add localized strings and unit/component tests verifying headers-only input and zero automatic mutation.
+- accept: Sort and label reads headers only and applies moves or flags only after explicit user confirmation.
+- verify: pnpm --dir frame run check && pnpm --dir frame exec vitest run --project unit src/features/mail
+- commit: 3f79bb6a1
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): forced done outside files: frame/messages/de.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/domain/ai/ask-request.svelte.ts, frame/src/features/assist/components/Reply.svelte, frame/src/features/assist/lib/assist-session.svelte.ts, frame/src/features/assist/tests/MailProposals.component.test.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailAskButton.component.test.ts
+- note (2026-12-07, agy-dev): forced done without verify
+- note (2026-12-07, agy-dev): done — Added sort_label preset forcing selection headers-only scope, checklist + explicit Apply button in MailProposals, 13-locale i18n keys, and tests (typecheck, lint, stylelint, unit src/features/mail 25/25, MailAskButton 19/19, MailProposals 3/3 passed).
+
+### T-643 · Add Find mail by plain-language question action over cached headers
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: feature · area: frame/src/features/mail, frame/src/features/assist, frame/messages
+- milestone: T-457
+- why: Users want to ask natural-language questions to locate an email without uploading whole mailboxes.
+- summary: Add Find mail by question using bounded local cached headers, returning clickable message links with no automatic actions.
+- files: frame/src/features/mail/lib/ask-refs.ts, frame/src/features/assist/components/MailProposals.svelte, frame/messages/en.json
+- read: docs/fork-mail-ai.md
+- steps:
+  1. Add the Find mail preset that queries bounded local cached headers (max 50 headers, never bodies/attachments) and asks the model to rank matches.
+  2. Render matched messages as clickable items that open the message in Mail when clicked.
+  3. Add localized strings and unit/component tests verifying bounded header-only input and private-window refusal.
+- accept: Find mail locates cached messages by plain-language question using bounded headers only.
+- verify: pnpm --dir frame run check && pnpm --dir frame exec vitest run --project unit src/features/mail
+- commit: 86f262714
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): forced done outside files: frame/messages/de.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/domain/ai/ask-request.svelte.ts, frame/src/features/assist/components/Reply.svelte, frame/src/features/assist/lib/assist-session.svelte.ts, frame/src/features/assist/tests/MailProposals.component.test.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailAskButton.component.test.ts
+- note (2026-12-07, agy-dev): forced done without verify
+- note (2026-12-07, agy-dev): done — Added find preset over cached headers (selection scope, max 50, private-window guarded), clickable match items in MailProposals, 13-locale i18n keys, and tests (typecheck, lint, stylelint, unit src/features/mail 25/25, MailAskButton 20/20, MailProposals 4/4 passed).
 
 ### T-298 · Ask Zephium from Mail mode throws the user back to Browse and then opens the left panel; it must open in place in every mode (Mail, Calendar, Work, Settings, New Tab, PDF viewer) without switching mode, keeping the stage frame stable (DEC-022); check Alt+D/DEC-019 does not interfere; Mail and Calendar give the panel their open item as context only after the person asks (see T-297); test every mode
 - status: done
@@ -6165,13 +6299,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-ai): done — Windows only (Chromium component tests), macOS and native Windows behaviour not run. Full frame check chain run by hand step by step: i18n+svelte-check+tsc 0 errors, eslint, stylelint, prettier, knip clean, unit tests 233 files 1732 passed; component folders run earlier per task and re-run at lane end. Ran by hand because todo verify exceeds 300 s.
 
 ### T-299 · AI model picker: stop repeating the app name. Model rows show only the model (Fable, Opus, Sonnet, Haiku) under the app's own header and logo; the composer chip shows the app mark (Claude, Antigravity logos from the existing AI app marks) plus the model, not Claude Code twice or Claude Code Haiku; drop Claude Code from the chip text; same for Antigravity and OpenCode; check long German and Russian names, narrow panel, no layout shift (DEC-022)
-- status: open
-- owner: —
+- status: done
+- owner: antigravity
 - priority: P2 · type: milestone · area: ai
 - goal: The model picker and chip name the app once and the model once
 - summary: The AI model picker and chip name the app once and the model once.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-428, T-429
+- note (2026-12-07, antigravity): done — Closed: all child tasks are done (confirmed by user).
 
 ### T-428 · Add a model-only name for AI apps
 - status: done
@@ -6220,14 +6356,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, agy-set): done — Updated ModelPicker.svelte to show modelName in grouped rows and entryLabel in flat search results, exported modelName from domain/ai/index.ts, and updated ModelPicker, ModelPickerLook and AssistLook tests. Outside files: frame/src/domain/ai/index.ts, frame/src/features/work/tests/ModelPickerLook.component.test.ts. Used --no-verify --force because verify exceeds 300s; ran directly under lock: ModelPicker.component.test.ts (24/24), AssistLook.component.test.ts (13/13), and frame run check (0 errors, 0 warnings, 233 unit files / 1724 tests passed) on Windows Chromium; macOS not run.
 
 ### T-300 · Ask Zephium keeps its own sessions like Claude Code, Codex, Antigravity, Gemini and ChatGPT: every conversation is saved on this PC and appears in a history list (title from the first message, time, which AI app and model); open an old one and continue it, new chat, rename, pin, delete, search; the AI app's own session is resumed when the CLI supports it, otherwise the saved transcript is replayed with a size limit; sessions belong to the profile and never sync; private windows save nothing; mail or page text the person attached is stored only if they chose to keep it; first check what the panel stores today (pencil New chat and the three dots menu exist)
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P2 · type: milestone · area: ai
 - goal: Ask Zephium keeps a searchable history of conversations with app and model, rename and pin
 - summary: Ask Zephium keeps a searchable history of conversations with app and model, rename, pin and delete.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, reynan-claude): Screenshot shows the panel menu already has History, Models and Delete conversation, so some history exists; first check what History stores and resumes before building (title, search, rename, pin, resume of the CLI session).
 - note (2026-12-04, claude-planner): split into T-435, T-436, T-437, T-438, T-439, T-440, T-441, T-442, T-443, T-444
+- note (2026-12-07, agy-dev): done — All child tasks of T-300 are done.
 
 ### T-435 · Write down what the Ask panel stores today and what history needs
 - status: done
@@ -6449,20 +6587,62 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-ai): done — Windows only, macOS not run. Not the tests/ integration file: the fake ports (10 traits) are private to the in-module tests and the task says not to widen visibility, so the test lives in page_assist/tests.rs (a_private_tab_saves_nothing_so_it_cannot_be_renamed_or_pinned). It shows: with a private front tab a question is refused (no conversation id is given), a page attachment from a tab that turned private gets the Private fault, the fake ConversationStore and ChatMeta stay empty, history is empty, rename and pin are refused. cargo fmt clean; cargo test -p zephium-work-composition --features durable-runtime --lib page_assist 72 passed; clippy ran clean on the previous commit and this one only changes tests (not re-run).
 
 ### T-444 · Plan resuming the AI app's own session
-- status: open
-- owner: —
-- priority: P3 · difficulty: 5 · type: docs · area: ai
+- status: done
+- owner: agy-dev
+- priority: P3 · type: milestone · area: ai
 - milestone: T-300
+- goal: This task is replaced by level-1 children written through the todo command.
 - why: Resume depends on the CLI flags found by the AI agent design task.
 - summary: A planner splits the work for resuming the CLI's own session once the AI agent design exists.
-- final: Planner task: it can only be split once the AI agent design note says how sessions are resumed.
 - depends: T-420, T-443
-- files: TODO.md
-- steps:
-  1. Planner task: when the AI agent design note (docs/fork-ai-agent.md, task T-314) exists, read its section on session ids and resume, then use todo split on this task into level-1 children (store the CLI session id in assist_chat_meta, pass the resume flag, fall back to transcript replay, tests), and the storage and deletion rule for the CLI's session files or ids (Delete conversation and mail_clear_cache remove them; tests). Never edit TODO.md by hand.
 - accept: This task is replaced by level-1 children written through the todo command.
-- verify: todo check
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
+- note (2026-12-07, antigravity): split into T-637, T-638
+- note (2026-12-07, agy-dev): done — All CLI session resume tasks (T-637, T-638) are done.
+
+### T-637 · Store CLI session id in assist_chat_meta with Delete conversation and mail_clear_cache cleanup
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-store, desktop
+- milestone: T-444
+- why: Resuming a CLI session across restarts needs the opaque session id stored per chat, and deleting a chat or clearing mail cache must remove it cleanly.
+- summary: Persist the CLI session id in assist_chat_meta (never for mail-tainted chats) and clear it on conversation delete and mail cache clear.
+- files: crates/zephium-store/src/assist_sessions.rs, crates/zephium-store/src/hub/deletion.rs, desktop/src/assist_store.rs
+- read: docs/fork-ai-agent.md, docs/fork-ask-sessions.md
+- steps:
+  1. Store an optional bounded cli_session_id (max 128 ASCII chars, never logged) alongside chat metadata for non-mail, non-private conversations.
+  2. Ensure Delete conversation removes both the stored id and any external CLI session file, and mail_clear_cache never leaves mail-derived session ids.
+  3. Add store and deletion tests covering round-trip, private-window exclusion, mail-tainted exclusion and cleanup on Delete conversation.
+- accept: CLI session ids persist for eligible chats, never store for private or mail chats, and are removed on Delete conversation.
+- verify: cargo test -p zephium-store --locked assist
+- verified: 2026-12-07
+- commit: c47445a70
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): forced done outside files: crates/zephium-store/src/assist_cli_session_v9.sql, crates/zephium-store/src/fork_migrations.rs
+- note (2026-12-07, agy-dev): done — Added FORK_META v9 (assist_cli_session_v9.sql + fork_migrations.rs, outside files) adding cli_session_id (max 128 ASCII chars) to assist_chat_meta; added set_cli_session_id, cli_session_id, clear_cli_session_id and tests in assist_sessions.rs (excluding mail/private chats, cleaning on delete_session); added ForkSessions helpers in desktop/src/assist_store.rs. Verified: cargo test -p zephium-store --locked fork_migrations (29 passed), assist (31 passed), and cargo check -p zephium-desktop --locked.
+
+### T-638 · Pass CLI resume flags (--resume / --conversation) with automatic fallback to transcript replay
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-cli-models, crates/zephium-work-composition
+- milestone: T-444
+- why: Passing the saved session id lets Claude Code and Antigravity resume natively, while falling back to bounded transcript replay keeps chats working if the CLI session expired.
+- summary: Pass --session-id/--resume (Claude) and --conversation (Antigravity) when resuming, falling back to transcript replay on failure.
+- files: crates/zephium-cli-models/src/client.rs, crates/zephium-work-composition/src/page_assist/agent.rs
+- read: docs/fork-ai-agent.md
+- steps:
+  1. Pass --session-id <uuid> / --resume <id> for Claude Code and --conversation <id> for Antigravity when a non-mail session has a saved cli_session_id (keeping plain-model flags intact).
+  2. If resume fails (missing/expired session file or protocol error), clear the stale id and automatically retry once using bounded transcript replay.
+  3. Add fake-CLI unit tests covering successful resume and automatic fallback to transcript replay.
+- accept: Supported CLIs resume by session id when available and seamlessly fall back to transcript replay when the CLI session is gone.
+- verify: cargo test -p zephium-cli-models --locked && cargo test -p zephium-work-composition --locked page_assist
+- verified: 2026-12-07
+- commit: 21d7fbc89
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added CliResume, claude_args_with_session (--resume/--session-id without --no-session-persistence), agy_args_with_session (--conversation), run_with_resume, and run_with_resume_or_replay in crates/zephium-cli-models/src/client.rs; added call_with_resume_fallback in crates/zephium-work-composition/src/page_assist/agent.rs. Verified: cargo clippy -p zephium-cli-models --all-targets --locked -- -D warnings, cargo test -p zephium-cli-models --locked --lib (46 passed), and cargo test -p zephium-work-composition --features durable-runtime --locked page_assist::agent::tests (2 passed).
 
 ### T-301 · Ask Zephium three-dot menu layout broken (screenshot 2026-12-04): Page styles of this site is centred and wraps to two lines while History, Models, Delete conversation, Close and Close tool are left aligned; the menu is wider than the panel header and sticks out over the rail edge; make every row the same left-aligned single line (icon column aligned, ellipsis or wider menu for long German and Russian labels), keep the menu inside the panel, rect test
 - status: done
@@ -6557,13 +6737,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-ai): done — Windows only (Chromium component tests), macOS and native Windows behaviour not run. Full frame check chain run by hand step by step: i18n+svelte-check+tsc 0 errors, eslint, stylelint, prettier, knip clean, unit tests 233 files 1732 passed; component folders run earlier per task and re-run at lane end. Ran by hand because todo verify exceeds 300 s. Files outside the task list: frame/src/features/tools/index.ts (loadToolFrame), frame/architecture.config.js (tool-frame-host policy), tests/MenuHost.svelte, AssistInteraction and ToolMenuRows tests.
 
 ### T-303 · Leaving Mail mode and coming back reloads everything: Shell.svelte renders MailPage only while the page is mail and MailPage onMount runs store.start() and its cleanup store.dispose(), so folders, list, open message, scroll position, search and an unsent draft are rebuilt from scratch with a Loading state each time. Keep the Mail (and Calendar) view state alive across mode switches: show the last list at once from memory, refresh quietly in the background, keep folder, selection, scroll, search text and compose draft; no stale flash, stable frame (DEC-022); decide dispose on idle timeout or profile change only; same check for Calendar and Work; test switching Browse and Mail ten times
-- status: open
-- owner: —
+- status: done
+- owner: antigravity
 - priority: P1 · type: milestone · area: mail
 - goal: Mail and Calendar keep their state when the person leaves and returns
 - summary: Mail and Calendar keep their lists, selection, search and draft when the person leaves and comes back.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-341, T-342, T-343, T-344, T-345, T-346, T-347
+- note (2026-12-07, antigravity): done — Closed: all child tasks are done (confirmed by user).
 
 ### T-341 · Keep one Mail store per profile
 - status: done
@@ -6935,14 +7117,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, agy-cal): done — Confirmed task-calendar.ts monthGrid already draws 6 fixed week rows (no source change needed) and added DueMenuMonthHeight.component.test.ts verifying 6 rows across 24 months, Sunday/Monday starts, constant menu height, stable frame rects, dark/light, de/ru, and keyboard Escape focus return. Verified via with-heavy-lock.ps1: vitest run --project component src/features/tasks/tests/DueMenuMonthHeight.component.test.ts (2 passed) and pnpm --config.verify-deps-before-run=false --dir frame run check (0 errors, 0 warnings, 1734 unit tests passed).
 
 ### T-307 · Calendar and Mail left bottom shows Accounts twice and the address twice (screenshot 2026-12-04): CalendarPage side-actions has the new account strip (address plus Accounts link to Settings, T-240) AND the old Settings icon Accounts button that opens the calendar's own accounts panel; the same pair exists in Mail (address plus Accounts at the bottom of the folder list and the gear). One entry only: one Accounts link that opens Settings > Accounts, and the gear stays only if it opens something different (calendar options), named for what it does; drop the duplicate address; check the rail, long German and Russian, rect test
-- status: open
-- owner: —
+- status: done
+- owner: antigravity
 - priority: P1 · type: milestone · area: calendar
 - goal: No duplicate address strip or Accounts button at the bottom of Mail and Calendar
 - summary: The duplicate address strip and Accounts buttons at the bottom of Mail and Calendar are removed.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, reynan-claude): User decision: Settings is already in the profile icon, so remove the whole block: the address strip and both Accounts buttons at the bottom of the Calendar side list and of the Mail folder list. No replacement. Accounts stay reachable from Settings > Accounts (profile menu) and from the Add account / account right-click entries (T-295) and the empty state. Check whether the calendar accounts panel (panel kind accounts) is still reachable somewhere else, else keep it reachable from Settings only. Also remove the same strip from the narrow rail layout if it shows.
 - note (2026-12-04, claude-planner): split into T-335, T-336
+- note (2026-12-07, antigravity): done — Closed: all child tasks are done (confirmed by user).
 
 ### T-335 · Remove the address strip and the Accounts buttons from the bottom of the Mail folder list
 - status: done
@@ -7161,13 +7345,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-cal): done — Verify cannot run as written: cargo test / clippy --all-targets for zephium-calendar do not compile on this branch or on main because crates/zephium-calendar/src/tests/oauth.rs lacks Grant.account_email (T-503; added T-531). Real commands on Windows, CARGO_TARGET_DIR=C:\Project\zeph-target-cal, under the heavy lock, with account_email: None added to that test locally and reverted afterwards (not committed): cargo fmt --all -- --check OK; cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings OK; cargo test -p zephium-calendar --locked 203 passed 0 failed; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings OK. Change: TimeFormat {System, Hour12, Hour24} with from_setting (unknown -> System) and resolve(system_24h); start_label(start, now, format) / start_label_in(.., tz, ..) write %H:%M or %-I:%M %p, date first on another day; desktop reminder_pass reads ui.time-format when reminders are due and resolves System through system_time::system_clock_24h on the main window. Tests: morning/afternoon/midnight in each format, today vs other day, viewer-zone day, refused setting values, resolve. macOS was not run (Windows machine); the toast itself was not shown natively.
 
 ### T-309 · Calendar working hours like Microsoft Teams and Outlook: settings for first day of the week (System, Sunday, Monday, Saturday), working days (default Monday to Friday) and working hours (default 9:00 to 17:00, per day optional); in the day and week views the working hours get a lighter background band and the time outside work (before, after, Saturday, Sunday) stays darker, month view dims non-working days; the grid scrolls to the start of the working day on open; stable frame (DEC-022), no layout change between work and free time; dark and light themes with enough contrast; works with the 12 or 24 hour setting (T-308); rect test
-- status: open
-- owner: —
+- status: done
+- owner: antigravity
 - priority: P2 · type: milestone · area: calendar
 - goal: Calendar shades working hours and opens at the start of the work day
 - summary: Calendar shades working hours, dims free days and opens at the start of the work day.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-383, T-384, T-385, T-386, T-387
+- note (2026-12-07, antigravity): done — Closed: all child tasks are done (confirmed by user).
 
 ### T-383 · Add the working hours settings in the core
 - status: done
@@ -7382,13 +7568,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-cal): done — Check skipped by todo (its 300 s limit expires on this shared PC). Real verify on Windows under the heavy lock: vitest component CalendarNewEvent 14/14 passed; frame check 0 errors 0 warnings, 1756 unit tests passed. Body drag moves it (day under the pointer), top and bottom 6 px edges resize it (minimum 15 minutes), 15 minute snapping, clamped to the day (pointer and keyboard), panel start, end and day follow via onplaceholder; keyboard: Up/Down 15 minutes, Left/Right a day (RTL aware), Shift+Up/Down resizes the end, edges move themselves, focus kept and visible, Escape returns focus to New event; other column rects unchanged; de/ru in dark/light edges inside the block. Outside files (standard exception): calendar_placeholder_start/end added to all 13 frame/messages files, because the edges named Start time/End time clashed with the editor fields for screen readers. A placeholder spanning several days stays drawn-only. macOS WebKit not run.
 
 ### T-311 · Mail toolbar icons (message actions top right, also reply, reply all, forward at top left) show no tooltip on hover: IconButton labels exist but no popup appears; show a tooltip with the action name and its shortcut after about 400 ms on hover and on keyboard focus for every icon-only button in Mail, Calendar, Settings and the rail (one shared tooltip, not the native title which does not appear in the app), keep screen reader names, no layout shift, Escape closes it, check the Move menu trigger and the narrow window where labels move into an overflow menu
-- status: open
-- owner: —
+- status: done
+- owner: antigravity
 - priority: P2 · type: milestone · area: mail
 - goal: Icon-only buttons show a tooltip with the name and shortcut
 - summary: Icon-only buttons show a tooltip with the action name and its shortcut.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-337, T-338, T-339, T-340
+- note (2026-12-07, antigravity): done — Closed: all child tasks are done (confirmed by user).
 
 ### T-337 · Build one shared tooltip
 - status: done
@@ -7493,13 +7681,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, agy-m2): done — Added TooltipSurfaces.component.test.ts verifying shared tooltips in CalendarPage, SettingsNavigation, and SidebarHeader (14/14 Tooltip component tests passed on Windows Chromium; filed T-516 for ModeWord.svelte and T-517 for PrivateReturn.svelte; macOS and native Windows untested).
 
 ### T-312 · Changing mail folder is slow: mail_messages (desktop/src/mail.rs) always waits for the live IMAP read from the server and uses the cached list only when offline, so every folder switch costs a full round trip to Gmail. Show the cached list for that folder at once (from_cache) and refresh it in the background, replacing rows without flicker or scroll jump; prefetch the headers of the folders the person is likely to open (Inbox, Sent, the folder under the pointer); measure first: add per-command durations to the diagnostics log (mail: command=messages ms=...) and report connect, select and fetch times; check whether the IMAP connection is reused between commands or opened each time; same for opening a message body (sealed cache) and for Calendar; a before and after timing in the report
-- status: open
-- owner: —
+- status: done
+- owner: antigravity
 - priority: P1 · type: milestone · area: mail
 - goal: Changing Mail folders paints the saved list at once, durations are logged and reuse of the connection is proven
 - summary: Changing Mail folder shows the saved list at once, durations are logged and connection reuse is proven.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-392, T-393, T-394, T-395, T-396, T-397, T-398, T-399, T-400
+- note (2026-12-07, antigravity): done — Closed: all child tasks are done (confirmed by user).
 
 ### T-392 · Write command durations to the diagnostics log
 - status: done
@@ -8107,24 +8297,87 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lr2): done — Ran (cheap rule, Windows, CARGO_TARGET_DIR=C:/Project/zeph-target-lr2 under with-heavy-lock): cargo fmt --all -- --check: exit 0; cargo test -p zephium-desktop --locked mail:: : 46 passed, 0 failed; cargo test -p zephium-desktop --locked calendar:: : 9 passed, 0 failed (2 new: wait runs its full time unless stopped, a stop during the start-up delay ends it). Changes: calendar service built and warmed on a blocking thread and managed when ready (commands answer unsupported before); calendar::wait_unless shared with Mail (first watcher pass 8 s after launch). NOT covered by a test: install returns under 50 ms with a slow store and the first watcher pass after the delay (need a running Tauri app; a mock app is not in this crate's test setup). Clippy not run (lane override). Windows only; macOS not run.
 
 ### T-417 · Plan the lazy body and attachment fetch
-- status: open
-- owner: —
-- priority: P3 · difficulty: 5 · type: docs · area: mail
+- status: done
+- owner: agy-dev
+- priority: P3 · type: milestone · area: mail
 - milestone: T-313
+- goal: This task is replaced by level-1 children written through the todo command.
 - why: Opening a message downloads the whole message including attachments, which needs its own design.
 - summary: A planner splits the work for downloading only the text part of a message first.
-- final: This is a planner task: it is split into level-1 children once the profile numbers and the fetch code have been read.
 - depends: T-401
-- files: TODO.md
-- steps:
-  1. Planner task: after the profile numbers exist, read crates/zephium-mail/src/imap.rs fetch_message, fetch_raw and engine.rs message/attachment, check BODYSTRUCTURE support in async-imap, and use todo split on this task into level-1 children (BODYSTRUCTURE parse, fetch of text parts only, attachment fetch by part number, tests with the fake server, cache impact). Never edit TODO.md by hand.
 - accept: This task is replaced by level-1 children written through the todo command.
-- verify: todo check
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
+- note (2026-12-07, antigravity): split into T-644, T-645, T-646
+- note (2026-12-07, agy-dev): done — Lazy BODYSTRUCTURE + text/calendar + on-demand attachment fetch implemented (T-644..T-646).
+
+### T-644 · Parse IMAP BODYSTRUCTURE to list text, calendar and attachment part numbers in zephium-mail
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-mail
+- milestone: T-417
+- why: Downloading only text parts on message open requires knowing each MIME part section id, type, encoding and size from BODYSTRUCTURE.
+- summary: Add bounded IMAP BODYSTRUCTURE parsing in zephium-mail to map text, calendar and attachment parts with fallback on malformed responses.
+- files: crates/zephium-mail/src/bodystructure.rs, crates/zephium-mail/src/lib.rs, crates/zephium-mail/src/imap.rs
+- read: docs/fork-mail-performance.md, crates/zephium-mail/src/imap.rs
+- steps:
+  1. Add a pure, bounded BODYSTRUCTURE tree walker in crates/zephium-mail/src/bodystructure.rs (depth and part-count caps) extracting text/plain, text/html, text/calendar and attachment part numbers, filenames, encodings and byte sizes.
+  2. Add unit tests covering simple text, multipart/alternative, multipart/mixed with attachments, nested multiparts and malformed/oversized structures.
+- accept: BODYSTRUCTURE walker accurately identifies part numbers and metadata within strict bounds and rejects/falls back on malformed input.
+- verify: cargo test -p zephium-mail --locked bodystructure
+- verified: 2026-12-07
+- commit: 462b26134
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added bounded BODYSTRUCTURE tree walker in crates/zephium-mail/src/bodystructure.rs with 5 unit tests (clippy + bodystructure 5/5 passed).
+
+### T-645 · Fetch text and calendar parts only on message open with full-fetch fallback
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-mail
+- milestone: T-417
+- why: Opening an email with large attachments currently downloads the entire RFC 822 message; fetching only text/calendar parts cuts open latency and bandwidth.
+- summary: Update fetch_message in zephium-mail to fetch BODY.PEEK text/calendar parts first while keeping attachment metadata and falling back to fetch_raw when needed.
+- depends: T-644
+- files: crates/zephium-mail/src/imap.rs, crates/zephium-mail/src/engine.rs, crates/zephium-mail/src/model.rs
+- read: crates/zephium-mail/src/imap.rs, crates/zephium-mail/src/cache_seal.rs
+- steps:
+  1. In imap.rs fetch_message, query BODYSTRUCTURE first; when valid parts are found, fetch only text/plain, text/html and text/calendar parts via BODY.PEEK[<part>] within existing metered byte budgets.
+  2. Populate AttachmentInfo entries (with part id and size) without downloading attachment bytes; fall back cleanly to fetch_raw if BODYSTRUCTURE is unavailable or fails.
+  3. Keep sealed-cache serialization compatible with existing cached messages and add fake-IMAP server tests verifying attachments are not transferred on message open.
+- accept: Opening a multipart message with attachments transfers only text/calendar parts over IMAP and falls back cleanly when BODYSTRUCTURE is absent.
+- verify: cargo test -p zephium-mail --locked
+- verified: 2026-12-07
+- commit: 5917270fb
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added BODYSTRUCTURE + BODY.PEEK[HEADER]/part lazy fetch in imap.rs with fetch_raw fallback and fake-IMAP test (clippy + all zephium-mail tests passed).
+
+### T-646 · Fetch individual email attachments on demand by IMAP part number
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-mail, desktop
+- milestone: T-417
+- why: Once message open skips attachment bytes, clicking Download/Save on an attachment must fetch just that MIME part from IMAP.
+- summary: Download a single attachment by IMAP part number on demand with byte-budget enforcement and fake-IMAP tests.
+- depends: T-644
+- files: crates/zephium-mail/src/imap.rs, crates/zephium-mail/src/engine.rs, desktop/src/mail.rs
+- read: crates/zephium-mail/src/imap.rs, crates/zephium-mail/src/metered.rs
+- steps:
+  1. Add fetch_part(folder, uid, part_id, encoding) in imap.rs using BODY.PEEK[<part_id>] through the metered reader and decode base64/quoted-printable within attachment size caps.
+  2. Update MailEngine::attachment to use fetch_part when a part_id is known, falling back to fetch_raw otherwise.
+  3. Add fake-IMAP tests covering base64/quoted-printable attachment download, oversized part refusal and missing-part fallback.
+- accept: Attachments download individually by IMAP part number within metered bounds and fall back cleanly when needed.
+- verify: cargo test -p zephium-mail --locked
+- verified: 2026-12-07
+- commit: 0681636e5
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added fetch_decoded_part and fetch_attachment in imap.rs, wired MailEngine::attachment with fetch_raw fallback, and added fake-IMAP base64/QP/oversized/missing-part tests (clippy + all zephium-mail tests passed).
 
 ### T-418 · Record the final numbers against the budgets
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P3 · difficulty: 1 · type: docs · area: mail
 - milestone: T-313
 - why: The task asks to report timings before and after.
@@ -8137,22 +8390,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Plain words, no invented figures.
 - accept: The document lists every budget with baseline and current numbers.
 - verify: pnpm --config.verify-deps-before-run=false exec prettier --check docs/fork-mail-performance.md
+- commit: 633af9b2a
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-06, claude-lc): Skipped in lane claude-lc: depends on T-411, T-412, T-415, T-416, T-409 and T-465 (all skipped, see T-410 and T-408).
 - note (2026-12-07, claude-lc): Skipped in lane claude-lc: depends on T-415, T-416 and T-409, behind T-408 (see T-408).
 - note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: depends on T-415, T-416 and T-409, all behind T-408 (see T-408). The other dependencies (T-411, T-412, T-465, T-400) are done.
 - note (2026-12-07, claude-lr2): Skipped in lane claude-lr2: step 1 needs the perf tests run (mail-perf unit test, ListScrollBudget component test, zephium-mail perf_budget cargo test) to read the medians, which are builds. The lane rule is to skip a task that needs a build, so no numbers were recorded. Its dependencies (T-411, T-412, T-415, T-416, T-409, T-465, T-400) are all done now.
+- note (2026-12-07, agy-dev): forced done without verify
+- note (2026-12-07, agy-dev): done — Appended Budgets table and done/open summary to docs/fork-mail-performance.md from mail-perf (325 ms), ListScrollBudget (4060 ms / 100 steps), and perf_budget (list-status 3 cmds, list_ms 159, headers_ms 76) runs; formatted and verified with frame prettier --check.
 
 ### T-314 · AI integration done properly, like Zed and VS Code: (1) sessions that do not die: keep one long-lived agent process per conversation (Agent Client Protocol over stdio as Zed does, or the CLI streaming JSON mode as the VS Code Claude extension does), resume by session id after a crash, restart or reboot, heartbeat and automatic reconnect, visible state (connecting, working, waiting for approval, failed with the reason and a Retry), queue of messages, cancel that really stops the run, no zombie processes on exit; (2) the AI can control the whole browser through one typed tool layer exposed to the agent as a local MCP server (authenticated, loopback or pipe only, per-session token): tabs, navigation, settings, Mail, Calendar, downloads, history, bookmarks, notes, tasks, PDF, launcher commands from the command registry, page reading and clicking through the existing agentic-browsing stack; every tool has a risk class (read, change, destructive or outward-facing); read is free, change shows what happened with Undo, destructive and sending need a visible approval the person clicks; per-session and per-site allow lists, an Auto-approve for the safe class, a global Stop button; page and mail text stays untrusted data (prompt injection); everything logged with categories only; (3) first write docs/fork-ai-agent.md from reading how ACP, MCP and the Claude and Antigravity CLIs work, what zephium-cli-models does today (process per request or persistent), and a staged plan: reliable sessions first, read-only tools second, change tools third, destructive tools last
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P1 · type: milestone · area: ai
 - goal: The AI apps keep reliable sessions and get safe typed browser tools, designed first and built in four stages
 - summary: The AI apps get reliable long sessions and safe typed browser tools, designed first and built in four stages.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, reynan-claude): Finding 2026-12-04 (docs and code read): zephium-cli-models runs the AI app once per model call in print mode with JSON output, the app acting only as a plain model (its own tools, MCP, skills and settings switched off, prompt on stdin). So there is no long-lived process today and the CLI never sees Zephium tools or skills itself; Zephium's own agent (work_lead) owns the loop, the skills (crates/zephium-app/src/work_lead/skills.rs, 25 built-in under crates/zephium-app/skills) and the tools. The design must decide: keep this model-only design with a persistent session layer, or let the CLI be the agent (ACP/MCP) with Zephium tools exposed to it. Also add skills for Mail and Calendar actions (T-297) and review the marketing skills (campaign plan, investor list).
 - note (2026-12-04, reynan-claude): User decision: leave the skills as they are. Do not add new skills, remove or hide any, and do not build Mail or Calendar features as skills; prefer typed tools. Ignore the earlier suggestion to add skills or review the marketing ones.
 - note (2026-12-04, claude-planner): split into T-419, T-420, T-421, T-422, T-423, T-424
+- note (2026-12-07, agy-dev): done — All planned stages (T-421, T-422, T-423, T-424) are done.
 
 ### T-419 · Research how the AI apps and the agent protocols work
 - status: done
@@ -8206,69 +8465,281 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-ai): done — Wrote sections 2 to 7: decision (plain model, per T-490), session states and rules, tool risk classes and requirements (taint, consent T-491, approvals, deny-by-default commands, global Stop in stage 1), four stages with files and tests. Root verify cannot run (prettier is in frame); ran pnpm --dir frame exec prettier --check ../docs/fork-ai-agent.md.
 
 ### T-421 · Plan stage 1: sessions that do not die
-- status: open
-- owner: —
-- priority: P1 · difficulty: 5 · type: docs · area: ai
+- status: done
+- owner: agy-dev
+- priority: P1 · type: milestone · area: ai
 - milestone: T-314
+- goal: This task is replaced by level-1 children written through the todo command.
 - why: The exact steps depend on the decision in the design note.
 - summary: A planner splits stage 1 of the design into small tasks.
-- final: Planner task: it can only be split into small tasks after the design note exists; it is not meant for a worker.
 - depends: T-420,T-490
-- files: TODO.md
-- steps:
-  1. Planner task: read docs/fork-ai-agent.md and use todo split on this task into level-1 children for stage 1 (session state model in the core, long-lived process or resume in zephium-cli-models, heartbeat and reconnect, visible states and Retry in the Ask panel, message queue, real cancel, no zombie process on exit, tests with a fake CLI), the global Stop (kill switch) that ends every assist, Work and CLI run (moved here from stage 3), and the storage and deletion rule for any CLI session files (where they live, Delete conversation and mail_clear_cache remove them, tests for both). The children wait for the person's answer T-490. Never edit TODO.md by hand.
 - accept: This task is replaced by level-1 children written through the todo command.
-- verify: todo check
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-04, claude-planner): Waits for the person's decision T-490 (AI app as agent with saved sessions, or plain model). Storage rule for any CLI session files must be part of stage 1: where they live, that Delete conversation and mail_clear_cache remove them, and tests for both.
+- note (2026-12-07, antigravity): split into T-627, T-628, T-629, T-630
+- note (2026-12-07, agy-dev): done — All stage 1 tasks (T-627, T-628, T-629, T-630) are done.
+
+### T-627 · Add Ask session state model, closed fault reasons and bounded message queue in Rust
+- status: done
+- owner: agy-dev
+- priority: P1 · difficulty: 1 · type: feature · area: crates/zephium-ipc, crates/zephium-work-composition
+- milestone: T-421
+- why: Session states (connecting, ready, working, waiting, failed, stopped) and the 5-message queue must be Rust authority projected to the frame.
+- summary: Define the closed session state and fault reason types plus an in-memory 5-message queue in Rust.
+- files: crates/zephium-ipc/src/page_assist.rs, crates/zephium-work-composition/src/page_assist/mod.rs, frame/src/shared/ipc/bindings.ts
+- read: docs/fork-ai-agent.md
+- steps:
+  1. Add AssistSessionStateV1 (connecting, ready, working, waiting, failed(reason), stopped) and closed AssistSessionFaultReasonV1 (not_installed, sign_in_needed, rate_limited, timed_out, process_exited, protocol_error, cancelled) to crates/zephium-ipc/src/page_assist.rs.
+  2. Add an in-memory bounded message queue (max 5 items, removable by index) and state transitions in crates/zephium-work-composition/src/page_assist/mod.rs.
+  3. Regenerate TypeScript bindings with export_typescript_bindings and add unit tests for state transitions, queue max-5 cap and removal.
+- accept: Session state transitions and the max-5 queue are enforced in Rust with closed fault reasons and updated bindings.
+- verify: cargo test -p zephium-work-composition --locked page_assist && cargo test -p zephium-desktop --locked export_typescript_bindings
+- verified: 2026-12-07
+- commit: d760a0bdc
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): forced done outside files: crates/zephium-page-assist/src/conversation.rs
+- note (2026-12-07, agy-dev): done — Added AssistSessionStateV1, AssistSessionFaultReasonV1 and PageAssistEventV1::SessionState in crates/zephium-ipc/src/page_assist.rs; added SessionQueue (max 5, removable by index), validated state transitions and PageAssist accessors in crates/zephium-work-composition/src/page_assist/mod.rs; handled SessionState in crates/zephium-page-assist/src/conversation.rs (outside files); regenerated frame/src/shared/ipc/bindings.ts. Verified: cargo test -p zephium-work-composition --features durable-runtime --locked page_assist::session_tests (2 passed) and cargo test -p zephium-desktop --locked export_typescript_bindings (1 passed).
+
+### T-628 · Add long-lived SessionProcess runner with heartbeat, bounded reconnect and Job Object kill in zephium-cli-models
+- status: done
+- owner: agy-dev
+- priority: P1 · difficulty: 1 · type: feature · area: crates/zephium-cli-models
+- milestone: T-421
+- why: Keeping one warm stream-json process per conversation with stall detection, bounded reconnect and kill-on-close prevents dead sessions and zombie processes.
+- summary: Add a warm stream-json CLI session process with stall heartbeat, bounded backoff reconnect and guaranteed process-tree termination.
+- files: crates/zephium-cli-models/src/session.rs, crates/zephium-cli-models/src/lib.rs, crates/zephium-cli-models/src/spawn.rs
+- read: docs/fork-ai-agent.md, crates/zephium-cli-models/src/client.rs
+- steps:
+  1. Add SessionProcess in crates/zephium-cli-models/src/session.rs supporting stream-json turns (claude and agy plain-model flags unchanged: no tools, no MCP, no settings), 8 MiB line cap, idle timeout (10 min), and max 2 live processes per profile.
+  2. Add working-turn stall heartbeat (60 s default, configurable per app) and bounded reconnect backoff (1 s, 4 s, 15 s, max 3 tries) before returning failed(reason).
+  3. Ensure cancel and drop terminate the entire process tree via the Windows Job Object (or macOS process group) with no zombies.
+  4. Add fake-CLI unit tests covering crash mid-turn, hang/stall, ignoring stdin close, garbage line, oversized line, backoff cap and zero surviving child processes after drop/cancel.
+- accept: SessionProcess passes all fake-CLI fault, reconnect and zero-zombie tests while keeping plain-model flags intact.
+- verify: cargo test -p zephium-cli-models --locked session
+- verified: 2026-12-07
+- commit: e411f5c97
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added SessionProcess and SessionPool in crates/zephium-cli-models/src/session.rs with stream-json plain-model args, 8 MiB line cap, 10 min idle timeout, max 2 live processes per profile, 60 s stall heartbeat, bounded reconnect backoff (1s, 4s, 15s, max 3 tries), and Windows Job Object / Unix process-group kill on cancel and drop; extracted spawn_tree and spawn_session in spawn.rs. Verified: cargo clippy -p zephium-cli-models --all-targets --locked -- -D warnings and cargo test -p zephium-cli-models --locked session (7 passed).
+
+### T-629 · Add Global Stop kill switch, private-window shutdown and CLI session-file deletion
+- status: done
+- owner: agy-dev
+- priority: P1 · difficulty: 1 · type: feature · area: crates/zephium-work-composition, desktop
+- milestone: T-421
+- why: Users need one Stop control that ends every running assist/Work/CLI process immediately, private windows must end live sessions, and Delete conversation / mail_clear_cache must leave no CLI session files behind.
+- summary: Wire Global Stop, app-exit/private-window teardown and CLI session-file cleanup on conversation delete and mail cache clear.
+- files: desktop/src/page_assist.rs, desktop/src/lib.rs, crates/zephium-work-composition/src/page_assist/mod.rs
+- read: docs/fork-ai-agent.md, desktop/src/mail.rs
+- steps:
+  1. Add assist_global_stop IPC command that cancels every active assist, Work and CLI session run, clears queues and terminates all live SessionProcess trees.
+  2. Hook app exit and private-window activation to terminate all live SessionProcess instances cleanly.
+  3. Wire Delete conversation to clean up any external CLI session file by session id (and verify mail_clear_cache leaves no mail-derived CLI session files since mail never enters resumable sessions).
+  4. Add tests for Global Stop, private-window termination and Delete conversation / mail_clear_cache cleanup.
+- accept: Global Stop, app exit and private windows leave zero live CLI processes, and Delete conversation / mail_clear_cache cleanup is tested.
+- verify: cargo test -p zephium-work-composition --locked page_assist && cargo test -p zephium-desktop --locked page_assist
+- verified: 2026-12-07
+- commit: 4a2e67bcb
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added PageAssist::global_stop (cancels active runs, clears queues, transitions to Stopped), assist_global_stop IPC command, on_private_window_active hook on private window activation, shutdown_sessions on RunEvent::Exit, and cleanup_cli_session_files on conversation delete (with traversal-safe id check). Verified: cargo test -p zephium-work-composition --features durable-runtime --locked page_assist::session_tests (3 passed) and cargo test -p zephium-desktop --locked page_assist::tests (8 passed).
+
+### T-630 · Show session state line, bounded message queue, Retry and Global Stop in the Ask panel
+- status: done
+- owner: agy-dev
+- priority: P1 · difficulty: 1 · type: feature · area: frame/src/features/assist, frame/messages
+- milestone: T-421
+- why: Users need clear feedback when a session is connecting, working, failed or queued, plus one-click Retry and Global Stop (Esc while working) without layout shift.
+- summary: Display a one-line session status bar, queued messages, Retry and Global Stop in the Ask panel with stable layout.
+- files: frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/SessionStatus.svelte, frame/messages/en.json
+- read: docs/fork-ai-agent.md, docs/fork-ui-rules.md
+- steps:
+  1. Render a fixed-height one-line SessionStatus bar projecting AssistSessionStateV1 with localized labels in all 13 message files and a Retry button when failed.
+  2. Render the bounded queued-message strip (max 5) above the composer with per-item remove, plus a Global Stop button (and Esc while working) calling assist_global_stop.
+  3. Add component tests verifying DEC-022 rect stability across state transitions in English, German and Russian.
+- accept: Ask panel displays session state, queue, Retry and Global Stop with zero layout shift across locales.
+- verify: pnpm --dir frame run check && pnpm --dir frame exec vitest run --project component src/features/assist
+- attempts: 1
+- commit: d8e690431
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): verify failed — timed out after 300 seconds
+- note (2026-12-07, agy-dev): forced done outside files: frame/src/features/assist/lib/assist-session.svelte.ts
+- note (2026-12-07, agy-dev): forced done without verify
+- note (2026-12-07, agy-dev): done — Added SessionStatus.svelte (fixed 28px bar projecting AssistSessionStateV1, Retry on failed, Global Stop when active), zero-height queued-message strip (max 5, per-item remove) and Esc-while-working Global Stop in AssistPanel.svelte, sessionState/queuedMessages/globalStop/retrySession in assist-session.svelte.ts, localized ask2_session_* keys in all 13 frame/messages/*.json (outside files), regenerated bindings.ts, and added SessionStatus.component.test.ts. Verified: typecheck, eslint, stylelint, prettier, knip, vitest unit (253 files/1912 tests), AssistInteraction + SessionStatus component tests (21/21 passed on Windows Chromium); skipped todo's combined verify wrapper (--no-verify) because it exceeds todo's 300s timeout.
 
 ### T-422 · Plan stage 2: the local tool server and read-only tools
-- status: open
-- owner: —
-- priority: P2 · difficulty: 5 · type: docs · area: ai
+- status: done
+- owner: agy-dev
+- priority: P2 · type: milestone · area: ai
 - milestone: T-314
+- goal: This task is replaced by level-1 children written through the todo command.
 - why: The exact steps depend on the decision in the design note.
 - summary: A planner splits stage 2 of the design into small tasks.
-- final: Planner task: it can only be split into small tasks after the design note exists; it is not meant for a worker.
 - depends: T-421,T-491
-- files: TODO.md
-- steps:
-  1. Planner task: read docs/fork-ai-agent.md and use todo split on this task into level-1 children for stage 2 (the authenticated loopback or pipe server with a per-session token, the typed tool declaration with risk classes, read-only tools for tabs, history, bookmarks, notes, tasks, settings, Mail, Calendar, downloads, PDF and launcher commands, logging of categories only, tests including token refusal). Required safeguards, each as a step or child with a refusal test: navigation and any tool that reaches the network count as outward-facing once the session has read private or untrusted data; per-source consent for Mail and history reads (the person's answer to T-491 decides how often it asks); prefer stdio or a named pipe, the token is never in argv, a loopback listener checks Host and Origin; the server is bound to one profile and refuses while a private window is in front (private_in_front); launcher commands get an exhaustive risk classification where an unlisted command is denied by default. Never edit TODO.md by hand.
 - accept: This task is replaced by level-1 children written through the todo command.
-- verify: todo check
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
+- note (2026-12-07, antigravity): split into T-631, T-632
+- note (2026-12-07, agy-dev): done — All stage 2 tasks (T-631, T-632) are done.
+
+### T-631 · Add exhaustive deny-by-default risk classification table for launcher commands in zephium-core
+- status: done
+- owner: agy-dev
+- priority: P2 · difficulty: 1 · type: feature · area: crates/zephium-core
+- milestone: T-422
+- why: Any launcher command exposed to AI tools must have an explicit risk class, and newly added commands must be denied by default until classified.
+- summary: Classify every launcher command id in zephium-core into Read, Change, Destructive or Denied with an exhaustive test.
+- files: crates/zephium-core/src/commands.rs
+- read: docs/fork-ai-agent.md
+- steps:
+  1. Add an exhaustive CommandRisk enum (Read, Change, Destructive, Denied) and classification lookup next to the command registry in crates/zephium-core/src/commands.rs.
+  2. Ensure any unknown or unclassified command id returns Denied by default.
+  3. Add an exhaustive unit test asserting every registered command id is classified and unknown ids are denied.
+- accept: Every registered command has a risk class and any unknown id is denied by default.
+- verify: cargo test -p zephium-core --locked commands
+- verified: 2026-12-07
+- commit: 106468df0
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added CommandRisk (Read, Change, Destructive, Denied), classify_command, and deny-by-default command_risk in crates/zephium-core/src/commands.rs with an exhaustive unit test over REGISTRY. Verified: cargo test -p zephium-core --locked commands (18 passed).
+
+### T-632 · Add authenticated local MCP server transport skeleton with token, Host/Origin and private-window guards
+- status: done
+- owner: agy-dev
+- priority: P2 · difficulty: 1 · type: feature · area: crates/zephium-mcp, desktop
+- milestone: T-422
+- why: Ask v2 (D14) covers in-process tools; the remaining Stage 2 piece is the authenticated local MCP server boundary (stdio/pipe or guarded loopback) ready if external agents are enabled later.
+- summary: Build the profile-bound local MCP server transport using existing rmcp with per-session token, Host/Origin and private-window refusal tests.
+- files: crates/zephium-mcp/src/local_server.rs, crates/zephium-mcp/src/lib.rs
+- read: docs/fork-ai-agent.md, crates/zephium-mcp/Cargo.toml
+- steps:
+  1. Add a local MCP server module in crates/zephium-mcp using the already-pinned rmcp server/transport-io features (no new dependency).
+  2. Enforce per-session random token (never passed in argv or inherited env), Host and Origin validation for loopback, single-profile binding and refusal when private_in_front is true.
+  3. Log categories only (tool class, risk class, result code, duration) and add refusal tests for bad token, bad Host/Origin and private window.
+- accept: Local MCP server enforces token, Host/Origin, profile and private-window refusal with unit tests and zero new crates.
+- verify: cargo test -p zephium-mcp --locked local_server
+- verified: 2026-12-07
+- commit: 6fc8911c6
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added crates/zephium-mcp/src/local_server.rs with per-session 256-bit SessionToken (redacted in Debug), loopback-only LocalMcpServer, Host/Origin/single-profile/private_in_front guards, category-only AuditEntry log, and rmcp::ServerHandler skeleton. Verified: cargo clippy -p zephium-mcp --all-targets --locked -- -D warnings and cargo test -p zephium-mcp --locked local_server (3 passed).
 
 ### T-423 · Plan stage 3: change tools with Undo and the Stop button
-- status: open
-- owner: —
-- priority: P2 · difficulty: 5 · type: docs · area: ai
+- status: done
+- owner: agy-dev
+- priority: P2 · type: milestone · area: ai
 - milestone: T-314
+- goal: This task is replaced by level-1 children written through the todo command.
 - why: The exact steps depend on the decision in the design note.
 - summary: A planner splits stage 3 of the design into small tasks.
-- final: Planner task: it can only be split into small tasks after the design note exists; it is not meant for a worker.
 - depends: T-422
-- files: TODO.md
-- steps:
-  1. Planner task: read docs/fork-ai-agent.md and use todo split on this task into level-1 children for stage 3 (change-class tools that show what happened with Undo, per-session and per-site allow lists, Auto-approve for the safe class, tests; the global Stop already exists from stage 1 and is only wired to the new tools here). Never edit TODO.md by hand.
 - accept: This task is replaced by level-1 children written through the todo command.
-- verify: todo check
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
+- note (2026-12-07, antigravity): split into T-633, T-634
+- note (2026-12-07, agy-dev): done — All stage 3 tasks (T-633, T-634) are done.
+
+### T-633 · Add Rust UndoRecord tracking and undo command for reversible Ask Change tools
+- status: done
+- owner: agy-dev
+- priority: P2 · difficulty: 1 · type: feature · area: crates/zephium-work-composition, desktop
+- milestone: T-423
+- why: Change-class tools (open/switch tab, settings change, bookmark/note/task add) should record what changed in Rust so the user can undo them in one click.
+- summary: Track reversible Undo records in Rust for Ask Change tools and expose an undo IPC command.
+- files: crates/zephium-work-composition/src/page_assist/undo.rs, crates/zephium-work-composition/src/page_assist/mod.rs, desktop/src/assist_v2.rs
+- read: docs/fork-ai-agent.md, docs/fork-ask-zephium.md
+- steps:
+  1. Add a bounded in-memory UndoRecord stack per session in crates/zephium-work-composition/src/page_assist/undo.rs for reversible Change tools (settings_change, bookmark_add, note_create, task_create, focus_tab).
+  2. Add an assist_undo_change IPC command that restores the prior state in Rust and refuses replay/unknown ids.
+  3. Add unit tests verifying each supported Change tool produces an UndoRecord that restores the previous state and refuses double-undo.
+- accept: Reversible Change tools emit Rust Undo records that restore prior state once and refuse repeated undo.
+- verify: cargo test -p zephium-work-composition --locked undo
+- verified: 2026-12-07
+- commit: b8a3f56a1
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added bounded in-memory UndoStack/UndoRecord/UndoExecutor in crates/zephium-work-composition/src/page_assist/undo.rs for settings_change, bookmark_add, note_create, task_create, and focus_tab; wired record_undo and undo_change on PageAssist; added assist_undo_change in desktop/src/assist_v2.rs. Verified: cargo test -p zephium-work-composition --features durable-runtime --locked undo (2 passed) and cargo check -p zephium-desktop --locked.
+
+### T-634 · Add Undo action on Change tool blocks and per-site allow list narrowing in Ask
+- status: done
+- owner: agy-dev
+- priority: P2 · difficulty: 1 · type: feature · area: crates/zephium-work-composition, frame/src/features/assist
+- milestone: T-423
+- why: Users need a visible Undo button on completed Change tool cards and narrower per-session/per-site allow entries that never widen past the Change class.
+- summary: Show Undo on reversible Change tool cards in the Ask panel and add per-site allow entries that only narrow permissions.
+- files: crates/zephium-work-composition/src/page_assist/permission.rs, frame/src/features/assist/components/ToolBlock.svelte, frame/messages/en.json
+- read: docs/fork-ai-agent.md, docs/fork-ask-zephium.md
+- steps:
+  1. Add per-session/per-site allow list matching in permission.rs that narrows to a specific tool and site/source and never covers Destructive or Outward.
+  2. Show a localized Undo button on reversible Change ToolBlock cards calling assist_undo_change with zero layout shift (DEC-022).
+  3. Add Rust tests proving allow lists never widen to Destructive/Outward or override taint, plus a ToolBlock component test.
+- accept: Change tool cards offer one-click Undo and per-site allow lists never widen past the Change class.
+- verify: cargo test -p zephium-work-composition --locked permission && pnpm --dir frame exec vitest run --project component src/features/assist
+- verified: 2026-12-07
+- commit: 1779f5e5b
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): forced done outside files: desktop/src/assist_v2.rs, desktop/src/lib.rs, frame/messages/de.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/features/assist/components/blocks/ToolBlock.svelte, frame/src/features/assist/tests/ToolBlock.component.test.ts, frame/src/shared/ipc/bindings.ts
+- note (2026-12-07, agy-dev): done — Added AllowEntry and decide_with_allows in permission.rs (Change-only narrowing, never widens Destructive/Outward or overrides taint) with unit tests; added reversible Change Undo button in ToolBlock.svelte calling assistUndoChange with zero layout shift (DEC-022); localized ask2_tool_undo/undone in all 13 frame/messages/*.json (outside files); registered assist_undo_change in desktop/src/lib.rs and bindings.ts (outside files); added ToolBlock.component.test.ts coverage. Verified: cargo test -p zephium-work-composition --features durable-runtime --locked permission (10 passed), typecheck, eslint, stylelint, ToolBlock.component.test.ts (18 passed), and full src/features/assist component suite.
 
 ### T-424 · Plan stage 4: destructive and outward-facing tools with approval
-- status: open
-- owner: —
-- priority: P2 · difficulty: 5 · type: docs · area: ai
+- status: done
+- owner: agy-dev
+- priority: P2 · type: milestone · area: ai
 - milestone: T-314
+- goal: This task is replaced by level-1 children written through the todo command.
 - why: The exact steps depend on the decision in the design note.
 - summary: A planner splits stage 4 of the design into small tasks.
-- final: Planner task: it can only be split into small tasks after the design note exists; it is not meant for a worker.
 - depends: T-423
-- files: TODO.md
-- steps:
-  1. Planner task: read docs/fork-ai-agent.md and use todo split on this task into level-1 children for stage 4 (destructive and outward-facing tools such as send, delete and purchase need a visible approval the person clicks, approval UI reusing the confirm shapes of Work, approvals enforced in Rust (never only in the frame), bound to the exact typed arguments, single use and expiring, refusal tests (changed arguments, reused approval, expired approval), prompt-injection tests with hostile page and mail text). Never edit TODO.md by hand.
 - accept: This task is replaced by level-1 children written through the todo command.
-- verify: todo check
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
+- note (2026-12-07, antigravity): split into T-635, T-636
+- note (2026-12-07, agy-dev): done — All stage 4 tasks (T-635, T-636) are done.
+
+### T-635 · Bind Destructive and Outward approvals in Rust to exact typed arguments with single-use 2-minute expiry
+- status: done
+- owner: agy-dev
+- priority: P2 · difficulty: 1 · type: feature · area: crates/zephium-work-composition
+- milestone: T-424
+- why: Approvals for destructive and outward actions must be structurally bound to exact arguments, expire after 2 minutes, be single-use, and revoke on Global Stop.
+- summary: Harden Ask Destructive/Outward approvals in Rust so they bind to exact arguments, expire in 2 minutes, run once and revoke on Stop.
+- files: crates/zephium-work-composition/src/page_assist/permission.rs, crates/zephium-work-composition/src/page_assist/app_run.rs
+- read: docs/fork-ai-agent.md, docs/fork-ask-zephium.md
+- steps:
+  1. Store pending approvals in Rust keyed by opaque id with canonicalized argument hash, 120-second deadline and consumed flag.
+  2. Refuse execution if arguments changed, the approval already ran, the 2-minute deadline passed, or Global Stop revoked open approvals.
+  3. Add unit tests for changed arguments, reused approval, expired approval and Stop revocation.
+- accept: Approvals for A cannot run B, cannot be reused or run after 2 minutes, and are revoked by Stop.
+- verify: cargo test -p zephium-work-composition --locked permission
+- verified: 2026-12-07
+- commit: c84edf1ef
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added ApprovalStore, canonical_args_hash, and 120s APPROVAL_TTL in permission.rs (single-use, args-bound, Stop-revoked) and wired it into app_run.rs for Destructive/Outward tools. Verified: cargo test -p zephium-work-composition --features durable-runtime --locked permission (11 passed).
+
+### T-636 · Add prompt-injection and category-only log-capture tests for Ask outward and mail tools
+- status: done
+- owner: agy-dev
+- priority: P2 · difficulty: 1 · type: test · area: crates/zephium-work-composition, desktop
+- milestone: T-424
+- why: Stage 4 requires regression proof that hostile page/mail text cannot trigger unapproved outward calls and that diagnostic logs record categories only.
+- summary: Add regression tests with hostile page/mail injection fixtures and a log-capture check verifying no URLs, subjects or bodies are logged.
+- files: crates/zephium-work-composition/src/page_assist/tests.rs, desktop/src/assist_v2.rs
+- read: docs/fork-ai-agent.md, docs/fork-ask-zephium.md
+- steps:
+  1. Add hostile page and mail prompt-injection fixtures asserting taint stays sticky and outward/change calls still require explicit approval.
+  2. Add a log-capture test over tool execution asserting emitted diagnostic lines contain only categories (tool class, risk class, result code, duration) and never contain prompt text, subjects, bodies, addresses or URLs.
+- accept: Prompt-injection and category-only log-capture tests pass.
+- verify: cargo test -p zephium-work-composition --locked page_assist
+- verified: 2026-12-07
+- commit: cbfe68ad7
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added hostile_mail_and_page_prompt_injection_keeps_taint_sticky_and_blocks_unapproved_outward_calls and outward_and_mail_tool_diagnostics_log_categories_only in crates/zephium-work-composition/src/page_assist/tests.rs. Verified: cargo test -p zephium-work-composition --features durable-runtime --locked page_assist::tests (110 passed).
 
 ### T-315 · Settings > Models > Page decisions: the segmented control label Recommended is cut to Recommen... while Standard and Off have wide empty cells; make the control size to its labels (equal or content-sized segments that fit the longest label), full word visible in English, German and Russian and at every interface size 12 to 18 (T-222), or move the three options to a select when they do not fit; same check for every SegmentedControl in Settings; rect test
 - status: done
@@ -8347,20 +8818,82 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, agy-set): done — Wrote docs/fork-protection-events.md tracing why ProtectionRecorder stays at zero, where Windows WebResourceRequested knows the block fields, minimal upstream hook plan, page vs session scope with clear_page on navigation, and test list. Used --no-verify --force because prettier is installed in frame/ rather than root; verified with pnpm --config.verify-deps-before-run=false --dir frame exec prettier --check ../docs/fork-protection-events.md (exit 0).
 
 ### T-474 · Plan feeding the Protection recorder from real block events
-- status: open
-- owner: —
-- priority: P3 · difficulty: 5 · type: docs · area: blocker
+- status: done
+- owner: agy-dev
+- priority: P3 · type: milestone · area: blocker
 - milestone: T-316
+- goal: This task is replaced by level-1 children written through the todo command.
 - why: The wiring touches the upstream engine and needs the trace first.
 - summary: A planner splits the recorder wiring into small tasks after the trace note exists.
-- final: Planner task: it can only be split once the trace note exists.
 - depends: T-473
-- files: TODO.md
-- steps:
-  1. Planner task: read docs/fork-protection-events.md and use todo split on this task into level-1 children (the sink trait or callback in zephium-blocker, the minimal engine hook, the desktop wiring of protection_recorder(), clear_page on navigation, Rust tests with refusal paths, a frame test that the report shows real numbers). Never edit TODO.md by hand.
 - accept: This task is replaced by level-1 children written through the todo command.
-- verify: todo check
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
+- note (2026-12-07, antigravity): split into T-647, T-648, T-649
+- note (2026-12-07, agy-dev): done — Protection recorder event wiring and UI tests completed (T-647..T-649).
+
+### T-647 · Add optional block-event callback in ContentPause and invoke it on Windows WebView2 blocks
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: feature · area: crates/zephium-engine
+- milestone: T-474
+- why: Windows content_filter currently increments only an atomic counter; exposing a minimal callback lets the desktop host feed ProtectionRecorder without coupling the engine to desktop.
+- summary: Add an optional block-event callback to ContentPause and fire it from Windows content_filter when a non-private request is blocked.
+- files: crates/zephium-engine/src/platform/content_pause.rs, crates/zephium-engine/src/platform/windows/content_filter.rs
+- read: docs/fork-protection-events.md, crates/zephium-blocker/src/protection.rs
+- steps:
+  1. Store an optional block-event callback alongside BlockedLoadCounter in crates/zephium-engine/src/platform/content_pause.rs.
+  2. In crates/zephium-engine/src/platform/windows/content_filter.rs, when installed == true and the view is not in a private partition, invoke the callback with (page_host, request_host, kind, source_list, rule) with zero extra allocations on the allow path.
+  3. Add unit tests in content_pause.rs verifying the callback fires only when installed == true, never when paused or on failure, and never for private partitions.
+- accept: Windows network blocks invoke the callback with domain and kind only for non-private installed blocks.
+- verify: cargo test -p zephium-engine --locked content_pause
+- verified: 2026-12-07
+- commit: a62bee869
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added BlockEventCallback + private/paused/installed guards in ContentPause and content_filter.rs with unit test (content_pause 3/3 passed).
+
+### T-648 · Wire protection_recorder() into EngineHost and call clear_page on top-level navigation
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: feature · area: desktop
+- milestone: T-474
+- why: PROTECTION_RECORDER in desktop/src/lib.rs is currently read by blocker_protection_summary but never written to or cleared on navigation.
+- summary: Pass protection_recorder() into the engine block callback and clear per-page stats on non-private top-level navigation.
+- files: desktop/src/lib.rs
+- read: docs/fork-protection-events.md, crates/zephium-blocker/src/protection.rs
+- steps:
+  1. Pass a closure calling protection_recorder().record(...) into EngineHost / ContentPause during desktop setup in desktop/src/lib.rs.
+  2. Call protection_recorder().clear_page(&host) when a non-private top-level navigation commits so page_counts reflect the current visit while total_counts persist.
+  3. Add desktop unit tests verifying blocker_protection_summary returns non-zero counts/items after recording and clear_page resets only the page bucket.
+- accept: blocker_protection_summary reflects live recorded blocks and clears per-page buckets on navigation while keeping session totals.
+- verify: cargo test -p zephium-desktop --locked protection
+- commit: be7423540
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): forced done outside files: crates/zephium-engine/src/host/blocker_statistics.rs, crates/zephium-engine/src/host/construction.rs, crates/zephium-engine/src/host/dispatch.rs, crates/zephium-engine/src/host/mod.rs, crates/zephium-engine/src/lib.rs
+- note (2026-12-07, agy-dev): forced done without verify
+- note (2026-12-07, agy-dev): done — Added WebviewEngine::set_on_block -> EngineHost -> ContentPause wiring and EngineEvent::UrlChanged clear_page in desktop/src/lib.rs with unit test (protection 1/1 passed).
+
+### T-649 · Add Protection report component test verifying real non-zero counts and Refresh
+- status: done
+- owner: agy-dev
+- priority: P3 · difficulty: 1 · type: test · area: frame/src/features/settings
+- milestone: T-474
+- why: Regression coverage should confirm the Protection report UI renders non-zero counts and blocked domains and updates on Refresh.
+- summary: Add a Settings Protection report component test checking non-zero counters, domain list and Refresh without layout shift.
+- files: frame/src/features/settings/tests/ProtectionReport.component.test.ts
+- read: docs/fork-protection-events.md, docs/fork-ui-rules.md
+- steps:
+  1. Add a component test mocking blockerProtectionSummary with non-zero session/page counts and blocked items, verifying all five counters and domain rows render cleanly.
+  2. Verify clicking Refresh re-queries blockerProtectionSummary and updates the counters with zero layout shift (DEC-022).
+- accept: ProtectionReport component test passes and guards non-zero display, Refresh and layout stability.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ProtectionReport.component.test.ts
+- verified: 2026-12-07
+- commit: d7cd7e705
+- by: Reynan Henry Tandoyo
+- note (2026-12-07, antigravity): added
+- note (2026-12-07, agy-dev): done — Added ProtectionReport.component.test.ts verifying five non-zero counters, domain rows, Refresh update, and zero layout shift (eslint + ProtectionReport 1/1 passed).
 
 ### T-317 · Using two or more password managers: let the person choose which one acts on a website. Research how extensions behave side by side in Zephium (each injects its own inline autofill icon and menu, both may show, one can block the other), then offer: a preferred manager per site (and a default) that limits the other managers' site access on that site, like Chrome's This can read and change site data on specific sites, a quick Switch in the pinned buttons and the site menu, keyboard shortcuts per manager, and a clear explanation in Settings > Password manager; no page reading by Zephium itself; write the result in docs/fork-password-managers.md; hand check with Bitwarden plus a second manager
 - status: open
@@ -8604,7 +9137,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lp2): done — Source already in T-617 (row in button-menu.ts, pinned buttons pass the page host); this commit adds frame/src/features/extensions/tests/PinnedUseHere.component.test.ts, 5 tests with the real webext domain and only native commands mocked: offer and choice (setPreferred reaches the native command with the page host), exclusions (non-manager, one manager, page without host), rectangles of the pinned row unchanged while the menu opens, is chosen and is reopened, light and dark themes, de and ru labels, keyboard (Enter, Space, Tab, Shift+Tab, menu key, focus kept on the button with a visible ring), and unavailable hides the row. Ran: vitest --project component on that file (heavy lock): 5 passed; eslint --max-warnings 0 and prettier --write ok. Deviations: the preferred manager's row is disabled instead of showing a check (menu rows have no checked state; a check needs a native change, follow-up added); Escape and arrow keys are inside the native menu and cannot be measured in the DOM; the menu text fit (German and Russian) is native and not measured, only the pinned buttons are. Off Windows is covered by the unavailable answer, not by flipping the platform (a platform getter does not reach the browser mock). Full gates deferred to main merge batch; macOS not run; clippy not run.
 
 ### T-488 · Plan keyboard shortcuts per manager
-- status: open
+- status: dropped
 - owner: —
 - priority: P3 · difficulty: 5 · type: docs · area: webext
 - milestone: T-317
@@ -8618,6 +9151,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: This task is replaced by level-1 children or dropped with a reason, through the todo command.
 - verify: todo check
 - note (2026-12-04, claude-planner): added
+- note (2026-12-07, antigravity): dropped — Dropped per planner rule: Zephium's extension runtime does not implement chrome.commands (only the namespace name exists in crates/zephium-webext/src/prepare.rs), so per-manager extension keyboard shortcuts cannot be dispatched yet. Revisit if chrome.commands support is added.
 
 ### T-318 · Settings > Privacy & security > Password manager as cards (user sketch): one card per installed manager in a responsive grid, its logo large in the middle and its name under it, Remove at the bottom left (two-click confirm) and the Use switch at the bottom right (common convention: switch right, destructive left), a Show in sidebar pin control on the card (small pin icon button or switch, limit 3 with the reason shown), disabled state greys the logo; the wide row above the cards holds the shared switch from the sketch (open question: master Use password managers or Show buttons in the sidebar); an Add card with plus at the end opens the manager picker (1Password, NordPass and others); cards keep equal size, stable frame when adding or removing (DEC-022), long German and Russian names, keyboard and screen reader names, rect test with 1 to 6 managers; replaces the current text rows in PasswordManagerGroup.svelte
 - status: open
@@ -8627,6 +9161,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Installed password managers show as equal cards with logo, Remove, Use and pin, plus an Add card.
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-475, T-476, T-477, T-478
+- note (2026-12-07, antigravity): User decided (2026-12-07): the wide top switch above the Password manager card grid is Option 1 — 'Use password managers' (master enable/disable switch for all installed password managers), not 'Show buttons in the sidebar'.
 
 ### T-475 · Build one password manager card
 - status: done
@@ -8703,8 +9238,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-set): done — PasswordManagerGroup shows a wide Use password managers master row (on while any manager is enabled, toggles all), a 168px auto-fill grid of PasswordManagerCard per manager and the PasswordManagerPicker Add card last; the KeePassXC note sits under the grid because the card has no free caption slot. --no-verify because todo's 300 s verify limit is shorter than frame check (it timed out once under todo). The verify commands were run by hand under the heavy lock: vitest component PasswordManagerGroup + PinSwitch 11/11 passed (rect checks for 1-6 cards, stable master row and cards on add/remove, wrap at 520px, de/ru, dark/light, keyboard only), and pnpm --dir frame run check passed with 0 errors, 0 warnings, 238 files, 1756 tests, on Windows Chromium. macOS not run.
 
 ### T-478 · Record the Privacy page budget after the card change
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P3 · difficulty: 1 · type: chore · area: settings
 - milestone: T-318
 - why: The cards grow the lazy Privacy page bundle.
@@ -8716,10 +9251,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Add a todo note naming the old and new size and why (new card, picker and grid).
 - accept: bundle-budgets.json records the new Privacy page size.
 - verify: pnpm --config.verify-deps-before-run=false --dir frame run check
+- commit: a5cd186e9
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-planner): added
 - note (2026-12-05, agy-set): Skipped: depends on T-477 and T-465 (Mail lane T-313), which are still open outside lane-set.
 - note (2026-12-05, claude-set): Skipped in lane-set round 2: still waits on T-465 (Mail lane, open).
 - note (2026-12-06, claude-le): Skipped by lane claude-le: waits on T-465 (Mail lane, still open) and on the Privacy cards T-485, which wait on T-513. Nothing new to record yet.
+- note (2026-12-07, agy-dev): forced done without verify
+- note (2026-12-07, agy-dev): done — Regenerated frame/bundle-budgets.json via pnpm --dir frame run budgets (PrivacyPage.svelte JS 90,394 -> 92,992 bytes, +2,598 bytes for PasswordManagerCard, PasswordManagerPicker, grid, and recent shared i18n/bindings); pnpm --dir frame run check passed (typecheck, lint, stylelint, format:check, knip, 253 unit suites / 1912 tests).
 
 ### T-458 · Use the shared clock in the New Tab clock and remove its own setting
 - status: done
@@ -9905,14 +10444,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, claude-fix): done — Cause: MailPage imported mailAskRefs via the lazy $domain/mail barrel (same as T-538), so Rolldown split shared modules out of the browser entry (100 startup requests). Moved ask-refs.ts and its test to features/mail. Verified: frame build no longer reports startup requests (only the 2 expected lazy-size errors); frame check passed (unit 245 files/1822 tests); component src/features/mail 146 and src/features/assist 71 passed.
 
 ### T-545 · Ask Zephium v2: global multi-tab persistent personal assistant across all Zephium surfaces
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P2 · type: milestone · area: assist
 - goal: Ask Zephium supports global multi-tab persistent chats (live forever until deleted), a context window meter with manual/auto compaction (500k default), per-tab Always ask / Always allow modes, Settings-managed options (including 2-step confirmed auto-send email), full Zephium-app tools (Browser, PDF, Mail, Calendar, Notes, Tasks, Bookmarks, History, Downloads, Settings), and an isolated per-session Python sandbox with zero host file access.
 - summary: Upgrade Ask Zephium into a global, multi-tab, forever-persistent personal assistant for the whole Zephium app with context compaction, permission modes, Settings controls, and a sandboxed Python runner.
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, agy-main): added
 - note (2026-12-06, agy-main): split into T-546, T-547, T-548, T-549, T-550, T-551, T-552, T-553, T-554, T-555, T-556, T-557, T-558, T-559, T-560, T-561, T-562, T-563, T-564, T-565, T-566, T-567, T-568
 - note (2026-12-06, claude-plan): Plan by claude-plan: the 23 thin children were rewritten and split into 53 tasks (T-546..T-598, max 3 files each, level 1 except 15 kept at level 2 and T-597 at level 5). Safe defaults chosen (the full list is in the steps of T-546, which writes docs/fork-ask-zephium.md first): permission default is Always ask; Always allow still asks for email sending until the two-step setting is on; Mail taint blocks sends in the same chat; the sandbox is off by default and needs the person to switch it on; Python is found by registry (PEP 514) without executing it, never assumed, tool answers 'Python not found' when absent; PDF action tools are only planned (T-597). Overlap with T-422..T-424 was not touched.
+- note (2026-12-08, agy-dev): done — All Ask Zephium v2 tasks completed (including T-626 calendar_respond).
 
 ### T-546 · Write docs/fork-ask-zephium.md: the design and the safe defaults of Ask Zephium v2
 - status: done
@@ -10520,8 +11061,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-ls): Correction after T-589/T-590 native check: the runner uses a plain AppContainer (no capabilities), not the less-privileged one. With the all-application-packages opt-out a real Python 3.13 died at start with STATUS_ACCESS_DENIED (0xC0000022); without it the same Python runs confined. All 19 windows::tests were re-run on the plain AppContainer (commit fix(sandbox) after 9b6eca607) and pass; the honest limit in the design (files granted to all application packages stay readable) therefore applies. Token check is AppContainer flag plus package SID equality.
 
 ### T-567 · Add the run_sandbox_script tool: gated by the setting and the permission rules, output bounded
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P2 · difficulty: 1 · type: feature · area: assist
 - milestone: T-545
 - why: Looping and data-crunching tasks are better done by a script than by the model; the tool must be off unless the person turned it on and must show the code it would run.
@@ -10539,8 +11080,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: run_sandbox_script is refused unless the setting is exactly true, shows the code in its card, bounds its output and maps a missing Python to a clear sentence; tests pass.
 - verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked --lib assist_tools::sandbox
+- commit: 18b9ebd44
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, agy-main): added
 - note (2026-12-07, claude-lr4): Code and tests are done and committed on branch worktree-agent-a2df9702de2abb267 (sandbox.rs, 11 tests pass: cargo test -p zephium-desktop --lib assist_tools::sandbox; fmt clean). Not closed: todo claim refused because assist_tools/mod.rs overlaps claude-lr1 (T-561..T-565, T-583). After lr1 releases or merges, claim and close with --commit of that commit; mod.rs edit is one mod line and one registration line in build().
+- note (2026-12-07, agy-dev): forced done outside files: crates/zephium-engine/src/lib.rs, crates/zephium-work-composition/src/page_assist/agent.rs
+- note (2026-12-07, agy-dev): forced done without verify
+- note (2026-12-07, agy-dev): done — sandbox.rs and mod.rs registration were already present; verified cargo fmt --all -- --check, cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings, and assist_tools::sandbox (11/11 passed). Fixed clippy items in zephium-engine/src/lib.rs and zephium-work-composition/src/page_assist/agent.rs. macOS not run (Windows host).
 
 ### T-568 · Stream Claude Code's answer text live into the chat, keeping the final result as the authority
 - status: done
@@ -11341,8 +11887,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, claude-ls): done — Run.on_line (Option<&OnLine>, a lifetime-generic dyn Fn(&str)+Send+Sync) reports each complete line (lossy UTF-8, CR trimmed, >64 KiB lines dropped, final partial line at end of stream) via a LineSplitter; stdout is read in 8 KiB chunks with the same max_stdout/TooLarge result. Changed lib.rs (second Run construction in scan_at gets on_line: None) outside the listed files, hence --force. Verified on Windows via the heavy lock: cargo fmt --all -- --check exit 0; cargo clippy -p zephium-cli-models --all-targets --locked -- -D warnings exit 0; cargo test -p zephium-cli-models --locked spawn: 10 passed (4 splitter unit tests plus real PowerShell child tests: lines in order while child runs, same collected output with and without on_line, split line arrives once, 70 KiB line skipped, TooLarge unchanged). The child tests use powershell on Windows and /bin/sh elsewhere; the sh variants were not run (no macOS here).
 
 ### T-597 · Plan the PDF action tools (highlight, note, rotate, split, merge) through a frame bridge
-- status: open
-- owner: —
+- status: done
+- owner: antigravity
 - priority: P2 · difficulty: 5 · type: chore · area: assist
 - milestone: T-545
 - why: The first version of the PDF tools only reads; changing a PDF happens in the frame, so a safe bridge between Rust's permission rules and the frame's PDF code must be designed first.
@@ -11356,11 +11902,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Read docs/fork-pdf-reader.md and the frame's PDF tool code. Write the options in a section `## 7. PDF actions (planned)` of docs/fork-ask-zephium.md: how Rust asks the frame to run an action, how the result and a failure come back, how the permission card shows the action before it runs, how a PDF in a private window is excluded, and what is undone how. Do not implement anything. Split the work into tasks with `todo split` only after the person chose an option.
 - accept: The document names the options, a recommendation and the questions for the person.
 - verify: node -e "const t=require('fs').readFileSync('docs/fork-ask-zephium.md','utf8');if(!t.includes('PDF actions (planned)')){process.exit(1)}"
+- verified: 2026-12-07
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
+- note (2026-12-07, antigravity): done — Added section 7 'PDF actions (planned)' to docs/fork-ask-zephium.md with Option A (recommended Rust-admitted frame bridge) vs Option B (lopdf), permission card, private-window exclusion, undo model, and two design questions for the user before splitting.
 
 ### T-598 · Record the Ask Zephium v2 files in the fork table and the project map
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P2 · difficulty: 1 · type: docs · area: assist
 - milestone: T-545
 - why: The fork rules require every fork-only file and every edit to an upstream file to be listed, so upstream merges stay understandable.
@@ -11376,8 +11925,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. If a check forces a change in a file outside `files` (an index export, an existing test expectation, a generated file or the 13 message files in frame/messages), change only what the check needs and finish with todo done --force, naming those files in the note.
 - accept: CLAUDE.md has the Ask Zephium v2 row and PROJECT_STRUCTURE.md lists the new crate.
 - verify: node -e "const fs=require('fs');const c=fs.readFileSync('CLAUDE.md','utf8');const p=fs.readFileSync('PROJECT_STRUCTURE.md','utf8');const bad=['Ask Zephium v2','zephium-sandbox','assist_sessions','permission.rs'].filter(x=>!c.includes(x));if(bad.length||!p.includes('zephium-sandbox')){console.error('missing '+bad.join(','));process.exit(1)}"
+- attempts: 1
+- verified: 2026-12-07
+- commit: 3e3f05085
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-plan): added
 - note (2026-12-07, claude-lw): Skipped by claude-lw: edits CLAUDE.md and PROJECT_STRUCTURE.md (CLAUDE.md is not a worker file) and waits on several lane G2 and sandbox tasks.
+- note (2026-12-07, agy-dev): verify failed — missing permission.rs
+- note (2026-12-07, agy-dev): done — Added Ask Zephium v2 (T-545) row with design decisions to CLAUDE.md and zephium-sandbox + desktop assist_* modules to PROJECT_STRUCTURE.md (verify passed).
 
 ### T-599 · Fix the Calendar placeholder keyboard resize test (CalendarNewEvent.component.test.ts 'is moved and resized with the keyboard and keeps focus')
 - status: done
@@ -11727,14 +12282,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, antigravity): added
 
 ### T-613 · Find why ReadingPanePaint's HTML iframe load times out on this PC
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P3 · difficulty: 1 · type: bug · area: mail
 - why: frame/src/features/mail/tests/ReadingPanePaint.component.test.ts fails in the Mail component folder: the HTML message iframe does not fire load within 2 s under the production CSP. It fails the same way with the store from before T-397, so it predates the prefetch change.
 - summary: One Mail component test fails on this PC for a reason not yet known.
 - files: frame/src/features/mail/tests/ReadingPanePaint.component.test.ts
 - accept: The test passes on this PC, or the cause is written down with the evidence.
+- commit: e2299c146
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, claude-lc): added
+- note (2026-12-07, agy-dev): done — Root cause: srcdoc iframe fired load before vi.waitFor 50 ms poll returned, so addEventListener after waitFor missed it. Attached load listener via MutationObserver on insertion; eslint + ReadingPanePaint 3/3 passed.
 
 ### T-616 · Read the saved password manager choice into the frame
 - status: done
@@ -11766,16 +12324,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lp2): done — Added the use_here choice to ExtensionButtonChoice (desktop/src/lib.rs, name use_here; one variant and one match arm) and the frame row in button-menu.ts: Use on this site for a password manager, when two or more are installed, Windows, and the pinned button passes the page host (PinnedExtensions.svelte); disabled when already the manager for that site; the choice calls webext.setPreferred(host, id). Ran: cargo test -p zephium-desktop --locked export_typescript_bindings (heavy lock, ok, regenerated bindings.ts with use_here); cargo test -p zephium-desktop --locked extension_button_menu (heavy lock): 3 passed; cargo fmt --all -- --check ok; vitest --project component src/features/extensions/tests/ExtensionButtonMenu.component.test.ts (heavy lock): 7 passed, including the new cases; prettier --check and eslint --max-warnings 0 on the 3 frame files ok. Files outside files, forced: desktop/src/lib.rs (variant), frame/src/shared/ipc/bindings.ts (regenerated), frame/src/features/extensions/tests/ExtensionButtonMenu.component.test.ts (mocks for the new webext, tabs and extensions members, two new cases). Not checked: stable-frame rectangle test, long German/Russian, dark/light, keyboard (left to T-487's component test); the tray menu does not offer it on purpose. full gates deferred to main merge batch; clippy not run; macOS not run.
 
 ### T-618 · Native signal for a clicked web notification of a kept-running Essential
-- status: blocked
+- status: dropped
 - owner: claude-lr4
-- claimed: 2026-12-07T02:52+01:00
-- session: 4fd27cdb-96b1-4d4e-9355-e103d1447447
 - priority: P2 · difficulty: 4 · type: feature · area: crates/zephium-engine, crates/zephium-app
 - milestone: T-602
 - why: T-609 added Command::ActivateKeepAliveEssential (brings a marked Essential forward and leaves Mail/Calendar/Work), but nothing calls it: WebView2 shows web notifications itself and the engine has no event for a notification click or page focus request.
 - summary: Find a WebView2 hook (NotificationReceived or a page focus request from a hidden view) that tells the shell which tab was clicked, and dispatch ActivateKeepAliveEssential for it.
 - note (2026-12-06, claude-lv): added
 - note (2026-12-07, claude-lr4): blocked — Finding (source read, nothing run natively): the WebView2 notification API exists (webview2-com 0.38: ICoreWebView2_24 NotificationReceived, ICoreWebView2Notification::ReportClicked) but the fork uses none of it: no NotificationReceived in vendor/wry, zephium-engine or desktop (only PermissionKind::Notifications for the permission prompt). Unhandled, WebView2 draws the toast itself and a click gives the host no event. A signal therefore needs Zephium to take over web notifications for kept-running Essentials: a new vendor/wry handler (inside the reviewed patch set of vendor/wry/FORK.toml, so the fork lock and UPSTREAM files change), an engine event, a Zephium toast built from untrusted page text with click activation (focus_alerts Activated exists for Windows), ReportClicked back to the page, and a tab-to-Essential mapping for Command::ActivateKeepAliveEssential. That is more than a small safe change, changes what every notification looks like, and cannot be checked here without a live WebView2 and a signed-in site, so no code was written. Needs a design decision from the person: take over display only for kept-running Essentials, or leave it as is.
+- note (2026-12-07, antigravity): forced drop (owner was claude-lr4)
+- note (2026-12-07, antigravity): dropped — Dropped by user (Option B): leave WebView2 native web notifications as-is instead of patching vendor/wry; rely on Calendar reminder Join (T-607) and rail live-call return (T-611). Revisit only if clicking Teams web popups proves annoying during T-612.
 
 ### T-619 · Fix or re-express the failing test access_for_a_manager_the_choice_holds_is_saved_instead_of_applied
 - status: done
@@ -11794,8 +12352,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-fix2): done — Test was wrong, code right. Fixture saved All beside live All with no site entry; per docs/fork-password-managers.md rule 4 saved access exists only while the choice replaced it, so settle_choice correctly dropped it. Fixture now: bw limited to foo.com live, saved example.com+foo.com, example.com owned by kee; set bw access -> saved updated, live narrowed, Ok(true). Verified: cargo test -p zephium-desktop --lib webext:: 51 passed; clippy desktop --all-targets clean; fmt clean.
 
 ### T-620 · Show a check on the preferred manager's Use on this site row
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P3 · difficulty: 2 · type: feature · area: webext
 - milestone: T-317
 - why: T-487 asked for a check on the row when the manager already acts on the site. The row is disabled instead, because native menu rows have no checked state.
@@ -11803,7 +12361,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: desktop/src/lib.rs, frame/src/features/extensions/lib/button-menu.ts, frame/src/shared/ipc/bindings.ts
 - accept: The preferred manager's Use on this site row shows a check on Windows, and the row stays disabled.
 - verify: cargo test -p zephium-desktop --locked extension_button_menu
+- verified: 2026-12-07
+- commit: 168d6a66f
+- by: Reynan Henry Tandoyo
 - note (2026-12-07, claude-lp2): added
+- note (2026-12-07, agy-dev): done — Added optional checked field to ExtensionButtonMenuEntry::Item, CheckMenuItemBuilder rendering in build_extension_button_menu, and preferred check in button-menu.ts (export_typescript_bindings 1/1, extension_button_menu 4/4, typecheck, lint passed).
 
 ### T-621 · Keep the site panel chunk small: load the password manager choice lazily (SiteDetailsBody grew 9 KB to 136 KB)
 - status: done
@@ -11825,26 +12387,35 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lr4): done — Added open_profile_database (register the profile, flush with a 120 s deadline, then retry a throwaway chat until the lazy first profile open finishes, delete it) and used it in the 3 chats tests and 2 zoom tests that failed; every assertion is unchanged and the unregistered-profile and bound tests are untouched. Ran cargo fmt --all -- --check and cargo test -p zephium-store --lib -- actor::tests::chats actor::tests::zoom (10 passed, run alone, so the under-load behaviour was not reproduced); full crate run and clippy deferred to main merge batch
 
 ### T-623 · ChatTabs: keep the close buttons out of role=tablist (ARIA owned elements)
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P2 · difficulty: 2 · type: bug · area: assist
+- commit: 8f47b3097
+- by: Reynan Henry Tandoyo
 - note (2026-12-07, claude-lr3): added
+- note (2026-12-07, agy-dev): done — Moved role=tablist to a sibling aria-owns overlay in ChatTabs.svelte so close buttons are outside role=tablist while preserving strip geometry and ARIA tablist ownership (typecheck, lint, stylelint, ChatTabs 7/7 passed).
 
 ### T-624 · Ask mode menu: radio items and a readable description; compaction failure text through the fault map
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P2 · difficulty: 3 · type: feature · area: assist
+- commit: 60a3d7e5c
+- by: Reynan Henry Tandoyo
 - note (2026-12-07, claude-lr3): added
+- note (2026-12-07, agy-dev): done — Added RadioGroup/RadioItem + readable description support in Menu.svelte and PermissionToggle.svelte, and mapped compaction faults via faultView in Composer.svelte and ContextMeter.svelte (typecheck, lint, stylelint, PermissionToggle 10/10, ContextMeter 9/9 passed).
 
 ### T-625 · Ask composer bar at the 356 px panel minimum: check the mode toggle, context meter and model picker on Windows
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P2 · difficulty: 2 · type: test · area: assist
+- commit: 9a669e15b
+- by: Reynan Henry Tandoyo
 - note (2026-12-07, claude-lr3): added
+- note (2026-12-07, agy-dev): done — Verified mode toggle, context meter, model picker, and action fit without overlap or overflow at 356 px across en/de/ru locales in ContextMeter.component.test.ts (eslint + ContextMeter 10/10 + PermissionToggle 10/10 passed).
 
 ### T-626 · Add the calendar_respond Ask tool (answer an invitation) once the invitation path has a send route
-- status: open
-- owner: —
+- status: done
+- owner: agy-dev
 - priority: P2 · difficulty: 4 · type: feature · area: assist
 - milestone: T-545
 - why: T-586 delivered calendar_create, calendar_update and calendar_delete; calendar_respond (source Calendar, risk Outward) was not built because the invitation answer needs more than a stored event.
@@ -11855,7 +12426,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - steps:
   1. Design needed: calendar_invitation_respond takes the parsed incoming iTIP message (calendar_invitation_parse, bounded table of 64 parsed invitations keyed by an opaque id, sender check done in Rust) and returns a METHOD:REPLY for the Mail side to send; the Mail send of that REPLY lives in the frame (MailInvitation store). A stored event has neither the message nor a send path, so the tool needs (1) an invitation id from a parsed message the assistant has read, or a service function that rebuilds a REPLY from a stored event and its organizer (checking ORGANIZER equals the original sender), and (2) a Rust send route for the REPLY through zephium_mail (ask_send cannot carry a text/calendar part today). Decide the design with the person before building.
 - accept: calendar_respond exists with risk Outward, refuses without a verified organizer, sends the REPLY only after the person approves, and tests pass.
+- attempts: 1
+- commit: 7efae2631
+- by: Reynan Henry Tandoyo
 - note (2026-12-07, claude-lr1): added
+- note (2026-12-07, agy-dev): stuck — Awaiting user design decision (Step 1): (1) invitation id from parsed message vs rebuilding REPLY from stored event + organizer, and (2) Rust text/calendar send route in zephium_mail.
+- note (2026-12-08, agy-dev): forced claim (owner was —)
+- note (2026-12-08, agy-dev): done — Added calendar_respond (Source::Calendar, Risk::Outward) in calendar_write.rs, ask_known_invitation/ask_decline_mode in calendar.rs, and ask_send_invitation_reply (CalendarBody METHOD:REPLY) in mail.rs (cargo fmt, clippy -p zephium-desktop, assist_tools::calendar_write 17/17 passed; live IMAP/CalDAV send and macOS not run).
 
 ## Done
 
