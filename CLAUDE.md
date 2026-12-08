@@ -52,9 +52,11 @@ Rule precedence, highest first:
   `dossier brief --task <id>`. Decisions in force bind you: if a task
   contradicts one, stop and say so.
 - Write as agent `reynan-claude` (set as `DOSSIER_AGENT` in
-  `.claude/settings.local.json`). Record the person's decisions at once with
-  `dossier decide ... --said-by reynan`; record observations with
-  `dossier found`, assumptions with `dossier assume`, lessons with
+  `.claude/settings.local.json`). **Automatically update `DOSSIER/` alongside
+  `TODO.md` whenever relevant — do not wait to be asked:** record every
+  user product/UI/architecture decision at once with
+  `dossier decide ... --said-by reynan`, record bugs/runtime/QA observations
+  with `dossier found`, assumptions with `dossier assume`, and lessons with
   `dossier learn`. Approving, rejecting or retiring an entry needs the
   person's yes in the session. Workers write nothing to the dossier
   (`dossier help worker`, `dossier help planner`).
