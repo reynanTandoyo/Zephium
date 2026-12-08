@@ -12471,7 +12471,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/assist
 - why: User QA on Windows (2026-12-08): the inline context meter in the AI composer renders `"About 0 of 50..."` truncated and cramped (`media_1796768430992_a787e932.png`).
-- summary: Replace the inline `"About X of Y"` text in `ContextMeter` with a compact circular progress ring button that opens a Context Window breakdown popover on click (like `media_1796768489986_6898b527.png` and `media_1796768498466_5383fc43.png`), formatting numbers with `K`/`M` or dot thousand separators.
+- summary: Replace the inline `"About X of Y"` text in `ContextMeter` with a compact circular progress ring button that opens a Context Window breakdown popover on click (like `media_1796768489986_6898b527.png` and `media_1796768498466_5383fc43.png`), formatting numbers with `K`/`M` (dot decimal separator, space thousand separator).
 - accept: The AI composer shows a circular progress ring instead of truncated inline text, and clicking it opens a Context Window breakdown popover; `ContextMeter.component.test.ts` passes.
 - note (2026-12-08, agent): added from user Windows QA
 
@@ -12499,7 +12499,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 1 · type: bug · area: frame/src/features/settings
 - why: User QA on Windows (2026-12-08): Settings > Ask Zephium > `"Compact at"` currently shows `100,000`, `200,000`, `500,000`, `1,000,000`, `2,000,000` (`media_1796768734849_b3c3091e.png`).
-- summary: Change the `"Compact at"` selector options to `100K`, `250K`, `500K`, and `1M` (remove `2M`, replace `200K` with `250K`, and format with `K`/`M` instead of zeroes and commas; use dot thousand separators if full numbers are shown).
+- summary: Change the `"Compact at"` selector options to `100K`, `250K`, `500K`, and `1M` (remove `2M`, replace `200K` with `250K`, and format with `K`/`M` instead of zeroes and commas; use space as thousand separator and dot as decimal separator if full/decimal numbers are shown).
 - accept: Settings > Ask Zephium > `"Compact at"` offers `100K`, `250K`, `500K`, and `1M` and persists the chosen threshold cleanly.
 - note (2026-12-08, agent): added from user Windows QA (`media_1796768734849_b3c3091e.png`)
 
