@@ -8,6 +8,7 @@ pub const HOST_DIRECTORY: &str = "zephium-windows-host";
 const READY_FILE: &str = "zephium-windows-prepared.txt";
 const OBSERVER: &str = include_str!("windows/action-observer.js");
 const WORKER_COMPAT: &str = include_str!("windows/worker-compat.js");
+pub const PRIVACY_COMPAT_SCRIPT: &str = include_str!("windows/privacy-compat.js");
 const HOST_SCRIPT: &str = include_str!("windows/action-host.js");
 pub const POPUP_TARGET_SCRIPT: &str = include_str!("windows/popup-target.js");
 pub const POPUP_SIZE_SCRIPT: &str = include_str!("windows/popup-size.js");
@@ -25,7 +26,7 @@ pub fn prepare(dir: &Path, sites: Option<&[String]>) -> Result<(), String> {
     fs::create_dir(&owned).map_err(|e| e.to_string())?;
     fs::write(
         owned.join("observer.js"),
-        format!("{WORKER_COMPAT}\n{OBSERVER}"),
+        format!("{WORKER_COMPAT}\n{PRIVACY_COMPAT_SCRIPT}\n{OBSERVER}"),
     )
     .map_err(|e| e.to_string())?;
     fs::write(owned.join("host.js"), HOST_SCRIPT).map_err(|e| e.to_string())?;
@@ -107,6 +108,7 @@ pub fn access_revision(sites: Option<&[String]>) -> String {
     hash.update(b"zephium-windows-manifest-v1");
     hash.update(OBSERVER);
     hash.update(WORKER_COMPAT);
+    hash.update(PRIVACY_COMPAT_SCRIPT);
     hash.update(HOST_SCRIPT);
     hash.update(serde_json::to_vec(&sites).expect("string lists serialize"));
     format!("windows-{:x}", hash.finalize())[..40].to_owned()
@@ -320,7 +322,7 @@ mod tests {
     #[test]
     fn the_revision_follows_the_list_and_stays_fixed_for_one_list() {
         let one = access_revision(Some(&["example.com".to_owned()]));
-        assert_eq!(one, "windows-779f308f2a0db09c1c988b52b71781ce");
+        assert_eq!(one, "windows-c487a7de68b292ed8bae7c1878b43196");
         assert_eq!(access_revision(Some(&["example.com".to_owned()])), one);
         assert_ne!(access_revision(Some(&["example.org".to_owned()])), one);
         assert_ne!(

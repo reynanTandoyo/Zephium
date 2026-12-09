@@ -136,3 +136,55 @@ test('action relay checks host identity and honors listener removal and popup ch
   assert.match((await dispatch()).error, /Action changed/);
   assert.deepEqual(seen, [23]);
 });
+
+const privacySource = readFileSync(new URL('./privacy-compat.js', import.meta.url), 'utf8');
+
+test('privacy shim exposes passwordSavingEnabled and persists set/clear with onChange', async () => {
+  const store = {};
+  const onChanged = event();
+  const chrome = {
+    runtime: {id: 'a'.repeat(32)},
+    storage: {
+      onChanged,
+      local: {
+        get: (keys, cb) => {
+          const out = {};
+          for (const k of keys) if (k in store) out[k] = store[k];
+          cb(out);
+        },
+        set: (items, cb) => {
+          const prev = store.__zephium_privacy_overrides ? {...store.__zephium_privacy_overrides} : undefined;
+          Object.assign(store, items);
+          onChanged.emit({__zephium_privacy_overrides: {oldValue: prev, newValue: store.__zephium_privacy_overrides}}, 'local');
+          cb?.();
+        },
+      },
+    },
+  };
+  const context = vm.createContext({chrome, location: {protocol: 'chrome-extension:'}});
+  vm.runInContext(privacySource, context);
+
+  const initial = await chrome.privacy.services.passwordSavingEnabled.get({});
+  assert.equal(initial.value, false);
+  assert.equal(initial.levelOfControl, 'controllable_by_this_extension');
+
+  const events = [];
+  chrome.privacy.services.passwordSavingEnabled.onChange.addListener(d => events.push(d));
+  await new Promise(resolve => chrome.privacy.services.passwordSavingEnabled.set({value: false}, resolve));
+  const controlled = await chrome.privacy.services.passwordSavingEnabled.get({});
+  assert.equal(controlled.value, false);
+  assert.equal(controlled.levelOfControl, 'controlled_by_this_extension');
+  assert.equal(events[0].levelOfControl, 'controlled_by_this_extension');
+
+  await chrome.privacy.services.passwordSavingEnabled.clear({});
+  const cleared = await chrome.privacy.services.passwordSavingEnabled.get({});
+  assert.equal(cleared.value, false);
+  assert.equal(cleared.levelOfControl, 'controllable_by_this_extension');
+});
+
+test('privacy shim does not run on web origins', () => {
+  const chrome = {runtime: {id: 'a'.repeat(32)}};
+  const context = vm.createContext({chrome, location: {protocol: 'https:'}});
+  vm.runInContext(privacySource, context);
+  assert.equal(chrome.privacy, undefined);
+});
