@@ -12568,6 +12568,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Grabbing the top bar reliably drags the Zephium window between monitors across New Tab, web pages, and Settings without awkward dead zones.
 - note (2026-12-09, reynan-claude): added
 
+### T-661 · Fix Mail remote/inline images not loading after clicking Load images
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/mail,desktop/src
+- why: User Windows QA (2026-12-09, batch10): clicking Load images in Mail leaves images as empty gray boxes.
+- summary: Fix Mail remote/inline images rendering as empty placeholders after clicking Load images (likely privileged-frame CSP blocking https: images or Shadow DOM image URL handling).
+- files: frame/src/features/mail/components/ReadingPane.svelte,frame/src/domain/mail/sanitize.ts,desktop/src/mail.rs
+- accept: Clicking Load images in Mail loads and displays the email's remote https:// and inline images instead of gray placeholder boxes.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
