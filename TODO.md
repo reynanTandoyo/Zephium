@@ -12871,6 +12871,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Typing an address/place in EventEditor Location shows up to 5 OpenStreetMap suggestions in a dropdown; selecting one populates Location, and free-text still works.
 - note (2026-12-09, reynan-claude): added
 
+### T-687 · Add rich uncluttered Calendar repeat/recurrence options
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: frame/src/features/calendar,crates/zephium-calendar
+- why: User Windows QA (2026-12-09, batch12, media_1796849690635_86d9524c.png): Repeat options are limited to Never/Daily/Weekly/Monthly/Yearly.
+- summary: Add uncluttered Repeat presets plus progressive-disclosure Custom recurrence controls (interval, M-T-W-T-F-S-S weekday toggles, monthly nth-weekday / last-day-of-month, end date/count) and matching RRULE expansion in zephium-calendar.
+- files: frame/src/features/calendar/components/RecurrenceFields.svelte,crates/zephium-calendar
+- accept: Users can configure weekday combinations, nth weekday of month, last day of month, intervals, and end conditions cleanly via RecurrenceFields, and zephium-calendar expands/serializes those RRULEs accurately.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
