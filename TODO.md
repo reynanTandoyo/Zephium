@@ -12657,6 +12657,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): forced done outside files: desktop/src/platform/windows_caption.rs, frame/src/domain/webext/webext.svelte.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailBottomBlock.component.test.ts, frame/src/features/settings/components/PasswordManagerGroup.svelte, frame/src/features/settings/components/VpnGroup.svelte
 - note (2026-12-09, reynan-claude): done — Added decode_probe_snippet fallback in mime.rs for truncated multipart quoted-printable and base64 probes; verified zephium-mail tests (102+19+7 passed).
 
+### T-667 · Add show/hide toggle button to password text fields
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: improvement · area: frame/src/features/accounts,frame/src/features/mail
+- why: User Windows QA (2026-12-09, batch11, media_1796844390119_f48fc04a.png): password text field in Add your email account has no show/hide toggle.
+- summary: Add a hide/view toggle button to password text fields (AddAccountForm and mail AccountEditor) to reveal or mask the entered password.
+- files: frame/src/features/accounts/components/AddAccountForm.svelte,frame/src/features/mail/components/AccountEditor.svelte
+- accept: Password fields in AddAccountForm / AccountEditor include an accessible show/hide toggle button that switches between masked and plain text.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
