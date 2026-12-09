@@ -12668,24 +12668,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): added
 
 ### T-668 · Add SMTP port 25 STARTTLS fallback to mail endpoint probing
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: bug · area: crates/zephium-mail
 - why: User Windows QA (2026-12-09, batch11, media_1796844439927_f8ba8a49.png, media_1796844511416_c2945903.png): probe_domain_endpoints only probes SMTP 465/587, so domains like bub-agema.de (IMAP 993 + SMTP 25 STARTTLS) fail auto-discovery.
 - summary: Add SMTP port 25 (STARTTLS) fallback to probe_domain_endpoints after 465/587, and avoid discarding a working IMAP endpoint if SMTP probing fails.
 - files: crates/zephium-mail/src/autoconfig.rs
 - accept: probe_domain_endpoints discovers IMAP 993/143 and SMTP 25 STARTTLS for MX hosts where 465/587 are closed, covered by unit tests.
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): done
 
 ### T-669 · Fix slow message loading in Mail
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · type: bug · area: desktop/src/mail.rs,crates/zephium-mail,frame/src/features/mail
 - why: User Windows QA (2026-12-09, batch11, media_1796844689079_04cdca13.jpg): loading a message in Mail is still slow.
 - summary: Profile and optimize message loading path (IMAP body fetch, connection reuse/pooling, SQLite cache read, and ReadingPane rendering) so selecting a message loads promptly.
 - files: desktop/src/mail.rs,crates/zephium-mail/src/engine.rs,frame/src/features/mail/components/ReadingPane.svelte
 - accept: Selecting and loading a message (both cached and uncached) completes promptly without multi-second stalls, with timing/perf test coverage.
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): done
 
 ### T-670 · Fix thin white strip for empty HTML messages in ReadingPane
 - status: open
@@ -12698,14 +12702,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): added
 
 ### T-671 · Remove extension pin button; tie sidebar visibility to active toggle
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/settings,frame/src/features/extensions
 - why: User Windows QA (2026-12-09, batch11, media_1796844864103_0b2a65bd.png): separate pin icon on extension cards hides active extensions like NordVPN from the left sidebar.
 - summary: Remove the pin button on extension cards in Settings and make the active toggle control both extension activation and left-sidebar visibility (enabled = shown, disabled = deactivated and hidden).
 - files: frame/src/features/settings/components/PasswordManagerCard.svelte,frame/src/features/settings/components/PasswordManagerGroup.svelte,frame/src/features/extensions/components/PinnedExtensions.svelte
 - accept: Extension cards no longer render a pin button; enabling an extension shows its icon in the left sidebar and disabling it deactivates and hides it.
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): done
 
 ## Done
 
