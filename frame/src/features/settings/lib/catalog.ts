@@ -1,5 +1,6 @@
 import * as m from "$shared/i18n/messages";
 import { getLocale } from "$shared/i18n/runtime";
+import { formatCompactTokens } from "$shared/lib/tokens";
 import { timeOptions } from "$domain/time";
 import { TIME_ZONES, zoneLabel } from "./time-zones";
 
@@ -641,9 +642,9 @@ export const fields = {
     label: m.ask2_settings_compact_at,
     description: m.ask2_settings_compact_at_desc,
     initial: "500000",
-    options: [100000, 200000, 500000, 1000000, 2000000].map((count) => ({
+    options: [100000, 250000, 500000, 1000000].map((count) => ({
       value: String(count),
-      label: () => new Intl.NumberFormat(document.documentElement.lang || undefined).format(count),
+      label: () => formatCompactTokens(count),
     })),
   },
   "assist.sandbox_python": {

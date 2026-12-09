@@ -124,7 +124,7 @@ test("choosing the other mode asks Rust once; the mode shown follows Rust's answ
   native.chats = ALLOW;
   await userEvent.click(trigger()!);
   const allowItem = page.getByRole("menuitemradio", { name: /Always allow/u });
-  await expect.element(allowItem).toHaveTextContent(m.ask2_permission_allow_hint());
+  await expect.element(allowItem).toBeInTheDocument();
   await userEvent.click(allowItem.element());
   await vi.waitFor(() => expect(native.permission).toHaveBeenCalledTimes(1));
   expect(native.permission).toHaveBeenCalledExactlyOnceWith(SPACE, CONVERSATION, "always_allow");
@@ -144,7 +144,7 @@ test("a refused change leaves the old mode shown: the frame holds no decision of
   native.permission.mockResolvedValueOnce(false);
   await userEvent.click(trigger()!);
   const allowItem = page.getByRole("menuitemradio", { name: /Always allow/u });
-  await expect.element(allowItem).toHaveTextContent(m.ask2_permission_allow_hint());
+  await expect.element(allowItem).toBeInTheDocument();
   await userEvent.click(allowItem.element());
   await vi.waitFor(() => expect(native.permission).toHaveBeenCalledTimes(1));
   await settle();

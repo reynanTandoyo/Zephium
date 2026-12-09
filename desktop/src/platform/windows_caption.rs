@@ -879,9 +879,27 @@ unsafe fn hover_reveal(p: *mut State, hot: HWND) {
 unsafe fn in_front(owner: HWND) -> bool {
     GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) == owner
 }
-/// Whether the pointer is over a web page, in front, within reach of the
-/// window's top. The sidebar and Zephium's own pages are left alone: their
-/// controls are there to be used, not reached past.
+/// Pure hit check for `near_top`: web pages trigger across `[page_left, right)`,
+/// while Zephium's own pages (`page_left == None`, e.g. Settings) trigger in
+/// the top-right `[right - controls_width, right)` band so sidebar/header
+/// controls on the left are left alone.
+fn near_top_hit(
+    at_x: i32,
+    at_y: i32,
+    client_right: i32,
+    reach: i32,
+    page_left_px: Option<i32>,
+    controls_width: i32,
+) -> bool {
+    if at_y < 0 || at_y >= reach || at_x >= client_right {
+        return false;
+    }
+    let min_x = page_left_px.unwrap_or_else(|| (client_right - controls_width).max(0));
+    at_x >= min_x
+}
+
+/// Whether the pointer is over a web page or the top-right caption band on
+/// Zephium's own pages, in front, within reach of the window's top.
 unsafe fn near_top(p: *mut State) -> bool {
     let owner = (*p).owner;
     if !in_front(owner) {
@@ -897,12 +915,19 @@ unsafe fn near_top(p: *mut State) -> bool {
     if !ScreenToClient(owner, &mut at).as_bool() || GetClientRect(owner, &mut client).is_err() {
         return false;
     }
-    let Some(page_left) = (*p).page_left else {
-        return false;
-    };
-    let scale = GetDpiForWindow(owner).max(96) as f64 / 96.0;
+    let dpi = GetDpiForWindow(owner).max(96);
+    let scale = dpi as f64 / 96.0;
     let reach = (TOP_REACH * scale).round() as i32;
-    at.y >= 0 && at.y < reach && at.x >= (page_left * scale).round() as i32 && at.x < client.right
+    let (controls_width, _, _, _) = paint::dimensions(dpi);
+    let page_left_px = (*p).page_left.map(|left| (left * scale).round() as i32);
+    near_top_hit(
+        at.x,
+        at.y,
+        client.right,
+        reach,
+        page_left_px,
+        controls_width,
+    )
 }
 /// The pointer moved, or the window came to the front or left it: a page's
 /// top asks for the caption after a dwell, and leaving it lets the caption go.
@@ -1870,6 +1895,19 @@ mod focus_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn near_top_hit_covers_page_and_settings_top_right_controls() {
+        // Web page with page_left = 260: triggers across [260, 1200) inside reach 12.
+        assert!(near_top_hit(500, 6, 1200, 12, Some(260), 138));
+        assert!(!near_top_hit(200, 6, 1200, 12, Some(260), 138));
+        assert!(!near_top_hit(500, 12, 1200, 12, Some(260), 138));
+
+        // Internal surface (Settings, page_left = None): triggers in top-right [1062, 1200).
+        assert!(near_top_hit(1100, 6, 1200, 12, None, 138));
+        assert!(!near_top_hit(100, 6, 1200, 12, None, 138));
+        assert!(!near_top_hit(1100, 12, 1200, 12, None, 138));
+    }
+
     #[test]
     fn failed_step_post_releases_queue_and_pacer_ownership() {
         let pacer = Pacer {

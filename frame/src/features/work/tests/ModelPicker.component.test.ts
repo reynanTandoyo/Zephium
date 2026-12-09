@@ -278,7 +278,7 @@ test("the clear button empties the search and returns to the provider's list", a
   await expect.element(page.getByRole("option", { name: /Gemini 3 Pro/u })).toBeVisible();
 });
 
-test("the effort shows in a word, and the card turns into its control to set it", async () => {
+test("the effort shows in a word, and opens a dropdown to set it", async () => {
   await page.viewport(1200, 800);
   native.ready.mockImplementation(ready(true));
   native.read.mockResolvedValue(view("claude-code/sonnet"));
@@ -288,41 +288,21 @@ test("the effort shows in a word, and the card turns into its control to set it"
   const screen = await render(ModelPicker, { profile: PROFILE, onsettings: vi.fn() });
   await screen.getByRole("button", { name: /Model: Claude Code · Sonnet, Medium effort/u }).click();
 
-  // At rest the card is the model, with its effort in a word; the control is not built.
   const pill = page.getByRole("button", { name: "Effort: Medium" });
   await expect.element(pill).toHaveAttribute("aria-expanded", "false");
-  expect(page.getByRole("slider").query()).toBeNull();
-  expect(document.querySelector(".model-menu .core")).toBeNull();
 
   await pill.click();
-  const effort = page.getByRole("slider", { name: "Effort" });
-  await expect.element(effort).toHaveFocus();
-  await expect.element(effort).toHaveAttribute("aria-valuemax", "4");
-  await expect.element(effort).toHaveAttribute("aria-valuetext", "Medium");
-  // The model is never shown beside it.
-  expect(document.querySelector(".model-menu .face.model")?.hasAttribute("inert")).toBe(true);
-  const pace = () =>
-    document
-      .querySelector(".model-menu .core")!
-      .getAnimations({ subtree: true })
-      .map((run) => run.playbackRate)[0];
-  await expect.poll(pace).toBeGreaterThan(0);
-  const calm = pace()!;
-
-  await userEvent.keyboard("{End}");
-  await expect.element(effort).toHaveAttribute("aria-valuetext", "Max");
+  await expect
+    .element(page.getByRole("menuitemradio", { name: "Medium" }))
+    .toHaveAttribute("aria-checked", "true");
+  await page.getByRole("menuitemradio", { name: "Max" }).click();
   expect(native.effort).toHaveBeenLastCalledWith(PROFILE, "max");
-  await expect.poll(pace).toBeGreaterThan(calm);
   await expect
     .element(screen.getByRole("button", { name: /Model: Claude Code · Sonnet, Max effort/u }))
     .toBeInTheDocument();
-
-  // Used, it turns back to the model and hands the keys to the button that opened it.
-  await expect.element(page.getByRole("button", { name: "Effort: Max" })).toHaveFocus();
-  expect(document.querySelector(".model-menu .face.effort")?.hasAttribute("inert")).toBe(true);
 });
 
-test("Escape turns the open effort back first, and only then closes the menu", async () => {
+test("Escape closes the open effort dropdown first, and only then closes the menu", async () => {
   await page.viewport(1200, 800);
   native.ready.mockImplementation(ready(true));
   native.read.mockResolvedValue(view("claude-code/sonnet"));
@@ -330,7 +310,9 @@ test("Escape turns the open effort back first, and only then closes the menu", a
   const trigger = screen.getByRole("button", { name: /Model: Claude Code · Sonnet/u });
   await trigger.click();
   await page.getByRole("button", { name: "Effort: Medium" }).click();
-  await expect.element(page.getByRole("slider", { name: "Effort" })).toBeVisible();
+  await expect
+    .element(page.getByRole("menuitemradio", { name: "High", exact: true }))
+    .toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect
     .element(page.getByRole("button", { name: "Effort: Medium" }))
@@ -417,56 +399,47 @@ test("an empty search puts itself away when the menu is clicked elsewhere", asyn
   await expect.element(page.getByRole("combobox", { name: "Search models" })).toHaveValue("");
 });
 
-test("the effort control is set by a click and a drag, and turns back after a rest, a click elsewhere or Escape", async () => {
+test("provider thinking-level variants group under one base model with a dropdown", async () => {
   await page.viewport(1200, 800);
   native.ready.mockImplementation(ready(true));
-  native.read.mockResolvedValue(view("claude-code/sonnet"));
-  native.effort.mockImplementation(async (_profile: string, effort: WorkModelReasoning) => {
-    await new Promise((done) => setTimeout(done, 30));
-    return view("claude-code/sonnet", null, effort);
+  const grouped = models({
+    apps: { antigravity: "ready" },
+    lead: "antigravity/gemini-4-neon-medium",
+  });
+  const baseEntry = grouped.entries[0]!;
+  grouped.entries.push(
+    {
+      ...baseEntry,
+      id: "antigravity/gemini-4-neon-low",
+      model: { provider: "antigravity", wire: "cli", model: "gemini-4-neon-low" },
+      display_name: "Gemini 4 Neon (Low)",
+    },
+    {
+      ...baseEntry,
+      id: "antigravity/gemini-4-neon-medium",
+      model: { provider: "antigravity", wire: "cli", model: "gemini-4-neon-medium" },
+      display_name: "Gemini 4 Neon (Medium)",
+    },
+    {
+      ...baseEntry,
+      id: "antigravity/gemini-4-neon-high",
+      model: { provider: "antigravity", wire: "cli", model: "gemini-4-neon-high" },
+      display_name: "Gemini 4 Neon (High)",
+    },
+  );
+  native.read.mockResolvedValue(grouped);
+  native.choose.mockResolvedValue({
+    ...grouped,
+    effective: { ...grouped.effective, lead: "antigravity/gemini-4-neon-high" },
   });
   const screen = await render(ModelPicker, { profile: PROFILE, onsettings: vi.fn() });
-  await screen.getByRole("button", { name: /Model: Claude Code · Sonnet/u }).click();
-  const pill = () => page.getByRole("button", { name: /^Effort:/u });
-  const slider = page.getByRole("slider", { name: "Effort" });
-  const asked = native.effort.mock.calls.length;
-  const open = async () => {
-    await pill().click();
-    await expect.element(slider).toBeVisible();
-  };
+  await screen.getByRole("button", { name: /Model: Antigravity/u }).click();
 
-  await open();
-  await slider.click({ position: { x: 96, y: 18 } });
-  await expect.element(slider).toHaveAttribute("aria-valuetext", "Max");
-  await slider.click({ position: { x: 6, y: 18 } });
-  await expect.element(slider).toHaveAttribute("aria-valuetext", "Low");
-  expect(native.effort.mock.calls.slice(asked).map((call) => call[1])).toEqual(["max", "low"]);
-
-  // Dragged from the thumb, it follows the pointer and lands on the stop it is let go at.
-  const thumb = page.elementLocator(document.querySelector(".model-menu .thumb")!);
-  await userEvent.dragAndDrop(thumb, slider, { targetPosition: { x: 52, y: 18 } });
-  await expect.element(slider).toHaveAttribute("aria-valuetext", "High");
-  expect(document.querySelector(".model-menu .thumb")).not.toBeNull();
-
-  // Used, it turns back a moment after the last change.
-  await expect
-    .poll(() => pill().element().getAttribute("aria-expanded"), { timeout: 4000 })
-    .toBe("false");
-
-  // Left alone, it turns back after a rest.
-  const opened = performance.now();
-  await open();
-  await new Promise((done) => setTimeout(done, 1500));
-  await expect.element(pill()).toHaveAttribute("aria-expanded", "true");
-  await expect
-    .poll(() => pill().element().getAttribute("aria-expanded"), { timeout: 4000 })
-    .toBe("false");
-  expect(performance.now() - opened).toBeGreaterThan(2500);
-
-  // A click elsewhere in the menu puts it away at once.
-  await open();
-  await page.getByRole("tab", { name: "Claude Code" }).click();
-  await expect.element(pill()).toHaveAttribute("aria-expanded", "false");
+  await expect.element(page.getByRole("option", { name: "Gemini 4 Neon" })).toBeVisible();
+  expect(page.getByRole("option", { name: "Gemini 4 Neon" }).elements().length).toBe(1);
+  await page.getByRole("button", { name: "Effort: Medium" }).click();
+  await page.getByRole("menuitemradio", { name: "High", exact: true }).click();
+  expect(native.choose).toHaveBeenCalledWith(PROFILE, "lead", "antigravity/gemini-4-neon-high");
 });
 
 test("a model that sets no effort shows no effort control", async () => {
@@ -485,7 +458,7 @@ test("a model that sets no effort shows no effort control", async () => {
   await expect
     .element(page.getByRole("option", { name: /OpenCode · Big Pickle/u }))
     .toHaveAttribute("aria-selected", "true");
-  expect(page.getByRole("slider").query()).toBeNull();
+  expect(page.getByRole("button", { name: /^Effort:/u }).query()).toBeNull();
   await expect.element(page.getByText("Its own pace")).toBeVisible();
 });
 

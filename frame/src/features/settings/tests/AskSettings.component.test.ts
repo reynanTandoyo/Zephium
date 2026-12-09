@@ -142,7 +142,7 @@ describe("Ask Zephium rows in Settings > AI", () => {
     expect(native.state.set).toHaveBeenLastCalledWith("assist.permission_mode", "always_allow");
 
     await screen.getByLabelText("Compact at").click();
-    await page.getByRole("option", { name: "1,000,000" }).click();
+    await page.getByRole("option", { name: "1M" }).click();
     expect(native.state.set).toHaveBeenLastCalledWith("assist.auto_compact_tokens", "1000000");
 
     // Last, because turning compaction off disables the size.

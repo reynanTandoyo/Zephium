@@ -2,7 +2,7 @@
 # LES-006 · After merging branches, regenerate frame/src/shared/ipc/bindings.ts with cargo t
 
 - kind: lesson
-- status: draft
+- status: approved
 - created: 2026-11-26T23:35:28+01:00
 - author: reynan
 - via: reynan-claude
@@ -11,9 +11,12 @@
 - code: frame/src/shared/ipc/bindings.ts
 - tags: bindings,ipc,merge
 - related: HOW-003
+- approved: 2026-12-07T19:27:46+01:00 by reynan
+- valid-from: 2026-12-07T19:27:46+01:00
 - history: 2026-11-26T23:35:28+01:00 reynan via reynan-claude: created
 - history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
 - history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related HOW-003
+- history: 2026-12-07T19:27:46+01:00 reynan via reynan-claude: approved
 
 ## Statement
 

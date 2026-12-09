@@ -9,6 +9,7 @@ import type {
   PageAssistStatusV1,
 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
+import { formatCompactTokens } from "$shared/lib/tokens";
 import { faultView } from "../lib/faults";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import { PROFILE } from "$shared/testing/work-models";
@@ -59,10 +60,14 @@ const rect = (element: Element | null) => {
   return { x, y, width, height };
 };
 const meter = () => document.querySelector<HTMLElement>("[data-assist] .bar .meter");
-const line = () => document.querySelector<HTMLElement>("[data-assist] .bar .line");
+const ringButton = () =>
+  document.querySelector<HTMLButtonElement>("[data-assist] .bar .meter .ring-btn");
+const popover = () => document.querySelector<HTMLElement>("[data-assist] .bar .meter .popover");
 const gauge = () => document.querySelector<HTMLElement>("[data-assist] .bar .gauge");
 const compactButton = () =>
-  document.querySelector<HTMLButtonElement>("[data-assist] .bar .meter button[aria-label]");
+  document.querySelector<HTMLButtonElement>(
+    `[data-assist] .bar .meter button[aria-label="${m.ask2_compact()}"]`,
+  );
 const field = () => document.querySelector<HTMLTextAreaElement>("[data-assist] textarea");
 
 /** A context with the given numbers; the default is a quarter of a 500,000 limit. */
@@ -110,25 +115,27 @@ async function open(
       0,
     ),
   );
-  await vi.waitFor(() => expect(line()?.textContent).toBe(expectedLine(snapshot)));
+  await vi.waitFor(() =>
+    expect(gauge()?.getAttribute("aria-valuetext") ?? "").toBe(expectedLine(snapshot)),
+  );
   return screen;
 }
 
-/** What the line should say for a snapshot, in the current language. */
+/** What the ring tooltip/aria-valuetext should say for a snapshot, in the current language. */
 function expectedLine(snapshot: PageAssistChatsV1): string {
   const c = snapshot.context;
   if (c.compacting) return m.ask2_compacting();
   if (c.checkpoint) return m.ask2_compacted_note();
   if (c.limit_tokens === 0) return "";
   const numbers = {
-    used: c.used_tokens.toLocaleString(undefined),
-    limit: c.limit_tokens.toLocaleString(undefined),
+    used: formatCompactTokens(c.used_tokens),
+    limit: formatCompactTokens(c.limit_tokens),
     percent: String(Math.min(100, Math.round((c.used_tokens / c.limit_tokens) * 100))),
   };
   return c.estimate ? m.ask2_context_estimate(numbers) : m.ask2_context_used(numbers);
 }
 
-/** Tells the panel that Rust's answer changed, and waits for the line it now shows. */
+/** Tells the panel that Rust's answer changed, and waits for the ring it now shows. */
 async function change(snapshot: PageAssistChatsV1, next?: PageAssistStatusV1) {
   native.chats = snapshot;
   if (next) native.status = next;
@@ -139,20 +146,32 @@ async function change(snapshot: PageAssistChatsV1, next?: PageAssistStatusV1) {
     seq: 0,
     kind: { type: "invalidated" },
   });
-  await vi.waitFor(() => expect(line()?.textContent).toBe(expectedLine(snapshot)));
+  await vi.waitFor(() =>
+    expect(gauge()?.getAttribute("aria-valuetext") ?? "").toBe(expectedLine(snapshot)),
+  );
   await settle();
 }
 
-test("the numbers and the percent come from Rust's context", async () => {
+test("the ring and click popover show Rust's context in K/M format", async () => {
   await open(withContext({ used_tokens: 120000, limit_tokens: 500000 }));
-  expect(line()?.textContent).toBe("120,000 of 500,000 tokens (24%)");
+  expect(gauge()?.getAttribute("aria-valuetext")).toBe("120K of 500K tokens (24%)");
   expect(gauge()?.getAttribute("aria-valuenow")).toBe("24");
   expect(gauge()?.getAttribute("role")).toBe("progressbar");
+  expect(popover()).toBeNull();
+
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(popover()).not.toBeNull());
+  expect(popover()?.textContent).toContain("24%");
+  expect(popover()?.textContent).toContain("120K / 500K");
+  expect(popover()?.textContent).toContain("380K");
+
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(popover()).toBeNull());
 });
 
 test("an estimate is said to be one", async () => {
   await open(withContext({ used_tokens: 120000, limit_tokens: 500000, estimate: true }));
-  expect(line()?.textContent).toBe("About 120,000 of 500,000 tokens (24%)");
+  expect(gauge()?.getAttribute("aria-valuetext")).toBe("About 120K of 500K tokens (24%)");
 });
 
 test("Compact asks Rust once; it is off while the chat answers, compacts or is empty", async () => {
@@ -163,7 +182,7 @@ test("Compact asks Rust once; it is off while the chat answers, compacts or is e
 
   await change(withContext({ compacting: true }));
   expect(compactButton()?.disabled).toBe(true);
-  expect(line()?.textContent).toBe(m.ask2_compacting());
+  expect(gauge()?.getAttribute("aria-valuetext")).toBe(m.ask2_compacting());
 
   await change(withContext({}), status(WORKING));
   await vi.waitFor(() => expect(compactButton()?.disabled).toBe(true));
@@ -213,28 +232,24 @@ test("the meter keeps its size with no limit, with numbers, with a checkpoint an
     bar: rect(document.querySelector("[data-assist] .bar")),
   });
   const before = measure();
-  expect(line()?.textContent).toBe("");
+  expect(gauge()?.getAttribute("aria-valuetext")).toBeNull();
   expect(gauge()?.getAttribute("aria-valuenow")).toBe("0");
 
   await change(withContext({}));
   expect(measure()).toEqual(before);
   await change(withContext({ checkpoint: true }));
   expect(measure()).toEqual(before);
-  expect(line()?.textContent).toBe(m.ask2_compacted_note());
+  expect(gauge()?.getAttribute("aria-valuetext")).toBe(m.ask2_compacted_note());
   await change(withContext({ compacting: true }));
   expect(measure()).toEqual(before);
-  expect(rect(line()).height).toBe(14);
 });
 
-test("long German and Russian lines stay in their slot and never widen the bar", async () => {
+test("long German and Russian states keep the bar intact without widening it", async () => {
   for (const locale of ["de", "ru"]) {
     await applyLanguage(locale);
     const screen = await open(withContext({ checkpoint: true }));
     const barBox = document.querySelector<HTMLElement>("[data-assist] .bar")!;
     expect(barBox.scrollWidth).toBeLessThanOrEqual(barBox.clientWidth);
-    expect(line()?.scrollWidth).toBeGreaterThan(0);
-    expect(getComputedStyle(line()!).textOverflow).toBe("ellipsis");
-    expect(rect(line()).height).toBe(14);
     await screen.unmount();
   }
 });
@@ -270,7 +285,7 @@ test("the meter reads the same in light and dark themes", async () => {
   for (const theme of ["dark", "light"]) {
     document.documentElement.dataset.theme = theme;
     const screen = await open(withContext({}));
-    expect(getComputedStyle(line()!).color).not.toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(ringButton()!).color).not.toBe("rgba(0, 0, 0, 0)");
     await screen.unmount();
   }
 });

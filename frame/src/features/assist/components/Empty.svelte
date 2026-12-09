@@ -9,20 +9,41 @@
     type PageAssistSuggestionV1,
   } from "$shared/ipc/bindings";
   import { availabilityView } from "../lib/faults";
+  import { ago } from "../lib/format";
   import { siteName, startsFor, suggestionGlyph, suggestionLabel } from "../lib/suggestions";
   import { ArrowRight01Icon, InformationCircleIcon } from "../lib/icons";
+  import type { AssistSession } from "../lib/assist-session.svelte";
   import "./assist.css";
 
   let {
+    session,
     status,
     onsuggest,
+    onhistory,
     onexit,
   }: {
+    session?: AssistSession;
     status: PageAssistStatusV1;
     onsuggest: (suggestion: PageAssistSuggestionV1) => void;
+    onhistory?: () => void;
     /** Arrow Down past the last start: back to the field. */
     onexit: () => void;
   } = $props();
+
+  $effect(() => {
+    void session?.space;
+    void session?.history();
+  });
+
+  const recent = $derived(
+    [...(session?.past ?? [])]
+      .sort(
+        (a, b) =>
+          Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
+          (b.updated_ms ?? 0) - (a.updated_ms ?? 0),
+      )
+      .slice(0, 5),
+  );
 
   const page = $derived(status.availability === "ready" ? status.page : null);
   const away = $derived(
@@ -61,6 +82,44 @@
 </script>
 
 <div class="start">
+  {#if session && recent.length > 0}
+    <section class="recent" aria-label={m.assist_history()}>
+      <div class="recent-head">
+        <span class="recent-title">{m.assist_history()}</span>
+        <div class="recent-actions">
+          {#if (session.past?.length ?? 0) > recent.length && onhistory}
+            <button type="button" class="recent-more" onclick={onhistory}>…</button>
+          {/if}
+          <button
+            type="button"
+            class="recent-new"
+            aria-label={m.assist_new()}
+            title={m.assist_new()}
+            onclick={() => {
+              void session?.newConversation();
+              onexit();
+            }}>+</button
+          >
+        </div>
+      </div>
+      <ul class="recent-list">
+        {#each recent as entry (entry.id)}
+          <li>
+            <button
+              type="button"
+              class="recent-row"
+              onclick={() => void session?.openPast(entry.id)}
+            >
+              <span class="recent-name">{entry.title || m.assist_history_untitled()}</span>
+              <span class="recent-age"
+                >{entry.updated_ms !== null ? ago(entry.updated_ms) : ""}</span
+              >
+            </button>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
   <span class="mark"><ZephiumTile size={36} /></span>
   <h3 class="greeting">{greeting}</h3>
   {#if starts.length}
@@ -108,15 +167,115 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    margin-block-start: auto;
+    inline-size: 100%;
+    min-block-size: 100%;
     padding: 0 2px 8px;
+  }
+
+  .recent {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-self: stretch;
+    margin-block-end: auto;
+    padding-block-end: 16px;
+  }
+
+  .recent-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2px;
+    color: var(--color-faint);
+    font-size: var(--text-label);
+  }
+
+  .recent-title {
+    font-weight: 500;
+  }
+
+  .recent-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .recent-new,
+  .recent-more {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 22px;
+    block-size: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control-compact);
+    background: transparent;
+    color: var(--color-muted);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .recent-new:hover,
+  .recent-more:hover {
+    background: var(--color-fill);
+    color: var(--color-text);
+  }
+
+  .recent-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0 -6px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .recent-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 30px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--radius-row);
+    background: transparent;
+    color: var(--color-label-secondary);
+    font: inherit;
+    font-size: var(--text-body);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .recent-row:hover,
+  .recent-row:focus-visible {
+    background: var(--row-active);
+    color: var(--color-text);
+  }
+
+  .recent-name {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .recent-age {
+    flex: none;
+    color: var(--color-faint);
+    font-size: var(--text-label);
   }
 
   .mark {
     display: block;
     inline-size: 36px;
     block-size: 36px;
-    margin-block-end: 14px;
+    margin-block: auto 14px;
   }
 
   .greeting {

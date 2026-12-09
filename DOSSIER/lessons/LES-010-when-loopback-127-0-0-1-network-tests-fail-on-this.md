@@ -2,7 +2,7 @@
 # LES-010 · When loopback (127.0.0.1) network tests fail on this PC while the code is unchan
 
 - kind: lesson
-- status: draft
+- status: approved
 - created: 2026-11-27T17:27:11+01:00
 - author: reynan
 - via: reynan-claude
@@ -11,9 +11,12 @@
 - topic: oauth,testing
 - tags: adguard,loopback,oauth,tests
 - related: FND-022
+- approved: 2026-12-07T19:27:46+01:00 by reynan
+- valid-from: 2026-12-07T19:27:46+01:00
 - history: 2026-11-27T17:27:11+01:00 reynan via reynan-claude: created
 - history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — field tags
 - history: 2026-12-01T21:03:45+01:00 reynan via reynan-claude: changed — related FND-022
+- history: 2026-12-07T19:27:46+01:00 reynan via reynan-claude: approved
 
 ## Statement
 

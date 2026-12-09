@@ -277,3 +277,66 @@ enforce them.
 PDF actions (T-597), attachments in `mail_send`, repeating events, attendees,
 Antigravity streaming, a macOS or Linux sandbox, and loading older messages in the
 panel.
+
+## 7. PDF actions (planned)
+
+Today Ask Zephium v2 only reads open PDFs (`pdf_list_open`, `pdf_read`, D10).
+Editing actions — **highlight**, **note**, **rotate**, **split**, and **merge**
+— live in the privileged frame (`frame/src/features/pdf/`, powered by `pdf-lib`,
+see [fork-pdf-reader.md](fork-pdf-reader.md)), while tool admission and
+permission rules live in Rust (`desktop/src/pdf.rs` and
+`crates/zephium-work-composition/src/page_assist/permission.rs`).
+
+### Options
+
+- **Option A — Rust-admitted event bridge to the frame (`pdf-lib`) (Recommended):**
+  1. **Admission in Rust first:** the assistant proposes a typed PDF tool call
+     (`pdf_highlight`, `pdf_add_note`, `pdf_rotate`, `pdf_split`, `pdf_merge`)
+     referencing an open `document_id` (never arbitrary file paths). Rust checks
+     profile ownership, `private_in_front()`, taint, and D6 permission rules
+     (`change` for highlight/note/rotate; `destructive` or explicit-confirm for
+     split/merge if creating new files or overwriting).
+  2. **Permission card before execution:** before emitting the bridge request,
+     the Ask permission card shows the exact document filename, page range /
+     target pages, and action summary (e.g. "Rotate pages 2–3 by 90° in
+     `report.pdf`"). Nothing touches the PDF until Rust records approval.
+  3. **Request / response protocol:** Rust emits a single-use correlation id
+     (`zephium:pdf-action-request` with `{ request_id, document_id, action }`)
+     to the main frame and waits with a bounded timeout (e.g. 15 s). The frame
+     runs the `pdf-lib` operation in memory, updates the viewer state (unsaved
+     dirty buffer, or hands bytes back via bounded chunked IPC for Save As), and
+     answers once via `assist_pdf_action_result(request_id, outcome)`. Unknown,
+     expired, or duplicate `request_id` responses are refused in Rust.
+  4. **Private-window exclusion:** `desktop/src/pdf.rs` tags each open
+     `document_id` with its profile and `is_private: bool`. Both
+     `pdf_list_open` and every PDF action tool refuse any private `document_id`
+     and refuse whenever `private_in_front()` is true.
+  5. **Undo:** the frame keeps an in-memory per-document undo snapshot (bounded
+     to the previous state / last N edits in `pdf-lib` before Save), so
+     highlight, note, and rotate can be undone in one click from the Ask
+     `ToolBlock` or viewer Undo without touching disk. Split and merge produce
+     a new unsaved document / Save As dialog (never silently overwriting the
+     original file on disk).
+- **Option B — Pure-Rust PDF editing via `lopdf`:**
+  - Keeps execution entirely in Rust with no frame bridge, avoiding UI round
+    trips, **but** `lopdf` lacks high-level annotation/highlight/note layout
+    helpers compared to `pdf-lib`, would duplicate the viewer's existing
+    `pdf-lib` pipeline, and would still need to notify the frame to reload the
+    rendered canvas.
+
+### Recommendation
+
+Choose **Option A (Rust-admitted frame bridge)** for highlight, note, rotate,
+split, and merge: it reuses the viewer's existing `pdf-lib` code, keeps all
+authorization in Rust, never overwrites files on disk without a Save/Save As
+action, and gives instant visual feedback in the open PDF tab.
+
+### Questions for the person (before splitting `T-597`)
+
+1. Should AI PDF edits (**highlight**, **note**, **rotate**) modify only the
+   open in-memory buffer (you click **Save** when ready), or auto-save back to
+   disk? *(Recommended: in-memory buffer only; never auto-overwrite disk files.)*
+2. Should **split** and **merge** open the native **Save As** dialog or open
+   the resulting PDF as a new unsaved tab first? *(Recommended: new unsaved tab
+   first so you can inspect it before saving.)*
+

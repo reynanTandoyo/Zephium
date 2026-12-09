@@ -11,10 +11,12 @@
   let {
     session,
     onwork,
+    onhistory,
     onexit,
   }: {
     session: AssistSession;
     onwork: (work: string) => void;
+    onhistory?: () => void;
     /** Leaves the starts for the field below. */
     onexit: () => void;
   } = $props();
@@ -84,8 +86,10 @@
         <span class="sr-only" role="status">{m.panel_loading()}</span>
       {:else if messages.length === 0 && session.status}
         <Empty
+          {session}
           status={session.status}
           onsuggest={(suggestion) => void session.ask("", suggestion)}
+          {onhistory}
           {onexit}
         />
       {:else}

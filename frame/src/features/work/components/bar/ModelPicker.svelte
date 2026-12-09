@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Popover } from "bits-ui";
-  import { onDestroy, tick, untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import type { WorkModelEntry, WorkModelProvider, WorkModelReasoning } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
   import {
@@ -33,10 +33,10 @@
     Tick02Icon,
   } from "../../lib/icons";
   import * as m from "$shared/i18n/messages";
-  import { nearestEffort } from "./ModelEffort.svelte";
   import ModelAsk from "./ModelAsk.svelte";
   import ModelCard, { type CardSubject } from "./ModelCard.svelte";
   import ModelRail, { type Seat, type View } from "./ModelRail.svelte";
+  import { groupModelOptions, nearestEffort, type ModelOption } from "./model-variants";
   import { tiers } from "./model-tier";
   import "$shared/ui/Menu/popover.css";
   import "$shared/ui/Shine/shine.css";
@@ -76,7 +76,7 @@
   const groups = $derived(pickerGroups(models, role, session?.endpoint ?? []));
   const tierOf = $derived(tiers(groups.ready));
 
-  type Item = { id: string; entry: WorkModelEntry };
+  type Item = ModelOption;
   type Section = { key: string; label: string; provider: WorkModelProvider; items: Item[] };
 
   const nameOf = (provider: WorkModelProvider) =>
@@ -111,7 +111,10 @@
 
   /** The sheet is as tall as its longest list needs, so it holds still as providers are chosen and searched. */
   const sheetHeight = $derived.by(() => {
-    const rows = Math.max(0, ...groups.ready.map((group) => group.entries.length));
+    const rows = Math.max(
+      0,
+      ...groups.ready.map((group) => groupModelOptions(group.entries, chosen).length),
+    );
     // The rail's own height: its padding, then a seat and a gap for each.
     const rail = 26 + seats.length * 34;
     return Math.min(520, Math.max(rail, 148 + 34 * rows));
@@ -140,16 +143,17 @@
       : null;
     return groups.ready
       .filter((group) => spanning || group.provider === shown)
-      .map((group) => ({
-        key: group.provider,
-        label: nameOf(group.provider),
-        provider: group.provider,
-        items: group.entries
-          .filter((entry) =>
-            matched ? matched.has(entry.id) : shown !== "favourites" || starred.has(entry.id),
-          )
-          .map((entry) => ({ id: entry.id, entry })),
-      }))
+      .map((group) => {
+        const filtered = group.entries.filter((entry) =>
+          matched ? matched.has(entry.id) : shown !== "favourites" || starred.has(entry.id),
+        );
+        return {
+          key: group.provider,
+          label: nameOf(group.provider),
+          provider: group.provider,
+          items: groupModelOptions(filtered, chosen),
+        };
+      })
       .filter((section) => section.items.length);
   });
   const hits = $derived(searching ? new Set(sections.map((section) => section.provider)) : null);
@@ -161,16 +165,42 @@
   const home = $derived(items.find((item) => item.id === chosen)?.id ?? items[0]?.id ?? null);
   const focus = $derived(items.find((item) => item.id === active) ?? null);
 
+  /** The grouped option for the active model when thinking levels are separate entries. */
+  const currentGroup = $derived.by(() => {
+    if (!current) return null;
+    const group = groups.ready.find((row) => row.provider === current.model.provider);
+    if (!group) return null;
+    return (
+      groupModelOptions(group.entries, chosen).find(
+        (option) =>
+          option.variants !== null &&
+          Object.values(option.variants).some((variant) => variant?.id === current.id),
+      ) ?? null
+    );
+  });
+
   /** The effort the person last set while the menu is open, ahead of Rust's answer. */
   let intent = $state<WorkModelReasoning | null>(null);
-  const levels = $derived(effortLevels(models, chosen));
+  const levels = $derived(currentGroup ? currentGroup.levels : effortLevels(models, chosen));
   const effort = $derived<WorkModelReasoning | null>(
-    levels.length ? (intent ? nearestEffort(levels, intent) : (models?.effort ?? null)) : null,
+    currentGroup
+      ? (currentGroup.activeLevel ?? levels[0] ?? null)
+      : levels.length
+        ? intent
+          ? nearestEffort(levels, intent)
+          : (models?.effort ?? null)
+        : null,
   );
 
   const card = $derived.by<CardSubject | null>(() => {
     if (!current) return null;
-    return { entry: current, tier: tierOf[current.id] ?? null, levels, effort };
+    return {
+      entry: current,
+      label: currentGroup?.label,
+      tier: tierOf[current.id] ?? null,
+      levels,
+      effort,
+    };
   });
 
   /**
@@ -202,58 +232,16 @@
   /** No model can run yet: the one thing to do is add a key, so the control is that, not a menu. */
   const keyless = $derived(!!models && leadMissing);
 
-  /** The card shows the effort control until it is put away: by Escape, a click elsewhere, or a rest. */
-  let effortOpen = $state(false);
-  let pill = $state<HTMLElement>();
-  let fold: ReturnType<typeof setTimeout> | undefined;
-  /** The thumb is in the person's hand. */
-  let held = false;
-  /** The level was changed since the control opened. */
-  let changed = false;
-  let stirredAt = 0;
-  /** The menu closed on a choice or Escape: the person is mid-sentence, so the words get the focus back. */
   let toWords = false;
-  const IDLE = 3000;
-  const SETTLED = 1600;
-
-  function putAway() {
-    clearTimeout(fold);
-    changed = false;
-    if (!effortOpen) return;
-    effortOpen = false;
-    if (main?.contains(document.activeElement)) void tick().then(() => pill?.focus());
-  }
-
-  /** The control turns back to the model once it has been left alone a while; never under a hand. */
-  function rest() {
-    clearTimeout(fold);
-    if (effortOpen && !held) fold = setTimeout(putAway, changed ? SETTLED : IDLE);
-  }
-
-  function toggleEffort() {
-    if (effortOpen) {
-      putAway();
-      return;
-    }
-    effortOpen = true;
-    rest();
-  }
-
-  /** Any use of the control keeps it open a while longer. */
-  function stirred() {
-    const now = performance.now();
-    if (now - stirredAt < 300) return;
-    stirredAt = now;
-    rest();
-  }
 
   function chose(level: WorkModelReasoning) {
+    const variant = currentGroup?.variants?.[level];
+    if (variant) {
+      if (variant.id !== chosen && !session?.busy) void session?.choose(role, variant.id);
+      return;
+    }
     void setEffort(level);
-    changed = true;
-    rest();
   }
-
-  onDestroy(() => clearTimeout(fold));
 
   function reset() {
     query = "";
@@ -261,10 +249,6 @@
     active = null;
     intent = null;
     picked = null;
-    clearTimeout(fold);
-    effortOpen = false;
-    changed = false;
-    held = false;
   }
 
   /** The person was writing: whatever closes the menu hands the focus back to the words, never to nothing. */
@@ -425,7 +409,6 @@
     const onButton = target instanceof HTMLButtonElement;
     if (
       !inField &&
-      !effortOpen &&
       event.key.length === 1 &&
       event.key !== " " &&
       !event.metaKey &&
@@ -468,11 +451,6 @@
   }
 
   function escape(event: KeyboardEvent) {
-    if (effortOpen) {
-      event.preventDefault();
-      putAway();
-      return;
-    }
     if (searchOpen) {
       event.preventDefault();
       closeSearch();
@@ -666,15 +644,7 @@
             </div>
           </div>
           {#if card}
-            <ModelCard
-              subject={card}
-              expanded={effortOpen}
-              region="{uid}-effort"
-              bind:pill
-              ontoggle={toggleEffort}
-              onEffort={chose}
-              onstir={stirred}
-            />
+            <ModelCard subject={card} onEffort={chose} />
           {/if}
           {#if seat && seat.standing !== "ready" && !searching}
             <ModelAsk
@@ -733,7 +703,11 @@
                       aria-disabled={(!!session?.busy && session.busy !== "effort") || undefined}
                     >
                       <span class="option-name"
-                        >{searching ? entryLabel(item.entry) : modelName(item.entry)}</span
+                        >{searching
+                          ? item.label
+                          : item.variants
+                            ? item.label
+                            : modelName(item.entry)}</span
                       >
                       <span class="slot">
                         <span class="check" aria-hidden="true"
@@ -779,20 +753,9 @@
   </Popover.Root>{/if}
 
 <svelte:window
-  onpointerup={() => {
-    if (!held) return;
-    held = false;
-    rest();
-  }}
   onpointerdowncapture={(event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
-    if (effortOpen) {
-      if (target.closest("[role=slider]")) {
-        held = true;
-        clearTimeout(fold);
-      } else if (!target.closest("section[data-face]")) putAway();
-    }
     // An empty search that is clicked away from puts itself away.
     if (searchOpen && !query.trim() && target.closest(".model-menu") && !target.closest(".head"))
       closeSearch();

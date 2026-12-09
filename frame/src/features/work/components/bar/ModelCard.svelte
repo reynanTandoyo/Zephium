@@ -4,6 +4,7 @@
 
   export type CardSubject = {
     entry: WorkModelEntry;
+    label?: string;
     tier: Tier | null;
     levels: readonly WorkModelReasoning[];
     effort: WorkModelReasoning | null;
@@ -13,33 +14,20 @@
 <script lang="ts">
   import { contextSize, dollars, effortName, entryLabel, isApp, providerName } from "$domain/ai";
   import Icon from "$shared/ui/Icon";
+  import Menu, { type MenuEntry } from "$shared/ui/Menu";
   import ProviderMark from "$shared/ui/ProviderMark";
   import * as m from "$shared/i18n/messages";
   import { ArrowDown01Icon } from "../../lib/icons";
-  import ModelEffort from "./ModelEffort.svelte";
   import ModelEffortMark from "./ModelEffortMark.svelte";
   import "$shared/ui/Button/control.css";
   import "$shared/ui/Shine/shine.css";
 
   let {
     subject,
-    expanded,
-    region,
-    ontoggle,
     onEffort,
-    onstir,
-    pill = $bindable(),
   }: {
     subject: CardSubject;
-    /** The card shows the effort control in place of the model. */
-    expanded: boolean;
-    /** The id of the face the effort button opens. */
-    region: string;
-    ontoggle: () => void;
     onEffort: (level: WorkModelReasoning) => void;
-    /** Something is happening in the effort control: the person is still using it. */
-    onstir?: () => void;
-    pill?: HTMLElement;
   } = $props();
 
   const CHARACTERS: Record<Tier, () => string> = {
@@ -48,7 +36,7 @@
     flagship: m.model_character_flagship,
   };
 
-  const name = $derived(entryLabel(subject.entry));
+  const name = $derived(subject.label ?? entryLabel(subject.entry));
 
   /** What the model is like, then only what limits it. */
   const character = $derived.by(() => {
@@ -74,27 +62,19 @@
   );
 
   const live = $derived(subject.levels.length > 1 && subject.effort !== null);
-
-  /** The control is built while it shows and for the moment it leaves, so its orb never turns unseen. */
-  let built = $state(false);
-  let face = $state<HTMLElement>();
-  $effect(() => {
-    if (expanded && built)
-      face?.querySelector<HTMLElement>('[role="slider"]')?.focus({ preventScroll: true });
-  });
-  $effect(() => {
-    if (expanded) {
-      built = true;
-      return;
-    }
-    const timer = setTimeout(() => (built = false), 360);
-    return () => clearTimeout(timer);
-  });
+  const effortEntries = $derived<MenuEntry[]>(
+    subject.levels.map((level) => ({
+      kind: "item",
+      id: level,
+      label: effortName(level),
+      checked: level === subject.effort,
+      radio: true,
+    })),
+  );
 </script>
 
-<!-- One card, two faces: the model, or how long it thinks. They never show together. -->
-<section class="card" aria-label={name} data-face={expanded ? "effort" : "model"}>
-  <div class="face model" inert={expanded}>
+<section class="card" aria-label={name}>
+  <div class="face model">
     {#key subject.entry.id}<div class="identity" aria-hidden="true">
         <span class="tile ui-shine"
           ><ProviderMark provider={subject.entry.model.provider} size={20} /></span
@@ -108,38 +88,25 @@
           {#if character}<span class="character">{character}</span>{/if}
         </span>
       </div>{/key}
-    {#if live && subject.effort}<button
-        bind:this={pill}
-        type="button"
-        class="pill ui-control ui-shine ui-shine-press"
-        aria-expanded={expanded}
-        aria-controls={region}
-        aria-label={m.model_effort_choose({ level: effortName(subject.effort) })}
-        onclick={ontoggle}
+    {#if live && subject.effort}
+      <Menu
+        label={m.model_effort_choose({ level: effortName(subject.effort) })}
+        entries={effortEntries}
+        align="end"
+        triggerClass="pill ui-control ui-shine ui-shine-press"
+        onselect={(id) => onEffort(id as WorkModelReasoning)}
       >
-        <span class="pill-mark"
-          ><ModelEffortMark levels={subject.levels} level={subject.effort} /></span
-        >
-        <span class="pill-label" data-level={subject.effort}>{effortName(subject.effort)}</span>
-        <span class="pill-chevron"><Icon icon={ArrowDown01Icon} size={12} strokeWidth={2.2} /></span
-        >
-      </button>{:else}<span class="pace">{m.model_effort_fixed()}</span>{/if}
-  </div>
-  <div
-    class="face effort"
-    id={region}
-    role="presentation"
-    inert={!expanded}
-    bind:this={face}
-    onpointerdown={onstir}
-    onpointermove={onstir}
-    onkeydown={onstir}
-  >
-    {#if built}<ModelEffort
-        levels={subject.levels}
-        value={subject.effort}
-        onchange={onEffort}
-      />{/if}
+        {#snippet trigger()}
+          <span class="pill-mark"
+            ><ModelEffortMark levels={subject.levels} level={subject.effort!} /></span
+          >
+          <span class="pill-label" data-level={subject.effort}>{effortName(subject.effort!)}</span>
+          <span class="pill-chevron"
+            ><Icon icon={ArrowDown01Icon} size={12} strokeWidth={2.2} /></span
+          >
+        {/snippet}
+      </Menu>
+    {:else}<span class="pace">{m.model_effort_fixed()}</span>{/if}
   </div>
 </section>
 
@@ -167,21 +134,6 @@
 
   .model {
     padding-inline: 12px 10px;
-  }
-
-  .effort {
-    opacity: 0;
-    transform: translateY(6px) scale(0.98);
-  }
-
-  .card[data-face="effort"] .model {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.98);
-  }
-
-  .card[data-face="effort"] .effort {
-    opacity: 1;
-    transform: none;
   }
 
   .identity {
@@ -250,7 +202,7 @@
     white-space: nowrap;
   }
 
-  .pill {
+  .card :global(.pill) {
     --alive-a: color-mix(in oklab, var(--color-soft-sky) 66%, var(--color-text));
     --alive-b: color-mix(in oklab, var(--color-soft-lilac) 66%, var(--color-text));
 
@@ -259,7 +211,7 @@
     color: var(--color-muted);
   }
 
-  .pill:hover {
+  .card :global(.pill:hover) {
     color: var(--color-text);
   }
 
@@ -308,11 +260,6 @@
 
     .face {
       transition: opacity var(--motion-fast) linear;
-    }
-
-    .effort,
-    .card[data-face="effort"] .model {
-      transform: none;
     }
   }
 </style>

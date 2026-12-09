@@ -222,7 +222,12 @@
       {:else}
         <ChatTabs {session} />
         <SessionStatus {session} />
-        <Thread {session} onwork={(work) => void openWork(work)} onexit={() => composer?.focus()} />
+        <Thread
+          {session}
+          onwork={(work) => void openWork(work)}
+          onhistory={() => (view = "history")}
+          onexit={() => composer?.focus()}
+        />
       {/if}
       <!-- A zero-height layer: the notice hangs over the end of the thread, so
            neither the thread nor the composer moves when it comes or goes. -->

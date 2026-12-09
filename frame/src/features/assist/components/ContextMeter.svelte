@@ -1,6 +1,6 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
-  import { getLocale } from "$shared/i18n/runtime";
+  import { formatCompactTokens } from "$shared/lib/tokens";
   import IconButton from "$shared/ui/IconButton";
   import ArrowShrink02Icon from "@hugeicons/core-free-icons/ArrowShrink02Icon";
   import type { AssistSession } from "../lib/assist-session.svelte";
@@ -15,15 +15,22 @@
     onfault?: (message: string | null) => void;
   } = $props();
 
+  const popoverId = $props.id();
+  const RADIUS = 7;
+  const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+
   // The numbers are Rust's; the frame only formats them and takes the percent.
   const context = $derived(session.context);
   const known = $derived(context.limit_tokens > 0);
   const percent = $derived(
     known ? Math.min(100, Math.round((context.used_tokens / context.limit_tokens) * 100)) : 0,
   );
-  const format = $derived(new Intl.NumberFormat(getLocale(), { notation: "standard" }));
-  const used = $derived(format.format(context.used_tokens));
-  const limit = $derived(format.format(context.limit_tokens));
+  const dashOffset = $derived(CIRCUMFERENCE * (1 - percent / 100));
+  const used = $derived(formatCompactTokens(context.used_tokens));
+  const limit = $derived(formatCompactTokens(context.limit_tokens));
+  const free = $derived(
+    known ? formatCompactTokens(Math.max(0, context.limit_tokens - context.used_tokens)) : "—",
+  );
   const numbers = $derived(
     !known
       ? ""
@@ -31,10 +38,6 @@
         ? m.ask2_context_estimate({ used, limit, percent: String(percent) })
         : m.ask2_context_used({ used, limit, percent: String(percent) }),
   );
-  /**
-   * One line, always in the same slot: what is happening, a quiet note about a
-   * checkpoint, or the numbers. A checkpoint keeps the numbers in the tooltip.
-   */
   const line = $derived(
     context.compacting
       ? m.ask2_compacting()
@@ -45,6 +48,27 @@
   const blocked = $derived(
     session.busy || context.compacting || session.conversation.messages.length === 0,
   );
+
+  let open = $state(false);
+  let root = $state<HTMLElement>();
+
+  $effect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (root && event.target instanceof Node && !root.contains(event.target)) {
+        open = false;
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") open = false;
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  });
 
   async function compact() {
     if (blocked) return;
@@ -61,8 +85,16 @@
   }
 </script>
 
-<div class="meter">
-  <div class="body">
+<div class="meter" bind:this={root}>
+  <button
+    type="button"
+    class="ring-btn"
+    aria-label={m.ask2_context_label()}
+    aria-expanded={open}
+    aria-controls={open ? popoverId : undefined}
+    title={line || m.ask2_context_label()}
+    onclick={() => (open = !open)}
+  >
     <span
       class="gauge"
       role="progressbar"
@@ -72,10 +104,21 @@
       aria-valuenow={percent}
       aria-valuetext={line || undefined}
     >
-      <span class="fill" style:inline-size="{percent}%"></span>
+      <svg class="ring" viewBox="0 0 20 20" aria-hidden="true">
+        <circle class="track" cx="10" cy="10" r={RADIUS} />
+        <circle
+          class="progress"
+          cx="10"
+          cy="10"
+          r={RADIUS}
+          stroke-dasharray={CIRCUMFERENCE}
+          stroke-dashoffset={dashOffset}
+          transform="rotate(-90 10 10)"
+        />
+      </svg>
     </span>
-    <span class="line" title={numbers || undefined}>{line}</span>
-  </div>
+  </button>
+
   <span title={m.ask2_compact_hint()}>
     <IconButton
       icon={ArrowShrink02Icon}
@@ -86,62 +129,208 @@
       onclick={() => void compact()}
     />
   </span>
+
+  {#if open}
+    <div id={popoverId} class="popover" role="dialog" aria-label={m.ask2_context_label()}>
+      <div class="pop-head">{m.ask2_context_label()}</div>
+      <div class="pop-summary">
+        <span class="pop-pct">{percent}%</span>
+        <span class="pop-of">{known ? `${used} / ${limit}` : "—"}</span>
+      </div>
+      <div class="bar-track" aria-hidden="true">
+        <div class="bar-fill" style:inline-size="{percent}%"></div>
+      </div>
+      {#if known}
+        <div class="pop-rows">
+          <div class="pop-row">
+            <span class="pop-dot used" aria-hidden="true"></span>
+            <span class="pop-key">{context.estimate ? "~" : ""}{used}</span>
+            <span class="pop-val">{limit}</span>
+          </div>
+          <div class="pop-row">
+            <span class="pop-dot free" aria-hidden="true"></span>
+            <span class="pop-key">Free</span>
+            <span class="pop-val">{free}</span>
+          </div>
+        </div>
+      {/if}
+      {#if context.compacting || context.checkpoint}
+        <p class="pop-note">{context.compacting ? m.ask2_compacting() : m.ask2_compacted_note()}</p>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
-  /* Fixed height and a stable slot: the words change, the box does not. */
   .meter {
+    position: relative;
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 2px;
     flex: 1 1 0;
     min-inline-size: 0;
     block-size: 28px;
   }
 
-  .body {
-    display: flex;
-    flex: 1 1 0;
-    flex-direction: column;
-    justify-content: center;
-    gap: 3px;
-    min-inline-size: 0;
+  .ring-btn {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 26px;
+    block-size: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control-compact);
+    background: transparent;
+    color: var(--color-muted);
+    cursor: pointer;
   }
 
-  .line {
-    display: block;
-    block-size: 14px;
-    overflow: hidden;
-    color: var(--color-faint);
-    font-size: var(--text-label);
-    line-height: 14px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .ring-btn:hover {
+    background: var(--color-fill);
+    color: var(--color-text);
+  }
+
+  .ring-btn:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
   }
 
   .gauge {
-    display: block;
-    block-size: 3px;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 18px;
+    block-size: 18px;
+  }
+
+  .ring {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+
+  .track,
+  .progress {
+    fill: none;
+    stroke-width: 2.25;
+  }
+
+  .track {
+    stroke: var(--color-fill);
+  }
+
+  .progress {
+    stroke: currentcolor;
+    stroke-linecap: round;
+    transition: stroke-dashoffset var(--motion-base) var(--ease-out);
+  }
+
+  .popover {
+    position: absolute;
+    inset-block-end: calc(100% + 8px);
+    inset-inline-end: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    inline-size: 220px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-menu);
+    background: var(--color-surface-elevated);
+    box-shadow: var(--shadow-menu);
+    color: var(--color-text);
+  }
+
+  .pop-head {
+    color: var(--color-faint);
+    font-size: var(--text-label);
+    line-height: 1.2;
+  }
+
+  .pop-summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: var(--text-body);
+  }
+
+  .pop-pct {
+    font-weight: 600;
+  }
+
+  .pop-of {
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
+  .bar-track {
+    block-size: 4px;
     border-radius: 2px;
     background: var(--color-fill);
     overflow: hidden;
   }
 
-  .fill {
-    display: block;
+  .bar-fill {
     block-size: 100%;
     border-radius: inherit;
     background: var(--color-muted);
     transition: inline-size var(--motion-base) var(--ease-out);
   }
 
+  .pop-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--text-label);
+  }
+
+  .pop-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pop-dot {
+    inline-size: 6px;
+    block-size: 6px;
+    border-radius: 999px;
+    flex: none;
+  }
+
+  .pop-dot.used {
+    background: var(--color-muted);
+  }
+
+  .pop-dot.free {
+    background: var(--color-fill);
+  }
+
+  .pop-key {
+    color: var(--color-text);
+  }
+
+  .pop-val {
+    margin-inline-start: auto;
+    color: var(--color-muted);
+  }
+
+  .pop-note {
+    margin: 0;
+    color: var(--color-faint);
+    font-size: var(--text-label);
+    line-height: 1.3;
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    .fill {
+    .progress,
+    .bar-fill {
       transition: none;
     }
   }
 
-  :global(:root[data-reduce-motion="true"]) .fill {
+  :global(:root[data-reduce-motion="true"]) .progress,
+  :global(:root[data-reduce-motion="true"]) .bar-fill {
     transition: none;
   }
 </style>

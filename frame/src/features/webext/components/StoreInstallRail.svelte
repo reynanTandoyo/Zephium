@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Delete02Icon, Download01Icon } from "@hugeicons/core-free-icons";
+  import { CheckmarkCircle02Icon, Delete02Icon, Download01Icon } from "@hugeicons/core-free-icons";
   import { extensions } from "$domain/extensions";
   import { tabs } from "$domain/tabs";
   import { surface } from "$domain/surface";
@@ -57,7 +57,7 @@
           void webext.uninstall(installed.id);
         }}
       >
-        <Icon icon={Delete02Icon} size={16} />
+        <Icon icon={armed ? Delete02Icon : CheckmarkCircle02Icon} size={16} />
       </button>
     {:else if listing}
       <button
