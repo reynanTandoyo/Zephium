@@ -12891,6 +12891,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Sundays and official non-working public holidays for the detected region/timezone render in red across Calendar views without marking observances.
 - note (2026-12-09, reynan-claude): added
 
+### T-689 · Fix extension worker hang and crash on chrome-extension:// tabs
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: crates/zephium-webext-windows,crates/zephium-webext,desktop/src
+- why: User Windows QA (2026-12-09, batch12): app crashed/exited unsuccessfully ('Native extension operation timed out' / 'native=false') after Bitwarden opened a chrome-extension:// tab.
+- summary: Diagnose and fix the Windows WebView2 extension worker hang/crash triggered by extension-opened chrome-extension:// tabs (Bitwarden Unlock account / passkey popouts) so extension operations and shutdown never time out.
+- files: crates/zephium-webext-windows,crates/zephium-webext,desktop/src
+- accept: Opening Bitwarden Unlock account or passkey chrome-extension:// tabs renders cleanly and never hangs the native extension worker or crashes Zephium.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
