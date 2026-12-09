@@ -12821,6 +12821,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The 4 mode icons sit at the same consistent top inset in Browse (beside panels) and Mail compact rails.
 - note (2026-12-09, reynan-claude): added
 
+### T-682 · Polish Mail MessageList UI and fix base64/QP/CSS snippets
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/mail,crates/zephium-mail
+- why: User Windows QA (2026-12-09, batch12, media_1796849272701_e72ab7ee.jpg): Mail list UI looks unpolished and fresh syncs still show raw base64, quoted-printable (=20/=DF), and CSS in snippets.
+- summary: Redesign/polish MessageList visual hierarchy (row dividers, sender/subject/snippet typography, spacing, unread/thread indicators) and fix mime.rs snippet decoding for base64, quoted-printable (=XX), and CSS style blocks.
+- files: frame/src/features/mail/components/MessageList.svelte,frame/src/features/mail/components/MailPage.svelte,crates/zephium-mail/src/mime.rs
+- accept: Freshly synced mail shows clean decoded snippets without base64/QP/CSS leaks, and MessageList has crisp hierarchy, spacing, and dividers.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
