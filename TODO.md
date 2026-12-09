@@ -12619,6 +12619,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Installing/enabling a VPN extension makes it obvious why it is or isn't active in the extension bar beside Bitwarden.
 - note (2026-12-09, reynan-claude): added
 
+### T-666 · Decode quoted-printable and base64 in Mail list snippets
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: crates/zephium-mail,desktop/src
+- why: User Windows QA (2026-12-09, batch10, media_1796839397480_28b8ebe2.jpg): message snippets in Mail's left list display undecoded quoted-printable and base64 strings.
+- summary: Decode quoted-printable and base64 transfer-encoded text before generating Mail list snippets.
+- files: crates/zephium-mail/,desktop/src/mail.rs
+- accept: Mail list snippets show readable decoded text rather than =3D/=C3=BC quoted-printable or raw base64.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
