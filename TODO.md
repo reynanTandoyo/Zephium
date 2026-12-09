@@ -12667,6 +12667,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Password fields in AddAccountForm / AccountEditor include an accessible show/hide toggle button that switches between masked and plain text.
 - note (2026-12-09, reynan-claude): added
 
+### T-668 · Add SMTP port 25 STARTTLS fallback to mail endpoint probing
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: crates/zephium-mail
+- why: User Windows QA (2026-12-09, batch11, media_1796844439927_f8ba8a49.png, media_1796844511416_c2945903.png): probe_domain_endpoints only probes SMTP 465/587, so domains like bub-agema.de (IMAP 993 + SMTP 25 STARTTLS) fail auto-discovery.
+- summary: Add SMTP port 25 (STARTTLS) fallback to probe_domain_endpoints after 465/587, and avoid discarding a working IMAP endpoint if SMTP probing fails.
+- files: crates/zephium-mail/src/autoconfig.rs
+- accept: probe_domain_endpoints discovers IMAP 993/143 and SMTP 25 STARTTLS for MX hosts where 465/587 are closed, covered by unit tests.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
