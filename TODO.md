@@ -12697,6 +12697,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Empty or br-only HTML messages in ReadingPane do not render a thin white strip.
 - note (2026-12-09, reynan-claude): added
 
+### T-671 · Remove extension pin button; tie sidebar visibility to active toggle
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/settings,frame/src/features/extensions
+- why: User Windows QA (2026-12-09, batch11, media_1796844864103_0b2a65bd.png): separate pin icon on extension cards hides active extensions like NordVPN from the left sidebar.
+- summary: Remove the pin button on extension cards in Settings and make the active toggle control both extension activation and left-sidebar visibility (enabled = shown, disabled = deactivated and hidden).
+- files: frame/src/features/settings/components/PasswordManagerCard.svelte,frame/src/features/settings/components/PasswordManagerGroup.svelte,frame/src/features/extensions/components/PinnedExtensions.svelte
+- accept: Extension cards no longer render a pin button; enabling an extension shows its icon in the left sidebar and disabling it deactivates and hides it.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
