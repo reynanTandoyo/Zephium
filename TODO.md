@@ -12598,6 +12598,26 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Adding an email whose mail server is the MX host (e.g. bub-agema.de) discovers or falls back to the MX host instead of only non-existent imap.<domain>/smtp.<domain>.
 - note (2026-12-09, reynan-claude): added
 
+### T-664 · Switch to Browse when opening Web Store from Settings Add-extension buttons
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: frame/src/features/settings
+- why: User Windows QA (2026-12-09, batch10): clicking Add a VPN extension / Add a password manager from Settings while previously in Calendar/Mail/Work returns to that mode instead of Browse.
+- summary: Switch to Browse mode when opening Chrome Web Store from Settings Add-extension buttons so the store tab is shown instead of returning to Calendar/Mail/Work.
+- files: frame/src/features/settings/components/VpnGroup.svelte,frame/src/features/settings/components/PasswordManagersGroup.svelte
+- accept: Clicking Add a VPN extension or Add a password manager in Settings switches to Browse and focuses the Chrome Web Store tab even if Settings was opened from Calendar, Mail, or Work.
+- note (2026-12-09, reynan-claude): added
+
+### T-665 · Clarify VPN master switch vs card toggle and extension bar visibility
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: improvement · area: frame/src/features/settings,frame/src/features/dock
+- why: User Windows QA (2026-12-09, batch10, media_1796839579808_0c00085d.png): NordVPN card toggle looks ON while master VPN extensions switch is OFF, hiding NordVPN from the extension bar beside Bitwarden.
+- summary: Make master VPN/Password-manager switch state and extension toolbar visibility clear when an extension is installed (e.g. auto-enable or disable card controls when master is off).
+- files: frame/src/features/settings/components/VpnGroup.svelte,frame/src/features/settings/components/PasswordManagersGroup.svelte
+- accept: Installing/enabling a VPN extension makes it obvious why it is or isn't active in the extension bar beside Bitwarden.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
