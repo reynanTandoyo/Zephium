@@ -12861,6 +12861,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: New/Edit event panel has a clean grouped layout, sticky Save/Cancel footer, and passes Calendar component tests and style checks.
 - note (2026-12-09, reynan-claude): added
 
+### T-686 · Add OpenStreetMap location autocomplete in Calendar EventEditor
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/calendar,desktop/src/calendar.rs
+- why: User Windows QA (2026-12-09, batch12): requested Google Calendar-style Location search autocomplete in EventEditor.
+- summary: Add debounced OpenStreetMap location search autocomplete to EventEditor's Location field (via a rate-limited Rust geocoding command) with a suggestion dropdown while preserving free-text input.
+- files: frame/src/features/calendar/components/EventEditor.svelte,desktop/src/calendar.rs
+- accept: Typing an address/place in EventEditor Location shows up to 5 OpenStreetMap suggestions in a dropdown; selecting one populates Location, and free-text still works.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
