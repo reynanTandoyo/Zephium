@@ -78,6 +78,9 @@ pub struct MailEngine {
     smtp: Arc<dyn SmtpSender>,
     tokens: Option<Arc<dyn AccessTokenSource>>,
     slots: Mutex<HashMap<String, Slot>>,
+    /// Dedicated interactive connection for `message()` so body loads never
+    /// queue behind folder syncs or background label counting.
+    read_slots: Mutex<HashMap<String, Slot>>,
 }
 
 impl std::fmt::Debug for MailEngine {
@@ -86,9 +89,9 @@ impl std::fmt::Debug for MailEngine {
     }
 }
 
-macro_rules! with_session {
-    ($engine:expr, $account:expr, |$session:ident| $operation:expr) => {{
-        let slot = $engine.slot(&$account.id)?;
+macro_rules! with_slot {
+    ($pool:expr, $engine:expr, $account:expr, |$session:ident| $operation:expr) => {{
+        let slot = MailEngine::slot_from($pool, &$account.id)?;
         let mut cached = slot.lock().await;
         cached.used = Some(Instant::now());
         let mut retried = false;
@@ -119,6 +122,12 @@ macro_rules! with_session {
                 Err(error) => break Err(error),
             }
         }
+    }};
+}
+
+macro_rules! with_session {
+    ($engine:expr, $account:expr, |$session:ident| $operation:expr) => {{
+        with_slot!(&$engine.slots, $engine, $account, |$session| $operation)
     }};
 }
 
@@ -205,6 +214,7 @@ impl MailEngine {
             smtp,
             tokens: None,
             slots: Mutex::new(HashMap::new()),
+            read_slots: Mutex::new(HashMap::new()),
         }
     }
 
@@ -232,8 +242,8 @@ impl MailEngine {
         }
     }
 
-    fn slot(&self, account_id: &str) -> Result<Slot> {
-        let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
+    fn slot_from(pool: &Mutex<HashMap<String, Slot>>, account_id: &str) -> Result<Slot> {
+        let mut slots = pool.lock().unwrap_or_else(PoisonError::into_inner);
         if !slots.contains_key(account_id) && slots.len() >= MAX_ACCOUNTS {
             return Err(MailError::Busy);
         }
@@ -254,14 +264,15 @@ impl MailEngine {
 
     /// Drops the account's cached connection (after removal or a password change).
     pub async fn forget(&self, account_id: &str) {
-        let slot = self
-            .slots
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(account_id);
-        if let Some(slot) = slot {
-            if let Some(session) = slot.lock().await.session.take() {
-                session.logout().await;
+        for pool in [&self.slots, &self.read_slots] {
+            let slot = pool
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(account_id);
+            if let Some(slot) = slot {
+                if let Some(session) = slot.lock().await.session.take() {
+                    session.logout().await;
+                }
             }
         }
     }
@@ -278,41 +289,44 @@ impl MailEngine {
     /// [`MailEngine::keep_alive`] at the given instant, so the idle time can be
     /// tested.
     pub async fn keep_alive_at(&self, account_id: &str, now: Instant) -> bool {
-        let slot = self
-            .slots
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(account_id)
-            .cloned();
-        let Some(slot) = slot else {
-            return false;
-        };
-        let Ok(mut cached) = slot.try_lock() else {
-            return false;
-        };
-        let idle = cached
-            .used
-            .is_some_and(|used| now.saturating_duration_since(used) > KEEP_ALIVE_IDLE);
-        if !idle {
-            return false;
+        let mut sent = false;
+        for pool in [&self.slots, &self.read_slots] {
+            let slot = pool
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(account_id)
+                .cloned();
+            let Some(slot) = slot else {
+                continue;
+            };
+            let Ok(mut cached) = slot.try_lock() else {
+                continue;
+            };
+            let idle = cached
+                .used
+                .is_some_and(|used| now.saturating_duration_since(used) > KEEP_ALIVE_IDLE);
+            if !idle {
+                continue;
+            }
+            let Some(session) = cached.session.as_mut() else {
+                continue;
+            };
+            let alive = session.noop().await.is_ok();
+            if alive {
+                cached.used = Some(now);
+            } else {
+                cached.session = None;
+            }
+            if cached
+                .session
+                .as_ref()
+                .is_some_and(ImapSession::is_poisoned)
+            {
+                cached.session = None;
+            }
+            sent = true;
         }
-        let Some(session) = cached.session.as_mut() else {
-            return false;
-        };
-        let alive = session.noop().await.is_ok();
-        if alive {
-            cached.used = Some(now);
-        } else {
-            cached.session = None;
-        }
-        if cached
-            .session
-            .as_ref()
-            .is_some_and(ImapSession::is_poisoned)
-        {
-            cached.session = None;
-        }
-        true
+        sent
     }
 
     /// Tests both servers with a password that is not stored yet.
@@ -406,7 +420,8 @@ impl MailEngine {
 
     /// One message with its body.
     pub async fn message(&self, account: &Account, folder: &str, uid: u32) -> Result<MessageBody> {
-        with_session!(self, account, |session| session.fetch_message(folder, uid))
+        with_slot!(&self.read_slots, self, account, |session| session
+            .fetch_message(folder, uid))
     }
 
     /// One attachment's bytes.

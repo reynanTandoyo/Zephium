@@ -394,7 +394,7 @@ async fn first_working(
 
 /// Fallback Thunderbird-style discovery when autoconfig XML does not answer:
 /// resolves MX records and probes standard IMAP (`993`/`143`) and SMTP
-/// (`465`/`587`) endpoints concurrently.
+/// (`465`/`587`, plus `25` `STARTTLS`) endpoints concurrently.
 pub async fn probe_domain_endpoints(domain: &str) -> Option<(Endpoint, Endpoint)> {
     let domain = domain.trim().to_ascii_lowercase();
     if !safe_domain(&domain) {
@@ -414,7 +414,11 @@ pub async fn probe_domain_endpoints(domain: &str) -> Option<(Endpoint, Endpoint)
         ),
         first_working(
             &smtp_hosts,
-            &[(465, Security::Tls), (587, Security::StartTls)],
+            &[
+                (465, Security::Tls),
+                (587, Security::StartTls),
+                (25, Security::StartTls),
+            ],
             b"220",
         ),
     )

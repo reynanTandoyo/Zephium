@@ -1072,6 +1072,67 @@ impl ImapSession {
         Ok(raw)
     }
 
+    /// Fetches multiple `BODY.PEEK[<section>]` parts for `uid` in a single `UID FETCH` round-trip.
+    async fn fetch_parts_selected(
+        &mut self,
+        uid: u32,
+        sections: &[(&str, usize)],
+    ) -> Result<Vec<Option<Vec<u8>>>> {
+        let mut results: Vec<Option<Vec<u8>>> = vec![None; sections.len()];
+        if sections.is_empty() {
+            return Ok(results);
+        }
+        let total_cap: u64 = sections
+            .iter()
+            .map(|&(_, cap)| cap as u64)
+            .fold(MAX_FETCH_OVERHEAD_BYTES, u64::saturating_add);
+        self.arm(total_cap);
+        let items = sections
+            .iter()
+            .map(|&(sec, _)| format!("BODY.PEEK[{sec}]"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let query = format!("(UID {items})");
+        let downloading = async {
+            let stream = timeout(
+                COMMAND_TIMEOUT * 4,
+                self.session.uid_fetch(uid.to_string(), &query),
+            )
+            .await?
+            .map_err(MailError::from)?;
+            futures::pin_mut!(stream);
+            while let Some(fetch) = timeout(COMMAND_TIMEOUT * 4, stream.try_next())
+                .await?
+                .map_err(MailError::from)?
+            {
+                if fetch.uid == Some(uid) {
+                    for (idx, &(sec, _)) in sections.iter().enumerate() {
+                        if results[idx].is_none() {
+                            if let Some(bytes) = extract_section_bytes(&fetch, sec) {
+                                results[idx] = Some(bytes);
+                            }
+                        }
+                    }
+                }
+            }
+            Ok::<(), MailError>(())
+        };
+        let downloaded = timeout(FETCH_DEADLINE, downloading).await;
+        if self.is_poisoned() {
+            return Err(MailError::TooLarge);
+        }
+        downloaded??;
+        self.drain_unsolicited();
+        for (idx, &(_, max_bytes)) in sections.iter().enumerate() {
+            if let Some(ref bytes) = results[idx] {
+                if bytes.len() > max_bytes {
+                    return Err(MailError::TooLarge);
+                }
+            }
+        }
+        Ok(results)
+    }
+
     /// Fetches and decodes one MIME part (`BODY.PEEK[<part_id>]`) within `max_decoded_bytes`.
     pub async fn fetch_decoded_part(
         &mut self,
@@ -1163,53 +1224,31 @@ impl ImapSession {
         if structure.truncated || structure.parts.is_empty() {
             return Ok(None);
         }
-        let header_bytes = self
-            .fetch_part_selected(uid, "HEADER", MAX_HEADER_BYTES)
-            .await?;
-        let mut header = mime::parse_list_header(&header_bytes, None)?;
-        header.uid = uid;
 
-        let mut text = None;
-        let mut html = None;
-        let mut truncated = false;
+        let text_cap = MAX_BODY_TEXT_BYTES.saturating_mul(2).max(4096);
+        let mut sections: Vec<(&str, usize)> = vec![("HEADER", MAX_HEADER_BYTES)];
+        let mut text_part_idx: Option<(usize, usize)> = None;
+        let mut html_part_idx: Option<(usize, usize)> = None;
+        let mut calendar_fetch_indices: Vec<(usize, usize, u32)> = Vec::new();
         let mut attachments = Vec::new();
 
         for (idx, part) in structure.parts.iter().enumerate() {
             let part_index = u32::try_from(idx + 1).unwrap_or(u32::MAX);
             match part.kind {
-                PartKind::TextPlain if text.is_none() => {
-                    let cap = MAX_BODY_TEXT_BYTES.saturating_mul(2).max(4096);
-                    let raw = self.fetch_part_selected(uid, &part.section, cap).await?;
-                    let (decoded, cut) =
-                        decode_text_part(&raw, &part.encoding, MAX_BODY_TEXT_BYTES);
-                    text = Some(decoded);
-                    truncated |= cut;
+                PartKind::TextPlain if text_part_idx.is_none() => {
+                    let slot = sections.len();
+                    sections.push((&part.section, text_cap));
+                    text_part_idx = Some((slot, idx));
                 }
-                PartKind::TextHtml if html.is_none() => {
-                    let cap = MAX_BODY_TEXT_BYTES.saturating_mul(2).max(4096);
-                    let raw = self.fetch_part_selected(uid, &part.section, cap).await?;
-                    let (decoded, cut) =
-                        decode_text_part(&raw, &part.encoding, MAX_BODY_TEXT_BYTES);
-                    html = Some(decoded);
-                    truncated |= cut;
+                PartKind::TextHtml if html_part_idx.is_none() => {
+                    let slot = sections.len();
+                    sections.push((&part.section, text_cap));
+                    html_part_idx = Some((slot, idx));
                 }
                 PartKind::TextCalendar => {
-                    let raw = self
-                        .fetch_part_selected(uid, &part.section, MAX_INVITATION_BYTES)
-                        .await?;
-                    let decoded = decode_transfer_bytes(&raw, &part.encoding);
-                    attachments.push(AttachmentInfo {
-                        part: part_index,
-                        filename: part
-                            .filename
-                            .clone()
-                            .unwrap_or_else(|| "invite.ics".to_string()),
-                        content_type: part.content_type.clone(),
-                        size: u32::try_from(decoded.len()).unwrap_or(u32::MAX),
-                        content_id: part.content_id.clone(),
-                        inline: false,
-                        method: None,
-                    });
+                    let slot = sections.len();
+                    sections.push((&part.section, MAX_INVITATION_BYTES));
+                    calendar_fetch_indices.push((slot, idx, part_index));
                 }
                 PartKind::Attachment => {
                     attachments.push(AttachmentInfo {
@@ -1226,6 +1265,65 @@ impl ImapSession {
                     });
                 }
                 PartKind::TextPlain | PartKind::TextHtml | PartKind::Other => {}
+            }
+        }
+
+        if text_part_idx.is_none()
+            && html_part_idx.is_none()
+            && calendar_fetch_indices.is_empty()
+            && attachments.is_empty()
+        {
+            return Ok(None);
+        }
+
+        let mut fetched = self.fetch_parts_selected(uid, &sections).await?;
+        for (idx, &(section, cap)) in sections.iter().enumerate() {
+            if fetched[idx].is_none() {
+                if let Ok(bytes) = self.fetch_part_selected(uid, section, cap).await {
+                    fetched[idx] = Some(bytes);
+                }
+            }
+        }
+        let header_bytes = fetched[0].as_deref().ok_or(MailError::NotFound)?;
+        let mut header = mime::parse_list_header(header_bytes, None)?;
+        header.uid = uid;
+
+        let mut text = None;
+        let mut html = None;
+        let mut truncated = false;
+
+        if let Some((slot, idx)) = text_part_idx {
+            if let Some(raw) = fetched[slot].as_deref() {
+                let (decoded, cut) =
+                    decode_text_part(raw, &structure.parts[idx].encoding, MAX_BODY_TEXT_BYTES);
+                text = Some(decoded);
+                truncated |= cut;
+            }
+        }
+        if let Some((slot, idx)) = html_part_idx {
+            if let Some(raw) = fetched[slot].as_deref() {
+                let (decoded, cut) =
+                    decode_text_part(raw, &structure.parts[idx].encoding, MAX_BODY_TEXT_BYTES);
+                html = Some(decoded);
+                truncated |= cut;
+            }
+        }
+        for (slot, idx, part_index) in calendar_fetch_indices {
+            if let Some(raw) = fetched[slot].as_deref() {
+                let part = &structure.parts[idx];
+                let decoded = decode_transfer_bytes(raw, &part.encoding);
+                attachments.push(AttachmentInfo {
+                    part: part_index,
+                    filename: part
+                        .filename
+                        .clone()
+                        .unwrap_or_else(|| "invite.ics".to_string()),
+                    content_type: part.content_type.clone(),
+                    size: u32::try_from(decoded.len()).unwrap_or(u32::MAX),
+                    content_id: part.content_id.clone(),
+                    inline: false,
+                    method: None,
+                });
             }
         }
 

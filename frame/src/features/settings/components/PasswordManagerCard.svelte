@@ -1,29 +1,21 @@
 <script lang="ts">
-  import PinIcon from "@hugeicons/core-free-icons/PinIcon";
   import type { WebExtensionView } from "$shared/ipc/bindings";
   import Button from "$shared/ui/Button";
-  import IconButton from "$shared/ui/IconButton";
   import Switch from "$shared/ui/Switch";
   import * as m from "$shared/i18n/messages";
 
   let {
     view,
     name,
-    canPin,
-    pinReason,
     armed,
     onuse,
-    onpin,
     onremove,
     onoptions,
   }: {
     view: WebExtensionView;
     name: string;
-    canPin: boolean;
-    pinReason: string;
     armed?: boolean;
     onuse: (enabled: boolean) => void;
-    onpin: (pinned: boolean) => void;
     onremove: () => void;
     onoptions?: () => void;
   } = $props();
@@ -52,8 +44,6 @@
     onremove();
   }
 
-  let pinDisabled = $derived(!view.enabled || (!view.pinned && !canPin));
-  let showPinReason = $derived(!canPin && !view.pinned && pinReason.length > 0);
   let initial = $derived(name.trim().slice(0, 1).toUpperCase() || "?");
 </script>
 
@@ -62,18 +52,6 @@
   data-disabled={!view.enabled || undefined}
   data-options={onoptions ? "" : undefined}
 >
-  <div class="pm-top">
-    <IconButton
-      icon={PinIcon}
-      size={14}
-      buttonSize={26}
-      label={m.settings_passwords_pin_label({ name })}
-      active={view.pinned}
-      disabled={pinDisabled}
-      onclick={() => onpin(!view.pinned)}
-    />
-  </div>
-
   <div class="pm-center">
     <div class="pm-logo" data-disabled={!view.enabled || undefined}>
       {#if view.icon}
@@ -83,9 +61,6 @@
       {/if}
     </div>
     <span class="pm-name" title={name}>{name}</span>
-    <span class="pm-caption" title={showPinReason ? pinReason : undefined}>
-      {#if showPinReason}{pinReason}{/if}
-    </span>
   </div>
 
   <div class="pm-footer">
@@ -120,17 +95,13 @@
     background: var(--color-surface);
   }
 
-  .pm-top {
-    display: flex;
-    justify-content: flex-end;
-    min-height: 26px;
-  }
-
   .pm-center {
     display: flex;
+    flex: 1;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    gap: 8px;
     min-width: 0;
   }
 
@@ -178,18 +149,6 @@
     font-size: var(--text-body);
     font-weight: 500;
     line-height: 1.3;
-    text-align: center;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .pm-caption {
-    max-width: 100%;
-    height: 16px;
-    overflow: hidden;
-    color: var(--color-muted);
-    font-size: var(--text-caption);
-    line-height: 16px;
     text-align: center;
     text-overflow: ellipsis;
     white-space: nowrap;

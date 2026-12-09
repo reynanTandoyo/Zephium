@@ -519,6 +519,30 @@ export class AccountSetup {
       this.lifetime.signal,
     );
     if (generation !== this.generation || outcome.ok === "aborted") return;
+    const email = this.email.trim();
+    const at = email.indexOf("@");
+    const localPart = at > 0 ? email.slice(0, at).trim() : "";
+    if (
+      !this.oauthProvider &&
+      outcome.ok &&
+      (outcome.value.imap === "auth_failed" || outcome.value.smtp === "auth_failed") &&
+      account.username === email &&
+      localPart.length > 0 &&
+      localPart !== account.username
+    ) {
+      const retry = await callMail(
+        () => commands.mailTestAccount({ ...account, username: localPart }),
+        SLOW_TIMEOUT,
+        this.lifetime.signal,
+      );
+      if (generation !== this.generation || retry.ok === "aborted") return;
+      if (retry.ok && retry.value.imap !== "auth_failed" && retry.value.smtp !== "auth_failed") {
+        this.username = localPart;
+        this.phase = "form";
+        this.test = retry.value;
+        return;
+      }
+    }
     this.phase = "form";
     if (!outcome.ok) this.failure = outcome.error;
     else this.test = outcome.value;

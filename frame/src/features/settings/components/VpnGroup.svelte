@@ -16,15 +16,6 @@
   );
   let anyEnabled = $derived(installed.some((extension) => extension.enabled));
 
-  const canPin = (extension: { pinned: boolean }) =>
-    extension.pinned || webext.pinnedCount() < webext.MAX_PINNED;
-
-  function pinReason(name: string): string {
-    const full = m.settings_vpn_pin_desc({ name, max: webext.MAX_PINNED });
-    const parts = full.split(/(?<=[.。！？!?])\s+/u).filter(Boolean);
-    return parts.length > 1 ? parts[parts.length - 1]! : full;
-  }
-
   function toggleAll(next: boolean) {
     for (const extension of installed) {
       if (extension.enabled !== next) {
@@ -68,10 +59,7 @@
           <PasswordManagerCard
             view={extension}
             name={extension.name}
-            canPin={canPin(extension)}
-            pinReason={pinReason(extension.name)}
             onuse={(enabled) => void webext.setEnabled(extension.id, enabled)}
-            onpin={(pinned) => void webext.setPinned(extension.id, pinned)}
             onremove={() => void webext.uninstall(extension.id)}
             onoptions={extension.has_options && extension.enabled
               ? () => void webext.openOptions(extension.id)

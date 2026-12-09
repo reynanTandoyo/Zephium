@@ -58,7 +58,7 @@ const action = (id: string) => ({
 
 afterEach(() => vi.clearAllMocks());
 
-test("only pinned and enabled extensions get a button, three at most, badges included", async () => {
+test("enabled extensions get a button in the sidebar, disabled ones are hidden, badges included", async () => {
   native.actions = ["a", "b", "c", "d", "e"].map(action);
   native.installed = [
     ext("a"),
@@ -72,8 +72,10 @@ test("only pinned and enabled extensions get a button, three at most, badges inc
   const buttons = screen.container.querySelectorAll("button[data-pinned-extension]");
   expect([...buttons].map((button) => button.getAttribute("data-pinned-extension"))).toEqual([
     "a",
+    "b",
     "c",
     "d",
+    "e",
   ]);
   await expect.element(screen.getByRole("button", { name: "Extension a" })).toHaveTextContent("3");
   await screen.getByRole("button", { name: "Extension c" }).click();
@@ -116,9 +118,9 @@ test("pinned extension stays visible, disabled, and at the same rect when the pa
   expect(ntRect.height).toBeCloseTo(webRect.height, 0);
 });
 
-test("nothing pinned draws nothing", async () => {
+test("nothing enabled draws nothing", async () => {
   native.actions = [action("a")];
-  native.installed = [ext("a", { pinned: false })];
+  native.installed = [ext("a", { enabled: false })];
   const screen = await render(PinnedExtensions);
   expect(screen.container.querySelector(".pins")).toBeNull();
 });

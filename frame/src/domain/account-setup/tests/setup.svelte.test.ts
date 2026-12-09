@@ -104,6 +104,7 @@ test("adding needs a successful test of the current settings", async () => {
   await setup.detect();
   expect(setup.canAdd).toBe(false);
   host.test.mockReturnValueOnce(ok({ imap: null, smtp: "auth_failed" }));
+  host.test.mockReturnValueOnce(ok({ imap: null, smtp: "auth_failed" }));
   await setup.runTest();
   expect(setup.test).toEqual({ imap: null, smtp: "auth_failed" });
   expect(setup.canAdd).toBe(false);
@@ -113,6 +114,22 @@ test("adding needs a successful test of the current settings", async () => {
   setup.imap.host = "other.example.com";
   setup.touched();
   expect(setup.canAdd).toBe(false);
+});
+
+test("falls back to local-part username when full-address auth fails", async () => {
+  host.auto.mockReturnValue(found());
+  const setup = new AccountSetup();
+  setup.email = "tandoyo@example.com";
+  setup.password = "secret";
+  await setup.detect();
+  setup.username = "tandoyo@example.com";
+  host.test
+    .mockReturnValueOnce(ok({ imap: null, smtp: "auth_failed" }))
+    .mockReturnValueOnce(ok({ imap: null, smtp: null }));
+  await setup.runTest();
+  expect(setup.username).toBe("tandoyo");
+  expect(setup.test).toEqual({ imap: null, smtp: null });
+  expect(setup.canAdd).toBe(true);
 });
 
 test("the password is sent once and cleared after submitting, success or not", async () => {

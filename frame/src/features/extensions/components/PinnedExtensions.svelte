@@ -22,8 +22,7 @@
     );
     return webext
       .list()
-      .filter((extension) => extension.pinned && extension.enabled)
-      .slice(0, webext.MAX_PINNED)
+      .filter((extension) => extension.enabled)
       .map((extension) => ({
         installId: extension.install_id,
         extension,

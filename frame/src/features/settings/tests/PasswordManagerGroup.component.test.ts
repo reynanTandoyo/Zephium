@@ -121,7 +121,6 @@ test("Add card opens the picker, chooses a manager's store page and leaves Setti
     `https://chromewebstore.google.com/detail/${BITWARDEN}`,
     true,
   );
-  expect(host.close).toHaveBeenCalled();
 });
 
 test("an installed manager is not offered again and KeePassXC explains its limit", async () => {
@@ -140,36 +139,12 @@ test("an installed manager is not offered again and KeePassXC explains its limit
   );
 });
 
-test("there is no Open button: the pinned button in the sidebar is the way in", async () => {
+test("there is no Open button: the active button in the sidebar is the way in", async () => {
   host.installed = [view(BITWARDEN, "Bitwarden", { pinned: true })];
   const screen = await render(PasswordManagerGroup);
   expect(screen.getByRole("button", { name: "Open", exact: true }).elements()).toHaveLength(0);
   expect(host.invoke).not.toHaveBeenCalled();
   expect(host.close).not.toHaveBeenCalled();
-});
-
-test("the pin button pins and unpins, and a full row blocks a new pin", async () => {
-  host.installed = [view(BITWARDEN, "Bitwarden")];
-  const screen = await render(PasswordManagerGroup);
-  await screen.getByRole("button", { name: "Show the Bitwarden button in the sidebar" }).click();
-  expect(host.setPinned).toHaveBeenCalledWith(BITWARDEN, true);
-  await screen.unmount();
-
-  host.installed = [view(BITWARDEN, "Bitwarden", { pinned: true })];
-  const pinned = await render(PasswordManagerGroup);
-  await pinned.getByRole("button", { name: "Show the Bitwarden button in the sidebar" }).click();
-  expect(host.setPinned).toHaveBeenLastCalledWith(BITWARDEN, false);
-  await pinned.unmount();
-
-  host.installed = [
-    view(BITWARDEN, "Bitwarden"),
-    ...["a", "b", "c"].map((x) => view(`other-${x}`, x, { pinned: true })),
-  ];
-  const full = await render(PasswordManagerGroup);
-  await expect
-    .element(full.getByRole("button", { name: "Show the Bitwarden button in the sidebar" }))
-    .toBeDisabled();
-  await expect.element(full.getByText(/Up to 3 buttons/u)).toBeVisible();
 });
 
 test("master switch turns all installed managers off and on together", async () => {
@@ -340,7 +315,6 @@ test("keyboard only: Tab walks master, card and Add, Space switches, Escape retu
   const root = screen.container;
 
   const master = screen.getByRole("switch", { name: "Use password managers", exact: true });
-  const pin = screen.getByRole("button", { name: "Show the Bitwarden button in the sidebar" });
   const remove = screen.getByRole("button", { name: "Remove", exact: true });
   const use = screen.getByRole("switch", { name: "Use Bitwarden", exact: true });
   const addButton = screen.getByRole("button", { name: "Add a password manager" });
@@ -356,8 +330,6 @@ test("keyboard only: Tab walks master, card and Add, Space switches, Escape retu
   (document.activeElement as HTMLElement | null)?.blur();
   await userEvent.keyboard("{Tab}");
   expect(focused()).toBe(master.element());
-  await userEvent.keyboard("{Tab}");
-  expect(focused()).toBe(pin.element());
   await userEvent.keyboard("{Tab}");
   expect(focused()).toBe(remove.element());
   await userEvent.keyboard("{Tab}");

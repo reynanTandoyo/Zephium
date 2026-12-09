@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { HTMLInputAttributes } from "svelte/elements";
+  import * as m from "$shared/i18n/messages";
+
   let {
     label,
     labelHidden = false,
@@ -7,6 +9,7 @@
     error,
     value = $bindable(""),
     size = "regular",
+    type = "text",
     class: className = "",
     ...rest
   }: Omit<HTMLInputAttributes, "value" | "size"> & {
@@ -19,19 +22,57 @@
     size?: "regular" | "large";
   } = $props();
   const uid = $props.id();
+  let revealed = $state(false);
+  const isPassword = $derived(type === "password");
+  const inputType = $derived(isPassword && revealed ? "text" : type);
 </script>
 
 <div class={["ui-field", className]}>
   <label for={uid} class:sr-only={labelHidden}>{label}</label>
-  <input
-    {...rest}
-    id={uid}
-    bind:value
-    aria-invalid={error ? true : undefined}
-    aria-describedby={error || hint ? `${uid}-help` : undefined}
-    class="ui-input"
-    data-size={size === "large" ? "large" : undefined}
-  />
+  <div class="ui-input-wrap" data-has-toggle={isPassword ? "true" : undefined}>
+    <input
+      {...rest}
+      type={inputType}
+      id={uid}
+      bind:value
+      aria-invalid={error ? true : undefined}
+      aria-describedby={error || hint ? `${uid}-help` : undefined}
+      class="ui-input"
+      data-size={size === "large" ? "large" : undefined}
+    />
+    {#if isPassword}
+      <button
+        type="button"
+        class="ui-password-toggle"
+        aria-label={revealed ? m.field_hide_password() : m.field_show_password()}
+        aria-pressed={revealed}
+        disabled={rest.disabled}
+        onclick={() => (revealed = !revealed)}
+      >
+        {#if revealed}
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none">
+            <path
+              d="M2.2 2.2 13.8 13.8M6.5 6.6a2 2 0 0 0 2.9 2.9M4.2 4.3C2.8 5.2 1.8 6.6 1.5 8c.9 2.7 3.5 4.5 6.5 4.5 1.3 0 2.5-.3 3.5-.9M6.3 3.7c.5-.1 1.1-.2 1.7-.2 3 0 5.6 1.8 6.5 4.5-.3 1-.9 1.9-1.7 2.6"
+              stroke="currentColor"
+              stroke-width="1.35"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        {:else}
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none">
+            <path
+              d="M1.5 8C2.4 5.3 5 3.5 8 3.5s5.6 1.8 6.5 4.5C13.6 10.7 11 12.5 8 12.5S2.4 10.7 1.5 8Z"
+              stroke="currentColor"
+              stroke-width="1.35"
+              stroke-linejoin="round"
+            />
+            <circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.35" />
+          </svg>
+        {/if}
+      </button>
+    {/if}
+  </div>
   {#if error || hint}<p id={`${uid}-help`} class="ui-help" data-error={!!error}>
       {error || hint}
     </p>{/if}
@@ -51,6 +92,46 @@
     font-size: var(--text-label);
     font-weight: 500;
     color: var(--color-muted);
+  }
+
+  .ui-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .ui-password-toggle {
+    position: absolute;
+    inset-inline-end: 4px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-muted);
+    cursor: pointer;
+    transition:
+      color var(--motion-instant) var(--ease-smooth),
+      background-color var(--motion-instant) var(--ease-smooth);
+  }
+
+  .ui-password-toggle:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-focus);
+  }
+
+  .ui-password-toggle:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .ui-password-toggle:hover:not(:disabled) {
+    color: var(--color-text);
+    background: var(--color-hover);
   }
 
   .ui-input {
@@ -98,6 +179,10 @@
 
   .ui-input[aria-invalid="true"] {
     box-shadow: inset 0 0 0 1px var(--color-danger);
+  }
+
+  .ui-input-wrap[data-has-toggle="true"] .ui-input {
+    padding-inline-end: 36px;
   }
 
   .ui-help {

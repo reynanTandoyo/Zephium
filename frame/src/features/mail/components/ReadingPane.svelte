@@ -70,6 +70,17 @@
   );
   // Cleaned in a worker, so a large message does not freeze the reader. A
   // newer run (another message, or the images changed) makes this one stale.
+  function hasVisibleHtmlContent(html: string): boolean {
+    if (/<(?:img|svg|video|audio|canvas|iframe|hr|table|object|embed)\b/i.test(html)) {
+      return true;
+    }
+    const text = html
+      .replace(/<[^>]*>/g, "")
+      .replace(/&nbsp;|&#160;|&#xa0;/gi, " ")
+      .trim();
+    return text.length > 0;
+  }
+
   let cleaning = 0;
   $effect(() => {
     const html = body?.html;
@@ -82,7 +93,7 @@
     const options = { inline, remoteImages: new Map(Object.entries(remote?.images ?? {})) };
     void sanitizeAsync(html, options, key).then((result) => {
       if (ticket !== cleaning) return;
-      rendered = result && result.html.trim().length > 0 ? result : null;
+      rendered = result && hasVisibleHtmlContent(result.html) ? result : null;
     });
   });
   const frame = $derived(rendered ? mailShadowDocument(rendered.html) : null);

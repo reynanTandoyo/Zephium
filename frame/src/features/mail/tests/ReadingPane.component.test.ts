@@ -210,3 +210,8 @@ test("attachments are listed with their size and saved through the native dialog
   expect(native.attachment).toHaveBeenCalledWith("acc-1", "INBOX", 1, 2);
   await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
 });
+
+test("empty br-only HTML body does not render a white HTML strip", async () => {
+  await openWith({ html: '<div dir="ltr"><br></div>', text: null });
+  await expect.element(page.getByRole("region", { name: "Message body" })).not.toBeInTheDocument();
+});

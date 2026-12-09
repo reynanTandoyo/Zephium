@@ -290,3 +290,15 @@ test("long German and Russian switch texts stay inside the form and do not push 
     );
   }
 });
+
+test("password field includes a show/hide toggle button", async () => {
+  render(AddAccountForm, { onadded: vi.fn() });
+  const input = page.getByLabelText("Password", { exact: true });
+  await expect.element(input).toHaveAttribute("type", "password");
+  const showBtn = page.getByRole("button", { name: "Show password" });
+  await showBtn.click();
+  await expect.element(input).toHaveAttribute("type", "text");
+  const hideBtn = page.getByRole("button", { name: "Hide password" });
+  await hideBtn.click();
+  await expect.element(input).toHaveAttribute("type", "password");
+});

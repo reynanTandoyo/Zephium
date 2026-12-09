@@ -50,17 +50,13 @@ describe("PasswordManagerCard", () => {
   it("renders logo, name, Remove on left and Use switch on right, and keeps fixed card rect", async () => {
     await page.viewport(1200, 800);
     const onuse = vi.fn();
-    const onpin = vi.fn();
     const onremove = vi.fn();
 
     const screen = await render(PasswordManagerCard, {
       props: {
         view: makeView(),
         name: "Bitwarden",
-        canPin: true,
-        pinReason: "Up to 3 pinned",
         onuse,
-        onpin,
         onremove,
       },
     });
@@ -82,32 +78,12 @@ describe("PasswordManagerCard", () => {
     await screen.rerender({
       view: makeView({ enabled: false }),
       name: "Bitwarden",
-      canPin: true,
-      pinReason: "Up to 3 pinned",
       onuse,
-      onpin,
       onremove,
     });
     const logo = screen.container.querySelector<HTMLElement>(".pm-logo")!;
     expect(logo.dataset.disabled).toBe("true");
     await expect.poll(() => getComputedStyle(logo).opacity).toBe("0.4");
-    expect(rect(card)).toEqual(base);
-
-    // Pin disabled at limit shows reason without changing card rect.
-    await screen.rerender({
-      view: makeView({ enabled: true, pinned: false }),
-      name: "Bitwarden",
-      canPin: false,
-      pinReason: "Limit 3 reached",
-      onuse,
-      onpin,
-      onremove,
-    });
-    const pinBtn = screen.getByRole("button", {
-      name: m.settings_passwords_pin_label({ name: "Bitwarden" }),
-    });
-    await expect.element(pinBtn).toBeDisabled();
-    await expect.element(screen.getByText("Limit 3 reached")).toBeVisible();
     expect(rect(card)).toEqual(base);
   });
 
@@ -120,10 +96,7 @@ describe("PasswordManagerCard", () => {
       props: {
         view: makeView(),
         name: "Bitwarden",
-        canPin: true,
-        pinReason: "",
         onuse: vi.fn(),
-        onpin: vi.fn(),
         onremove,
       },
     });
@@ -170,10 +143,7 @@ describe("PasswordManagerCard", () => {
           props: {
             view: makeView({ name: longName }),
             name: longName,
-            canPin: true,
-            pinReason: "",
             onuse: vi.fn(),
-            onpin: vi.fn(),
             onremove: vi.fn(),
           },
         });
@@ -188,34 +158,22 @@ describe("PasswordManagerCard", () => {
       }
     }
 
-    // Keyboard Tab order: pin -> remove -> switch.
+    // Keyboard Tab order: remove -> switch.
     await applyLanguage("en");
     document.documentElement.dataset.theme = "dark";
     const onuse = vi.fn();
-    const onpin = vi.fn();
     const screen = await render(PasswordManagerCard, {
       props: {
         view: makeView(),
         name: "Bitwarden",
-        canPin: true,
-        pinReason: "",
         onuse,
-        onpin,
         onremove: vi.fn(),
       },
-    });
-    const pinBtn = screen.getByRole("button", {
-      name: m.settings_passwords_pin_label({ name: "Bitwarden" }),
     });
     const removeBtn = screen.getByRole("button", { name: m.action_remove() });
     const useSwitch = screen.getByRole("switch", {
       name: m.settings_passwords_use({ name: "Bitwarden" }),
     });
-
-    await userEvent.tab();
-    await expect.element(pinBtn).toHaveFocus();
-    await userEvent.keyboard("{Enter}");
-    expect(onpin).toHaveBeenCalledWith(true);
 
     await userEvent.tab();
     await expect.element(removeBtn).toHaveFocus();
