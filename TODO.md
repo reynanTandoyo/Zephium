@@ -12722,184 +12722,256 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): done
 
 ### T-672 · Redesign Mail New message (ComposePane) UI
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/mail
 - why: User Windows QA (2026-12-09, batch12, media_1796848550791_0b4be8db.png): ComposePane (New message) looks rough/raw with stacked full-width pill inputs and a centered Add Cc and Bcc button.
 - summary: Redesign ComposePane (and AddressField styling as needed) into a modern mail composer: compact inline label/field header rows with subtle dividers, inline Cc/Bcc triggers on the To row, clean full-height message editor, and a polished toolbar/footer.
 - files: frame/src/features/mail/components/ComposePane.svelte,frame/src/features/mail/components/AddressField.svelte
 - accept: New message composer uses clean inline header rows, inline Cc/Bcc toggles, full-height editor area, and passes Compose.component.test.ts and style checks.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-673 · Support renaming, recoloring, and drag-reordering mail accounts
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/mail,desktop/src/mail.rs,crates/zephium-mail
 - why: User Windows QA (2026-12-09, batch12, media_1796848638326_5c2cf3c9.png): user wants to rename, recolor, and drag-reorder mail accounts in the Mail sidebar.
 - summary: Allow editing each mail account's display/sidebar name and color dot, and support click-drag reordering of accounts in FolderTree with persisted account order.
 - files: frame/src/features/mail/components/FolderTree.svelte,frame/src/features/mail/components/AccountEditor.svelte,desktop/src/mail.rs
 - accept: Users can rename a mail account, pick its dot color, and drag-reorder accounts in the Mail sidebar with order persisted.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-674 · Fix overly transparent Ask Zephium AI panel background
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: bug · area: frame/src/app/panel,frame/src/features/assist
 - why: User Windows QA (2026-12-09, batch12, media_1796848706785_6a5925e8.jpg): Ask Zephium panel is overly transparent over Mail, making underlying text bleed through.
 - summary: Increase the Ask Zephium AI panel surface opacity / backing in PanelApp / AssistPanel so underlying Mail and page text stays obscured and panel content is clearly readable.
 - files: frame/src/app/panel/PanelApp.svelte,frame/src/features/assist/components/AssistPanel.svelte,frame/src/features/assist/components/assist.css
 - accept: Ask Zephium panel has a legible, high-opacity or solid surface background over Mail and web pages.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-675 · Fix ContextMeter popover opacity, placement, and breakdown labels
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: frame/src/features/assist
 - why: User Windows QA (2026-12-09, batch12, media_1796848744934_92b44e45.png): ContextMeter popover is transparent, overlaps the composer text box, and renders an unlabeled/unhelpful '• 8.2K   170K' row.
 - summary: Fix ContextMeter popover background opacity and placement above Composer, and show clear labeled breakdown rows (e.g., Instructions & tools, Conversation, Free) matching the reference popovers.
 - files: frame/src/features/assist/components/ContextMeter.svelte,frame/src/features/assist/components/Composer.svelte
 - accept: ContextMeter popover has an opaque surface, sits cleanly above the composer without overlap, and renders clear labeled breakdown rows with accurate token/percentage figures.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-676 · Remove square box border on ContextMeter ring button
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/assist
 - why: User Windows QA (2026-12-09, batch12, media_1796848815756_f6cefea9.png): ContextMeter .ring-btn shows a square box around the circular gauge.
 - summary: Make ContextMeter .ring-btn circular (border-radius: 999px) and replace the square outline with a subtle circular focus ring.
 - files: frame/src/features/assist/components/ContextMeter.svelte
 - accept: ContextMeter ring button is circular and shows no square box border.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-677 · Add thinking level dropdown to Ask Zephium AI panel model picker
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/assist,crates/zephium-page-assist
 - why: User Windows QA (2026-12-09, batch12, media_1796848848928_f09c6453.jpg, media_1796848857619_c3572120.jpg): Ask Zephium AI panel model picker has no thinking level selector (low/med/high/xhigh/max).
 - summary: Port/wire the model + thinking-level dropdown (Low/Med/High/XHigh/Max) into the Ask Zephium AI panel Composer/model picker and page-assist backend.
 - files: frame/src/features/assist/components/Composer.svelte,frame/src/features/work/components/bar/ModelPicker.svelte,crates/zephium-page-assist
 - accept: Users can select both model and thinking/reasoning level via dropdown in the Ask Zephium AI panel.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-678 · Surface chat/session list switcher in Zephium AI panel
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/assist
 - why: User Windows QA (2026-12-09, batch12, media_1796848928544_43e1bb87.jpg): chat/session list is hidden in the '...' menu and ChatTabs shows only an empty bar with '+'.
 - summary: Add a visible Sessions/History button in the Zephium AI panel header (and/or inline session selector) to list and switch between active and past chat sessions, and avoid rendering an empty ChatTabs strip when no tabs exist.
 - files: frame/src/features/assist/components/AssistPanel.svelte,frame/src/features/assist/components/ChatTabs.svelte,frame/src/features/assist/components/Empty.svelte
 - accept: Users can see and open their chat/session list directly from the Zephium AI panel header and switch between sessions.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-679 · Add Back/Close button to Downloads and utility panels
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: improvement · area: frame/src/app/browser,frame/src/features/downloads
 - why: User Windows QA (2026-12-09, batch12, media_1796849005430_45b29323.jpg): Downloads utility panel has no Back or Close button to return to the browser tabs sidebar.
 - summary: Add a Back/Close button to the Downloads (and other utility panel) headers so clicking it returns cleanly to the browser tabs sidebar.
 - files: frame/src/app/browser/Shell.svelte,frame/src/features/downloads/components/DownloadsPanel.svelte
 - accept: Downloads and sibling utility panels show a clear Back/Close button in their header that returns to the browser tabs sidebar.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-680 · Redesign utility tool panel headers with direct Full mode and Close
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: improvement · area: frame/src/app/browser,frame/src/features
 - why: User Windows QA (2026-12-09, batch12, 4 screenshots): '...' menus on Notes, Tasks, History, Time, and Downloads hide 'Full mode' and 'Close tool', and Downloads lacks 'Full mode' entirely.
 - summary: Redesign utility side-panel headers so Full mode (expand) and Close (X) are direct header buttons on every tool (including Downloads), keeping '...' only for tool-specific secondary actions.
 - files: frame/src/app/browser/Shell.svelte,frame/src/features/downloads,frame/src/features/notes,frame/src/features/tasks,frame/src/features/history,frame/src/features/time
 - accept: Every utility side panel (Downloads, Notes, Tasks, History, Time) exposes direct Full mode and Close header buttons, and '...' appears only when extra tool actions exist.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-681 · Remove inconsistent top gap above mode icons in compact rail
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/app/browser,frame/src/features/tabs
 - why: User Windows QA (2026-12-09, batch12, media_1796849207289_4743aadb.jpg vs media_1796849225588_47e7df35.png): compact rail in Browse mode has an empty gap above the 4 mode icons when a tool/AI panel is open.
 - summary: Remove the inconsistent top gap above the 4 mode icons in the compact left rail in Browse mode so it aligns with Mail mode.
 - files: frame/src/app/browser/Shell.svelte,frame/src/features/tabs/components/Sidebar.svelte
 - accept: The 4 mode icons sit at the same consistent top inset in Browse (beside panels) and Mail compact rails.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-682 · Polish Mail MessageList UI and fix base64/QP/CSS snippets
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/mail,crates/zephium-mail
 - why: User Windows QA (2026-12-09, batch12, media_1796849272701_e72ab7ee.jpg): Mail list UI looks unpolished and fresh syncs still show raw base64, quoted-printable (=20/=DF), and CSS in snippets.
 - summary: Redesign/polish MessageList visual hierarchy (row dividers, sender/subject/snippet typography, spacing, unread/thread indicators) and fix mime.rs snippet decoding for base64, quoted-printable (=XX), and CSS style blocks.
 - files: frame/src/features/mail/components/MessageList.svelte,frame/src/features/mail/components/MailPage.svelte,crates/zephium-mail/src/mime.rs
 - accept: Freshly synced mail shows clean decoded snippets without base64/QP/CSS leaks, and MessageList has crisp hierarchy, spacing, and dividers.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-683 · Add quick filter controls to Mail MessageList
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/mail,frame/src/domain/mail
 - why: User Windows QA (2026-12-09, batch12, media_1796849337708_057a5dc1.png): requested a filter function in the Mail message list.
 - summary: Add quick filter chips (All, Unread, Flagged, Has attachments) to MessageList / mail store so users can filter the active folder in one click alongside text search.
 - files: frame/src/features/mail/components/MessageList.svelte,frame/src/domain/mail/mail.svelte.ts
 - accept: MessageList provides All / Unread / Flagged / Has attachments filter controls that filter displayed messages accurately and reset/combine cleanly with folder search.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-684 · Auto-hide Calendar event panel when no event is selected
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: improvement · area: frame/src/features/calendar
 - why: User Windows QA (2026-12-09, batch12, media_1796849370904_1e6043b1.jpg): empty EventDetails panel permanently occupies ~20% of Calendar width.
 - summary: Only render the right-hand EventDetails / EventEditor pane in CalendarPage when an event is selected or being created/edited, and allow closing it to reclaim full calendar width.
 - files: frame/src/features/calendar/components/CalendarPage.svelte,frame/src/features/calendar/components/EventDetails.svelte
 - accept: CalendarPage uses full width when no event is selected/created; clicking an event or + New event opens the side pane, and closing it hides the pane again.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-685 · Redesign Calendar EventEditor (New event) panel UI
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/calendar
 - why: User Windows QA (2026-12-09, batch12, media_1796849409329_adf41db3.png): EventEditor (New event) panel looks like an unstyled raw form.
 - summary: Redesign EventEditor (and RecurrenceFields) with a prominent title field, grouped schedule/location/repeat-reminder rows, right-aligned All-day switch, and a sticky Save/Cancel footer.
 - files: frame/src/features/calendar/components/EventEditor.svelte,frame/src/features/calendar/components/RecurrenceFields.svelte
 - accept: New/Edit event panel has a clean grouped layout, sticky Save/Cancel footer, and passes Calendar component tests and style checks.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-686 · Add OpenStreetMap location autocomplete in Calendar EventEditor
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/calendar,desktop/src/calendar.rs
 - why: User Windows QA (2026-12-09, batch12): requested Google Calendar-style Location search autocomplete in EventEditor.
 - summary: Add debounced OpenStreetMap location search autocomplete to EventEditor's Location field (via a rate-limited Rust geocoding command) with a suggestion dropdown while preserving free-text input.
 - files: frame/src/features/calendar/components/EventEditor.svelte,desktop/src/calendar.rs
 - accept: Typing an address/place in EventEditor Location shows up to 5 OpenStreetMap suggestions in a dropdown; selecting one populates Location, and free-text still works.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-687 · Add rich uncluttered Calendar repeat/recurrence options
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: feature · area: frame/src/features/calendar,crates/zephium-calendar
 - why: User Windows QA (2026-12-09, batch12, media_1796849690635_86d9524c.png): Repeat options are limited to Never/Daily/Weekly/Monthly/Yearly.
 - summary: Add uncluttered Repeat presets plus progressive-disclosure Custom recurrence controls (interval, M-T-W-T-F-S-S weekday toggles, monthly nth-weekday / last-day-of-month, end date/count) and matching RRULE expansion in zephium-calendar.
 - files: frame/src/features/calendar/components/RecurrenceFields.svelte,crates/zephium-calendar
 - accept: Users can configure weekday combinations, nth weekday of month, last day of month, intervals, and end conditions cleanly via RecurrenceFields, and zephium-calendar expands/serializes those RRULEs accurately.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-688 · Highlight Sundays and statutory public holidays in red
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/calendar,desktop/src/calendar.rs
 - why: User Windows QA (2026-12-09, batch12, media_1796849867484_1a28162e.png): requested red Sundays and red official non-working public holidays by timezone/region.
 - summary: Make Sundays red in MiniMonth, MonthGrid, and TimeGrid, detect the user's country/region from timezone/OS locale, and fetch/cache statutory public holidays (filtering out non-working observances) to highlight those dates in red.
 - files: frame/src/features/calendar/components/MiniMonth.svelte,frame/src/features/calendar/components/MonthGrid.svelte,frame/src/features/calendar/components/TimeGrid.svelte,desktop/src/calendar.rs
 - accept: Sundays and official non-working public holidays for the detected region/timezone render in red across Calendar views without marking observances.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ### T-689 · Fix extension worker hang and crash on chrome-extension:// tabs
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · type: bug · area: crates/zephium-webext-windows,crates/zephium-webext,desktop/src
 - why: User Windows QA (2026-12-09, batch12): app crashed/exited unsuccessfully ('Native extension operation timed out' / 'native=false') after Bitwarden opened a chrome-extension:// tab.
 - summary: Diagnose and fix the Windows WebView2 extension worker hang/crash triggered by extension-opened chrome-extension:// tabs (Bitwarden Unlock account / passkey popouts) so extension operations and shutdown never time out.
 - files: crates/zephium-webext-windows,crates/zephium-webext,desktop/src
 - accept: Opening Bitwarden Unlock account or passkey chrome-extension:// tabs renders cleanly and never hangs the native extension worker or crashes Zephium.
+- commit: d41e19239
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
+- note (2026-12-09, reynan-claude): done
 
 ## Done
 
