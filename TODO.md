@@ -12841,6 +12841,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: MessageList provides All / Unread / Flagged / Has attachments filter controls that filter displayed messages accurately and reset/combine cleanly with folder search.
 - note (2026-12-09, reynan-claude): added
 
+### T-684 · Auto-hide Calendar event panel when no event is selected
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: improvement · area: frame/src/features/calendar
+- why: User Windows QA (2026-12-09, batch12, media_1796849370904_1e6043b1.jpg): empty EventDetails panel permanently occupies ~20% of Calendar width.
+- summary: Only render the right-hand EventDetails / EventEditor pane in CalendarPage when an event is selected or being created/edited, and allow closing it to reclaim full calendar width.
+- files: frame/src/features/calendar/components/CalendarPage.svelte,frame/src/features/calendar/components/EventDetails.svelte
+- accept: CalendarPage uses full width when no event is selected/created; clicking an event or + New event opens the side pane, and closing it hides the pane again.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
