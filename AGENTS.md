@@ -120,9 +120,11 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 - Use scoped conventional commits and PR titles. Include the problem, change,
   validation and any missing platform evidence; add no authorship trailers or
   tool attribution. Merge latest main before the PR and reverify affected work.
-- Never launch/modify an installed Zephium app or use its personal profile for
-  checks. Do not change system settings, sign in or run password-prompting steps
-  in automated work. Stop a check that requires those actions and report the gap.
+- Agents may launch `pnpm dev` or an installed Zephium app to reproduce or
+  inspect runtime bugs (including live WebView2/extension DevTools) when
+  needed, while avoiding destructive modifications to the user's personal
+  profile. Do not change system settings or enter credentials/2FA automatically;
+  pause and ask the user if interactive sign-in is required.
 - Preserve security/audit evidence, licenses/notices and fork provenance. During
   documentation cleanup, also leave adblock docs, vendor and tool configuration
   untouched; update surviving references before deleting a document.
