@@ -12781,6 +12781,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Users can select both model and thinking/reasoning level via dropdown in the Ask Zephium AI panel.
 - note (2026-12-09, reynan-claude): added
 
+### T-678 · Surface chat/session list switcher in Zephium AI panel
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/assist
+- why: User Windows QA (2026-12-09, batch12, media_1796848928544_43e1bb87.jpg): chat/session list is hidden in the '...' menu and ChatTabs shows only an empty bar with '+'.
+- summary: Add a visible Sessions/History button in the Zephium AI panel header (and/or inline session selector) to list and switch between active and past chat sessions, and avoid rendering an empty ChatTabs strip when no tabs exist.
+- files: frame/src/features/assist/components/AssistPanel.svelte,frame/src/features/assist/components/ChatTabs.svelte,frame/src/features/assist/components/Empty.svelte
+- accept: Users can see and open their chat/session list directly from the Zephium AI panel header and switch between sessions.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
