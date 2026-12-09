@@ -12761,6 +12761,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: ContextMeter popover has an opaque surface, sits cleanly above the composer without overlap, and renders clear labeled breakdown rows with accurate token/percentage figures.
 - note (2026-12-09, reynan-claude): added
 
+### T-676 · Remove square box border on ContextMeter ring button
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/assist
+- why: User Windows QA (2026-12-09, batch12, media_1796848815756_f6cefea9.png): ContextMeter .ring-btn shows a square box around the circular gauge.
+- summary: Make ContextMeter .ring-btn circular (border-radius: 999px) and replace the square outline with a subtle circular focus ring.
+- files: frame/src/features/assist/components/ContextMeter.svelte
+- accept: ContextMeter ring button is circular and shows no square box border.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
