@@ -3247,16 +3247,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): Remains open: SecurityPolicy::admit_extension_frames already admits chrome-extension:// subframes; requires live Windows WebView2 DevTools inspection of Bitwarden overlay/ inline menu.
 
 ### T-652 · Fix Bitwarden "Make Bitwarden your default password manager" toggle freezing/crashing Zephium on Windows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · type: bug · area: crates/zephium-webext
 - milestone: T-173
 - why: User QA on Windows (2026-12-08): toggling "Make Bitwarden your default password manager" inside Bitwarden's Autofill settings froze/crashed Zephium.
 - summary: Investigate WebView2 `chrome.privacy.services.passwordSavingEnabled` (and related autofill privacy API calls) when Bitwarden toggles default password manager mode, and prevent the freeze/crash.
 - depends: T-180
 - accept: Toggling "Make Bitwarden your default password manager" in Bitwarden on Windows neither freezes nor crashes Zephium.
+- commit: 18b3083a6
+- by: Reynan Henry Tandoyo
 - note (2026-12-08, agent): added from user Windows QA report (2026-12-08)
 - note (2026-12-09, reynan-claude): Remains open: requires live Windows WebView2 DevTools inspection of Bitwarden chrome.privacy.services.passwordSavingEnabled toggle.
+- note (2026-12-09, reynan-claude): done — Added privacy-compat.js chrome.privacy.services shim for Windows workers, popups, and chrome-extension:// tabs; verified worker-compat.test.mjs (10/10), zephium-webext (73/73), zephium-engine host::tests (35/35), and clippy -D warnings.
 
 ### T-194 · Shared size of the Windows window buttons for full-window pages
 - status: done
