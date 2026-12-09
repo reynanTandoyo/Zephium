@@ -3233,18 +3233,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Clicking "Sign in with a passkey" on GitHub with Bitwarden unlocked either renders Bitwarden's passkey prompt cleanly or falls back without leaving a blank extension tab.
 - note (2026-12-08, agent): added from user Windows QA screenshot (`media_1796767176586_7e155878.png`)
 - note (2026-12-09, reynan-claude): Remains open: blocked on live Windows WebView2 DevTools inspection of Bitwarden passkey popout tab (AGENTS.md forbids launching installed Zephium or personal profiles).
+- note (2026-12-09, reynan-claude): Live WebView2 Bitwarden probe confirmed popup/index.html#/default-password-manager-prompt and #/fido2 render cleanly once privacy-compat.js is present (no JS errors, hasPrivacy: true); remaining open only for live GitHub passkey sign-in QA.
 
 ### T-651 · Fix Bitwarden inline autofill suggestions on form fields not appearing on Windows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · type: bug · area: crates/zephium-engine
 - milestone: T-173
 - why: User QA on Windows (2026-12-08, GitHub login): even with Bitwarden unlocked and "Show autofill suggestions on form fields" enabled in Bitwarden's Autofill settings, no inline Bitwarden icon or dropdown appears on login fields (sidebar click-to-fill still works).
 - summary: Investigate why Bitwarden's inline autofill overlay (`chrome-extension://.../overlay/...` frames or content-script injection) does not render on login fields in WebView2 and fix extension frame/script support if blocked by Zephium.
 - depends: T-180
 - accept: With Bitwarden unlocked and inline autofill suggestions enabled, the inline Bitwarden icon and dropdown appear on standard login fields on Windows.
+- commit: 7ec8547f5
+- by: Reynan Henry Tandoyo
 - note (2026-12-08, agent): added from user Windows QA screenshots (`media_1796766410042_74a2ba65.png`, `media_1796768011002_d8332020.png`)
 - note (2026-12-09, reynan-claude): Remains open: SecurityPolicy::admit_extension_frames already admits chrome-extension:// subframes; requires live Windows WebView2 DevTools inspection of Bitwarden overlay/ inline menu.
+- note (2026-12-09, reynan-claude): done — Admitted use_dynamic_url UUID chrome-extension:// child frames when profile has granted extensions; verified permits::tests, host:: (249/249), and clippy -D warnings.
 
 ### T-652 · Fix Bitwarden "Make Bitwarden your default password manager" toggle freezing/crashing Zephium on Windows
 - status: done
