@@ -12677,6 +12677,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: probe_domain_endpoints discovers IMAP 993/143 and SMTP 25 STARTTLS for MX hosts where 465/587 are closed, covered by unit tests.
 - note (2026-12-09, reynan-claude): added
 
+### T-669 · Fix slow message loading in Mail
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: desktop/src/mail.rs,crates/zephium-mail,frame/src/features/mail
+- why: User Windows QA (2026-12-09, batch11, media_1796844689079_04cdca13.jpg): loading a message in Mail is still slow.
+- summary: Profile and optimize message loading path (IMAP body fetch, connection reuse/pooling, SQLite cache read, and ReadingPane rendering) so selecting a message loads promptly.
+- files: desktop/src/mail.rs,crates/zephium-mail/src/engine.rs,frame/src/features/mail/components/ReadingPane.svelte
+- accept: Selecting and loading a message (both cached and uncached) completes promptly without multi-second stalls, with timing/perf test coverage.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
