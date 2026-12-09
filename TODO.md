@@ -12597,6 +12597,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: crates/zephium-mail/src/autoconfig.rs,desktop/src/mail.rs
 - accept: Adding an email whose mail server is the MX host (e.g. bub-agema.de) discovers or falls back to the MX host instead of only non-existent imap.<domain>/smtp.<domain>.
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): Also auto-probe common IMAP (993 SSL/TLS, 143 STARTTLS) and SMTP (465 SSL/TLS, 587 STARTTLS) ports across MX host / mail.<domain> / <domain> when autoconfig XML misses.
 
 ### T-664 · Switch to Browse when opening Web Store from Settings Add-extension buttons
 - status: open
