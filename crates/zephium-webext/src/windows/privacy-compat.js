@@ -136,4 +136,42 @@
       autofillCreditCardEnabled: setting('services.autofillCreditCardEnabled', false),
     },
   };
+
+  // WebView2 hangs forever on `chrome.permissions.request({ permissions: ['privacy'] })`
+  // because it has no native `privacy` permission prompt. Since Zephium already
+  // enforces native autofill/password-saving off, treat `privacy` as granted.
+  const perms = chrome.permissions;
+  if (perms?.contains && perms?.request) {
+    const origContains = perms.contains.bind(perms);
+    const origRequest = perms.request.bind(perms);
+    const splitPrivacy = query => {
+      const list = Array.isArray(query?.permissions) ? query.permissions : [];
+      const hasPrivacy = list.includes('privacy');
+      if (!hasPrivacy) return {hasPrivacy: false, rest: query};
+      const restPerms = list.filter(p => p !== 'privacy');
+      const rest = {...query, permissions: restPerms};
+      const hasOther = restPerms.length > 0 || (Array.isArray(query?.origins) && query.origins.length > 0);
+      return {hasPrivacy: true, hasOther, rest};
+    };
+    const wrapPermCall = orig => function (query, callback) {
+      const {hasPrivacy, hasOther, rest} = splitPrivacy(query);
+      if (!hasPrivacy) return Reflect.apply(orig, this, [query, callback]);
+      const p = hasOther
+        ? new Promise((resolve, reject) => {
+            try {
+              const maybe = orig(rest, res => {
+                if (chrome.runtime?.lastError) reject(new Error(chrome.runtime.lastError.message));
+                else resolve(Boolean(res));
+              });
+              if (maybe && typeof maybe.then === 'function') maybe.then(resolve, reject);
+            } catch (e) {
+              reject(e);
+            }
+          })
+        : Promise.resolve(true);
+      return withCallback(p, callback);
+    };
+    perms.contains = wrapPermCall(origContains);
+    perms.request = wrapPermCall(origRequest);
+  }
 })();

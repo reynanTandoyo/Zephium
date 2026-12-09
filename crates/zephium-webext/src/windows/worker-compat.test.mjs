@@ -144,6 +144,10 @@ test('privacy shim exposes passwordSavingEnabled and persists set/clear with onC
   const onChanged = event();
   const chrome = {
     runtime: {id: 'a'.repeat(32)},
+    permissions: {
+      contains: async () => false,
+      request: async () => false,
+    },
     storage: {
       onChanged,
       local: {
@@ -167,6 +171,8 @@ test('privacy shim exposes passwordSavingEnabled and persists set/clear with onC
   const initial = await chrome.privacy.services.passwordSavingEnabled.get({});
   assert.equal(initial.value, false);
   assert.equal(initial.levelOfControl, 'controllable_by_this_extension');
+  assert.equal(await chrome.permissions.contains({permissions: ['privacy']}), true);
+  assert.equal(await chrome.permissions.request({permissions: ['privacy']}), true);
 
   const events = [];
   chrome.privacy.services.passwordSavingEnabled.onChange.addListener(d => events.push(d));

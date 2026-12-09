@@ -515,13 +515,13 @@ type ExtensionFrameAdmission = Box<dyn Fn(&str) -> bool>;
 
 impl ExtensionFrames {
     fn admits(&self, uri: &str) -> bool {
-        url::Url::parse(uri)
-            .ok()
-            .is_some_and(|url| zephium_core::navigation::extension_document_id(&url).is_some())
-            && self
-                .0
-                .try_borrow()
-                .is_ok_and(|admits| admits.as_ref().is_some_and(|admits| admits(uri)))
+        url::Url::parse(uri).ok().is_some_and(|url| {
+            zephium_core::navigation::extension_document_id(&url).is_some()
+                || zephium_core::navigation::is_dynamic_extension_frame_url(&url)
+        }) && self
+            .0
+            .try_borrow()
+            .is_ok_and(|admits| admits.as_ref().is_some_and(|admits| admits(uri)))
     }
 }
 

@@ -212,6 +212,18 @@ fn extension_frame_requires_granted_extension_document_and_live_view() {
         .lock()
         .unwrap()
         .insert("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into());
+    let dynamic =
+        "chrome-extension://7f8a1b2c-3d4e-4f5a-8b9c-0d1e2f3a4b5c/overlay/menu-button.html";
+    assert!(permit.allows_extension_frame(dynamic));
+    assert!(!without_grants.allows_extension_frame(dynamic));
+    assert!(!permit.allows_extension_frame(
+        "chrome-extension://7F8A1B2C-3D4E-4F5A-8B9C-0D1E2F3A4B5C/overlay/menu-button.html"
+    ));
+    assert!(!permit.allows_extension_frame(
+        "chrome-extension://user@7f8a1b2c-3d4e-4f5a-8b9c-0d1e2f3a4b5c/overlay/menu-button.html"
+    ));
+
     permit.revoke();
     assert!(!permit.allows_extension_frame(menu));
+    assert!(!permit.allows_extension_frame(dynamic));
 }

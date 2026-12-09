@@ -490,6 +490,26 @@ pub fn extension_document_id(url: &Url) -> Option<&str> {
         .then_some(id)
 }
 
+/// Dynamic `web_accessible_resources` (`use_dynamic_url: true`) resolve to a
+/// per-session UUID host (`8-4-4-4-12` lowercase hex) in `chrome-extension://`
+/// child frames.
+pub fn is_dynamic_extension_frame_url(url: &Url) -> bool {
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let bytes = host.as_bytes();
+    url.scheme() == "chrome-extension"
+        && bytes.len() == 36
+        && bytes.iter().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => *b == b'-',
+            _ => matches!(b, b'0'..=b'9' | b'a'..=b'f'),
+        })
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url.as_str().len() <= MAX_URL_BYTES
+}
+
 fn looks_like_host(s: &str) -> bool {
     if s.contains(char::is_whitespace) {
         return false;

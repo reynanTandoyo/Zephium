@@ -87,10 +87,16 @@ impl EventPermit {
     #[cfg(target_os = "windows")]
     pub(super) fn allows_extension_frame(&self, target: &str) -> bool {
         self.active_token().is_some()
-            && url::Url::parse(target)
-                .ok()
-                .is_some_and(|url| navigation::extension_document_id(&url).is_some())
-            && self.allows_target(target)
+            && url::Url::parse(target).ok().is_some_and(|url| {
+                if navigation::extension_document_id(&url).is_some() {
+                    return self.allows_target(target);
+                }
+                navigation::is_dynamic_extension_frame_url(&url)
+                    && self
+                        .extensions
+                        .as_ref()
+                        .is_some_and(|grants| grants.lock().is_ok_and(|g| !g.is_empty()))
+            })
     }
 
     pub(super) fn allows_target(&self, target: &str) -> bool {
