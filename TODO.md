@@ -12771,6 +12771,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: ContextMeter ring button is circular and shows no square box border.
 - note (2026-12-09, reynan-claude): added
 
+### T-677 · Add thinking level dropdown to Ask Zephium AI panel model picker
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/assist,crates/zephium-page-assist
+- why: User Windows QA (2026-12-09, batch12, media_1796848848928_f09c6453.jpg, media_1796848857619_c3572120.jpg): Ask Zephium AI panel model picker has no thinking level selector (low/med/high/xhigh/max).
+- summary: Port/wire the model + thinking-level dropdown (Low/Med/High/XHigh/Max) into the Ask Zephium AI panel Composer/model picker and page-assist backend.
+- files: frame/src/features/assist/components/Composer.svelte,frame/src/features/work/components/bar/ModelPicker.svelte,crates/zephium-page-assist
+- accept: Users can select both model and thinking/reasoning level via dropdown in the Ask Zephium AI panel.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
