@@ -12687,6 +12687,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Selecting and loading a message (both cached and uncached) completes promptly without multi-second stalls, with timing/perf test coverage.
 - note (2026-12-09, reynan-claude): added
 
+### T-670 · Fix thin white strip for empty HTML messages in ReadingPane
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/mail
+- why: User Windows QA (2026-12-09, batch11, media_1796844757520_cc74edff.jpg): an empty HTML email renders as a thin white strip at the top of the dark ReadingPane.
+- summary: Detect empty/whitespace-only HTML bodies in ReadingPane (or give the body area proper empty-state/min-height handling) so empty attachment-only emails do not show a thin white bar.
+- files: frame/src/features/mail/components/ReadingPane.svelte
+- accept: Empty or br-only HTML messages in ReadingPane do not render a thin white strip.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
