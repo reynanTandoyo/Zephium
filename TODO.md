@@ -12588,6 +12588,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: In Mail, the refresh/sync button is at the top of the Mail pane (not the bottom) and an Add account button is directly accessible.
 - note (2026-12-09, reynan-claude): added
 
+### T-663 · Fall back to MX hostname in Mail server autodiscovery
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: improvement · area: crates/zephium-mail,desktop/src
+- why: User Windows QA (2026-12-09, batch10): adding work email tandoyo@bub-agema.de failed because Zephium defaulted to non-existent imap.<domain>/smtp.<domain> instead of checking the MX hostname.
+- summary: Include the domain's MX hostname in mail server autodiscovery/fallback when autoconfig/SRV and imap.<domain>/smtp.<domain> do not resolve.
+- files: crates/zephium-mail/src/autoconfig.rs,desktop/src/mail.rs
+- accept: Adding an email whose mail server is the MX host (e.g. bub-agema.de) discovers or falls back to the MX host instead of only non-existent imap.<domain>/smtp.<domain>.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
