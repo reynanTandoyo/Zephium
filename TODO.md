@@ -12881,6 +12881,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Users can configure weekday combinations, nth weekday of month, last day of month, intervals, and end conditions cleanly via RecurrenceFields, and zephium-calendar expands/serializes those RRULEs accurately.
 - note (2026-12-09, reynan-claude): added
 
+### T-688 · Highlight Sundays and statutory public holidays in red
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/calendar,desktop/src/calendar.rs
+- why: User Windows QA (2026-12-09, batch12, media_1796849867484_1a28162e.png): requested red Sundays and red official non-working public holidays by timezone/region.
+- summary: Make Sundays red in MiniMonth, MonthGrid, and TimeGrid, detect the user's country/region from timezone/OS locale, and fetch/cache statutory public holidays (filtering out non-working observances) to highlight those dates in red.
+- files: frame/src/features/calendar/components/MiniMonth.svelte,frame/src/features/calendar/components/MonthGrid.svelte,frame/src/features/calendar/components/TimeGrid.svelte,desktop/src/calendar.rs
+- accept: Sundays and official non-working public holidays for the detected region/timezone render in red across Calendar views without marking observances.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
