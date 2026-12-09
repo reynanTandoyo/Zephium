@@ -12578,6 +12578,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Clicking Load images in Mail loads and displays the email's remote https:// and inline images instead of gray placeholder boxes.
 - note (2026-12-09, reynan-claude): added
 
+### T-662 · Move Mail refresh button to top and add an Add account button
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: frame/src/features/mail
+- why: User Windows QA (2026-12-09, batch10, media_1796839442389_d88844a8.png): refresh button is at the bottom of the Mail pane and Add account is missing from Mail.
+- summary: Move Mail's refresh/sync button from the bottom of the Mail sidebar to the top, and add a visible Add account button in Mail.
+- files: frame/src/features/mail/components/MailView.svelte
+- accept: In Mail, the refresh/sync button is at the top of the Mail pane (not the bottom) and an Add account button is directly accessible.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
