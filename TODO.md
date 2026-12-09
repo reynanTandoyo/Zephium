@@ -12741,6 +12741,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Users can rename a mail account, pick its dot color, and drag-reorder accounts in the Mail sidebar with order persisted.
 - note (2026-12-09, reynan-claude): added
 
+### T-674 · Fix overly transparent Ask Zephium AI panel background
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: frame/src/app/panel,frame/src/features/assist
+- why: User Windows QA (2026-12-09, batch12, media_1796848706785_6a5925e8.jpg): Ask Zephium panel is overly transparent over Mail, making underlying text bleed through.
+- summary: Increase the Ask Zephium AI panel surface opacity / backing in PanelApp / AssistPanel so underlying Mail and page text stays obscured and panel content is clearly readable.
+- files: frame/src/app/panel/PanelApp.svelte,frame/src/features/assist/components/AssistPanel.svelte,frame/src/features/assist/components/assist.css
+- accept: Ask Zephium panel has a legible, high-opacity or solid surface background over Mail and web pages.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
