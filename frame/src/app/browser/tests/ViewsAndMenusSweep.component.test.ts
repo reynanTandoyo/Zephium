@@ -154,6 +154,7 @@ test("all mode views, utility pages, and settings sections open cleanly without 
     ];
 
     for (const view of views) {
+      const started = performance.now();
       emitNativeEvent("uiCommand", view.command);
       await expect
         .poll(() => screen.container.querySelector(`[data-zephium-surface="${view.surface}"]`), {
@@ -167,9 +168,11 @@ test("all mode views, utility pages, and settings sections open cleanly without 
           message: `marker for ${view.command}`,
         })
         .not.toBeNull();
+      const elapsedMs = performance.now() - started;
+      expect(elapsedMs, `${view.command} took ${elapsedMs.toFixed(0)}ms`).toBeLessThan(2000);
     }
 
-    // 2. Click every Settings sidebar section button and verify its heading renders
+    // 2. Click every Settings sidebar section button and verify heading + snappiness
     const navButtons = Array.from(
       screen.container.querySelectorAll<HTMLButtonElement>(
         ".settings-navigation-list .settings-nav-item",
@@ -177,12 +180,18 @@ test("all mode views, utility pages, and settings sections open cleanly without 
     );
     expect(navButtons.length).toBeGreaterThan(5);
     for (const btn of navButtons) {
+      const started = performance.now();
       btn.click();
       flushSync();
       await tick();
+      const elapsedMs = performance.now() - started;
       expect(btn.getAttribute("aria-current")).toBe("page");
       const heading = screen.container.querySelector(".settings-page-heading");
       expect(heading?.textContent?.trim().length ?? 0).toBeGreaterThan(0);
+      expect(
+        elapsedMs,
+        `settings section ${btn.textContent?.trim()} took ${elapsedMs.toFixed(0)}ms`,
+      ).toBeLessThan(300);
     }
 
     // Close Settings back to Browse via its close button
