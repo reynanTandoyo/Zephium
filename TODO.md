@@ -12791,6 +12791,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Users can see and open their chat/session list directly from the Zephium AI panel header and switch between sessions.
 - note (2026-12-09, reynan-claude): added
 
+### T-679 · Add Back/Close button to Downloads and utility panels
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: improvement · area: frame/src/app/browser,frame/src/features/downloads
+- why: User Windows QA (2026-12-09, batch12, media_1796849005430_45b29323.jpg): Downloads utility panel has no Back or Close button to return to the browser tabs sidebar.
+- summary: Add a Back/Close button to the Downloads (and other utility panel) headers so clicking it returns cleanly to the browser tabs sidebar.
+- files: frame/src/app/browser/Shell.svelte,frame/src/features/downloads/components/DownloadsPanel.svelte
+- accept: Downloads and sibling utility panels show a clear Back/Close button in their header that returns to the browser tabs sidebar.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
