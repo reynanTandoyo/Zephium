@@ -12751,6 +12751,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Ask Zephium panel has a legible, high-opacity or solid surface background over Mail and web pages.
 - note (2026-12-09, reynan-claude): added
 
+### T-675 · Fix ContextMeter popover opacity, placement, and breakdown labels
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: frame/src/features/assist
+- why: User Windows QA (2026-12-09, batch12, media_1796848744934_92b44e45.png): ContextMeter popover is transparent, overlaps the composer text box, and renders an unlabeled/unhelpful '• 8.2K   170K' row.
+- summary: Fix ContextMeter popover background opacity and placement above Composer, and show clear labeled breakdown rows (e.g., Instructions & tools, Conversation, Free) matching the reference popovers.
+- files: frame/src/features/assist/components/ContextMeter.svelte,frame/src/features/assist/components/Composer.svelte
+- accept: ContextMeter popover has an opaque surface, sits cleanly above the composer without overlap, and renders clear labeled breakdown rows with accurate token/percentage figures.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
