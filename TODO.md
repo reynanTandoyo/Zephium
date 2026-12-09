@@ -12731,6 +12731,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: New message composer uses clean inline header rows, inline Cc/Bcc toggles, full-height editor area, and passes Compose.component.test.ts and style checks.
 - note (2026-12-09, reynan-claude): added
 
+### T-673 · Support renaming, recoloring, and drag-reordering mail accounts
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/mail,desktop/src/mail.rs,crates/zephium-mail
+- why: User Windows QA (2026-12-09, batch12, media_1796848638326_5c2cf3c9.png): user wants to rename, recolor, and drag-reorder mail accounts in the Mail sidebar.
+- summary: Allow editing each mail account's display/sidebar name and color dot, and support click-drag reordering of accounts in FolderTree with persisted account order.
+- files: frame/src/features/mail/components/FolderTree.svelte,frame/src/features/mail/components/AccountEditor.svelte,desktop/src/mail.rs
+- accept: Users can rename a mail account, pick its dot color, and drag-reorder accounts in the Mail sidebar with order persisted.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
