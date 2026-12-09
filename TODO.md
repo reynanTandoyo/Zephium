@@ -12851,6 +12851,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: CalendarPage uses full width when no event is selected/created; clicking an event or + New event opens the side pane, and closing it hides the pane again.
 - note (2026-12-09, reynan-claude): added
 
+### T-685 · Redesign Calendar EventEditor (New event) panel UI
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/calendar
+- why: User Windows QA (2026-12-09, batch12, media_1796849409329_adf41db3.png): EventEditor (New event) panel looks like an unstyled raw form.
+- summary: Redesign EventEditor (and RecurrenceFields) with a prominent title field, grouped schedule/location/repeat-reminder rows, right-aligned All-day switch, and a sticky Save/Cancel footer.
+- files: frame/src/features/calendar/components/EventEditor.svelte,frame/src/features/calendar/components/RecurrenceFields.svelte
+- accept: New/Edit event panel has a clean grouped layout, sticky Save/Cancel footer, and passes Calendar component tests and style checks.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
