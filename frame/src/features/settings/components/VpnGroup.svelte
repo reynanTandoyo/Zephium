@@ -2,7 +2,6 @@
   import { commands } from "$shared/ipc/bindings";
   import { IS_MAC } from "$shared/platform";
   import { VPN_EXTENSIONS, isVpnExtension, vpnExtensionListing } from "$domain/extensions";
-  import { surface } from "$domain/surface";
   import { webext } from "$domain/webext";
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
@@ -37,7 +36,6 @@
   function add(id: string) {
     if (!isVpnExtension(id)) return;
     void commands.browserOpenUrl(vpnExtensionListing(id), true);
-    void surface.close();
   }
 </script>
 

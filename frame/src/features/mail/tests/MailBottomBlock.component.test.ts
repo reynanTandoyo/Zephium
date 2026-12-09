@@ -49,17 +49,25 @@ async function open(width: number) {
   const side = screen.container.querySelector<HTMLElement>("aside.side")!;
   const parts = {
     side,
+    head: side.querySelector<HTMLElement>(".side-head")!,
     tree: side.querySelector<HTMLElement>("nav.tree")!,
-    foot: side.querySelector<HTMLElement>(".side-foot")!,
     list: screen.container.querySelector<HTMLElement>(".listcol")!,
   };
   return { screen, ...parts };
 }
 
-function syncButton(foot: HTMLElement) {
-  const buttons = [...foot.querySelectorAll<HTMLButtonElement>("button")];
-  expect(buttons).toHaveLength(1);
-  return buttons[0]!;
+function syncButton(head: HTMLElement) {
+  const buttons = [...head.querySelectorAll<HTMLButtonElement>("button")];
+  return buttons.find((button) =>
+    (button.getAttribute("aria-label") ?? "").includes(m.mail_sync()),
+  )!;
+}
+
+function addAccountButton(head: HTMLElement) {
+  const buttons = [...head.querySelectorAll<HTMLButtonElement>("button")];
+  return buttons.find((button) =>
+    (button.getAttribute("aria-label") ?? "").includes(m.mail_settings_add()),
+  )!;
 }
 
 function assertNoStrip(side: HTMLElement) {
@@ -72,31 +80,31 @@ function assertNoStrip(side: HTMLElement) {
   expect(names).not.toContain(m.mail_settings_open());
 }
 
-test("the folder column ends with the sync button only and nothing moves", async () => {
-  const { screen, side, tree, foot, list } = await open(1300);
+test("the folder column keeps sync and Add account at the top and nothing moves", async () => {
+  const { screen, side, head, tree, list } = await open(1300);
   assertNoStrip(side);
-  const sync = syncButton(foot);
+  expect(side.querySelector(".side-foot")).toBeNull();
+  const sync = syncButton(head);
+  const add = addAccountButton(head);
   expect(sync.getAttribute("aria-label") ?? "").toContain(m.mail_sync());
+  expect(add.getAttribute("aria-label") ?? "").toContain(m.mail_settings_add());
 
-  // The footer is exactly the sync button's row; the tree ends where it starts.
-  const footBox = rect(foot);
-  expect(footBox.height).toBeLessThanOrEqual(rect(sync).height + 17);
-  expect(tree.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-    foot.getBoundingClientRect().top + 1,
+  // Sync and Add account sit in the top header row above the folder tree.
+  const headBox = rect(head);
+  expect(headBox.y).toBeGreaterThanOrEqual(rect(side).y - 1);
+  expect(head.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    tree.getBoundingClientRect().top + 1,
   );
-  expect(
-    Math.abs(foot.getBoundingClientRect().bottom - side.getBoundingClientRect().bottom),
-  ).toBeLessThanOrEqual(1);
 
-  const before = { side: rect(side), tree: rect(tree), foot: rect(foot), list: rect(list) };
+  const before = { side: rect(side), head: rect(head), tree: rect(tree), list: rect(list) };
   // Switching folders and syncing change only what is inside.
   await page.getByRole("button", { name: "Sent", exact: true }).click();
   await settle();
   sync.click();
   await settle();
   expect(rect(side)).toEqual(before.side);
+  expect(rect(head)).toEqual(before.head);
   expect(rect(tree)).toEqual(before.tree);
-  expect(rect(foot)).toEqual(before.foot);
   expect({ x: rect(list).x, width: rect(list).width }).toEqual({
     x: before.list.x,
     width: before.list.width,
@@ -105,9 +113,9 @@ test("the folder column ends with the sync button only and nothing moves", async
 });
 
 test("at a narrow width the column still has no strip and keeps the sync button", async () => {
-  const { screen, side, tree, foot, list } = await open(700);
+  const { screen, side, head, tree, list } = await open(700);
   assertNoStrip(side);
-  const sync = syncButton(foot);
+  const sync = syncButton(head);
   const sideBox = rect(side);
   const syncBox = rect(sync);
   expect(syncBox.x).toBeGreaterThanOrEqual(sideBox.x);
@@ -130,16 +138,16 @@ test("German and Russian, dark and light: no strip and the sync button fits", as
       await applyLanguage(locale);
       document.documentElement.dataset.theme = look;
       const tag = `${locale}/${look}`;
-      const { screen, side, tree, foot } = await open(1300);
+      const { screen, side, head, tree } = await open(1300);
       assertNoStrip(side);
-      const sync = syncButton(foot);
+      const sync = syncButton(head);
       expect(sync.getAttribute("aria-label") ?? "", tag).toContain(m.mail_sync());
       const sideBox = rect(side);
       const syncBox = rect(sync);
       expect(syncBox.x + syncBox.width, tag).toBeLessThanOrEqual(sideBox.x + sideBox.width);
       expect(side.scrollWidth, tag).toBeLessThanOrEqual(side.clientWidth + 1);
-      expect(tree.getBoundingClientRect().bottom, tag).toBeLessThanOrEqual(
-        foot.getBoundingClientRect().top + 1,
+      expect(head.getBoundingClientRect().bottom, tag).toBeLessThanOrEqual(
+        tree.getBoundingClientRect().top + 1,
       );
       await screen.unmount();
       screen.container.remove();
@@ -147,16 +155,15 @@ test("German and Russian, dark and light: no strip and the sync button fits", as
   }
 });
 
-test("Tab reaches the sync button after the folders and focus stays visible", async () => {
-  const { screen, side, foot } = await open(1300);
-  const sync = syncButton(foot);
-  const folderButtons = [...side.querySelectorAll<HTMLButtonElement>("nav.tree button")];
-  folderButtons.at(-1)!.focus();
-  await userEvent.keyboard("{Tab}");
+test("Tab reaches the sync and Add account buttons in the top header and focus stays visible", async () => {
+  const { screen, side, head } = await open(1300);
+  const sync = syncButton(head);
+  const add = addAccountButton(head);
+  sync.focus();
   expect(document.activeElement).toBe(sync);
-  expect(sync.matches(":focus-visible")).toBe(true);
-  await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
-  expect(document.activeElement).toBe(folderButtons.at(-1));
+  await userEvent.keyboard("{Tab}");
+  expect(document.activeElement).toBe(add);
+  expect(add.matches(":focus-visible")).toBe(true);
   expect(side.contains(document.activeElement)).toBe(true);
   await screen.unmount();
 });

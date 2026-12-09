@@ -34,7 +34,7 @@ pub const MAX_REMOTE_TOTAL_BYTES: usize = 8 * 1024 * 1024;
 /// Bytes of one URL.
 pub const MAX_REMOTE_URL_BYTES: usize = 2048;
 /// Redirects followed for one image.
-pub const MAX_REMOTE_REDIRECTS: usize = 3;
+pub const MAX_REMOTE_REDIRECTS: usize = 6;
 /// Time for one image, including its redirects.
 pub const REMOTE_IMAGE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Time for the whole request.
@@ -452,7 +452,14 @@ fn declared_type_ok(content_type: Option<&str>) -> bool {
         .to_ascii_lowercase();
     matches!(
         essence.as_str(),
-        "image/png" | "image/jpeg" | "image/jpg" | "image/pjpeg" | "image/gif" | "image/webp"
+        "image/png"
+            | "image/jpeg"
+            | "image/jpg"
+            | "image/pjpeg"
+            | "image/gif"
+            | "image/webp"
+            | "application/octet-stream"
+            | "binary/octet-stream"
     )
 }
 
@@ -514,9 +521,9 @@ pub async fn fetch_remote_images(
             wanted.push(url.clone());
         }
     }
-    let work = async {
-        let mut images = Vec::new();
-        let mut total = 0usize;
+    let mut images = Vec::new();
+    let mut total = 0usize;
+    let _ = tokio::time::timeout(REMOTE_TOTAL_TIMEOUT, async {
         let mut results = stream::iter(wanted)
             .map(|raw| fetch_one(fetcher, raw))
             .buffered(CONCURRENCY);
@@ -530,11 +537,9 @@ pub async fn fetch_remote_images(
             total += size;
             images.push(image);
         }
-        images
-    };
-    Ok(tokio::time::timeout(REMOTE_TOTAL_TIMEOUT, work)
-        .await
-        .unwrap_or_default())
+    })
+    .await;
+    Ok(images)
 }
 
 #[cfg(test)]

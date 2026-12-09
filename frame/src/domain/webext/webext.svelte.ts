@@ -6,7 +6,7 @@ import {
   type WebExtensionView,
 } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
-import { isPasswordManager } from "$domain/extensions";
+import { isPasswordManager, isVpnExtension } from "$domain/extensions";
 import { IS_WINDOWS } from "$shared/platform";
 
 let available = $state<boolean | null>(null);
@@ -103,22 +103,28 @@ export async function answerAccess(allowed: boolean): Promise<void> {
 }
 
 const PIN_MIGRATION_KEY = "zephium.webext.password-managers-pinned";
+const VPN_PIN_MIGRATION_KEY = "zephium.webext.vpn-pinned";
 
-// Password managers installed before they were pinned on install get their
-// button once. The flag is set first and a storage that cannot hold it skips
-// the step, so a person who unpins later is never pinned again.
-function pinInstalledPasswordManagers(): void {
+function pinInstalledBy(key: string, match: (id: string) => boolean): void {
   try {
-    if (localStorage.getItem(PIN_MIGRATION_KEY) !== null) return;
-    localStorage.setItem(PIN_MIGRATION_KEY, "1");
+    if (localStorage.getItem(key) !== null) return;
+    localStorage.setItem(key, "1");
   } catch {
     return;
   }
   for (const extension of installed) {
-    if (extension.enabled && !extension.pinned && isPasswordManager(extension.id)) {
+    if (extension.enabled && !extension.pinned && match(extension.id)) {
       void setPinned(extension.id, true);
     }
   }
+}
+
+// Password managers and VPN extensions installed before they were pinned on
+// install get their button once. The flag is set first and a storage that
+// cannot hold it skips the step, so a person who unpins later is never pinned again.
+function pinInstalledPasswordManagers(): void {
+  pinInstalledBy(PIN_MIGRATION_KEY, isPasswordManager);
+  pinInstalledBy(VPN_PIN_MIGRATION_KEY, isVpnExtension);
 }
 
 export async function refresh(): Promise<void> {
@@ -182,10 +188,14 @@ export async function confirm(reviewId: string): Promise<void> {
     }
     settling = current.id;
     await refresh();
-    // A password manager just added is pinned once, so its button sits
-    // in the sidebar spot at once. Only this install event pins: the pin is the
-    // native flag, so unpinning later is kept and nothing pins it again.
-    if (!current.update && isPasswordManager(current.id) && named(current.id) !== null) {
+    // A password manager or VPN extension just added is pinned once, so its
+    // button sits in the sidebar spot at once. Only this install event pins:
+    // the pin is the native flag, so unpinning later is kept and nothing pins it again.
+    if (
+      !current.update &&
+      (isPasswordManager(current.id) || isVpnExtension(current.id)) &&
+      named(current.id) !== null
+    ) {
       await setPinned(current.id, true);
     }
   } else if (pendingReview?.review_id === current.review_id) {

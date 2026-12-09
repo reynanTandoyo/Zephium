@@ -1,7 +1,6 @@
 <script lang="ts">
   import { commands } from "$shared/ipc/bindings";
   import { PASSWORD_MANAGERS, isPasswordManager, passwordManagerListing } from "$domain/extensions";
-  import { surface } from "$domain/surface";
   import { webext } from "$domain/webext";
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
@@ -39,11 +38,10 @@
   }
 
   // Zephium installs from the store page with the normal review; this only
-  // opens that page.
+  // opens that page (which switches back to Browse via browserOpenUrl).
   function add(id: string) {
     if (!isPasswordManager(id)) return;
     void commands.browserOpenUrl(passwordManagerListing(id), true);
-    void surface.close();
   }
 </script>
 

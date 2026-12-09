@@ -2298,7 +2298,7 @@ impl ImageFetcher for ReqwestImages {
                 .0
                 .get(
                     url.as_str(),
-                    Some("image/png,image/jpeg,image/gif,image/webp"),
+                    Some("image/png,image/jpeg,image/gif,image/webp,image/*,*/*;q=0.8"),
                 )
                 .await?;
             if !response.status().is_success()
@@ -2366,14 +2366,28 @@ pub(crate) async fn mail_autoconfig(
                 AutoconfigSource::WellKnown => MailAutoconfigSourceV1::WellKnown,
             }),
         },
-        Autoconfig::Manual => MailAutoconfigV1 {
-            found: false,
-            imap: None,
-            smtp: None,
-            username: None,
-            provider: None,
-            source: None,
-        },
+        Autoconfig::Manual => {
+            if let Some((_, domain)) = email.trim().rsplit_once('@') {
+                if let Some((imap, smtp)) = autoconfig::probe_domain_endpoints(domain).await {
+                    return Ok(MailAutoconfigV1 {
+                        found: true,
+                        imap: Some(endpoint_out(&imap)),
+                        smtp: Some(endpoint_out(&smtp)),
+                        username: Some(email.trim().to_owned()),
+                        provider: Some(domain.to_owned()),
+                        source: Some(MailAutoconfigSourceV1::ProviderSubdomain),
+                    });
+                }
+            }
+            MailAutoconfigV1 {
+                found: false,
+                imap: None,
+                smtp: None,
+                username: None,
+                provider: None,
+                source: None,
+            }
+        }
     })
 }
 

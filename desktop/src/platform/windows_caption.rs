@@ -1592,7 +1592,17 @@ unsafe extern "system" fn strip_proc(
             }
             return LRESULT(HTCAPTION as isize);
         }
-        WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if w.0 == HTCAPTION as usize => {
+        WM_NCLBUTTONDOWN if w.0 == HTCAPTION as usize => {
+            let _ = ReleaseCapture();
+            let _ = PostMessageW(
+                Some((*p).owner),
+                WM_SYSCOMMAND,
+                WPARAM((SC_MOVE | HTCAPTION) as usize),
+                LPARAM(0),
+            );
+            return LRESULT(0);
+        }
+        WM_NCLBUTTONDBLCLK if w.0 == HTCAPTION as usize => {
             return SendMessageW((*p).owner, msg, Some(w), Some(l));
         }
         WM_NCRBUTTONUP if w.0 == HTCAPTION as usize => {

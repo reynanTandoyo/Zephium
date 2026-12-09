@@ -240,6 +240,188 @@ pub fn parse_client_config(xml: &[u8], email: &str) -> Option<ParsedConfig> {
     })
 }
 
+const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1600);
+
+fn safe_domain(domain: &str) -> bool {
+    !domain.is_empty()
+        && domain.len() <= 253
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && domain
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
+}
+
+fn parse_mx_output(output: &str) -> Vec<String> {
+    let mut hosts = Vec::new();
+    for line in output.lines() {
+        let trimmed = line.trim();
+        if let Some((_, rhs)) = trimmed.split_once("mail exchanger =") {
+            let host = rhs.trim().trim_end_matches('.').to_ascii_lowercase();
+            if safe_domain(&host) && !hosts.contains(&host) {
+                hosts.push(host);
+            }
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        if let (Some(prio), Some(host), None) = (parts.next(), parts.next(), parts.next()) {
+            if prio.parse::<u16>().is_ok() {
+                let host = host.trim_end_matches('.').to_ascii_lowercase();
+                if safe_domain(&host) && !hosts.contains(&host) {
+                    hosts.push(host);
+                }
+            }
+        }
+    }
+    hosts
+}
+
+fn lookup_mx_hosts(domain: &str) -> Vec<String> {
+    if !safe_domain(domain) {
+        return Vec::new();
+    }
+    #[cfg(target_os = "windows")]
+    let output = {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("nslookup")
+            .args(["-type=mx", domain])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .ok()
+    };
+    #[cfg(not(target_os = "windows"))]
+    let output = std::process::Command::new("dig")
+        .args(["+short", "MX", domain])
+        .output()
+        .ok();
+    output
+        .filter(|out| out.status.success())
+        .map(|out| parse_mx_output(&String::from_utf8_lossy(&out.stdout)))
+        .unwrap_or_default()
+}
+
+fn build_candidate_hosts(prefix: &str, domain: &str, mx: &[String]) -> Vec<String> {
+    let mut hosts = Vec::new();
+    for candidate in std::iter::once(format!("{prefix}.{domain}"))
+        .chain(std::iter::once(format!("mail.{domain}")))
+        .chain(mx.iter().cloned())
+        .chain(std::iter::once(domain.to_owned()))
+    {
+        if safe_domain(&candidate) && !hosts.contains(&candidate) {
+            hosts.push(candidate);
+        }
+    }
+    hosts
+}
+
+async fn probe_endpoint(endpoint: &Endpoint, banner_prefix: &[u8]) -> bool {
+    use tokio::io::AsyncReadExt as _;
+    let Ok(Ok(addrs)) = tokio::time::timeout(
+        PROBE_TIMEOUT,
+        tokio::net::lookup_host((endpoint.host.as_str(), endpoint.port)),
+    )
+    .await
+    else {
+        return false;
+    };
+    let Some(addr) = addrs
+        .into_iter()
+        .find(|addr| crate::remote_images::is_public_ip(addr.ip()))
+    else {
+        return false;
+    };
+    let Ok(Ok(mut stream)) =
+        tokio::time::timeout(PROBE_TIMEOUT, tokio::net::TcpStream::connect(addr)).await
+    else {
+        return false;
+    };
+    match endpoint.security {
+        Security::Tls => {
+            let Ok(cfg) = crate::transport::tls_config() else {
+                return false;
+            };
+            let Ok(server_name) = rustls::pki_types::ServerName::try_from(endpoint.host.clone())
+            else {
+                return false;
+            };
+            let connector = tokio_rustls::TlsConnector::from(cfg);
+            let Ok(Ok(mut tls)) =
+                tokio::time::timeout(PROBE_TIMEOUT, connector.connect(server_name, stream)).await
+            else {
+                return false;
+            };
+            let mut buf = [0u8; 64];
+            matches!(
+                tokio::time::timeout(PROBE_TIMEOUT, tls.read(&mut buf)).await,
+                Ok(Ok(n)) if n > 0 && buf[..n].starts_with(banner_prefix)
+            )
+        }
+        Security::StartTls => {
+            let mut buf = [0u8; 64];
+            matches!(
+                tokio::time::timeout(PROBE_TIMEOUT, stream.read(&mut buf)).await,
+                Ok(Ok(n)) if n > 0 && buf[..n].starts_with(banner_prefix)
+            )
+        }
+    }
+}
+
+async fn first_working(
+    hosts: &[String],
+    ports: &[(u16, Security)],
+    banner_prefix: &[u8],
+) -> Option<Endpoint> {
+    let mut candidates = Vec::new();
+    for &(port, security) in ports {
+        for host in hosts {
+            candidates.push(Endpoint {
+                host: host.clone(),
+                port,
+                security,
+            });
+        }
+    }
+    let checks = candidates
+        .iter()
+        .map(|ep| probe_endpoint(ep, banner_prefix));
+    let results = futures::future::join_all(checks).await;
+    candidates
+        .into_iter()
+        .zip(results)
+        .find_map(|(ep, ok)| ok.then_some(ep))
+}
+
+/// Fallback Thunderbird-style discovery when autoconfig XML does not answer:
+/// resolves MX records and probes standard IMAP (`993`/`143`) and SMTP
+/// (`465`/`587`) endpoints concurrently.
+pub async fn probe_domain_endpoints(domain: &str) -> Option<(Endpoint, Endpoint)> {
+    let domain = domain.trim().to_ascii_lowercase();
+    if !safe_domain(&domain) {
+        return None;
+    }
+    let domain_for_mx = domain.clone();
+    let mx = tokio::task::spawn_blocking(move || lookup_mx_hosts(&domain_for_mx))
+        .await
+        .unwrap_or_default();
+    let imap_hosts = build_candidate_hosts("imap", &domain, &mx);
+    let smtp_hosts = build_candidate_hosts("smtp", &domain, &mx);
+    let (imap, smtp) = futures::future::join(
+        first_working(
+            &imap_hosts,
+            &[(993, Security::Tls), (143, Security::StartTls)],
+            b"* OK",
+        ),
+        first_working(
+            &smtp_hosts,
+            &[(465, Security::Tls), (587, Security::StartTls)],
+            b"220",
+        ),
+    )
+    .await;
+    Some((imap?, smtp?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -275,6 +457,19 @@ mod tests {
         assert!(parse_client_config(doctype.as_bytes(), "ann@example.com").is_none());
         assert!(parse_client_config(b"<clientConfig><emailProvider>", "a@b.co").is_none());
         assert!(parse_client_config(b"\xff\xfe", "a@b.co").is_none());
+    }
+
+    #[test]
+    fn parses_mx_output_and_builds_candidate_hosts() {
+        let win = "bub-agema.de\tMX preference = 5, mail exchanger = bub-agema.de\n";
+        assert_eq!(parse_mx_output(win), vec!["bub-agema.de"]);
+        let unix = "10 mx01.example.com.\n";
+        assert_eq!(parse_mx_output(unix), vec!["mx01.example.com"]);
+        let mx = vec!["bub-agema.de".to_owned()];
+        assert_eq!(
+            build_candidate_hosts("imap", "bub-agema.de", &mx),
+            vec!["imap.bub-agema.de", "mail.bub-agema.de", "bub-agema.de"]
+        );
     }
 
     #[test]

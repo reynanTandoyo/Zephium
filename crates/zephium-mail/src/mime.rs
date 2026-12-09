@@ -172,10 +172,135 @@ pub fn parse_list_header(header: &[u8], text_probe: Option<&[u8]>) -> Result<Mes
         .parse(&joined)
         .ok_or(MailError::Protocol)?;
     let mut parsed = header_from(&message, false);
-    if text_probe.is_some() {
+    if let Some(probe) = text_probe {
         parsed.snippet = snippet(message.body_text(0), message.body_html(0));
+        if snippet_looks_encoded(&parsed.snippet) {
+            if let Some(decoded) = decode_probe_snippet(header, probe) {
+                parsed.snippet = decoded;
+            }
+        }
     }
     Ok(parsed)
+}
+
+fn snippet_looks_encoded(s: &str) -> bool {
+    let trimmed = s.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    // Undecoded quoted-printable markers (`=0A`, `=3D`, `=C3=BC`, etc.).
+    let bytes = trimmed.as_bytes();
+    if bytes
+        .windows(3)
+        .any(|w| w[0] == b'=' && w[1].is_ascii_hexdigit() && w[2].is_ascii_hexdigit())
+    {
+        return true;
+    }
+    // Single long base64-like token with no spaces (truncated base64 body).
+    !trimmed.contains(' ')
+        && trimmed.len() >= 24
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+}
+
+fn decode_quoted_printable(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        if input[i] == b'=' {
+            if i + 2 < input.len() && input[i + 1] == b'\r' && input[i + 2] == b'\n' {
+                i += 3;
+                continue;
+            }
+            if i + 1 < input.len() && input[i + 1] == b'\n' {
+                i += 2;
+                continue;
+            }
+            if i + 2 < input.len() {
+                if let Ok(hex) = std::str::from_utf8(&input[i + 1..i + 3]) {
+                    if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                        out.push(byte);
+                        i += 3;
+                        continue;
+                    }
+                }
+            } else {
+                // Truncated `=` escape at the end of a 1024-byte probe.
+                break;
+            }
+        }
+        out.push(input[i]);
+        i += 1;
+    }
+    out
+}
+
+fn decode_base64_prefix(input: &[u8]) -> Option<Vec<u8>> {
+    use base64::Engine as _;
+    let filtered: Vec<u8> = input
+        .iter()
+        .copied()
+        .filter(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+        .collect();
+    let aligned = filtered.len() - (filtered.len() % 4);
+    if aligned < 4 {
+        return None;
+    }
+    base64::engine::general_purpose::STANDARD
+        .decode(&filtered[..aligned])
+        .ok()
+}
+
+fn decode_probe_snippet(header: &[u8], probe: &[u8]) -> Option<String> {
+    let probe = &probe[..probe.len().min(2048)];
+    let probe_text = String::from_utf8_lossy(probe);
+    let header_text = String::from_utf8_lossy(header);
+
+    // Find the first part body inside `probe` if it contains MIME part headers.
+    let (part_headers, body_slice) = if probe_text.trim_start().starts_with("--") {
+        if let Some(pos) = probe.windows(4).position(|w| w == b"\r\n\r\n") {
+            (&probe[..pos], &probe[pos + 4..])
+        } else if let Some(pos) = probe.windows(2).position(|w| w == b"\n\n") {
+            (&probe[..pos], &probe[pos + 2..])
+        } else {
+            (&[][..], probe)
+        }
+    } else {
+        (&[][..], probe)
+    };
+
+    let part_hdr_lower = String::from_utf8_lossy(part_headers).to_ascii_lowercase();
+    let top_hdr_lower = header_text.to_ascii_lowercase();
+    let hdr_source = if part_hdr_lower.contains("content-transfer-encoding:") {
+        &part_hdr_lower
+    } else {
+        &top_hdr_lower
+    };
+
+    let is_qp = hdr_source.contains("quoted-printable")
+        || probe_text.contains("=3D")
+        || probe_text.contains("=0A");
+    let is_b64 =
+        hdr_source.contains("base64") || (!is_qp && snippet_looks_encoded(probe_text.trim()));
+
+    let decoded_bytes = if is_qp {
+        decode_quoted_printable(body_slice)
+    } else if is_b64 {
+        decode_base64_prefix(body_slice)?
+    } else {
+        return None;
+    };
+    let decoded = String::from_utf8_lossy(&decoded_bytes).into_owned();
+    let is_html = part_hdr_lower.contains("text/html")
+        || (!part_hdr_lower.contains("text/plain") && top_hdr_lower.contains("text/html"))
+        || decoded.trim_start().starts_with('<');
+    let result = if is_html {
+        snippet(None, Some(Cow::Owned(decoded)))
+    } else {
+        snippet(Some(Cow::Owned(decoded)), None)
+    };
+    (!result.is_empty()).then_some(result)
 }
 
 /// Strips what a file system or a shell would treat specially.
@@ -435,6 +560,21 @@ mod tests {
         )
         .unwrap();
         assert_eq!(parsed.snippet, "Hello bold end");
+    }
+
+    #[test]
+    fn truncated_multipart_quoted_printable_and_base64_snippets_decode() {
+        let header = b"Subject: Test\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"b1\"\r\n\r\n";
+        let qp_probe = b"--b1\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nVielen Dank f=C3=BCr deinen Einkauf=0ASicherheitshinweis=3D";
+        let qp_parsed = parse_list_header(header, Some(qp_probe)).unwrap();
+        assert_eq!(
+            qp_parsed.snippet,
+            "Vielen Dank für deinen Einkauf Sicherheitshinweis="
+        );
+
+        let b64_probe = b"--b1\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nContent-Transfer-Encoding: base64\r\n\r\nICBIaSBSZXluYW4sDQoNCkhlbGxv";
+        let b64_parsed = parse_list_header(header, Some(b64_probe)).unwrap();
+        assert_eq!(b64_parsed.snippet, "Hi Reynan, Hello");
     }
 
     const ICS: &str = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:u1\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";

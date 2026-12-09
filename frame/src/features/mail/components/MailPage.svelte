@@ -37,6 +37,7 @@
   import MailRemove01Icon from "@hugeicons/core-free-icons/MailRemove01Icon";
   import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
   import Refresh01Icon from "@hugeicons/core-free-icons/Refresh01Icon";
+  import UserAdd01Icon from "@hugeicons/core-free-icons/UserAdd01Icon";
   import SpamIcon from "@hugeicons/core-free-icons/SpamIcon";
   import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
   import * as m from "$shared/i18n/messages";
@@ -628,15 +629,28 @@
   {:else}
     <div class="mail" data-detail={detailShown}>
       <aside class="side">
-        <div class="compose-button">
-          <Button
-            variant="primary"
-            title={tip(m.mail_action_new(), KEYS.compose)}
-            onclick={() => store.startCompose("new")}
-          >
-            <Icon icon={PencilEdit02Icon} size={16} />
-            {m.mail_action_new()}
-          </Button>
+        <div class="side-head">
+          <div class="compose-button">
+            <Button
+              variant="primary"
+              title={tip(m.mail_action_new(), KEYS.compose)}
+              onclick={() => store.startCompose("new")}
+            >
+              <Icon icon={PencilEdit02Icon} size={16} />
+              {m.mail_action_new()}
+            </Button>
+          </div>
+          <IconButton
+            icon={Refresh01Icon}
+            label={tip(m.mail_sync(), KEYS.sync)}
+            pending={store.syncing}
+            onclick={() => void store.sync()}
+          />
+          <IconButton
+            icon={UserAdd01Icon}
+            label={m.mail_settings_add()}
+            onclick={() => (store.view = "add")}
+          />
         </div>
         <FolderTree
           {store}
@@ -659,15 +673,6 @@
             />
           {/if}
         {/key}
-        <!-- Accounts and Settings live in the profile menu (T-335); only sync stays. -->
-        <div class="side-foot">
-          <IconButton
-            icon={Refresh01Icon}
-            label={tip(m.mail_sync(), KEYS.sync)}
-            pending={store.syncing}
-            onclick={() => void store.sync()}
-          />
-        </div>
       </aside>
 
       <div class="listcol">
@@ -964,19 +969,20 @@
     min-block-size: 0;
   }
 
-  .compose-button {
+  .side-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     padding: 12px 8px 4px;
+  }
+
+  .compose-button {
+    flex: 1;
+    min-inline-size: 0;
   }
 
   .compose-button :global(button) {
     inline-size: 100%;
-  }
-
-  .side-foot {
-    display: flex;
-    justify-content: space-between;
-    padding: 8px;
-    border-block-start: 1px solid var(--color-border);
   }
 
   .listcol {
