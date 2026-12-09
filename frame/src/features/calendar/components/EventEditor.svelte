@@ -17,7 +17,8 @@
   import TextArea from "$shared/ui/TextArea";
   import { formForSlot, formToDraft, type EventForm, type Scope } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
-  import type { CalendarEventDraftV1 } from "$shared/ipc/bindings";
+  import type { CalendarEventDraftV1, CalendarLocationSuggestionV1 } from "$shared/ipc/bindings";
+  import { commands } from "$shared/ipc/bindings";
   import { faultText, reminderLabel, safeColor } from "../lib/format";
 
   let {
@@ -62,8 +63,49 @@
   // svelte-ignore state_referenced_locally
   let form = $state<EventForm>({ ...initial });
   let invalid = $state<"range" | "reminder" | "recurrence" | null>(null);
+  let suggestions = $state<CalendarLocationSuggestionV1[]>([]);
+  let locationOpen = $state(false);
+  let locationSeq = 0;
+  let locationTimer: ReturnType<typeof setTimeout> | null = null;
   // svelte-ignore state_referenced_locally
   let appliedSeq = slot?.seq ?? 0;
+
+  function searchLocations(query: string) {
+    if (locationTimer) clearTimeout(locationTimer);
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      suggestions = [];
+      locationOpen = false;
+      return;
+    }
+    const seq = ++locationSeq;
+    locationTimer = setTimeout(async () => {
+      try {
+        const res = await commands.calendarSearchLocations(trimmed);
+        if (seq !== locationSeq) return;
+        if (res.status === "ok" && res.data.length > 0) {
+          suggestions = res.data;
+          locationOpen = true;
+        } else {
+          suggestions = [];
+          locationOpen = false;
+        }
+      } catch {
+        if (seq === locationSeq) {
+          suggestions = [];
+          locationOpen = false;
+        }
+      }
+    }, 250);
+  }
+
+  function pickLocation(item: CalendarLocationSuggestionV1) {
+    locationSeq += 1;
+    if (locationTimer) clearTimeout(locationTimer);
+    form.location = item.label;
+    suggestions = [];
+    locationOpen = false;
+  }
 
   $effect(() => {
     if (!slot || slot.seq === appliedSeq) return;
@@ -130,99 +172,143 @@
     />
   </header>
 
-  <Field
-    label={m.calendar_field_title()}
-    bind:value={form.summary}
-    autocomplete="off"
-    maxlength={1000}
-  />
+  <section class="group">
+    <Field
+      label={m.calendar_field_title()}
+      bind:value={form.summary}
+      autocomplete="off"
+      maxlength={1000}
+    />
 
-  {#if !editing && calendars.length > 1}
-    <Select
-      label={m.calendar_field_calendar()}
-      options={calendars.map((entry) => ({
-        value: entry.id,
-        label: entry.name,
-        group: entry.accountLabel,
-      }))}
-      bind:value={form.calendarId}
+    {#if !editing && calendars.length > 1}
+      <Select
+        label={m.calendar_field_calendar()}
+        options={calendars.map((entry) => ({
+          value: entry.id,
+          label: entry.name,
+          group: entry.accountLabel,
+        }))}
+        bind:value={form.calendarId}
+      >
+        {#snippet lead(id)}
+          {@const entry = calendars.find((item) => item.id === id)}
+          <span class="cal-dot" style:background={safeColor(entry?.color ?? null)}></span>
+        {/snippet}
+      </Select>
+    {/if}
+  </section>
+
+  <section class="group">
+    <Switch
+      label={m.calendar_all_day()}
+      checked={form.allDay}
+      disabled={fixedTimes}
+      onchange={(checked) => (form.allDay = checked)}
+    />
+
+    <div class="pair">
+      <Field
+        label={m.calendar_field_start_date()}
+        type="date"
+        bind:value={form.startDate}
+        disabled={fixedTimes}
+        required
+      />
+      {#if !form.allDay}
+        <Field
+          label={m.calendar_field_start_time()}
+          type="time"
+          bind:value={form.startTime}
+          disabled={fixedTimes}
+          required
+        />
+      {/if}
+    </div>
+    <div class="pair">
+      <Field
+        label={m.calendar_field_end_date()}
+        type="date"
+        bind:value={form.endDate}
+        disabled={fixedTimes}
+        required
+        error={invalid === "range" ? m.calendar_error_range() : undefined}
+      />
+      {#if !form.allDay}
+        <Field
+          label={m.calendar_field_end_time()}
+          type="time"
+          bind:value={form.endTime}
+          disabled={fixedTimes}
+          required
+        />
+      {/if}
+    </div>
+  </section>
+
+  <section class="group">
+    <div
+      class="location-wrap"
+      onfocusout={(e) => {
+        const next = e.relatedTarget as Node | null;
+        if (!next || !e.currentTarget.contains(next)) locationOpen = false;
+      }}
     >
-      {#snippet lead(id)}
-        {@const entry = calendars.find((item) => item.id === id)}
-        <span class="cal-dot" style:background={safeColor(entry?.color ?? null)}></span>
-      {/snippet}
-    </Select>
-  {/if}
-
-  <Switch
-    label={m.calendar_all_day()}
-    checked={form.allDay}
-    disabled={fixedTimes}
-    onchange={(checked) => (form.allDay = checked)}
-  />
-
-  <div class="pair">
-    <Field
-      label={m.calendar_field_start_date()}
-      type="date"
-      bind:value={form.startDate}
-      disabled={fixedTimes}
-      required
-    />
-    {#if !form.allDay}
       <Field
-        label={m.calendar_field_start_time()}
-        type="time"
-        bind:value={form.startTime}
-        disabled={fixedTimes}
-        required
+        label={m.calendar_field_location()}
+        bind:value={form.location}
+        autocomplete="off"
+        oninput={() => searchLocations(form.location)}
+        onfocus={() => {
+          if (suggestions.length > 0) locationOpen = true;
+        }}
+        onkeydown={(e) => {
+          if (e.key === "Escape") locationOpen = false;
+        }}
       />
-    {/if}
-  </div>
-  <div class="pair">
-    <Field
-      label={m.calendar_field_end_date()}
-      type="date"
-      bind:value={form.endDate}
-      disabled={fixedTimes}
-      required
-      error={invalid === "range" ? m.calendar_error_range() : undefined}
-    />
-    {#if !form.allDay}
-      <Field
-        label={m.calendar_field_end_time()}
-        type="time"
-        bind:value={form.endTime}
-        disabled={fixedTimes}
-        required
+      {#if locationOpen && suggestions.length > 0}
+        <div class="location-menu" role="listbox" aria-label={m.calendar_field_location()}>
+          {#each suggestions as item (item.label)}
+            <button
+              type="button"
+              class="location-option"
+              role="option"
+              aria-selected={form.location === item.label}
+              onpointerdown={(e) => {
+                e.preventDefault();
+                pickLocation(item);
+              }}
+            >
+              <span class="loc-name">{item.name}</span>
+              <span class="loc-label">{item.label}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+    <TextArea label={m.calendar_field_notes()} bind:value={form.description} />
+
+    {#if scope === "this"}
+      <p class="hint">{m.calendar_scope_this_hint()}</p>
+    {:else if fixedTimes}
+      <p class="hint">{m.calendar_series_times_fixed()}</p>
+    {:else}
+      <RecurrenceFields
+        bind:recurrence={form.recurrence}
+        error={invalid === "recurrence" ? m.calendar_error_recurrence() : undefined}
       />
+      {#if scope === "all"}
+        <p class="hint">{m.calendar_apply_all()}</p>
+      {/if}
     {/if}
-  </div>
-
-  <Field label={m.calendar_field_location()} bind:value={form.location} autocomplete="off" />
-  <TextArea label={m.calendar_field_notes()} bind:value={form.description} />
-
-  {#if scope === "this"}
-    <p class="hint">{m.calendar_scope_this_hint()}</p>
-  {:else if fixedTimes}
-    <p class="hint">{m.calendar_series_times_fixed()}</p>
-  {:else}
-    <RecurrenceFields
-      bind:recurrence={form.recurrence}
-      error={invalid === "recurrence" ? m.calendar_error_recurrence() : undefined}
+    <Select
+      label={m.calendar_field_reminder()}
+      options={reminderOptions}
+      bind:value={form.reminder}
     />
-    {#if scope === "all"}
-      <p class="hint">{m.calendar_apply_all()}</p>
+    {#if calendars.find((entry) => entry.id === form.calendarId)?.oneReminder}
+      <p class="hint">{m.calendar_microsoft_one_reminder()}</p>
     {/if}
-  {/if}
-  <Select
-    label={m.calendar_field_reminder()}
-    options={reminderOptions}
-    bind:value={form.reminder}
-  />
-  {#if calendars.find((entry) => entry.id === form.calendarId)?.oneReminder}
-    <p class="hint">{m.calendar_microsoft_one_reminder()}</p>
-  {/if}
+  </section>
 
   {#if fault}<p class="error" role="alert">{faultText(fault)}</p>{/if}
 
@@ -238,14 +324,77 @@
   .editor {
     display: grid;
     align-content: start;
-    gap: 12px;
-    padding: 16px;
+    gap: 10px;
+    padding: 14px 16px 16px;
     color: var(--color-text);
   }
 
   header {
     display: flex;
     align-items: center;
+    padding-block-end: 6px;
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .group {
+    display: grid;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-card);
+    background: var(--color-fill);
+    border: 1px solid var(--color-border);
+  }
+
+  .location-wrap {
+    position: relative;
+  }
+
+  .location-menu {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: calc(100% + 4px);
+    z-index: 30;
+    display: grid;
+    max-block-size: 200px;
+    overflow-y: auto;
+    padding: 4px;
+    border-radius: var(--radius-card);
+    background: var(--color-float);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-menu);
+  }
+
+  .location-option {
+    display: grid;
+    gap: 1px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .location-option:hover {
+    background: var(--color-hover);
+  }
+
+  .loc-name {
+    font-size: var(--text-label);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .loc-label {
+    font-size: var(--text-micro);
+    color: var(--color-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   h2 {
@@ -284,6 +433,8 @@
   .actions {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 8px;
+    padding-block-start: 4px;
   }
 </style>

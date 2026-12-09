@@ -540,11 +540,8 @@
     </div>
   </div>
 
-  <!-- The panel's column is always reserved, so every day column keeps one
-       width and the whole grid stays clickable whether a panel is open or not
-       (T-521, DEC-022). Only what the column holds changes. -->
-  <div class="panel-column">
-    {#if open && panel}
+  {#if open && panel}
+    <div class="panel-column">
       <aside class="panel" tabindex="-1" bind:this={panelElement}>
         {#if panel.kind === "details" && shown}
           <EventDetails
@@ -599,15 +596,8 @@
           </LazyView>
         {/if}
       </aside>
-    {:else}
-      <div class="panel-rest">
-        {#if !empty}
-          <Icon icon={Calendar01Icon} size={20} />
-          <p>{m.calendar_panel_idle()}</p>
-        {/if}
-      </div>
-    {/if}
-  </div>
+    </div>
+  {/if}
 </section>
 
 <style>
@@ -700,24 +690,5 @@
     flex: 1 1 0;
     min-block-size: 0;
     overflow-y: auto;
-  }
-
-  .panel-rest {
-    display: flex;
-    flex: 1 1 0;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    padding: 24px;
-    color: var(--color-muted);
-    text-align: center;
-  }
-
-  .panel-rest p {
-    max-inline-size: 100%;
-    margin: 0;
-    font-size: var(--text-label);
-    overflow-wrap: anywhere;
   }
 </style>

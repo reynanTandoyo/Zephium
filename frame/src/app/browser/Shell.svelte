@@ -497,11 +497,11 @@
   <Sidebar
     >{#snippet browserBody(compact)}
       {#if compact && (inMode || besideRail)}
-        {#if !inMode && !(toolPage && !paneled)}<AddressField {compact} /><StoreInstallRail />{/if}
         {#if paneled && IS_WINDOWS}
           <ModeTabs compact standalone />
           <div class="rail-search"><SidebarSearch /></div>
         {:else if paneled}<ModeTabs compact standalone />{/if}
+        {#if !inMode && !(toolPage && !paneled)}<AddressField {compact} /><StoreInstallRail />{/if}
       {:else if compact}<AddressField {compact} /><StoreInstallRail />
       {:else if !incognito && browserPage.enabledModes().length > 1}<div class="sidebar-head">
           <ModeTabs />

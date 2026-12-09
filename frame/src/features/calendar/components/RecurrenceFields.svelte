@@ -23,10 +23,19 @@
   const freqOptions = $derived([
     { value: "none", label: m.calendar_repeat_none() },
     { value: "daily", label: m.calendar_repeat_daily() },
+    { value: "weekdays", label: "Every weekday (Mon–Fri)" },
     { value: "weekly", label: m.calendar_repeat_weekly() },
     { value: "monthly", label: m.calendar_repeat_monthly() },
     { value: "yearly", label: m.calendar_repeat_yearly() },
   ]);
+  const selectValue = $derived(
+    recurrence.freq === "weekly" &&
+      recurrence.interval === "1" &&
+      recurrence.byDay.length === 5 &&
+      ["MO", "TU", "WE", "TH", "FR"].every((d) => recurrence.byDay.includes(d))
+      ? "weekdays"
+      : recurrence.freq,
+  );
   const endsOptions = $derived([
     { value: "never", label: m.calendar_ends_never() },
     { value: "count", label: m.calendar_ends_count() },
@@ -84,6 +93,12 @@
   const dayName = (index: number) => weekdayShort(new Date(2026, 0, 5 + index));
 
   function setFreq(value: string) {
+    if (value === "weekdays") {
+      recurrence.freq = "weekly";
+      recurrence.interval = "1";
+      recurrence.byDay = ["MO", "TU", "WE", "TH", "FR"];
+      return;
+    }
     const next = value as RecurrenceForm["freq"];
     recurrence.freq = next;
     if (next === "monthly" && recurrence.monthMode === "day" && recurrence.monthDay === "") {
@@ -94,7 +109,7 @@
     }
   }
 
-  function setMonthMode(mode: "day" | "weekday") {
+  function setMonthMode(mode: "day" | "weekday" | "last_day") {
     recurrence.monthMode = mode;
     if (mode === "day" && recurrence.monthDay === "") {
       recurrence.monthDay = "1";
@@ -118,7 +133,7 @@
   <Select
     label={m.calendar_field_repeat()}
     options={freqOptions}
-    value={recurrence.freq}
+    value={selectValue}
     onchange={setFreq}
   />
   {#if recurrence.freq !== "none"}
@@ -165,6 +180,16 @@
           <input
             type="radio"
             name={`${uid}-month-mode`}
+            value="last_day"
+            checked={recurrence.monthMode === "last_day"}
+            onchange={() => setMonthMode("last_day")}
+          />
+          <span>Last day of month</span>
+        </label>
+        <label>
+          <input
+            type="radio"
+            name={`${uid}-month-mode`}
             value="weekday"
             checked={recurrence.monthMode === "weekday"}
             onchange={() => setMonthMode("weekday")}
@@ -182,7 +207,7 @@
           value={recurrence.monthDay}
           oninput={(event) => (recurrence.monthDay = event.currentTarget.value)}
         />
-      {:else}
+      {:else if recurrence.monthMode === "weekday"}
         <div class="pair">
           <Select
             label={m.calendar_field_ordinal()}

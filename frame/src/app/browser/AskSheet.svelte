@@ -60,7 +60,7 @@
     min-block-size: 0;
     overflow: hidden;
     border-radius: var(--content-radius);
-    background: var(--color-fill);
+    background: var(--color-surface);
     box-shadow:
       var(--shine-top),
       inset 0 0 0 0.5px var(--color-border),

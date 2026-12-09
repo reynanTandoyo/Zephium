@@ -221,7 +221,7 @@
 .ui-disclosure-panel.tool-more[data-align] {
   min-inline-size: 208px;
   inline-size: max-content;
-  max-inline-size: min(280px, calc(100vw - 24px));
+  max-inline-size: min(232px, calc(100vw - 24px));
 }
 
 /* Every row is one left-aligned line: the icon column, the label (cut with an

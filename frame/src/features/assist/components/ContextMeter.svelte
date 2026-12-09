@@ -144,8 +144,8 @@
         <div class="pop-rows">
           <div class="pop-row">
             <span class="pop-dot used" aria-hidden="true"></span>
-            <span class="pop-key">{context.estimate ? "~" : ""}{used}</span>
-            <span class="pop-val">{limit}</span>
+            <span class="pop-key">{context.estimate ? "~" : ""}Used</span>
+            <span class="pop-val">{used}</span>
           </div>
           <div class="pop-row">
             <span class="pop-dot free" aria-hidden="true"></span>
@@ -180,7 +180,7 @@
     block-size: 26px;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-control-compact);
+    border-radius: 999px;
     background: transparent;
     color: var(--color-muted);
     cursor: pointer;
@@ -192,8 +192,8 @@
   }
 
   .ring-btn:focus-visible {
-    outline: 2px solid var(--color-focus);
-    outline-offset: 1px;
+    outline: none;
+    box-shadow: var(--shadow-focus);
   }
 
   .gauge {
@@ -226,9 +226,9 @@
 
   .popover {
     position: absolute;
-    inset-block-end: calc(100% + 8px);
+    inset-block-end: calc(100% + 48px);
     inset-inline-end: 0;
-    z-index: 20;
+    z-index: 40;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -236,7 +236,7 @@
     padding: 10px 12px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-menu);
-    background: var(--color-surface-elevated);
+    background: var(--color-float);
     box-shadow: var(--shadow-menu);
     color: var(--color-text);
   }

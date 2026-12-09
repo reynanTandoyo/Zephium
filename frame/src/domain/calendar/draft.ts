@@ -39,8 +39,8 @@ export type RecurrenceForm = {
   until: string;
   /** Weekdays of a weekly rule (`MO`..`SU`); empty means the start's weekday. */
   byDay: string[];
-  /** Monthly repeat kind: on a day of the month, or on an nth weekday. */
-  monthMode: "day" | "weekday";
+  /** Monthly repeat kind: on a day of the month, last day of month, or on an nth weekday. */
+  monthMode: "day" | "weekday" | "last_day";
   /** Day of month for a monthly rule (`1`..`31`), or empty for the start's day. */
   monthDay: string;
   /** Ordinal for a monthly nth-weekday rule (`1`..`5` or `-1` for last). */
@@ -155,8 +155,12 @@ function recurrenceFormOf(occurrence: CalendarOccurrenceV1): RecurrenceForm {
     }
     if (byMonthDay.length === 1) {
       const d = byMonthDay[0]!;
-      if (!Number.isInteger(d) || d < 1 || d > 31) return custom();
-      monthDay = String(d);
+      if (d === -1) {
+        monthMode = "last_day";
+      } else {
+        if (!Number.isInteger(d) || d < 1 || d > 31) return custom();
+        monthDay = String(d);
+      }
     } else if (byDay.length === 1) {
       const match = /^([+-]?[1-5])(MO|TU|WE|TH|FR|SA|SU)$/iu.exec(byDay[0]!.trim());
       if (!match) return custom();
@@ -319,6 +323,8 @@ function recurrenceDraft(
         if (day === null) return null;
         rule.by_month_day = [day];
       }
+    } else if (form.monthMode === "last_day") {
+      rule.by_month_day = [-1];
     } else if (form.monthMode === "weekday") {
       const nth = form.monthNth.trim();
       const weekday = form.monthWeekday.trim().toUpperCase();

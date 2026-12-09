@@ -59,7 +59,7 @@ for (const theme of ["light", "dark"]) {
     describe(`${theme}, ${language}`, () => {
       test("rows share one left-aligned single-line style inside the panel", async () => {
         const { aside, menu, rows } = await open(language, theme);
-        expect(rows.length).toBeGreaterThanOrEqual(4);
+        expect(rows.length).toBeGreaterThanOrEqual(3);
         const first = rect(rows[0]!);
         const lineHeight = Math.min(...rows.map((row) => rect(row).height));
         for (const row of rows) {
@@ -159,9 +159,13 @@ test("the keyboard opens, walks and closes the menu and returns to the trigger",
   expect(menu.dataset.open).toBe("false");
 });
 
-test("other tools still end with Close tool; the Ask menu has one row named Close", async () => {
-  const names = async (props: Record<string, unknown>) => {
+test("Close tool / Close is a direct header button rather than inside the More menu", async () => {
+  const check = async (props: Record<string, unknown>, expectedClose: string) => {
     const screen = await render(MenuHost, { labels: LABELS.en, ...props });
+    const closeBtn = screen.container.querySelector<HTMLButtonElement>(
+      `header button[aria-label="${expectedClose}"]`,
+    );
+    expect(closeBtn).not.toBeNull();
     await userEvent.click(screen.container.querySelector<HTMLButtonElement>(".tool-overflow")!);
     await settle();
     const labels = [...screen.container.querySelectorAll(".tool-more .ui-menu-item")].map((row) =>
@@ -170,10 +174,12 @@ test("other tools still end with Close tool; the Ask menu has one row named Clos
     await cleanup();
     return labels;
   };
-  expect((await names({ tool: "notes" })).filter((name) => name.startsWith("Close"))).toEqual([
-    "Close tool",
-  ]);
   expect(
-    (await names({ tool: "ai", closeLabel: "Close" })).filter((name) => name.startsWith("Close")),
-  ).toEqual(["Close"]);
+    (await check({ tool: "notes" }, "Close tool")).filter((n) => n.startsWith("Close")),
+  ).toEqual([]);
+  expect(
+    (await check({ tool: "ai", closeLabel: "Close" }, "Close")).filter((n) =>
+      n.startsWith("Close"),
+    ),
+  ).toEqual([]);
 });

@@ -78,30 +78,8 @@
     footer?: Snippet;
   } = $props();
   let meta = $derived(tools[tool]);
-  let menu = $derived<MenuEntry[]>([
-    ...more,
-    ...(more.length ? [{ kind: "separator" as const }] : []),
-    ...(onexpand
-      ? [
-          {
-            kind: "item" as const,
-            id: "frame:expand",
-            label: m.tool_open_full(),
-            icon: FullScreenIcon,
-          },
-        ]
-      : []),
-    {
-      kind: "item",
-      id: "frame:close",
-      label: closeLabel ?? m.tool_close(),
-      icon: Cancel01Icon,
-    },
-  ]);
   function chose(id: string) {
-    if (id === "frame:expand") onexpand?.();
-    else if (id === "frame:close") onclose();
-    else onmore?.(id);
+    onmore?.(id);
   }
   let content: HTMLElement;
   // The field only exists while it is open, so mounting it is opening it, and
@@ -125,32 +103,40 @@
         icon={Add01Icon}
         label={tool === "notes" ? m.tool_add_note() : m.tool_add_task()}
         onclick={() => edit({ composing: !state.composing })}
-      />{/if}<Disclosure
-      label={moreLabel ?? m.tool_more()}
-      menu
-      align="end"
-      triggerClass="tool-overflow"
-      panelClass="tool-more"
-    >
-      {#snippet trigger()}<Icon icon={MoreHorizontalIcon} size={16} />{/snippet}
-      {#each menu as entry, index (index)}{#if entry.kind === "separator"}<div
-            class="tool-more-rule"
-            role="separator"
-          ></div>{:else if entry.kind === "item"}<button
-            type="button"
-            role="menuitem"
-            class="ui-menu-item"
-            data-danger={entry.danger || undefined}
-            disabled={entry.disabled}
-            title={entry.label}
-            onclick={() => chose(entry.id)}
-            >{#if entry.icon}<span class="ui-menu-icon" aria-hidden="true"
-                ><Icon icon={entry.icon} size={15} /></span
-              >{/if}<span>{entry.label}</span>{#if entry.hint}<span class="tool-more-hint"
-                >{entry.hint}</span
-              >{/if}</button
-          >{/if}{/each}
-    </Disclosure>
+      />{/if}{#if more.length > 0}<Disclosure
+        label={moreLabel ?? m.tool_more()}
+        menu
+        align="end"
+        triggerClass="tool-overflow"
+        panelClass="tool-more"
+      >
+        {#snippet trigger()}<Icon icon={MoreHorizontalIcon} size={16} />{/snippet}
+        {#each more as entry, index (index)}{#if entry.kind === "separator"}<div
+              class="tool-more-rule"
+              role="separator"
+            ></div>{:else if entry.kind === "item"}<button
+              type="button"
+              role="menuitem"
+              class="ui-menu-item"
+              data-danger={entry.danger || undefined}
+              disabled={entry.disabled}
+              title={entry.label}
+              onclick={() => chose(entry.id)}
+              >{#if entry.icon}<span class="ui-menu-icon" aria-hidden="true"
+                  ><Icon icon={entry.icon} size={15} /></span
+                >{/if}<span>{entry.label}</span>{#if entry.hint}<span class="tool-more-hint"
+                  >{entry.hint}</span
+                >{/if}</button
+            >{/if}{/each}
+      </Disclosure>{/if}{#if onexpand}<IconButton
+        icon={FullScreenIcon}
+        label={m.tool_open_full()}
+        onclick={() => onexpand()}
+      />{/if}<IconButton
+      icon={Cancel01Icon}
+      label={closeLabel ?? m.tool_close()}
+      onclick={onclose}
+    />
   </header>
   {#if (searchLabel && searchOpen) || filters}<div
       class="shared-tool-controls"

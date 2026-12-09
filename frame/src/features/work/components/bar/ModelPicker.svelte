@@ -22,9 +22,11 @@
     usable,
   } from "$domain/ai";
   import Icon from "$shared/ui/Icon";
+  import Menu, { type MenuEntry } from "$shared/ui/Menu";
   import ProviderMark from "$shared/ui/ProviderMark";
   import { menuMaterialFor } from "$shared/ui/Menu/material";
   import {
+    ArrowDown01Icon,
     Cancel01Icon,
     Key01Icon,
     Search01Icon,
@@ -514,6 +516,15 @@
   const title = $derived(
     shown === "favourites" ? m.model_favourites() : shown ? nameOf(shown) : m.work_model_label(),
   );
+  const effortMenuEntries = $derived<MenuEntry[]>(
+    levels.map((level) => ({
+      kind: "item",
+      id: level,
+      label: effortName(level),
+      checked: level === effort,
+      radio: true,
+    })),
+  );
 </script>
 
 {#if keyless}
@@ -521,236 +532,252 @@
     <span class="trigger-mark" aria-hidden="true"><Icon icon={Key01Icon} size={14} /></span>
     <span class="trigger-name">{m.work_model_add_model_key()}</span>
   </button>
-{:else}<Popover.Root {open} onOpenChange={(next) => void opened(next)}>
-    <Popover.Trigger
-      bind:ref={trigger}
-      class="model-trigger ui-shine ui-shine-press"
-      aria-label={triggerLabel}
-      disabled={!models}
-    >
-      {#if current}
-        <span class="trigger-mark" aria-hidden="true"
-          ><ProviderMark provider={current.model.provider} size={15} /></span
-        >
-        <span class="trigger-name">{shortName(current)}</span>
-        {#if effort && levels.length > 1}<span class="trigger-level"
-            ><span class="trigger-dot" aria-hidden="true">·</span>{effortName(effort)}</span
-          >{/if}
-      {:else}
-        <span class="trigger-name empty">{m.work_model_none()}</span>
-      {/if}
-    </Popover.Trigger>
-    <Popover.Portal>
-      <Popover.Content
-        class="ui-menu model-menu ui-shine-sheet"
-        data-menu-material={material}
-        style={`--sheet: ${sheetHeight}px`}
-        side="top"
-        align="end"
-        customAnchor={trigger?.closest<HTMLElement>(".surface") ?? undefined}
-        sideOffset={10}
-        collisionPadding={12}
-        aria-label={m.work_model_label()}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          const at = document.activeElement;
-          if (at && main?.closest(".model-menu")?.contains(at)) return;
-          (list ?? main)?.focus({ preventScroll: true });
-        }}
-        onCloseAutoFocus={returned}
-        onEscapeKeydown={escape}
-        onkeydown={keys}
+{:else}<div class="picker-pair">
+    <Popover.Root {open} onOpenChange={(next) => void opened(next)}>
+      <Popover.Trigger
+        bind:ref={trigger}
+        class="model-trigger ui-shine ui-shine-press"
+        aria-label={triggerLabel}
+        disabled={!models}
       >
-        <ModelRail
-          {seats}
-          current={shown}
-          {hits}
-          panel="{uid}-pane"
-          onpick={(view) => void pick(view)}
-        />
-        <div
-          class="main"
-          id="{uid}-pane"
-          role="tabpanel"
-          tabindex="-1"
-          bind:this={main}
-          aria-label={searching ? m.model_search() : title}
+        {#if current}
+          <span class="trigger-mark" aria-hidden="true"
+            ><ProviderMark provider={current.model.provider} size={15} /></span
+          >
+          <span class="trigger-name">{shortName(current)}</span>
+          {#if effort && levels.length > 1}<span class="trigger-level"
+              ><span class="trigger-dot" aria-hidden="true">·</span>{effortName(effort)}</span
+            >{/if}
+        {:else}
+          <span class="trigger-name empty">{m.work_model_none()}</span>
+        {/if}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          class="ui-menu model-menu ui-shine-sheet"
+          data-menu-material={material}
+          style={`--sheet: ${sheetHeight}px`}
+          side="top"
+          align="end"
+          customAnchor={trigger?.closest<HTMLElement>(".surface") ?? undefined}
+          sideOffset={10}
+          collisionPadding={12}
+          aria-label={m.work_model_label()}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            const at = document.activeElement;
+            if (at && main?.closest(".model-menu")?.contains(at)) return;
+            (list ?? main)?.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={returned}
+          onEscapeKeydown={escape}
+          onkeydown={keys}
         >
-          <div class="head" data-search={searchOpen ? "" : undefined}>
-            <h2 class="title">{title}</h2>
-            <div class="tools">
-              <button
-                type="button"
-                class="tool fade"
-                aria-label={m.model_favourites()}
-                title={m.model_favourites()}
-                aria-pressed={shown === "favourites"}
-                onpointerdown={(event) => event.preventDefault()}
-                onclick={() => void toggleFavourites()}
-                ><Icon icon={StarIcon} size={15} strokeWidth={1.8} /></button
-              >
-              <button
-                type="button"
-                class="tool fade"
-                aria-label={m.model_search()}
-                aria-expanded={searchOpen}
-                aria-controls="{uid}-find"
-                onpointerdown={(event) => event.preventDefault()}
-                onclick={() => (searchOpen ? closeSearch() : void openSearch())}
-                ><Icon icon={Search01Icon} size={15} strokeWidth={1.9} /></button
-              >
-              <button
-                type="button"
-                class="tool"
-                aria-label={m.model_settings()}
-                title={m.model_settings()}
-                onpointerdown={(event) => event.preventDefault()}
-                onclick={settings}
-                ><Icon icon={Settings02Icon} size={15} strokeWidth={1.8} /></button
-              >
+          <ModelRail
+            {seats}
+            current={shown}
+            {hits}
+            panel="{uid}-pane"
+            onpick={(view) => void pick(view)}
+          />
+          <div
+            class="main"
+            id="{uid}-pane"
+            role="tabpanel"
+            tabindex="-1"
+            bind:this={main}
+            aria-label={searching ? m.model_search() : title}
+          >
+            <div class="head" data-search={searchOpen ? "" : undefined}>
+              <h2 class="title">{title}</h2>
+              <div class="tools">
+                <button
+                  type="button"
+                  class="tool fade"
+                  aria-label={m.model_favourites()}
+                  title={m.model_favourites()}
+                  aria-pressed={shown === "favourites"}
+                  onpointerdown={(event) => event.preventDefault()}
+                  onclick={() => void toggleFavourites()}
+                  ><Icon icon={StarIcon} size={15} strokeWidth={1.8} /></button
+                >
+                <button
+                  type="button"
+                  class="tool fade"
+                  aria-label={m.model_search()}
+                  aria-expanded={searchOpen}
+                  aria-controls="{uid}-find"
+                  onpointerdown={(event) => event.preventDefault()}
+                  onclick={() => (searchOpen ? closeSearch() : void openSearch())}
+                  ><Icon icon={Search01Icon} size={15} strokeWidth={1.9} /></button
+                >
+                <button
+                  type="button"
+                  class="tool"
+                  aria-label={m.model_settings()}
+                  title={m.model_settings()}
+                  onpointerdown={(event) => event.preventDefault()}
+                  onclick={settings}
+                  ><Icon icon={Settings02Icon} size={15} strokeWidth={1.8} /></button
+                >
+              </div>
+              <div class="find" id="{uid}-find" inert={!searchOpen}>
+                <span class="find-icon" aria-hidden="true"
+                  ><Icon icon={Search01Icon} size={14} strokeWidth={2} /></span
+                >
+                <input
+                  bind:this={field}
+                  bind:value={query}
+                  type="text"
+                  role="combobox"
+                  spellcheck="false"
+                  autocomplete="off"
+                  placeholder={m.model_search()}
+                  aria-label={m.model_search()}
+                  aria-expanded="true"
+                  aria-controls="{uid}-list"
+                  aria-autocomplete="list"
+                  aria-activedescendant={active && items.some((item) => item.id === active)
+                    ? slot(active)
+                    : undefined}
+                  oninput={retyped}
+                />
+                {#if searching}<button
+                    type="button"
+                    class="find-clear"
+                    aria-label={m.model_search_clear()}
+                    onpointerdown={(event) => event.preventDefault()}
+                    onclick={() => {
+                      query = "";
+                      active = home;
+                      field?.focus();
+                    }}><Icon icon={Cancel01Icon} size={10} strokeWidth={2.6} /></button
+                  >{/if}
+              </div>
             </div>
-            <div class="find" id="{uid}-find" inert={!searchOpen}>
-              <span class="find-icon" aria-hidden="true"
-                ><Icon icon={Search01Icon} size={14} strokeWidth={2} /></span
-              >
-              <input
-                bind:this={field}
-                bind:value={query}
-                type="text"
-                role="combobox"
-                spellcheck="false"
-                autocomplete="off"
-                placeholder={m.model_search()}
-                aria-label={m.model_search()}
-                aria-expanded="true"
-                aria-controls="{uid}-list"
-                aria-autocomplete="list"
-                aria-activedescendant={active && items.some((item) => item.id === active)
+            {#if card}
+              <ModelCard subject={card} onEffort={chose} />
+            {/if}
+            {#if seat && seat.standing !== "ready" && !searching}
+              <ModelAsk
+                provider={seat.provider}
+                name={nameOf(seat.provider)}
+                standing={seat.standing}
+                onact={settings}
+              />
+            {:else}
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
+              <div
+                class="list"
+                id="{uid}-list"
+                role="listbox"
+                aria-label={searching ? m.model_search() : title}
+                aria-activedescendant={!searchOpen &&
+                active &&
+                items.some((item) => item.id === active)
                   ? slot(active)
                   : undefined}
-                oninput={retyped}
-              />
-              {#if searching}<button
-                  type="button"
-                  class="find-clear"
-                  aria-label={m.model_search_clear()}
-                  onpointerdown={(event) => event.preventDefault()}
-                  onclick={() => {
-                    query = "";
-                    active = home;
-                    field?.focus();
-                  }}><Icon icon={Cancel01Icon} size={10} strokeWidth={2.6} /></button
-                >{/if}
-            </div>
-          </div>
-          {#if card}
-            <ModelCard subject={card} onEffort={chose} />
-          {/if}
-          {#if seat && seat.standing !== "ready" && !searching}
-            <ModelAsk
-              provider={seat.provider}
-              name={nameOf(seat.provider)}
-              standing={seat.standing}
-              onact={settings}
-            />
-          {:else}
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
-            <div
-              class="list"
-              id="{uid}-list"
-              role="listbox"
-              aria-label={searching ? m.model_search() : title}
-              aria-activedescendant={!searchOpen &&
-              active &&
-              items.some((item) => item.id === active)
-                ? slot(active)
-                : undefined}
-              tabindex="-1"
-              bind:this={list}
-              onpointermove={pointed}
-              onpointerleave={() => (active = home)}
-              onpointerdown={(event) => event.preventDefault()}
-              onclick={clicked}
-            >
-              {#if plate}<span
-                  class="plate"
-                  data-glide={plate.glide ? "" : undefined}
-                  aria-hidden="true"
-                  style:transform="translateY({plate.y}px)"
-                  style:block-size="{plate.h}px"
-                ></span>{/if}
-              {#each sections as section (section.key)}
-                <div
-                  class="section"
-                  role={spanning ? "group" : undefined}
-                  aria-labelledby={spanning ? `${uid}-${section.key}` : undefined}
-                >
-                  {#if spanning}<div class="label" id="{uid}-{section.key}">
-                      <span class="label-mark" aria-hidden="true"
-                        ><ProviderMark provider={section.provider} size={12} /></span
-                      ><span>{section.label}</span>
-                    </div>{/if}
-                  {#each section.items as item (item.id)}
-                    {@const starry = starred.has(item.id)}
-                    <div
-                      class="option"
-                      id={slot(item.id)}
-                      role="option"
-                      data-id={item.id}
-                      data-active={item.id === active ? "" : undefined}
-                      data-walk={item.id === active && walked ? "" : undefined}
-                      aria-selected={item.id === chosen}
-                      aria-disabled={(!!session?.busy && session.busy !== "effort") || undefined}
-                    >
-                      <span class="option-name"
-                        >{searching
-                          ? item.label
-                          : item.variants
-                            ? item.label
-                            : modelName(item.entry)}</span
+                tabindex="-1"
+                bind:this={list}
+                onpointermove={pointed}
+                onpointerleave={() => (active = home)}
+                onpointerdown={(event) => event.preventDefault()}
+                onclick={clicked}
+              >
+                {#if plate}<span
+                    class="plate"
+                    data-glide={plate.glide ? "" : undefined}
+                    aria-hidden="true"
+                    style:transform="translateY({plate.y}px)"
+                    style:block-size="{plate.h}px"
+                  ></span>{/if}
+                {#each sections as section (section.key)}
+                  <div
+                    class="section"
+                    role={spanning ? "group" : undefined}
+                    aria-labelledby={spanning ? `${uid}-${section.key}` : undefined}
+                  >
+                    {#if spanning}<div class="label" id="{uid}-{section.key}">
+                        <span class="label-mark" aria-hidden="true"
+                          ><ProviderMark provider={section.provider} size={12} /></span
+                        ><span>{section.label}</span>
+                      </div>{/if}
+                    {#each section.items as item (item.id)}
+                      {@const starry = starred.has(item.id)}
+                      <div
+                        class="option"
+                        id={slot(item.id)}
+                        role="option"
+                        data-id={item.id}
+                        data-active={item.id === active ? "" : undefined}
+                        data-walk={item.id === active && walked ? "" : undefined}
+                        aria-selected={item.id === chosen}
+                        aria-disabled={(!!session?.busy && session.busy !== "effort") || undefined}
                       >
-                      <span class="slot">
-                        <span class="check" aria-hidden="true"
-                          >{#if item.id === chosen}<Icon
-                              icon={Tick02Icon}
-                              size={14}
-                              strokeWidth={2.2}
-                            />{/if}</span
+                        <span class="option-name"
+                          >{searching
+                            ? item.label
+                            : item.variants
+                              ? item.label
+                              : modelName(item.entry)}</span
                         >
-                        <button
-                          type="button"
-                          class="star"
-                          data-on={starry ? "" : undefined}
-                          tabindex="-1"
-                          aria-pressed={starry}
-                          aria-label={starry
-                            ? m.model_unfavourite({ model: entryLabel(item.entry) })
-                            : m.model_favourite({ model: entryLabel(item.entry) })}
-                          ><Icon icon={StarIcon} size={14} strokeWidth={1.8} /></button
-                        >
-                      </span>
-                    </div>
-                  {/each}
-                </div>
-              {/each}
-              {#if searching && !items.length}<p class="empty">
-                  {m.model_no_match({ query: query.trim() })}
-                </p>{:else if !searching && !items.length}<p class="empty">
-                  {shown === "favourites" ? m.model_favourites_empty() : m.model_empty()}
-                </p>{/if}
-            </div>
-          {/if}
-          {#if searchOff}<p class="note">{m.work_model_no_search()}</p>{/if}
-          {#if session?.fault?.action === `choose:${role}`}<p class="note failure" role="alert">
-              {m.work_model_failed()}
-            </p>{/if}
-          {#if session?.fault?.action === "effort"}<p class="note failure" role="alert">
-              {m.model_effort_failed()}
-            </p>{/if}
-        </div>
-      </Popover.Content>
-    </Popover.Portal>
-  </Popover.Root>{/if}
+                        <span class="slot">
+                          <span class="check" aria-hidden="true"
+                            >{#if item.id === chosen}<Icon
+                                icon={Tick02Icon}
+                                size={14}
+                                strokeWidth={2.2}
+                              />{/if}</span
+                          >
+                          <button
+                            type="button"
+                            class="star"
+                            data-on={starry ? "" : undefined}
+                            tabindex="-1"
+                            aria-pressed={starry}
+                            aria-label={starry
+                              ? m.model_unfavourite({ model: entryLabel(item.entry) })
+                              : m.model_favourite({ model: entryLabel(item.entry) })}
+                            ><Icon icon={StarIcon} size={14} strokeWidth={1.8} /></button
+                          >
+                        </span>
+                      </div>
+                    {/each}
+                  </div>
+                {/each}
+                {#if searching && !items.length}<p class="empty">
+                    {m.model_no_match({ query: query.trim() })}
+                  </p>{:else if !searching && !items.length}<p class="empty">
+                    {shown === "favourites" ? m.model_favourites_empty() : m.model_empty()}
+                  </p>{/if}
+              </div>
+            {/if}
+            {#if searchOff}<p class="note">{m.work_model_no_search()}</p>{/if}
+            {#if session?.fault?.action === `choose:${role}`}<p class="note failure" role="alert">
+                {m.work_model_failed()}
+              </p>{/if}
+            {#if session?.fault?.action === "effort"}<p class="note failure" role="alert">
+                {m.model_effort_failed()}
+              </p>{/if}
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+    {#if levels.length > 1 && effort !== null}
+      <Menu
+        label={m.model_effort_choose({ level: effortName(effort) })}
+        entries={effortMenuEntries}
+        align="end"
+        triggerClass="model-trigger effort-trigger ui-shine ui-shine-press"
+        onselect={(id) => void chose(id as WorkModelReasoning)}
+      >
+        {#snippet trigger()}
+          <span class="trigger-level">{effortName(effort!)}</span>
+          <Icon icon={ArrowDown01Icon} size={11} strokeWidth={2.2} />
+        {/snippet}
+      </Menu>
+    {/if}
+  </div>{/if}
 
 <svelte:window
   onpointerdowncapture={(event) => {
@@ -783,6 +810,18 @@
 
   :global(.model-trigger:disabled) {
     opacity: 0;
+  }
+
+  .picker-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+
+  .picker-pair :global(.effort-trigger) {
+    gap: 4px;
+    padding-inline: 8px;
   }
 
   .add-key {

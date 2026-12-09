@@ -195,6 +195,13 @@ export const commands = {
 	uid: string,
 	at: string,
 } | null, CalendarError>(__TAURI_INVOKE("calendar_take_open_request")),
+	/**  Searches OpenStreetMap (Photon) for place/address autocomplete suggestions. */
+	calendarSearchLocations: (query: string) => typedError<CalendarLocationSuggestionV1[], CalendarError>(__TAURI_INVOKE("calendar_search_locations", { query })),
+	/**
+	 *  Fetches official statutory (`Public`) non-working holidays for `country` (ISO-3166-1 alpha-2)
+	 *  and `year`, ignoring non-working observances, cached in memory.
+	 */
+	calendarPublicHolidays: (country: string, year: number) => typedError<CalendarHolidayV1[], CalendarError>(__TAURI_INVOKE("calendar_public_holidays", { country, year })),
 	/**  Looks up server settings for an address. */
 	mailAutoconfig: (email: string) => typedError<MailAutoconfigV1, MailErrorV1>(__TAURI_INVOKE("mail_autoconfig", { email })),
 	/**  Connects to both servers with the typed password, storing nothing. */
@@ -1491,6 +1498,12 @@ export type CalendarEventsV1 = {
 	truncated: boolean,
 };
 
+export type CalendarHolidayV1 = {
+	/**  ISO date `YYYY-MM-DD`. */
+	date: string,
+	name: string,
+};
+
 /**  What an operation did to the calendar. */
 export type CalendarInvitationActionV1 =
 /**  A new event was stored. */
@@ -1605,6 +1618,11 @@ export type CalendarItipReplyV1 = {
 	content_type: string,
 	/**  What the answer did to the calendar. */
 	calendar_action: CalendarInvitationActionV1,
+};
+
+export type CalendarLocationSuggestionV1 = {
+	name: string,
+	label: string,
 };
 
 /**

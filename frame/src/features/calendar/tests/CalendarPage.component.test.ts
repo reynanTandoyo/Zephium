@@ -605,7 +605,7 @@ test("the password is never shown back and is cleared when submitted", async () 
   await screen.getByLabelText("Email address or server address").fill("me@example.com");
   await screen.getByRole("button", { name: "Continue" }).click();
 
-  const password = screen.getByLabelText("Password");
+  const password = screen.getByLabelText("Password", { exact: true });
   await expect
     .element(screen.getByLabelText("Server address"))
     .toHaveValue("https://cal.example.com/dav");

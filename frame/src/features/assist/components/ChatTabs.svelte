@@ -65,55 +65,57 @@
   }
 </script>
 
-<div class="strip">
-  <div
-    class="tablist-owns"
-    role="tablist"
-    aria-label={m.ask2_tabs_label()}
-    aria-owns={session.tabs.map((t) => `assist-tab-${t.id}`).join(" ") || undefined}
-  ></div>
-  <div class="list" bind:this={list}>
-    {#each session.tabs as tab (tab.id)}
-      {@const shown = tab.id === session.activeChat}
-      <div class="chat" class:shown>
-        <button
-          type="button"
-          role="tab"
-          id={`assist-tab-${tab.id}`}
-          class="tab"
-          data-tab={tab.id}
-          aria-selected={shown}
-          tabindex={tab.id === reachable ? 0 : -1}
-          onclick={() => void session.selectTab(tab.id)}
-          onkeydown={(event) => keydown(event, tab.id)}
-        >
-          {#if tab.waiting}
-            <span class="mark mark-waiting" aria-hidden="true"></span>
-            <span class="sr-only">{m.ask2_tab_waiting()}</span>
-          {:else if tab.running}
-            <span class="mark mark-running" aria-hidden="true"></span>
-            <span class="sr-only">{m.ask2_tab_running()}</span>
-          {/if}
-          <span class="title">{tab.title || m.ask2_tab_title_empty()}</span>
-        </button>
-        <IconButton
-          icon={Cancel01Icon}
-          label={m.ask2_tab_close()}
-          size={12}
-          buttonSize={22}
-          onclick={() => void session.closeTab(tab.id)}
-        />
-      </div>
-    {/each}
+{#if session.tabs.length > 0}
+  <div class="strip">
+    <div
+      class="tablist-owns"
+      role="tablist"
+      aria-label={m.ask2_tabs_label()}
+      aria-owns={session.tabs.map((t) => `assist-tab-${t.id}`).join(" ") || undefined}
+    ></div>
+    <div class="list" bind:this={list}>
+      {#each session.tabs as tab (tab.id)}
+        {@const shown = tab.id === session.activeChat}
+        <div class="chat" class:shown>
+          <button
+            type="button"
+            role="tab"
+            id={`assist-tab-${tab.id}`}
+            class="tab"
+            data-tab={tab.id}
+            aria-selected={shown}
+            tabindex={tab.id === reachable ? 0 : -1}
+            onclick={() => void session.selectTab(tab.id)}
+            onkeydown={(event) => keydown(event, tab.id)}
+          >
+            {#if tab.waiting}
+              <span class="mark mark-waiting" aria-hidden="true"></span>
+              <span class="sr-only">{m.ask2_tab_waiting()}</span>
+            {:else if tab.running}
+              <span class="mark mark-running" aria-hidden="true"></span>
+              <span class="sr-only">{m.ask2_tab_running()}</span>
+            {/if}
+            <span class="title">{tab.title || m.ask2_tab_title_empty()}</span>
+          </button>
+          <IconButton
+            icon={Cancel01Icon}
+            label={m.ask2_tab_close()}
+            size={12}
+            buttonSize={22}
+            onclick={() => void session.closeTab(tab.id)}
+          />
+        </div>
+      {/each}
+    </div>
+    <IconButton
+      icon={Add01Icon}
+      label={atLimit ? m.ask2_tab_limit() : m.ask2_tab_new()}
+      disabled={emptyChat || atLimit}
+      class="new"
+      onclick={() => void session.newConversation()}
+    />
   </div>
-  <IconButton
-    icon={Add01Icon}
-    label={atLimit ? m.ask2_tab_limit() : m.ask2_tab_new()}
-    disabled={emptyChat || atLimit}
-    class="new"
-    onclick={() => void session.newConversation()}
-  />
-</div>
+{/if}
 
 <style>
   /* One row of fixed height, always there, even with one chat or none. */

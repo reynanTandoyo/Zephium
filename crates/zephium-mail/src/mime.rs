@@ -114,13 +114,51 @@ fn strip_tags(html: &str) -> String {
     out.replace("&nbsp;", " ").replace("&amp;", "&")
 }
 
+fn strip_css_blocks(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut depth = 0usize;
+    let mut candidate_start = 0usize;
+    for ch in input.chars() {
+        match ch {
+            '{' => {
+                if depth == 0 {
+                    // Drop the preceding CSS selector segment back to the last sentence/newline/brace.
+                    let prefix = &out[candidate_start..];
+                    if let Some(last_sep) = prefix.rfind([';', '}', '\n', ':']) {
+                        out.truncate(candidate_start + last_sep + 1);
+                    } else if prefix.len() <= 64 {
+                        out.truncate(candidate_start);
+                    }
+                }
+                depth += 1;
+            }
+            '}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    candidate_start = out.len();
+                    out.push(' ');
+                }
+            }
+            _ if depth == 0 => {
+                if matches!(ch, '.' | '!' | '?' | '\n') {
+                    candidate_start = out.len() + ch.len_utf8();
+                }
+                out.push(ch);
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 fn snippet(text: Option<Cow<'_, str>>, html: Option<Cow<'_, str>>) -> String {
     let source = match (text, html) {
         (Some(text), _) if !text.trim().is_empty() => text.into_owned(),
         (_, Some(html)) => strip_tags(&html),
         _ => String::new(),
     };
-    let squeezed = source.split_whitespace().collect::<Vec<_>>().join(" ");
+    let no_css = strip_css_blocks(&source);
+    let squeezed = no_css.split_whitespace().collect::<Vec<_>>().join(" ");
     cap(&squeezed, MAX_SNIPPET_BYTES).0
 }
 
@@ -183,25 +221,32 @@ pub fn parse_list_header(header: &[u8], text_probe: Option<&[u8]>) -> Result<Mes
     Ok(parsed)
 }
 
+fn has_qp_escape(s: &str) -> bool {
+    s.as_bytes()
+        .windows(3)
+        .any(|w| w[0] == b'=' && w[1].is_ascii_hexdigit() && w[2].is_ascii_hexdigit())
+}
+
+fn looks_like_base64_token(token: &str) -> bool {
+    let clean = token.trim_end_matches('.');
+    clean.len() >= 20
+        && clean
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+        && clean.bytes().any(|b| b.is_ascii_uppercase())
+        && (clean.bytes().any(|b| b.is_ascii_lowercase())
+            || clean.bytes().any(|b| b.is_ascii_digit()))
+}
+
 fn snippet_looks_encoded(s: &str) -> bool {
     let trimmed = s.trim();
     if trimmed.is_empty() {
         return true;
     }
-    // Undecoded quoted-printable markers (`=0A`, `=3D`, `=C3=BC`, etc.).
-    let bytes = trimmed.as_bytes();
-    if bytes
-        .windows(3)
-        .any(|w| w[0] == b'=' && w[1].is_ascii_hexdigit() && w[2].is_ascii_hexdigit())
-    {
+    if has_qp_escape(trimmed) {
         return true;
     }
-    // Single long base64-like token with no spaces (truncated base64 body).
-    !trimmed.contains(' ')
-        && trimmed.len() >= 24
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+    trimmed.split_whitespace().any(looks_like_base64_token)
 }
 
 fn decode_quoted_printable(input: &[u8]) -> Vec<u8> {
@@ -258,7 +303,11 @@ fn decode_probe_snippet(header: &[u8], probe: &[u8]) -> Option<String> {
     let header_text = String::from_utf8_lossy(header);
 
     // Find the first part body inside `probe` if it contains MIME part headers.
-    let (part_headers, body_slice) = if probe_text.trim_start().starts_with("--") {
+    let (part_headers, body_slice) = if probe_text.trim_start().starts_with("--")
+        || probe_text
+            .to_ascii_lowercase()
+            .contains("content-transfer-encoding:")
+    {
         if let Some(pos) = probe.windows(4).position(|w| w == b"\r\n\r\n") {
             (&probe[..pos], &probe[pos + 4..])
         } else if let Some(pos) = probe.windows(2).position(|w| w == b"\n\n") {
@@ -278,9 +327,7 @@ fn decode_probe_snippet(header: &[u8], probe: &[u8]) -> Option<String> {
         &top_hdr_lower
     };
 
-    let is_qp = hdr_source.contains("quoted-printable")
-        || probe_text.contains("=3D")
-        || probe_text.contains("=0A");
+    let is_qp = hdr_source.contains("quoted-printable") || has_qp_escape(&probe_text);
     let is_b64 =
         hdr_source.contains("base64") || (!is_qp && snippet_looks_encoded(probe_text.trim()));
 
@@ -291,7 +338,10 @@ fn decode_probe_snippet(header: &[u8], probe: &[u8]) -> Option<String> {
     } else {
         return None;
     };
-    let decoded = String::from_utf8_lossy(&decoded_bytes).into_owned();
+    let decoded = match String::from_utf8(decoded_bytes) {
+        Ok(utf8) => utf8,
+        Err(err) => err.into_bytes().into_iter().map(char::from).collect(),
+    };
     let is_html = part_hdr_lower.contains("text/html")
         || (!part_hdr_lower.contains("text/plain") && top_hdr_lower.contains("text/html"))
         || decoded.trim_start().starts_with('<');
@@ -575,6 +625,28 @@ mod tests {
         let b64_probe = b"--b1\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nContent-Transfer-Encoding: base64\r\n\r\nICBIaSBSZXluYW4sDQoNCkhlbGxv";
         let b64_parsed = parse_list_header(header, Some(b64_probe)).unwrap();
         assert_eq!(b64_parsed.snippet, "Hi Reynan, Hello");
+
+        // Headerless QP, inline CSS blocks, and raw base64 probes.
+        let qp_no_hdr = parse_list_header(
+            b"Subject: Test\r\n\r\n",
+            Some(b"Hallo Zusammen, =20 hat au=DFer Karsten"),
+        )
+        .unwrap();
+        assert_eq!(qp_no_hdr.snippet, "Hallo Zusammen, hat außer Karsten");
+
+        let css_parsed = parse_list_header(
+            b"Subject: Test\r\nContent-Type: text/html\r\n\r\n",
+            Some(b"Dear User: a { text-decoration: none; color: red; } Welcome"),
+        )
+        .unwrap();
+        assert_eq!(css_parsed.snippet, "Dear User: Welcome");
+
+        let raw_b64 = parse_list_header(
+            b"Subject: Test\r\n\r\n",
+            Some(b"RGVhciBKb2huLCBwbGVhc2UgcmV2aWV3IHRoaXM="),
+        )
+        .unwrap();
+        assert_eq!(raw_b64.snippet, "Dear John, please review this");
     }
 
     const ICS: &str = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:u1\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";

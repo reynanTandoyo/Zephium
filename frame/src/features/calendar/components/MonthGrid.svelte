@@ -24,6 +24,7 @@
     timeLabel,
     weekdayShort,
   } from "../lib/format";
+  import { holidayName, isRedDay } from "../lib/holidays.svelte";
 
   let {
     days,
@@ -132,7 +133,7 @@
 <div class="month">
   <div class="weekdays" aria-hidden="true">
     {#each days.slice(0, 7) as day (dayKey(day))}
-      <div>{weekdayShort(day)}</div>
+      <div data-sunday={day.getDay() === 0 || undefined}>{weekdayShort(day)}</div>
     {/each}
   </div>
   <div class="weeks">
@@ -157,6 +158,8 @@
             <button
               type="button"
               class="number"
+              data-red={isRedDay(day) || undefined}
+              title={holidayName(day) ?? undefined}
               aria-label={dayTitle(day)}
               onclick={() => onopenday(day)}>{dayOfMonth(day)}</button
             >
@@ -271,6 +274,11 @@
     font: inherit;
     font-size: var(--text-label);
     cursor: pointer;
+  }
+
+  .weekdays > [data-sunday],
+  .number[data-red] {
+    color: var(--color-danger);
   }
 
   .number:focus-visible {

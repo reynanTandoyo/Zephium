@@ -966,6 +966,205 @@ pub(crate) fn calendar_take_open_request(
     Ok(take_open(&OPEN_REQUEST, std::time::Instant::now()))
 }
 
+#[derive(Clone, Debug, serde::Serialize, specta::Type)]
+pub(crate) struct CalendarLocationSuggestionV1 {
+    pub name: String,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, serde::Serialize, specta::Type)]
+pub(crate) struct CalendarHolidayV1 {
+    /// ISO date `YYYY-MM-DD`.
+    pub date: String,
+    pub name: String,
+}
+
+/// Searches OpenStreetMap (Photon) for place/address autocomplete suggestions.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn calendar_search_locations(
+    caller: WebviewWindow,
+    query: String,
+) -> Result<Vec<CalendarLocationSuggestionV1>, CalendarError> {
+    if !authorize(&caller, CallerPolicy::Main, "calendar_search_locations") {
+        return Err(CalendarError::Forbidden);
+    }
+    if !enabled() {
+        return Err(CalendarError::Unsupported);
+    }
+    let trimmed = query.trim();
+    if trimmed.chars().count() < 2 || trimmed.len() > 200 {
+        return Ok(Vec::new());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(4))
+        .user_agent("Zephium/1.0")
+        .build()
+        .map_err(|_| CalendarError::Network)?;
+    let url = reqwest::Url::parse_with_params(
+        "https://photon.komoot.io/api/",
+        &[("limit", "5"), ("q", trimmed)],
+    )
+    .map_err(|_| CalendarError::InvalidInput)?;
+    let Ok(response) = client.get(url).send().await else {
+        return Ok(Vec::new());
+    };
+    if !response.status().is_success() {
+        return Ok(Vec::new());
+    }
+    let Ok(bytes) = response.bytes().await else {
+        return Ok(Vec::new());
+    };
+    if bytes.len() > 64 * 1024 {
+        return Ok(Vec::new());
+    }
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return Ok(Vec::new());
+    };
+    let Some(features) = json.get("features").and_then(|v| v.as_array()) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for feature in features.iter().take(5) {
+        let Some(props) = feature.get("properties") else {
+            continue;
+        };
+        let get = |k: &str| {
+            props
+                .get(k)
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        };
+        let name = get("name");
+        let street = match (get("street"), get("housenumber")) {
+            (Some(s), Some(n)) => Some(format!("{s} {n}")),
+            (Some(s), None) => Some(s.to_owned()),
+            _ => None,
+        };
+        let city = get("city")
+            .or_else(|| get("town"))
+            .or_else(|| get("village"));
+        let country = get("country");
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(n) = name {
+            parts.push(n.to_owned());
+        }
+        if let Some(st) = street {
+            if !parts.iter().any(|p| p == &st) {
+                parts.push(st);
+            }
+        }
+        if let Some(c) = city {
+            if !parts.iter().any(|p| p == c) {
+                parts.push(c.to_owned());
+            }
+        }
+        if let Some(co) = country {
+            if !parts.iter().any(|p| p == co) {
+                parts.push(co.to_owned());
+            }
+        }
+        if parts.is_empty() {
+            continue;
+        }
+        let label = parts.join(", ");
+        let short = name.map(str::to_owned).unwrap_or_else(|| label.clone());
+        if !out
+            .iter()
+            .any(|item: &CalendarLocationSuggestionV1| item.label == label)
+        {
+            out.push(CalendarLocationSuggestionV1 { name: short, label });
+        }
+    }
+    Ok(out)
+}
+
+type HolidayCacheMap = std::collections::HashMap<(String, i32), Vec<CalendarHolidayV1>>;
+
+static HOLIDAY_CACHE: std::sync::OnceLock<std::sync::Mutex<HolidayCacheMap>> =
+    std::sync::OnceLock::new();
+
+/// Fetches official statutory (`Public`) non-working holidays for `country` (ISO-3166-1 alpha-2)
+/// and `year`, ignoring non-working observances, cached in memory.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn calendar_public_holidays(
+    caller: WebviewWindow,
+    country: String,
+    year: i32,
+) -> Result<Vec<CalendarHolidayV1>, CalendarError> {
+    if !authorize(&caller, CallerPolicy::Main, "calendar_public_holidays") {
+        return Err(CalendarError::Forbidden);
+    }
+    if !enabled() {
+        return Err(CalendarError::Unsupported);
+    }
+    let code = country.trim().to_ascii_uppercase();
+    if code.len() != 2
+        || !code.bytes().all(|b| b.is_ascii_uppercase())
+        || !(1970..=2100).contains(&year)
+    {
+        return Ok(Vec::new());
+    }
+    let cache =
+        HOLIDAY_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some(hit) = guard.get(&(code.clone(), year)) {
+            return Ok(hit.clone());
+        }
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(4))
+        .user_agent("Zephium/1.0")
+        .build()
+        .map_err(|_| CalendarError::Network)?;
+    let url = format!("https://date.nager.at/api/v3/PublicHolidays/{year}/{code}");
+    let Ok(response) = client.get(&url).send().await else {
+        return Ok(Vec::new());
+    };
+    if !response.status().is_success() {
+        return Ok(Vec::new());
+    }
+    let Ok(bytes) = response.bytes().await else {
+        return Ok(Vec::new());
+    };
+    if bytes.len() > 256 * 1024 {
+        return Ok(Vec::new());
+    }
+    let Ok(items) = serde_json::from_slice::<Vec<serde_json::Value>>(&bytes) else {
+        return Ok(Vec::new());
+    };
+    let mut holidays = Vec::new();
+    for item in items {
+        let is_public = item
+            .get("types")
+            .and_then(|v| v.as_array())
+            .is_some_and(|arr| arr.iter().any(|t| t.as_str() == Some("Public")));
+        if !is_public {
+            continue;
+        }
+        let Some(date) = item.get("date").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let name = item
+            .get("localName")
+            .or_else(|| item.get("name"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("Holiday");
+        holidays.push(CalendarHolidayV1 {
+            date: date.to_owned(),
+            name: name.to_owned(),
+        });
+    }
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() < 64 {
+            guard.insert((code, year), holidays.clone());
+        }
+    }
+    Ok(holidays)
+}
+
 #[cfg(test)]
 mod invitation_tests {
     use super::*;

@@ -16,6 +16,7 @@
     type CalendarView,
   } from "$domain/calendar";
   import { dayOfMonth, dayTitle, monthTitle, weekdayShort } from "../lib/format";
+  import { holidayName, isRedDay } from "../lib/holidays.svelte";
 
   let {
     anchor,
@@ -66,15 +67,21 @@
   </header>
   <div class="days">
     {#each grid.slice(0, 7) as day (dayKey(day))}
-      <span class="weekday" aria-hidden="true">{weekdayShort(day).slice(0, 2)}</span>
+      <span class="weekday" data-sunday={day.getDay() === 0 || undefined} aria-hidden="true"
+        >{weekdayShort(day).slice(0, 2)}</span
+      >
     {/each}
     {#each grid as day (dayKey(day))}
+      {@const holiday = holidayName(day)}
+      {@const red = isRedDay(day)}
       <button
         type="button"
         class="day"
-        aria-label={dayTitle(day)}
+        aria-label={holiday ? `${dayTitle(day)} (${holiday})` : dayTitle(day)}
+        title={holiday ?? undefined}
         aria-current={sameDay(day, today) ? "date" : undefined}
         data-outside={day.getMonth() !== shown.getMonth() || undefined}
+        data-red={red || undefined}
         data-covered={covered.has(dayKey(day)) || undefined}
         onclick={() => onpick(day)}
       >
@@ -115,6 +122,10 @@
     font-size: var(--text-caption);
   }
 
+  .weekday[data-sunday] {
+    color: var(--color-danger);
+  }
+
   .day {
     display: grid;
     place-items: center;
@@ -129,8 +140,16 @@
     cursor: pointer;
   }
 
+  .day[data-red] {
+    color: var(--color-danger);
+  }
+
   .day[data-outside] {
     color: var(--color-faint);
+  }
+
+  .day[data-outside][data-red] {
+    color: color-mix(in srgb, var(--color-danger) 55%, transparent);
   }
 
   .day[data-covered] {

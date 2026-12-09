@@ -389,6 +389,7 @@ impl super::EngineHost {
         for key in keys {
             if let Some(install) = self.windows_extensions.installs.remove(&key) {
                 install.bridge.alive.set(false);
+                self.close_extension_view(profile, install.bridge);
                 // Persisted enabled workers can keep WebView2's process group
                 // alive after its last content controller closes. The desktop
                 // registry restores the requested state on the next startup.
@@ -398,7 +399,6 @@ impl super::EngineHost {
                     );
                     self.unverifiable_browser_processes.insert(profile);
                 }
-                self.close_extension_view(profile, install.bridge);
             }
         }
         self.windows_extensions.startups.remove(&profile);

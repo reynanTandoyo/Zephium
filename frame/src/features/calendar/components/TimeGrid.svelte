@@ -41,6 +41,7 @@
     weekdayShort,
     dayTitle,
   } from "../lib/format";
+  import { holidayName, isRedDay } from "../lib/holidays.svelte";
 
   let {
     days,
@@ -389,7 +390,12 @@
   <div class="head">
     <div class="gutter"></div>
     {#each days as day (dayKey(day))}
-      <div class="day-head" data-today={sameDay(day, now) || undefined}>
+      <div
+        class="day-head"
+        data-today={sameDay(day, now) || undefined}
+        data-red={isRedDay(day) || undefined}
+        title={holidayName(day) ?? undefined}
+      >
         <span class="weekday">{weekdayShort(day)}</span>
         <span class="number">{dayOfMonth(day)}</span>
       </div>
@@ -657,6 +663,11 @@
   .day-head[data-today] .number {
     background: var(--color-accent);
     color: var(--color-on-accent);
+  }
+
+  .day-head[data-red] .weekday,
+  .day-head[data-red]:not([data-today]) .number {
+    color: var(--color-danger);
   }
 
   .banner-area {

@@ -97,46 +97,61 @@
         void compose.send();
       }}
     >
-      <div class="fields">
+      <div class="headers">
         {#if accounts.length > 1}
-          <Select
-            label={m.mail_compose_from()}
-            options={accounts}
-            value={compose.account}
-            onchange={(id) => compose.setAccount(id)}
-            disabled={compose.busy}
-          />
+          <div class="hdr-row">
+            <Select
+              label={m.mail_compose_from()}
+              options={accounts}
+              value={compose.account}
+              onchange={(id) => compose.setAccount(id)}
+              disabled={compose.busy}
+            />
+          </div>
         {/if}
-        <AddressField
-          label={m.mail_compose_to()}
-          bind:value={compose.to}
-          oninput={() => compose.edited()}
-          disabled={compose.busy}
-        />
+        <div class="hdr-row to-row">
+          <div class="to-input">
+            <AddressField
+              label={m.mail_compose_to()}
+              bind:value={compose.to}
+              oninput={() => compose.edited()}
+              disabled={compose.busy}
+            />
+          </div>
+          {#if !copiesShown}
+            <Button variant="ghost" size="compact" onclick={() => (showCopies = true)}
+              >{m.mail_compose_show_cc()}</Button
+            >
+          {/if}
+        </div>
         {#if copiesShown}
-          <AddressField
-            label={m.mail_compose_cc()}
-            bind:value={compose.cc}
-            oninput={() => compose.edited()}
-            disabled={compose.busy}
-          />
-          <AddressField
-            label={m.mail_compose_bcc()}
-            bind:value={compose.bcc}
-            oninput={() => compose.edited()}
-            disabled={compose.busy}
-          />
-        {:else}
-          <Button variant="ghost" size="compact" onclick={() => (showCopies = true)}
-            >{m.mail_compose_show_cc()}</Button
-          >
+          <div class="hdr-row">
+            <AddressField
+              label={m.mail_compose_cc()}
+              bind:value={compose.cc}
+              oninput={() => compose.edited()}
+              disabled={compose.busy}
+            />
+          </div>
+          <div class="hdr-row">
+            <AddressField
+              label={m.mail_compose_bcc()}
+              bind:value={compose.bcc}
+              oninput={() => compose.edited()}
+              disabled={compose.busy}
+            />
+          </div>
         {/if}
-        <Field
-          label={m.mail_compose_subject()}
-          bind:value={compose.subject}
-          oninput={() => compose.edited()}
-          disabled={compose.busy}
-        />
+        <div class="hdr-row">
+          <Field
+            label={m.mail_compose_subject()}
+            bind:value={compose.subject}
+            oninput={() => compose.edited()}
+            disabled={compose.busy}
+          />
+        </div>
+      </div>
+      <div class="editor">
         <TextArea
           label={m.mail_compose_body()}
           rows={14}
@@ -246,19 +261,57 @@
   }
 
   form {
-    display: grid;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     gap: 12px;
-    padding: 16px 20px;
+    min-block-size: 0;
+    padding: 14px 20px 18px;
   }
 
-  .fields {
+  .headers {
     display: grid;
-    gap: 10px;
+    gap: 8px;
+    padding-block-end: 10px;
+    border-block-end: 1px solid var(--color-border);
   }
 
-  .fields :global(textarea) {
-    font-family: var(--font-mono);
+  .hdr-row {
+    min-inline-size: 0;
+  }
+
+  .to-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .to-input {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .editor {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-block-size: 200px;
+  }
+
+  .editor :global(.ui-field),
+  .editor :global(.ui-input-wrap) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .editor :global(textarea) {
+    flex: 1;
     min-block-size: 220px;
+    font-family: inherit;
+    line-height: 1.55;
+    padding: 12px 14px;
+    resize: none;
   }
 
   .files {

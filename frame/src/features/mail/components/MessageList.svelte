@@ -38,15 +38,30 @@
     aiRows?: boolean;
   } = $props();
 
+  type ListFilter = "all" | "unread" | "flagged" | "attachments";
+  let filter = $state<ListFilter>("all");
+  const filterOptions: { id: ListFilter; label: () => string }[] = [
+    { id: "all", label: m.mail_filter_all },
+    { id: "unread", label: m.mail_filter_unread },
+    { id: "flagged", label: m.mail_filter_flagged },
+    { id: "attachments", label: m.mail_filter_attachments },
+  ];
+
   // A row is three lines (name, subject, snippet) at 1.25 plus its padding and
-  // gaps: 68px at the default size and taller as the interface size grows, so
+  // gaps: 74px at the default size and taller as the interface size grows, so
   // no line is ever squeezed. The window below sums the same heights.
   const rowHeight = $derived.by(() => {
     const body = Number(fonts.canonicalFontSize(preferences.value("ui.font-size")));
     const label = 12 + (body - 13) / 2;
-    return Math.max(68, Math.ceil(18 + 1.25 * (2 * body + label)));
+    return Math.max(74, Math.ceil(22 + 1.25 * (2 * body + label)));
   });
-  const threads = $derived(store.threads);
+  const threads = $derived.by(() => {
+    const all = store.threads;
+    if (filter === "unread") return all.filter((thread) => thread.unread > 0);
+    if (filter === "flagged") return all.filter((thread) => thread.flagged);
+    if (filter === "attachments") return all.filter((thread) => thread.attachments);
+    return all;
+  });
   // Every row has the same height, so the window needs only the count. The
   // array is rebuilt when the count or the height changes, not per update (T-410).
   let heightRun = { count: -1, height: -1 };
@@ -291,6 +306,18 @@
 </script>
 
 <div class="list" role="region" aria-label={m.mail_list()}>
+  <div class="filters" role="group" aria-label={m.mail_list()}>
+    {#each filterOptions as opt (opt.id)}
+      <button
+        type="button"
+        class="filter-chip"
+        aria-pressed={filter === opt.id}
+        onclick={() => (filter = opt.id)}
+      >
+        {opt.label()}
+      </button>
+    {/each}
+  </div>
   {#if store.fromCache}
     <p class="banner" role="status">{m.mail_offline_cache()}</p>
   {/if}
@@ -415,17 +442,52 @@
   li {
     box-sizing: border-box;
     padding: 2px 6px;
+    border-block-end: 1px solid color-mix(in srgb, var(--color-border) 50%, transparent);
+  }
+
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 10px;
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .filter-chip {
+    padding: 3px 9px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-capsule);
+    background: transparent;
+    color: var(--color-muted);
+    font: inherit;
+    font-size: var(--text-caption);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background-color var(--motion-instant) var(--ease-smooth),
+      color var(--motion-instant) var(--ease-smooth);
+  }
+
+  .filter-chip:hover {
+    background: var(--color-fill-hover);
+    color: var(--color-text);
+  }
+
+  .filter-chip[aria-pressed="true"] {
+    border-color: var(--color-border);
+    background: var(--color-fill-active);
+    color: var(--color-text);
   }
 
   .row {
     position: relative;
     display: grid;
     grid-template-rows: auto auto 1fr;
-    gap: 1px;
+    gap: 2px;
     inline-size: 100%;
     block-size: 100%;
     box-sizing: border-box;
-    padding: 6px 10px 6px 14px;
+    padding: 8px 12px 8px 16px;
     border: 0;
     border-radius: var(--radius-row);
     background: transparent;
@@ -474,9 +536,9 @@
   .from {
     flex: 1;
     overflow: hidden;
-    color: var(--color-muted);
+    color: var(--color-text);
     font-size: var(--text-body);
-    font-weight: 400;
+    font-weight: 550;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -502,9 +564,9 @@
 
   .subject {
     overflow: hidden;
-    color: var(--color-muted);
-    font-size: var(--text-body);
-    font-weight: 400;
+    color: var(--color-text);
+    font-size: var(--text-label);
+    font-weight: 450;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

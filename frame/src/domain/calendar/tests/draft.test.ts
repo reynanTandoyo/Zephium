@@ -190,6 +190,13 @@ describe("event drafts", () => {
       by_day: ["-1FR"],
     });
 
+    const lastDay = send({ freq: "monthly", monthMode: "last_day" });
+    expect(lastDay.ok && lastDay.draft.recurrence).toEqual({
+      freq: "monthly",
+      interval: 1,
+      by_month_day: [-1],
+    });
+
     const yearly = send({ freq: "yearly", yearMonth: "2", yearDay: "29" });
     expect(yearly.ok && yearly.draft.recurrence).toEqual({
       freq: "yearly",

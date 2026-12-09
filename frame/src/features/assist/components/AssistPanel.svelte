@@ -206,6 +206,12 @@
   >
     {#snippet actions()}
       <IconButton
+        icon={Clock01Icon}
+        label={m.assist_history()}
+        active={view === "history"}
+        onclick={() => (view = view === "history" ? "thread" : "history")}
+      />
+      <IconButton
         icon={PencilEdit02Icon}
         label={m.assist_new()}
         disabled={empty}

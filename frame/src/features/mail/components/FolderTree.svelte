@@ -55,7 +55,64 @@
   };
 
   let dropTarget = $state<string | null>(null);
+  let accountDropTarget = $state<string | null>(null);
+  let editingAccount = $state<{ id: string; mode: "rename" | "colour"; name: string } | null>(null);
+  const ACCOUNT_COLOURS = [
+    "#3b82f6",
+    "#10b981",
+    "#f59e0b",
+    "#ef4444",
+    "#8b5cf6",
+    "#ec4899",
+    "#06b6d4",
+    "#64748b",
+  ];
   const uid = $props.id();
+
+  function dragAccountStart(event: DragEvent, accountId: string) {
+    if (!event.dataTransfer) return;
+    event.dataTransfer.setData("application/x-zephium-mail-account", accountId);
+    event.dataTransfer.effectAllowed = "move";
+  }
+
+  function acceptsAccountDrop(event: DragEvent) {
+    return event.dataTransfer?.types.includes("application/x-zephium-mail-account") ?? false;
+  }
+
+  async function dropAccount(event: DragEvent, targetId: string) {
+    accountDropTarget = null;
+    const draggedId = event.dataTransfer?.getData("application/x-zephium-mail-account");
+    if (!draggedId || draggedId === targetId) return;
+    event.preventDefault();
+    const fromIdx = store.accounts.findIndex((a) => a.id === draggedId);
+    const toIdx = store.accounts.findIndex((a) => a.id === targetId);
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+    const step: -1 | 1 = toIdx < fromIdx ? -1 : 1;
+    for (let i = 0; i < Math.abs(toIdx - fromIdx); i++) {
+      await store.moveAccount(draggedId, step);
+    }
+  }
+
+  async function saveAccountEdit(
+    account: MailAccountV1,
+    patch: { display_name?: string; colour?: string },
+  ) {
+    const nextName = patch.display_name?.trim();
+    await store.updateAccount({
+      id: account.id,
+      display_name: nextName && nextName.length > 0 ? nextName : account.display_name,
+      email: account.email,
+      imap: account.imap,
+      smtp: account.smtp,
+      username: account.username,
+      colour: patch.colour ?? account.colour,
+      signature: account.signature,
+      save_sent_copy: account.save_sent_copy,
+      password: null,
+      aliases: account.aliases ?? [],
+    });
+    editingAccount = null;
+  }
 
   const selected = (account: string, path: string) =>
     store.selection.account === account && store.selection.folder === path;
@@ -171,16 +228,39 @@
     if (!anchor) return;
     accountTarget = { account, anchor };
     accountLabel = account.display_name;
-    accountEntries = accountMenu({
-      name: account.display_name,
-      collapsed: folderFold.isCollapsed(account.id),
-    });
+    accountEntries = [
+      { kind: "item", id: "account.rename", label: m.mail_account_rename() },
+      { kind: "item", id: "account.colour", label: m.mail_account_colour() },
+      { kind: "separator" },
+      ...accountMenu({
+        name: account.display_name,
+        collapsed: folderFold.isCollapsed(account.id),
+      }),
+    ];
     accountKeepsFocus = false;
     accountMenuRef?.open(event);
   }
 
   function accountChose(id: string) {
     if (!accountTarget) return;
+    if (id === "account.rename") {
+      accountKeepsFocus = true;
+      editingAccount = {
+        id: accountTarget.account.id,
+        mode: "rename",
+        name: accountTarget.account.display_name,
+      };
+      return;
+    }
+    if (id === "account.colour") {
+      accountKeepsFocus = true;
+      editingAccount = {
+        id: accountTarget.account.id,
+        mode: "colour",
+        name: accountTarget.account.display_name,
+      };
+      return;
+    }
     accountKeepsFocus = id === "account.settings" || id === "account.remove";
     onaccountmenu?.(id, accountTarget.account, accountTarget.anchor);
   }
@@ -217,12 +297,24 @@
         <button
           type="button"
           class="account-toggle"
+          class:account-drop={accountDropTarget === account.id}
+          draggable="true"
           aria-expanded={!collapsed}
           aria-controls={listId}
           aria-label={collapsed
             ? m.mail_account_expand({ name: account.display_name })
             : m.mail_account_collapse({ name: account.display_name })}
           onclick={() => folderFold.toggleAccount(account.id)}
+          ondragstart={(event) => dragAccountStart(event, account.id)}
+          ondragover={(event) => {
+            if (!acceptsAccountDrop(event)) return;
+            event.preventDefault();
+            accountDropTarget = account.id;
+          }}
+          ondragleave={() => {
+            if (accountDropTarget === account.id) accountDropTarget = null;
+          }}
+          ondrop={(event) => void dropAccount(event, account.id)}
           use:contextMenuTrigger={(event) => openAccountMenu(event, account)}
         >
           <span class="chevron" aria-hidden="true"><Icon icon={ArrowDown01Icon} size={12} /></span>
@@ -230,6 +322,41 @@
           <span class="who">{account.display_name}</span>
         </button>
       </h3>
+      {#if editingAccount?.id === account.id}
+        {#if editingAccount.mode === "rename"}
+          <form
+            class="account-edit"
+            onsubmit={(event) => {
+              event.preventDefault();
+              if (editingAccount)
+                void saveAccountEdit(account, { display_name: editingAccount.name });
+            }}
+          >
+            <input
+              type="text"
+              class="account-name-input"
+              aria-label={m.mail_account_rename()}
+              bind:value={editingAccount.name}
+              onkeydown={(event) => {
+                if (event.key === "Escape") editingAccount = null;
+              }}
+            />
+          </form>
+        {:else}
+          <div class="account-swatches" role="group" aria-label={m.mail_account_colour()}>
+            {#each ACCOUNT_COLOURS as swatch (swatch)}
+              <button
+                type="button"
+                class="account-swatch"
+                class:active={account.colour.toLowerCase() === swatch}
+                style:background={swatch}
+                aria-label={swatch}
+                onclick={() => void saveAccountEdit(account, { colour: swatch })}
+              ></button>
+            {/each}
+          </div>
+        {/if}
+      {/if}
       <div class="folders" id={listId} hidden={collapsed}>
         {#if account.sign_in_failed}
           <p class="failed" role="status">{m.mail_sign_in_failed()}</p>
@@ -371,7 +498,48 @@
     letter-spacing: inherit;
     text-align: start;
     text-transform: inherit;
+    cursor: grab;
+  }
+
+  .account-toggle.account-drop {
+    outline: 1px dashed var(--color-accent);
+    border-radius: var(--radius-row);
+  }
+
+  .account-edit {
+    padding: 2px 6px 4px;
+  }
+
+  .account-name-input {
+    box-sizing: border-box;
+    inline-size: 100%;
+    padding: 4px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-field);
+    background: var(--color-field);
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-label);
+  }
+
+  .account-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px 8px 6px;
+  }
+
+  .account-swatch {
+    inline-size: 16px;
+    block-size: 16px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 999px;
     cursor: pointer;
+  }
+
+  .account-swatch.active {
+    border-color: var(--color-text);
   }
 
   .account-toggle:hover {

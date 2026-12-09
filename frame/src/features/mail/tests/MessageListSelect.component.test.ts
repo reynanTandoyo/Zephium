@@ -113,6 +113,8 @@ test("keyboard only: Tab, Enter, Space and Shift+Tab choose rows and keep focus 
   render(MessageList, { store: storeWith(3), onopen });
   await expect.element(page.getByText("Subject 1")).toBeVisible();
 
+  const filters = document.querySelectorAll<HTMLButtonElement>(".filters button");
+  filters[filters.length - 1]?.focus();
   await userEvent.keyboard("{Tab}");
   expect(document.activeElement).toBe(rows()[0]);
   expect(getComputedStyle(rows()[0]!).outlineStyle).toBe("solid");

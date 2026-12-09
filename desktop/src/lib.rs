@@ -2054,6 +2054,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             calendar::calendar_invitation_apply_cancel,
             calendar::calendar_invitation_apply_reply,
             calendar::calendar_take_open_request,
+            calendar::calendar_search_locations,
+            calendar::calendar_public_holidays,
             mail::mail_autoconfig,
             mail::mail_test_account,
             mail::mail_add_account,
