@@ -12658,14 +12658,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): done — Added decode_probe_snippet fallback in mime.rs for truncated multipart quoted-printable and base64 probes; verified zephium-mail tests (102+19+7 passed).
 
 ### T-667 · Add show/hide toggle button to password text fields
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: improvement · area: frame/src/features/accounts,frame/src/features/mail
 - why: User Windows QA (2026-12-09, batch11, media_1796844390119_f48fc04a.png): password text field in Add your email account has no show/hide toggle.
 - summary: Add a hide/view toggle button to password text fields (AddAccountForm and mail AccountEditor) to reveal or mask the entered password.
 - files: frame/src/features/accounts/components/AddAccountForm.svelte,frame/src/features/mail/components/AccountEditor.svelte
 - accept: Password fields in AddAccountForm / AccountEditor include an accessible show/hide toggle button that switches between masked and plain text.
+- commit: 3d4add16c
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-mail/src/autoconfig.rs, crates/zephium-mail/src/engine.rs, crates/zephium-mail/src/imap.rs, frame/messages/en.json, frame/src/domain/account-setup/setup.svelte.ts, frame/src/domain/account-setup/tests/setup.svelte.test.ts, frame/src/features/accounts/tests/AddAccountForm.component.test.ts, frame/src/features/extensions/components/PinnedExtensions.svelte, frame/src/features/extensions/tests/PinnedExtensions.component.test.ts, frame/src/features/mail/components/ReadingPane.svelte, frame/src/features/mail/tests/ReadingPane.component.test.ts, frame/src/features/settings/components/PasswordManagerCard.svelte, frame/src/features/settings/components/PasswordManagerGroup.svelte, frame/src/features/settings/components/VpnGroup.svelte, frame/src/features/settings/tests/PasswordManagerCard.component.test.ts, frame/src/features/settings/tests/PasswordManagerGroup.component.test.ts, frame/src/shared/ui/Field/Field.svelte
+- note (2026-12-09, reynan-claude): done
 
 ### T-668 · Add SMTP port 25 STARTTLS fallback to mail endpoint probing
 - status: done
@@ -12692,14 +12696,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): done
 
 ### T-670 · Fix thin white strip for empty HTML messages in ReadingPane
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/mail
 - why: User Windows QA (2026-12-09, batch11, media_1796844757520_cc74edff.jpg): an empty HTML email renders as a thin white strip at the top of the dark ReadingPane.
 - summary: Detect empty/whitespace-only HTML bodies in ReadingPane (or give the body area proper empty-state/min-height handling) so empty attachment-only emails do not show a thin white bar.
 - files: frame/src/features/mail/components/ReadingPane.svelte
 - accept: Empty or br-only HTML messages in ReadingPane do not render a thin white strip.
+- commit: 3d4add16c
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-mail/src/autoconfig.rs, crates/zephium-mail/src/engine.rs, crates/zephium-mail/src/imap.rs, frame/messages/en.json, frame/src/domain/account-setup/setup.svelte.ts, frame/src/domain/account-setup/tests/setup.svelte.test.ts, frame/src/features/accounts/tests/AddAccountForm.component.test.ts, frame/src/features/extensions/components/PinnedExtensions.svelte, frame/src/features/extensions/tests/PinnedExtensions.component.test.ts, frame/src/features/mail/tests/ReadingPane.component.test.ts, frame/src/features/settings/components/PasswordManagerCard.svelte, frame/src/features/settings/components/PasswordManagerGroup.svelte, frame/src/features/settings/components/VpnGroup.svelte, frame/src/features/settings/tests/PasswordManagerCard.component.test.ts, frame/src/features/settings/tests/PasswordManagerGroup.component.test.ts, frame/src/shared/ui/Field/Field.svelte
+- note (2026-12-09, reynan-claude): done
 
 ### T-671 · Remove extension pin button; tie sidebar visibility to active toggle
 - status: done
