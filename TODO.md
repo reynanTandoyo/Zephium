@@ -12811,6 +12811,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Every utility side panel (Downloads, Notes, Tasks, History, Time) exposes direct Full mode and Close header buttons, and '...' appears only when extra tool actions exist.
 - note (2026-12-09, reynan-claude): added
 
+### T-681 · Remove inconsistent top gap above mode icons in compact rail
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame/src/app/browser,frame/src/features/tabs
+- why: User Windows QA (2026-12-09, batch12, media_1796849207289_4743aadb.jpg vs media_1796849225588_47e7df35.png): compact rail in Browse mode has an empty gap above the 4 mode icons when a tool/AI panel is open.
+- summary: Remove the inconsistent top gap above the 4 mode icons in the compact left rail in Browse mode so it aligns with Mail mode.
+- files: frame/src/app/browser/Shell.svelte,frame/src/features/tabs/components/Sidebar.svelte
+- accept: The 4 mode icons sit at the same consistent top inset in Browse (beside panels) and Mail compact rails.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
