@@ -12801,6 +12801,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Downloads and sibling utility panels show a clear Back/Close button in their header that returns to the browser tabs sidebar.
 - note (2026-12-09, reynan-claude): added
 
+### T-680 · Redesign utility tool panel headers with direct Full mode and Close
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: improvement · area: frame/src/app/browser,frame/src/features
+- why: User Windows QA (2026-12-09, batch12, 4 screenshots): '...' menus on Notes, Tasks, History, Time, and Downloads hide 'Full mode' and 'Close tool', and Downloads lacks 'Full mode' entirely.
+- summary: Redesign utility side-panel headers so Full mode (expand) and Close (X) are direct header buttons on every tool (including Downloads), keeping '...' only for tool-specific secondary actions.
+- files: frame/src/app/browser/Shell.svelte,frame/src/features/downloads,frame/src/features/notes,frame/src/features/tasks,frame/src/features/history,frame/src/features/time
+- accept: Every utility side panel (Downloads, Notes, Tasks, History, Time) exposes direct Full mode and Close header buttons, and '...' appears only when extra tool actions exist.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)

@@ -2,7 +2,7 @@
 # DEC-052 · Add Back/Close button to Downloads and utility side panels
 
 - kind: decision
-- status: approved
+- status: superseded
 - created: 2026-12-09T21:43:57+01:00
 - author: reynan
 - via: reynan-claude
@@ -10,8 +10,11 @@
 - valid-from: 2026-12-09T21:43:57+01:00
 - topic: modes
 - code: frame/src/app/browser/Shell.svelte, frame/src/features/downloads/components/DownloadsPanel.svelte
+- valid-until: 2026-12-09T21:46:09+01:00
+- superseded-by: DEC-053
 - history: 2026-12-09T21:43:57+01:00 reynan via reynan-claude: created
 - history: 2026-12-09T21:43:57+01:00 reynan via reynan-claude: approved
+- history: 2026-12-09T21:46:09+01:00 reynan via reynan-claude: superseded — by DEC-053
 
 ## Decision
 
