@@ -12831,6 +12831,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Freshly synced mail shows clean decoded snippets without base64/QP/CSS leaks, and MessageList has crisp hierarchy, spacing, and dividers.
 - note (2026-12-09, reynan-claude): added
 
+### T-683 · Add quick filter controls to Mail MessageList
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/mail,frame/src/domain/mail
+- why: User Windows QA (2026-12-09, batch12, media_1796849337708_057a5dc1.png): requested a filter function in the Mail message list.
+- summary: Add quick filter chips (All, Unread, Flagged, Has attachments) to MessageList / mail store so users can filter the active folder in one click alongside text search.
+- files: frame/src/features/mail/components/MessageList.svelte,frame/src/domain/mail/mail.svelte.ts
+- accept: MessageList provides All / Unread / Flagged / Has attachments filter controls that filter displayed messages accurately and reset/combine cleanly with folder search.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
