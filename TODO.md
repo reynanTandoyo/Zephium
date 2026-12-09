@@ -12559,75 +12559,103 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): done — Extracted near_top_hit in windows_caption.rs so Settings/internal surfaces reveal top-right window controls; verified cargo clippy -p zephium-desktop -D warnings and near_top_hit unit test (1 passed).
 
 ### T-660 · Improve top bar drag ergonomics and window movement on Windows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: desktop/src/platform,frame/src/app/browser
 - why: User Windows QA (2026-12-09, batch10): user could not easily grab the top bar to drag the window from monitor 1 to monitor 2.
 - summary: Make the top bar / window drag region obvious and reliably draggable on Windows (including New Tab and when hovering the top edge) without interfering with window controls or page content.
 - files: desktop/src/platform/windows_caption.rs,frame/src/features/newtab/components/NewTab.svelte,frame/src/app/browser/Shell.svelte
 - accept: Grabbing the top bar reliably drags the Zephium window between monitors across New Tab, web pages, and Settings without awkward dead zones.
+- commit: 3867b3398
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-mail/src/autoconfig.rs, crates/zephium-mail/src/mime.rs, crates/zephium-mail/src/remote_images.rs, crates/zephium-mail/src/transport.rs, desktop/src/mail.rs, frame/src/domain/webext/webext.svelte.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailBottomBlock.component.test.ts, frame/src/features/settings/components/PasswordManagerGroup.svelte, frame/src/features/settings/components/VpnGroup.svelte
+- note (2026-12-09, reynan-claude): done — Updated edge_proc WM_NCLBUTTONDOWN(HTCAPTION) in windows_caption.rs to ReleaseCapture() + PostMessageW(SC_MOVE | HTCAPTION) so dragging the top edge moves the window reliably; verified clippy -D warnings.
 
 ### T-661 · Fix Mail remote/inline images not loading after clicking Load images
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/mail,desktop/src
 - why: User Windows QA (2026-12-09, batch10): clicking Load images in Mail leaves images as empty gray boxes.
 - summary: Fix Mail remote/inline images rendering as empty placeholders after clicking Load images (likely privileged-frame CSP blocking https: images or Shadow DOM image URL handling).
 - files: frame/src/features/mail/components/ReadingPane.svelte,frame/src/domain/mail/sanitize.ts,desktop/src/mail.rs
 - accept: Clicking Load images in Mail loads and displays the email's remote https:// and inline images instead of gray placeholder boxes.
+- commit: 3867b3398
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-mail/src/autoconfig.rs, crates/zephium-mail/src/mime.rs, crates/zephium-mail/src/remote_images.rs, crates/zephium-mail/src/transport.rs, desktop/src/platform/windows_caption.rs, frame/src/domain/webext/webext.svelte.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailBottomBlock.component.test.ts, frame/src/features/settings/components/PasswordManagerGroup.svelte, frame/src/features/settings/components/VpnGroup.svelte
+- note (2026-12-09, reynan-claude): done — Broadened remote image Accept header, allowed octet-stream when magic-byte sniffed, bumped MAX_REMOTE_REDIRECTS to 6, and preserved partial results on total timeout; verified zephium-mail tests and ReadingPane component tests.
 
 ### T-662 · Move Mail refresh button to top and add an Add account button
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: bug · area: frame/src/features/mail
 - why: User Windows QA (2026-12-09, batch10, media_1796839442389_d88844a8.png): refresh button is at the bottom of the Mail pane and Add account is missing from Mail.
 - summary: Move Mail's refresh/sync button from the bottom of the Mail sidebar to the top, and add a visible Add account button in Mail.
 - files: frame/src/features/mail/components/MailView.svelte
 - accept: In Mail, the refresh/sync button is at the top of the Mail pane (not the bottom) and an Add account button is directly accessible.
+- commit: 3867b3398
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-mail/src/autoconfig.rs, crates/zephium-mail/src/mime.rs, crates/zephium-mail/src/remote_images.rs, crates/zephium-mail/src/transport.rs, desktop/src/mail.rs, desktop/src/platform/windows_caption.rs, frame/src/domain/webext/webext.svelte.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailBottomBlock.component.test.ts, frame/src/features/settings/components/PasswordManagerGroup.svelte, frame/src/features/settings/components/VpnGroup.svelte
+- note (2026-12-09, reynan-claude): done — Moved Mail sync/refresh button into top .side-head row alongside Compose and added Add account button; verified MailBottomBlock.component.test.ts (4/4).
 
 ### T-663 · Fall back to MX hostname in Mail server autodiscovery
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: improvement · area: crates/zephium-mail,desktop/src
 - why: User Windows QA (2026-12-09, batch10): adding work email tandoyo@bub-agema.de failed because Zephium defaulted to non-existent imap.<domain>/smtp.<domain> instead of checking the MX hostname.
 - summary: Include the domain's MX hostname in mail server autodiscovery/fallback when autoconfig/SRV and imap.<domain>/smtp.<domain> do not resolve.
 - files: crates/zephium-mail/src/autoconfig.rs,desktop/src/mail.rs
 - accept: Adding an email whose mail server is the MX host (e.g. bub-agema.de) discovers or falls back to the MX host instead of only non-existent imap.<domain>/smtp.<domain>.
+- commit: 3867b3398
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
 - note (2026-12-09, reynan-claude): Also auto-probe common IMAP (993 SSL/TLS, 143 STARTTLS) and SMTP (465 SSL/TLS, 587 STARTTLS) ports across MX host / mail.<domain> / <domain> when autoconfig XML misses.
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-mail/src/mime.rs, crates/zephium-mail/src/remote_images.rs, crates/zephium-mail/src/transport.rs, desktop/src/platform/windows_caption.rs, frame/src/domain/webext/webext.svelte.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailBottomBlock.component.test.ts, frame/src/features/settings/components/PasswordManagerGroup.svelte, frame/src/features/settings/components/VpnGroup.svelte
+- note (2026-12-09, reynan-claude): done — Added Thunderbird-style MX lookup and concurrent IMAP (993/143) + SMTP (465/587) probing fallback in autoconfig.rs and mail_autoconfig; verified zephium-mail tests and clippy.
 
 ### T-664 · Switch to Browse when opening Web Store from Settings Add-extension buttons
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: bug · area: frame/src/features/settings
 - why: User Windows QA (2026-12-09, batch10): clicking Add a VPN extension / Add a password manager from Settings while previously in Calendar/Mail/Work returns to that mode instead of Browse.
 - summary: Switch to Browse mode when opening Chrome Web Store from Settings Add-extension buttons so the store tab is shown instead of returning to Calendar/Mail/Work.
 - files: frame/src/features/settings/components/VpnGroup.svelte,frame/src/features/settings/components/PasswordManagersGroup.svelte
 - accept: Clicking Add a VPN extension or Add a password manager in Settings switches to Browse and focuses the Chrome Web Store tab even if Settings was opened from Calendar, Mail, or Work.
+- commit: 3867b3398
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-mail/src/autoconfig.rs, crates/zephium-mail/src/mime.rs, crates/zephium-mail/src/remote_images.rs, crates/zephium-mail/src/transport.rs, desktop/src/mail.rs, desktop/src/platform/windows_caption.rs, frame/src/domain/webext/webext.svelte.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailBottomBlock.component.test.ts, frame/src/features/settings/components/PasswordManagerGroup.svelte
+- note (2026-12-09, reynan-claude): done — Removed competing surface.close() in VpnGroup and PasswordManagerGroup add() so browserOpenUrl switches cleanly to Browse mode; verified pnpm --dir frame run check.
 
 ### T-665 · Clarify VPN master switch vs card toggle and extension bar visibility
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: improvement · area: frame/src/features/settings,frame/src/features/dock
 - why: User Windows QA (2026-12-09, batch10, media_1796839579808_0c00085d.png): NordVPN card toggle looks ON while master VPN extensions switch is OFF, hiding NordVPN from the extension bar beside Bitwarden.
 - summary: Make master VPN/Password-manager switch state and extension toolbar visibility clear when an extension is installed (e.g. auto-enable or disable card controls when master is off).
 - files: frame/src/features/settings/components/VpnGroup.svelte,frame/src/features/settings/components/PasswordManagersGroup.svelte
 - accept: Installing/enabling a VPN extension makes it obvious why it is or isn't active in the extension bar beside Bitwarden.
+- commit: 3867b3398
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-mail/src/autoconfig.rs, crates/zephium-mail/src/mime.rs, crates/zephium-mail/src/remote_images.rs, crates/zephium-mail/src/transport.rs, desktop/src/mail.rs, desktop/src/platform/windows_caption.rs, frame/src/domain/webext/webext.svelte.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailBottomBlock.component.test.ts, frame/src/features/settings/components/PasswordManagerGroup.svelte
+- note (2026-12-09, reynan-claude): done — Auto-pin VPN extensions on install and via one-time migration in webext.svelte.ts so NordVPN appears beside Bitwarden; verified pnpm --dir frame run check.
 
 ### T-666 · Decode quoted-printable and base64 in Mail list snippets
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: crates/zephium-mail,desktop/src
 - why: User Windows QA (2026-12-09, batch10, media_1796839397480_28b8ebe2.jpg): message snippets in Mail's left list display undecoded quoted-printable and base64 strings.
 - summary: Decode quoted-printable and base64 transfer-encoded text before generating Mail list snippets.
 - files: crates/zephium-mail/,desktop/src/mail.rs
 - accept: Mail list snippets show readable decoded text rather than =3D/=C3=BC quoted-printable or raw base64.
+- commit: 3867b3398
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
+- note (2026-12-09, reynan-claude): forced done outside files: desktop/src/platform/windows_caption.rs, frame/src/domain/webext/webext.svelte.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailBottomBlock.component.test.ts, frame/src/features/settings/components/PasswordManagerGroup.svelte, frame/src/features/settings/components/VpnGroup.svelte
+- note (2026-12-09, reynan-claude): done — Added decode_probe_snippet fallback in mime.rs for truncated multipart quoted-printable and base64 probes; verified zephium-mail tests (102+19+7 passed).
 
 ## Done
 
