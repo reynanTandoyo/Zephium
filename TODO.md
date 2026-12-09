@@ -12721,6 +12721,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): added
 - note (2026-12-09, reynan-claude): done
 
+### T-672 · Redesign Mail New message (ComposePane) UI
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/mail
+- why: User Windows QA (2026-12-09, batch12, media_1796848550791_0b4be8db.png): ComposePane (New message) looks rough/raw with stacked full-width pill inputs and a centered Add Cc and Bcc button.
+- summary: Redesign ComposePane (and AddressField styling as needed) into a modern mail composer: compact inline label/field header rows with subtle dividers, inline Cc/Bcc triggers on the To row, clean full-height message editor, and a polished toolbar/footer.
+- files: frame/src/features/mail/components/ComposePane.svelte,frame/src/features/mail/components/AddressField.svelte
+- accept: New message composer uses clean inline header rows, inline Cc/Bcc toggles, full-height editor area, and passes Compose.component.test.ts and style checks.
+- note (2026-12-09, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
