@@ -6,8 +6,8 @@ import PasswordManagerGroup from "../components/PasswordManagerGroup.svelte";
 const BITWARDEN = "nngceckbapebfimnlniiiahkandclblb";
 
 const native = vi.hoisted(() => ({
-  pinned: false,
-  setPinned: vi.fn(),
+  enabled: false,
+  setEnabled: vi.fn(),
   list: vi.fn(),
 }));
 
@@ -15,7 +15,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
     webExtensionList: native.list,
-    webExtensionSetPinned: native.setPinned,
+    webExtensionSetEnabled: native.setEnabled,
   });
 });
 vi.mock("$domain/tabs", () => ({
@@ -26,6 +26,9 @@ vi.mock("$domain/extensions", async () => {
     PASSWORD_MANAGERS: [{ id: "nngceckbapebfimnlniiiahkandclblb", name: "Bitwarden" }],
     isPasswordManager: (id: string) => id === "nngceckbapebfimnlniiiahkandclblb",
     passwordManagerListing: (id: string) => `https://chromewebstore.google.com/detail/${id}`,
+    VPN_EXTENSIONS: [],
+    isVpnExtension: () => false,
+    vpnExtensionListing: (id: string) => `https://chromewebstore.google.com/detail/${id}`,
     extensions: {
       activeActions: () => [
         {
@@ -46,9 +49,12 @@ vi.mock("$domain/extensions", async () => {
   };
 });
 
-test("the Settings pin switch flips the pinned flag that decides the sidebar button", async () => {
-  native.setPinned.mockImplementation(async (_id: string, pinned: boolean) => {
-    native.pinned = pinned;
+// DEC-044: there is no separate pin switch. The "Use" switch on a manager's
+// card is what puts its button in the sidebar (PinnedExtensions keeps exactly
+// the enabled extensions; covered in app/browser DockPins).
+test("the Settings use switch decides the sidebar button", async () => {
+  native.setEnabled.mockImplementation(async (_id: string, enabled: boolean) => {
+    native.enabled = enabled;
     return { status: "ok", data: null };
   });
   native.list.mockImplementation(async () => ({
@@ -59,9 +65,9 @@ test("the Settings pin switch flips the pinned flag that decides the sidebar but
         install_id: "install-1",
         profile_id: "profile",
         name: "Bitwarden",
-        enabled: true,
+        enabled: native.enabled,
         has_options: true,
-        pinned: native.pinned,
+        pinned: false,
         state: "running",
       },
     ],
@@ -71,17 +77,16 @@ test("the Settings pin switch flips the pinned flag that decides the sidebar but
   const { webext } = await import("$domain/webext");
   await webext.refresh();
   const screen = await render(PasswordManagerGroup);
-  // The sidebar button is drawn for exactly the extensions this predicate keeps
-  // (PinnedExtensions, covered in app/browser DockPins).
-  const pins = () => (webext.byInstall("install-1")?.pinned ? [1] : []);
-  expect(pins()).toHaveLength(0);
+  const shown = () => webext.list().filter((extension) => extension.enabled);
+  expect(shown()).toHaveLength(0);
+  expect(screen.getByRole("button", { name: /Show the Bitwarden button/ }).query()).toBeNull();
 
-  const pin = screen.getByRole("button", { name: "Show the Bitwarden button in the sidebar" });
-  await pin.click();
-  await vi.waitFor(() => expect(pins()).toHaveLength(1));
-  expect(native.setPinned).toHaveBeenLastCalledWith(BITWARDEN, true);
+  const use = screen.getByRole("switch", { name: "Use Bitwarden" });
+  await use.click();
+  await vi.waitFor(() => expect(shown()).toHaveLength(1));
+  expect(native.setEnabled).toHaveBeenLastCalledWith(BITWARDEN, true);
 
-  await pin.click();
-  await vi.waitFor(() => expect(pins()).toHaveLength(0));
-  expect(native.setPinned).toHaveBeenLastCalledWith(BITWARDEN, false);
+  await use.click();
+  await vi.waitFor(() => expect(shown()).toHaveLength(0));
+  expect(native.setEnabled).toHaveBeenLastCalledWith(BITWARDEN, false);
 });
