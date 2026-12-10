@@ -9,6 +9,7 @@
   import { tick } from "svelte";
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+  import { signatureText } from "$domain/mail";
   import type { ComposeFormat, ComposeSession, MailStore } from "$domain/mail";
   import * as m from "$shared/i18n/messages";
   import { isComposing } from "$shared/lib/keyboard";
@@ -67,8 +68,23 @@
     const from = compose.format;
     if (next === from) return;
     if (next === "rich") {
-      const { plainToHtml, renderMarkdown } = await import("../lib/rich/markdown");
-      richStart = from === "markdown" ? renderMarkdown(compose.text) : plainToHtml(compose.text);
+      const [{ plainToHtml, renderMarkdown }, { signatureBlock, signatureHtml }] =
+        await Promise.all([import("../lib/rich/markdown"), import("../lib/rich/signature")]);
+      const convert = from === "markdown" ? renderMarkdown : (text: string) => plainToHtml(text);
+      // The signature becomes its own block, drawn as written (T-699).
+      const account = store.accounts.find((a) => a.id === compose.account);
+      const signature = account ? signatureText(account).trim() : "";
+      const block = `\n-- \n${signature}\n`;
+      const at = signature ? compose.text.indexOf(block) : -1;
+      if (account && at >= 0) {
+        const after = compose.text.slice(at + block.length);
+        richStart =
+          convert(compose.text.slice(0, at)) +
+          signatureBlock(signatureHtml(account), signature) +
+          (after.trim() ? convert(after) : "");
+      } else {
+        richStart = convert(compose.text);
+      }
     }
     compose.format = next;
     if (next === "plain") compose.html = null;
@@ -309,7 +325,12 @@
       <div class="editor">
         {#if compose.format === "rich"}
           {#await import("./RichEditor.svelte") then { default: RichEditor }}
-            <RichEditor {compose} initial={richStart} disabled={compose.busy} />
+            <RichEditor
+              {compose}
+              accounts={store.accounts}
+              initial={richStart}
+              disabled={compose.busy}
+            />
           {/await}
         {:else if compose.format === "markdown"}
           {#await import("./MarkdownEditor.svelte") then { default: MarkdownEditor }}

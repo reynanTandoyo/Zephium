@@ -162,6 +162,42 @@ test("aliases are saved one per line", async () => {
   await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
 
+test("an HTML signature is previewed cleaned and saved with its format", async () => {
+  native.rules.mockResolvedValue(ok([]));
+  native.update.mockImplementation(async (update) => ok({ ...account, ...update }));
+  const store = new MailStore();
+  store.accounts = [{ ...account }];
+  render(MailSettings, { store, onadd: vi.fn(), onback: vi.fn() });
+  await expect.element(page.getByRole("radio", { name: "Plain text" })).toBeChecked();
+  await page
+    .getByRole("textbox", { name: "Signature" })
+    .fill(
+      '<b>Ann</b> <img src="x" onerror="alert(1)"><script>alert(2)</script><a href="javascript:x">go</a>',
+    );
+  await page.getByRole("radio", { name: "HTML" }).click();
+  const preview = page.getByRole("document", { name: "Signature preview" });
+  await expect.element(preview).toBeVisible();
+  const shown = preview.element();
+  await vi.waitFor(() => expect(shown.querySelector("b")?.textContent).toBe("Ann"));
+  // The picture without an https or data: address, the script and the
+  // javascript: target are gone.
+  expect(shown.querySelector("img, script, [onerror]")).toBeNull();
+  expect(shown.querySelector("a")?.hasAttribute("href")).toBe(false);
+  // Markdown is rendered too.
+  await page.getByRole("radio", { name: "Markdown" }).click();
+  await page.getByRole("textbox", { name: "Signature" }).fill("**Ann** _Co_");
+  await vi.waitFor(() => expect(shown.querySelector("strong")?.textContent).toBe("Ann"));
+  await page.getByRole("button", { name: "Save changes" }).click();
+  expect(native.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: "acc-1",
+      signature: "**Ann** _Co_",
+      signature_format: "markdown",
+    }),
+  );
+  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
+});
+
 test("stored mail is cleared only after confirming", async () => {
   native.clear.mockResolvedValue(ok(null));
   shown();

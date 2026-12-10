@@ -7,6 +7,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_TOTAL_ATTACHMENT_BYTES,
   safeFilename,
+  signatureText,
   swapSignature,
   type ComposeFields,
   type DraftCheck,
@@ -83,7 +84,8 @@ export class ComposeSession {
     this.text = fields.text;
     this.inReplyTo = fields.in_reply_to;
     this.references = fields.references;
-    this.signature = this.accounts().find((a) => a.id === fields.account)?.signature ?? "";
+    const own = this.accounts().find((a) => a.id === fields.account);
+    this.signature = own ? signatureText(own) : "";
   }
 
   get busy() {
@@ -152,8 +154,9 @@ export class ComposeSession {
     if (id === this.account) return;
     const next = this.accounts().find((a) => a.id === id);
     if (!next) return;
-    this.text = swapSignature(this.text, this.signature, next.signature);
-    this.signature = next.signature;
+    const signature = signatureText(next);
+    this.text = swapSignature(this.text, this.signature, signature);
+    this.signature = signature;
     this.account = id;
     this.edited();
   }

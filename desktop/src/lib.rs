@@ -2099,6 +2099,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail::mail_attach_dropped,
             mail::mail_saved_contacts,
             mail::mail_set_saved_contacts,
+            mail::mail_saved_searches,
+            mail::mail_set_saved_searches,
             mail::mail_clear_cache,
             focus_alerts::mail_notify_new,
             oauth::oauth_sign_in,

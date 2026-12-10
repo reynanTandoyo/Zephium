@@ -7,10 +7,12 @@
   import { untrack } from "svelte";
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
+  import FolderAddIcon from "@hugeicons/core-free-icons/FolderAddIcon";
   import * as m from "$shared/i18n/messages";
   import {
     ALL_INBOXES,
     displayName,
+    type MailListFilter,
     type MailRow,
     type MailStore,
     type MailThread,
@@ -20,6 +22,7 @@
   import { createVirtualWindow } from "$shared/lib/virtual-window.svelte";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
+  import IconButton from "$shared/ui/IconButton";
   import { ContextMenu, contextMenuTrigger, type MenuEntry } from "$shared/ui/Menu";
   import { messageMenu } from "../lib/menus";
   import { folderLabel, formatWhen, reasonText } from "../lib/text";
@@ -28,6 +31,7 @@
     store,
     onopen,
     onmenu,
+    onsavesearch,
     aiRows = false,
   }: {
     store: MailStore;
@@ -36,11 +40,11 @@
     onmenu?: (id: string, rows: MailRow[]) => void;
     /** AI is usable here: the message menu offers Ask AI (T-455). */
     aiRows?: boolean;
+    /** Save the search and filter as a sidebar folder (T-701); `anchor` is the button. */
+    onsavesearch?: (anchor: HTMLElement) => void;
   } = $props();
 
-  type ListFilter = "all" | "unread" | "flagged" | "attachments";
-  let filter = $state<ListFilter>("all");
-  const filterOptions: { id: ListFilter; label: () => string }[] = [
+  const filterOptions: { id: MailListFilter; label: () => string }[] = [
     { id: "all", label: m.mail_filter_all },
     { id: "unread", label: m.mail_filter_unread },
     { id: "flagged", label: m.mail_filter_flagged },
@@ -57,6 +61,7 @@
   });
   const threads = $derived.by(() => {
     const all = store.threads;
+    const filter = store.listFilter;
     if (filter === "unread") return all.filter((thread) => thread.unread > 0);
     if (filter === "flagged") return all.filter((thread) => thread.flagged);
     if (filter === "attachments") return all.filter((thread) => thread.attachments);
@@ -311,12 +316,24 @@
       <button
         type="button"
         class="filter-chip"
-        aria-pressed={filter === opt.id}
-        onclick={() => (filter = opt.id)}
+        aria-pressed={store.listFilter === opt.id}
+        onclick={() => (store.listFilter = opt.id)}
       >
         {opt.label()}
       </button>
     {/each}
+    {#if onsavesearch}
+      <!-- Always there, so the row never moves; usable once something is chosen (DEC-022). -->
+      <span class="save-search">
+        <IconButton
+          icon={FolderAddIcon}
+          label={m.mail_saved_search_save()}
+          size={14}
+          disabled={!store.canSaveSearch}
+          onclick={(event: MouseEvent) => onsavesearch(event.currentTarget as HTMLElement)}
+        />
+      </span>
+    {/if}
   </div>
   {#if store.fromCache}
     <p class="banner" role="status">{m.mail_offline_cache()}</p>
@@ -451,6 +468,10 @@
     gap: 4px;
     padding: 6px 10px;
     border-block-end: 1px solid var(--color-border);
+  }
+
+  .save-search {
+    margin-inline-start: auto;
   }
 
   .filter-chip {

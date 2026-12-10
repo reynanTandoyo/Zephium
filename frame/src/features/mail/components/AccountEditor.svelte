@@ -1,12 +1,17 @@
-<!-- One account's name, colour, signature and aliases, its place in the list, and removing it after a confirmation. -->
+<!--
+  One account's name, colour, signature (plain text, Markdown or HTML with a
+  live preview, T-699) and aliases, its place in the list, and removing it
+  after a confirmation.
+-->
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
-  import type { MailAccountV1 } from "$shared/ipc/bindings";
+  import type { MailAccountV1, MailSignatureFormatV1 } from "$shared/ipc/bindings";
   import { defaultDisplayName } from "$domain/account-setup";
   import type { MailStore } from "$domain/mail";
   import Button from "$shared/ui/Button";
   import ColorWell from "$shared/ui/ColorWell";
   import Field from "$shared/ui/Field";
+  import SegmentedControl from "$shared/ui/SegmentedControl";
   import TextArea from "$shared/ui/TextArea";
 
   let {
@@ -36,6 +41,8 @@
   // svelte-ignore state_referenced_locally
   let signature = $state(account.signature);
   // svelte-ignore state_referenced_locally
+  let signatureFormat = $state<MailSignatureFormatV1>(account.signature_format ?? "plain");
+  // svelte-ignore state_referenced_locally
   let aliases = $state((account.aliases ?? []).join("\n"));
   let removing = $state(false);
   let saving = $state(false);
@@ -53,6 +60,7 @@
     name !== initialName ||
       colour !== account.colour ||
       signature !== account.signature ||
+      signatureFormat !== (account.signature_format ?? "plain") ||
       aliasList.join("\n") !== (account.aliases ?? []).join("\n"),
   );
 
@@ -71,9 +79,34 @@
       save_sent_copy: account.save_sent_copy,
       password: null,
       aliases: aliasList,
+      signature_format: signatureFormat,
     });
     saving = false;
     saved = ok;
+  }
+
+  const formats = $derived([
+    { value: "plain", label: m.mail_compose_format_plain() },
+    { value: "markdown", label: m.mail_compose_format_markdown() },
+    { value: "html", label: m.mail_settings_signature_html() },
+  ]);
+  // The renderer (Markdown, HTML cleaning) loads with the first editor shown.
+  let render = $state.raw<
+    ((account: Pick<MailAccountV1, "signature" | "signature_format">) => string) | null
+  >(null);
+  $effect(() => {
+    void import("../lib/rich/signature").then((module) => (render = module.signatureHtml));
+  });
+  const preview = $derived(render ? render({ signature, signature_format: signatureFormat }) : "");
+
+  function showPreview(node: HTMLElement, html: string) {
+    // Cleaned or built from escaped tokens by lib/rich/signature.
+    node.innerHTML = html;
+    return {
+      update(next: string) {
+        node.innerHTML = next;
+      },
+    };
   }
 
   async function remove() {
@@ -118,7 +151,28 @@
       />
     </div>
   </div>
-  <TextArea label={m.mail_settings_signature()} rows={3} bind:value={signature} />
+  <div class="signature">
+    <TextArea
+      label={m.mail_settings_signature()}
+      rows={signatureFormat === "plain" ? 3 : 5}
+      bind:value={signature}
+    />
+    <SegmentedControl
+      label={m.mail_settings_signature_format({ email: account.email })}
+      size="compact"
+      options={formats}
+      value={signatureFormat}
+      onchange={(value) => (signatureFormat = value as MailSignatureFormatV1)}
+    />
+    {#if signature.trim()}
+      <div
+        class="signature-preview"
+        role="document"
+        aria-label={m.mail_settings_signature_preview()}
+        use:showPreview={preview}
+      ></div>
+    {/if}
+  </div>
   <TextArea
     label={m.mail_settings_aliases()}
     hint={m.mail_settings_aliases_hint()}
@@ -189,6 +243,33 @@
     display: grid;
     gap: 6px;
     min-inline-size: 0;
+  }
+
+  .signature {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+  }
+
+  .signature > :global(.ui-field) {
+    justify-self: stretch;
+  }
+
+  .signature-preview {
+    justify-self: stretch;
+    max-height: 160px;
+    overflow: auto;
+    padding: 8px 12px;
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--text-body);
+    overflow-wrap: anywhere;
+  }
+
+  .signature-preview :global(img) {
+    max-width: 100%;
+    height: auto;
   }
 
   .colour-label {

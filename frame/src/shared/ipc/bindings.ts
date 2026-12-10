@@ -363,6 +363,13 @@ export const commands = {
 	 *  a list over 500 entries or 56 KiB is refused whole.
 	 */
 	mailSetSavedContacts: (contacts: MailContactV1[]) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_set_saved_contacts", { contacts })),
+	/**  The searches saved as sidebar folders (T-701), in the person's order. */
+	mailSavedSearches: () => typedError<MailSavedSearchV1[], MailErrorV1>(__TAURI_INVOKE("mail_saved_searches")),
+	/**
+	 *  Replaces the saved searches. A bad id or name, a search with neither a
+	 *  query nor a filter, or a list over 30 entries or 32 KiB is refused whole.
+	 */
+	mailSetSavedSearches: (searches: MailSavedSearchV1[]) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_set_saved_searches", { searches })),
 	/**
 	 *  Forgets the mail cache encryption key and deletes every cached message
 	 *  across all accounts. Accounts, folders and passwords stay.
@@ -2397,6 +2404,8 @@ export type MailAccountUpdateV1 = {
 	oauth_grant?: string | null,
 	/**  Replacement alias list; absent or `null` keeps the current aliases. */
 	aliases?: string[] | null,
+	/**  New signature format; absent or `null` keeps the current one. */
+	signature_format?: MailSignatureFormatV1 | null,
 };
 
 /**  An account as the frame sees it. There is no password field. */
@@ -2425,6 +2434,8 @@ export type MailAccountV1 = {
 	 *  addressed to the person.
 	 */
 	aliases?: string[],
+	/**  How `signature` is written (T-699). */
+	signature_format?: MailSignatureFormatV1,
 };
 
 export type MailAddressV1 = {
@@ -2726,6 +2737,19 @@ export type MailSaveAllV1 = {
 
 export type MailSaveOutcomeV1 = "saved" | "cancelled";
 
+/**
+ *  A search saved as a folder in the sidebar (T-701). It holds no result:
+ *  the frame searches again each time it is opened.
+ */
+export type MailSavedSearchV1 = {
+	id: string,
+	name: string,
+	query: string,
+	filter: MailSearchFilterV1,
+	/**  Reads every folder of every account, not only the inboxes. */
+	everywhere: boolean,
+};
+
 /**  What part of Mail an attachment names. */
 export type MailScopeV1 =
 /**  The open message. */
@@ -2734,6 +2758,9 @@ export type MailScopeV1 =
 "thread" |
 /**  Several chosen rows. */
 "selection";
+
+/**  The quick filter of a saved search (T-701). */
+export type MailSearchFilterV1 = "all" | "unread" | "flagged" | "attachments";
 
 export type MailSecurityV1 = "tls" | "start_tls";
 
@@ -2751,6 +2778,12 @@ export type MailSendOutcomeV1 = {
 export type MailShowInbox = {
 	version: number,
 };
+
+/**
+ *  How a signature is written: shown and sent as text, Markdown or HTML.
+ *  The frame renders and cleans Markdown and HTML signatures.
+ */
+export type MailSignatureFormatV1 = "plain" | "markdown" | "html";
 
 /**
  *  A message as sent, for "View source" (T-354): text with invalid UTF-8

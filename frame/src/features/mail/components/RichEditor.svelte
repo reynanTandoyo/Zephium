@@ -5,7 +5,7 @@
   content as Markdown) into the compose session, which sends both.
 -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { Editor } from "@tiptap/core";
   import TextBoldIcon from "@hugeicons/core-free-icons/TextBoldIcon";
   import TextItalicIcon from "@hugeicons/core-free-icons/TextItalicIcon";
@@ -26,7 +26,8 @@
   import CodeIcon from "@hugeicons/core-free-icons/CodeIcon";
   import SourceCodeIcon from "@hugeicons/core-free-icons/SourceCodeIcon";
   import SquareRootSquareIcon from "@hugeicons/core-free-icons/SquareRootSquareIcon";
-  import type { ComposeSession } from "$domain/mail";
+  import { signatureText, type ComposeSession } from "$domain/mail";
+  import type { MailAccountV1 } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
   import Field from "$shared/ui/Field";
@@ -35,9 +36,11 @@
   import Menu from "$shared/ui/Menu";
   import type { MenuEntry } from "$shared/ui/Menu";
   import { docToMarkdown, outgoingHtml, safeHref, withMath } from "../lib/rich/markdown";
+  import { signatureHtml } from "../lib/rich/signature";
   import {
     currentAlign,
     mailEditorExtensions,
+    replaceSignature,
     setAlign,
     TEXT_COLORS,
     type Align,
@@ -45,9 +48,15 @@
 
   let {
     compose,
+    accounts,
     initial,
     disabled = false,
-  }: { compose: ComposeSession; initial: string; disabled?: boolean } = $props();
+  }: {
+    compose: ComposeSession;
+    accounts: readonly MailAccountV1[];
+    initial: string;
+    disabled?: boolean;
+  } = $props();
 
   let host = $state<HTMLDivElement | null>(null);
   let editor = $state.raw<Editor | null>(null);
@@ -95,6 +104,17 @@
 
   $effect(() => {
     editor?.setEditable(!disabled);
+  });
+
+  // The From picker changed: the signature block follows the account (T-699).
+  let shownAccount = untrack(() => compose.account);
+  $effect(() => {
+    const id = compose.account;
+    if (!editor || id === shownAccount) return;
+    shownAccount = id;
+    const account = accounts.find((a) => a.id === id);
+    const text = account ? signatureText(account).trim() : "";
+    replaceSignature(editor, account && text ? { html: signatureHtml(account), text } : null);
   });
 
   function on(name: string, attributes?: Record<string, unknown>): boolean {
@@ -454,6 +474,11 @@
   .host :global(.rich-doc a) {
     color: var(--color-accent);
     text-decoration: underline;
+  }
+
+  .host :global(.rich-doc [data-signature]) {
+    color: var(--color-muted);
+    user-select: none;
   }
 
   .host :global(.rich-doc ul),

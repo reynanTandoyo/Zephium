@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { parseAddresses } from "../address";
-import { buildDraft, composeFor, swapSignature, withSignature } from "../compose";
+import { buildDraft, composeFor, signatureText, swapSignature, withSignature } from "../compose";
 import { account, message } from "./fixtures";
 
 const host = vi.hoisted(() => ({ send: vi.fn(), save: vi.fn(), remove: vi.fn() }));
@@ -267,4 +267,17 @@ test("discarding a message that was never stored asks the server nothing", async
   const compose = session();
   await compose.discard();
   expect(host.remove).not.toHaveBeenCalled();
+});
+
+test("an HTML signature is sent as its text in plain and Markdown messages", () => {
+  const html = account("a1", {
+    signature: "<p><b>Ann</b> &amp; Co<br>Tel&nbsp;1</p><script>x()</script><div>&#x263A;</div>",
+    signature_format: "html",
+  });
+  expect(signatureText(html)).toBe("Ann & Co\nTel 1\n\u263a");
+  expect(composeFor("new", html).text).toBe("\n-- \nAnn & Co\nTel 1\n\u263a\n");
+  // Text and Markdown signatures are used as written.
+  const markdown = account("a1", { signature: "**Ann**", signature_format: "markdown" });
+  expect(signatureText(markdown)).toBe("**Ann**");
+  expect(signatureText(account("a1", { signature: "<b>x</b>" }))).toBe("<b>x</b>");
 });

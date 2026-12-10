@@ -14,6 +14,7 @@
     mailSidebar,
     mailtoInbox,
     MailStore,
+    MAX_SEARCH_NAME,
     releaseMailStore,
     type MailFailure,
     type MailRow,
@@ -202,6 +203,8 @@
     store.compose !== null || store.open !== null || sourceView !== null || rulesFor !== null,
   );
   const title = $derived.by(() => {
+    const saved = store.savedSearches.find((search) => search.id === store.savedSearch);
+    if (saved) return saved.name;
     const current = store.current;
     if (current.combined) return m.mail_all_inboxes();
     return current.folder ? folderLabel(current.folder) : "";
@@ -285,7 +288,7 @@
 
   function onkeydown(event: KeyboardEvent) {
     // The source dialog and a folder prompt keep their own keys; the message keys wait.
-    if (store.view !== "mail" || store.compose || sourceView || folderAsk) return;
+    if (store.view !== "mail" || store.compose || sourceView || folderAsk || searchAsk) return;
     // An open menu (Move, Ask AI) keeps its own arrows, letters and Enter.
     if (event.target instanceof Element && event.target.closest("[role=menu]")) return;
     const action = shortcutFor(event);
@@ -521,6 +524,25 @@
     const done = await ask.answer(value);
     if (folderAsk !== ask) return;
     folderAsk = done ? null : { ...ask, error: reasonText(store.notice?.error ?? "internal") };
+  }
+
+  // Saving the search as a sidebar folder (T-701): a name, then it opens.
+  let searchAsk = $state.raw<{ anchor: HTMLElement; error: string } | null>(null);
+  const filterNames = {
+    all: m.mail_filter_all,
+    unread: m.mail_filter_unread,
+    flagged: m.mail_filter_flagged,
+    attachments: m.mail_filter_attachments,
+  };
+  const suggestedName = () =>
+    (store.searchText.trim() || filterNames[store.listFilter]()).slice(0, MAX_SEARCH_NAME);
+
+  async function saveSearch(name: string) {
+    const ask = searchAsk;
+    if (!ask || !name.trim()) return;
+    const done = await store.saveSearch(name);
+    if (searchAsk !== ask) return;
+    searchAsk = done ? null : { ...ask, error: reasonText(store.notice?.error ?? "internal") };
   }
 
   async function askDelete(account: string, folder: MailFolderV1, anchor: HTMLElement) {
@@ -852,8 +874,21 @@
           bind:this={list}
           onopen={openThread}
           onmenu={menuAction}
+          onsavesearch={(anchor) => (searchAsk = { anchor, error: "" })}
           aiRows={aiUsable}
         />
+        {#if searchAsk}
+          <FolderPrompt
+            kind="name"
+            title={m.mail_saved_search_name()}
+            value={suggestedName()}
+            confirmLabel={m.mail_saved_search_save_yes()}
+            anchor={searchAsk.anchor}
+            error={searchAsk.error}
+            onsubmit={(value) => void saveSearch(value)}
+            oncancel={() => (searchAsk = null)}
+          />
+        {/if}
       </div>
 
       <div class="detail">

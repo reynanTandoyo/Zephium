@@ -11,6 +11,8 @@ import type {
   MailFlagV1,
   MailFolderRoleV1,
   MailFolderV1,
+  MailSavedSearchV1,
+  MailSearchFilterV1,
   MailSourceV1,
   MailtoV1,
 } from "$shared/ipc/bindings";
@@ -24,7 +26,7 @@ import {
   type MailFailure,
   type MailOutcome,
 } from "./call";
-import { composeFor, withSignature, type ComposeMode } from "./compose";
+import { composeFor, signatureText, withSignature, type ComposeMode } from "./compose";
 import { ComposeSession } from "./compose.svelte";
 import { rowKey, ThreadIndex, type MailRow, type MailThread } from "./thread";
 
@@ -79,7 +81,8 @@ type MailNotice = {
     | "sync"
     | "open"
     | "account"
-    | "order";
+    | "order"
+    | "search";
   error: MailFailure | "no_folder" | "cross_account";
 };
 
@@ -135,6 +138,13 @@ export function onMailCacheCleared(listener: (store: MailStore) => void): () => 
  * effect; this mirrors what it last said and records what is in flight.
  * Nothing is shown as done before the native reply says so.
  */
+/** The quick filters over the message list (DEC-056). */
+export type MailListFilter = MailSearchFilterV1;
+/** Saved searches kept (the desktop's bound). */
+const MAX_SAVED_SEARCHES = 30;
+/** Characters of a saved search's name (the desktop's bound). */
+export const MAX_SEARCH_NAME = 60;
+
 export class MailStore {
   accounts = $state.raw<readonly MailAccountV1[]>([]);
   accountsState = $state<Load>("idle");
@@ -146,6 +156,12 @@ export class MailStore {
   searchText = $state("");
   /** A search reads every folder of every account, not only the open one (T-700). */
   searchAll = $state(false);
+  /** The quick filter over the list (DEC-056); a saved search sets its own. */
+  listFilter = $state<MailListFilter>("all");
+  /** Searches saved as sidebar folders (T-701), in the person's order. */
+  savedSearches = $state.raw<readonly MailSavedSearchV1[]>([]);
+  /** The saved search the list shows, by id; null for a folder or a typed search. */
+  savedSearch = $state<string | null>(null);
   listScroll = $state(0);
   query = $state("");
   rows = $state.raw<readonly MailRow[]>([]);
@@ -242,6 +258,7 @@ export class MailStore {
       stopInbox();
     };
     await this.loadAccounts();
+    void this.loadSavedSearches();
   }
 
   /** A new-mail toast was clicked: return to the combined inbox. */
@@ -291,6 +308,8 @@ export class MailStore {
     this.anchor = null;
     this.query = "";
     this.searchText = "";
+    this.savedSearch = null;
+    this.listFilter = "all";
     this.listState = "idle";
     this.listError = null;
     this.pending = [];
@@ -459,7 +478,7 @@ export class MailStore {
 
   /** The `account/folder` pairs the current selection reads. */
   private sources(): { account: string; folder: string }[] {
-    if (this.searchAll && this.query.trim()) return this.everyFolder();
+    if (this.searchAll && (this.query.trim() || this.savedSearch)) return this.everyFolder();
     if (this.selection.account === ALL_INBOXES) {
       return this.accounts.flatMap((account) => {
         const inbox = this.inboxOf(account.id);
@@ -495,6 +514,9 @@ export class MailStore {
 
   select(account: string, folder: string) {
     this.threadIndex.reset();
+    // Leaving a saved search leaves its filter too.
+    if (this.savedSearch) this.listFilter = "all";
+    this.savedSearch = null;
     this.selection = { account, folder };
     this.syncWatch();
     this.query = "";
@@ -782,6 +804,12 @@ export class MailStore {
   /** Searches the current folder; an empty query returns to the folder. */
   search(query: string) {
     this.threadIndex.reset();
+    // A typed search is the person's own again, not the saved one.
+    if (this.savedSearch) {
+      this.savedSearch = null;
+      this.listFilter = "all";
+      if (!query.trim()) this.searchAll = false;
+    }
     this.query = query;
     this.open = null;
     this.clearSelection();
@@ -798,6 +826,11 @@ export class MailStore {
       return;
     }
     void this.loadFolders(event.account);
+    // A saved search is read again when mail arrives or leaves, so it stays live.
+    if (this.savedSearch) {
+      if (event.kind === "new_mail" || event.kind === "removed") this.queueRefresh();
+      return;
+    }
     if (this.searching) return;
     const here =
       this.selection.account === ALL_INBOXES
@@ -1488,6 +1521,82 @@ export class MailStore {
     return true;
   }
 
+  // Saved searches (T-701) ----------------------------------------------------
+
+  async loadSavedSearches() {
+    const outcome = await callMail(
+      () => commands.mailSavedSearches(),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === true) this.savedSearches = outcome.value;
+  }
+
+  private async storeSearches(next: readonly MailSavedSearchV1[]) {
+    const outcome = await callMail(
+      () => commands.mailSetSavedSearches([...next]),
+      WRITE_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return false;
+    if (!outcome.ok) {
+      this.notice = { action: "search", error: outcome.error };
+      return false;
+    }
+    this.savedSearches = next;
+    return true;
+  }
+
+  /** The current search and filter can be saved: one of them chooses something. */
+  get canSaveSearch() {
+    return (
+      !this.savedSearch &&
+      (this.searchText.trim().length > 0 || this.listFilter !== "all") &&
+      this.savedSearches.length < MAX_SAVED_SEARCHES
+    );
+  }
+
+  /** Saves the current search and filter under `name`; it opens at once. */
+  async saveSearch(name: string) {
+    const search: MailSavedSearchV1 = {
+      id: `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      name: name.trim().slice(0, MAX_SEARCH_NAME),
+      query: this.searchText.trim(),
+      filter: this.listFilter,
+      everywhere: this.searchAll && this.searchText.trim().length > 0,
+    };
+    if (!(await this.storeSearches([...this.savedSearches, search]))) return false;
+    this.savedSearch = search.id;
+    return true;
+  }
+
+  async removeSavedSearch(id: string) {
+    const done = await this.storeSearches(this.savedSearches.filter((search) => search.id !== id));
+    if (done && this.savedSearch === id) void this.select(ALL_INBOXES, "INBOX");
+    return done;
+  }
+
+  /**
+   * Shows a saved search: its query over the inboxes (or every folder), with
+   * its filter. Nothing is kept from the last time: the search runs again.
+   */
+  openSavedSearch(id: string) {
+    const search = this.savedSearches.find((candidate) => candidate.id === id);
+    if (!search) return Promise.resolve();
+    this.threadIndex.reset();
+    this.selection = { account: ALL_INBOXES, folder: "INBOX" };
+    this.syncWatch();
+    this.savedSearch = search.id;
+    this.listFilter = search.filter;
+    this.searchAll = search.everywhere;
+    this.searchText = search.query;
+    this.query = search.query;
+    this.open = null;
+    this.clearSelection();
+    this.notice = null;
+    return this.loadList();
+  }
+
   /**
    * Forgets the cache encryption key and removes all cached messages on this
    * device. Accounts, folders and passwords stay.
@@ -1601,7 +1710,7 @@ export class MailStore {
     const account = this.account(accountId) ?? this.defaultAccount();
     if (!account) return false;
     const blank = composeFor("new", account);
-    const text = link.body ? withSignature(`${link.body}\n`, account.signature) : blank.text;
+    const text = link.body ? withSignature(`${link.body}\n`, signatureText(account)) : blank.text;
     if (keep) this.closeCompose();
     else this.discardCompose();
     this.open = null;

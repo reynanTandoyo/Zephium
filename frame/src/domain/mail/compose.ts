@@ -30,6 +30,43 @@ export type ComposeFields = {
 
 const SIGNATURE_MARK = "\n-- \n";
 
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+/** The text of an HTML signature: tags gone, line breaks kept, entities read. */
+function htmlText(html: string): string {
+  return html
+    .replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/giu, "")
+    .replace(/<br\s*\/?>/giu, "\n")
+    .replace(/<\/(?:p|div|tr|li|h[1-6]|table)\s*>/giu, "\n")
+    .replace(/<[^>]*>/gu, "")
+    .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6});/giu, (whole, name: string) => {
+      if (name[0] === "#") {
+        const code =
+          name[1] === "x" || name[1] === "X" ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+      }
+      return ENTITIES[name.toLowerCase()] ?? whole;
+    })
+    .replace(/[ \t]+\n/gu, "\n")
+    .replace(/\n{3,}/gu, "\n\n")
+    .trim();
+}
+
+/**
+ * An account's signature as text (T-699), for plain-text and Markdown
+ * messages: an HTML signature loses its tags; text and Markdown stay as written.
+ */
+export function signatureText(account: Pick<MailAccountV1, "signature" | "signature_format">) {
+  return account.signature_format === "html" ? htmlText(account.signature) : account.signature;
+}
+
 /** Appends the account's signature, once, below the body (above quoted text). */
 export function withSignature(text: string, signature: string, quoteAt?: number): string {
   const sig = signature.trim();
@@ -103,7 +140,8 @@ export function composeFor(
     in_reply_to: null,
     references: [],
   };
-  if (mode === "new" || !original) return { ...blank, text: withSignature("", account.signature) };
+  if (mode === "new" || !original)
+    return { ...blank, text: withSignature("", signatureText(account)) };
   const header = original.header;
   const messageId = header.message_id;
   const references = [...header.references, ...(messageId ? [messageId] : [])];
@@ -112,7 +150,7 @@ export function composeFor(
     return {
       ...blank,
       subject: prefixed("Fwd", header.subject),
-      text: withSignature(text, account.signature, 0),
+      text: withSignature(text, signatureText(account), 0),
       references,
     };
   }
@@ -135,7 +173,7 @@ export function composeFor(
     to: formatAddresses(to),
     cc: formatAddresses(cc),
     subject: prefixed("Re", header.subject),
-    text: withSignature(`\n\n${quoteText(original)}`, account.signature, 0),
+    text: withSignature(`\n\n${quoteText(original)}`, signatureText(account), 0),
     in_reply_to: messageId,
     references,
   };

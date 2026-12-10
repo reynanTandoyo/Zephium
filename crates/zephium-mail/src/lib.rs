@@ -22,6 +22,7 @@ pub mod mime;
 pub mod model;
 pub mod remote_images;
 pub mod rules;
+pub mod saved_search;
 pub mod search_query;
 pub mod smtp;
 pub mod transport;

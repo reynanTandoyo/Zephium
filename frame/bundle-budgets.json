@@ -71,7 +71,7 @@
       "css": 7410
     },
     "lazy:features/assist/components/AssistPanel.svelte": {
-      "js": 461555,
+      "js": 462144,
       "css": 63095
     },
     "lazy:features/assist/components/PageStyles.svelte": {
@@ -123,27 +123,31 @@
       "css": 1355
     },
     "lazy:features/mail/components/MailPage.svelte": {
-      "js": 374998,
+      "js": 375860,
       "css": 37962
     },
     "lazy:features/mail/components/MailSettingsPage.svelte": {
-      "js": 248063,
-      "css": 18345
+      "js": 250147,
+      "css": 18775
     },
     "lazy:features/mail/components/MarkdownEditor.svelte": {
-      "js": 76217,
+      "js": 76297,
       "css": 1263
     },
     "lazy:features/mail/components/RichEditor.svelte": {
-      "js": 423244,
-      "css": 1943
+      "js": 426590,
+      "css": 2057
     },
     "lazy:features/mail/components/RuleEditor.svelte": {
       "js": 9863,
       "css": 1111
     },
     "lazy:features/mail/lib/rich/markdown.ts": {
-      "js": 61634,
+      "js": 61714,
+      "css": 0
+    },
+    "lazy:features/mail/lib/rich/signature.ts": {
+      "js": 63869,
       "css": 0
     },
     "lazy:features/media/components/MediaPlayer.svelte": {

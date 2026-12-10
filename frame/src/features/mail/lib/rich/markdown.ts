@@ -382,6 +382,10 @@ function blockMarkdown(node: JSONContent): string {
     }
     case "horizontalRule":
       return "---";
+    case "signature": {
+      const text = String(node.attrs?.text ?? "").trim();
+      return text ? `-- \n${text}` : "";
+    }
     default:
       return inlineMarkdown(children);
   }

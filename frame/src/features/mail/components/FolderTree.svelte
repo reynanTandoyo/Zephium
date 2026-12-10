@@ -2,7 +2,8 @@
   The folders of every account: "All inboxes" first, then each account with
   its special-use folders before the rest, and unread counts. A folder also
   accepts dropped messages. Each account header folds its folders away; the
-  fold is remembered per account (folderFold).
+  fold is remembered per account (folderFold). Saved searches (T-701) sit
+  under "All inboxes" as virtual folders; their menu removes one.
 -->
 <script lang="ts">
   import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
@@ -14,6 +15,7 @@
   import SpamIcon from "@hugeicons/core-free-icons/SpamIcon";
   import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
   import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
+  import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
   import type { IconSvgElement } from "@hugeicons/svelte";
   import type { MailAccountV1, MailFolderRoleV1, MailFolderV1 } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
@@ -179,7 +181,7 @@
   }
 
   const selected = (account: string, path: string) =>
-    store.selection.account === account && store.selection.folder === path;
+    !store.savedSearch && store.selection.account === account && store.selection.folder === path;
 
   function acceptsDrop(event: DragEvent) {
     return event.dataTransfer?.types.includes("application/x-zephium-mail") ?? false;
@@ -279,6 +281,24 @@
     onmenu?.(id, menuTarget.account, menuTarget.folder, menuTarget.anchor);
   }
 
+  // The saved-search menu (T-701): right-click, the Menu key or Shift+F10.
+  let searchMenu = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let searchMenuLabel = $state("");
+  let searchTarget: string | null = null;
+  const searchEntries: MenuEntry[] = [
+    { kind: "item", id: "search.remove", label: m.mail_saved_search_remove() },
+  ];
+
+  function openSearchMenu(event: MouseEvent | KeyboardEvent, id: string, name: string) {
+    searchTarget = id;
+    searchMenuLabel = name;
+    searchMenu?.open(event);
+  }
+
+  function searchChose(id: string) {
+    if (id === "search.remove" && searchTarget) void store.removeSavedSearch(searchTarget);
+  }
+
   // The account menu (T-366): right-click, the Menu key or Shift+F10 on an account header.
   let accountMenuRef = $state<ReturnType<typeof ContextMenu> | undefined>();
   let accountEntries = $state.raw<MenuEntry[]>([]);
@@ -347,6 +367,27 @@
         aria-label={m.mail_folder_unread({ count: totalUnread })}>{totalUnread}</span
       >{/if}
   </button>
+
+  {#if store.savedSearches.length > 0}
+    <section class="saved" aria-label={m.mail_saved_searches()}>
+      {#each store.savedSearches as search (search.id)}
+        <button
+          type="button"
+          class="folder"
+          aria-current={store.savedSearch === search.id ? "page" : undefined}
+          title={search.query || undefined}
+          use:contextMenuTrigger={(event) => openSearchMenu(event, search.id, search.name)}
+          onclick={() => {
+            void store.openSavedSearch(search.id);
+            onselect?.();
+          }}
+        >
+          <Icon icon={Search01Icon} size={16} />
+          <span class="name">{search.name}</span>
+        </button>
+      {/each}
+    </section>
+  {/if}
 
   {#each store.accounts as account, index (account.id)}
     {@const collapsed = folderFold.isCollapsed(account.id)}
@@ -501,6 +542,12 @@
   onselect={menuChose}
 />
 <ContextMenu
+  bind:this={searchMenu}
+  label={searchMenuLabel}
+  entries={searchEntries}
+  onselect={searchChose}
+/>
+<ContextMenu
   bind:this={accountMenuRef}
   label={accountLabel}
   entries={accountEntries}
@@ -522,6 +569,12 @@
     display: grid;
     gap: 2px;
     margin-block-start: 12px;
+  }
+
+  .saved {
+    display: grid;
+    gap: 2px;
+    margin-block-start: 2px;
   }
 
   .folders {

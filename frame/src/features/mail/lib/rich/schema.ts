@@ -5,7 +5,7 @@
  * Anything pasted in that the schema does not know is dropped, so the HTML
  * the editor gives back is only what is listed here.
  */
-import { Extension, Mark, type Extensions } from "@tiptap/core";
+import { Extension, Mark, Node, type Editor, type Extensions } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
@@ -23,6 +23,7 @@ import HorizontalRule from "@tiptap/extension-horizontal-rule";
 import HardBreak from "@tiptap/extension-hard-break";
 import { history, redo, undo } from "@tiptap/pm/history";
 import { safeColor, safeHref } from "./markdown";
+import { cleanSignatureHtml } from "./signature";
 
 /** Text colours offered in the toolbar: readable on light and dark mail. */
 export const TEXT_COLORS = ["#d93025", "#e37400", "#188038", "#1a73e8", "#9334e6", "#5f6368"];
@@ -81,6 +82,60 @@ const Link = Mark.create({
     return href ? ["a", { href, rel: "noopener noreferrer" }, 0] : ["span", 0];
   },
 });
+
+/**
+ * The account's signature (T-699): one block drawn from its cleaned HTML,
+ * not edited here (it is set in Mail settings), and swapped when the From
+ * account changes. `text` is its plain-text form for the text part.
+ */
+const Signature = Node.create({
+  name: "signature",
+  group: "block",
+  atom: true,
+  selectable: false,
+  draggable: false,
+  addAttributes: () => ({
+    html: { default: "" },
+    text: { default: "" },
+  }),
+  parseHTML: () => [
+    {
+      tag: "div[data-signature]",
+      getAttrs: (element) => ({
+        html: cleanSignatureHtml((element as HTMLElement).innerHTML),
+        text: (element as HTMLElement).dataset.text ?? (element as HTMLElement).textContent ?? "",
+      }),
+    },
+  ],
+  renderHTML: ({ node }) => {
+    const block = document.createElement("div");
+    block.dataset.signature = "";
+    const mark = document.createElement("p");
+    mark.textContent = "-- ";
+    const body = document.createElement("div");
+    body.innerHTML = cleanSignatureHtml(String(node.attrs.html ?? ""));
+    block.append(mark, body);
+    return block;
+  },
+});
+
+/** Puts `next` (or nothing) where the signature block is, or at the end. */
+export function replaceSignature(editor: Editor, next: { html: string; text: string } | null) {
+  let at: { from: number; to: number } | null = null;
+  editor.state.doc.descendants((node, pos) => {
+    if (at || node.type.name !== "signature") return !at;
+    at = { from: pos, to: pos + node.nodeSize };
+    return false;
+  });
+  const content = next ? { type: "signature", attrs: next } : null;
+  const found = at as { from: number; to: number } | null;
+  if (found) {
+    if (content) editor.chain().insertContentAt(found, content).run();
+    else editor.chain().deleteRange(found).run();
+  } else if (content) {
+    editor.chain().insertContentAt(editor.state.doc.content.size, content).run();
+  }
+}
 
 /** `rgb(r, g, b)` as the browser reports a colour, as `#rrggbb`. */
 function rgbToHex(value: string): string {
@@ -147,13 +202,14 @@ export function mailEditorExtensions(): Extensions {
     CodeBlock,
     HorizontalRule,
     HardBreak,
+    Signature,
     Alignment,
     History,
   ];
 }
 
 /** Sets or clears the alignment of the blocks in the selection. */
-export function setAlign(editor: import("@tiptap/core").Editor, align: Align) {
+export function setAlign(editor: Editor, align: Align) {
   const value = align === "left" ? null : align;
   return editor
     .chain()
@@ -164,7 +220,7 @@ export function setAlign(editor: import("@tiptap/core").Editor, align: Align) {
 }
 
 /** The alignment of the block at the cursor. */
-export function currentAlign(editor: import("@tiptap/core").Editor): Align {
+export function currentAlign(editor: Editor): Align {
   for (const type of ["paragraph", "heading"]) {
     const align = editor.getAttributes(type).textAlign as Align | null | undefined;
     if (align) return align;

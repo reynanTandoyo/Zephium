@@ -135,3 +135,43 @@ test("switching from rich text back to plain keeps the words and drops the HTML 
   await vi.waitFor(() => expect(native.send).toHaveBeenCalledOnce());
   expect(sent()).toMatchObject({ text: "Hello there", html: null });
 });
+
+test("an HTML signature is its own block in rich text and follows the From account", async () => {
+  const html = {
+    ...account,
+    signature: "<p><b>Ann</b> &amp; Co</p><script>alert(1)</script>",
+    signature_format: "html" as const,
+  };
+  const other = { ...account, id: "acc-2", email: "two@example.com", signature: "Two" };
+  native.accounts.mockResolvedValue(ok([html, other]));
+  native.folders.mockResolvedValue(ok(folders));
+  native.messages.mockResolvedValue(pageOf([message(1)]));
+  native.contacts.mockResolvedValue(ok([]));
+  native.send.mockResolvedValue(ok({ sent: true, saved_copy: true }));
+  render(MailPage);
+  await page.getByRole("button", { name: /New message/u }).click();
+  // Plain text carries the signature's text.
+  await expect
+    .element(page.getByRole("textbox", { name: "Message", exact: true }))
+    .toHaveValue("\n-- \nAnn & Co\n");
+  await format("Rich text").click();
+  const body = page.getByRole("textbox", { name: "Message", exact: true });
+  await vi.waitFor(() => expect(body.element().querySelector("[data-signature] b")).not.toBeNull());
+  expect(body.element().querySelector("[data-signature] script")).toBeNull();
+  await page.getByLabelText("To", { exact: true }).fill("ann@example.org");
+  await page.getByLabelText("Subject").fill("Hello");
+  // Another From account brings its own signature.
+  await page.getByRole("button", { name: "From" }).click();
+  await page.getByRole("option", { name: /two@example\.com/u }).click();
+  await vi.waitFor(() =>
+    expect(body.element().querySelector("[data-signature]")?.textContent).toContain("Two"),
+  );
+  expect(body.element().querySelector("[data-signature] b")).toBeNull();
+  await page.getByRole("button", { name: "Send" }).click();
+  await vi.waitFor(() => expect(native.send).toHaveBeenCalledOnce());
+  const draft = sent();
+  // The empty first line stays for the text written above the signature.
+  expect(draft.text.trimStart()).toBe("-- \nTwo");
+  expect(draft.html).toContain("Two");
+  expect(draft.html).not.toContain("Ann");
+});

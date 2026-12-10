@@ -46,9 +46,14 @@ const SETTING_ORDER: &str = "mail.account_order";
 const SETTING_RULES: &str = "mail.rules";
 /// Contacts saved by hand (T-703), JSON, at most 56 KiB.
 const SETTING_CONTACTS: &str = "mail.contacts";
+/// Searches saved as sidebar folders (T-701), JSON, at most 32 KiB.
+const SETTING_SAVED_SEARCHES: &str = "mail.saved_searches";
 /// JSON map of account id to that account's cleaned aliases, at most
 /// [`zephium_mail::limits::MAX_ALIASES`] each, never an address of another account.
 const SETTING_ALIASES: &str = "mail.aliases";
+/// JSON map of account id to the format of its signature (T-699); an account
+/// missing from it has a plain-text signature.
+const SETTING_SIGNATURE_FORMATS: &str = "mail.signature_formats";
 /// JSON array of account ids whose sign-in was refused, kept across restarts
 /// so watchers do not retry until the account is updated or manually synced.
 const SETTING_SIGN_IN_FAILED: &str = "mail.sign_in_failed";
@@ -152,6 +157,23 @@ pub(crate) struct MailAccountV1 {
     #[serde(default)]
     #[specta(optional)]
     pub(crate) aliases: Vec<String>,
+    /// How `signature` is written (T-699).
+    #[serde(default)]
+    #[specta(optional)]
+    pub(crate) signature_format: MailSignatureFormatV1,
+}
+
+/// How a signature is written: shown and sent as text, Markdown or HTML.
+/// The frame renders and cleans Markdown and HTML signatures.
+#[derive(
+    Clone, Copy, Debug, Default, Serialize, Deserialize, specta::Type, Eq, PartialEq, Hash,
+)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MailSignatureFormatV1 {
+    #[default]
+    Plain,
+    Markdown,
+    Html,
 }
 
 /// The OAuth identity of an account. No token.
@@ -211,6 +233,10 @@ pub(crate) struct MailAccountUpdateV1 {
     #[serde(default)]
     #[specta(optional)]
     pub(crate) aliases: Option<Vec<String>>,
+    /// New signature format; absent or `null` keeps the current one.
+    #[serde(default)]
+    #[specta(optional)]
+    pub(crate) signature_format: Option<MailSignatureFormatV1>,
 }
 
 impl Drop for MailAccountUpdateV1 {
@@ -469,6 +495,65 @@ pub(crate) struct MailContactV1 {
     pub(crate) email: String,
 }
 
+/// The quick filter of a saved search (T-701).
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, specta::Type, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MailSearchFilterV1 {
+    #[default]
+    All,
+    Unread,
+    Flagged,
+    Attachments,
+}
+
+/// A search saved as a folder in the sidebar (T-701). It holds no result:
+/// the frame searches again each time it is opened.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Eq, PartialEq)]
+pub(crate) struct MailSavedSearchV1 {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) query: String,
+    pub(crate) filter: MailSearchFilterV1,
+    /// Reads every folder of every account, not only the inboxes.
+    pub(crate) everywhere: bool,
+}
+
+impl From<zephium_mail::saved_search::SavedSearch> for MailSavedSearchV1 {
+    fn from(search: zephium_mail::saved_search::SavedSearch) -> Self {
+        use zephium_mail::saved_search::SearchFilter;
+        Self {
+            id: search.id,
+            name: search.name,
+            query: search.query,
+            filter: match search.filter {
+                SearchFilter::All => MailSearchFilterV1::All,
+                SearchFilter::Unread => MailSearchFilterV1::Unread,
+                SearchFilter::Flagged => MailSearchFilterV1::Flagged,
+                SearchFilter::Attachments => MailSearchFilterV1::Attachments,
+            },
+            everywhere: search.everywhere,
+        }
+    }
+}
+
+impl From<MailSavedSearchV1> for zephium_mail::saved_search::SavedSearch {
+    fn from(search: MailSavedSearchV1) -> Self {
+        use zephium_mail::saved_search::SearchFilter;
+        Self {
+            id: search.id,
+            name: search.name,
+            query: search.query,
+            filter: match search.filter {
+                MailSearchFilterV1::All => SearchFilter::All,
+                MailSearchFilterV1::Unread => SearchFilter::Unread,
+                MailSearchFilterV1::Flagged => SearchFilter::Flagged,
+                MailSearchFilterV1::Attachments => SearchFilter::Attachments,
+            },
+            everywhere: search.everywhere,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, specta::Type, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum MailRuleFieldV1 {
@@ -604,6 +689,7 @@ fn account_out(account: &Account) -> MailAccountV1 {
             }),
         },
         aliases: aliases_of(account),
+        signature_format: signature_format_of(&account.id),
     }
 }
 
@@ -682,6 +768,49 @@ fn store_aliases(account: &Account, aliases: &[String]) -> Result<Vec<String>, M
     } else {
         Err(MailError::Busy)
     }
+}
+
+/// Serializes the read-modify-write of the signature format map.
+static SIGNATURE_FORMATS_LOCK: Mutex<()> = Mutex::new(());
+
+fn signature_format_map() -> HashMap<String, MailSignatureFormatV1> {
+    use zephium_core::ports::store::Store;
+    let mut map: HashMap<String, MailSignatureFormatV1> = APP_STORE
+        .get()
+        .and_then(|store| store.app_setting(SETTING_SIGNATURE_FORMATS))
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    map.retain(|id, _| mail::id_ok(id));
+    map
+}
+
+fn signature_format_of(id: &str) -> MailSignatureFormatV1 {
+    signature_format_map().remove(id).unwrap_or_default()
+}
+
+/// Records an account's signature format; `None` forgets it (plain text).
+fn store_signature_format(id: &str, format: Option<MailSignatureFormatV1>) -> bool {
+    use zephium_core::ports::store::Store;
+    let _guard = SIGNATURE_FORMATS_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let mut map = signature_format_map();
+    match format {
+        Some(MailSignatureFormatV1::Plain) | None => {
+            if map.remove(id).is_none() {
+                return true;
+            }
+        }
+        Some(format) => {
+            map.insert(id.to_owned(), format);
+        }
+    }
+    let Ok(json) = serde_json::to_string(&map) else {
+        return false;
+    };
+    APP_STORE
+        .get()
+        .is_some_and(|store| store.set_app_setting(SETTING_SIGNATURE_FORMATS.to_owned(), json))
 }
 
 /// Records (or, for `None`, forgets) an account's OAuth identity.
@@ -2659,6 +2788,11 @@ pub(crate) async fn mail_update_account(
         if let Some(list) = &update.aliases {
             store_aliases(&account, list)?;
         }
+        if let Some(format) = update.signature_format {
+            if !store_signature_format(&account.id, Some(format)) {
+                return Err(MailError::Busy);
+            }
+        }
         // Server settings or the password may have changed: start clean.
         runtime().engine.forget(&account.id).await;
         // The watcher holds its own connection: restart it on the new settings.
@@ -2710,6 +2844,8 @@ pub(crate) async fn mail_remove_account(caller: WebviewWindow, account: String) 
         OsVault.remove(&account)?;
         oauth::token_manager().sign_out(&account).await?;
         set_auth(&account, None);
+        // Forget its signature format (best effort).
+        store_signature_format(&account, None);
         {
             // Forget its aliases (best effort).
             use zephium_core::ports::store::Store;
@@ -4730,6 +4866,58 @@ pub(crate) async fn mail_set_saved_contacts(
     outcome.map_err(Into::into)
 }
 
+/// Serializes the read-modify-write of the saved searches.
+static SAVED_SEARCHES_LOCK: Mutex<()> = Mutex::new(());
+
+/// The searches saved as sidebar folders (T-701), in the person's order.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_saved_searches(caller: WebviewWindow) -> Reply<Vec<MailSavedSearchV1>> {
+    use zephium_core::ports::store::Store;
+    let _permit = gate(&caller, "mail_saved_searches")?;
+    Ok(APP_STORE
+        .get()
+        .and_then(|store| store.app_setting(SETTING_SAVED_SEARCHES))
+        .map(|json| zephium_mail::saved_search::parse_searches(&json))
+        .unwrap_or_default()
+        .into_iter()
+        .map(MailSavedSearchV1::from)
+        .collect())
+}
+
+/// Replaces the saved searches. A bad id or name, a search with neither a
+/// query nor a filter, or a list over 30 entries or 32 KiB is refused whole.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_set_saved_searches(
+    caller: WebviewWindow,
+    searches: Vec<MailSavedSearchV1>,
+) -> Reply<()> {
+    use zephium_core::ports::store::Store;
+    let _permit = gate(&caller, "mail_set_saved_searches")?;
+    let outcome = (|| {
+        if searches.len() > zephium_mail::saved_search::MAX_SAVED_SEARCHES {
+            return Err(MailError::TooLarge);
+        }
+        let list: Vec<zephium_mail::saved_search::SavedSearch> =
+            searches.into_iter().map(Into::into).collect();
+        let json = zephium_mail::saved_search::serialize_searches(&list)?;
+        let _guard = SAVED_SEARCHES_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if APP_STORE
+            .get()
+            .is_some_and(|store| store.set_app_setting(SETTING_SAVED_SEARCHES.to_owned(), json))
+        {
+            Ok(())
+        } else {
+            Err(MailError::Busy)
+        }
+    })();
+    log("set_saved_searches", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
 /// One account's rules, in the order they run.
 #[tauri::command]
 #[specta::specta]
@@ -6601,5 +6789,19 @@ Bcc: x"
         assert_eq!(eml_name("CON"), "_CON.eml");
         assert_eq!(eml_name("saved.EML"), "saved.EML");
         assert!(eml_name(&"x".repeat(500)).len() <= 84);
+    }
+
+    #[test]
+    fn signature_formats_default_to_plain_and_read_snake_case() {
+        let format: MailSignatureFormatV1 = serde_json::from_str("\"html\"").unwrap();
+        assert_eq!(format, MailSignatureFormatV1::Html);
+        assert_eq!(
+            MailSignatureFormatV1::default(),
+            MailSignatureFormatV1::Plain
+        );
+        assert!(serde_json::from_str::<MailSignatureFormatV1>("\"rtf\"").is_err());
+        let map: HashMap<String, MailSignatureFormatV1> =
+            serde_json::from_str(r#"{"acc-1":"markdown"}"#).unwrap();
+        assert_eq!(map["acc-1"], MailSignatureFormatV1::Markdown);
     }
 }

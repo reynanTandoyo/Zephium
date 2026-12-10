@@ -1,4 +1,5 @@
-export { MailStore, ALL_INBOXES } from "./mail.svelte";
+export { MailStore, ALL_INBOXES, MAX_SEARCH_NAME } from "./mail.svelte";
+export type { MailListFilter } from "./mail.svelte";
 export { keptMailStore } from "./kept-store.svelte";
 export {
   disposeAllMailStores,
@@ -15,6 +16,7 @@ export { composeRequest } from "./compose-request.svelte";
 export { folderFold } from "./folder-fold";
 export { mailSidebar, MAIL_SIDEBAR_KEY } from "./sidebar.svelte";
 export type { ComposeFormat, ComposeSession } from "./compose.svelte";
+export { signatureText } from "./compose";
 export { callCalendar, callMail, READ_TIMEOUT, SLOW_TIMEOUT, WRITE_TIMEOUT } from "./call";
 export type { CalendarFailure, MailFailure } from "./call";
 export type { MailRow, MailThread } from "./thread";

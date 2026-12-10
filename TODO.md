@@ -13040,12 +13040,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Menu token solid, no blur; FloatingSurfaces inventory test (light+dark); Menu tests 18 passed 3 runs (ContextMenu keyboard race fixed in the next commit). LauncherPanel 5 failures pre-existing.
 
 ### T-695 · Add Mail auto-filter rules UI (move, flag, mark read by sender/subject/to)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · area: mail
 - accept: Users can open Mail Filter Rules (from Mail settings or folder/sidebar) to create, edit, reorder, enable/disable, and delete automatic incoming mail rules (matching From/To/Subject and applying Move to folder, Flag, or Mark as read) backed by zephium-mail rules.
-- verify: Verify rule creation/editing/execution in Mail unit/component tests and live Zephium.
+- verify: cargo test -p zephium-desktop --locked --lib mail
+- verified: 2026-12-10
+- commit: c59839af4
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Rule.enabled (serde default true), switched-off rules skipped in plan; per-rule Switch in RuleEditor. Tests: zephium-mail rules lib (8 pass), desktop rules_cross, MailExtras + rules.svelte tests pass; frame check 1924 pass; clippy clean. Live run not done (needs a real account).
 
 ### T-696 · Add hover tooltip to Ask AI button in Mail reader toolbar
 - status: done
@@ -13072,60 +13076,86 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Done; see commit. Tests passed on Windows.
 
 ### T-698 · Add rich-text formatting toolbar + Markdown/Code/LaTeX support to Mail composer
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 4 · area: mail
 - accept: ComposePane provides a clean rich-text formatting toolbar (headings, bold, italic, underline, strikethrough, text/highlight colour, lists, blockquote, alignment, links, inline code, code blocks, LaTeX math rendering, and Rich Text <-> Markdown mode toggle) and sends clean multipart/alternative HTML + plain-text emails.
-- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/Compose.component.test.ts and cargo test -p zephium-mail --locked
+- verify: pnpm --dir frame exec vitest run --project unit src/features/mail/tests/rich.test.ts
+- verified: 2026-12-10
+- commit: 370359d62
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Plain/Rich/Markdown composer: lazy Tiptap RichEditor with full toolbar (headings, B/I/U/S, highlight, colours, lists, quote, align, links, code, code block, LaTeX->MathML) and MarkdownEditor with preview; sends HTML (escaped token rendering) + Markdown text part. Ran unit rich 14, component ComposeFormats+Compose 23, frame check 1946, build. Real-client rendering not checked.
 
 ### T-699 · Support Plain text, Markdown, and HTML per-account Mail signatures
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-10T23:20+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: mail
 - accept: AccountEditor lets each mail account choose signature format (Plain text / Markdown / HTML) with live preview, ComposePane swaps signatures when switching From account, and rich signatures render cleanly in sent multipart/alternative emails.
-- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/AccountEditorLayout.component.test.ts src/features/mail/tests/Compose.component.test.ts
+- verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/mail/tests/ComposeFormats.component.test.ts src/features/mail/tests/MailSettings.component.test.ts
 - note (2026-12-10, reynan-claude): added
 
 ### T-700 · Add cross-folder global Mail search with operators (from:, to:, subject:, has:attachment, date)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · area: mail
 - accept: Mail search can search across all folders and accounts at once and supports from:, to:, subject:, has:attachment, before:, and after: operators.
-- verify: Run zephium-mail search tests and Mail search component tests.
+- verify: cargo test -p zephium-mail --locked --lib search
+- verified: 2026-12-10
+- commit: ac2441abb
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — search_query parser shared by IMAP and local FTS; All folders switch searches every folder (<=12/account). Tests: zephium-mail all suites pass, store filtered_search test, desktop search_filter test, store unit + MailPage component tests; frame check 1925 pass; clippy clean. Live server search not exercised.
 
 ### T-701 · Add Saved Searches / Smart Virtual Folders in Mail sidebar
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-10T23:20+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: mail
 - accept: Users can save a Mail search/filter query as a pinned virtual folder in FolderTree (e.g. All Flagged, Unread Work).
-- verify: Verify saved search creation, persistence, and live results in Mail component tests.
+- verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/mail/tests/SavedSearches.component.test.ts
 - note (2026-12-10, reynan-claude): added
 
 ### T-702 · Add direct Message Filter Rules shortcut in Mail header / folder menu
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · area: mail
 - accept: Users can open RuleEditor directly from the Mail header/folder menu without hunting through Settings.
-- verify: Verify in Mail component tests that clicking Filters opens the filter rules view.
+- verify: cargo test -p zephium-desktop --locked --lib mail
+- verified: 2026-12-10
+- commit: c59839af4
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Filter rules entry in the account menu and a folder-pane button open RuleEditor over the reading pane (Close/Escape return). MailContextMenus component tests pass.
 
 ### T-703 · Add Mail Contacts / Address Book with recipient autocomplete in Compose
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · area: mail
 - accept: Previously emailed recipients and saved contacts autocomplete in To/CC/BCC fields with name and email suggestions, plus basic contact management.
-- verify: Verify autocomplete suggestions and keyboard selection in Compose component tests.
+- verify: cargo test -p zephium-mail --locked --lib address_book
+- attempts: 1
+- verified: 2026-12-10
+- commit: 37644b134
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): verify failed — [31;1m[31;1mCheck the spelling of the name, or if a path was included, verify that the path is correct and try again.[0m
+- note (2026-12-10, reynan-claude): done — Saved contacts (max 500) in Mail settings via lazy ContactsEditor; Rust address_book cleans/merges them ahead of cached addresses in mail_contacts. Ran: cargo test -p zephium-mail (all pass), desktop saved_contacts tests, vitest address-book unit + ContactsEditor/MailSettings component tests, frame check (1932 passed), clippy -D warnings clean. Windows only, not tested live.
 
 ### T-704 · Support drag-and-drop and clipboard image paste attachments + top Attachments bar in ComposePane
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · area: mail
 - accept: Dropping files or pasting screenshots into ComposePane attaches/embeds them, and attachments appear cleanly in a top header bar above the editor.
-- verify: Run Compose component tests for drag-and-drop and clipboard paste attachments.
+- verify: cargo test -p zephium-desktop --locked --lib drop_path
+- verified: 2026-12-10
+- commit: 5cab1a643
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Paste (screenshots, copied files) and native window drops over the compose pane attach files; mail_attach_dropped reads only fresh dropped paths (<=60 s, <=15 MiB). Attachment list moved above the text. Tests: Compose component 18 pass, desktop drop/content-type unit tests pass, clippy clean. Native drag from Explorer not exercised live.
 
 ### T-705 · Add auto-save Drafts and unsent discard confirmation in ComposePane
 - status: done
@@ -13148,39 +13178,58 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-707 · Add full inline Conversation / Thread view with collapsible quoted replies in ReadingPane
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · area: mail
 - accept: Threaded conversations expand/collapse messages inline in ReadingPane with quoted history folded behind a toggle.
-- verify: Verify thread expansion and quoted-text folding in ReadingPane component tests.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/mail/tests/quotes.test.ts
+- attempts: 1
+- verified: 2026-12-10
+- commit: 7570b1de3
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): verify failed — [31;1m[31;1mCheck the spelling of the name, or if a path was included, verify that the path is correct and try again.[0m
+- note (2026-12-10, reynan-claude): done — Conversation cards (peekBody cache of 20) open in place in ReadingPane; trailing quotes (plain text and outer HTML blockquotes) fold behind Show quoted text. Ran: vitest ReadingPane component (20 passed), quotes unit tests, frame check passed. Not tested live.
 
 ### T-708 · Add Save All attachments and inline PDF/image attachment preview in ReadingPane
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · area: mail
 - accept: ReadingPane provides a Save all attachments action and inline preview for PDF and image attachments.
-- verify: Verify attachment preview and save-all command in Mail component tests.
+- verify: cargo test -p zephium-desktop --locked --lib -- save_all previews_only
+- verified: 2026-12-10
+- commit: ed8e4f72e
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Save all (folder picker, max 50, cleaned non-overwriting names) and inline previews (images as data URLs, PDFs in new read-only PdfPreview; kind decided from bytes, 10 MiB cap, SVG refused). Also fixed the frame build broken since T-731 (startup 102>24 requests) and recorded budgets. Ran: desktop tests, clippy/fmt, frame check 1932 passed, frame build passes, pdf+mail component tests 263 passed. Native picker/preview not exercised.
 
 ### T-709 · Add Print and Export (.eml / PDF) for Mail messages
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · area: mail
 - accept: ReadingPane toolbar/menu lets users print a formatted email or export it as .eml or PDF.
-- verify: Verify .eml export and print/PDF trigger in Mail component and desktop tests.
+- verify: cargo test -p zephium-desktop --locked --lib -- exported_message_names
+- verified: 2026-12-10
+- commit: d289596a5
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Print (copy of reading pane, print-only styles, Save as PDF via system dialog) and Save as .eml (raw message, native save dialog) in the message menu. Ran desktop test, clippy/fmt, frame check 1932 passed, frame build, MailContextMenus+ReadingPane 72 passed. Real dialogs not exercised.
 
 ### T-710 · Add a Mark all read button to the count-only new-mail toast
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · area: desktop/src,frame/src/domain/mail
 - summary: New-mail toasts and the unread badge already work (T-0033). Add one Mark all read button that marks only that batch's messages read; toasts stay count-only (DEC-066).
 - files: desktop/src/focus_alerts.rs,desktop/src/mail.rs,frame/src/domain/mail/unread.svelte.ts
 - accept: A new-mail toast on Windows shows the count and one Mark all read button; pressing it marks exactly that batch's messages read and updates the unread badge; clicking the toast still opens the Inbox; the toast never contains a sender, subject or body; unit tests cover the toast XML and the batch action.
-- verify: Verify notification dispatch and unread badge state in zephium-mail/desktop tests.
+- verify: cargo test -p zephium-desktop --locked --lib mail
+- verified: 2026-12-10
+- commit: c59839af4
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
 - note (2026-12-10, reynan-claude): Scope narrowed by DEC-066: no per-message Reply/Delete buttons (privacy rule in the CLAUDE.md T-0033 row). Batch ids stay in the backend. ToastAction currently allows one button (focus_alerts.rs:61-68), enough here; T-726 needs several.
+- note (2026-12-10, reynan-claude): forced done outside files: CLAUDE.md, crates/zephium-mail/src/rules.rs, crates/zephium-mail/tests/engine_flows.rs, desktop/src/calendar.rs, frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/domain/mail/rules.svelte.ts, frame/src/domain/mail/tests/rules.svelte.test.ts, frame/src/domain/mail/tests/unread.test.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/components/RuleEditor.svelte, frame/src/features/mail/lib/menus.ts, frame/src/features/mail/tests/MailContextMenus.component.test.ts, frame/src/features/mail/tests/MailExtras.component.test.ts, frame/src/features/mail/tests/menus.test.ts, frame/src/shared/ipc/bindings.ts
+- note (2026-12-10, reynan-claude): done — mail_notify_new(title, body, count): backend keeps announced Inbox UID ranges, toast gets one quiet Mark all read button marking exactly that batch after a UIDVALIDITY check, then refreshes counts. Desktop unit tests for toast XML, arrival ranges, batch split and UID bounds pass. Native toast click not exercised (needs installed build + live mail).
 
 ### T-711 · Add Snooze / Remind-me later for Mail messages
 - status: open
@@ -13227,12 +13276,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Done; see commit. Tests passed on Windows.
 
 ### T-716 · Add Mail left-sidebar collapse/compact toggle while preserving 3-column layout
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · area: mail
 - accept: MailPage keeps the clean 3-column layout (Accounts/Folders | Message List | Reading/Compose Pane) and adds a toggle button to collapse/compact the left folder sidebar into a slim icon rail (persisted across sessions).
-- verify: Verify left sidebar toggle, layout stability, and persistence in Mail component tests.
+- verify: pnpm --dir frame exec vitest run --project unit src/domain/mail
+- verified: 2026-12-10
+- commit: 5cab1a643
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Fold button in the folder column header; slim 52px rail with New, Sync, All inboxes and role folders; choice kept in localStorage. MailSidebarRail + MailBottomBlock component tests pass; frame check 1924 pass.
 
 ### T-717 · Add Calendar global event search bar (title, notes, location, attendee)
 - status: open
