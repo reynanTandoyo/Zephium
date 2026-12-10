@@ -125,6 +125,9 @@
       <RuleEditor {store} />
     {/await}
   {/if}
+  {#await import("./ContactsEditor.svelte") then { default: ContactsEditor }}
+    <ContactsEditor />
+  {/await}
 </section>
 
 <style>

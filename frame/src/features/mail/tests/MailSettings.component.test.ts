@@ -27,6 +27,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailAccounts: native.accounts,
     mailFolders: native.folders,
     mailMessages: native.messages,
+    // The contacts section (T-703) loads with the settings.
+    mailSavedContacts: async () => ({ status: "ok" as const, data: [] }),
   });
 });
 

@@ -44,6 +44,8 @@ const SETTING_ORDER: &str = "mail.account_order";
 /// JSON map of account id to that account's ordered rules (T-0036). Rules see
 /// only their own account's Inbox headers. Bounded by [`rules::MAX_RULES_BYTES`].
 const SETTING_RULES: &str = "mail.rules";
+/// Contacts saved by hand (T-703), JSON, at most 56 KiB.
+const SETTING_CONTACTS: &str = "mail.contacts";
 /// JSON map of account id to that account's cleaned aliases, at most
 /// [`zephium_mail::limits::MAX_ALIASES`] each, never an address of another account.
 const SETTING_ALIASES: &str = "mail.aliases";
@@ -1232,6 +1234,47 @@ fn store_rules(account: &str, new_rules: Vec<Rule>) -> Result<(), MailError> {
     } else {
         Err(MailError::Busy)
     }
+}
+
+/// Serializes the read-modify-write of the saved contacts.
+static CONTACTS_LOCK: Mutex<()> = Mutex::new(());
+
+fn saved_contacts() -> Vec<zephium_mail::address_book::SavedContact> {
+    use zephium_core::ports::store::Store;
+    APP_STORE
+        .get()
+        .and_then(|store| store.app_setting(SETTING_CONTACTS))
+        .map(|json| zephium_mail::address_book::parse_contacts(&json))
+        .unwrap_or_default()
+}
+
+/// Saved contacts first, then addresses learned from cached mail, without
+/// the same address twice, at most `limit`.
+fn merge_contacts(
+    saved: &[zephium_mail::address_book::SavedContact],
+    learned: Vec<MailContactV1>,
+    prefix: &str,
+    limit: usize,
+) -> Vec<MailContactV1> {
+    let mut out: Vec<MailContactV1> = zephium_mail::address_book::suggest(saved, prefix, limit)
+        .into_iter()
+        .map(|contact| MailContactV1 {
+            name: contact.name.clone(),
+            email: contact.email.clone(),
+        })
+        .collect();
+    for contact in learned {
+        if out.len() >= limit {
+            break;
+        }
+        if !out
+            .iter()
+            .any(|known| known.email.eq_ignore_ascii_case(&contact.email))
+        {
+            out.push(contact);
+        }
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -4368,19 +4411,74 @@ pub(crate) async fn mail_contacts(
     let _permit = gate(&caller, "mail_contacts")?;
     let outcome = async {
         let limit = limit.clamp(1, zephium_store::mail_cache::MAX_CONTACT_RESULTS);
-        let found = db(move |cache| cache.contacts(&prefix, limit)).await?;
-        Ok::<_, MailError>(
-            found
-                .into_iter()
-                .map(|contact| MailContactV1 {
-                    name: contact.name,
-                    email: contact.email,
-                })
-                .collect(),
-        )
+        let wanted = prefix.clone();
+        let found = db(move |cache| cache.contacts(&wanted, limit)).await?;
+        let learned = found
+            .into_iter()
+            .map(|contact| MailContactV1 {
+                name: contact.name,
+                email: contact.email,
+            })
+            .collect();
+        Ok::<_, MailError>(merge_contacts(
+            &saved_contacts(),
+            learned,
+            &prefix,
+            limit as usize,
+        ))
     }
     .await;
     log("contacts", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// The contacts saved by hand (T-703), in the person's order.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_saved_contacts(caller: WebviewWindow) -> Reply<Vec<MailContactV1>> {
+    let _permit = gate(&caller, "mail_saved_contacts")?;
+    Ok(saved_contacts()
+        .into_iter()
+        .map(|contact| MailContactV1 {
+            name: contact.name,
+            email: contact.email,
+        })
+        .collect())
+}
+
+/// Replaces the saved contacts. A bad address, a name with a line break or
+/// a list over 500 entries or 56 KiB is refused whole.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_set_saved_contacts(
+    caller: WebviewWindow,
+    contacts: Vec<MailContactV1>,
+) -> Reply<()> {
+    use zephium_core::ports::store::Store;
+    let _permit = gate(&caller, "mail_set_saved_contacts")?;
+    let outcome = (|| {
+        if contacts.len() > zephium_mail::address_book::MAX_SAVED_CONTACTS {
+            return Err(MailError::TooLarge);
+        }
+        let list: Vec<zephium_mail::address_book::SavedContact> = contacts
+            .into_iter()
+            .map(|contact| zephium_mail::address_book::SavedContact {
+                name: contact.name,
+                email: contact.email,
+            })
+            .collect();
+        let json = zephium_mail::address_book::serialize_contacts(&list)?;
+        let _guard = CONTACTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if APP_STORE
+            .get()
+            .is_some_and(|store| store.set_app_setting(SETTING_CONTACTS.to_owned(), json))
+        {
+            Ok(())
+        } else {
+            Err(MailError::Busy)
+        }
+    })();
+    log("set_saved_contacts", outcome.is_ok());
     outcome.map_err(Into::into)
 }
 
@@ -4861,6 +4959,31 @@ mod tests {
         let huge = batch_uids(&[arrival("acc-1", 1, 5001, 5000)]);
         assert_eq!(huge[0].3.len(), MAX_BATCH_UIDS);
         assert_eq!(huge[0].3.last(), Some(&5000), "the newest are kept");
+    }
+
+    #[test]
+    fn saved_contacts_come_first_and_an_address_is_suggested_once() {
+        let saved = vec![zephium_mail::address_book::SavedContact {
+            name: Some("Ann Saved".into()),
+            email: "ann@example.org".into(),
+        }];
+        let learned = vec![
+            MailContactV1 {
+                name: Some("Ann From Mail".into()),
+                email: "ANN@example.org".into(),
+            },
+            MailContactV1 {
+                name: None,
+                email: "anna@example.org".into(),
+            },
+        ];
+        let merged = merge_contacts(&saved, learned.clone(), "ann", 10);
+        assert_eq!(
+            merged.iter().map(|c| c.email.as_str()).collect::<Vec<_>>(),
+            ["ann@example.org", "anna@example.org"]
+        );
+        assert_eq!(merged[0].name.as_deref(), Some("Ann Saved"));
+        assert_eq!(merge_contacts(&saved, learned, "ann", 1).len(), 1);
     }
 
     #[test]

@@ -341,6 +341,13 @@ export const commands = {
 	 *  file over 15 MiB is refused.
 	 */
 	mailAttachDropped: (path: string) => typedError<MailOutgoingAttachmentV1, MailErrorV1>(__TAURI_INVOKE("mail_attach_dropped", { path })),
+	/**  The contacts saved by hand (T-703), in the person's order. */
+	mailSavedContacts: () => typedError<MailContactV1[], MailErrorV1>(__TAURI_INVOKE("mail_saved_contacts")),
+	/**
+	 *  Replaces the saved contacts. A bad address, a name with a line break or
+	 *  a list over 500 entries or 56 KiB is refused whole.
+	 */
+	mailSetSavedContacts: (contacts: MailContactV1[]) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_set_saved_contacts", { contacts })),
 	/**
 	 *  Forgets the mail cache encryption key and deletes every cached message
 	 *  across all accounts. Accounts, folders and passwords stay.

@@ -28,3 +28,10 @@ export {
 } from "./sanitize";
 export { sanitizeAsync } from "./sanitize-client";
 export { hostInLinkText, linkTextMismatch } from "./link-check";
+export {
+  contactProblem,
+  MailAddressBook,
+  MAX_CONTACT_NAME,
+  MAX_CONTACTS,
+  type ContactDraft,
+} from "./address-book.svelte";
