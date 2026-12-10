@@ -30,7 +30,10 @@
   } from "$domain/mail";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
-  import { formatFull, formatSize, reasonText } from "../lib/text";
+  import type { MailBodyV1 } from "$shared/ipc/bindings";
+  import type { MailRow } from "$domain/mail";
+  import { splitQuoted } from "../lib/quotes";
+  import { formatFull, formatSize, formatWhen, reasonText } from "../lib/text";
 
   let { store }: { store: MailStore } = $props();
 
@@ -51,13 +54,50 @@
   /** The cleaned message; null until it is ready, so the plain text shows meanwhile (T-465). */
   let rendered = $state<ReturnType<typeof sanitizeMailHtml> | null>(null);
 
+  /** The quoted history of the open message is shown (T-707). */
+  let showQuoted = $state(false);
+  /** HTML quotes found in the shadow root, folded while `showQuoted` is off. */
+  let htmlQuotes = $state(0);
+
   $effect(() => {
     void open?.row.key;
     target = null;
     targetMismatch = false;
     saved = {};
     linksOpen = false;
+    showQuoted = false;
   });
+
+  // The conversation's other messages as cards above the open one (T-707),
+  // oldest first; a card opens in place and reads its body once.
+  type Peek =
+    { state: "loading" } | { state: "ready"; text: string } | { state: "failed"; error: string };
+  let peeks = $state<Record<string, Peek>>({});
+  let expanded = $state<Record<string, boolean>>({});
+
+  /** Visible text of a message for its card: the plain part, or the HTML's text. */
+  function cardText(body: MailBodyV1): string {
+    if (body.text?.trim()) return body.text;
+    if (!body.html) return "";
+    // An inert document: nothing in it runs or loads.
+    const doc = new DOMParser().parseFromString(body.html, "text/html");
+    return (doc.body?.textContent ?? "").replace(/\n{3,}/gu, "\n\n").trim();
+  }
+
+  async function toggleCard(row: MailRow) {
+    const next = !expanded[row.key];
+    expanded = { ...expanded, [row.key]: next };
+    if (!next || peeks[row.key]?.state === "ready" || peeks[row.key]?.state === "loading") return;
+    peeks = { ...peeks, [row.key]: { state: "loading" } };
+    const outcome = await store.peekBody(row);
+    if (outcome.ok === "aborted") return;
+    peeks = {
+      ...peeks,
+      [row.key]: outcome.ok
+        ? { state: "ready", text: splitQuoted(cardText(outcome.value)).fresh }
+        : { state: "failed", error: outcome.error },
+    };
+  }
   // Cleared per message only: a state change of the same message keeps its copy.
   $effect(() => {
     void openKey;
@@ -112,7 +152,23 @@
         anchor.tabIndex = 0;
         anchor.setAttribute("role", "link");
       }
+      htmlQuotes = outerQuotes(root).length;
     }
+  });
+
+  /** Quoted history in the HTML: the blockquotes not inside another one. */
+  function outerQuotes(root: ShadowRoot): HTMLElement[] {
+    return [...root.querySelectorAll<HTMLElement>("blockquote")].filter(
+      (quote) => !quote.parentElement?.closest("blockquote"),
+    );
+  }
+
+  // Folds or shows the HTML quotes; the sanitised markup itself is unchanged.
+  $effect(() => {
+    const root = htmlHost?.shadowRoot;
+    if (!root || frame === null) return;
+    void htmlQuotes;
+    for (const quote of outerQuotes(root)) quote.hidden = !showQuoted;
   });
 
   /** The sanitised link under an event inside the shadow root, with its visible text. */
@@ -159,11 +215,14 @@
   }
   /** Remote images that are still not shown (not asked for, refused, or not https). */
   const imagesLeft = $derived(rendered ? rendered.remoteImages - rendered.remoteLoaded : 0);
-  const segments = $derived(!rendered && body?.text ? linkify(body.text) : null);
+  /** The plain text split into the new part and its trailing quote (T-707). */
+  const split = $derived(!rendered && body?.text ? splitQuoted(body.text) : null);
+  const segments = $derived(split ? linkify(split.fresh) : null);
+  const quotedSegments = $derived(split?.quoted ? linkify(split.quoted) : null);
   const links = $derived(
     rendered
       ? [...new Set(rendered.links)]
-      : (segments?.flatMap((s) => (s.url ? [s.url] : [])) ?? []),
+      : [...(segments ?? []), ...(quotedSegments ?? [])].flatMap((s) => (s.url ? [s.url] : [])),
   );
   /** Calendar invitation sources for the message, parts that name a method first. */
   const invitationSources = $derived.by(() => {
@@ -244,20 +303,47 @@
         <dt>{m.mail_date()}</dt>
         <dd>{formatFull(header.date)}</dd>
       </dl>
-      {#if thread && thread.rows.length > 1}
-        <nav class="conversation" aria-label={m.mail_thread_count({ count: thread.rows.length })}>
-          {#each thread.rows as row (row.key)}
-            <button
-              type="button"
-              aria-current={row.key === open.row.key ? "true" : undefined}
-              onclick={() => void store.openRow(row)}
-            >
-              {displayName(row.message.from[0])}
-            </button>
-          {/each}
-        </nav>
-      {/if}
     </header>
+
+    {#if thread && thread.rows.length > 1}
+      <section class="conversation" aria-label={m.mail_thread_count({ count: thread.rows.length })}>
+        <ol>
+          {#each thread.rows.toSorted((a, b) => (a.message.date ?? 0) - (b.message.date ?? 0)) as row (row.key)}
+            {#if row.key !== open.row.key}
+              {@const peek = peeks[row.key]}
+              <li class="card">
+                <button
+                  type="button"
+                  class="card-head"
+                  aria-expanded={expanded[row.key] ?? false}
+                  onclick={() => void toggleCard(row)}
+                >
+                  <span class="who">{displayName(row.message.from[0])}</span>
+                  <span class="when">{formatWhen(row.message.date)}</span>
+                  {#if !expanded[row.key]}<span class="snip">{row.message.snippet}</span>{/if}
+                </button>
+                {#if expanded[row.key]}
+                  <div class="card-body">
+                    {#if !peek || peek.state === "loading"}
+                      <p class="card-note" role="status">{m.mail_loading()}</p>
+                    {:else if peek.state === "failed"}
+                      <p class="card-note card-error" role="alert">
+                        {m.mail_open_failed({ reason: reasonText(peek.error as never) })}
+                      </p>
+                    {:else}
+                      <p class="card-text">{peek.text || m.mail_no_body()}</p>
+                    {/if}
+                    <Button size="compact" variant="ghost" onclick={() => void store.openRow(row)}
+                      >{m.mail_thread_open()}</Button
+                    >
+                  </div>
+                {/if}
+              </li>
+            {/if}
+          {/each}
+        </ol>
+      </section>
+    {/if}
 
     {#if rendered && imagesLeft > 0}
       <div class="banner" role="status">
@@ -314,6 +400,16 @@
         onauxclick={onBodyClick}
         onkeydown={onBodyKey}
       ></div>
+      {#if htmlQuotes > 0}
+        <Button
+          class="quote-toggle"
+          size="compact"
+          variant="ghost"
+          aria-expanded={showQuoted}
+          onclick={() => (showQuoted = !showQuoted)}
+          >{showQuoted ? m.mail_quote_hide() : m.mail_quote_show()}</Button
+        >
+      {/if}
     {:else if segments}
       <div class="text">
         {#each segments as part, at (at)}{#if part.url}<button
@@ -323,6 +419,26 @@
               onclick={() => follow({ url: part.url, text: part.text })}>{part.text}</button
             >{:else}{part.text}{/if}{/each}
       </div>
+      {#if quotedSegments}
+        <Button
+          class="quote-toggle"
+          size="compact"
+          variant="ghost"
+          aria-expanded={showQuoted}
+          onclick={() => (showQuoted = !showQuoted)}
+          >{showQuoted ? m.mail_quote_hide() : m.mail_quote_show()}</Button
+        >
+        {#if showQuoted}
+          <div class="text quoted">
+            {#each quotedSegments as part, at (at)}{#if part.url}<button
+                  type="button"
+                  class="link"
+                  title={part.url}
+                  onclick={() => follow({ url: part.url, text: part.text })}>{part.text}</button
+                >{:else}{part.text}{/if}{/each}
+          </div>
+        {/if}
+      {/if}
     {:else}
       <p class="empty">{m.mail_no_body()}</p>
     {/if}
@@ -429,26 +545,90 @@
     overflow-wrap: anywhere;
   }
 
+  /* The conversation's other messages, folded to one line each (T-707). */
   .conversation {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+    border-block-end: 1px solid var(--color-border);
   }
 
-  .conversation button {
-    padding: 2px 8px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-capsule);
+  .conversation ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .card + .card {
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .card-head {
+    display: grid;
+    grid-template-columns: minmax(0, auto) auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 8px;
+    inline-size: 100%;
+    padding: 8px 20px;
+    border: 0;
     background: transparent;
-    color: var(--color-muted);
+    color: var(--color-text);
     font: inherit;
     font-size: var(--text-label);
+    text-align: start;
     cursor: pointer;
   }
 
-  .conversation button[aria-current="true"] {
-    background: var(--color-fill-active);
-    color: var(--color-text);
+  .card-head:hover {
+    background: var(--color-fill);
+  }
+
+  .card-head .who {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .card-head .when,
+  .card-head .snip {
+    overflow: hidden;
+    color: var(--color-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .card-body {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    padding: 0 20px 10px;
+  }
+
+  .card-text {
+    margin: 0;
+    max-block-size: 240px;
+    overflow: auto;
+    font-size: var(--text-body);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .card-note {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
+  .card-error {
+    color: var(--color-danger);
+  }
+
+  .pane :global(.quote-toggle) {
+    margin-inline: 20px;
+    justify-self: start;
+  }
+
+  .text.quoted {
+    padding-block-start: 4px;
+    color: var(--color-muted);
   }
 
   .banner,
@@ -522,7 +702,7 @@
     cursor: pointer;
   }
 
-  .conversation button:focus-visible,
+  .card-head:focus-visible,
   .link:focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 1px;

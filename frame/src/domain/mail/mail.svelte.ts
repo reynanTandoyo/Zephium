@@ -37,6 +37,8 @@ const PREFETCH_KEYS = 64;
 export const ALL_INBOXES = "*";
 /** Folders per account one search everywhere reads (T-700). */
 const SEARCH_ALL_FOLDERS = 12;
+/** Conversation bodies kept for the reading pane's cards (T-707). */
+const PEEKED_BODIES = 20;
 
 type Load = "idle" | "loading" | "ready" | "failed";
 
@@ -276,6 +278,7 @@ export class MailStore {
    * selection, draft) while the accounts and folders stay.
    */
   private forgetMessages() {
+    this.peeked.clear();
     this.compose?.dispose();
     this.compose = null;
     this.permanentDelete = null;
@@ -843,6 +846,35 @@ export class MailStore {
   close() {
     this.openSequence++;
     this.open = null;
+  }
+
+  /** Bodies read for the conversation view, newest last (T-707). */
+  private peeked = new SvelteMap<string, MailBodyV1>();
+
+  /**
+   * Reads one message of a conversation without opening it, for the cards
+   * above the open message. The last {@link PEEKED_BODIES} answers are kept.
+   */
+  async peekBody(row: MailRow): Promise<MailOutcome<MailBodyV1> | { ok: "aborted" }> {
+    if (this.open?.row.key === row.key && this.open.body)
+      return { ok: true, value: this.open.body };
+    const known = this.peeked.get(row.key);
+    if (known) return { ok: true, value: known };
+    const generation = this.generation;
+    const outcome = await callMail(
+      () => commands.mailMessage(row.account, row.folder, row.message.uid),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (generation !== this.generation) return { ok: "aborted" };
+    if (outcome.ok === true) {
+      this.peeked.set(row.key, outcome.value);
+      if (this.peeked.size > PEEKED_BODIES) {
+        const oldest = this.peeked.keys().next().value;
+        if (oldest !== undefined) this.peeked.delete(oldest);
+      }
+    }
+    return outcome;
   }
 
   /**

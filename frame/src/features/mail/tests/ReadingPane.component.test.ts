@@ -250,3 +250,62 @@ test("empty br-only HTML body does not render a white HTML strip", async () => {
   await openWith({ html: '<div dir="ltr"><br></div>', text: null });
   await expect.element(page.getByRole("region", { name: "Message body" })).not.toBeInTheDocument();
 });
+
+// Conversation and quotes (T-707) -----------------------------------------------
+
+test("a reply's quoted history is folded behind a toggle; the new text shows", async () => {
+  await openWith({
+    text: "Sounds good.\n\nOn Mon, 1 Jan 2024, Ann <ann@example.org> wrote:\n> Lunch on Friday?",
+  });
+  await expect.element(page.getByText("Sounds good.")).toBeVisible();
+  expect(document.querySelector("article")!.textContent).not.toContain("Lunch on Friday?");
+  const toggle = page.getByRole("button", { name: "Show quoted text" });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect.element(page.getByText("> Lunch on Friday?", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Hide quoted text" }).click();
+  expect(document.querySelector("article")!.textContent).not.toContain("Lunch on Friday?");
+});
+
+test("an HTML reply's blockquote is hidden until the toggle shows it", async () => {
+  await openWith({
+    html: "<p>Thanks!</p><blockquote><p>Earlier text</p><blockquote>older</blockquote></blockquote>",
+  });
+  await vi.waitFor(() => expect(frameDoc()).toContain("Thanks!"));
+  const quote = () => frame()!.shadowRoot!.querySelector<HTMLElement>("blockquote")!;
+  await vi.waitFor(() => expect(quote().hidden).toBe(true));
+  await page.getByRole("button", { name: "Show quoted text" }).click();
+  await vi.waitFor(() => expect(quote().hidden).toBe(false));
+});
+
+test("the conversation's other messages open in place as cards, oldest first", async () => {
+  const first = message(1, { subject: "Plan", date: 100, snippet: "First idea" });
+  const second = message(2, {
+    subject: "Re: Plan",
+    date: 200,
+    in_reply_to: "<m1@x>",
+    references: ["<m1@x>"],
+  });
+  native.accounts.mockResolvedValue(ok([account]));
+  native.folders.mockResolvedValue(ok(folders));
+  native.messages.mockResolvedValue(pageOf([second, first]));
+  native.message.mockImplementation(async (_account: string, _folder: string, uid: number) =>
+    ok(
+      uid === 1
+        ? body(first, { text: "First idea in full.\n\n> nothing" })
+        : body(second, { text: "Reply text" }),
+    ),
+  );
+  render(MailPage);
+  await page.getByRole("button", { name: /Plan/u }).first().click();
+  const conversation = page.getByRole("region", { name: "2 messages in this conversation" });
+  await expect.element(conversation).toBeVisible();
+  const card = conversation.getByRole("button", { name: /First idea/u });
+  await expect.element(card).toHaveAttribute("aria-expanded", "false");
+  await card.click();
+  await expect.element(conversation.getByText("First idea in full.")).toBeVisible();
+  expect(native.message).toHaveBeenCalledWith("acc-1", "INBOX", 1);
+  // Opening the card's message makes it the open one.
+  await conversation.getByRole("button", { name: "Open this message" }).click();
+  await expect.element(page.getByText("First idea in full.").first()).toBeVisible();
+});
