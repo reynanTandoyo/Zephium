@@ -28,6 +28,13 @@ function base64Size(text: string): number {
   return Math.max(0, Math.floor((text.length * 3) / 4) - padding);
 }
 
+/**
+ * How the body is written (T-698): plain text, rich text in the editor, or
+ * Markdown source. Rich and Markdown messages are sent with an HTML part
+ * (`html`, made by the editor) and `text` as their plain-text part.
+ */
+export type ComposeFormat = "plain" | "rich" | "markdown";
+
 /** Quiet time after the last edit before the draft is stored on its own (T-705). */
 export const AUTOSAVE_DELAY_MS = 8_000;
 
@@ -39,6 +46,9 @@ export class ComposeSession {
   bcc = $state("");
   subject = $state("");
   text = $state("");
+  format = $state<ComposeFormat>("plain");
+  /** The HTML part for rich and Markdown messages; ignored for plain text. */
+  html = $state<string | null>(null);
   attachments = $state.raw<readonly ComposeAttachment[]>([]);
   state = $state<ComposeState>("editing");
   failure = $state<MailFailure | null>(null);
@@ -164,7 +174,7 @@ export class ComposeSession {
   private check(requireRecipient: boolean): DraftCheck {
     const attachments = this.attachments;
     return buildDraft(
-      this.fields(),
+      { ...this.fields(), html: this.format === "plain" ? null : this.html },
       attachments.map(({ filename, content_type, data_base64 }) => ({
         filename,
         content_type,

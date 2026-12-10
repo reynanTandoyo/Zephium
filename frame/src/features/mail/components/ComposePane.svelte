@@ -1,5 +1,6 @@
 <!--
-  Writing a message: new, reply, reply all or forward. Plain text, a From
+  Writing a message: new, reply, reply all or forward. Plain text, rich
+  text or Markdown (T-698; the last choice is kept for the next message), a From
   picker over every account, attachments from the file picker, a pasted
   image, or files dropped on the pane (T-704), listed above the text. Sent is
   shown only after the server accepted the message.
@@ -8,13 +9,14 @@
   import { tick } from "svelte";
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
-  import type { ComposeSession, MailStore } from "$domain/mail";
+  import type { ComposeFormat, ComposeSession, MailStore } from "$domain/mail";
   import * as m from "$shared/i18n/messages";
   import { isComposing } from "$shared/lib/keyboard";
   import Button from "$shared/ui/Button";
   import Field from "$shared/ui/Field";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
+  import SegmentedControl from "$shared/ui/SegmentedControl";
   import Select from "$shared/ui/Select";
   import TextArea from "$shared/ui/TextArea";
   import { formatSize, reasonText } from "../lib/text";
@@ -47,6 +49,51 @@
       label: `${account.display_name} <${account.email}>`,
     })),
   );
+  const FORMAT_KEY = "zephium.mail.compose-format.v1";
+  const formats = $derived([
+    { value: "plain", label: m.mail_compose_format_plain() },
+    { value: "rich", label: m.mail_compose_format_rich() },
+    { value: "markdown", label: m.mail_compose_format_markdown() },
+  ]);
+  /** Where the rich editor starts: the plain or Markdown text, as editor HTML. */
+  let richStart = $state("<p></p>");
+
+  /**
+   * Switches how the body is written. Plain and Markdown text become the rich
+   * editor's content; the rich document comes back as its Markdown (the text
+   * part it already keeps), so nothing written is lost either way.
+   */
+  async function setFormat(next: ComposeFormat, remember = true) {
+    const from = compose.format;
+    if (next === from) return;
+    if (next === "rich") {
+      const { plainToHtml, renderMarkdown } = await import("../lib/rich/markdown");
+      richStart = from === "markdown" ? renderMarkdown(compose.text) : plainToHtml(compose.text);
+    }
+    compose.format = next;
+    if (next === "plain") compose.html = null;
+    if (remember) {
+      try {
+        localStorage.setItem(FORMAT_KEY, next);
+      } catch {
+        // Only a convenience: the next message starts in plain text.
+      }
+      compose.edited();
+    }
+  }
+
+  /** The format the last message was written in, read once when the pane opens. */
+  function keptFormat(): ComposeFormat | null {
+    try {
+      const kept = localStorage.getItem(FORMAT_KEY);
+      return kept === "rich" || kept === "markdown" ? kept : null;
+    } catch {
+      return null;
+    }
+  }
+  const startFormat = keptFormat();
+  if (startFormat) void setFormat(startFormat, false);
+
   const ccShown = $derived(showCc || compose.cc.length > 0);
   const bccShown = $derived(showBcc || compose.bcc.length > 0);
 
@@ -249,14 +296,34 @@
           {/each}
         </ul>
       {/if}
-      <div class="editor">
-        <TextArea
-          label={m.mail_compose_body()}
-          rows={14}
-          bind:value={compose.text}
-          oninput={() => compose.edited()}
+      <div class="format">
+        <SegmentedControl
+          label={m.mail_compose_format()}
+          size="compact"
+          options={formats}
+          value={compose.format}
           disabled={compose.busy}
+          onchange={(value) => void setFormat(value as ComposeFormat)}
         />
+      </div>
+      <div class="editor">
+        {#if compose.format === "rich"}
+          {#await import("./RichEditor.svelte") then { default: RichEditor }}
+            <RichEditor {compose} initial={richStart} disabled={compose.busy} />
+          {/await}
+        {:else if compose.format === "markdown"}
+          {#await import("./MarkdownEditor.svelte") then { default: MarkdownEditor }}
+            <MarkdownEditor {compose} disabled={compose.busy} />
+          {/await}
+        {:else}
+          <TextArea
+            label={m.mail_compose_body()}
+            rows={14}
+            bind:value={compose.text}
+            oninput={() => compose.edited()}
+            disabled={compose.busy}
+          />
+        {/if}
       </div>
 
       <div class="status" aria-live="polite">
@@ -375,6 +442,11 @@
   .to-input {
     flex: 1;
     min-inline-size: 0;
+  }
+
+  .format {
+    display: flex;
+    justify-content: flex-start;
   }
 
   .editor {

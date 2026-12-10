@@ -33,13 +33,13 @@
       "css": 922
     },
     "onboarding": {
-      "js": 308213,
+      "js": 308299,
       "css": 134395
     }
   },
   "browser-panel-mini": {
     "browser": {
-      "js": 567663,
+      "js": 567749,
       "css": 164850
     },
     "lazy:app/browser/WorkWorkspace.svelte": {
@@ -71,7 +71,7 @@
       "css": 7410
     },
     "lazy:features/assist/components/AssistPanel.svelte": {
-      "js": 461056,
+      "js": 461555,
       "css": 63095
     },
     "lazy:features/assist/components/PageStyles.svelte": {
@@ -123,16 +123,28 @@
       "css": 1355
     },
     "lazy:features/mail/components/MailPage.svelte": {
-      "js": 370937,
-      "css": 37462
+      "js": 374998,
+      "css": 37962
     },
     "lazy:features/mail/components/MailSettingsPage.svelte": {
-      "js": 247653,
+      "js": 248063,
       "css": 18345
+    },
+    "lazy:features/mail/components/MarkdownEditor.svelte": {
+      "js": 76217,
+      "css": 1263
+    },
+    "lazy:features/mail/components/RichEditor.svelte": {
+      "js": 423244,
+      "css": 1943
     },
     "lazy:features/mail/components/RuleEditor.svelte": {
       "js": 9863,
       "css": 1111
+    },
+    "lazy:features/mail/lib/rich/markdown.ts": {
+      "js": 61634,
+      "css": 0
     },
     "lazy:features/media/components/MediaPlayer.svelte": {
       "js": 8326,
@@ -147,7 +159,7 @@
       "css": 9718
     },
     "lazy:features/notes/components/editor/NoteEditor.svelte": {
-      "js": 454563,
+      "js": 454822,
       "css": 11897
     },
     "lazy:features/notes/components/NoteHost.svelte": {
@@ -483,11 +495,11 @@
       "css": 6727
     },
     "lazy:features/work/components/WorkCanvas.svelte": {
-      "js": 447016,
+      "js": 447022,
       "css": 123375
     },
     "lazy:features/work/components/WorkEnvironmentWorkspace.svelte": {
-      "js": 584351,
+      "js": 584416,
       "css": 55402
     },
     "lazy:features/work/components/WorkFileInspector.svelte": {
@@ -495,7 +507,7 @@
       "css": 1135
     },
     "lazy:features/work/components/WorkResultInspector.svelte": {
-      "js": 61934,
+      "js": 61980,
       "css": 29168
     },
     "lazy:features/work/components/WorkSubjectInspector.svelte": {
@@ -551,11 +563,11 @@
       "css": 922
     },
     "mini": {
-      "js": 220542,
+      "js": 220628,
       "css": 49244
     },
     "panel": {
-      "js": 145336,
+      "js": 145422,
       "css": 53999
     }
   }

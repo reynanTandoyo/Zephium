@@ -22,6 +22,8 @@ export type ComposeFields = {
   bcc: string;
   subject: string;
   text: string;
+  /** The HTML part of a rich or Markdown message (T-698); absent for plain text. */
+  html?: string | null;
   in_reply_to: string | null;
   references: string[];
 };
@@ -173,7 +175,7 @@ export function buildDraft(
       bcc: bcc.addresses,
       subject: fields.subject.trim(),
       text: fields.text,
-      html: null,
+      html: fields.html ?? null,
       attachments: [...attachments],
       in_reply_to: fields.in_reply_to,
       references: fields.references,
