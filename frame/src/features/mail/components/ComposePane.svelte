@@ -4,6 +4,7 @@
   only after the server accepted the message.
 -->
 <script lang="ts">
+  import { tick } from "svelte";
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
   import type { ComposeSession, MailStore } from "$domain/mail";
@@ -32,7 +33,10 @@
     ondiscard: () => void;
   } = $props();
 
-  let showCopies = $state(false);
+  let showCc = $state(false);
+  let showBcc = $state(false);
+  let ccBox: HTMLDivElement | undefined = $state();
+  let bccBox: HTMLDivElement | undefined = $state();
   let confirming = $state(false);
   let picker: HTMLInputElement | undefined = $state();
 
@@ -42,7 +46,16 @@
       label: `${account.display_name} <${account.email}>`,
     })),
   );
-  const copiesShown = $derived(showCopies || compose.cc.length > 0 || compose.bcc.length > 0);
+  const ccShown = $derived(showCc || compose.cc.length > 0);
+  const bccShown = $derived(showBcc || compose.bcc.length > 0);
+
+  /** Shows the Cc or Bcc row and puts the caret in it (T-697). */
+  async function reveal(which: "cc" | "bcc") {
+    if (which === "cc") showCc = true;
+    else showBcc = true;
+    await tick();
+    (which === "cc" ? ccBox : bccBox)?.querySelector<HTMLInputElement>("input")?.focus();
+  }
 
   function close() {
     if (compose.dirty && compose.state !== "sent") confirming = true;
@@ -126,14 +139,25 @@
               disabled={compose.busy}
             />
           </div>
-          {#if !copiesShown}
-            <Button variant="ghost" size="compact" onclick={() => (showCopies = true)}
-              >{m.mail_compose_show_cc()}</Button
+          {#if !ccShown}
+            <Button
+              variant="ghost"
+              size="compact"
+              aria-label={m.mail_compose_add_cc()}
+              onclick={() => void reveal("cc")}>{m.mail_compose_cc()}</Button
+            >
+          {/if}
+          {#if !bccShown}
+            <Button
+              variant="ghost"
+              size="compact"
+              aria-label={m.mail_compose_add_bcc()}
+              onclick={() => void reveal("bcc")}>{m.mail_compose_bcc()}</Button
             >
           {/if}
         </div>
-        {#if copiesShown}
-          <div class="hdr-row">
+        {#if ccShown}
+          <div class="hdr-row" bind:this={ccBox}>
             <AddressField
               label={m.mail_compose_cc()}
               bind:value={compose.cc}
@@ -141,7 +165,9 @@
               disabled={compose.busy}
             />
           </div>
-          <div class="hdr-row">
+        {/if}
+        {#if bccShown}
+          <div class="hdr-row" bind:this={bccBox}>
             <AddressField
               label={m.mail_compose_bcc()}
               bind:value={compose.bcc}

@@ -299,3 +299,20 @@ test("a default account that no longer exists falls back to the first account", 
     .element(page.getByRole("button", { name: "From" }))
     .toHaveTextContent("Work <me@example.com>");
 });
+
+test("Cc and Bcc are two separate buttons that each open and focus their own row (T-697)", async () => {
+  start();
+  render(MailPage);
+  await page.getByRole("button", { name: /New message/u }).click();
+  expect(document.querySelectorAll(".compose input").length).toBeGreaterThan(0);
+  await expect.element(page.getByLabelText("Cc", { exact: true })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Add Bcc" }).click();
+  const bcc = page.getByLabelText("Bcc", { exact: true });
+  await expect.element(bcc).toBeVisible();
+  await vi.waitFor(() => expect(document.activeElement).toBe(bcc.element()));
+  await expect.element(page.getByLabelText("Cc", { exact: true })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Add Bcc" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Add Cc" }).click();
+  const cc = page.getByLabelText("Cc", { exact: true });
+  await vi.waitFor(() => expect(document.activeElement).toBe(cc.element()));
+});
