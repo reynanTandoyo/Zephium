@@ -93,6 +93,11 @@ export const architecture = {
             },
             allow: { to: { element: { type: "features", captured: { module: "accounts" } } } },
           },
+          // Mail previews a PDF attachment with the PDF reader's read-only view (T-708).
+          {
+            from: { element: { type: "features", captured: { module: "mail" } } },
+            allow: { to: { element: { type: "features", captured: { module: "pdf" } } } },
+          },
           // Page styles are listed and removed where the other per-site choices are.
           {
             from: { element: { type: "features", captured: { module: "settings" } } },

@@ -3,6 +3,7 @@ import { commands } from "$shared/ipc/bindings";
 import type {
   MailAccountUpdateV1,
   MailAccountV1,
+  MailAttachmentPreviewV1,
   MailBodyV1,
   MailChanged,
   MailDeleteImpactV1,
@@ -925,6 +926,36 @@ export class MailStore {
       return null;
     }
     return outcome.value;
+  }
+
+  /** Saves several attachments of one message into a folder the person picks. */
+  async saveAttachments(row: MailRow, parts: readonly number[]) {
+    const outcome = await callMail(
+      () => commands.mailSaveAttachments(row.account, row.folder, row.message.uid, [...parts]),
+      WRITE_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return null;
+    if (!outcome.ok) {
+      this.failedAction("open", outcome.error);
+      return null;
+    }
+    return outcome.value;
+  }
+
+  /** The bytes of one image or PDF attachment for a preview; nothing is kept. */
+  async attachmentPreview(
+    row: MailRow,
+    part: number,
+  ): Promise<MailOutcome<MailAttachmentPreviewV1>> {
+    const outcome = await callMail(
+      () => commands.mailAttachmentPreview(row.account, row.folder, row.message.uid, part),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return { ok: false, error: "unavailable" };
+    if (!outcome.ok && unreachable(outcome.error)) this.cut = true;
+    return outcome;
   }
 
   // Actions -------------------------------------------------------------------

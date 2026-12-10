@@ -6,7 +6,7 @@
 > now the only boundary. Links carry no `href`, only `data-zephium-link=<index>`
 > into the sanitiser's list. A click or Enter on one opens the real target as a
 > browser tab; when the visible text names another web address
-> (`frame/src/domain/mail/link-check.ts`) the pane shows the real target and a
+> (`frame/src/features/mail/lib/link-check.ts`) the pane shows the real target and a
 > warning and waits for Open (DEC-067, T-731). The sections below describe the
 > iframe as it was when this finding was written.
 

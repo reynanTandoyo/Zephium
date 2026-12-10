@@ -13,6 +13,7 @@
 -->
 <script lang="ts">
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
+  import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
   import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
   import { commands } from "$shared/ipc/bindings";
   import { preferences } from "$domain/preferences";
@@ -22,7 +23,6 @@
     formatAddresses,
     inlineImageUrl,
     linkify,
-    linkTextMismatch,
     mailShadowDocument,
     sanitizeAsync,
     sanitizeMailHtml,
@@ -30,8 +30,11 @@
   } from "$domain/mail";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
-  import type { MailBodyV1 } from "$shared/ipc/bindings";
+  import IconButton from "$shared/ui/IconButton";
+  import { loadPdfPreview } from "$features/pdf";
+  import type { MailAttachmentV1, MailBodyV1, MailSaveAllV1 } from "$shared/ipc/bindings";
   import type { MailRow } from "$domain/mail";
+  import { linkTextMismatch } from "../lib/link-check";
   import { splitQuoted } from "../lib/quotes";
   import { formatFull, formatSize, formatWhen, reasonText } from "../lib/text";
 
@@ -64,6 +67,8 @@
     target = null;
     targetMismatch = false;
     saved = {};
+    savedAll = null;
+    preview = null;
     linksOpen = false;
     showQuoted = false;
   });
@@ -272,6 +277,64 @@
     targetMismatch = false;
   }
 
+  // Previews (T-708): images and PDFs up to 10 MiB, read once per click and
+  // never kept. The backend decides the kind from the bytes.
+  type Preview = { part: number; name: string } & (
+    | { state: "loading" }
+    | { state: "image"; src: string }
+    | { state: "pdf"; bytes: Uint8Array }
+    | { state: "failed" }
+  );
+  let preview = $state.raw<Preview | null>(null);
+  let savedAll = $state<MailSaveAllV1 | "failed" | null>(null);
+  const PREVIEW_LIMIT = 10 * 1024 * 1024;
+
+  function previewable(attachment: MailAttachmentV1): boolean {
+    if (attachment.size > PREVIEW_LIMIT) return false;
+    const type = attachment.content_type.toLowerCase();
+    if (/^image\/(png|jpe?g|gif|webp)$/u.test(type) || type === "application/pdf") return true;
+    return /\.(png|jpe?g|gif|webp|pdf)$/iu.test(attachment.filename);
+  }
+
+  function decode(base64: string): Uint8Array {
+    const text = atob(base64);
+    const bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i += 1) bytes[i] = text.charCodeAt(i);
+    return bytes;
+  }
+
+  async function togglePreview(attachment: MailAttachmentV1) {
+    if (!open) return;
+    if (preview?.part === attachment.part) {
+      preview = null;
+      return;
+    }
+    const row = open.row;
+    const part = attachment.part;
+    const name = attachment.filename || m.mail_attachment_unnamed();
+    preview = { part, name, state: "loading" };
+    const outcome = await store.attachmentPreview(row, part);
+    if (preview?.part !== part || open?.row.key !== row.key) return;
+    if (!outcome.ok) {
+      preview = { part, name, state: "failed" };
+      return;
+    }
+    const { content_type: type, data_base64: data } = outcome.value;
+    preview =
+      type === "application/pdf"
+        ? { part, name, state: "pdf", bytes: decode(data) }
+        : { part, name, state: "image", src: `data:${type};base64,${data}` };
+  }
+
+  async function saveAll() {
+    if (!open) return;
+    const outcome = await store.saveAttachments(
+      open.row,
+      attachments.map((attachment) => attachment.part),
+    );
+    savedAll = outcome === null ? "failed" : outcome.outcome === "cancelled" ? null : outcome;
+  }
+
   async function save(part: number) {
     if (!open) return;
     const outcome = await store.saveAttachment(open.row, part);
@@ -462,13 +525,47 @@
 
     {#if attachments.length}
       <section class="attachments" aria-label={m.mail_attachments()}>
-        <h3>{m.mail_attachments()}</h3>
+        <div class="attachments-head">
+          <h3>{m.mail_attachments()}</h3>
+          {#if attachments.length > 1}
+            <Button
+              size="compact"
+              aria-label={m.mail_attachments_save_all_label({ count: attachments.length })}
+              onclick={() => void saveAll()}>{m.mail_attachments_save_all()}</Button
+            >
+          {/if}
+          {#if savedAll === "failed"}
+            <span class="bad" role="status">{m.mail_attachment_failed()}</span>
+          {:else if savedAll && savedAll.failed > 0}
+            <span class="bad" role="status"
+              >{m.mail_attachments_saved_some({
+                count: savedAll.saved,
+                failed: savedAll.failed,
+              })}</span
+            >
+          {:else if savedAll}
+            <span class="ok" role="status"
+              >{m.mail_attachments_saved_count({ count: savedAll.saved })}</span
+            >
+          {/if}
+        </div>
         <ul>
           {#each attachments as attachment (attachment.part)}
             <li>
               <Icon icon={Attachment01Icon} size={14} />
               <span class="file">{attachment.filename || m.mail_attachment_unnamed()}</span>
               <span class="size">{formatSize(attachment.size)}</span>
+              {#if previewable(attachment)}
+                <Button
+                  size="compact"
+                  variant="ghost"
+                  aria-label={m.mail_preview_label({
+                    name: attachment.filename || m.mail_attachment_unnamed(),
+                  })}
+                  aria-expanded={preview?.part === attachment.part}
+                  onclick={() => void togglePreview(attachment)}>{m.mail_preview()}</Button
+                >
+              {/if}
               <Button
                 size="compact"
                 aria-label={m.mail_attachment_save({ name: attachment.filename })}
@@ -483,6 +580,29 @@
             </li>
           {/each}
         </ul>
+        {#if preview}
+          <section class="preview" aria-label={m.mail_preview_label({ name: preview.name })}>
+            <div class="preview-head">
+              <span class="file">{preview.name}</span>
+              <IconButton
+                icon={Cancel01Icon}
+                label={m.mail_preview_close()}
+                onclick={() => (preview = null)}
+              />
+            </div>
+            {#if preview.state === "loading"}
+              <p class="note" role="status">{m.mail_loading()}</p>
+            {:else if preview.state === "image"}
+              <img src={preview.src} alt={preview.name} />
+            {:else if preview.state === "pdf"}
+              {#await loadPdfPreview() then { default: PdfPreview }}
+                <PdfPreview bytes={preview.bytes} name={preview.name} />
+              {/await}
+            {:else}
+              <p class="bad" role="alert">{m.mail_preview_failed()}</p>
+            {/if}
+          </section>
+        {/if}
       </section>
     {/if}
   {/if}
@@ -738,6 +858,42 @@
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
+  }
+
+  .attachments-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 28px;
+  }
+
+  .preview {
+    display: grid;
+    gap: 6px;
+    margin-block-start: 8px;
+    padding: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-inset);
+  }
+
+  .preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-inline-size: 0;
+  }
+
+  .preview img {
+    justify-self: center;
+    max-inline-size: 100%;
+    max-block-size: 70vh;
+    object-fit: contain;
+  }
+
+  .note {
+    margin: 0;
+    color: var(--color-muted);
   }
 
   .attachments li {

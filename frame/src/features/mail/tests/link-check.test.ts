@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hostInLinkText, linkTextMismatch } from "../link-check";
+import { hostInLinkText, linkTextMismatch } from "../lib/link-check";
 
 describe("hostInLinkText", () => {
   it("reads a host from an address or bare domain", () => {

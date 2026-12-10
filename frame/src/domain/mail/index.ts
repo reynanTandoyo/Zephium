@@ -27,7 +27,6 @@ export {
   sanitizeMailHtml,
 } from "./sanitize";
 export { sanitizeAsync } from "./sanitize-client";
-export { hostInLinkText, linkTextMismatch } from "./link-check";
 export {
   contactProblem,
   MailAddressBook,

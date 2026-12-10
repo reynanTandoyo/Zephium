@@ -3901,6 +3901,198 @@ pub(crate) async fn mail_attachment(
     outcome.map_err(Into::into)
 }
 
+/// At most this many attachments are saved by one Save all.
+const MAX_SAVE_ALL: usize = 50;
+/// Previews are drawn only for attachments up to this size.
+const MAX_PREVIEW_BYTES: usize = 10 * 1024 * 1024;
+
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Eq, PartialEq)]
+pub(crate) struct MailSaveAllV1 {
+    /// `cancelled` when the person closed the folder picker.
+    pub(crate) outcome: MailSaveOutcomeV1,
+    /// Files written.
+    pub(crate) saved: u32,
+    /// Attachments that could not be read or written.
+    pub(crate) failed: u32,
+}
+
+/// Saves several attachments of one message into a folder the person picks.
+/// Names are cleaned again and never overwrite a file that is already there.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_save_attachments(
+    caller: WebviewWindow,
+    account: String,
+    folder: String,
+    uid: u32,
+    parts: Vec<u32>,
+) -> Reply<MailSaveAllV1> {
+    use tauri_plugin_dialog::DialogExt;
+    let _permit = gate(&caller, "mail_save_attachments")?;
+    if parts.is_empty() || parts.len() > MAX_SAVE_ALL {
+        return Err(MailErrorV1::InvalidInput);
+    }
+    let mut parts = parts;
+    parts.sort_unstable();
+    parts.dedup();
+    let app = caller.app_handle().clone();
+    let outcome = async {
+        folder_path_input(&folder)?;
+        let account = load_account(&account).await?;
+        let picked =
+            tokio::task::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+                .await
+                .map_err(|_| MailError::Internal)?;
+        let Some(dir) = picked.and_then(|picked| picked.into_path().ok()) else {
+            return Ok(MailSaveAllV1 {
+                outcome: MailSaveOutcomeV1::Cancelled,
+                saved: 0,
+                failed: 0,
+            });
+        };
+        let (mut saved, mut failed) = (0u32, 0u32);
+        let mut taken = std::collections::HashSet::new();
+        for part in parts {
+            let Ok((info, bytes)) = runtime()
+                .engine
+                .attachment(&account, &folder, uid, part)
+                .await
+            else {
+                failed += 1;
+                continue;
+            };
+            let dir = dir.clone();
+            let name = zephium_mail::mime::sanitize_filename(&info.filename);
+            let wanted = taken_free_name(&name, &mut taken);
+            let written = tokio::task::spawn_blocking(move || {
+                let path = free_path(&dir, &wanted)?;
+                write_new_attachment(&path, &bytes)
+            })
+            .await
+            .map_err(|_| MailError::Internal)?;
+            if written.is_ok() {
+                saved += 1;
+            } else {
+                failed += 1;
+            }
+        }
+        Ok::<_, MailError>(MailSaveAllV1 {
+            outcome: MailSaveOutcomeV1::Saved,
+            saved,
+            failed,
+        })
+    }
+    .await;
+    log("save_attachments", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// `name`, or `name (2)`, `name (3)`... when an earlier attachment of the same
+/// Save all already took it (case-insensitive, as on Windows).
+fn taken_free_name(name: &str, taken: &mut std::collections::HashSet<String>) -> String {
+    for n in 1..=MAX_SAVE_ALL + 1 {
+        let candidate = numbered(name, n);
+        if taken.insert(candidate.to_lowercase()) {
+            return candidate;
+        }
+    }
+    name.to_owned()
+}
+
+fn numbered(name: &str, n: usize) -> String {
+    if n <= 1 {
+        return name.to_owned();
+    }
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => format!("{stem} ({n}).{ext}"),
+        _ => format!("{name} ({n})"),
+    }
+}
+
+/// The first `name`, `name (2)`... that does not exist yet in `dir`.
+fn free_path(dir: &std::path::Path, name: &str) -> std::io::Result<std::path::PathBuf> {
+    for n in 1..=100 {
+        let path = dir.join(numbered(name, n));
+        if !path.exists() {
+            return Ok(path);
+        }
+    }
+    Err(std::io::Error::other("no free name"))
+}
+
+/// Writes a new file and never replaces one that appeared meanwhile.
+fn write_new_attachment(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let parent = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("missing directory"))?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Eq, PartialEq)]
+pub(crate) struct MailAttachmentPreviewV1 {
+    /// `image/png`, `image/jpeg`, `image/gif`, `image/webp` or `application/pdf`,
+    /// decided from the bytes, never from the declared type.
+    pub(crate) content_type: String,
+    pub(crate) data_base64: String,
+}
+
+/// The kind of file the bytes are, for the few kinds Mail previews. SVG and
+/// every other type are refused: they can carry script or need a parser here.
+fn preview_kind(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if bytes.starts_with(b"%PDF-") {
+        Some("application/pdf")
+    } else {
+        None
+    }
+}
+
+/// The bytes of one image or PDF attachment for an inline preview, at most
+/// 10 MiB. Any other kind answers `invalid_input`.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_attachment_preview(
+    caller: WebviewWindow,
+    account: String,
+    folder: String,
+    uid: u32,
+    part: u32,
+) -> Reply<MailAttachmentPreviewV1> {
+    use base64::Engine as _;
+    let _permit = gate(&caller, "mail_attachment_preview")?;
+    let outcome = async {
+        folder_path_input(&folder)?;
+        let account = load_account(&account).await?;
+        let (_, bytes) = runtime()
+            .engine
+            .attachment(&account, &folder, uid, part)
+            .await?;
+        if bytes.len() > MAX_PREVIEW_BYTES {
+            return Err(MailError::TooLarge);
+        }
+        let kind = preview_kind(&bytes).ok_or(MailError::InvalidInput)?;
+        Ok::<_, MailError>(MailAttachmentPreviewV1 {
+            content_type: kind.to_owned(),
+            data_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
+    }
+    .await;
+    log("attachment_preview", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
 fn write_attachment(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let parent = path
@@ -6303,5 +6495,44 @@ Bcc: x"
         assert_eq!(empty.next_before, None);
         assert_eq!(admission(true, true), Err(MailErrorV1::Private));
         assert_eq!(admission(false, false), Err(MailErrorV1::Disabled));
+    }
+
+    #[test]
+    fn save_all_names_never_collide() {
+        let mut taken = std::collections::HashSet::new();
+        assert_eq!(taken_free_name("report.pdf", &mut taken), "report.pdf");
+        assert_eq!(taken_free_name("Report.PDF", &mut taken), "Report (2).PDF");
+        assert_eq!(taken_free_name("report.pdf", &mut taken), "report (3).pdf");
+        assert_eq!(taken_free_name("notes", &mut taken), "notes");
+        assert_eq!(taken_free_name("notes", &mut taken), "notes (2)");
+        assert_eq!(numbered(".hidden", 2), ".hidden (2)");
+    }
+
+    #[test]
+    fn save_all_skips_files_already_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = free_path(dir.path(), "a.txt").unwrap();
+        write_new_attachment(&first, b"one").unwrap();
+        let second = free_path(dir.path(), "a.txt").unwrap();
+        assert_eq!(second.file_name().unwrap(), "a (2).txt");
+        write_new_attachment(&second, b"two").unwrap();
+        assert!(write_new_attachment(&first, b"again").is_err());
+        assert_eq!(std::fs::read(&first).unwrap(), b"one");
+    }
+
+    #[test]
+    fn previews_only_known_image_and_pdf_bytes() {
+        assert_eq!(preview_kind(b"\x89PNG\r\n\x1a\nrest"), Some("image/png"));
+        assert_eq!(preview_kind(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
+        assert_eq!(preview_kind(b"GIF89a.."), Some("image/gif"));
+        assert_eq!(preview_kind(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        assert_eq!(preview_kind(b"%PDF-1.7\n"), Some("application/pdf"));
+        assert_eq!(
+            preview_kind(b"<svg xmlns='http://www.w3.org/2000/svg'/>"),
+            None
+        );
+        assert_eq!(preview_kind(b"<html><script>"), None);
+        assert_eq!(preview_kind(b"RIFF"), None);
+        assert_eq!(preview_kind(b""), None);
     }
 }

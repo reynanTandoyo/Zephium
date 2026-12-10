@@ -1,4 +1,5 @@
 export const loadPdfViewer = () => import("./components/PdfViewer.svelte");
+export const loadPdfPreview = () => import("./components/PdfPreview.svelte");
 export { default as PdfTabGroup } from "./components/PdfTabGroup.svelte";
 export {
   getPdfPaperMode,

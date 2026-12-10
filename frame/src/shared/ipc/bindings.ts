@@ -245,6 +245,16 @@ export const commands = {
 	mailSetAccountOrder: (order: string[]) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_set_account_order", { order })),
 	/**  Saves one attachment where the person chooses. The bytes never reach the frame. */
 	mailAttachment: (account: string, folder: string, uid: number, part: number) => typedError<MailSaveOutcomeV1, MailErrorV1>(__TAURI_INVOKE("mail_attachment", { account, folder, uid, part })),
+	/**
+	 *  Saves several attachments of one message into a folder the person picks.
+	 *  Names are cleaned again and never overwrite a file that is already there.
+	 */
+	mailSaveAttachments: (account: string, folder: string, uid: number, parts: number[]) => typedError<MailSaveAllV1, MailErrorV1>(__TAURI_INVOKE("mail_save_attachments", { account, folder, uid, parts })),
+	/**
+	 *  The bytes of one image or PDF attachment for an inline preview, at most
+	 *  10 MiB. Any other kind answers `invalid_input`.
+	 */
+	mailAttachmentPreview: (account: string, folder: string, uid: number, part: number) => typedError<MailAttachmentPreviewV1, MailErrorV1>(__TAURI_INVOKE("mail_attachment_preview", { account, folder, uid, part })),
 	/**  Sets or clears `\Seen`, `\Flagged` or `\Deleted` on messages. */
 	mailSetFlags: (account: string, folder: string, uids: number[], flag: MailFlagV1, on: boolean) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_set_flags", { account, folder, uids, flag, on })),
 	/**  Moves messages to another folder. */
@@ -2417,6 +2427,15 @@ export type MailAddressV1 = {
 	email: string,
 };
 
+export type MailAttachmentPreviewV1 = {
+	/**
+	 *  `image/png`, `image/jpeg`, `image/gif`, `image/webp` or `application/pdf`,
+	 *  decided from the bytes, never from the declared type.
+	 */
+	content_type: string,
+	data_base64: string,
+};
+
 export type MailAttachmentV1 = {
 	part: number,
 	filename: string,
@@ -2689,6 +2708,15 @@ export type MailRuleV1 = {
 	folder?: string | null,
 	/**  False keeps the rule but never runs it. Absent means on. */
 	enabled?: boolean | null,
+};
+
+export type MailSaveAllV1 = {
+	/**  `cancelled` when the person closed the folder picker. */
+	outcome: MailSaveOutcomeV1,
+	/**  Files written. */
+	saved: number,
+	/**  Attachments that could not be read or written. */
+	failed: number,
 };
 
 export type MailSaveOutcomeV1 = "saved" | "cancelled";

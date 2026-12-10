@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+// pdf-lib loads with the first call, so importing this module costs nothing.
 
 export type PdfRect = { x: number; y: number; width: number; height: number };
 export type PdfPoint = { x: number; y: number };
@@ -13,6 +13,7 @@ export async function addHighlight(
   rect: PdfRect,
   color: PdfRgb = DEFAULT_HIGHLIGHT,
 ): Promise<Uint8Array> {
+  const { PDFDocument, rgb } = await import("pdf-lib");
   const doc = await PDFDocument.load(pdfBytes);
   const page = doc.getPage(pageIndex);
   page.drawRectangle({
@@ -33,6 +34,7 @@ export async function addFreehandStroke(
   color: PdfRgb = DEFAULT_INK,
   thickness = 2,
 ): Promise<Uint8Array> {
+  const { PDFDocument, rgb } = await import("pdf-lib");
   if (points.length < 2) return pdfBytes;
   const doc = await PDFDocument.load(pdfBytes);
   const page = doc.getPage(pageIndex);
@@ -57,6 +59,7 @@ export async function addTextNote(
   text: string,
   size = 11,
 ): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const doc = await PDFDocument.load(pdfBytes);
   const page = doc.getPage(pageIndex);
   const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -74,6 +77,7 @@ export async function fillFormFields(
   pdfBytes: Uint8Array,
   values: Record<string, string | boolean>,
 ): Promise<Uint8Array> {
+  const { PDFDocument } = await import("pdf-lib");
   const doc = await PDFDocument.load(pdfBytes);
   const form = doc.getForm();
   for (const [name, value] of Object.entries(values)) {
@@ -99,6 +103,7 @@ export async function addSignatureText(
   y: number,
   signerName: string,
 ): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const doc = await PDFDocument.load(pdfBytes);
   const page = doc.getPage(pageIndex);
   const font = await doc.embedFont(StandardFonts.TimesRomanItalic);

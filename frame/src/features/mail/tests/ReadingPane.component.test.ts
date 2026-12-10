@@ -14,6 +14,8 @@ const native = vi.hoisted(() => ({
   setFlags: vi.fn(),
   openUrl: vi.fn(),
   attachment: vi.fn(),
+  saveAll: vi.fn(),
+  preview: vi.fn(),
   images: vi.fn(),
   settingGet: vi.fn(),
   keymap: vi.fn(),
@@ -28,6 +30,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailSetFlags: native.setFlags,
     browserOpenUrl: native.openUrl,
     mailAttachment: native.attachment,
+    mailSaveAttachments: native.saveAll,
+    mailAttachmentPreview: native.preview,
     mailFetchRemoteImages: native.images,
     settingGet: native.settingGet,
     keymapEntries: native.keymap,
@@ -244,6 +248,85 @@ test("attachments are listed with their size and saved through the native dialog
   await page.getByRole("button", { name: "Save report.pdf" }).click();
   expect(native.attachment).toHaveBeenCalledWith("acc-1", "INBOX", 1, 2);
   await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
+});
+
+function file(part: number, filename: string, content_type: string, size = 2048) {
+  return { part, filename, content_type, size, content_id: null, inline: false };
+}
+
+test("Save all writes every attachment into one picked folder and says how many", async () => {
+  native.saveAll.mockResolvedValue(ok({ outcome: "saved", saved: 1, failed: 1 }));
+  await openWith({
+    attachments: [file(2, "a.pdf", "application/pdf"), file(3, "b.txt", "text/plain")],
+  });
+  await page.getByRole("button", { name: "Save all 2 attachments to a folder" }).click();
+  expect(native.saveAll).toHaveBeenCalledExactlyOnceWith("acc-1", "INBOX", 1, [2, 3]);
+  await expect.element(page.getByText("1 saved, 1 could not be saved")).toBeVisible();
+
+  native.saveAll.mockResolvedValue(ok({ outcome: "cancelled", saved: 0, failed: 0 }));
+  await page.getByRole("button", { name: "Save all 2 attachments to a folder" }).click();
+  await vi.waitFor(() => expect(native.saveAll).toHaveBeenCalledTimes(2));
+  await expect.element(page.getByText(/saved/u)).not.toBeInTheDocument();
+});
+
+test("only small images and PDFs offer a preview", async () => {
+  await openWith({
+    attachments: [
+      file(2, "photo.jpg", "image/jpeg"),
+      file(3, "notes.txt", "text/plain"),
+      file(4, "huge.pdf", "application/pdf", 11 * 1024 * 1024),
+      file(5, "icon.svg", "image/svg+xml"),
+    ],
+  });
+  await expect.element(page.getByRole("button", { name: "Preview photo.jpg" })).toBeVisible();
+  for (const name of ["notes.txt", "huge.pdf", "icon.svg"]) {
+    expect(page.getByRole("button", { name: `Preview ${name}` }).query()).toBeNull();
+  }
+});
+
+test("a single attachment offers no Save all", async () => {
+  await openWith({ attachments: [file(2, "only.pdf", "application/pdf")] });
+  await expect.element(page.getByText("only.pdf")).toBeVisible();
+  expect(page.getByRole("button", { name: /Save all/u }).query()).toBeNull();
+});
+
+test("an image attachment previews inline as a data url and closes again", async () => {
+  native.preview.mockResolvedValue(ok({ content_type: "image/png", data_base64: "iVBORw0KGgo=" }));
+  await openWith({ attachments: [file(2, "photo.png", "image/png")] });
+  const toggle = page.getByRole("button", { name: "Preview photo.png" });
+  await toggle.click();
+  expect(native.preview).toHaveBeenCalledExactlyOnceWith("acc-1", "INBOX", 1, 2);
+  const image = page.getByRole("img", { name: "photo.png" });
+  await expect.element(image).toHaveAttribute("src", "data:image/png;base64,iVBORw0KGgo=");
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("button", { name: "Close preview" }).click();
+  await expect.element(image).not.toBeInTheDocument();
+});
+
+test("a PDF attachment previews page by page in the PDF reader's view", async () => {
+  const { PDFDocument } = await import("pdf-lib");
+  const doc = await PDFDocument.create();
+  doc.addPage([200, 200]);
+  doc.addPage([200, 200]);
+  const bytes = await doc.save();
+  let text = "";
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  native.preview.mockResolvedValue(
+    ok({ content_type: "application/pdf", data_base64: btoa(text) }),
+  );
+  await openWith({ attachments: [file(2, "report.pdf", "application/pdf")] });
+  await page.getByRole("button", { name: "Preview report.pdf" }).click();
+  await expect.element(page.getByText("Page 1 of 2")).toBeVisible();
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect.element(page.getByText("Page 2 of 2")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Next page" })).toBeDisabled();
+});
+
+test("a refused preview says the file cannot be previewed", async () => {
+  native.preview.mockResolvedValue(failed("invalid_input"));
+  await openWith({ attachments: [file(2, "fake.png", "image/png")] });
+  await page.getByRole("button", { name: "Preview fake.png" }).click();
+  await expect.element(page.getByText("This file cannot be previewed.")).toBeVisible();
 });
 
 test("empty br-only HTML body does not render a white HTML strip", async () => {

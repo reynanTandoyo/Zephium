@@ -1,6 +1,7 @@
-import { PDFDocument, degrees } from "pdf-lib";
+// pdf-lib loads with the first call, so importing this module costs nothing.
 
 export async function mergePdfs(buffers: readonly Uint8Array[]): Promise<Uint8Array> {
+  const { PDFDocument } = await import("pdf-lib");
   const merged = await PDFDocument.create();
   for (const buf of buffers) {
     const src = await PDFDocument.load(buf);
@@ -16,6 +17,7 @@ export async function splitPdf(
   pdfBytes: Uint8Array,
   pageIndices: readonly number[],
 ): Promise<Uint8Array> {
+  const { PDFDocument } = await import("pdf-lib");
   const src = await PDFDocument.load(pdfBytes);
   const total = src.getPageCount();
   const valid = pageIndices.filter((i) => Number.isInteger(i) && i >= 0 && i < total);
@@ -39,6 +41,7 @@ export async function rotatePdfPage(
   pageIndex: number,
   deltaDegrees: 90 | 180 | 270,
 ): Promise<Uint8Array> {
+  const { PDFDocument, degrees } = await import("pdf-lib");
   const doc = await PDFDocument.load(pdfBytes);
   const page = doc.getPage(pageIndex);
   const next = (page.getRotation().angle + deltaDegrees) % 360;
@@ -50,6 +53,7 @@ export async function deletePdfPages(
   pdfBytes: Uint8Array,
   indicesToDelete: readonly number[],
 ): Promise<Uint8Array> {
+  const { PDFDocument } = await import("pdf-lib");
   const src = await PDFDocument.load(pdfBytes);
   const drop = new Set(indicesToDelete);
   const keep = src.getPageIndices().filter((i) => !drop.has(i));
@@ -57,6 +61,7 @@ export async function deletePdfPages(
 }
 
 export async function compressPdf(pdfBytes: Uint8Array): Promise<Uint8Array> {
+  const { PDFDocument } = await import("pdf-lib");
   const doc = await PDFDocument.load(pdfBytes);
   return doc.save({ useObjectStreams: true, addDefaultPage: false });
 }
