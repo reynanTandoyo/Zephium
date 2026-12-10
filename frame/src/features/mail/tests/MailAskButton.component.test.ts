@@ -258,3 +258,18 @@ for (const theme of ["light", "dark"]) {
     });
   }
 }
+
+test("hovering the Ask AI button shows its name like the other toolbar buttons (T-696)", async () => {
+  await show();
+  const button = askButton()!;
+  expect(button).not.toBeNull();
+  button.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+  button.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+  button.focus();
+  const tip = () => document.getElementById("zephium-shared-tooltip");
+  await expect
+    .poll(() => (tip()?.hidden === false ? tip()?.textContent : null))
+    .toContain("Ask AI");
+  // The accessible name stays the plain action.
+  expect(button.getAttribute("aria-label") ?? button.textContent).toMatch(/Ask AI/u);
+});

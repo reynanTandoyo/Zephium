@@ -800,15 +800,17 @@
           <!-- A slot of its own size is always there, so nothing in the bar
                moves when the AI becomes usable or a message opens. -->
           <span class="ask-slot" data-ask-slot>
-            {#if aiUsable && row}<Menu
-                label={m.assist_mail_ask()}
-                entries={askEntries}
-                align="end"
-                triggerClass="mail-move mail-ask"
-                onselect={(id) => askAi(id as AskRequest["preset"])}
-              >
-                {#snippet trigger()}<Icon icon={SparklesIcon} size={16} />{/snippet}
-              </Menu>{:else if aiUsable}<IconButton
+            {#if aiUsable && row}<span class="move-tip" use:triggerTooltip={m.assist_mail_ask()}
+                ><Menu
+                  label={m.assist_mail_ask()}
+                  entries={askEntries}
+                  align="end"
+                  triggerClass="mail-move mail-ask"
+                  onselect={(id) => askAi(id as AskRequest["preset"])}
+                >
+                  {#snippet trigger()}<Icon icon={SparklesIcon} size={16} />{/snippet}
+                </Menu></span
+              >{:else if aiUsable}<IconButton
                 icon={SparklesIcon}
                 label={m.assist_mail_ask()}
                 disabled
