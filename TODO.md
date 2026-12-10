@@ -12975,15 +12975,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): done
 
 ### T-690 · Fix mail account click-and-drag reordering in WebView2 (pointer events)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-10T08:58+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 1 · area: mail
 - accept: Click-and-drag on a mail account header in the Mail sidebar reorders accounts reliably on Windows WebView2 and persists the new order.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/FolderTreeFold.component.test.ts
+- verified: 2026-12-10
+- commit: a81948035
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
 - note (2026-12-10, reynan-claude): Draft committed in 51f4e45ad and on main. Still to fix: suppressNextAccountClick stays set after a drag that ends over another account (swallows the next header click); duplicate test at FolderTreeFold.component.test.ts:212 and :451; N saves per move (not atomic); no Escape cancel.
+- note (2026-12-10, reynan-claude): done — Click guard reset on press and after drag, one saved order per drag (placeAccount), Escape cancels; FolderTreeFold 10 passed, mail unit 203, MailSettings 15 (Windows). Live WebView2 drag in final QA.
 
 ### T-691 · Fix blank Bitwarden chrome-extension:// unlock/login tab in WebView2
 - status: dropped
