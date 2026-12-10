@@ -15,6 +15,7 @@
     mailtoInbox,
     MailStore,
     MAX_SEARCH_NAME,
+    formatAddresses,
     releaseMailStore,
     type MailFailure,
     type MailRow,
@@ -388,6 +389,48 @@
     if (pane) printMessage(pane);
   }
 
+  /** What an event made from a message says (T-713): who wrote it, when, and its text. */
+  async function messageNotes(target: MailRow) {
+    if (store.open?.row.key !== target.key || store.open.state !== "ready") {
+      await store.openRow(target);
+    }
+    const ready = store.open?.row.key === target.key && store.open.state === "ready";
+    const body = ready ? store.open?.body : null;
+    // An HTML-only message gives its words; DOMParser builds an inert document.
+    const text =
+      body?.text ??
+      (body?.html
+        ? (new DOMParser().parseFromString(body.html, "text/html").body.textContent ?? "")
+        : target.message.snippet);
+    const from = formatAddresses(target.message.from);
+    const sent = target.message.date
+      ? new Date(target.message.date * 1000).toLocaleString(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        })
+      : "";
+    return [m.mail_event_from({ from, when: sent }), "", text.trim()].join("\n");
+  }
+
+  /** Opens Calendar's editor with a new event filled in from one message (T-713). */
+  async function createEvent(target: MailRow) {
+    const description = await messageNotes(target);
+    // Loaded on use, so Mail's own chunk does not carry Calendar's request or Tasks.
+    const { newEvent } = await import("$domain/calendar-link");
+    newEvent.open({ summary: target.message.subject || m.mail_no_subject(), description });
+  }
+
+  /** Adds a task to the Tasks inbox named after one message (T-713). */
+  async function createTask(target: MailRow) {
+    if (!profile) return;
+    const title = (target.message.subject || m.mail_no_subject()).trim();
+    const { taskSession } = await import("$domain/resources");
+    const id = await taskSession(profile, "mail")
+      .create({ title, inbox: true })
+      .catch(() => null);
+    flashNotice(id ? m.mail_task_added({ title }) : m.mail_task_failed());
+  }
+
   /** Saves one message as an .eml file through the native save dialog (T-709). */
   async function exportEml(target: MailRow) {
     const outcome = await store.exportEml(target);
@@ -540,6 +583,12 @@
         return;
       case "message.export_eml":
         void exportEml(latest);
+        return;
+      case "message.create_event":
+        void createEvent(latest);
+        return;
+      case "message.create_task":
+        void createTask(latest);
         return;
     }
   }
@@ -937,6 +986,7 @@
             onmenu={menuAction}
             onsavesearch={(anchor) => (searchAsk = { anchor, error: "" })}
             aiRows={aiUsable}
+            taskRows={Boolean(profile)}
           />
         {/if}
         {#if searchAsk}

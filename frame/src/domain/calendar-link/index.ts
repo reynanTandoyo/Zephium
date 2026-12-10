@@ -3,3 +3,4 @@
  *  carry the whole calendar store. */
 export * from "./link";
 export * as eventOpen from "./open-event.svelte";
+export * as newEvent from "./new-event.svelte";

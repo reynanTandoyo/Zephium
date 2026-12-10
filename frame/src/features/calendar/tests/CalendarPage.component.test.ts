@@ -10,7 +10,15 @@ import type {
   CalendarV1,
 } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
-import { calendar, dayKey, eventOpen, linkOf, parseEventUrl, startOfDay } from "$domain/calendar";
+import {
+  calendar,
+  dayKey,
+  eventOpen,
+  linkOf,
+  newEvent,
+  parseEventUrl,
+  startOfDay,
+} from "$domain/calendar";
 import CalendarPage from "../components/CalendarPage.svelte";
 
 type Server = {
@@ -273,6 +281,7 @@ afterEach(() => {
   // then asks for the same range and is shown those leftover events.
   cleanup();
   eventOpen.clear();
+  newEvent.clear();
   calendar.setView("week");
   calendar.setAnchor(startOfDay(new Date()));
   calendar.dispose();
@@ -1054,4 +1063,14 @@ test("remounting CalendarPage restores view, anchor and events without a Loading
     .toHaveTextContent(headingBefore!);
   expect(calendar.view()).toBe("month");
   expect(second.container.textContent).not.toContain("Loading");
+});
+
+test("a new event asked for by Mail opens the editor with its title and notes (T-713)", async () => {
+  newEvent.open({ summary: "Budget review", description: "From Ann\n\nFriday?" });
+  const screen = await setup();
+  await expect.element(screen.getByLabelText("Title")).toHaveValue("Budget review");
+  await expect.element(screen.getByLabelText("Notes")).toHaveValue("From Ann\n\nFriday?");
+  expect(newEvent.pending()).toBeNull();
+  // Nothing is saved until the person saves it.
+  expect(native.create).not.toHaveBeenCalled();
 });

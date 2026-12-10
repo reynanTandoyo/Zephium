@@ -29,6 +29,7 @@
     defaultCalendarId,
     editPolicy,
     eventOpen,
+    newEvent,
     linkId,
     parseCalendarTime,
     parseDayKey,
@@ -96,6 +97,7 @@
     void calendar.init();
     return () => {
       eventOpen.clear();
+      newEvent.clear();
       calendar.release();
     };
   });
@@ -393,6 +395,22 @@
     if (!found) return;
     show(found);
     eventOpen.clear();
+  });
+
+  // Another surface (Mail, T-713) asked for a new event: once a calendar can
+  // take it, the editor opens on the next hour today with its words filled in.
+  $effect(() => {
+    const request = newEvent.pending();
+    if (!request || !defaultCalendar()) return;
+    newEvent.clear();
+    const now = new Date();
+    calendar.setAnchor(startOfDay(now));
+    const hour = Math.min(22, now.getHours() + 1);
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour);
+    draftEvent(start, new Date(start.getTime() + 3_600_000));
+    if (panel?.kind === "editor" && panel.editing === null) {
+      panel.form = { ...panel.form, summary: request.summary, description: request.description };
+    }
   });
 
   async function join(url: string) {

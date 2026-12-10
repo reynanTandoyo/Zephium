@@ -22,6 +22,10 @@ export type MessageMenuContext = {
   sameAccount: boolean;
   /** AI is on, outside a private window, and an AI app is ready: the Ask AI rows show (T-455). */
   ai: boolean;
+  /** Calendar is on, so a message can become an event (T-713). */
+  calendar: boolean;
+  /** Tasks can be added for this profile (T-713). */
+  tasks: boolean;
 };
 
 export type FolderMenuContext = {
@@ -67,6 +71,13 @@ export function messageMenu(ctx: MessageMenuContext): MailMenuEntry[] {
     item("message.print", m.mail_menu_print(), { disabled: several }),
     item("message.export_eml", m.mail_menu_export_eml(), { disabled: several }),
   ];
+  if (ctx.calendar || ctx.tasks) entries.push(SEPARATOR);
+  if (ctx.calendar) {
+    entries.push(item("message.create_event", m.mail_menu_create_event(), { disabled: several }));
+  }
+  if (ctx.tasks) {
+    entries.push(item("message.create_task", m.mail_menu_create_task(), { disabled: several }));
+  }
   if (ctx.ai) {
     // The same three actions as the toolbar's Ask AI menu (T-454), in a submenu.
     entries.push(SEPARATOR, {

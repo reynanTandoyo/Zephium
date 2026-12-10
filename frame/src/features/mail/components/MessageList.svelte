@@ -33,6 +33,7 @@
     onmenu,
     onsavesearch,
     aiRows = false,
+    taskRows = false,
   }: {
     store: MailStore;
     onopen: (thread: MailThread) => void;
@@ -40,6 +41,8 @@
     onmenu?: (id: string, rows: MailRow[]) => void;
     /** AI is usable here: the message menu offers Ask AI (T-455). */
     aiRows?: boolean;
+    /** A task can be added from a message (T-713): Mail knows its profile. */
+    taskRows?: boolean;
     /** Save the search and filter as a sidebar folder (T-701); `anchor` is the button. */
     onsavesearch?: (anchor: HTMLElement) => void;
   } = $props();
@@ -264,6 +267,8 @@
       seen: lead?.message.flags.seen ?? true,
       sameAccount,
       ai: aiRows,
+      calendar: preferences.value("calendar.enabled") !== "false",
+      tasks: taskRows,
     }).map((entry): MenuEntry => {
       if (entry.kind !== "item" || !lead) return entry;
       if (entry.id === "message.move") {

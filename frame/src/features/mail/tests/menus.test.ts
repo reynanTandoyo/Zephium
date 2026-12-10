@@ -12,7 +12,15 @@ const find = (entries: MailMenuEntry[], id: string) => {
   return found;
 };
 
-const one = { count: 1, flagged: false, seen: true, sameAccount: true, ai: false };
+const one = {
+  count: 1,
+  flagged: false,
+  seen: true,
+  sameAccount: true,
+  ai: false,
+  calendar: false,
+  tasks: false,
+};
 
 describe("message menu", () => {
   test("one message offers every action in order, with a separator before the sender and source rows", () => {
@@ -61,6 +69,8 @@ describe("message menu", () => {
       seen: false,
       sameAccount: true,
       ai: false,
+      calendar: false,
+      tasks: false,
     });
     for (const id of [
       "message.reply",
@@ -116,6 +126,8 @@ describe("message menu", () => {
       seen: true,
       sameAccount: true,
       ai: true,
+      calendar: false,
+      tasks: false,
     });
     const submenu = several.find((entry) => entry.kind === "submenu");
     if (submenu?.kind !== "submenu") throw new Error("no Ask AI submenu");
@@ -200,5 +212,21 @@ describe("account menu", () => {
     const open = accountMenu({ name: "Work", collapsed: false });
     const closed = accountMenu({ name: "Work", collapsed: true });
     expect(find(open, "account.toggle").label).not.toBe(find(closed, "account.toggle").label);
+  });
+});
+
+describe("message menu: event and task (T-713)", () => {
+  test("Create event shows only with Calendar on, Create task only where tasks can be added", () => {
+    expect(ids(messageMenu(one))).not.toContain("message.create_event");
+    const both = messageMenu({ ...one, calendar: true, tasks: true });
+    expect(ids(both).slice(-2)).toEqual(["message.create_event", "message.create_task"]);
+    expect(both.filter((entry) => entry.kind === "separator")).toHaveLength(2);
+    expect(ids(messageMenu({ ...one, tasks: true }))).not.toContain("message.create_event");
+  });
+
+  test("both work on one message, so several chosen disable them", () => {
+    const several = messageMenu({ ...one, count: 2, calendar: true, tasks: true });
+    expect(find(several, "message.create_event").disabled).toBe(true);
+    expect(find(several, "message.create_task").disabled).toBe(true);
   });
 });
