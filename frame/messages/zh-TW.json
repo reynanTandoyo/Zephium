@@ -3867,6 +3867,7 @@
   "mail_truncated": "此郵件過大，已被截斷。",
   "mail_link_target": "此連結指向",
   "mail_link_open": "在新分頁中開啟",
+  "mail_link_mismatch": "連結文字顯示的是另一個位址。開啟前請確認它實際指向哪裡。",
   "mail_links_title": "此郵件中的連結",
   "mail_body_frame": "郵件內容",
   "mail_no_body": "（無內容）",

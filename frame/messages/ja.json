@@ -3867,6 +3867,7 @@
   "mail_truncated": "このメッセージは非常に大きいため、途中で切り詰められています。",
   "mail_link_target": "このリンクの移動先",
   "mail_link_open": "新しいタブで開く",
+  "mail_link_mismatch": "リンクの表示テキストは別のアドレスを示しています。開く前に実際の移動先を確認してください。",
   "mail_links_title": "このメッセージ内のリンク",
   "mail_body_frame": "メッセージの内容",
   "mail_no_body": "(内容なし)",

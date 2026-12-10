@@ -3954,6 +3954,7 @@
   "mail_truncated": "This message was cut because it is very large.",
   "mail_link_target": "This link goes to",
   "mail_link_open": "Open in new tab",
+  "mail_link_mismatch": "The link text shows a different address. Check where it really goes before opening it.",
   "mail_links_title": "Links in this message",
   "mail_body_frame": "Message content",
   "mail_no_body": "(no content)",

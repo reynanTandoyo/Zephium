@@ -3867,6 +3867,7 @@
   "mail_truncated": "Ce message a été tronqué car il est très volumineux.",
   "mail_link_target": "Ce lien mène à",
   "mail_link_open": "Ouvrir dans un nouvel onglet",
+  "mail_link_mismatch": "Le texte du lien affiche une autre adresse. Vérifiez sa vraie destination avant de l’ouvrir.",
   "mail_links_title": "Liens de ce message",
   "mail_body_frame": "Contenu du message",
   "mail_no_body": "(aucun contenu)",

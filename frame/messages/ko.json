@@ -3867,6 +3867,7 @@
   "mail_truncated": "이 메시지는 매우 커서 일부만 표시됩니다.",
   "mail_link_target": "이 링크의 이동 대상",
   "mail_link_open": "새 탭에서 열기",
+  "mail_link_mismatch": "링크 텍스트가 다른 주소를 보여 줍니다. 열기 전에 실제 이동 대상을 확인하세요.",
   "mail_links_title": "이 메시지의 링크",
   "mail_body_frame": "메시지 내용",
   "mail_no_body": "(내용 없음)",

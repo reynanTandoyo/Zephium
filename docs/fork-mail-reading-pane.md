@@ -1,5 +1,15 @@
 # Fork finding: Why the Mail reading pane can be blank (T-325)
 
+> **Current state.** Rank 1 below was the cause: commit 49ab4e758 replaced the
+> `srcdoc` iframe with a shadow root (`mailShadowDocument`) on a `div.html` in
+> the app document, so the sanitiser in `frame/src/domain/mail/sanitize.ts` is
+> now the only boundary. Links carry no `href`, only `data-zephium-link=<index>`
+> into the sanitiser's list. A click or Enter on one opens the real target as a
+> browser tab; when the visible text names another web address
+> (`frame/src/domain/mail/link-check.ts`) the pane shows the real target and a
+> warning and waits for Open (DEC-067, T-731). The sections below describe the
+> iframe as it was when this finding was written.
+
 ## 1. How a message body reaches the screen
 
 1. Clicking a row in `MessageList.svelte` calls `store.openRow(row)` in `frame/src/domain/mail/store.svelte.ts`.

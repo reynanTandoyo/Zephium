@@ -3867,6 +3867,7 @@
   "mail_truncated": "Diese Nachricht wurde gekürzt, weil sie sehr groß ist.",
   "mail_link_target": "Dieser Link führt zu",
   "mail_link_open": "In neuem Tab öffnen",
+  "mail_link_mismatch": "Der Linktext zeigt eine andere Adresse. Prüfe das echte Ziel, bevor du ihn öffnest.",
   "mail_links_title": "Links in dieser Nachricht",
   "mail_body_frame": "Nachrichteninhalt",
   "mail_no_body": "(kein Inhalt)",

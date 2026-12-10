@@ -3867,6 +3867,7 @@
   "mail_truncated": "Questo messaggio è stato troncato perché molto grande.",
   "mail_link_target": "Questo link porta a",
   "mail_link_open": "Apri in una nuova scheda",
+  "mail_link_mismatch": "Il testo del link mostra un altro indirizzo. Controlla dove porta davvero prima di aprirlo.",
   "mail_links_title": "Link in questo messaggio",
   "mail_body_frame": "Contenuto del messaggio",
   "mail_no_body": "(nessun contenuto)",

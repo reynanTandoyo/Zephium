@@ -1,14 +1,15 @@
 <!--
   The reading pane. Plain text is drawn as text. HTML is sanitised first and
-  then shown in a sandboxed frame with no scripts, no same-origin access and a
-  CSP that allows no network, so it cannot run code or call out. Remote images
-  wait for "Load images", per message, unless the setting `mail.remote_images`
-  says "always" (the same backend fetch runs on opening) or "never" (no button):
-  the backend fetches the https ones and they are shown as data URLs, so the
-  frame still never touches the network.
-  Links never navigate here (the frame has no script to report a click): they
-  are listed below the message, and their real target is shown and opened as a
-  browser tab on confirmation.
+  then drawn in a shadow root, so its styles stay inside; the sanitiser is the
+  boundary: no script, no event handler, no form and no network address
+  survives it. Remote images wait for "Load images", per message, unless the
+  setting `mail.remote_images` says "always" (the same backend fetch runs on
+  opening) or "never" (no button): the backend fetches the https ones and they
+  are shown as data URLs, so the mail itself never touches the network.
+  Links carry no href (the sanitiser keeps an index into its own list), so the
+  page never navigates. A click opens the real target as a browser tab; it asks
+  first only when the visible text names a different web address than the
+  target (DEC-067). Every link is also listed below the message.
 -->
 <script lang="ts">
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
@@ -21,6 +22,7 @@
     formatAddresses,
     inlineImageUrl,
     linkify,
+    linkTextMismatch,
     mailShadowDocument,
     sanitizeAsync,
     sanitizeMailHtml,
@@ -40,6 +42,8 @@
 
   /** A link the person clicked, waiting to be opened or dismissed. */
   let target = $state<string | null>(null);
+  /** The waiting link's visible text names another web address (DEC-067). */
+  let targetMismatch = $state(false);
   let saved = $state<Record<number, "saved" | "failed">>({});
   let linksOpen = $state(false);
   let htmlHost = $state<HTMLDivElement | null>(null);
@@ -50,6 +54,7 @@
   $effect(() => {
     void open?.row.key;
     target = null;
+    targetMismatch = false;
     saved = {};
     linksOpen = false;
   });
@@ -102,8 +107,56 @@
     if (htmlHost && frame !== null) {
       const root = htmlHost.shadowRoot ?? htmlHost.attachShadow({ mode: "open" });
       root.innerHTML = frame;
+      // Links have no href, so they are made reachable by keyboard by hand.
+      for (const anchor of root.querySelectorAll<HTMLElement>("a[data-zephium-link]")) {
+        anchor.tabIndex = 0;
+        anchor.setAttribute("role", "link");
+      }
     }
   });
+
+  /** The sanitised link under an event inside the shadow root, with its visible text. */
+  function linkAt(event: Event): { url: string; text: string } | null {
+    const list = rendered?.links;
+    if (!list) return null;
+    for (const node of event.composedPath()) {
+      if (node === htmlHost) break;
+      if (!(node instanceof HTMLElement)) continue;
+      const index = node.getAttribute("data-zephium-link");
+      if (index === null) continue;
+      const url = list[Number(index)];
+      return url === undefined ? null : { url, text: node.textContent ?? "" };
+    }
+    return null;
+  }
+
+  /** Opens a link at once, or holds it for a look when its text disguises the target. */
+  function follow(link: { url: string; text: string }) {
+    if (linkTextMismatch(link.text, link.url)) {
+      target = link.url;
+      targetMismatch = true;
+      return;
+    }
+    target = link.url;
+    targetMismatch = false;
+    openTarget();
+  }
+
+  function onBodyClick(event: MouseEvent) {
+    if (event.button !== 0 && event.button !== 1) return;
+    const link = linkAt(event);
+    if (!link) return;
+    event.preventDefault();
+    follow(link);
+  }
+
+  function onBodyKey(event: KeyboardEvent) {
+    if (event.key !== "Enter" || event.isComposing) return;
+    const link = linkAt(event);
+    if (!link) return;
+    event.preventDefault();
+    follow(link);
+  }
   /** Remote images that are still not shown (not asked for, refused, or not https). */
   const imagesLeft = $derived(rendered ? rendered.remoteImages - rendered.remoteLoaded : 0);
   const segments = $derived(!rendered && body?.text ? linkify(body.text) : null);
@@ -157,6 +210,7 @@
     if (target && /^mailto:/iu.test(target)) void store.composeFromLink(target);
     else if (target) void commands.browserOpenUrl(target, true);
     target = null;
+    targetMismatch = false;
   }
 
   async function save(part: number) {
@@ -236,22 +290,37 @@
       <div class="target" role="alertdialog" aria-label={m.mail_link_target()}>
         <span class="label">{m.mail_link_target()}</span>
         <code class="url">{target}</code>
+        {#if targetMismatch}<span class="warn">{m.mail_link_mismatch()}</span>{/if}
         <Button variant="primary" size="compact" onclick={openTarget}>{m.mail_link_open()}</Button>
-        <Button variant="ghost" size="compact" onclick={() => (target = null)}
-          >{m.mail_settings_cancel()}</Button
+        <Button
+          variant="ghost"
+          size="compact"
+          onclick={() => {
+            target = null;
+            targetMismatch = false;
+          }}>{m.mail_settings_cancel()}</Button
         >
       </div>
     {/if}
 
     {#if frame}
-      <div bind:this={htmlHost} class="html" role="region" aria-label={m.mail_body_frame()}></div>
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div
+        bind:this={htmlHost}
+        class="html"
+        role="region"
+        aria-label={m.mail_body_frame()}
+        onclick={onBodyClick}
+        onauxclick={onBodyClick}
+        onkeydown={onBodyKey}
+      ></div>
     {:else if segments}
       <div class="text">
         {#each segments as part, at (at)}{#if part.url}<button
               type="button"
               class="link"
               title={part.url}
-              onclick={() => (target = part.url)}>{part.text}</button
+              onclick={() => follow({ url: part.url, text: part.text })}>{part.text}</button
             >{:else}{part.text}{/if}{/each}
       </div>
     {:else}
@@ -401,6 +470,12 @@
 
   .target .label {
     color: var(--color-muted);
+  }
+
+  .target .warn {
+    flex: 1 1 100%;
+    order: 4;
+    color: var(--color-warning);
   }
 
   .url {

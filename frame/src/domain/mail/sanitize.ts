@@ -3,8 +3,9 @@
  *
  * The output is rebuilt from tokens rather than edited in place: only listed
  * tags and attributes are written, every attribute value is re-escaped, and
- * text is escaped. It is the first of three layers; the result is still shown
- * in a sandboxed iframe without scripts, under a CSP that allows no network.
+ * text is escaped. Since the reading pane draws the result in a shadow root of
+ * the app document (an iframe stayed blank under the app CSP), this is the
+ * boundary: no script, handler, form, href or network address may pass.
  *
  * Nothing here needs a DOM, so it runs the same in tests and in the frame.
  */
@@ -520,7 +521,7 @@ export function mailFrameCsp(): string {
 const FRAME_STYLE =
   "html{color-scheme:light}body{margin:0;padding:12px;background:#fff;color:#1b1b1f;" +
   "font:14px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}img{max-width:100%;height:auto}" +
-  "table{max-width:100%}a[data-zephium-link]{color:#1a56c4;text-decoration:underline;cursor:default}" +
+  "table{max-width:100%}a[data-zephium-link]{color:#1a56c4;text-decoration:underline;cursor:pointer}" +
   "img[data-zephium-blocked]{display:inline-block;min-width:16px;min-height:16px;background:#ececf0}" +
   "blockquote{margin:8px 0;padding-left:12px;border-left:3px solid #c9c9d1}pre{white-space:pre-wrap}";
 

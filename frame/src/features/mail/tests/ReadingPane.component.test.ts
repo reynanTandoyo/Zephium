@@ -166,13 +166,48 @@ test("cid images come from the message's own attachments as data urls", async ()
   expect(frameDoc()).toContain('src="data:image/png;base64,iVBORw0KGgo="');
 });
 
-test("a link in plain text shows its real target and opens a tab only on confirmation", async () => {
+test("a link in plain text opens its real target as a tab on click", async () => {
   await openWith({ text: "see https://example.com/a?b=1 now" });
   await page.getByRole("button", { name: "https://example.com/a?b=1" }).click();
-  await expect.element(page.getByText("This link goes to")).toBeVisible();
+  expect(native.openUrl).toHaveBeenCalledExactlyOnceWith("https://example.com/a?b=1", true);
+});
+
+test("a link or button inside html mail opens its real target on click (DEC-067)", async () => {
+  await openWith({
+    html: '<p>Hello</p><a href="https://claude.ai/magic?t=1" style="padding:8px">Sign in</a>',
+  });
+  await vi.waitFor(() => expect(frameDoc()).toContain("Sign in"));
+  const anchor = frame()!.shadowRoot!.querySelector<HTMLElement>("a[data-zephium-link]")!;
+  expect(anchor.getAttribute("href")).toBeNull();
+  expect(anchor.tabIndex).toBe(0);
+  anchor.click();
+  expect(native.openUrl).toHaveBeenCalledExactlyOnceWith("https://claude.ai/magic?t=1", true);
+  // Enter on the focused link does the same.
+  anchor.focus();
+  anchor.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }),
+  );
+  expect(native.openUrl).toHaveBeenCalledTimes(2);
+});
+
+test("a link whose text names another site asks first and shows the real target", async () => {
+  await openWith({ html: '<a href="https://evil.example/login">paypal.com</a>' });
+  await vi.waitFor(() => expect(frameDoc()).toContain("paypal.com"));
+  frame()!.shadowRoot!.querySelector<HTMLElement>("a[data-zephium-link]")!.click();
+  await expect.element(page.getByText(/different address/u)).toBeVisible();
+  await expect.element(page.getByText("https://evil.example/login").first()).toBeVisible();
   expect(native.openUrl).not.toHaveBeenCalled();
   await page.getByRole("button", { name: "Open in new tab" }).click();
-  expect(native.openUrl).toHaveBeenCalledExactlyOnceWith("https://example.com/a?b=1", true);
+  expect(native.openUrl).toHaveBeenCalledExactlyOnceWith("https://evil.example/login", true);
+});
+
+test("a click on plain mail text or a link without a safe target opens nothing", async () => {
+  await openWith({ html: '<p>Body text</p><a href="javascript:alert(1)">bad</a>' });
+  await vi.waitFor(() => expect(frameDoc()).toContain("Body text"));
+  frame()!.shadowRoot!.querySelector<HTMLElement>("p")!.click();
+  frame()!.shadowRoot!.querySelector<HTMLElement>("a")!.click();
+  expect(native.openUrl).not.toHaveBeenCalled();
+  expect(document.body.textContent).not.toContain("This link goes to");
 });
 
 test("links in html mail are listed with their real address, and dangerous ones are not", async () => {

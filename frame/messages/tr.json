@@ -3867,6 +3867,7 @@
   "mail_truncated": "Bu ileti çok büyük olduğu için kesildi.",
   "mail_link_target": "Bu bağlantı şuraya gider",
   "mail_link_open": "Yeni sekmede aç",
+  "mail_link_mismatch": "Bağlantı metni farklı bir adres gösteriyor. Açmadan önce gerçekte nereye gittiğini kontrol edin.",
   "mail_links_title": "Bu iletideki bağlantılar",
   "mail_body_frame": "İleti içeriği",
   "mail_no_body": "(içerik yok)",
