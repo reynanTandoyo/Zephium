@@ -130,6 +130,8 @@ test("opens on Shift+F10 and ContextMenu key, navigates with keyboard, and Escap
       new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true }),
     );
     await expect.element(menu).toBeVisible();
+    // Keys go to the menu only once it holds focus; pressing earlier races the open.
+    await vi.waitFor(() => expect(menu.element().contains(document.activeElement)).toBe(true));
     await userEvent.keyboard("{ArrowDown}{Enter}");
     expect(onselect).toHaveBeenCalledWith("delete");
   } finally {
