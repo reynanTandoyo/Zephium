@@ -1351,10 +1351,16 @@ export class MailStore {
    * order is saved natively first; the list follows the answer.
    */
   async moveAccount(id: string, step: -1 | 1) {
+    const from = this.accounts.findIndex((account) => account.id === id);
+    if (from < 0) return false;
+    return this.placeAccount(id, from + step);
+  }
+
+  /** Puts an account at a position in one saved order (a drag across several rows is one write). */
+  async placeAccount(id: string, to: number) {
     const ids = this.accounts.map((account) => account.id);
     const from = ids.indexOf(id);
-    const to = from + step;
-    if (from < 0 || to < 0 || to >= ids.length) return false;
+    if (from < 0 || to < 0 || to >= ids.length || to === from) return false;
     const order = ids.toSpliced(from, 1).toSpliced(to, 0, id);
     const outcome = await callMail(
       () => commands.mailSetAccountOrder(order),

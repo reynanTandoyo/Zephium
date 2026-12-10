@@ -209,40 +209,70 @@ test("long German and Russian names stay in the header box in dark and light", a
   expect(colours["ru/dark"]).not.toBe(colours["ru/light"]);
 });
 
-test("click-and-drag on an account header reorders accounts via store.moveAccount without toggling fold", async () => {
+function press(target: Element, x: number, y: number) {
+  target.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: x, clientY: y }),
+  );
+}
+function moveTo(x: number, y: number) {
+  window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y }));
+}
+function release(x: number, y: number) {
+  window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: x, clientY: y }));
+}
+
+test("dragging an account header onto another saves the new order once, without toggling the fold", async () => {
   const store = storeWith([account, second]);
-  const moveSpy = vi.spyOn(store, "moveAccount").mockResolvedValue(true);
+  const placeSpy = vi.spyOn(store, "placeAccount").mockResolvedValue(true);
   const { toggles } = await mount(store);
   const [firstToggle, secondToggle] = toggles();
   const from = rect(firstToggle!);
   const to = rect(secondToggle!);
 
-  firstToggle!.dispatchEvent(
-    new PointerEvent("pointerdown", {
-      bubbles: true,
-      button: 0,
-      clientX: from.x + 12,
-      clientY: from.y + from.height / 2,
-    }),
-  );
-  window.dispatchEvent(
-    new PointerEvent("pointermove", {
-      bubbles: true,
-      clientX: to.x + 12,
-      clientY: to.y + to.height / 2,
-    }),
-  );
-  window.dispatchEvent(
-    new PointerEvent("pointerup", {
-      bubbles: true,
-      clientX: to.x + 12,
-      clientY: to.y + to.height / 2,
-    }),
-  );
+  press(firstToggle!, from.x + 12, from.y + from.height / 2);
+  moveTo(to.x + 12, to.y + to.height / 2);
+  release(to.x + 12, to.y + to.height / 2);
   firstToggle!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
-  await vi.waitFor(() => expect(moveSpy).toHaveBeenCalledWith(account.id, 1));
+  await vi.waitFor(() => expect(placeSpy).toHaveBeenCalledExactlyOnceWith(account.id, 1));
   expect(folderFold.isCollapsed(account.id)).toBe(false);
+});
+
+test("after a drag that ends over another header, the next header click still folds", async () => {
+  const store = storeWith([account, second]);
+  vi.spyOn(store, "placeAccount").mockResolvedValue(true);
+  const { toggles } = await mount(store);
+  const [firstToggle, secondToggle] = toggles();
+  const from = rect(firstToggle!);
+  const to = rect(secondToggle!);
+
+  press(firstToggle!, from.x + 12, from.y + from.height / 2);
+  moveTo(to.x + 12, to.y + to.height / 2);
+  release(to.x + 12, to.y + to.height / 2);
+  // No click reaches the first header: the pointer was released over the second.
+  await new Promise((done) => setTimeout(done, 10));
+
+  press(firstToggle!, from.x + 12, from.y + from.height / 2);
+  release(from.x + 12, from.y + from.height / 2);
+  firstToggle!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(folderFold.isCollapsed(account.id)).toBe(true);
+});
+
+test("Escape during an account drag cancels it and saves nothing", async () => {
+  const store = storeWith([account, second]);
+  const placeSpy = vi.spyOn(store, "placeAccount").mockResolvedValue(true);
+  const { toggles } = await mount(store);
+  const [firstToggle, secondToggle] = toggles();
+  const from = rect(firstToggle!);
+  const to = rect(secondToggle!);
+
+  press(firstToggle!, from.x + 12, from.y + from.height / 2);
+  moveTo(to.x + 12, to.y + to.height / 2);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  release(to.x + 12, to.y + to.height / 2);
+
+  await new Promise((done) => setTimeout(done, 10));
+  expect(placeSpy).not.toHaveBeenCalled();
 });
 
 test("the headers work with the keyboard alone and focus stays visible and inside", async () => {
@@ -446,40 +476,4 @@ test("the Labels row fits in German and Russian, in dark and light, and works by
   }
   expect(colours["de/dark"]).not.toBe(colours["de/light"]);
   expect(colours["ru/dark"]).not.toBe(colours["ru/light"]);
-});
-
-test("click-and-drag on an account header reorders accounts via store.moveAccount without toggling fold", async () => {
-  const store = storeWith([account, second]);
-  const moveSpy = vi.spyOn(store, "moveAccount").mockResolvedValue(true);
-  const { toggles } = await mount(store);
-  const [firstToggle, secondToggle] = toggles();
-  const from = rect(firstToggle!);
-  const to = rect(secondToggle!);
-
-  firstToggle!.dispatchEvent(
-    new PointerEvent("pointerdown", {
-      bubbles: true,
-      button: 0,
-      clientX: from.x + 12,
-      clientY: from.y + from.height / 2,
-    }),
-  );
-  window.dispatchEvent(
-    new PointerEvent("pointermove", {
-      bubbles: true,
-      clientX: to.x + 12,
-      clientY: to.y + to.height / 2,
-    }),
-  );
-  window.dispatchEvent(
-    new PointerEvent("pointerup", {
-      bubbles: true,
-      clientX: to.x + 12,
-      clientY: to.y + to.height / 2,
-    }),
-  );
-  firstToggle!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-
-  await vi.waitFor(() => expect(moveSpy).toHaveBeenCalledWith(account.id, 1));
-  expect(folderFold.isCollapsed(account.id)).toBe(false);
 });

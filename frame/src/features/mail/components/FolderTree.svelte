@@ -77,14 +77,10 @@
   ];
   const uid = $props.id();
 
-  async function reorderAccounts(draggedId: string, targetId: string) {
-    const fromIdx = store.accounts.findIndex((a) => a.id === draggedId);
+  function reorderAccounts(draggedId: string, targetId: string) {
     const toIdx = store.accounts.findIndex((a) => a.id === targetId);
-    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
-    const step: -1 | 1 = toIdx < fromIdx ? -1 : 1;
-    for (let i = 0; i < Math.abs(toIdx - fromIdx); i++) {
-      await store.moveAccount(draggedId, step);
-    }
+    if (toIdx === -1 || draggedId === targetId) return;
+    void store.placeAccount(draggedId, toIdx);
   }
 
   function findAccountAtY(clientY: number): string | null {
@@ -106,6 +102,8 @@
   $effect(() => () => stopAccountDrag?.());
 
   function startAccountPointerDrag(event: PointerEvent, accountId: string) {
+    // A new press starts clean: a drag that ended over another header left no click to eat.
+    suppressNextAccountClick = false;
     if (event.button !== 0 || store.accounts.length < 2) return;
     stopAccountDrag?.();
     const startY = event.clientY;
@@ -129,17 +127,26 @@
       accountDrag = null;
       accountDropTarget = null;
       if (commit && current?.active && current.overId && current.overId !== current.id) {
-        void reorderAccounts(current.id, current.overId);
+        reorderAccounts(current.id, current.overId);
       }
+      // The click that follows a drag on the same header is eaten; any other is not.
+      if (current?.active) setTimeout(() => (suppressNextAccountClick = false), 0);
     };
 
     const onUp = () => finish(true);
     const onCancel = () => finish(false);
+    const onKey = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.key !== "Escape" || !accountDrag?.active) return;
+      keyEvent.preventDefault();
+      keyEvent.stopPropagation();
+      finish(false);
+    };
 
     const cleanup = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey, true);
       stopAccountDrag = null;
     };
 
@@ -147,6 +154,7 @@
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey, true);
   }
 
   async function saveAccountEdit(
