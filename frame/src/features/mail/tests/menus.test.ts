@@ -177,11 +177,12 @@ describe("folder menu", () => {
 });
 
 describe("account menu", () => {
-  test("lists refresh, collapse or expand, settings and a dangerous remove", () => {
+  test("lists refresh, collapse or expand, filter rules, settings and a dangerous remove", () => {
     const open = accountMenu({ name: "Work", collapsed: false });
     expect(ids(open)).toEqual([
       "account.refresh",
       "account.toggle",
+      "account.rules",
       "account.settings",
       "account.remove",
     ]);

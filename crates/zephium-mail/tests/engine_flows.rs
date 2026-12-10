@@ -784,6 +784,7 @@ async fn rules_mark_flag_and_move_only_new_inbox_mail_of_the_account() {
         contains: contains.into(),
         action,
         folder: folder.map(Into::into),
+        enabled: true,
     };
     let rules = vec![
         rule(

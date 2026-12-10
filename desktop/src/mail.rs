@@ -493,6 +493,14 @@ pub(crate) struct MailRuleV1 {
     #[serde(default)]
     #[specta(optional)]
     pub(crate) folder: Option<String>,
+    /// False keeps the rule but never runs it. Absent means on.
+    #[serde(default = "rule_on")]
+    #[specta(optional)]
+    pub(crate) enabled: Option<bool>,
+}
+
+fn rule_on() -> Option<bool> {
+    Some(true)
 }
 
 /// A parsed `mailto:` link: only the fields a compose window starts with.
@@ -1165,6 +1173,7 @@ fn rule_in(rule: &MailRuleV1) -> Rule {
             MailRuleActionV1::Flag => RuleAction::Flag,
         },
         folder: rule.folder.clone(),
+        enabled: rule.enabled.unwrap_or(true),
     }
 }
 
@@ -1182,6 +1191,7 @@ fn rule_out(rule: &Rule) -> MailRuleV1 {
             RuleAction::Flag => MailRuleActionV1::Flag,
         },
         folder: rule.folder.clone(),
+        enabled: Some(rule.enabled),
     }
 }
 
@@ -1454,6 +1464,15 @@ async fn refresh_folders(
                     }
                     live = fresh;
                 }
+            }
+        }
+    }
+    if let Some((MailChangeKindV1::NewMail, folder, _, arrived)) = change.as_ref() {
+        let old = before.iter().find(|old| old.path == *folder);
+        let now = live.iter().find(|candidate| candidate.path == *folder);
+        if let (Some(old), Some(now)) = (old, now) {
+            if let Some(arrival) = arrival_range(&account.id, folder, old, now, *arrived) {
+                note_arrival(arrival);
             }
         }
     }
@@ -4338,6 +4357,170 @@ async fn open_mailto(app: &tauri::AppHandle, url: &str) -> bool {
     true
 }
 
+/// Fork (T-710, DEC-066): new Inbox mail announced to the frame, kept here so
+/// a toast's Mark all read button acts on exactly the batch it counted. Only
+/// UID ranges are kept; the toast itself shows a count and nothing else.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Arrival {
+    account: String,
+    folder: String,
+    validity: u32,
+    /// First new UID; the range ends before `end`.
+    first: u32,
+    end: u32,
+    /// Messages the `NewMail` event announced for this range.
+    count: u32,
+}
+
+/// Arrivals kept while no toast took them.
+const MAX_ARRIVALS: usize = 64;
+/// UIDs one Mark all read sets, newest first; a larger range keeps its newest.
+const MAX_BATCH_UIDS: usize = 1000;
+
+static ARRIVALS: Mutex<Vec<Arrival>> = Mutex::new(Vec::new());
+
+/// The range a `NewMail` refresh announced, when UIDVALIDITY held and both
+/// UIDNEXT values are known.
+fn arrival_range(
+    account: &str,
+    folder: &str,
+    old: &MailFolderRecord,
+    now: &mail::Folder,
+    count: u32,
+) -> Option<Arrival> {
+    let (Some(first), Some(end)) = (old.uid_next, now.uid_next) else {
+        return None;
+    };
+    let validity = now.uid_validity?;
+    if old.uid_validity != Some(validity) || end <= first || count == 0 || first == 0 {
+        return None;
+    }
+    Some(Arrival {
+        account: account.to_owned(),
+        folder: folder.to_owned(),
+        validity,
+        first,
+        end,
+        count,
+    })
+}
+
+fn note_arrival(arrival: Arrival) {
+    if let Ok(mut kept) = ARRIVALS.lock() {
+        push_arrival(&mut kept, arrival);
+    }
+}
+
+fn push_arrival(kept: &mut Vec<Arrival>, arrival: Arrival) {
+    if kept.len() >= MAX_ARRIVALS {
+        kept.remove(0);
+    }
+    kept.push(arrival);
+}
+
+/// Takes the newest arrivals that add up to the `count` the frame's toast
+/// shows. Older ones were never shown in a toast (Mail was in front, or
+/// alerts were off) and are dropped, so a button never reaches them.
+pub(crate) fn take_arrivals(count: u32) -> Vec<Arrival> {
+    let Ok(mut kept) = ARRIVALS.lock() else {
+        return Vec::new();
+    };
+    split_batch(std::mem::take(&mut *kept), count)
+}
+
+fn split_batch(kept: Vec<Arrival>, count: u32) -> Vec<Arrival> {
+    let mut batch = Vec::new();
+    let mut counted = 0u32;
+    for arrival in kept.into_iter().rev() {
+        if counted >= count {
+            break;
+        }
+        counted = counted.saturating_add(arrival.count);
+        batch.push(arrival);
+    }
+    batch
+}
+
+/// The UIDs a batch marks, grouped by account and folder, newest first and
+/// at most [`MAX_BATCH_UIDS`] in all.
+fn batch_uids(batch: &[Arrival]) -> Vec<(String, String, u32, Vec<u32>)> {
+    let mut groups: Vec<(String, String, u32, Vec<u32>)> = Vec::new();
+    let mut left = MAX_BATCH_UIDS;
+    for arrival in batch {
+        if left == 0 {
+            break;
+        }
+        let uids: Vec<u32> = (arrival.first..arrival.end).rev().take(left).collect();
+        left -= uids.len();
+        match groups.iter_mut().find(|(account, folder, validity, _)| {
+            *account == arrival.account
+                && *folder == arrival.folder
+                && *validity == arrival.validity
+        }) {
+            Some((_, _, _, known)) => known.extend(uids),
+            None => groups.push((
+                arrival.account.clone(),
+                arrival.folder.clone(),
+                arrival.validity,
+                uids,
+            )),
+        }
+    }
+    for (_, _, _, uids) in &mut groups {
+        uids.sort_unstable();
+        uids.dedup();
+    }
+    groups
+}
+
+/// A toast's Mark all read: marks exactly its batch read on the server, then
+/// reads the folders again so the badge follows. Refused while a private
+/// window is in front, while Mail is off, or when UIDVALIDITY changed since.
+pub(crate) fn mark_batch_read_from_toast(app: &tauri::AppHandle, batch: &[Arrival]) {
+    if crate::private_window::private_in_front() || shutdown_started(app) || !enabled() {
+        return;
+    }
+    let groups = batch_uids(batch);
+    if groups.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let runtime = runtime();
+        let mut done = true;
+        for (account_id, folder, validity, uids) in groups {
+            let Ok(account) = load_account(&account_id).await else {
+                done = false;
+                continue;
+            };
+            let (id, path) = (account.id.clone(), folder.clone());
+            let saved = db(move |cache| cache.folders(&id))
+                .await
+                .ok()
+                .and_then(|folders| folders.into_iter().find(|known| known.path == path));
+            if saved.and_then(|known| known.uid_validity) != Some(validity) {
+                done = false;
+                continue;
+            }
+            for chunk in uids.chunks(zephium_mail::imap::MAX_UIDS_PER_COMMAND) {
+                let marked = runtime
+                    .engine
+                    .set_flag(&account, &folder, chunk, FlagKind::Seen, true)
+                    .await;
+                done &= marked.is_ok();
+                if marked.is_ok() {
+                    let (id, path, chunk) = (account.id.clone(), folder.clone(), chunk.to_vec());
+                    let _ =
+                        db(move |cache| cache.update_flag_bit(&id, &path, &chunk, FLAG_SEEN, true))
+                            .await;
+                }
+            }
+            let _ = refresh_folders(&app, &runtime, &account).await;
+        }
+        log("toast_mark_read", done);
+    });
+}
+
 /// A new-mail toast was clicked: asks Mail to show the inboxes and switches to
 /// the Mail mode. Refused while a private window is in front.
 pub(crate) fn show_inbox_from_toast(app: &tauri::AppHandle) {
@@ -4476,6 +4659,79 @@ mod tests {
             "only the inbox raises NewMail"
         );
         assert_eq!(classify(&[], &new_mail), None);
+    }
+
+    #[test]
+    fn an_arrival_is_the_announced_uid_range_and_needs_a_steady_uidvalidity() {
+        let old = record("INBOX", 10, 1, 9);
+        let now = folder("INBOX", 13, 4, 12);
+        let arrival = arrival_range("acc-1", "INBOX", &old, &now, 3).expect("range");
+        assert_eq!((arrival.first, arrival.end, arrival.count), (10, 13, 3));
+        let mut reset = now.clone();
+        reset.uid_validity = Some(2);
+        assert_eq!(arrival_range("acc-1", "INBOX", &old, &reset, 3), None);
+        assert_eq!(
+            arrival_range("acc-1", "INBOX", &old, &folder("INBOX", 10, 1, 9), 3),
+            None
+        );
+        let mut unknown = now.clone();
+        unknown.uid_next = None;
+        assert_eq!(arrival_range("acc-1", "INBOX", &old, &unknown, 3), None);
+        assert_eq!(arrival_range("acc-1", "INBOX", &old, &now, 0), None);
+    }
+
+    fn arrival(account: &str, first: u32, end: u32, count: u32) -> Arrival {
+        Arrival {
+            account: account.into(),
+            folder: "INBOX".into(),
+            validity: 1,
+            first,
+            end,
+            count,
+        }
+    }
+
+    #[test]
+    fn a_toast_takes_the_newest_arrivals_its_count_adds_up_to_and_drops_older_ones() {
+        let kept = vec![
+            arrival("acc-1", 1, 3, 2),
+            arrival("acc-1", 3, 4, 1),
+            arrival("acc-2", 7, 9, 2),
+        ];
+        assert_eq!(
+            split_batch(kept.clone(), 3),
+            vec![arrival("acc-2", 7, 9, 2), arrival("acc-1", 3, 4, 1)]
+        );
+        assert_eq!(
+            split_batch(kept.clone(), 1),
+            vec![arrival("acc-2", 7, 9, 2)]
+        );
+        assert!(split_batch(kept, 0).is_empty());
+        let mut bounded = Vec::new();
+        for n in 0..(MAX_ARRIVALS as u32 + 5) {
+            push_arrival(&mut bounded, arrival("acc-1", n + 1, n + 2, 1));
+        }
+        assert_eq!(bounded.len(), MAX_ARRIVALS);
+        assert_eq!(bounded[0].first, 6, "the oldest were dropped");
+    }
+
+    #[test]
+    fn a_batch_marks_its_own_uids_grouped_per_folder_and_bounded() {
+        let groups = batch_uids(&[
+            arrival("acc-1", 10, 13, 3),
+            arrival("acc-2", 4, 5, 1),
+            arrival("acc-1", 13, 14, 1),
+        ]);
+        assert_eq!(
+            groups,
+            vec![
+                ("acc-1".into(), "INBOX".into(), 1, vec![10, 11, 12, 13]),
+                ("acc-2".into(), "INBOX".into(), 1, vec![4]),
+            ]
+        );
+        let huge = batch_uids(&[arrival("acc-1", 1, 5001, 5000)]);
+        assert_eq!(huge[0].3.len(), MAX_BATCH_UIDS);
+        assert_eq!(huge[0].3.last(), Some(&5000), "the newest are kept");
     }
 
     fn label(path: &str) -> mail::Folder {
@@ -5414,8 +5670,10 @@ mod tests {
             contains: "  invoice ".into(),
             action: MailRuleActionV1::Move,
             folder: Some("Bills".into()),
+            enabled: Some(false),
         };
         let rule = rule_in(&wire);
+        assert!(!rule.enabled, "the switch crosses the boundary");
         assert_eq!(rule.contains, "invoice", "the text is trimmed");
         assert_eq!(
             rule_out(&rule),

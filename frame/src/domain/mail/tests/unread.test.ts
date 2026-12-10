@@ -128,14 +128,14 @@ describe("MailUnread", () => {
     unread.receive(arrival("a2", 1));
     unread.receive({ ...arrival("a1", 0), kind: "counts" });
     await vi.waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
-    expect(alert).toHaveBeenCalledWith(m.mail_toast_title(), m.mail_toast_many({ count: 3 }));
+    expect(alert).toHaveBeenCalledWith(m.mail_toast_title(), m.mail_toast_many({ count: 3 }), 3);
   });
 
   test("a single arrival is worded as one message", async () => {
     const { unread, alert } = store();
     unread.receive(arrival("a1", 1));
     await vi.waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
-    expect(alert).toHaveBeenCalledWith(m.mail_toast_title(), m.mail_toast_one());
+    expect(alert).toHaveBeenCalledWith(m.mail_toast_title(), m.mail_toast_one(), 1);
   });
 
   test("no alert while the person is already on Mail in a focused window", async () => {

@@ -120,6 +120,7 @@ export function accountMenu(ctx: AccountMenuContext): MailMenuEntry[] {
         ? m.mail_account_expand({ name: ctx.name })
         : m.mail_account_collapse({ name: ctx.name }),
     ),
+    item("account.rules", m.mail_menu_rules()),
     item("account.settings", m.mail_menu_account_settings()),
     item("account.remove", m.mail_menu_remove_account(), { danger: true }),
   ];

@@ -198,8 +198,8 @@ test("stored rules load in order and a new rule is saved exactly as typed", asyn
   await page.getByLabelText("Text to look for").nth(1).fill("Newsletter");
   await page.getByRole("button", { name: "Save rules" }).click();
   expect(native.setRules).toHaveBeenCalledExactlyOnceWith("acc-1", [
-    { field: "from", contains: "boss", action: "flag", folder: null },
-    { field: "from", contains: "Newsletter", action: "mark_read", folder: null },
+    { field: "from", contains: "boss", action: "flag", folder: null, enabled: true },
+    { field: "from", contains: "Newsletter", action: "mark_read", folder: null, enabled: true },
   ]);
   await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
 });
@@ -218,7 +218,7 @@ test("a move rule needs a folder, and choosing one enables saving", async () => 
   await page.getByRole("option", { name: "Archive" }).click();
   await page.getByRole("button", { name: "Save rules" }).click();
   expect(native.setRules).toHaveBeenCalledWith("acc-1", [
-    { field: "from", contains: "invoice", action: "move", folder: "Archive" },
+    { field: "from", contains: "invoice", action: "move", folder: "Archive", enabled: true },
   ]);
 });
 
@@ -239,9 +239,32 @@ test("rules are reordered and removed, and a refused save is reported", async ()
   await page.getByRole("button", { name: "Save rules" }).click();
   await expect.element(page.getByRole("alert")).toHaveTextContent(/Could not save the rules/u);
   expect(native.setRules).toHaveBeenCalledWith("acc-1", [
-    { field: "subject", contains: "two", action: "mark_read", folder: null },
+    { field: "subject", contains: "two", action: "mark_read", folder: null, enabled: true },
   ]);
   await expect.element(page.getByText("Saved", { exact: true })).not.toBeInTheDocument();
+});
+
+test("a rule can be switched off and on without losing it, and is saved off", async () => {
+  native.rules.mockResolvedValue(
+    ok([
+      { field: "from", contains: "one", action: "flag", folder: null, enabled: false },
+      { field: "subject", contains: "two", action: "mark_read", folder: null },
+    ]),
+  );
+  native.setRules.mockResolvedValue(ok(null));
+  editor();
+  const first = page.getByRole("switch", { name: "Rule 1 on" });
+  const second = page.getByRole("switch", { name: "Rule 2 on" });
+  await expect.element(first).not.toBeChecked();
+  await expect.element(second).toBeChecked();
+  await expect.element(page.getByLabelText("Text to look for").first()).toHaveValue("one");
+  await second.click();
+  await expect.element(second).not.toBeChecked();
+  await page.getByRole("button", { name: "Save rules" }).click();
+  expect(native.setRules).toHaveBeenCalledExactlyOnceWith("acc-1", [
+    { field: "from", contains: "one", action: "flag", folder: null, enabled: false },
+    { field: "subject", contains: "two", action: "mark_read", folder: null, enabled: false },
+  ]);
 });
 
 test("a rule list that cannot be read says why and offers a retry", async () => {

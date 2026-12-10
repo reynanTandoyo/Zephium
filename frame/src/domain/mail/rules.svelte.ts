@@ -13,6 +13,8 @@ export type RuleDraft = {
   contains: string;
   action: MailRuleActionV1;
   folder: string;
+  /** A switched-off rule stays in the list but never runs. */
+  enabled: boolean;
 };
 
 export type RuleProblem = "empty" | "too_long" | "no_folder";
@@ -61,6 +63,7 @@ export class MailRules {
       contains: rule.contains,
       action: rule.action,
       folder: rule.folder ?? "",
+      enabled: rule.enabled ?? true,
     };
   }
 
@@ -90,7 +93,14 @@ export class MailRules {
     if (this.full) return;
     this.rules = [
       ...this.rules,
-      { key: this.next++, field: "from", contains: "", action: "mark_read", folder: "" },
+      {
+        key: this.next++,
+        field: "from",
+        contains: "",
+        action: "mark_read",
+        folder: "",
+        enabled: true,
+      },
     ];
     this.saved = false;
   }
@@ -129,6 +139,7 @@ export class MailRules {
       contains: rule.contains.trim(),
       action: rule.action,
       folder: rule.action === "move" ? rule.folder : null,
+      enabled: rule.enabled,
     }));
     const outcome = await callMail(
       () => commands.mailSetRules(account, wire),

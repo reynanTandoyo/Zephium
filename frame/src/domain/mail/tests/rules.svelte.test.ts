@@ -78,13 +78,34 @@ test("rules are edited, reordered and bounded locally, and saved exactly as show
   expect(rules.rules.map((r) => r.contains)).toEqual(["invoice", "  boss "]);
   expect(await rules.save()).toBe(true);
   expect(host.setRules).toHaveBeenCalledExactlyOnceWith("acc-1", [
-    { field: "subject", contains: "invoice", action: "move", folder: "Bills" },
-    { field: "from", contains: "boss", action: "flag", folder: null },
+    { field: "subject", contains: "invoice", action: "move", folder: "Bills", enabled: true },
+    { field: "from", contains: "boss", action: "flag", folder: null, enabled: true },
   ]);
   expect(rules.saved).toBe(true);
   rules.remove(first!.key);
   expect(rules.saved).toBe(false);
   expect(rules.rules).toHaveLength(1);
+  rules.dispose();
+});
+
+test("a rule saved before the switch existed loads as on, and switching it off is kept", async () => {
+  host.rules.mockReturnValue(
+    ok([
+      { field: "from", contains: "boss", action: "flag", folder: null },
+      { field: "to", contains: "me", action: "flag", folder: null, enabled: false },
+    ]),
+  );
+  host.setRules.mockReturnValue(ok(null));
+  const rules = new MailRules();
+  await rules.load("acc-1");
+  expect(rules.rules.map((r) => r.enabled)).toEqual([true, false]);
+  rules.update(rules.rules[0]!.key, { enabled: false });
+  expect(rules.saved).toBe(false);
+  expect(await rules.save()).toBe(true);
+  expect(host.setRules.mock.calls[0]![1].map((r: { enabled: boolean }) => r.enabled)).toEqual([
+    false,
+    false,
+  ]);
   rules.dispose();
 });
 

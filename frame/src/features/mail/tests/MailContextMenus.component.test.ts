@@ -38,6 +38,7 @@ const native = vi.hoisted(() => ({
   impact: vi.fn(),
   deleteFolder: vi.fn(),
   empty: vi.fn(),
+  rules: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -60,6 +61,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailFolderDeleteImpact: native.impact,
     mailDeleteFolder: native.deleteFolder,
     mailEmptyFolder: native.empty,
+    mailRules: native.rules,
     workAiApps: async () => ({ apps: aiState.apps }),
     settingGet: async (key: string) => aiState.settings[key] ?? null,
     settingSet: async () => ({ accepted: true, operation_id: null }),
@@ -695,6 +697,7 @@ test("the account menu offers rename, colour, refresh, collapse, settings and re
     "Account colour",
     "Check for new mail",
     "Collapse Work",
+    "Filter rules",
     "Account settings",
     "Remove account",
   ]);
@@ -736,6 +739,38 @@ test("Account settings opens Settings > Accounts from the menu", async () => {
   rightClick(accountHeader());
   await item("Account settings").click();
   expect(onopenaccounts).toHaveBeenCalledTimes(1);
+});
+
+test("Filter rules opens that account's rules over the reading pane; Close returns", async () => {
+  withMail(message(1));
+  native.rules.mockResolvedValue(
+    ok([{ field: "from", contains: "boss", action: "flag", folder: null }]),
+  );
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+
+  rightClick(accountHeader());
+  await item("Filter rules").click();
+  const sheet = page.getByRole("dialog", { name: "Filter rules" });
+  await expect.element(sheet).toBeVisible();
+  await expect.element(sheet.getByLabelText("Text to look for")).toHaveValue("boss");
+  expect(native.rules).toHaveBeenCalledWith("acc-1");
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect.element(sheet).not.toBeInTheDocument();
+});
+
+test("the Filter rules button beside Add account opens the rules too, and Escape closes them", async () => {
+  withMail(message(1));
+  native.rules.mockResolvedValue(ok([]));
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+
+  await page.getByRole("button", { name: "Filter rules" }).click();
+  const sheet = page.getByRole("dialog", { name: "Filter rules" });
+  await expect.element(sheet.getByText("No rules yet.")).toBeVisible();
+  expect(native.rules).toHaveBeenCalledWith("acc-1");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet).not.toBeInTheDocument();
 });
 
 test("Check for new mail reads the account's folders from the server", async () => {

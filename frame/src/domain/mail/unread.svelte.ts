@@ -50,7 +50,8 @@ export function newMailToast(count: number): { title: string; body: string } | n
 type Deps = {
   /** True while the person is looking at Mail in a focused window. */
   inFront: () => boolean;
-  alert: (title: string, body: string) => void;
+  /** `count` lets Rust give the toast a Mark all read button for that batch (T-710). */
+  alert: (title: string, body: string, count: number) => void;
   batchMs: number;
   /**
    * How long the count stays loaded after its last holder let go. A holder
@@ -65,8 +66,8 @@ const nativeDeps: Deps = {
   graceMs: HALT_GRACE_MS,
   inFront: () => document.hasFocus() && surface.modeOf(surface.currentPage()) === "mail",
   // A refused toast is not retried: the badge still shows the count.
-  alert: (title, body) => {
-    commands.mailNotifyNew(title, body).catch(() => {});
+  alert: (title, body, count) => {
+    commands.mailNotifyNew(title, body, count).catch(() => {});
   },
   batchMs: ALERT_BATCH_MS,
 };
@@ -219,7 +220,7 @@ export class MailUnread {
     if (count <= 0 || this.deps.inFront()) return;
     if (preferences.value("mail.notifications") === "false") return;
     const toast = newMailToast(count);
-    if (toast) this.deps.alert(toast.title, toast.body);
+    if (toast) this.deps.alert(toast.title, toast.body, count);
   }
 }
 

@@ -60,6 +60,14 @@ pub struct Rule {
     /// Destination folder path for a move.
     #[serde(default)]
     pub folder: Option<String>,
+    /// A switched-off rule is kept in the list but never runs (T-695).
+    /// Rules saved before the switch existed load as on.
+    #[serde(default = "rule_on")]
+    pub enabled: bool,
+}
+
+fn rule_on() -> bool {
+    true
 }
 
 /// Every account's rules, by account id.
@@ -179,7 +187,7 @@ pub fn plan_with(
 ) -> Plan {
     let mut plan = Plan::default();
     for rule in rules {
-        if !rule.matches(header) {
+        if !rule.enabled || !rule.matches(header) {
             continue;
         }
         match rule.action {
@@ -346,6 +354,7 @@ mod tests {
             contains: contains.into(),
             action,
             folder: folder.map(Into::into),
+            enabled: true,
         }
     }
 
@@ -378,6 +387,28 @@ mod tests {
             }
         );
         assert!(plan(&rules, &MessageHeader::default()).is_empty());
+    }
+
+    #[test]
+    fn a_switched_off_rule_is_skipped_and_old_rules_load_as_on() {
+        let mut off = rule(RuleField::From, "billing", RuleAction::Move, Some("Bills"));
+        off.enabled = false;
+        let rules = vec![
+            off,
+            rule(RuleField::Subject, "invoice", RuleAction::Flag, None),
+        ];
+        assert_eq!(
+            plan(&rules, &header()),
+            Plan {
+                mark_read: false,
+                flag: true,
+                move_to: None
+            }
+        );
+        let set = parse_rule_set(r#"{"acct":[{"field":"from","contains":"x","action":"flag"}]}"#);
+        assert!(set["acct"][0].enabled);
+        let saved = serialize_rule_set(&RuleSet::from([("acct".to_owned(), rules)])).unwrap();
+        assert!(!parse_rule_set(&saved)["acct"][0].enabled);
     }
 
     #[test]

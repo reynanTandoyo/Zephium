@@ -349,6 +349,7 @@ fn show_reminder(reminder: &Reminder, now: Timestamp, format: TimeFormat) {
         crate::focus_alerts::ToastAction {
             label: crate::menu_text::message("calendar_join", "Join"),
             on_click: Arc::new(move |app: &tauri::AppHandle| join_from_toast(app, &url)),
+            quiet: false,
         }
     });
     crate::focus_alerts::calendar_reminder(

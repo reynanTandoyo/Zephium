@@ -12,12 +12,15 @@
   import Button from "$shared/ui/Button";
   import Field from "$shared/ui/Field";
   import Select from "$shared/ui/Select";
+  import Switch from "$shared/ui/Switch";
   import { reasonText } from "../lib/text";
 
-  let { store }: { store: MailStore } = $props();
+  // `initial` picks the account when opened from that account's menu (T-702).
+  let { store, initial = "" }: { store: MailStore; initial?: string } = $props();
 
   const rules = new MailRules();
-  let account = $state("");
+  // svelte-ignore state_referenced_locally
+  let account = $state(initial);
 
   onDestroy(() => rules.dispose());
 
@@ -92,8 +95,20 @@
     {#if !rules.rules.length}<p class="muted">{m.mail_rules_empty()}</p>{/if}
     <ol>
       {#each rules.rules as rule, index (rule.key)}
-        <li aria-label={m.mail_rule_number({ number: index + 1 })}>
-          <span class="if">{m.mail_rule_if()}</span>
+        <li
+          aria-label={m.mail_rule_number({ number: index + 1 })}
+          data-off={!rule.enabled || undefined}
+        >
+          <div class="head">
+            <span class="if">{m.mail_rule_if()}</span>
+            <Switch
+              label={m.mail_rule_enabled({ number: index + 1 })}
+              labelHidden
+              checked={rule.enabled}
+              onchange={(enabled) => rules.update(rule.key, { enabled })}
+              disabled={busy}
+            />
+          </div>
           <Select
             label={m.mail_rule_field()}
             labelHidden
@@ -215,9 +230,25 @@
   }
 
   .if {
-    grid-column: 1 / -1;
     color: var(--color-muted);
     font-size: var(--text-label);
+  }
+
+  .head {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  li > .if {
+    grid-column: 1 / -1;
+  }
+
+  /* A switched-off rule stays editable but reads as resting. */
+  li[data-off] > :not(.head) {
+    opacity: 0.6;
   }
 
   .bar {

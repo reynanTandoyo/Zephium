@@ -65,6 +65,9 @@ pub(crate) type OnClick = std::sync::Arc<dyn Fn(&tauri::AppHandle) + Send + Sync
 pub(crate) struct ToastAction {
     pub(crate) label: String,
     pub(crate) on_click: OnClick,
+    /// A quiet button does its work without bringing Zephium forward
+    /// (T-710: Mark all read).
+    pub(crate) quiet: bool,
 }
 
 /// What the toast's button reports as its argument; a click on the body
@@ -136,11 +139,13 @@ pub(crate) fn notify_with_action(
 }
 
 #[cfg(target_os = "windows")]
-fn activate(app: &tauri::AppHandle, click: Option<OnClick>) {
+fn activate(app: &tauri::AppHandle, click: Option<OnClick>, forward: bool) {
     if crate::shutdown_started(app) {
         return;
     }
-    crate::external_links::bring_forward(app);
+    if forward {
+        crate::external_links::bring_forward(app);
+    }
     if let Some(click) = click {
         click(app);
     }
@@ -184,10 +189,10 @@ mod windows {
         }
     }
 
-    fn clicked(click: Option<super::OnClick>) {
+    fn clicked(click: Option<super::OnClick>, forward: bool) {
         if let Some(app) = APP.get().cloned() {
             tauri::async_runtime::spawn(async move {
-                super::activate(&app, click);
+                super::activate(&app, click, forward);
             });
         }
     }
@@ -257,7 +262,9 @@ mod windows {
                         on_click.as_ref(),
                         action.as_ref().map(|action| &action.on_click),
                     );
-                    clicked(click.cloned());
+                    let quiet = arguments == super::ACTION_ARGUMENT
+                        && action.as_ref().is_some_and(|action| action.quiet);
+                    clicked(click.cloned(), !quiet);
                     Ok(())
                 },
             ))?;
@@ -426,20 +433,50 @@ const MAIL_TEXT_MAX: usize = 120;
 /// sender, subject or message body ever reaches this function.
 #[tauri::command]
 #[specta::specta]
-pub(crate) fn mail_notify_new(caller: tauri::WebviewWindow, title: String, body: String) {
+///
+/// `count` is the number the frame's batch adds up to. The backend keeps the
+/// batch's UIDs and gives the toast one Mark all read button for exactly
+/// those messages (T-710, DEC-066); the button never brings Zephium forward.
+pub(crate) fn mail_notify_new(
+    caller: tauri::WebviewWindow,
+    title: String,
+    body: String,
+    count: u32,
+) {
     if !super::authorize(&caller, super::CallerPolicy::Main, "mail_notify_new") {
         return;
     }
     let Some((title, body)) = mail_toast(&title, &body) else {
         return;
     };
+    let batch = crate::mail::take_arrivals(count);
+    let action = (!batch.is_empty()).then(|| ToastAction {
+        label: mark_read_label(&crate::menu_text::message(
+            "mail_toast_mark_read",
+            "Mark all read",
+        )),
+        on_click: std::sync::Arc::new(move |app: &tauri::AppHandle| {
+            crate::mail::mark_batch_read_from_toast(app, &batch);
+        }),
+        quiet: true,
+    });
     ask_to_notify();
-    notify(
+    notify_with_action(
         MAIL_ALERT,
         &title,
         &body,
         Some(std::sync::Arc::new(crate::mail::show_inbox_from_toast) as OnClick),
+        action,
     );
+}
+
+/// The Mark all read label as one short line.
+fn mark_read_label(text: &str) -> String {
+    calendar_line(text)
+        .unwrap_or_else(|| "Mark all read".to_owned())
+        .chars()
+        .take(ACTION_LABEL_MAX)
+        .collect()
 }
 
 /// The toast a mail batch shows, or nothing when the text is empty, too long
@@ -477,6 +514,7 @@ pub(crate) fn calendar_reminder(
         Some(ToastAction {
             label: label.chars().take(ACTION_LABEL_MAX).collect(),
             on_click: join.on_click,
+            quiet: false,
         })
     });
     ask_to_notify();
@@ -542,6 +580,30 @@ mod tests {
                 "<text>2 new messages &lt;b&gt;&amp;&lt;/b&gt;</text>",
                 "</binding></visual></toast>"
             )
+        );
+    }
+
+    #[test]
+    fn a_mail_toast_with_mark_all_read_carries_a_count_and_one_button_only() {
+        let (title, body) = mail_toast("New mail", "3 new messages").expect("short line");
+        let label = mark_read_label("Mark all read");
+        assert_eq!(
+            toast_xml_with_action(&title, &body, Some(&label)),
+            concat!(
+                "<toast><visual><binding template=\"ToastGeneric\">",
+                "<text>New mail</text><text>3 new messages</text>",
+                "</binding></visual>",
+                "<actions><action content=\"Mark all read\" ",
+                "arguments=\"action\" activationType=\"foreground\"/></actions>",
+                "</toast>"
+            )
+        );
+        // A translated label is one bounded line; an empty one falls back.
+        assert_eq!(mark_read_label("  Alle\nlesen "), "Alle lesen");
+        assert_eq!(mark_read_label("   "), "Mark all read");
+        assert_eq!(
+            mark_read_label(&"x".repeat(200)).chars().count(),
+            ACTION_LABEL_MAX
         );
     }
 

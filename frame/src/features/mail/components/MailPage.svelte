@@ -31,6 +31,7 @@
   import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
   import Forward01Icon from "@hugeicons/core-free-icons/Forward01Icon";
   import FolderTransferIcon from "@hugeicons/core-free-icons/FolderTransferIcon";
+  import FilterMailCircleIcon from "@hugeicons/core-free-icons/FilterMailCircleIcon";
   import MailOpen01Icon from "@hugeicons/core-free-icons/MailOpen01Icon";
   import MailReply01Icon from "@hugeicons/core-free-icons/MailReply01Icon";
   import MailReplyAll01Icon from "@hugeicons/core-free-icons/MailReplyAll01Icon";
@@ -89,6 +90,10 @@
   let sourceSeq = 0;
   let sourceOpener: HTMLElement | null = null;
   let sourceClose = $state<HTMLButtonElement | undefined>();
+  // Filter rules over the reading pane (T-702): the account to start with, or null when closed.
+  let rulesFor = $state<string | null>(null);
+  let rulesClose = $state<HTMLButtonElement | undefined>();
+  let rulesOpener: HTMLElement | null = null;
   let flash = $state<string | null>(null);
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -166,7 +171,7 @@
   );
   // The source view lives in the detail column, so it shows the column even with no message open (T-363).
   const detailShown = $derived(
-    store.compose !== null || store.open !== null || sourceView !== null,
+    store.compose !== null || store.open !== null || sourceView !== null || rulesFor !== null,
   );
   const title = $derived.by(() => {
     const current = store.current;
@@ -310,6 +315,29 @@
     void tick().then(() => {
       if (opener?.isConnected) opener.focus();
     });
+  }
+
+  /** Opens the filter rules for one account (or the first) over the reading pane. */
+  function openRules(account: string) {
+    rulesOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    rulesFor = account;
+    void tick().then(() => rulesClose?.focus());
+  }
+
+  function closeRules() {
+    rulesFor = null;
+    const opener = rulesOpener;
+    rulesOpener = null;
+    void tick().then(() => {
+      if (opener?.isConnected) opener.focus();
+    });
+  }
+
+  function rulesKeys(event: KeyboardEvent) {
+    // A Select or suggestion list closes itself first; only a plain Escape leaves.
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    event.preventDefault();
+    closeRules();
   }
 
   function sourceKeys(event: KeyboardEvent & { currentTarget: HTMLDivElement }) {
@@ -473,6 +501,9 @@
         return;
       case "account.toggle":
         folderFold.toggleAccount(account.id);
+        return;
+      case "account.rules":
+        openRules(account.id);
         return;
       case "account.settings":
         onopenaccounts?.();
@@ -645,6 +676,11 @@
             label={tip(m.mail_sync(), KEYS.sync)}
             pending={store.syncing}
             onclick={() => void store.sync()}
+          />
+          <IconButton
+            icon={FilterMailCircleIcon}
+            label={m.mail_menu_rules()}
+            onclick={() => openRules(store.selection.account)}
           />
           <IconButton
             icon={UserAdd01Icon}
@@ -912,6 +948,27 @@
             {/if}
           </div>
         {/if}
+        {#if rulesFor !== null}
+          <div
+            class="source rules-sheet"
+            role="dialog"
+            tabindex="-1"
+            aria-label={m.mail_menu_rules()}
+            onkeydown={rulesKeys}
+          >
+            <div class="source-head">
+              <span></span>
+              <Button bind:ref={rulesClose} variant="ghost" size="compact" onclick={closeRules}
+                >{m.panel_close()}</Button
+              >
+            </div>
+            <div class="rules-body">
+              {#await import("./RuleEditor.svelte") then { default: RuleEditor }}
+                <RuleEditor {store} initial={rulesFor} />
+              {/await}
+            </div>
+          </div>
+        {/if}
         {#if store.compose}
           <ComposePane
             {store}
@@ -1045,6 +1102,16 @@
     gap: 8px;
     padding: 12px 16px;
     background: var(--color-raised);
+  }
+
+  /* Filter rules (T-702) reuse the source sheet; the editor scrolls inside it. */
+  .rules-sheet {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .rules-body {
+    min-block-size: 0;
+    overflow: auto;
   }
 
   .source-head {
