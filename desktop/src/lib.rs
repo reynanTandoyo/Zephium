@@ -2072,6 +2072,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail::mail_attachment,
             mail::mail_save_attachments,
             mail::mail_attachment_preview,
+            mail::mail_export_eml,
             mail::mail_set_flags,
             mail::mail_move,
             mail::mail_create_folder,

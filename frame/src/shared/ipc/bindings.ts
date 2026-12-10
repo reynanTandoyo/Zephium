@@ -255,6 +255,11 @@ export const commands = {
 	 *  10 MiB. Any other kind answers `invalid_input`.
 	 */
 	mailAttachmentPreview: (account: string, folder: string, uid: number, part: number) => typedError<MailAttachmentPreviewV1, MailErrorV1>(__TAURI_INVOKE("mail_attachment_preview", { account, folder, uid, part })),
+	/**
+	 *  Saves one message as an `.eml` file where the person chooses. The bytes
+	 *  never reach the frame.
+	 */
+	mailExportEml: (account: string, folder: string, uid: number, subject: string) => typedError<MailSaveOutcomeV1, MailErrorV1>(__TAURI_INVOKE("mail_export_eml", { account, folder, uid, subject })),
 	/**  Sets or clears `\Seen`, `\Flagged` or `\Deleted` on messages. */
 	mailSetFlags: (account: string, folder: string, uids: number[], flag: MailFlagV1, on: boolean) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_set_flags", { account, folder, uids, flag, on })),
 	/**  Moves messages to another folder. */

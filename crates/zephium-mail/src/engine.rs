@@ -496,6 +496,12 @@ impl MailEngine {
         Ok(source_text(&raw))
     }
 
+    /// One message exactly as stored on the server, for an `.eml` export.
+    /// Bounded like every message fetch (`MAX_MESSAGE_BYTES`).
+    pub async fn raw_message(&self, account: &Account, folder: &str, uid: u32) -> Result<Vec<u8>> {
+        with_session!(self, account, |session| session.fetch_raw(folder, uid))
+    }
+
     /// Deletes messages: into Trash, or for good when already in Trash.
     ///
     /// When the account has no recognised Trash folder nothing is removed and

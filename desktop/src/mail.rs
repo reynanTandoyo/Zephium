@@ -4452,6 +4452,62 @@ pub(crate) async fn mail_copy(
     outcome.map_err(Into::into)
 }
 
+/// The file name an exported message is offered under: the cleaned subject
+/// (or "message") with an `.eml` extension.
+fn eml_name(subject: &str) -> String {
+    let base: String = subject.chars().take(80).collect();
+    let mut name = zephium_mail::mime::sanitize_filename(base.trim());
+    if name == "attachment" {
+        "message".clone_into(&mut name);
+    }
+    if !name.to_ascii_lowercase().ends_with(".eml") {
+        name.push_str(".eml");
+    }
+    name
+}
+
+/// Saves one message as an `.eml` file where the person chooses. The bytes
+/// never reach the frame.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_export_eml(
+    caller: WebviewWindow,
+    account: String,
+    folder: String,
+    uid: u32,
+    subject: String,
+) -> Reply<MailSaveOutcomeV1> {
+    use tauri_plugin_dialog::DialogExt;
+    let _permit = gate(&caller, "mail_export_eml")?;
+    let app = caller.app_handle().clone();
+    let outcome = async {
+        folder_path_input(&folder)?;
+        let account = load_account(&account).await?;
+        let bytes = runtime().engine.raw_message(&account, &folder, uid).await?;
+        let name = eml_name(&subject);
+        let picked = tokio::task::spawn_blocking(move || {
+            app.dialog()
+                .file()
+                .add_filter("Email message", &["eml"])
+                .set_file_name(&name)
+                .blocking_save_file()
+        })
+        .await
+        .map_err(|_| MailError::Internal)?;
+        let Some(path) = picked.and_then(|picked| picked.into_path().ok()) else {
+            return Ok(MailSaveOutcomeV1::Cancelled);
+        };
+        tokio::task::spawn_blocking(move || write_attachment(&path, &bytes))
+            .await
+            .map_err(|_| MailError::Internal)?
+            .map_err(|_| MailError::Internal)?;
+        Ok::<_, MailError>(MailSaveOutcomeV1::Saved)
+    }
+    .await;
+    log("export_eml", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
 /// One message as sent, for "View source". Bounded by the engine.
 #[tauri::command]
 #[specta::specta]
@@ -6534,5 +6590,16 @@ Bcc: x"
         assert_eq!(preview_kind(b"<html><script>"), None);
         assert_eq!(preview_kind(b"RIFF"), None);
         assert_eq!(preview_kind(b""), None);
+    }
+
+    #[test]
+    fn exported_message_names_are_clean_eml_files() {
+        assert_eq!(eml_name("Quarterly report"), "Quarterly report.eml");
+        assert_eq!(eml_name("Re: a/b\\c?"), "Re_ a_b_c_.eml");
+        assert_eq!(eml_name(""), "message.eml");
+        assert_eq!(eml_name("   "), "message.eml");
+        assert_eq!(eml_name("CON"), "_CON.eml");
+        assert_eq!(eml_name("saved.EML"), "saved.EML");
+        assert!(eml_name(&"x".repeat(500)).len() <= 84);
     }
 }

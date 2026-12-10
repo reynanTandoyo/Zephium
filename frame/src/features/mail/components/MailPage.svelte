@@ -62,6 +62,7 @@
   import { tooltip } from "$shared/ui/Tooltip";
   import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
+  import { printMessage } from "../lib/print";
   import FolderPrompt from "./FolderPrompt.svelte";
   import FolderTree from "./FolderTree.svelte";
   import MessageList from "./MessageList.svelte";
@@ -317,6 +318,23 @@
     }
   }
 
+  /** Prints one message (T-709): it is opened first, then its reading pane is printed. */
+  async function printOpen(target: MailRow) {
+    if (store.open?.row.key !== target.key || store.open.state !== "ready") {
+      await store.openRow(target);
+    }
+    if (store.open?.row.key !== target.key || store.open.state !== "ready") return;
+    await tick();
+    const pane = document.querySelector<HTMLElement>("[data-mail-reading]");
+    if (pane) printMessage(pane);
+  }
+
+  /** Saves one message as an .eml file through the native save dialog (T-709). */
+  async function exportEml(target: MailRow) {
+    const outcome = await store.exportEml(target);
+    if (outcome === "saved") flashNotice(m.mail_export_eml_saved());
+  }
+
   /** Opens the read-only source of one message; a newer request wins over an older answer. */
   async function viewSource(target: MailRow) {
     const seq = ++sourceSeq;
@@ -457,6 +475,12 @@
       }
       case "message.view_source":
         void viewSource(latest);
+        return;
+      case "message.print":
+        void printOpen(latest);
+        return;
+      case "message.export_eml":
+        void exportEml(latest);
         return;
     }
   }
@@ -1073,6 +1097,36 @@
 </section>
 
 <style>
+  /* Printing one message (T-709, lib/print.ts): only its copy reaches paper. */
+  :global([data-mail-print]) {
+    display: none;
+  }
+
+  @media print {
+    :global(html[data-mail-printing] body > :not([data-mail-print])) {
+      display: none;
+    }
+
+    :global(html[data-mail-printing]),
+    :global(html[data-mail-printing] body) {
+      overflow: visible;
+      block-size: auto;
+      color-scheme: light;
+      background: Canvas;
+    }
+
+    :global(html[data-mail-printing] [data-mail-print]) {
+      display: block;
+      color: CanvasText;
+      background: Canvas;
+    }
+
+    :global([data-mail-print] .pane) {
+      overflow: visible;
+      block-size: auto;
+    }
+  }
+
   .page {
     position: relative;
     display: flex;

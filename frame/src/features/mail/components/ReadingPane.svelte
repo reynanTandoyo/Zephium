@@ -343,7 +343,7 @@
   }
 </script>
 
-<article class="pane" aria-label={header?.subject || m.mail_no_subject()}>
+<article class="pane" data-mail-reading aria-label={header?.subject || m.mail_no_subject()}>
   {#if !open}
     <p class="empty">{m.mail_select_message()}</p>
   {:else if open.state === "loading"}
@@ -369,7 +369,11 @@
     </header>
 
     {#if thread && thread.rows.length > 1}
-      <section class="conversation" aria-label={m.mail_thread_count({ count: thread.rows.length })}>
+      <section
+        class="conversation"
+        data-print-skip
+        aria-label={m.mail_thread_count({ count: thread.rows.length })}
+      >
         <ol>
           {#each thread.rows.toSorted((a, b) => (a.message.date ?? 0) - (b.message.date ?? 0)) as row (row.key)}
             {#if row.key !== open.row.key}
@@ -409,7 +413,7 @@
     {/if}
 
     {#if rendered && imagesLeft > 0}
-      <div class="banner" role="status">
+      <div class="banner" data-print-skip role="status">
         {#if remote?.state === "failed"}
           <span>{m.mail_images_failed({ reason: reasonText(remote.error ?? "internal") })}</span>
         {:else if remote?.state === "ready"}
@@ -436,7 +440,7 @@
     {/if}
 
     {#if target}
-      <div class="target" role="alertdialog" aria-label={m.mail_link_target()}>
+      <div class="target" data-print-skip role="alertdialog" aria-label={m.mail_link_target()}>
         <span class="label">{m.mail_link_target()}</span>
         <code class="url">{target}</code>
         {#if targetMismatch}<span class="warn">{m.mail_link_mismatch()}</span>{/if}
@@ -507,7 +511,7 @@
     {/if}
 
     {#if links.length && rendered}
-      <details class="links" bind:open={linksOpen}>
+      <details class="links" data-print-skip bind:open={linksOpen}>
         <summary
           ><Icon icon={Link01Icon} size={14} /> {m.mail_links_title()} ({links.length})</summary
         >
@@ -581,7 +585,11 @@
           {/each}
         </ul>
         {#if preview}
-          <section class="preview" aria-label={m.mail_preview_label({ name: preview.name })}>
+          <section
+            class="preview"
+            data-print-skip
+            aria-label={m.mail_preview_label({ name: preview.name })}
+          >
             <div class="preview-head">
               <span class="file">{preview.name}</span>
               <IconButton

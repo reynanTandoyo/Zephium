@@ -30,6 +30,8 @@ describe("message menu", () => {
       "message.delete",
       "message.copy_sender",
       "message.view_source",
+      "message.print",
+      "message.export_eml",
     ]);
     expect(entries.filter((entry) => entry.kind === "separator")).toHaveLength(1);
     expect(items(entries).some((entry) => entry.id.includes("tab"))).toBe(false);
@@ -44,6 +46,8 @@ describe("message menu", () => {
       "message.copy",
       "message.copy_sender",
       "message.view_source",
+      "message.print",
+      "message.export_eml",
     ]) {
       expect(find(entries, id).disabled).toBeFalsy();
     }
@@ -64,6 +68,8 @@ describe("message menu", () => {
       "message.forward",
       "message.copy_sender",
       "message.view_source",
+      "message.print",
+      "message.export_eml",
     ]) {
       expect(find(entries, id).disabled).toBe(true);
     }

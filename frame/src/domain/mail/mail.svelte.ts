@@ -943,6 +943,21 @@ export class MailStore {
     return outcome.value;
   }
 
+  /** Saves one message as an `.eml` file where the person chooses (T-709). */
+  async exportEml(row: MailRow) {
+    const outcome = await callMail(
+      () => commands.mailExportEml(row.account, row.folder, row.message.uid, row.message.subject),
+      WRITE_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return null;
+    if (!outcome.ok) {
+      this.failedAction("open", outcome.error);
+      return null;
+    }
+    return outcome.value;
+  }
+
   /** The bytes of one image or PDF attachment for a preview; nothing is kept. */
   async attachmentPreview(
     row: MailRow,

@@ -64,6 +64,8 @@ export function messageMenu(ctx: MessageMenuContext): MailMenuEntry[] {
     SEPARATOR,
     item("message.copy_sender", m.mail_menu_copy_sender(), { disabled: several }),
     item("message.view_source", m.mail_menu_view_source(), { disabled: several }),
+    item("message.print", m.mail_menu_print(), { disabled: several }),
+    item("message.export_eml", m.mail_menu_export_eml(), { disabled: several }),
   ];
   if (ctx.ai) {
     // The same three actions as the toolbar's Ask AI menu (T-454), in a submenu.

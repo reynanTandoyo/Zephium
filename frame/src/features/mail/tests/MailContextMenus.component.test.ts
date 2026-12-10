@@ -29,6 +29,7 @@ const native = vi.hoisted(() => ({
   copy: vi.fn(),
   del: vi.fn(),
   source: vi.fn(),
+  exportEml: vi.fn(),
   watch: vi.fn(),
   markRead: vi.fn(),
   sync: vi.fn(),
@@ -52,6 +53,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailCopy: native.copy,
     mailDelete: native.del,
     mailSource: native.source,
+    mailExportEml: native.exportEml,
     mailWatch: native.watch,
     mailMarkFolderRead: native.markRead,
     mailSync: native.sync,
@@ -294,6 +296,46 @@ test("View source shows the message read-only with a copy button, and Escape clo
   await userEvent.keyboard("{Escape}");
   await expect.element(dialog).not.toBeInTheDocument();
   expect(document.activeElement).toBe(rowEl(1));
+});
+
+test("Print opens the message and prints only its copy, without controls, until the dialog closes", async () => {
+  withMail(message(1));
+  native.message.mockResolvedValue(ok(body(message(1), { text: "Print me" })));
+  let printed = "";
+  let buttons = -1;
+  let marked = false;
+  const print = vi.spyOn(window, "print").mockImplementation(() => {
+    const copy = document.querySelector("[data-mail-print]");
+    printed = copy?.textContent ?? "";
+    buttons = copy?.querySelectorAll("button").length ?? -1;
+    marked = document.documentElement.dataset.mailPrinting !== undefined;
+  });
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+
+  await openMenuOn(1);
+  await item("Print…").click();
+  await vi.waitFor(() => expect(print).toHaveBeenCalledOnce());
+  expect(printed).toContain("Subject 1");
+  expect(printed).toContain("Print me");
+  expect(buttons).toBe(0);
+  expect(marked).toBe(true);
+  // The copy stays only while the dialog is open.
+  window.dispatchEvent(new Event("afterprint"));
+  expect(document.querySelector("[data-mail-print]")).toBeNull();
+  expect(document.documentElement.dataset.mailPrinting).toBeUndefined();
+});
+
+test("Save as .eml hands the message to the native save dialog and says when it is saved", async () => {
+  withMail(message(1));
+  native.exportEml.mockResolvedValue(ok("saved"));
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+
+  await openMenuOn(1);
+  await item("Save as .eml…").click();
+  expect(native.exportEml).toHaveBeenCalledExactlyOnceWith("acc-1", "INBOX", 1, "Subject 1");
+  await expect.element(page.getByText("Message saved")).toBeVisible();
 });
 
 test("Reply opens the message and a reply draft, and sends nothing", async () => {
