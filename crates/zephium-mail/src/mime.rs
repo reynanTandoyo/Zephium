@@ -211,14 +211,278 @@ pub fn parse_list_header(header: &[u8], text_probe: Option<&[u8]>) -> Result<Mes
         .ok_or(MailError::Protocol)?;
     let mut parsed = header_from(&message, false);
     if let Some(probe) = text_probe {
-        parsed.snippet = snippet(message.body_text(0), message.body_html(0));
-        if snippet_looks_encoded(&parsed.snippet) {
-            if let Some(decoded) = decode_probe_snippet(header, probe) {
-                parsed.snippet = decoded;
+        // The own walker first (T-715): it follows boundaries, nested parts,
+        // transfer encodings and the declared charset over a cut-off probe.
+        parsed.snippet = match walk_probe_snippet(header, probe) {
+            Some(walked) => walked,
+            None => {
+                let mut fallback = snippet(message.body_text(0), message.body_html(0));
+                if snippet_looks_encoded(&fallback) || snippet_has_mime_junk(&fallback) {
+                    if let Some(decoded) = decode_probe_snippet(header, probe) {
+                        fallback = decoded;
+                    }
+                }
+                fallback
             }
+        };
+        parsed.snippet = repair_mojibake(&parsed.snippet);
+        if snippet_has_mime_junk(&parsed.snippet) {
+            parsed.snippet.clear();
         }
     }
     Ok(parsed)
+}
+
+/// The deepest nesting of multipart bodies the probe walker follows.
+const MAX_PROBE_DEPTH: usize = 4;
+
+/// What the headers of a message or part say about its body.
+#[derive(Debug, Default)]
+struct ProbePart {
+    /// `type/subtype`, lower case; empty means `text/plain`.
+    content_type: String,
+    boundary: Option<String>,
+    charset: Option<String>,
+    encoding: String,
+}
+
+/// Reads Content-Type (type, boundary, charset) and Content-Transfer-Encoding
+/// from a header block; folded lines are joined first.
+fn probe_part(block: &[u8]) -> ProbePart {
+    let text = String::from_utf8_lossy(block);
+    let mut unfolded = String::with_capacity(text.len());
+    for line in text.split('\n') {
+        let line = line.trim_end_matches('\r');
+        if line.starts_with([' ', '\t']) {
+            unfolded.push(' ');
+            unfolded.push_str(line.trim_start());
+        } else {
+            unfolded.push('\n');
+            unfolded.push_str(line);
+        }
+    }
+    let mut part = ProbePart::default();
+    for line in unfolded.lines() {
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        match name.trim().to_ascii_lowercase().as_str() {
+            "content-type" => {
+                let mut pieces = value.split(';');
+                part.content_type = pieces.next().unwrap_or("").trim().to_ascii_lowercase();
+                for piece in pieces {
+                    let Some((key, val)) = piece.split_once('=') else {
+                        continue;
+                    };
+                    let val = val.trim().trim_matches('"').to_owned();
+                    match key.trim().to_ascii_lowercase().as_str() {
+                        "boundary" if !val.is_empty() && val.len() <= 200 => {
+                            part.boundary = Some(val);
+                        }
+                        "charset" if !val.is_empty() && val.len() <= 45 => {
+                            part.charset = Some(val.to_ascii_lowercase());
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            "content-transfer-encoding" => {
+                part.encoding = value.trim().to_ascii_lowercase();
+            }
+            _ => {}
+        }
+    }
+    part
+}
+
+/// Splits a part into its header block and body at the first blank line;
+/// None when the probe ends inside the headers.
+fn split_part(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    if let Some(pos) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+        return Some((&bytes[..pos], &bytes[pos + 4..]));
+    }
+    bytes
+        .windows(2)
+        .position(|w| w == b"\n\n")
+        .map(|pos| (&bytes[..pos], &bytes[pos + 2..]))
+}
+
+/// The byte ranges of the parts between `--boundary` lines; the last one may
+/// be cut off by the end of the probe.
+fn multipart_parts<'a>(body: &'a [u8], boundary: &str) -> Vec<&'a [u8]> {
+    let delimiter = format!("--{boundary}");
+    let delimiter = delimiter.as_bytes();
+    let mut starts = Vec::new();
+    let mut at = 0;
+    while at + delimiter.len() <= body.len() {
+        let line_start = at == 0 || body[at - 1] == b'\n';
+        if line_start && body[at..].starts_with(delimiter) {
+            let after = at + delimiter.len();
+            if body[after..].starts_with(b"--") {
+                starts.push((at, None));
+                break;
+            }
+            let next_line = body[after..]
+                .iter()
+                .position(|b| *b == b'\n')
+                .map_or(body.len(), |p| after + p + 1);
+            starts.push((at, Some(next_line)));
+            at = next_line;
+            continue;
+        }
+        at += 1;
+    }
+    let mut parts = Vec::new();
+    for (index, (_, content)) in starts.iter().enumerate() {
+        let Some(content) = *content else {
+            break;
+        };
+        let end = starts.get(index + 1).map_or(body.len(), |(next, _)| *next);
+        let end = if end > content && body[..end].ends_with(b"\r\n") {
+            end - 2
+        } else if end > content && body[..end].ends_with(b"\n") {
+            end - 1
+        } else {
+            end
+        };
+        if end >= content {
+            parts.push(&body[content..end]);
+        }
+    }
+    parts
+}
+
+/// Finds the first readable text in a (possibly multipart) body: plain text
+/// first, then html.
+fn probe_text(part: ProbePart, body: &[u8], depth: usize) -> Option<(ProbePart, &[u8])> {
+    if part.content_type.starts_with("multipart/") {
+        let boundary = part.boundary.as_deref()?;
+        if depth >= MAX_PROBE_DEPTH {
+            return None;
+        }
+        let mut html = None;
+        for chunk in multipart_parts(body, boundary) {
+            let Some((head, inner)) = split_part(chunk) else {
+                continue;
+            };
+            let inner_part = probe_part(head);
+            if let Some((found, bytes)) = probe_text(inner_part, inner, depth + 1) {
+                if found.content_type == "text/html" {
+                    html.get_or_insert((found, bytes));
+                } else {
+                    return Some((found, bytes));
+                }
+            }
+        }
+        return html;
+    }
+    let kind = if part.content_type.is_empty() {
+        "text/plain"
+    } else {
+        part.content_type.as_str()
+    };
+    (kind == "text/plain" || kind == "text/html").then_some((part, body))
+}
+
+/// UTF-8 of a cut-off byte prefix: a character cut by the probe's end is
+/// dropped instead of turning the whole text into Latin-1.
+fn utf8_prefix(bytes: &[u8]) -> Option<String> {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Some(text.to_owned()),
+        Err(err) if err.error_len().is_none() => {
+            Some(String::from_utf8_lossy(&bytes[..err.valid_up_to()]).into_owned())
+        }
+        Err(_) => None,
+    }
+}
+
+fn decode_charset(bytes: &[u8], charset: Option<&str>) -> String {
+    match charset {
+        None | Some("utf-8" | "utf8" | "us-ascii" | "ascii") => {
+            utf8_prefix(bytes).unwrap_or_else(|| {
+                // Undeclared or mislabelled 8-bit text is most often Windows-1252.
+                mail_parser::decoders::charsets::map::charset_decoder(b"windows-1252")
+                    .map_or_else(|| String::from_utf8_lossy(bytes).into_owned(), |d| d(bytes))
+            })
+        }
+        Some(name) => {
+            match mail_parser::decoders::charsets::map::charset_decoder(name.as_bytes()) {
+                Some(decoder) => decoder(bytes),
+                None => String::from_utf8_lossy(bytes).into_owned(),
+            }
+        }
+    }
+}
+
+/// The snippet from the probe through the own MIME walker, or None when the
+/// probe holds no readable text part.
+fn walk_probe_snippet(header: &[u8], probe: &[u8]) -> Option<String> {
+    let probe = &probe[..probe.len().min(2048)];
+    let (part, body) = probe_text(probe_part(header), probe, 0)?;
+    let raw = match part.encoding.as_str() {
+        "quoted-printable" => decode_quoted_printable(body),
+        "base64" => decode_base64_prefix(body)?,
+        _ => body.to_vec(),
+    };
+    let text = decode_charset(&raw, part.charset.as_deref());
+    let result = if part.content_type == "text/html" || text.trim_start().starts_with('<') {
+        snippet(None, Some(Cow::Owned(text)))
+    } else {
+        snippet(Some(Cow::Owned(text)), None)
+    };
+    let declared = matches!(part.encoding.as_str(), "quoted-printable" | "base64");
+    if result.trim().is_empty()
+        || snippet_has_mime_junk(&result)
+        || (!declared && snippet_looks_encoded(&result))
+    {
+        // Undeclared encodings are left to the older heuristics.
+        return None;
+    }
+    Some(result)
+}
+
+/// MIME structure that leaked into a snippet: a boundary line or part headers.
+fn snippet_has_mime_junk(s: &str) -> bool {
+    let lower = s.to_ascii_lowercase();
+    lower.contains("------=_part")
+        || lower.contains("content-type:")
+        || lower.contains("content-transfer-encoding:")
+        || lower.trim_start().starts_with("--=")
+        || lower.contains("this is a multi-part message in mime format")
+}
+
+/// Windows-1252 bytes 0x80..=0x9F as the characters a UTF-8 text read as
+/// Windows-1252 shows ("We\u{e2}\u{20ac}\u{2122}ve").
+const CP1252_HIGH: [char; 32] = [
+    '\u{20ac}', '\u{81}', '\u{201a}', '\u{192}', '\u{201e}', '\u{2026}', '\u{2020}', '\u{2021}',
+    '\u{2c6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8d}', '\u{17d}', '\u{8f}',
+    '\u{90}', '\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}', '\u{2022}', '\u{2013}', '\u{2014}',
+    '\u{2dc}', '\u{2122}', '\u{161}', '\u{203a}', '\u{153}', '\u{9d}', '\u{17e}', '\u{178}',
+];
+
+/// Repairs UTF-8 that was read as Windows-1252 or Latin-1 somewhere on its
+/// way ("Weâ€™ve" becomes "We’ve"). Only a text made entirely of characters
+/// those charsets can hold, with a typical mojibake pair, and whose bytes are
+/// valid UTF-8 is changed; anything else stays as it is.
+fn repair_mojibake(s: &str) -> String {
+    if !(s.contains("\u{e2}\u{20ac}") || s.contains('\u{c3}') || s.contains('\u{c2}')) {
+        return s.to_owned();
+    }
+    let mut bytes = Vec::with_capacity(s.len());
+    for ch in s.chars() {
+        let code = u32::from(ch);
+        if code < 0x80 || (0xa0..=0xff).contains(&code) {
+            bytes.push(code as u8);
+        } else if let Some(index) = CP1252_HIGH.iter().position(|c| *c == ch) {
+            bytes.push(0x80 + index as u8);
+        } else {
+            return s.to_owned();
+        }
+    }
+    match utf8_prefix(&bytes) {
+        Some(fixed) if fixed.chars().count() < s.chars().count() => fixed,
+        _ => s.to_owned(),
+    }
 }
 
 fn has_qp_escape(s: &str) -> bool {
@@ -647,6 +911,63 @@ mod tests {
         )
         .unwrap();
         assert_eq!(raw_b64.snippet, "Dear John, please review this");
+    }
+
+    #[test]
+    fn multipart_probes_never_show_boundaries_or_part_headers() {
+        // 7bit parts: the boundary and part headers stayed in the snippet (T-715).
+        let header = b"Subject: T\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative;\r\n boundary=\"----=_Part_123_456.789\"\r\n\r\n";
+        let probe = b"------=_Part_123_456.789\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 7bit\r\n\r\nYour order has shipped.\r\n------=_Part_123_456.789\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<p>Your order";
+        let parsed = parse_list_header(header, Some(probe)).unwrap();
+        assert_eq!(parsed.snippet, "Your order has shipped.");
+
+        // Nested mixed > alternative, html only, preamble text first.
+        let header = b"Subject: T\r\nContent-Type: multipart/mixed; boundary=outer\r\n\r\n";
+        let probe = b"This is a multi-part message in MIME format.\r\n--outer\r\nContent-Type: multipart/alternative; boundary=\"inner\"\r\n\r\n--inner\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<div style=3D\"x\">Hello <b>Ann</b></div>";
+        let parsed = parse_list_header(header, Some(probe)).unwrap();
+        assert_eq!(parsed.snippet, "Hello Ann");
+
+        // A probe cut inside the part headers shows nothing rather than headers.
+        let header = b"Subject: T\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n";
+        let probe = b"--b\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Enc";
+        let parsed = parse_list_header(header, Some(probe)).unwrap();
+        assert!(
+            !snippet_has_mime_junk(&parsed.snippet),
+            "{}",
+            parsed.snippet
+        );
+    }
+
+    #[test]
+    fn a_character_cut_by_the_probe_end_does_not_turn_the_snippet_into_mojibake() {
+        let header = b"Subject: T\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n";
+        let mut probe = "We\u{2019}ve updated our terms \u{2014} gr\u{fc}\u{df}e"
+            .as_bytes()
+            .to_vec();
+        probe.extend_from_slice(&"\u{2019}".as_bytes()[..2]);
+        let parsed = parse_list_header(header, Some(&probe)).unwrap();
+        assert_eq!(
+            parsed.snippet,
+            "We\u{2019}ve updated our terms \u{2014} gr\u{fc}\u{df}e"
+        );
+    }
+
+    #[test]
+    fn declared_charsets_are_decoded_and_utf8_read_as_latin1_is_repaired() {
+        let header = b"Subject: T\r\nContent-Type: text/plain; charset=iso-8859-1\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n";
+        let parsed = parse_list_header(header, Some(b"Gr=FC=DFe aus K=F6ln")).unwrap();
+        assert_eq!(parsed.snippet, "Gr\u{fc}\u{df}e aus K\u{f6}ln");
+
+        assert_eq!(
+            repair_mojibake("We\u{e2}\u{20ac}\u{2122}ve got news for M\u{c3}\u{bc}ller"),
+            "We\u{2122}ve got news for M\u{fc}ller".replace('\u{2122}', "\u{2019}")
+        );
+        // Real Latin-1 text with an accent stays as it is.
+        assert_eq!(
+            repair_mojibake("Caf\u{e9} \u{c0} la carte"),
+            "Caf\u{e9} \u{c0} la carte"
+        );
+        assert_eq!(repair_mojibake("plain text"), "plain text");
     }
 
     const ICS: &str = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:u1\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
