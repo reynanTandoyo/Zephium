@@ -634,6 +634,30 @@ pub(crate) async fn calendar_events(
     outcome
 }
 
+/// Events in visible calendars whose title, notes, place or people contain
+/// `query`, each at its next (or latest) occurrence, at most 50 (T-717).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn calendar_search(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    query: String,
+) -> Result<CalendarEventsV1, CalendarError> {
+    let started = std::time::Instant::now();
+    let svc = service(&app, &caller, "calendar_search")?;
+    if query.len() > 4 * zephium_calendar::service::MAX_SEARCH_CHARS {
+        return Err(CalendarError::InvalidInput);
+    }
+    let outcome = run_blocking_events(move || svc.search(&query, Timestamp::now())).await;
+    // The words searched for are never written down; only the outcome and time.
+    write_diagnostic(format_args!(
+        "calendar: command=search ok={} ms={}",
+        outcome.is_ok(),
+        started.elapsed().as_millis()
+    ));
+    outcome
+}
+
 /// Creates an event in a writable calendar.
 #[tauri::command]
 #[specta::specta]

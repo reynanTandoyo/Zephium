@@ -46,6 +46,7 @@ const native = vi.hoisted(() => ({
   discard: vi.fn(),
   cancel: vi.fn(),
   takeOpen: vi.fn(),
+  search: vi.fn(),
 }));
 
 const ok = <T>(data: T) => ({ status: "ok" as const, data });
@@ -75,6 +76,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     oauthDiscardGrant: native.discard,
     oauthCancelSignIn: native.cancel,
     calendarTakeOpenRequest: native.takeOpen,
+    calendarSearch: native.search,
     runCommand: async () => ({ accepted: true, operation_id: null }),
   });
 });
@@ -1073,4 +1075,37 @@ test("a new event asked for by Mail opens the editor with its title and notes (T
   expect(newEvent.pending()).toBeNull();
   // Nothing is saved until the person saves it.
   expect(native.create).not.toHaveBeenCalled();
+});
+
+test("search lists matching events and opens the chosen one on its day (T-717)", async () => {
+  const later = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 40);
+  const budget = occurrence({
+    uid: "budget",
+    summary: "Budget review",
+    location: "Room 4",
+    start: `${dayKey(later)}T15:00:00`,
+    end: `${dayKey(later)}T16:00:00`,
+  });
+  native.server.events = [...native.server.events, budget];
+  native.search.mockResolvedValue(ok({ occurrences: [budget], truncated: false }));
+  const screen = await setup();
+  const before = screen.container.querySelector<HTMLElement>(".toolbar")!.getBoundingClientRect();
+  await screen.getByRole("searchbox", { name: "Search events" }).fill("budget");
+  await vi.waitFor(() => expect(native.search).toHaveBeenLastCalledWith("budget"));
+  const results = screen.getByRole("listbox", { name: "Matching events" });
+  await expect.element(results.getByRole("option", { name: /Budget review/u })).toBeVisible();
+  // The results hang over the page: the toolbar keeps its size.
+  expect(screen.container.querySelector<HTMLElement>(".toolbar")!.getBoundingClientRect()).toEqual(
+    before,
+  );
+  await results.getByRole("option", { name: /Budget review/u }).click();
+  await expect.element(screen.getByRole("heading", { name: "Budget review" })).toBeVisible();
+  await expect.element(results).not.toBeInTheDocument();
+});
+
+test("search says when nothing matches", async () => {
+  native.search.mockResolvedValue(ok({ occurrences: [], truncated: false }));
+  const screen = await setup();
+  await screen.getByRole("searchbox", { name: "Search events" }).fill("nothing here");
+  await expect.element(screen.getByText("No events match.")).toBeVisible();
 });

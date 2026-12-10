@@ -136,6 +136,11 @@ export const commands = {
 	 *  calendars, bounded in count and range.
 	 */
 	calendarEvents: (from: string, to: string) => typedError<CalendarEventsV1, CalendarError>(__TAURI_INVOKE("calendar_events", { from, to })),
+	/**
+	 *  Events in visible calendars whose title, notes, place or people contain
+	 *  `query`, each at its next (or latest) occurrence, at most 50 (T-717).
+	 */
+	calendarSearch: (query: string) => typedError<CalendarEventsV1, CalendarError>(__TAURI_INVOKE("calendar_search", { query })),
 	/**  Creates an event in a writable calendar. */
 	calendarCreateEvent: (calendar: string, draft: CalendarEventDraftV1) => typedError<CalendarEventRefV1, CalendarError>(__TAURI_INVOKE("calendar_create_event", { calendar, draft })),
 	/**

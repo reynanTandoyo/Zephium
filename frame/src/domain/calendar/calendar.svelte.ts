@@ -3,6 +3,7 @@ import type {
   CalendarDiscoveryV1,
   CalendarError,
   CalendarEventDraftV1,
+  CalendarEventsV1,
   CalendarOccurrenceV1,
   CalendarV1,
 } from "$shared/ipc/bindings";
@@ -218,6 +219,11 @@ export const deleteOccurrence = (calendar: string, uid: string, recurrenceId: st
   run("delete", () => call(() => commands.calendarDeleteOccurrence(calendar, uid, recurrenceId)));
 
 /** Deletes the event; a recurring event is deleted as a whole series. */
+/** Events in visible calendars matching `query` by title, notes, place or
+ *  people, each at its next (or latest) occurrence (T-717). Read only. */
+export const search = (query: string): Promise<CalendarResult<CalendarEventsV1>> =>
+  call(() => commands.calendarSearch(query));
+
 export const deleteEvent = (calendar: string, uid: string) =>
   run("delete", () => call(() => commands.calendarDeleteEvent(calendar, uid)));
 

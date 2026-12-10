@@ -13260,14 +13260,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-713 · Add one-click Mail to Calendar event and Task conversion
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T00:20+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: mail
 - accept: ReadingPane toolbar/context menu offers Create Event and Create Task actions pre-filled from the selected email subject, body, and link.
-- verify: Verify Mail-to-Event and Mail-to-Task actions in component tests.
+- verify: cd frame && ./node_modules/.bin/vitest run --project component src/features/mail/tests/MailToEventTask.component.test.ts
+- verified: 2026-12-11
+- commit: d99d7173d
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — Message menu Create event…/Add as task; Calendar editor opens prefilled via calendar-link newEvent. check+build+component tests.
 
 ### T-714 · Keep integrated Mail Compose/Reader default and add Pop-out in new window button
 - status: open
@@ -13302,8 +13304,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Fold button in the folder column header; slim 52px rail with New, Sync, All inboxes and role folders; choice kept in localStorage. MailSidebarRail + MailBottomBlock component tests pass; frame check 1924 pass.
 
 ### T-717 · Add Calendar global event search bar (title, notes, location, attendee)
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T00:36+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · area: calendar
 - accept: CalendarPage header includes a search bar that queries all synced calendars by title, notes, location, or attendee and jumps to the selected event's date.
 - verify: Run Calendar search unit and component tests.

@@ -56,6 +56,7 @@
   import AgendaList from "./AgendaList.svelte";
   import CalendarList from "./CalendarList.svelte";
   import EventDetails from "./EventDetails.svelte";
+  import EventSearch from "./EventSearch.svelte";
   import EventEditor from "./EventEditor.svelte";
   import MiniMonth from "./MiniMonth.svelte";
   import MonthGrid from "./MonthGrid.svelte";
@@ -468,6 +469,7 @@
       <IconButton icon={ArrowRight01Icon} label={m.calendar_next()} onclick={() => step(1)} />
       <h1>{title}</h1>
       <span class="status" role="status">{loading ? m.calendar_loading() : ""}</span>
+      <EventSearch />
       <SegmentedControl
         label={m.calendar_views()}
         options={viewOptions}

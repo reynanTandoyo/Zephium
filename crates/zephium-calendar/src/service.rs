@@ -36,6 +36,26 @@ pub use invite::{
 
 /// Most occurrences returned by one query.
 pub const MAX_OCCURRENCES_PER_QUERY: usize = 5_000;
+/// Most events a calendar search returns (T-717).
+pub const MAX_SEARCH_RESULTS: usize = 50;
+/// The longest search text, in characters.
+pub const MAX_SEARCH_CHARS: usize = 200;
+
+/// Whether an event, or one of its changed occurrences, mentions `needle`
+/// (already lower-case) in its title, notes, place, organizer or attendees.
+fn search_matches(event: &Event, needle: &str) -> bool {
+    let has = |text: &str| text.to_lowercase().contains(needle);
+    let person = |p: &crate::model::Person| has(&p.email) || p.name.as_deref().is_some_and(has);
+    has(&event.summary)
+        || has(&event.description)
+        || has(&event.location)
+        || event.organizer.as_ref().is_some_and(person)
+        || event.attendees.iter().any(person)
+        || event
+            .overrides
+            .iter()
+            .any(|over| search_matches(over, needle))
+}
 /// Longest range one query may cover.
 pub const MAX_QUERY_DAYS: i64 = 366 * 5;
 /// Most accounts and subscriptions together.
@@ -549,6 +569,77 @@ impl CalendarService {
         keyed.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.summary.cmp(&b.1.summary)));
         out.occurrences = keyed.into_iter().map(|(_, item)| item).collect();
         Ok(out)
+    }
+
+    /// Events in visible calendars whose title, notes, place, organizer or
+    /// attendees contain `query` (case-insensitive), each as its next
+    /// occurrence from `now`, or its latest one when all are past (T-717).
+    /// Coming events are listed first, soonest first, then past ones, latest
+    /// first; at most [`MAX_SEARCH_RESULTS`]. Occurrences are looked for a year
+    /// back and two years ahead.
+    pub fn search(&self, query: &str, now: Timestamp) -> Result<CalendarEventsV1> {
+        let needle = query.trim().to_lowercase();
+        if needle.is_empty() || needle.chars().count() > MAX_SEARCH_CHARS {
+            return Err(CalendarError::InvalidInput);
+        }
+        let from = now - SignedDuration::from_hours(24 * 366);
+        let to = now + SignedDuration::from_hours(24 * 366 * 2);
+        let inner = self.lock();
+        let mut upcoming: Vec<(Timestamp, crate::api::CalendarOccurrenceV1)> = Vec::new();
+        let mut past: Vec<(Timestamp, crate::api::CalendarOccurrenceV1)> = Vec::new();
+        let mut walk = recur::MAX_WALKED_PER_QUERY;
+        let mut truncated = false;
+        for calendar in inner.state.calendars.iter().filter(|c| c.visible) {
+            let Some(cache) = inner.caches.get(&calendar.id) else {
+                continue;
+            };
+            for resource in cache.resources.values() {
+                for event in &resource.events {
+                    if !search_matches(event, &needle) {
+                        continue;
+                    }
+                    let expansion =
+                        recur::expand_within(event, from, to, MAX_OCCURRENCES_PER_EVENT, &mut walk);
+                    truncated |= expansion.truncated;
+                    let next = expansion
+                        .occurrences
+                        .iter()
+                        .find(|occurrence| occurrence.start.to_utc() >= now);
+                    let chosen = next.or_else(|| expansion.occurrences.last());
+                    let Some(occurrence) = chosen else {
+                        continue;
+                    };
+                    let at = occurrence.start.to_utc();
+                    let wire = occurrence_wire(
+                        occurrence,
+                        &calendar.id,
+                        calendar.color.as_deref(),
+                        calendar.read_only,
+                        event,
+                    );
+                    if at >= now {
+                        upcoming.push((at, wire));
+                    } else {
+                        past.push((at, wire));
+                    }
+                }
+            }
+        }
+        upcoming.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.summary.cmp(&b.1.summary)));
+        past.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.summary.cmp(&b.1.summary)));
+        let mut occurrences: Vec<_> = upcoming
+            .into_iter()
+            .chain(past)
+            .map(|(_, item)| item)
+            .collect();
+        if occurrences.len() > MAX_SEARCH_RESULTS {
+            occurrences.truncate(MAX_SEARCH_RESULTS);
+            truncated = true;
+        }
+        Ok(CalendarEventsV1 {
+            occurrences,
+            truncated,
+        })
     }
 
     /// Reminders from visible calendars whose alarms fall within a day either

@@ -1246,3 +1246,38 @@ fn a_lone_instance_is_listed_as_one_occurrence_of_a_series() {
     assert!(!wire.recurring);
     assert!(wire.recurrence_id.is_none());
 }
+
+#[tokio::test]
+async fn search_finds_an_event_by_its_words_at_its_next_or_latest_occurrence() {
+    let h = signed_in_on(harness(), series_report("\"e1\"")).await;
+    h.service.sync_all().await;
+    // Mid-series: the next day's occurrence, case-insensitive.
+    let found = h
+        .service
+        .search("  PLAN ", utc("2026-01-14T12:00:00Z"))
+        .expect("search");
+    assert_eq!(found.occurrences.len(), 1);
+    assert_eq!(found.occurrences[0].summary, "Planning");
+    assert_eq!(found.occurrences[0].start, "2026-01-15T08:00:00Z");
+    // After the series: its last occurrence.
+    let later = h
+        .service
+        .search("planning", utc("2026-03-01T00:00:00Z"))
+        .expect("search");
+    assert_eq!(later.occurrences[0].start, "2026-01-16T08:00:00Z");
+    assert!(h
+        .service
+        .search("budget", utc("2026-01-14T12:00:00Z"))
+        .expect("search")
+        .occurrences
+        .is_empty());
+    assert!(matches!(
+        h.service.search("   ", utc("2026-01-14T12:00:00Z")),
+        Err(CalendarError::InvalidInput)
+    ));
+    let long = "x".repeat(crate::service::MAX_SEARCH_CHARS + 1);
+    assert!(h
+        .service
+        .search(&long, utc("2026-01-14T12:00:00Z"))
+        .is_err());
+}
