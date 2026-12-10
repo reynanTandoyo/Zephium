@@ -484,3 +484,8 @@
 {"time":"2026-12-09T21:59:02+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-061","event":"created","detail":"approved"}
 {"time":"2026-12-09T22:07:54+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-062","event":"created","detail":"approved"}
 {"time":"2026-12-09T22:08:44+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-063","event":"created","detail":"approved"}
+{"time":"2026-12-10T08:40:38+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-064","event":"created","detail":"approved"}
+{"time":"2026-12-10T08:40:38+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-060","event":"superseded","detail":"by DEC-064"}
+{"time":"2026-12-10T08:40:38+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-065","event":"created","detail":"approved"}
+{"time":"2026-12-10T08:40:38+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-066","event":"created","detail":"approved"}
+{"time":"2026-12-10T08:40:38+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-067","event":"created","detail":"approved"}

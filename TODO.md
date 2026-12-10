@@ -3222,18 +3222,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A table per manager and function is in docs/fork-password-managers.md; every failure has its own task.
 - note (2026-12-01, claude-main): added
 
-### T-650 · Fix Bitwarden passkey popout rendering blank in a chrome-extension:// tab on Windows
+### T-650 · Fix Bitwarden chrome-extension:// tabs (Unlock account, login, passkey popout) rendering blank on Windows
 - status: open
 - owner: —
-- priority: P1 · difficulty: 3 · type: bug · area: crates/zephium-webext
+- priority: P0 · difficulty: 3 · type: bug · area: crates/zephium-webext
 - milestone: T-173
 - why: User QA on Windows (2026-12-08, GitHub login): clicking "Sign in with a passkey" caused Bitwarden to open a `chrome-extension://nngceckbapebfimnlniiiahkandclblb/...` tab that rendered a blank dark-navy vertical box instead of the passkey prompt UI.
 - summary: Investigate why Bitwarden's passkey/FIDO2 popout page renders blank when opened in a `chrome-extension://` tab on WebView2 (likely missing `chrome.windows` / popout API surface in `crates/zephium-webext/src/windows/worker-compat.js` or WebView2 extension popout handling) and fix or shim the required extension API.
 - depends: T-180
-- accept: Clicking "Sign in with a passkey" on GitHub with Bitwarden unlocked either renders Bitwarden's passkey prompt cleanly or falls back without leaving a blank extension tab.
+- accept: Bitwarden's Unlock account / login tab and the GitHub Sign in with a passkey popout (chrome-extension://nngceckbapebfimnlniiiahkandclblb/...) render the Bitwarden UI and complete sign-in, with no blank or blurred content area and no crash.
 - note (2026-12-08, agent): added from user Windows QA screenshot (`media_1796767176586_7e155878.png`)
 - note (2026-12-09, reynan-claude): Remains open: blocked on live Windows WebView2 DevTools inspection of Bitwarden passkey popout tab (AGENTS.md forbids launching installed Zephium or personal profiles).
 - note (2026-12-09, reynan-claude): Live WebView2 Bitwarden probe confirmed popup/index.html#/default-password-manager-prompt and #/fido2 render cleanly once privacy-compat.js is present (no JS errors, hasPrivacy: true); remaining open only for live GitHub passkey sign-in QA.
+- note (2026-12-10, reynan-claude): Merged T-691 (P0, added 2026-12-10: blank Unlock account/login tab) into this task; priority raised to P0 to match. Still needs the live check in Zephium Custom on Windows.
 
 ### T-651 · Fix Bitwarden inline autofill suggestions on form fields not appearing on Windows
 - status: done
@@ -12972,6 +12973,355 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): added
 - note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
 - note (2026-12-09, reynan-claude): done
+
+### T-690 · Fix mail account click-and-drag reordering in WebView2 (pointer events)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · area: mail
+- accept: Click-and-drag on a mail account header in the Mail sidebar reorders accounts reliably on Windows WebView2 and persists the new order.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/FolderTreeFold.component.test.ts
+- note (2026-12-10, reynan-claude): added
+
+### T-691 · Fix blank Bitwarden chrome-extension:// unlock/login tab in WebView2
+- status: dropped
+- owner: —
+- priority: P0 · difficulty: 3 · area: extensions
+- accept: Opening Bitwarden login/unlock (chrome-extension://nngceckbapebfimnlniiiahkandclblb/...) renders the Bitwarden UI inside the tab/popup instead of a blank blurred content area.
+- verify: Verify in live Zephium Custom on Windows that Bitwarden Unlock account / login renders its UI and completes sign-in without blank view or crash.
+- note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): dropped — duplicate of T-650 (same Bitwarden chrome-extension:// blank tab, DEC-062); merged into T-650
+
+### T-692 · Weekly repeat defaults to Mon-Fri; drop the Every weekday preset
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · area: calendar
+- summary: Repeat dropdown shows Never, Daily, Weekly, Monthly, Yearly, Custom. Weekly starts with Mon-Fri checked and Sat/Sun unchecked (DEC-064).
+- files: frame/src/features/calendar/components/RecurrenceFields.svelte,frame/src/domain/calendar/draft.ts,frame/src/features/calendar/tests/RecurrenceFields.component.test.ts
+- accept: The Repeat dropdown has no Every weekday option; choosing Weekly shows the seven day boxes with M T W T F checked and S S unchecked; an existing weekly Mon-Fri rule shows as Weekly with those days checked; the weekly case is covered by RecurrenceFields component tests.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/RecurrenceFields.component.test.ts
+- note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): DEC-064 replaces DEC-060's Every weekday preset. Also remove the selectValue mapping that labels weekly Mon-Fri as weekdays (RecurrenceFields.svelte:31-38), and the hard-coded English 'Every weekday' label (:26).
+
+### T-693 · Add sidebar mini play bar for active background media (YouTube, YT Music, Spotify)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · area: media
+- accept: When a background tab or pinned app is playing audio/video, a compact mini play bar appears in the sidebar showing the track/video thumbnail, title/artist, and play/pause, previous, and next controls (plus click to jump to the playing tab).
+- verify: Verify in component tests and live Zephium on Windows with YouTube/Spotify playback while switched to another tab or mode.
+- note (2026-12-10, reynan-claude): added
+
+### T-694 · Make readable floating surfaces opaque (menus, context menus, popovers, tooltips); keep blur only for decorative backdrops
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · area: frame/src/shared/ui
+- summary: Menus and other floating surfaces with text are see-through and unreadable over Mail. Make them opaque everywhere and keep translucency only for backdrops with nothing to read (DEC-065).
+- files: frame/src/shared/ui/Menu/surface.css,frame/src/shared/ui/Menu/material.ts,frame/src/shared/ui/Menu/tests
+- accept: Every menu, context menu, dropdown, popover and tooltip over Mail, Calendar, pages and lists has an opaque background (alpha 1, no backdrop blur) in light and dark themes; window backdrop/sidebar glass may stay translucent; a component test lists each floating surface and asserts its computed material, replacing the MenuMaterial test's blur expectation.
+- verify: Inspect Mail message/folder/account right-click menus in dark and light themes and run MailContextMenus component tests.
+- note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): DEC-065. Upstream surface.css:15-21 makes menus translucent on purpose; :28-33 already has the opaque variant (data-menu-material=opaque) because WebView2 cannot blur reliably. Inventory every floating surface first, then decide each with the test. Keep the upstream edit minimal (fork rule: record it in the CLAUDE.md fork table).
+
+### T-695 · Add Mail auto-filter rules UI (move, flag, mark read by sender/subject/to)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · area: mail
+- accept: Users can open Mail Filter Rules (from Mail settings or folder/sidebar) to create, edit, reorder, enable/disable, and delete automatic incoming mail rules (matching From/To/Subject and applying Move to folder, Flag, or Mark as read) backed by zephium-mail rules.
+- verify: Verify rule creation/editing/execution in Mail unit/component tests and live Zephium.
+- note (2026-12-10, reynan-claude): added
+
+### T-696 · Add hover tooltip to Ask AI button in Mail reader toolbar
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · area: mail
+- accept: Hovering the sparkle Ask AI button in the Mail message toolbar shows a clear tooltip matching the sibling toolbar buttons (e.g. Delete, Archive, Flag).
+- verify: Verify in Mail component tests / live Zephium that the Ask AI toolbar button shows a tooltip on hover.
+- note (2026-12-10, reynan-claude): added
+
+### T-697 · Split Add Cc and Bcc composer button into separate CC and BCC buttons
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · area: mail
+- accept: The To row in ComposePane shows separate CC and BCC toggle buttons that independently reveal/focus the Cc and Bcc recipient fields.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/Compose.component.test.ts
+- note (2026-12-10, reynan-claude): added
+
+### T-698 · Add rich-text formatting toolbar + Markdown/Code/LaTeX support to Mail composer
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · area: mail
+- accept: ComposePane provides a clean rich-text formatting toolbar (headings, bold, italic, underline, strikethrough, text/highlight colour, lists, blockquote, alignment, links, inline code, code blocks, LaTeX math rendering, and Rich Text <-> Markdown mode toggle) and sends clean multipart/alternative HTML + plain-text emails.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/Compose.component.test.ts and cargo test -p zephium-mail --locked
+- note (2026-12-10, reynan-claude): added
+
+### T-699 · Support Plain text, Markdown, and HTML per-account Mail signatures
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · area: mail
+- accept: AccountEditor lets each mail account choose signature format (Plain text / Markdown / HTML) with live preview, ComposePane swaps signatures when switching From account, and rich signatures render cleanly in sent multipart/alternative emails.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/AccountEditorLayout.component.test.ts src/features/mail/tests/Compose.component.test.ts
+- note (2026-12-10, reynan-claude): added
+
+### T-700 · Add cross-folder global Mail search with operators (from:, to:, subject:, has:attachment, date)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · area: mail
+- accept: Mail search can search across all folders and accounts at once and supports from:, to:, subject:, has:attachment, before:, and after: operators.
+- verify: Run zephium-mail search tests and Mail search component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-701 · Add Saved Searches / Smart Virtual Folders in Mail sidebar
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · area: mail
+- accept: Users can save a Mail search/filter query as a pinned virtual folder in FolderTree (e.g. All Flagged, Unread Work).
+- verify: Verify saved search creation, persistence, and live results in Mail component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-702 · Add direct Message Filter Rules shortcut in Mail header / folder menu
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · area: mail
+- accept: Users can open RuleEditor directly from the Mail header/folder menu without hunting through Settings.
+- verify: Verify in Mail component tests that clicking Filters opens the filter rules view.
+- note (2026-12-10, reynan-claude): added
+
+### T-703 · Add Mail Contacts / Address Book with recipient autocomplete in Compose
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · area: mail
+- accept: Previously emailed recipients and saved contacts autocomplete in To/CC/BCC fields with name and email suggestions, plus basic contact management.
+- verify: Verify autocomplete suggestions and keyboard selection in Compose component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-704 · Support drag-and-drop and clipboard image paste attachments + top Attachments bar in ComposePane
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · area: mail
+- accept: Dropping files or pasting screenshots into ComposePane attaches/embeds them, and attachments appear cleanly in a top header bar above the editor.
+- verify: Run Compose component tests for drag-and-drop and clipboard paste attachments.
+- note (2026-12-10, reynan-claude): added
+
+### T-705 · Add auto-save Drafts and unsent discard confirmation in ComposePane
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · area: mail
+- accept: ComposePane periodically auto-saves drafts to the server Drafts folder and prompts before discarding an unsaved/dirty draft.
+- verify: Verify draft auto-save and discard prompt in Mail unit and component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-706 · Add Undo Send delay toast and Send Later scheduling in Mail
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · area: mail
+- accept: Sending shows a brief Undo Send toast (cancelling SMTP dispatch if clicked) and supports scheduling a message to send later.
+- verify: Verify Undo Send cancellation and scheduled send queue in zephium-mail and component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-707 · Add full inline Conversation / Thread view with collapsible quoted replies in ReadingPane
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · area: mail
+- accept: Threaded conversations expand/collapse messages inline in ReadingPane with quoted history folded behind a toggle.
+- verify: Verify thread expansion and quoted-text folding in ReadingPane component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-708 · Add Save All attachments and inline PDF/image attachment preview in ReadingPane
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · area: mail
+- accept: ReadingPane provides a Save all attachments action and inline preview for PDF and image attachments.
+- verify: Verify attachment preview and save-all command in Mail component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-709 · Add Print and Export (.eml / PDF) for Mail messages
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · area: mail
+- accept: ReadingPane toolbar/menu lets users print a formatted email or export it as .eml or PDF.
+- verify: Verify .eml export and print/PDF trigger in Mail component and desktop tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-710 · Add a Mark all read button to the count-only new-mail toast
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · area: desktop/src,frame/src/domain/mail
+- summary: New-mail toasts and the unread badge already work (T-0033). Add one Mark all read button that marks only that batch's messages read; toasts stay count-only (DEC-066).
+- files: desktop/src/focus_alerts.rs,desktop/src/mail.rs,frame/src/domain/mail/unread.svelte.ts
+- accept: A new-mail toast on Windows shows the count and one Mark all read button; pressing it marks exactly that batch's messages read and updates the unread badge; clicking the toast still opens the Inbox; the toast never contains a sender, subject or body; unit tests cover the toast XML and the batch action.
+- verify: Verify notification dispatch and unread badge state in zephium-mail/desktop tests.
+- note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): Scope narrowed by DEC-066: no per-message Reply/Delete buttons (privacy rule in the CLAUDE.md T-0033 row). Batch ids stay in the backend. ToastAction currently allows one button (focus_alerts.rs:61-68), enough here; T-726 needs several.
+
+### T-711 · Add Snooze / Remind-me later for Mail messages
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · area: mail
+- accept: Users can snooze an email until a chosen date/time, hiding it from Inbox until the snooze time arrives.
+- verify: Verify snooze scheduling and resurface behavior in zephium-mail and component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-712 · Add OpenPGP / S/MIME encryption, signing, verification, and decrypted search
+- status: open
+- owner: —
+- priority: P2 · difficulty: 5 · area: mail
+- accept: Users can import/manage PGP keys, sign/encrypt outgoing mail, decrypt/verify incoming PGP/S/MIME messages, and search decrypted content.
+- verify: Verify PGP encrypt/decrypt/sign/verify round-trips in zephium-mail tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-713 · Add one-click Mail to Calendar event and Task conversion
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · area: mail
+- accept: ReadingPane toolbar/context menu offers Create Event and Create Task actions pre-filled from the selected email subject, body, and link.
+- verify: Verify Mail-to-Event and Mail-to-Task actions in component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-714 · Keep integrated Mail Compose/Reader default and add Pop-out in new window button
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · area: mail
+- accept: New message and ReadingPane stay integrated in Mail by default, and a Pop-out button in their header opens the draft or message in a dedicated standalone Zephium OS window synced with the same profile Mail store.
+- verify: Verify integrated default behavior in Mail tests and standalone pop-out window launch on Windows.
+- note (2026-12-10, reynan-claude): added
+
+### T-715 · Fix remaining MIME boundary (------=_Part_), raw base64, and UTF-8 mojibake (Weâ€™ve) Mail snippets
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · area: mail
+- accept: MessageList never shows MIME boundaries (------=_Part_...), raw base64 probes, or UTF-8-as-Latin-1 mojibake in snippets, including refreshing stale cached snippets.
+- verify: Add regression tests in crates/zephium-mail/src/mime.rs and run cargo test -p zephium-mail --locked.
+- note (2026-12-10, reynan-claude): added
+
+### T-716 · Add Mail left-sidebar collapse/compact toggle while preserving 3-column layout
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · area: mail
+- accept: MailPage keeps the clean 3-column layout (Accounts/Folders | Message List | Reading/Compose Pane) and adds a toggle button to collapse/compact the left folder sidebar into a slim icon rail (persisted across sessions).
+- verify: Verify left sidebar toggle, layout stability, and persistence in Mail component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-717 · Add Calendar global event search bar (title, notes, location, attendee)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · area: calendar
+- accept: CalendarPage header includes a search bar that queries all synced calendars by title, notes, location, or attendee and jumps to the selected event's date.
+- verify: Run Calendar search unit and component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-718 · Add Calendar event Guests / Invitees, RSVP statuses, and invite sending
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · area: calendar
+- accept: EventEditor lets users add/remove attendee emails, EventDetails displays RSVP statuses (Yes/No/Maybe), and Google/Microsoft/CalDAV sync sends invitations and updates.
+- verify: Run zephium-calendar invite tests and CalendarPage component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-719 · Add Google Calendar-style quick-create popover with natural language date/time parsing
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · area: calendar
+- accept: Clicking a time slot can open a compact inline quick-create bubble supporting quick title + time/natural language input (e.g. tomorrow 3pm) with an option to expand into full EventEditor.
+- verify: Run quick-create and natural language parser unit/component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-720 · Add Year view (12-month overview), custom N-day view, and Go-to-Date picker
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · area: calendar
+- accept: CalendarPage supports a 12-month Year view, configurable multi-day view, and a Go-to-Date jump control.
+- verify: Run Calendar views component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-721 · Add configurable Working Hours and Out-of-Office / Focus Time event types
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · area: calendar
+- accept: Users can configure working days and hours in Calendar settings (reflected in grid shading) and create Out-of-Office or Focus Time blocks.
+- verify: Run WorkingHoursGrid and settings unit/component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-722 · Add secondary World Clock timezone column and per-event timezone picker
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · area: calendar
+- accept: TimeGrid optionally shows a secondary timezone column next to the hour gutter, and EventEditor lets users choose an explicit IANA timezone per event.
+- verify: Run timezone formatting and CalendarTimeFormat component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-723 · Add Duplicate Event action and Move-to-Calendar support in EventEditor/EventDetails
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · area: calendar
+- accept: Users can duplicate an existing event in one click or change an event's target calendar cleanly.
+- verify: Verify duplicate and calendar-move behavior in Calendar component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-724 · Add Tasks side-by-side drawer and drag-to-schedule Time Blocking on Calendar grid
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · area: calendar
+- accept: Users can open Zephium Tasks beside the Calendar grid and drag a task onto any time slot to schedule a linked time block.
+- verify: Verify task drag-to-schedule and Task-Event link in Calendar component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-725 · Add multiple reminders per event and custom reminder snooze presets (5m, 15m, 1h)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · area: calendar
+- accept: EventEditor supports adding/removing multiple reminders on CalDAV/Google events, and firing reminders offer 5m, 15m, and 1h snooze options.
+- verify: Run zephium-calendar reminders tests and EventEditor component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-726 · Add native OS notification quick actions for Calendar reminders (Join, Snooze, Open)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · area: calendar
+- accept: Native Windows/macOS reminder notifications surface Join meeting, Snooze, and Open event actions.
+- verify: Verify reminder notification payload and action dispatch in desktop/calendar tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-727 · Add per-calendar custom color picker and rename from Calendar sidebar
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · area: calendar
+- accept: Each calendar in CalendarList has a menu/control to change its color and display name without leaving CalendarPage.
+- verify: Verify calendar color/name update in CalendarList component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-728 · Add .ics file drag-and-drop import, .ics export, and printable Calendar view
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · area: calendar
+- accept: Users can drag/open .ics files to import events, export events/calendars as .ics, and print or save the current Calendar view as PDF.
+- verify: Run zephium-calendar ical tests and import/export component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-729 · Add one-click Video Call link (Meet/Zoom/Teams/personal room) toggle in EventEditor
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · area: calendar
+- accept: EventEditor offers a quick Add video call action that attaches a Google Meet/Teams link (where supported) or user-configured personal meeting URL.
+- verify: Verify video call link attachment in EventEditor component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-730 · Add Google Calendar-style keyboard shortcuts (t, d/w/m/a, c, n/p, Backspace) and ? help overlay
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · area: calendar
+- accept: Single-key Calendar shortcuts (when not typing in inputs) switch views, step dates, jump to Today, open New event, and ? displays the shortcuts overlay.
+- verify: Run Calendar keyboard navigation component tests.
+- note (2026-12-10, reynan-claude): added
+
+### T-731 · Make links and CTA buttons (e.g. Sign in) directly clickable inside Mail HTML ReadingPane
+- status: open
+- owner: —
+- priority: P0 · difficulty: 2 · area: mail
+- summary: Links and buttons inside HTML mail are inert today. Make a click open the link in a new Zephium tab, asking only when the visible text names a different address than the target (DEC-067).
+- files: frame/src/features/mail/components/ReadingPane.svelte,frame/src/domain/mail/sanitize.ts,frame/src/features/mail/tests,docs/fork-mail-reading-pane.md,CLAUDE.md
+- accept: Clicking a link or CTA button (e.g. Sign in) inside an HTML email opens its real address in a new Zephium tab; hover shows the address; a link whose text shows a different web address than its target asks first; no mail script runs and the sanitiser keeps its allow-list; component tests cover click, mismatch prompt and malformed links; CLAUDE.md Mail UI row and docs/fork-mail-reading-pane.md describe the shadow-root reading pane.
+- verify: Verify clicking HTML <a> links inside ReadingPane opens the confirmation/browser tab in Mail component tests and live Zephium.
+- note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): DEC-067. The reading pane renders in a shadow root since 49ab4e758 (not the sandbox iframe the docs describe); links keep data-zephium-link=<index> (sanitize.ts:416-431), so a click handler on the html host can resolve rendered.links[i]. No CSP change needed.
 
 ## Done
 

@@ -2,7 +2,7 @@
 # DEC-060 · Add rich custom recurrence options (weekdays, nth weekday, last day of month) without clutter
 
 - kind: decision
-- status: approved
+- status: superseded
 - created: 2026-12-09T21:56:21+01:00
 - author: reynan
 - via: reynan-claude
@@ -10,8 +10,11 @@
 - valid-from: 2026-12-09T21:56:21+01:00
 - topic: calendar
 - code: frame/src/features/calendar/components/RecurrenceFields.svelte, crates/zephium-calendar
+- valid-until: 2026-12-10T08:40:38+01:00
+- superseded-by: DEC-064
 - history: 2026-12-09T21:56:21+01:00 reynan via reynan-claude: created
 - history: 2026-12-09T21:56:21+01:00 reynan via reynan-claude: approved
+- history: 2026-12-10T08:40:38+01:00 reynan via reynan-claude: superseded — by DEC-064
 
 ## Decision
 
