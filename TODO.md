@@ -12981,6 +12981,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Click-and-drag on a mail account header in the Mail sidebar reorders accounts reliably on Windows WebView2 and persists the new order.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/FolderTreeFold.component.test.ts
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): Draft committed in 51f4e45ad and on main. Still to fix: suppressNextAccountClick stays set after a drag that ends over another account (swallows the next header click); duplicate test at FolderTreeFold.component.test.ts:212 and :451; N saves per move (not atomic); no Escape cancel.
 
 ### T-691 · Fix blank Bitwarden chrome-extension:// unlock/login tab in WebView2
 - status: dropped
