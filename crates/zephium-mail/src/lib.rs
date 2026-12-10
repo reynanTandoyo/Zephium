@@ -25,6 +25,7 @@ pub mod rules;
 pub mod saved_search;
 pub mod search_query;
 pub mod smtp;
+pub mod snooze;
 pub mod transport;
 pub mod utf7;
 pub mod vault;

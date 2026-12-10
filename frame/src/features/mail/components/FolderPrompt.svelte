@@ -1,6 +1,6 @@
 <!--
   A small card over the folder list that asks for a folder name (New folder,
-  Rename) or for a yes (Delete folder, Empty Trash). It floats at a fixed
+  Rename), a time (Snooze, T-711) or for a yes (Delete folder, Empty Trash). It floats at a fixed
   position next to its anchor, so nothing in the list moves (DEC-022). Focus
   goes to the field, or to Cancel before a destructive yes; Tab stays inside,
   Escape cancels, and focus returns to whatever opened it.
@@ -24,6 +24,8 @@
     danger = false,
     anchor,
     error = "",
+    fieldType = "text",
+    fieldLabel,
     onsubmit,
     oncancel,
   }: {
@@ -38,6 +40,10 @@
     anchor: DOMRect | HTMLElement;
     /** Why the server refused the last try; shown in its own slot. */
     error?: string;
+    /** A name, or a local date and time (`datetime-local`). */
+    fieldType?: "text" | "datetime-local";
+    /** The field's label; a folder name by default. */
+    fieldLabel?: string;
     onsubmit: (value: string) => void;
     oncancel: () => void;
   } = $props();
@@ -123,7 +129,7 @@
     void tick().then(() => {
       if (kind === "name") {
         field?.focus();
-        field?.select();
+        if (fieldType === "text") field?.select();
       } else if (danger) {
         cancelButton?.focus();
       } else {
@@ -156,14 +162,14 @@
   <form onsubmit={submit}>
     {#if kind === "name"}
       <h3 class="title" id={`${uid}-title`}>{title}</h3>
-      <label class="label" for={`${uid}-name`}>{m.mail_folder_prompt_name()}</label>
+      <label class="label" for={`${uid}-name`}>{fieldLabel ?? m.mail_folder_prompt_name()}</label>
       <input
         bind:this={field}
         bind:value={name}
         id={`${uid}-name`}
         class="name"
-        type="text"
-        maxlength={MAX_NAME}
+        type={fieldType}
+        maxlength={fieldType === "text" ? MAX_NAME : undefined}
         autocomplete="off"
         spellcheck="false"
         aria-invalid={error ? "true" : undefined}

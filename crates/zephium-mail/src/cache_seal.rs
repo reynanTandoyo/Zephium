@@ -17,6 +17,9 @@ use crate::error::{MailError, Result};
 
 /// Vault target under which the mail cache key is stored.
 pub const KEY_TARGET: &str = "app.zephium.mail-cache|key";
+/// Vault entry of the key that seals messages scheduled to be sent later
+/// (T-706). Its own key, so clearing the cache leaves them readable.
+pub const SCHEDULED_KEY_TARGET: &str = "app.zephium.mail-scheduled|key";
 /// Sealed format version byte.
 pub const VERSION: u8 = 1;
 const TAG_LEN: usize = 16;
@@ -157,48 +160,80 @@ pub trait KeyVault: Send + Sync {
     fn remove(&self) -> Result<()>;
 }
 
-/// OS credential store backend for [`KeyVault`].
+/// OS credential store backend for [`KeyVault`]: the cache key.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OsKeyVault;
 
+/// OS credential store backend for [`KeyVault`]: the scheduled-mail key (T-706).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ScheduledKeyVault;
+
 #[cfg(any(windows, target_os = "macos"))]
-impl KeyVault for OsKeyVault {
-    fn load(&self) -> Result<Option<CacheKey>> {
-        let _turn = zephium_credentials::turn()?;
-        match zephium_credentials::read(KEY_TARGET) {
-            Ok(bytes) => CacheKey::from_bytes(&bytes).map(Some),
-            Err(zephium_credentials::VaultError::Missing) => Ok(None),
-            Err(error) => Err(error.into()),
-        }
+fn os_load(target: &str) -> Result<Option<CacheKey>> {
+    let _turn = zephium_credentials::turn()?;
+    match zephium_credentials::read(target) {
+        Ok(bytes) => CacheKey::from_bytes(&bytes).map(Some),
+        Err(zephium_credentials::VaultError::Missing) => Ok(None),
+        Err(error) => Err(error.into()),
     }
+}
 
-    fn save(&self, key: &CacheKey) -> Result<()> {
-        let _turn = zephium_credentials::turn()?;
-        zephium_credentials::write(KEY_TARGET, &*key.0)?;
-        Ok(())
-    }
+#[cfg(any(windows, target_os = "macos"))]
+fn os_save(target: &str, key: &CacheKey) -> Result<()> {
+    let _turn = zephium_credentials::turn()?;
+    zephium_credentials::write(target, &*key.0)?;
+    Ok(())
+}
 
-    fn remove(&self) -> Result<()> {
-        let _turn = zephium_credentials::turn()?;
-        match zephium_credentials::delete(KEY_TARGET) {
-            Ok(()) | Err(zephium_credentials::VaultError::Missing) => Ok(()),
-            Err(error) => Err(error.into()),
-        }
+#[cfg(any(windows, target_os = "macos"))]
+fn os_remove(target: &str) -> Result<()> {
+    let _turn = zephium_credentials::turn()?;
+    match zephium_credentials::delete(target) {
+        Ok(()) | Err(zephium_credentials::VaultError::Missing) => Ok(()),
+        Err(error) => Err(error.into()),
     }
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
+fn os_load(_target: &str) -> Result<Option<CacheKey>> {
+    Err(MailError::Unsupported)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn os_save(_target: &str, _key: &CacheKey) -> Result<()> {
+    Err(MailError::Unsupported)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn os_remove(_target: &str) -> Result<()> {
+    Err(MailError::Unsupported)
+}
+
 impl KeyVault for OsKeyVault {
     fn load(&self) -> Result<Option<CacheKey>> {
-        Err(MailError::Unsupported)
+        os_load(KEY_TARGET)
     }
 
-    fn save(&self, _key: &CacheKey) -> Result<()> {
-        Err(MailError::Unsupported)
+    fn save(&self, key: &CacheKey) -> Result<()> {
+        os_save(KEY_TARGET, key)
     }
 
     fn remove(&self) -> Result<()> {
-        Err(MailError::Unsupported)
+        os_remove(KEY_TARGET)
+    }
+}
+
+impl KeyVault for ScheduledKeyVault {
+    fn load(&self) -> Result<Option<CacheKey>> {
+        os_load(SCHEDULED_KEY_TARGET)
+    }
+
+    fn save(&self, key: &CacheKey) -> Result<()> {
+        os_save(SCHEDULED_KEY_TARGET, key)
+    }
+
+    fn remove(&self) -> Result<()> {
+        os_remove(SCHEDULED_KEY_TARGET)
     }
 }
 

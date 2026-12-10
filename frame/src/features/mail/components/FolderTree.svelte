@@ -16,6 +16,7 @@
   import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
   import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
   import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
+  import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
   import type { IconSvgElement } from "@hugeicons/svelte";
   import type { MailAccountV1, MailFolderRoleV1, MailFolderV1 } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
@@ -181,7 +182,10 @@
   }
 
   const selected = (account: string, path: string) =>
-    !store.savedSearch && store.selection.account === account && store.selection.folder === path;
+    !store.savedSearch &&
+    !store.showScheduled &&
+    store.selection.account === account &&
+    store.selection.folder === path;
 
   function acceptsDrop(event: DragEvent) {
     return event.dataTransfer?.types.includes("application/x-zephium-mail") ?? false;
@@ -387,6 +391,24 @@
         </button>
       {/each}
     </section>
+  {/if}
+
+  {#if store.scheduled.length > 0}
+    <button
+      type="button"
+      class="folder"
+      aria-current={store.showScheduled ? "page" : undefined}
+      onclick={() => {
+        store.openScheduled();
+        onselect?.();
+      }}
+    >
+      <Icon icon={Clock01Icon} size={16} />
+      <span class="name">{m.mail_scheduled()}</span>
+      <span class="count" aria-label={m.mail_scheduled_count({ count: store.scheduled.length })}
+        >{store.scheduled.length}</span
+      >
+    </button>
   {/if}
 
   {#each store.accounts as account, index (account.id)}

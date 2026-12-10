@@ -371,6 +371,37 @@ export const commands = {
 	 */
 	mailSetSavedSearches: (searches: MailSavedSearchV1[]) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_set_saved_searches", { searches })),
 	/**
+	 *  Schedules a message to be sent at `send_at` (Unix seconds) and returns its
+	 *  id. The message is checked as `mail_send` checks it; an invitation answer
+	 *  cannot wait.
+	 */
+	mailScheduleSend: (account: string, draft: MailDraftV1, sendAt: number) => typedError<string, MailErrorV1>(__TAURI_INVOKE("mail_schedule_send", { account, draft, sendAt })),
+	/**  Every scheduled message, soonest first. */
+	mailScheduled: () => typedError<MailScheduledV1[], MailErrorV1>(__TAURI_INVOKE("mail_scheduled")),
+	/**
+	 *  The whole scheduled message, to open it in the composer. It stays
+	 *  scheduled until it is cancelled.
+	 */
+	mailScheduledDraft: (id: string) => typedError<MailDraftV1, MailErrorV1>(__TAURI_INVOKE("mail_scheduled_draft", { id })),
+	/**  Moves a scheduled message to another time; one that stopped trying starts again. */
+	mailReschedule: (id: string, sendAt: number) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_reschedule", { id, sendAt })),
+	/**
+	 *  Cancels a scheduled message: it is removed and never sent. One being sent
+	 *  at this moment cannot be stopped and answers `busy`.
+	 */
+	mailCancelScheduled: (id: string) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_cancel_scheduled", { id })),
+	/**
+	 *  Snoozes messages of one folder until `until` (Unix seconds): they move to
+	 *  the Snoozed folder, made when missing, and come back to the Inbox then.
+	 *  Returns how many were snoozed. A message without a usable Message-ID, a
+	 *  message already in Snoozed or a time out of range is refused.
+	 */
+	mailSnooze: (account: string, folder: string, items: MailSnoozeItemV1[], until: number) => typedError<number, MailErrorV1>(__TAURI_INVOKE("mail_snooze", { account, folder, items, until })),
+	/**  Every snoozed message, soonest first. */
+	mailSnoozed: () => typedError<MailSnoozedV1[], MailErrorV1>(__TAURI_INVOKE("mail_snoozed")),
+	/**  Brings a snoozed message back to the Inbox now. */
+	mailUnsnooze: (account: string, messageId: string) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_unsnooze", { account, messageId })),
+	/**
 	 *  Forgets the mail cache encryption key and deletes every cached message
 	 *  across all accounts. Accounts, folders and passwords stay.
 	 */
@@ -2506,7 +2537,9 @@ export type MailChangeKindV1 =
 /**  Messages were moved or deleted here. */
 "removed" |
 /**  The account list changed. */
-"accounts";
+"accounts" |
+/**  A message scheduled to be sent later was added, sent, moved or failed (T-706). */
+"scheduled";
 
 /**
  *  Something in mail changed; read it again. Carries counts only: no sender,
@@ -2750,6 +2783,22 @@ export type MailSavedSearchV1 = {
 	everywhere: boolean,
 };
 
+/**  A scheduled message as the frame lists it: enough to recognise it. */
+export type MailScheduledV1 = {
+	id: string,
+	account: string,
+	/**  When it goes out, Unix seconds. */
+	send_at: number,
+	subject: string,
+	to: MailAddressV1[],
+	/**  Failed tries so far. */
+	attempts: number,
+	/**  Why the last try failed. */
+	failure: MailErrorV1 | null,
+	/**  No more tries: it waits for the person. */
+	stopped: boolean,
+};
+
 /**  What part of Mail an attachment names. */
 export type MailScopeV1 =
 /**  The open message. */
@@ -2784,6 +2833,22 @@ export type MailShowInbox = {
  *  The frame renders and cleans Markdown and HTML signatures.
  */
 export type MailSignatureFormatV1 = "plain" | "markdown" | "html";
+
+/**  One message to snooze: its UID in the open folder and its Message-ID. */
+export type MailSnoozeItemV1 = {
+	uid: number,
+	message_id: string,
+};
+
+/**  A snoozed message as the frame shows it. */
+export type MailSnoozedV1 = {
+	account: string,
+	message_id: string,
+	/**  The folder it waits in. */
+	folder: string,
+	/**  When it comes back, Unix seconds. */
+	until: number,
+};
 
 /**
  *  A message as sent, for "View source" (T-354): text with invalid UTF-8

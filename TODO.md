@@ -13088,14 +13088,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Plain/Rich/Markdown composer: lazy Tiptap RichEditor with full toolbar (headings, B/I/U/S, highlight, colours, lists, quote, align, links, code, code block, LaTeX->MathML) and MarkdownEditor with preview; sends HTML (escaped token rendering) + Markdown text part. Ran unit rich 14, component ComposeFormats+Compose 23, frame check 1946, build. Real-client rendering not checked.
 
 ### T-699 · Support Plain text, Markdown, and HTML per-account Mail signatures
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-10T23:20+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: mail
 - accept: AccountEditor lets each mail account choose signature format (Plain text / Markdown / HTML) with live preview, ComposePane swaps signatures when switching From account, and rich signatures render cleanly in sent multipart/alternative emails.
 - verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/mail/tests/ComposeFormats.component.test.ts src/features/mail/tests/MailSettings.component.test.ts
+- verified: 2026-12-10
+- commit: 90c55cb3f
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Plain/Markdown/HTML signature per account with live preview and cleaned HTML; rich editor signature block follows From. check+build+component tests on Windows; native app not run.
 
 ### T-700 · Add cross-folder global Mail search with operators (from:, to:, subject:, has:attachment, date)
 - status: done
@@ -13110,14 +13112,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — search_query parser shared by IMAP and local FTS; All folders switch searches every folder (<=12/account). Tests: zephium-mail all suites pass, store filtered_search test, desktop search_filter test, store unit + MailPage component tests; frame check 1925 pass; clippy clean. Live server search not exercised.
 
 ### T-701 · Add Saved Searches / Smart Virtual Folders in Mail sidebar
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-10T23:20+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: mail
 - accept: Users can save a Mail search/filter query as a pinned virtual folder in FolderTree (e.g. All Flagged, Unread Work).
 - verify: cmd /c pnpm --dir frame exec vitest run --project component src/features/mail/tests/SavedSearches.component.test.ts
+- verified: 2026-12-10
+- commit: 90c55cb3f
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Saved searches as sidebar virtual folders (query+filter+everywhere), persisted in mail.saved_searches, live refresh. check+build+SavedSearches component tests on Windows; native app not run.
 
 ### T-702 · Add direct Message Filter Rules shortcut in Mail header / folder menu
 - status: done
@@ -13170,8 +13174,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Auto-save 8 s after edits replacing the previous copy (engine replaces by Message-ID), close stores unsaved text, Discard removes the stored copy, send removes it; zephium-mail tests, compose unit 15, mail component 233, clippy/fmt (Windows). Live IMAP server behaviour not checked (fake server only).
 
 ### T-706 · Add Undo Send delay toast and Send Later scheduling in Mail
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T00:20+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: mail
 - accept: Sending shows a brief Undo Send toast (cancelling SMTP dispatch if clicked) and supports scheduling a message to send later.
 - verify: Verify Undo Send cancellation and scheduled send queue in zephium-mail and component tests.
@@ -13232,8 +13238,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — mail_notify_new(title, body, count): backend keeps announced Inbox UID ranges, toast gets one quiet Mark all read button marking exactly that batch after a UIDVALIDITY check, then refreshes counts. Desktop unit tests for toast XML, arrival ranges, batch split and UID bounds pass. Native toast click not exercised (needs installed build + live mail).
 
 ### T-711 · Add Snooze / Remind-me later for Mail messages
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T00:20+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: mail
 - accept: Users can snooze an email until a chosen date/time, hiding it from Inbox until the snooze time arrives.
 - verify: Verify snooze scheduling and resurface behavior in zephium-mail and component tests.
@@ -13248,8 +13256,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-713 · Add one-click Mail to Calendar event and Task conversion
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T00:20+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: mail
 - accept: ReadingPane toolbar/context menu offers Create Event and Create Task actions pre-filled from the selected email subject, body, and link.
 - verify: Verify Mail-to-Event and Mail-to-Task actions in component tests.

@@ -17,11 +17,24 @@ import {
  * Where a message stands. `sent` is set only when the server accepted it; a
  * timeout leaves `failed` with an unknown outcome, never `sent`.
  */
-export type ComposeState = "editing" | "saving" | "sending" | "sent" | "failed";
+export type ComposeState =
+  | "editing"
+  | "saving"
+  /** Send was pressed; it goes out when the undo window ends (T-706). */
+  | "waiting"
+  | "sending"
+  | "sent"
+  /** Stored to go out later (T-706); nothing was sent yet. */
+  | "scheduled"
+  | "failed";
 
 type ComposeAttachment = MailOutgoingAttachmentV1 & { size: number };
 
-type ComposeProblem = Extract<DraftCheck, { ok: false }>["problem"] | "attachment_too_large";
+type ComposeProblem =
+  | Extract<DraftCheck, { ok: false }>["problem"]
+  | "attachment_too_large"
+  /** The time picked for Send later has passed (T-706). */
+  | "send_later_past";
 
 /** Bytes a base64 text decodes to. */
 function base64Size(text: string): number {
@@ -36,6 +49,8 @@ function base64Size(text: string): number {
  */
 export type ComposeFormat = "plain" | "rich" | "markdown";
 
+/** The longest undo window offered (T-706). */
+const MAX_UNDO_SECONDS = 30;
 /** Quiet time after the last edit before the draft is stored on its own (T-705). */
 export const AUTOSAVE_DELAY_MS = 8_000;
 
@@ -61,6 +76,11 @@ export class ComposeSession {
   unknownOutcome = $state(false);
   /** The Sent copy was stored along with the send. */
   savedCopy = $state(false);
+  /** Seconds left before a waiting message goes out (T-706). */
+  waitLeft = $state(0);
+  /** When a scheduled message goes out, Unix seconds (T-706). */
+  scheduledAt = $state<number | null>(null);
+  private waitTimer: ReturnType<typeof setInterval> | null = null;
   /** The last automatic save did not reach the server; a manual save still can. */
   autosaveFailed = $state(false);
   /** The Message-ID of the copy in Drafts, replaced by the next save and removed after sending. */
@@ -89,12 +109,14 @@ export class ComposeSession {
   }
 
   get busy() {
-    return this.state === "saving" || this.state === "sending";
+    return this.state === "saving" || this.state === "sending" || this.state === "waiting";
+  }
+  /** Sent or scheduled: nothing more to do with this message here. */
+  get done() {
+    return this.state === "sent" || this.state === "scheduled";
   }
   get dirty() {
-    return (
-      !this.saved && this.state !== "sent" && Boolean(this.to || this.subject || this.text.trim())
-    );
+    return !this.saved && !this.done && Boolean(this.to || this.subject || this.text.trim());
   }
 
   /** A copy of this message is stored in the Drafts folder. */
@@ -120,7 +142,7 @@ export class ComposeSession {
 
   /** Stores the draft without a visible state change; a refusal waits for the next edit. */
   private async autosave(): Promise<boolean> {
-    if (!this.dirty || this.busy || this.state === "sent") return false;
+    if (!this.dirty || this.busy || this.done) return false;
     return this.saveDraft({ quiet: true });
   }
 
@@ -133,7 +155,8 @@ export class ComposeSession {
       clearTimeout(this.autosaveTimer);
       this.autosaveTimer = null;
     }
-    if (!this.dirty || this.state === "sent") return true;
+    if (this.state === "waiting") return this.sendNow();
+    if (!this.dirty || this.done) return true;
     return this.saveDraft({ quiet: true });
   }
 
@@ -284,9 +307,104 @@ export class ComposeSession {
     return true;
   }
 
-  /** Sends the message. `sent` follows the server's answer, never before. */
-  async send(): Promise<boolean> {
-    if (this.busy || this.state === "sent") return false;
+  /**
+   * Sends the message. With `undoSeconds`, it waits that long first (T-706):
+   * nothing reaches the server until the wait ends, and {@link undoSend}
+   * returns it to editing. `sent` follows the server's answer, never before.
+   */
+  async send({ undoSeconds = 0 }: { undoSeconds?: number } = {}): Promise<boolean> {
+    if (this.busy || this.done) return false;
+    const checked = this.check(true);
+    if (!checked.ok) return this.refuse(checked);
+    const wait = Math.min(Math.max(Math.floor(undoSeconds), 0), MAX_UNDO_SECONDS);
+    if (wait === 0) return this.dispatch();
+    this.state = "waiting";
+    this.failure = null;
+    this.problem = null;
+    this.waitLeft = wait;
+    return new Promise<boolean>((resolve) => {
+      this.waitDone = resolve;
+      this.waitTimer = setInterval(() => {
+        this.waitLeft -= 1;
+        if (this.waitLeft <= 0) void this.sendNow();
+      }, 1000);
+    });
+  }
+
+  private waitDone: ((sent: boolean) => void) | null = null;
+
+  private stopWaiting() {
+    if (this.waitTimer !== null) clearInterval(this.waitTimer);
+    this.waitTimer = null;
+    this.waitLeft = 0;
+    const done = this.waitDone;
+    this.waitDone = null;
+    return done;
+  }
+
+  /** The person took the message back while it waited: it was never sent. */
+  undoSend() {
+    if (this.state !== "waiting") return;
+    const done = this.stopWaiting();
+    this.state = "editing";
+    done?.(false);
+  }
+
+  /** Ends the wait at once and sends (Send now, or the pane closing). */
+  async sendNow(): Promise<boolean> {
+    if (this.state !== "waiting") return false;
+    const done = this.stopWaiting();
+    this.state = "editing";
+    const sent = await this.dispatch();
+    done?.(sent);
+    return sent;
+  }
+
+  /**
+   * Stores the message to go out at `at` (T-706). The desktop keeps it sealed
+   * and sends it while the app runs; its copy in Drafts goes, as after a send.
+   */
+  async schedule(at: Date): Promise<boolean> {
+    if (this.busy || this.done) return false;
+    const checked = this.check(true);
+    if (!checked.ok) return this.refuse(checked);
+    if (checked.draft.calendar) return false;
+    this.state = "sending";
+    this.failure = null;
+    this.problem = null;
+    const generation = this.generation;
+    const sendAt = Math.floor(at.getTime() / 1000);
+    const outcome = await callMail(
+      () => commands.mailScheduleSend(this.account, checked.draft, sendAt),
+      WRITE_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (generation !== this.generation || outcome.ok === "aborted") return false;
+    if (!outcome.ok) {
+      this.state = "failed";
+      this.failure = outcome.error;
+      return false;
+    }
+    this.state = "scheduled";
+    this.scheduledAt = sendAt;
+    this.forgetDraft();
+    return true;
+  }
+
+  /** The message left this pane: its copy in Drafts is no longer wanted. */
+  private forgetDraft() {
+    if (this.autosaveTimer !== null) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveTimer = null;
+    }
+    const id = this.draftId;
+    this.draftId = null;
+    if (id !== null) {
+      void callMail(() => commands.mailDeleteDraft(this.account, id), WRITE_TIMEOUT);
+    }
+  }
+
+  private async dispatch(): Promise<boolean> {
     const checked = this.check(true);
     if (!checked.ok) return this.refuse(checked);
     this.state = "sending";
@@ -308,16 +426,8 @@ export class ComposeSession {
     }
     this.state = "sent";
     this.savedCopy = outcome.value.saved_copy;
-    if (this.autosaveTimer !== null) {
-      clearTimeout(this.autosaveTimer);
-      this.autosaveTimer = null;
-    }
     // The message went out: its draft copy is no longer wanted.
-    const id = this.draftId;
-    this.draftId = null;
-    if (id !== null) {
-      void callMail(() => commands.mailDeleteDraft(this.account, id), WRITE_TIMEOUT);
-    }
+    this.forgetDraft();
     return true;
   }
 
@@ -329,6 +439,7 @@ export class ComposeSession {
   }
 
   dispose() {
+    this.stopWaiting()?.(false);
     if (this.autosaveTimer !== null) {
       clearTimeout(this.autosaveTimer);
       this.autosaveTimer = null;

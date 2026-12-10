@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "$styles/global.css";
@@ -39,6 +39,17 @@ vi.mock("$shared/ipc/bindings", async () => {
   });
 });
 
+/** Settings these tests read: Send goes out at once unless a test asks for the undo window. */
+async function settings(values: Record<string, string> = {}) {
+  preferences.dispose();
+  const all: Record<string, string> = { "mail.undo_send": "0", ...values };
+  native.settingGet.mockImplementation(async (key: string) => all[key] ?? null);
+  native.keymap.mockResolvedValue([]);
+  await preferences.init();
+}
+
+beforeEach(() => settings());
+
 afterEach(() => {
   for (const mock of Object.values(native)) mock.mockReset();
   mailtoInbox.take();
@@ -46,11 +57,7 @@ afterEach(() => {
 });
 
 async function defaultAccount(id: string) {
-  native.settingGet.mockImplementation(async (key: string) =>
-    key === "mail.default_account" ? id : null,
-  );
-  native.keymap.mockResolvedValue([]);
-  await preferences.init();
+  await settings({ "mail.default_account": id });
 }
 
 function start(signature = "") {
@@ -71,7 +78,7 @@ test("a new message is sent with the typed recipients; success shows only after 
     .toHaveValue("\n-- \nBest, Me\n");
   await page.getByLabelText("To", { exact: true }).fill("Ann <ann@example.org>, bob@example.org");
   await page.getByLabelText("Subject").fill("Hello");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   expect(native.send.mock.calls[0]![0]).toBe("acc-1");
   expect(native.send.mock.calls[0]![1]).toMatchObject({
     to: [
@@ -94,7 +101,7 @@ test("a failed send says why and keeps the text for another try", async () => {
   await page.getByRole("button", { name: /New message/u }).click();
   await page.getByLabelText("To", { exact: true }).fill("ann@example.org");
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("keep me");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect
     .element(page.getByText(/The message was not sent: The server did not accept/u))
     .toBeVisible();
@@ -107,10 +114,10 @@ test("a missing recipient or a bad address is refused before any request", async
   start();
   render(MailPage);
   await page.getByRole("button", { name: /New message/u }).click();
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.element(page.getByText("Add at least one recipient.")).toBeVisible();
   await page.getByLabelText("To", { exact: true }).fill("not-an-address");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.element(page.getByText("Not a valid address: not-an-address")).toBeVisible();
   expect(native.send).not.toHaveBeenCalled();
 });
@@ -148,7 +155,7 @@ test("a reply quotes the original and threads it", async () => {
   await vi.waitFor(() => {
     expect((text.element() as HTMLTextAreaElement).value).toContain("> Original line");
   });
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   expect(native.send.mock.calls[0]![1]).toMatchObject({
     in_reply_to: "<m1@x>",
     references: ["<m1@x>"],
@@ -164,7 +171,9 @@ test("Back while writing stores the text in Drafts instead of losing it (T-705)"
   await page.getByRole("button", { name: "Back" }).click();
   await vi.waitFor(() => expect(native.saveDraft).toHaveBeenCalledTimes(1));
   expect(native.saveDraft.mock.calls[0]![1]).toMatchObject({ subject: "Half written" });
-  await expect.element(page.getByRole("button", { name: "Send" })).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "Send", exact: true }))
+    .not.toBeInTheDocument();
 });
 
 test("discarding a message that was stored removes its copy from Drafts", async () => {
@@ -270,7 +279,9 @@ test("Escape while an input method composes keeps the message open; a plain Esca
   escapeKey(element, true);
   await expect.element(subject).toBeVisible();
   escapeKey(element, false);
-  await expect.element(page.getByRole("button", { name: "Send" })).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "Send", exact: true }))
+    .not.toBeInTheDocument();
 });
 
 const home = { ...account, id: "acc-2", display_name: "Home", email: "home@example.org" };

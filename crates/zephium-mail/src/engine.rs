@@ -466,6 +466,46 @@ impl MailEngine {
             .move_messages(folder, uids, dest))
     }
 
+    /// The folder snoozed messages wait in (T-711): one named
+    /// [`crate::snooze::SNOOZED_FOLDER`] at the top level, created when missing.
+    pub async fn snoozed_folder(&self, account: &Account) -> Result<String> {
+        let folders = with_session!(self, account, |session| session.list_folders(false))?;
+        if let Some(found) = folders.iter().find(|folder| {
+            folder.selectable
+                && folder
+                    .path
+                    .eq_ignore_ascii_case(crate::snooze::SNOOZED_FOLDER)
+        }) {
+            return Ok(found.path.clone());
+        }
+        self.create_folder(account, None, crate::snooze::SNOOZED_FOLDER)
+            .await
+    }
+
+    /// Brings a snoozed message back (T-711): found in `folder` by its
+    /// Message-ID, marked unread and moved to the Inbox. Returns `false` when
+    /// it is no longer there (the person moved or deleted it).
+    pub async fn unsnooze(
+        &self,
+        account: &Account,
+        folder: &str,
+        message_id: &str,
+    ) -> Result<bool> {
+        let uids = with_session!(self, account, |session| session
+            .uids_by_message_id(folder, message_id))?;
+        if uids.is_empty() {
+            return Ok(false);
+        }
+        let found = &uids;
+        with_session!(self, account, |session| async move {
+            session
+                .set_flag(folder, found, FlagKind::Seen, false)
+                .await?;
+            session.move_messages(folder, found, "INBOX").await
+        })?;
+        Ok(true)
+    }
+
     /// Copies messages to another folder; the originals stay.
     pub async fn copy_messages(
         &self,

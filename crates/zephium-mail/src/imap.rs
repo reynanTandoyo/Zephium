@@ -1511,6 +1511,20 @@ impl ImapSession {
         Ok(u32::try_from(uids.len()).unwrap_or(u32::MAX))
     }
 
+    /// UIDs of the messages in `folder` with this Message-ID (T-711), at most
+    /// a few: the same message can sit in a folder twice.
+    pub async fn uids_by_message_id(&mut self, folder: &str, message_id: &str) -> Result<Vec<u32>> {
+        if !crate::snooze::message_id_ok(message_id) {
+            return Err(MailError::InvalidInput);
+        }
+        self.select(folder, true).await?;
+        let mut uids = self
+            .search_uids(&format!("HEADER Message-ID \"<{message_id}>\""))
+            .await?;
+        uids.truncate(MAX_DRAFT_COPIES);
+        Ok(uids)
+    }
+
     /// Appends a message to a folder with the given flags.
     pub async fn append(&mut self, folder: &str, flags: &[&str], raw: &[u8]) -> Result<()> {
         let wire = wire_name(folder)?;

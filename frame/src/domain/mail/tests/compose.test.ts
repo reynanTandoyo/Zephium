@@ -3,13 +3,19 @@ import { parseAddresses } from "../address";
 import { buildDraft, composeFor, signatureText, swapSignature, withSignature } from "../compose";
 import { account, message } from "./fixtures";
 
-const host = vi.hoisted(() => ({ send: vi.fn(), save: vi.fn(), remove: vi.fn() }));
+const host = vi.hoisted(() => ({
+  send: vi.fn(),
+  save: vi.fn(),
+  remove: vi.fn(),
+  schedule: vi.fn(),
+}));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
     mailSend: host.send,
     mailSaveDraft: host.save,
     mailDeleteDraft: host.remove,
+    mailScheduleSend: host.schedule,
   });
 });
 
@@ -22,6 +28,7 @@ afterEach(() => {
   host.send.mockReset();
   host.save.mockReset();
   host.remove.mockReset();
+  host.schedule.mockReset();
   vi.useRealTimers();
 });
 
@@ -280,4 +287,74 @@ test("an HTML signature is sent as its text in plain and Markdown messages", () 
   const markdown = account("a1", { signature: "**Ann**", signature_format: "markdown" });
   expect(signatureText(markdown)).toBe("**Ann**");
   expect(signatureText(account("a1", { signature: "<b>x</b>" }))).toBe("<b>x</b>");
+});
+
+test("Send waits the undo window: Undo keeps the message, the end of the wait sends it", async () => {
+  vi.useFakeTimers();
+  const undone = session();
+  const waiting = undone.send({ undoSeconds: 5 });
+  expect(undone.state).toBe("waiting");
+  expect(undone.busy).toBe(true);
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(undone.waitLeft).toBe(3);
+  undone.undoSend();
+  expect(await waiting).toBe(false);
+  expect(undone.state).toBe("editing");
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(host.send).not.toHaveBeenCalled();
+
+  const sent = session();
+  host.send.mockReturnValueOnce(ok({ sent: true, saved_copy: true }));
+  const later = sent.send({ undoSeconds: 5 });
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(host.send).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(await later).toBe(true);
+  expect(host.send).toHaveBeenCalledOnce();
+  expect(sent.state).toBe("sent");
+  vi.useRealTimers();
+});
+
+test("closing during the undo window sends at once; disposing without closing never sends", async () => {
+  vi.useFakeTimers();
+  const closing = session();
+  host.send.mockReturnValueOnce(ok({ sent: true, saved_copy: true }));
+  void closing.send({ undoSeconds: 30 });
+  expect(await closing.flush()).toBe(true);
+  expect(host.send).toHaveBeenCalledOnce();
+  expect(host.save).not.toHaveBeenCalled();
+
+  const dropped = session();
+  const waiting = dropped.send({ undoSeconds: 30 });
+  dropped.dispose();
+  expect(await waiting).toBe(false);
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(host.send).toHaveBeenCalledOnce();
+  vi.useRealTimers();
+});
+
+test("Send later stores the message for its time and removes the draft copy", async () => {
+  const compose = session();
+  host.save.mockReturnValueOnce(ok("d3@example.com"));
+  await compose.saveDraft();
+  host.schedule.mockReturnValueOnce(ok("s1"));
+  host.remove.mockReturnValue(ok(null));
+  const at = new Date("2030-01-02T08:00:00Z");
+  expect(await compose.schedule(at)).toBe(true);
+  expect(host.schedule).toHaveBeenCalledWith(
+    "a1",
+    expect.objectContaining({ subject: "S" }),
+    Math.floor(at.getTime() / 1000),
+  );
+  expect(compose.state).toBe("scheduled");
+  expect(compose.scheduledAt).toBe(Math.floor(at.getTime() / 1000));
+  expect(compose.done).toBe(true);
+  expect(host.send).not.toHaveBeenCalled();
+  expect(host.remove).toHaveBeenLastCalledWith("a1", "d3@example.com");
+
+  const refused = session();
+  host.schedule.mockReturnValueOnce(err("too_large"));
+  expect(await refused.schedule(at)).toBe(false);
+  expect(refused.state).toBe("failed");
+  expect(refused.failure).toBe("too_large");
 });

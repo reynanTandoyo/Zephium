@@ -45,6 +45,10 @@
   const openKey = $derived(open?.row.key ?? null);
   const body = $derived(open?.body ?? null);
   const header = $derived(body?.header ?? open?.row.message ?? null);
+  /** The open message waits in Snoozed until then (T-711). */
+  const snoozedUntil = $derived(open ? store.snoozedUntil(open.row) : null);
+  const whenText = (seconds: number) =>
+    new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
   /** A link the person clicked, waiting to be opened or dismissed. */
   let target = $state<string | null>(null);
@@ -367,6 +371,15 @@
         <dd>{formatFull(header.date)}</dd>
       </dl>
     </header>
+
+    {#if snoozedUntil !== null && open}
+      <div class="banner" data-print-skip role="status">
+        <span>{m.mail_snooze_until({ when: whenText(snoozedUntil) })}</span>
+        <Button size="compact" onclick={() => open && void store.unsnooze(open.row)}>
+          {m.mail_snooze_return()}
+        </Button>
+      </div>
+    {/if}
 
     {#if thread && thread.rows.length > 1}
       <section

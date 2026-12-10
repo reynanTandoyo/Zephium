@@ -172,17 +172,17 @@ test("Escape closes the panel when chrome focus is outside its content", async (
   expect(onclose).toHaveBeenCalledOnce();
 });
 
-test("the header's More menu closes the panel even while a reply is working", async () => {
+test("the header's Close button closes the panel even while a reply is working", async () => {
   const onclose = vi.fn();
   native.status = status([person(1, "Summarize"), reply(2, [], { state: "working", cost: null })]);
   const screen = await render(PanelStage, { profile: PROFILE, onclose });
   await screen.getByRole("button", { name: "More", exact: true }).click();
-  // One row closes the panel, and it is named Close.
+  // Close sits in the header itself (DEC-053), so the More menu no longer repeats it.
   const rows = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((row) =>
     row.textContent?.trim(),
   );
-  expect(rows.filter((name) => name?.startsWith("Close"))).toEqual(["Close"]);
-  await page.getByRole("menuitem", { name: "Close", exact: true }).click();
+  expect(rows.filter((name) => name?.startsWith("Close"))).toEqual([]);
+  await screen.getByRole("button", { name: "Close", exact: true }).click();
   expect(onclose).toHaveBeenCalledOnce();
 });
 
@@ -233,9 +233,11 @@ test("an idle empty field parks its caret, and Escape still stops a working repl
 test("one round button: the mic on an empty field, Send once there are words", async () => {
   const { screen, field } = await open(status());
   await expect.element(screen.getByRole("button", { name: "Dictate" })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "Send" })).toHaveAttribute("inert");
+  await expect
+    .element(screen.getByRole("button", { name: "Send", exact: true }))
+    .toHaveAttribute("inert");
   await field.fill("Hi");
-  await expect.element(screen.getByRole("button", { name: "Send" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Send", exact: true })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Dictate" })).toHaveAttribute("inert");
   await field.fill("");
   await expect.element(screen.getByRole("button", { name: "Dictate" })).toBeVisible();
@@ -445,7 +447,11 @@ test("history lists past conversations, opens one and deletes one", async () => 
       { id: "c0", title: "Pricing on the Pro plan", space: SPACE, updated_ms: Date.now() },
     ],
   });
-  await screen.getByRole("button", { name: "History" }).click();
+  // The sheet's back button, also named History, returns to the thread.
+  await screen
+    .getByRole("region", { name: "History" })
+    .getByRole("button", { name: "History", exact: true })
+    .click();
   await screen.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "History" }).click();
   await screen.getByRole("button", { name: /^Pricing on the Pro plan/u }).click();

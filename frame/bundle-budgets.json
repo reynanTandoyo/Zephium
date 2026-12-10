@@ -33,13 +33,13 @@
       "css": 922
     },
     "onboarding": {
-      "js": 308299,
+      "js": 308742,
       "css": 134395
     }
   },
   "browser-panel-mini": {
     "browser": {
-      "js": 567749,
+      "js": 568775,
       "css": 164850
     },
     "lazy:app/browser/WorkWorkspace.svelte": {
@@ -71,7 +71,7 @@
       "css": 7410
     },
     "lazy:features/assist/components/AssistPanel.svelte": {
-      "js": 462144,
+      "js": 467402,
       "css": 63095
     },
     "lazy:features/assist/components/PageStyles.svelte": {
@@ -119,15 +119,15 @@
       "css": 656
     },
     "lazy:features/mail/components/InvitationList.svelte": {
-      "js": 21942,
+      "js": 21943,
       "css": 1355
     },
     "lazy:features/mail/components/MailPage.svelte": {
-      "js": 375860,
-      "css": 37962
+      "js": 390411,
+      "css": 38737
     },
     "lazy:features/mail/components/MailSettingsPage.svelte": {
-      "js": 250147,
+      "js": 255406,
       "css": 18775
     },
     "lazy:features/mail/components/MarkdownEditor.svelte": {
@@ -141,6 +141,10 @@
     "lazy:features/mail/components/RuleEditor.svelte": {
       "js": 9863,
       "css": 1111
+    },
+    "lazy:features/mail/components/ScheduledList.svelte": {
+      "js": 3738,
+      "css": 775
     },
     "lazy:features/mail/lib/rich/markdown.ts": {
       "js": 61714,
@@ -207,7 +211,7 @@
       "css": 1660
     },
     "lazy:features/settings/components/sections/AiPage.svelte": {
-      "js": 96892,
+      "js": 96893,
       "css": 7594
     },
     "lazy:features/settings/components/sections/AppearancePage.svelte": {
@@ -231,7 +235,7 @@
       "css": 52
     },
     "lazy:features/settings/components/sections/GeneralPage.svelte": {
-      "js": 57320,
+      "js": 57319,
       "css": 6180
     },
     "lazy:features/settings/components/sections/KeyboardPage.svelte": {
@@ -239,7 +243,7 @@
       "css": 1976
     },
     "lazy:features/settings/components/sections/MailPage.svelte": {
-      "js": 3852,
+      "js": 4021,
       "css": 52
     },
     "lazy:features/settings/components/sections/MemoryPage.svelte": {
@@ -567,11 +571,11 @@
       "css": 922
     },
     "mini": {
-      "js": 220628,
+      "js": 221071,
       "css": 49244
     },
     "panel": {
-      "js": 145422,
+      "js": 145865,
       "css": 53999
     }
   }

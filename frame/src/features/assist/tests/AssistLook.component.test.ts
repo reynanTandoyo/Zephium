@@ -152,7 +152,7 @@ test("empty, typing: Send takes the mic's place", async () => {
   const screen = await open(status());
   await screen.getByRole("textbox").hover();
   await screen.getByRole("textbox").fill("Which of these is worth an hour tonight?");
-  await expect.element(screen.getByRole("button", { name: "Send" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Send", exact: true })).toBeVisible();
   await capture(screen.container, "typing");
 });
 

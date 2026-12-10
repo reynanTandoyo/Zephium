@@ -29,6 +29,7 @@
   import { onMount, tick, untrack } from "svelte";
   import type { MailAccountV1, MailFolderV1 } from "$shared/ipc/bindings";
   import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
+  import AlarmClockIcon from "@hugeicons/core-free-icons/AlarmClockIcon";
   import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
   import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
   import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
@@ -64,6 +65,7 @@
   import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
   import { printMessage } from "../lib/print";
+  import { laterChoices, localInputValue } from "../lib/send-later";
   import FolderPrompt from "./FolderPrompt.svelte";
   import FolderTree from "./FolderTree.svelte";
   import MessageList from "./MessageList.svelte";
@@ -98,6 +100,7 @@
   let sourceSeq = 0;
   let sourceOpener: HTMLElement | null = null;
   let sourceClose = $state<HTMLButtonElement | undefined>();
+  let snoozeTrigger = $state<HTMLElement | undefined>();
   // The slim rail (T-716) offers the open account's role folders, or the first account's.
   const railAccount = $derived(
     store.selection.account === ALL_INBOXES ? store.accounts[0]?.id : store.selection.account,
@@ -203,6 +206,7 @@
     store.compose !== null || store.open !== null || sourceView !== null || rulesFor !== null,
   );
   const title = $derived.by(() => {
+    if (store.showScheduled) return m.mail_scheduled();
     const saved = store.savedSearches.find((search) => search.id === store.savedSearch);
     if (saved) return saved.name;
     const current = store.current;
@@ -217,6 +221,57 @@
       .filter((folder) => folder.path !== lead.folder)
       .map((folder) => ({ kind: "item", id: folder.path, label: folderLabel(folder) }));
   });
+
+  // Snooze (T-711): the times are read again each time the menu opens and when one is chosen.
+  let snoozeNow = $state(new Date());
+  const snoozeEntries = $derived.by((): MenuEntry[] => {
+    const disabled = !store.canSnooze(acted);
+    return [
+      { kind: "heading", label: m.mail_snooze_heading() },
+      ...laterChoices(snoozeNow, "today").map((choice) => ({
+        kind: "item" as const,
+        id: choice.id,
+        label: choice.label,
+        description: choice.when,
+        disabled,
+      })),
+      { kind: "separator" },
+      { kind: "item", id: "pick", label: m.mail_snooze_pick(), disabled },
+    ];
+  });
+  let snoozeAsk = $state.raw<{
+    anchor: HTMLElement;
+    rows: MailRow[];
+    error: string;
+  } | null>(null);
+
+  function chooseSnooze(id: string, anchor: HTMLElement | null) {
+    const rows = [...acted];
+    if (!rows.length) return;
+    if (id === "pick") {
+      if (!anchor) return;
+      const soon = new Date(Date.now() + 60 * 60 * 1000);
+      snoozeAsk = { anchor, rows, error: "" };
+      pickedSnooze = localInputValue(soon);
+      return;
+    }
+    const choice = laterChoices(new Date(), "today").find((candidate) => candidate.id === id);
+    if (choice) void store.snooze(rows, choice.at);
+  }
+  let pickedSnooze = $state("");
+
+  async function snoozePicked(value: string) {
+    const ask = snoozeAsk;
+    if (!ask) return;
+    const at = new Date(value);
+    if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 60 * 1000) {
+      snoozeAsk = { ...ask, error: m.mail_snooze_past() };
+      return;
+    }
+    const done = await store.snooze(ask.rows, at);
+    if (snoozeAsk !== ask) return;
+    snoozeAsk = done ? null : { ...ask, error: reasonText(store.notice?.error ?? "internal") };
+  }
 
   function onsearch(value: string) {
     store.searchText = value;
@@ -288,7 +343,8 @@
 
   function onkeydown(event: KeyboardEvent) {
     // The source dialog and a folder prompt keep their own keys; the message keys wait.
-    if (store.view !== "mail" || store.compose || sourceView || folderAsk || searchAsk) return;
+    if (store.view !== "mail" || store.compose || sourceView || folderAsk || searchAsk || snoozeAsk)
+      return;
     // An open menu (Move, Ask AI) keeps its own arrows, letters and Enter.
     if (event.target instanceof Element && event.target.closest("[role=menu]")) return;
     const action = shortcutFor(event);
@@ -869,14 +925,20 @@
             </div>
           {/if}
         </div>
-        <MessageList
-          {store}
-          bind:this={list}
-          onopen={openThread}
-          onmenu={menuAction}
-          onsavesearch={(anchor) => (searchAsk = { anchor, error: "" })}
-          aiRows={aiUsable}
-        />
+        {#if store.showScheduled}
+          {#await import("./ScheduledList.svelte") then { default: ScheduledList }}
+            <ScheduledList {store} />
+          {/await}
+        {:else}
+          <MessageList
+            {store}
+            bind:this={list}
+            onopen={openThread}
+            onmenu={menuAction}
+            onsavesearch={(anchor) => (searchAsk = { anchor, error: "" })}
+            aiRows={aiUsable}
+          />
+        {/if}
         {#if searchAsk}
           <FolderPrompt
             kind="name"
@@ -951,6 +1013,18 @@
             disabled={!acted.length}
             onclick={() => void store.moveToRole(acted, "archive")}
           />
+          <span class="move-tip" use:triggerTooltip={m.mail_snooze()} bind:this={snoozeTrigger}>
+            <Menu
+              label={m.mail_snooze()}
+              entries={snoozeEntries}
+              align="end"
+              triggerClass="mail-move mail-snooze"
+              onopenchange={(open) => open && (snoozeNow = new Date())}
+              onselect={(id) => chooseSnooze(id, snoozeTrigger ?? null)}
+            >
+              {#snippet trigger()}<Icon icon={AlarmClockIcon} size={16} />{/snippet}
+            </Menu>
+          </span>
           <!-- The trigger is drawn inside Menu; this box adds no layout and only
                gives that button the shared tooltip (T-339). -->
           <span class="move-tip" use:triggerTooltip={m.mail_action_move()}>
@@ -999,6 +1073,22 @@
           </span>
         </div>
 
+        {#if snoozeAsk}
+          {#key snoozeAsk.anchor}
+            <FolderPrompt
+              kind="name"
+              title={m.mail_snooze_pick_title()}
+              fieldType="datetime-local"
+              fieldLabel={m.mail_snooze_pick_label()}
+              value={pickedSnooze}
+              confirmLabel={m.mail_snooze()}
+              anchor={snoozeAsk.anchor}
+              error={snoozeAsk.error}
+              onsubmit={(value) => void snoozePicked(value)}
+              oncancel={() => (snoozeAsk = null)}
+            />
+          {/key}
+        {/if}
         {#if store.notice}
           <div class="notice" role="alert">
             <span>{m.mail_notice_failed({ reason: reasonText(store.notice.error) })}</span>

@@ -12,6 +12,8 @@ import type {
   MailFolderRoleV1,
   MailFolderV1,
   MailSavedSearchV1,
+  MailScheduledV1,
+  MailSnoozedV1,
   MailSearchFilterV1,
   MailSourceV1,
   MailtoV1,
@@ -29,6 +31,7 @@ import {
 import { composeFor, signatureText, withSignature, type ComposeMode } from "./compose";
 import { ComposeSession } from "./compose.svelte";
 import { rowKey, ThreadIndex, type MailRow, type MailThread } from "./thread";
+import { formatAddresses } from "./address";
 
 const PAGE_SIZE = 50;
 /** Background reads start this long after a folder list arrives (T-397). */
@@ -82,7 +85,9 @@ type MailNotice = {
     | "open"
     | "account"
     | "order"
-    | "search";
+    | "search"
+    | "scheduled"
+    | "snooze";
   error: MailFailure | "no_folder" | "cross_account";
 };
 
@@ -162,6 +167,12 @@ export class MailStore {
   savedSearches = $state.raw<readonly MailSavedSearchV1[]>([]);
   /** The saved search the list shows, by id; null for a folder or a typed search. */
   savedSearch = $state<string | null>(null);
+  /** Messages waiting to be sent later (T-706), soonest first. */
+  scheduled = $state.raw<readonly MailScheduledV1[]>([]);
+  /** The list column shows the scheduled messages instead of a folder. */
+  showScheduled = $state(false);
+  /** Messages snoozed until a time (T-711), soonest first. */
+  snoozed = $state.raw<readonly MailSnoozedV1[]>([]);
   listScroll = $state(0);
   query = $state("");
   rows = $state.raw<readonly MailRow[]>([]);
@@ -259,6 +270,8 @@ export class MailStore {
     };
     await this.loadAccounts();
     void this.loadSavedSearches();
+    void this.loadScheduled();
+    void this.loadSnoozed();
   }
 
   /** A new-mail toast was clicked: return to the combined inbox. */
@@ -310,6 +323,9 @@ export class MailStore {
     this.searchText = "";
     this.savedSearch = null;
     this.listFilter = "all";
+    this.showScheduled = false;
+    this.scheduled = [];
+    this.snoozed = [];
     this.listState = "idle";
     this.listError = null;
     this.pending = [];
@@ -517,6 +533,7 @@ export class MailStore {
     // Leaving a saved search leaves its filter too.
     if (this.savedSearch) this.listFilter = "all";
     this.savedSearch = null;
+    this.showScheduled = false;
     this.selection = { account, folder };
     this.syncWatch();
     this.query = "";
@@ -804,6 +821,7 @@ export class MailStore {
   /** Searches the current folder; an empty query returns to the folder. */
   search(query: string) {
     this.threadIndex.reset();
+    this.showScheduled = false;
     // A typed search is the person's own again, not the saved one.
     if (this.savedSearch) {
       this.savedSearch = null;
@@ -825,7 +843,15 @@ export class MailStore {
       void this.loadAccounts();
       return;
     }
+    if (event.kind === "scheduled") {
+      // A scheduled message was added, sent, moved or failed; a sent one is in Sent now.
+      void this.loadScheduled();
+      void this.loadFolders(event.account);
+      return;
+    }
     void this.loadFolders(event.account);
+    // A snoozed message that came back leaves Snoozed and arrives in the Inbox.
+    if (event.kind === "removed" && this.snoozed.length) void this.loadSnoozed();
     // A saved search is read again when mail arrives or leaves, so it stays live.
     if (this.savedSearch) {
       if (event.kind === "new_mail" || event.kind === "removed") this.queueRefresh();
@@ -1521,6 +1547,188 @@ export class MailStore {
     return true;
   }
 
+  // Snooze (T-711) ------------------------------------------------------------
+
+  async loadSnoozed() {
+    const outcome = await callMail(
+      () => commands.mailSnoozed(),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === true) this.snoozed = outcome.value;
+  }
+
+  /** When the message comes back, if it is snoozed. */
+  snoozedUntil(row: MailRow): number | null {
+    const id = row.message.message_id?.replace(/^<|>$/gu, "");
+    if (!id) return null;
+    return (
+      this.snoozed.find((entry) => entry.account === row.account && entry.message_id === id)
+        ?.until ?? null
+    );
+  }
+
+  /** Only messages with a Message-ID can be found again to bring them back. */
+  canSnooze(rows: readonly MailRow[]) {
+    return rows.length > 0 && rows.every((row) => Boolean(row.message.message_id));
+  }
+
+  /**
+   * Snoozes messages until `at`: they move to the account's Snoozed folder
+   * and come back to the Inbox, unread, then.
+   */
+  async snooze(rows: readonly MailRow[], at: Date) {
+    if (!this.canSnooze(rows)) return false;
+    const until = Math.floor(at.getTime() / 1000);
+    this.markPending(rows, true);
+    let allOk = true;
+    for (const group of this.grouped(rows)) {
+      const outcome = await callMail(
+        () =>
+          commands.mailSnooze(
+            group.account,
+            group.folder,
+            group.rows.map((row) => ({
+              uid: row.message.uid,
+              message_id: row.message.message_id ?? "",
+            })),
+            until,
+          ),
+        WRITE_TIMEOUT,
+        this.lifetime.signal,
+      );
+      if (outcome.ok === "aborted") return false;
+      if (!outcome.ok) {
+        allOk = false;
+        this.failedAction("snooze", outcome.error);
+        continue;
+      }
+      this.patchRows(group.rows, () => null);
+    }
+    this.markPending(rows, false);
+    if (allOk) this.clearSelection();
+    void this.loadSnoozed();
+    return allOk;
+  }
+
+  /** Brings a snoozed message back to the Inbox now. */
+  async unsnooze(row: MailRow) {
+    const id = row.message.message_id?.replace(/^<|>$/gu, "");
+    if (!id) return false;
+    const outcome = await callMail(
+      () => commands.mailUnsnooze(row.account, id),
+      WRITE_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return false;
+    if (!outcome.ok) {
+      this.notice = { action: "snooze", error: outcome.error };
+      return false;
+    }
+    this.snoozed = this.snoozed.filter(
+      (entry) => entry.account !== row.account || entry.message_id !== id,
+    );
+    if (this.open?.row.key === row.key) this.open = null;
+    this.patchRows([row], () => null);
+    return true;
+  }
+
+  // Send later (T-706) --------------------------------------------------------
+
+  async loadScheduled() {
+    const outcome = await callMail(
+      () => commands.mailScheduled(),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok !== true) return;
+    this.scheduled = outcome.value;
+    if (this.showScheduled && outcome.value.length === 0) this.showScheduled = false;
+  }
+
+  /** Shows the scheduled messages in the list column. */
+  openScheduled() {
+    this.showScheduled = true;
+    this.savedSearch = null;
+    this.open = null;
+    this.clearSelection();
+    void this.loadScheduled();
+  }
+
+  private scheduledFailed(error: MailFailure) {
+    this.notice = { action: "scheduled", error };
+    return false;
+  }
+
+  /** Sends a scheduled message at once (or tries a stopped one again). */
+  async sendScheduledNow(id: string) {
+    const outcome = await callMail(
+      () => commands.mailReschedule(id, Math.floor(Date.now() / 1000)),
+      WRITE_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return false;
+    if (!outcome.ok) return this.scheduledFailed(outcome.error);
+    void this.loadScheduled();
+    return true;
+  }
+
+  /** Cancels a scheduled message: it is removed and never sent. */
+  async cancelScheduled(id: string) {
+    const outcome = await callMail(
+      () => commands.mailCancelScheduled(id),
+      WRITE_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return false;
+    if (!outcome.ok) return this.scheduledFailed(outcome.error);
+    this.scheduled = this.scheduled.filter((item) => item.id !== id);
+    return true;
+  }
+
+  /**
+   * Opens a scheduled message in the composer. It is taken off the schedule
+   * first, so it cannot go out while it is being changed; sending or
+   * scheduling it again is the person's choice.
+   */
+  async editScheduled(id: string) {
+    const item = this.scheduled.find((candidate) => candidate.id === id);
+    const fetched = await callMail(
+      () => commands.mailScheduledDraft(id),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (fetched.ok === "aborted") return false;
+    if (!fetched.ok) return this.scheduledFailed(fetched.error);
+    if (!(await this.cancelScheduled(id))) return false;
+    const draft = fetched.value;
+    const account = this.account(item?.account ?? "") ?? this.defaultAccount();
+    if (!account) return false;
+    this.closeCompose();
+    this.open = null;
+    const session = new ComposeSession(
+      {
+        account: account.id,
+        to: formatAddresses(draft.to),
+        cc: formatAddresses(draft.cc),
+        bcc: formatAddresses(draft.bcc),
+        subject: draft.subject,
+        // The text part of a rich message is its Markdown (T-698).
+        text: draft.text,
+        in_reply_to: draft.in_reply_to,
+        references: [...draft.references],
+      },
+      () => this.accounts,
+    );
+    if (draft.html) session.format = "markdown";
+    session.attachments = draft.attachments.map((attachment) => ({
+      ...attachment,
+      size: Math.floor((attachment.data_base64.length * 3) / 4),
+    }));
+    this.compose = session;
+    return true;
+  }
+
   // Saved searches (T-701) ----------------------------------------------------
 
   async loadSavedSearches() {
@@ -1587,6 +1795,7 @@ export class MailStore {
     this.selection = { account: ALL_INBOXES, folder: "INBOX" };
     this.syncWatch();
     this.savedSearch = search.id;
+    this.showScheduled = false;
     this.listFilter = search.filter;
     this.searchAll = search.everywhere;
     this.searchText = search.query;

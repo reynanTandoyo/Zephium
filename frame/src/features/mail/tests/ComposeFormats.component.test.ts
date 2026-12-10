@@ -1,8 +1,9 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
 import { disposeAllMailStores } from "$domain/mail";
+import { preferences } from "$domain/preferences";
 import MailPage from "../components/MailPage.svelte";
 import { account, folders, message, ok, pageOf } from "./fixtures";
 
@@ -13,6 +14,8 @@ const native = vi.hoisted(() => ({
   send: vi.fn(),
   saveDraft: vi.fn(),
   contacts: vi.fn(),
+  settingGet: vi.fn(),
+  keymap: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -23,15 +26,27 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailSend: native.send,
     mailSaveDraft: native.saveDraft,
     mailContacts: native.contacts,
+    settingGet: native.settingGet,
+    keymapEntries: native.keymap,
   });
 });
 
 const FORMAT_KEY = "zephium.mail.compose-format.v1";
 
+// Send goes out at once here; the undo window has its own tests (SendLater).
+beforeEach(async () => {
+  native.settingGet.mockImplementation(async (key: string) =>
+    key === "mail.undo_send" ? "0" : null,
+  );
+  native.keymap.mockResolvedValue([]);
+  await preferences.init();
+});
+
 afterEach(() => {
   for (const mock of Object.values(native)) mock.mockReset();
   disposeAllMailStores();
   localStorage.removeItem(FORMAT_KEY);
+  preferences.dispose();
 });
 
 async function compose(signature = "") {
@@ -53,7 +68,7 @@ test("plain text is the default and sends no HTML part", async () => {
   await compose();
   await expect.element(format("Plain text")).toBeChecked();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Just text");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await vi.waitFor(() => expect(native.send).toHaveBeenCalledOnce());
   expect(sent()).toMatchObject({ text: "Just text", html: null });
 });
@@ -74,7 +89,7 @@ test("rich text sends formatted HTML with math, and its Markdown as the text par
   await expect
     .element(page.getByRole("button", { name: "Bold" }))
     .not.toHaveAttribute("aria-pressed");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await vi.waitFor(() => expect(native.send).toHaveBeenCalledOnce());
   const draft = sent();
   expect(draft.html).toContain("<strong>Hi</strong>");
@@ -97,7 +112,7 @@ test("a link in the rich editor keeps only a web or mail address", async () => {
   await expect.element(page.getByRole("alert")).toHaveTextContent(/https:\/\/ or mailto:/u);
   await page.getByLabelText("Link address").fill("example.org/docs");
   await page.getByRole("button", { name: "Apply" }).click();
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await vi.waitFor(() => expect(native.send).toHaveBeenCalledOnce());
   expect(sent().html).toContain('<a href="https://example.org/docs"');
   expect(sent().html).not.toContain("javascript:");
@@ -114,7 +129,7 @@ test("Markdown sends its rendering as HTML and shows a preview", async () => {
   expect(preview.element().querySelector("h1")?.textContent).toBe("Plan");
   expect(preview.element().querySelector("script")).toBeNull();
   await page.getByRole("button", { name: "Preview" }).click();
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await vi.waitFor(() => expect(native.send).toHaveBeenCalledOnce());
   expect(sent().text).toBe("# Plan\n\n**now** and <script>x</script>");
   expect(sent().html).toContain("<h1>Plan</h1>");
@@ -131,7 +146,7 @@ test("switching from rich text back to plain keeps the words and drops the HTML 
   await expect
     .element(page.getByRole("textbox", { name: "Message", exact: true }))
     .toHaveValue("Hello there");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await vi.waitFor(() => expect(native.send).toHaveBeenCalledOnce());
   expect(sent()).toMatchObject({ text: "Hello there", html: null });
 });
@@ -167,7 +182,7 @@ test("an HTML signature is its own block in rich text and follows the From accou
     expect(body.element().querySelector("[data-signature]")?.textContent).toContain("Two"),
   );
   expect(body.element().querySelector("[data-signature] b")).toBeNull();
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await vi.waitFor(() => expect(native.send).toHaveBeenCalledOnce());
   const draft = sent();
   // The empty first line stays for the text written above the signature.

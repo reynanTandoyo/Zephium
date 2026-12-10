@@ -880,6 +880,19 @@ export const fields = {
       { value: "always", label: m.mail_remote_images_always },
     ],
   },
+  "mail.undo_send": {
+    section: "mail",
+    label: m.mail_undo_send_title,
+    description: m.mail_undo_send_help,
+    initial: "5",
+    options: [
+      { value: "0", label: m.mail_undo_send_off },
+      ...[5, 10, 20, 30].map((seconds) => ({
+        value: String(seconds),
+        label: () => m.mail_undo_send_seconds({ seconds }),
+      })),
+    ],
+  },
   "calendar.time_zone": {
     section: "calendar",
     label: m.calendar_time_zone_title,

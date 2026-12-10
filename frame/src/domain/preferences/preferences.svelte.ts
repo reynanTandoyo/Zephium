@@ -81,6 +81,7 @@ const defaults = {
   "work.notifications": "true",
   "mail.remote_images": "ask",
   "mail.default_account": "",
+  "mail.undo_send": "5",
   "calendar.time_zone": "",
   "calendar.work_days": "1,2,3,4,5",
   "calendar.work_start": "09:00",

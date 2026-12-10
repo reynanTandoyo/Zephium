@@ -21,6 +21,9 @@
 <SettingsGroup title={m.mail_remote_images_title()}
   ><PreferenceSelect id="mail.remote_images" preference="mail.remote_images" /></SettingsGroup
 >
+<SettingsGroup title={m.mail_undo_send_title()}
+  ><PreferenceSelect id="mail.undo_send" preference="mail.undo_send" /></SettingsGroup
+>
 <SettingsGroup title={m.mail_settings_title()}>
   <div class="body">
     <LazyView

@@ -970,3 +970,59 @@ async fn a_huge_announced_literal_is_refused_before_it_is_allocated_or_awaited()
     // Refused on the announcement, not after a timeout waiting for the bytes.
     assert!(started.elapsed() < Duration::from_secs(10));
 }
+
+#[tokio::test]
+async fn a_snoozed_message_waits_in_snoozed_and_comes_back_unread() {
+    let rig = rig();
+    let a = account(true);
+    {
+        let mut state = rig.server.state.lock().unwrap();
+        state.folders[0].add(&["\\Seen"], &simple("Ann <ann@example.com>", "Later", "x"));
+        state.folders[0].add(&[], &simple("Bob <bob@example.com>", "Other", "y"));
+    }
+    // The folder is made once and found after that.
+    let folder = rig.engine.snoozed_folder(&a).await.unwrap();
+    assert_eq!(folder, "Snoozed");
+    assert_eq!(rig.engine.snoozed_folder(&a).await.unwrap(), "Snoozed");
+    rig.engine
+        .move_messages(&a, "INBOX", &[1], &folder)
+        .await
+        .unwrap();
+    {
+        let state = rig.server.state.lock().unwrap();
+        assert_eq!(state.folders[0].msgs.len(), 1);
+    }
+
+    assert!(rig
+        .engine
+        .unsnooze(&a, &folder, "Later@fake")
+        .await
+        .unwrap());
+    {
+        let state = rig.server.state.lock().unwrap();
+        let inbox = &state.folders[0].msgs;
+        assert_eq!(inbox.len(), 2);
+        let back = inbox
+            .iter()
+            .find(|m| String::from_utf8_lossy(&m.raw).contains("<Later@fake>"))
+            .unwrap();
+        assert!(
+            !back.flags.iter().any(|f| f == "\\Seen"),
+            "it comes back unread"
+        );
+    }
+    // Gone from Snoozed (moved by hand, say): nothing to bring back.
+    assert!(!rig
+        .engine
+        .unsnooze(&a, &folder, "Later@fake")
+        .await
+        .unwrap());
+    // An id that could break the search command is refused.
+    assert_eq!(
+        rig.engine
+            .unsnooze(&a, &folder, "x\" OR ALL \"@y")
+            .await
+            .unwrap_err(),
+        MailError::InvalidInput
+    );
+}

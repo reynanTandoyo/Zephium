@@ -32,6 +32,11 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::oauth::{self, OAuthProviderV1};
 
+#[path = "mail_scheduled.rs"]
+pub(crate) mod scheduled;
+#[path = "mail_snooze.rs"]
+pub(crate) mod snooze;
+
 const EVENT: &str = "zephium:mail-changed";
 const SETTING_ENABLED: &str = "mail.enabled";
 /// JSON map of account id to [`AuthKind`] for OAuth accounts. Holds client
@@ -472,6 +477,8 @@ pub(crate) enum MailChangeKindV1 {
     Removed,
     /// The account list changed.
     Accounts,
+    /// A message scheduled to be sent later was added, sent, moved or failed (T-706).
+    Scheduled,
 }
 
 /// Something in mail changed; read it again. Carries counts only: no sender,
@@ -2293,6 +2300,8 @@ async fn reconcile_watchers(app: &tauri::AppHandle, runtime: &std::sync::Arc<Run
 /// open frame: starts them at launch, when an account appears or Mail is
 /// switched on, and stops them all when Mail is switched off and at shutdown.
 pub(crate) fn install(app: &tauri::AppHandle) {
+    scheduled::install(app);
+    snooze::install(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         // The shell and the first page come first, as the calendar's reminders do

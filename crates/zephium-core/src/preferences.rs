@@ -88,6 +88,7 @@ pub const KEYS: &[&str] = &[
     "calendar.invitation_cancel",
     "mail.remote_images",
     "mail.default_account",
+    "mail.undo_send",
     "calendar.time_zone",
     "calendar.teams_join_target",
     "permissions.default.camera",
@@ -551,6 +552,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "calendar.invitation_cancel" => matches!(value, "mark" | "remove"),
         "calendar.teams_join_target" => matches!(value, "essential" | "new_tab" | "desktop_app"),
         "mail.remote_images" => matches!(value, "never" | "ask" | "always"),
+        // Seconds Send waits before the message goes out (T-706); 0 is off.
+        "mail.undo_send" => matches!(value, "0" | "5" | "10" | "20" | "30"),
         "assist.permission_mode" => matches!(value, "always_ask" | "always_allow"),
         // Digits only, no leading zero, 5 to 7 characters (so full-width digits
         // and signs fail), inside the allowed compaction range.
@@ -851,6 +854,13 @@ mod tests {
         }
         for value in ["", "Always", "yes", "true", " ask"] {
             assert!(!value_allowed("mail.remote_images", value), "{value:?}");
+        }
+        assert!(KEYS.contains(&"mail.undo_send"));
+        for value in ["0", "5", "10", "20", "30"] {
+            assert!(value_allowed("mail.undo_send", value));
+        }
+        for value in ["", "1", "60", "-5", "5 ", "five"] {
+            assert!(!value_allowed("mail.undo_send", value), "{value:?}");
         }
         assert!(value_allowed("mail.default_account", ""));
         assert!(value_allowed("mail.default_account", "acc-1"));

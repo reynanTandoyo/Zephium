@@ -3,12 +3,16 @@
   text or Markdown (T-698; the last choice is kept for the next message), a From
   picker over every account, attachments from the file picker, a pasted
   image, or files dropped on the pane (T-704), listed above the text. Sent is
-  shown only after the server accepted the message.
+  shown only after the server accepted the message. Send waits the undo window
+  (setting mail.undo_send) with Undo and Send now; Send later stores the
+  message to go out at a chosen time (T-706).
 -->
 <script lang="ts">
   import { tick } from "svelte";
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+  import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
+  import { preferences } from "$domain/preferences";
   import { signatureText } from "$domain/mail";
   import type { ComposeFormat, ComposeSession, MailStore } from "$domain/mail";
   import * as m from "$shared/i18n/messages";
@@ -17,9 +21,11 @@
   import Field from "$shared/ui/Field";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
+  import Menu, { type MenuEntry } from "$shared/ui/Menu";
   import SegmentedControl from "$shared/ui/SegmentedControl";
   import Select from "$shared/ui/Select";
   import TextArea from "$shared/ui/TextArea";
+  import { laterChoices, localInputValue } from "../lib/send-later";
   import { formatSize, reasonText } from "../lib/text";
   import AddressField from "./AddressField.svelte";
 
@@ -122,8 +128,58 @@
   }
 
   function close() {
-    if (compose.dirty && compose.state !== "sent") confirming = true;
+    // A message waiting out its undo window goes now: closing is not Undo.
+    if (compose.state === "waiting") onclose();
+    else if (compose.dirty && !compose.done) confirming = true;
     else onclose();
+  }
+
+  function send() {
+    void compose.send({ undoSeconds: Number(preferences.value("mail.undo_send")) || 0 });
+  }
+
+  // Send later (T-706): a few usual times, or one the person picks.
+  let picking = $state(false);
+  let pickedTime = $state("");
+  const later = $derived(laterChoices(new Date()));
+  const laterEntries = $derived<MenuEntry[]>([
+    ...later.map((choice): MenuEntry => ({
+      kind: "item",
+      id: choice.id,
+      label: choice.label,
+      description: choice.when,
+    })),
+    { kind: "separator" },
+    { kind: "item", id: "pick", label: m.mail_send_later_pick() },
+  ]);
+  const whenScheduled = $derived(
+    compose.scheduledAt === null
+      ? ""
+      : new Date(compose.scheduledAt * 1000).toLocaleString(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }),
+  );
+
+  function chooseLater(id: string) {
+    if (id === "pick") {
+      const soon = new Date(Date.now() + 60 * 60 * 1000);
+      pickedTime = localInputValue(soon);
+      picking = true;
+      return;
+    }
+    const choice = later.find((candidate) => candidate.id === id);
+    if (choice) void compose.schedule(choice.at);
+  }
+
+  function schedulePicked() {
+    const at = new Date(pickedTime);
+    if (Number.isNaN(at.getTime()) || at.getTime() < Date.now()) {
+      compose.problem = "send_later_past";
+      return;
+    }
+    picking = false;
+    void compose.schedule(at);
   }
 
   async function attach(files: FileList | null) {
@@ -189,6 +245,8 @@
         return m.mail_problem_too_large();
       case "attachment_too_large":
         return m.mail_problem_attachment_too_large();
+      case "send_later_past":
+        return m.mail_send_later_past();
       default:
         return null;
     }
@@ -206,7 +264,7 @@
       close();
     } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      void compose.send();
+      send();
     }
   }}
 >
@@ -221,12 +279,18 @@
       {#if !compose.savedCopy}<p class="muted">{m.mail_compose_no_sent_copy()}</p>{/if}
       <Button variant="primary" onclick={onclose}>{m.mail_compose_close()}</Button>
     </div>
+  {:else if compose.state === "scheduled"}
+    <div class="done" role="status">
+      <p>{m.mail_send_later_done({ when: whenScheduled })}</p>
+      <p class="muted">{m.mail_send_later_done_hint()}</p>
+      <Button variant="primary" onclick={onclose}>{m.mail_compose_close()}</Button>
+    </div>
   {:else}
     <form
       onpaste={pasted}
       onsubmit={(event) => {
         event.preventDefault();
-        void compose.send();
+        send();
       }}
     >
       <div class="headers">
@@ -364,15 +428,53 @@
           </p>{/if}
       </div>
 
+      {#if compose.state === "waiting"}
+        <div class="waiting" role="status">
+          <span>{m.mail_undo_send_waiting({ seconds: compose.waitLeft })}</span>
+          <Button variant="primary" onclick={() => compose.undoSend()}
+            >{m.mail_undo_send_undo()}</Button
+          >
+          <Button variant="ghost" onclick={() => void compose.sendNow()}
+            >{m.mail_undo_send_now()}</Button
+          >
+        </div>
+      {/if}
+      {#if picking}
+        <div class="pick">
+          <label for="mail-send-later-time">{m.mail_send_later_when()}</label>
+          <input
+            id="mail-send-later-time"
+            class="ui-input"
+            type="datetime-local"
+            bind:value={pickedTime}
+          />
+          <Button variant="primary" disabled={!pickedTime} onclick={schedulePicked}
+            >{m.mail_send_later_schedule()}</Button
+          >
+          <Button variant="ghost" onclick={() => (picking = false)}
+            >{m.mail_folder_prompt_cancel()}</Button
+          >
+        </div>
+      {/if}
       <div class="bar">
-        <Button
-          variant="primary"
-          type="submit"
-          pending={compose.state === "sending"}
-          disabled={compose.busy}
-        >
-          {compose.state === "sending" ? m.mail_compose_sending() : m.mail_compose_send()}
-        </Button>
+        <span class="send">
+          <Button
+            variant="primary"
+            type="submit"
+            pending={compose.state === "sending"}
+            disabled={compose.busy}
+          >
+            {compose.state === "sending" ? m.mail_compose_sending() : m.mail_compose_send()}
+          </Button>
+          <Menu
+            label={m.mail_send_later()}
+            entries={laterEntries}
+            triggerClass="send-later"
+            onselect={chooseLater}
+          >
+            {#snippet trigger()}<Icon icon={Clock01Icon} size={16} />{/snippet}
+          </Menu>
+        </span>
         <Button
           pending={compose.state === "saving"}
           disabled={compose.busy}
@@ -534,6 +636,43 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+  }
+
+  .send {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .waiting,
+  .pick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 12px;
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+  }
+
+  .waiting span {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pick label {
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
+  .pick input {
+    inline-size: auto;
+    min-block-size: 32px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
   }
 
   .picker {

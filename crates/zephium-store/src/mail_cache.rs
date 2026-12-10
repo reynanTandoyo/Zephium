@@ -8,6 +8,9 @@
 
 use rusqlite::{params, Connection, OptionalExtension};
 
+mod scheduled;
+pub use scheduled::{ScheduledRecord, MAX_SCHEDULED, MAX_SCHEDULED_SEALED_BYTES};
+
 /// The result of a cache operation, so callers need no SQLite dependency.
 pub type CacheResult<T> = rusqlite::Result<T>;
 
