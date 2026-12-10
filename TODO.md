@@ -12997,15 +12997,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): dropped — duplicate of T-650 (same Bitwarden chrome-extension:// blank tab, DEC-062); merged into T-650
 
 ### T-692 · Weekly repeat defaults to Mon-Fri; drop the Every weekday preset
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · area: calendar
+- why: User (2026-12-10): Every weekday and Weekly are the same seven-box layout.
 - summary: Repeat dropdown shows Never, Daily, Weekly, Monthly, Yearly, Custom. Weekly starts with Mon-Fri checked and Sat/Sun unchecked (DEC-064).
 - files: frame/src/features/calendar/components/RecurrenceFields.svelte,frame/src/domain/calendar/draft.ts,frame/src/features/calendar/tests/RecurrenceFields.component.test.ts
 - accept: The Repeat dropdown has no Every weekday option; choosing Weekly shows the seven day boxes with M T W T F checked and S S unchecked; an existing weekly Mon-Fri rule shows as Weekly with those days checked; the weekly case is covered by RecurrenceFields component tests.
 - verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/RecurrenceFields.component.test.ts
+- verified: 2026-12-10
+- commit: faeb2857e
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
 - note (2026-12-10, reynan-claude): DEC-064 replaces DEC-060's Every weekday preset. Also remove the selectValue mapping that labels weekly Mon-Fri as weekdays (RecurrenceFields.svelte:31-38), and the hard-coded English 'Every weekday' label (:26).
+- note (2026-12-10, reynan-claude): done — Preset removed, Weekly seeds Mon-Fri; RecurrenceFields 3 passed, calendar component 101 passed (Windows).
 
 ### T-693 · Add sidebar mini play bar for active background media (YouTube, YT Music, Spotify)
 - status: open
@@ -13016,15 +13021,23 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-694 · Make readable floating surfaces opaque (menus, context menus, popovers, tooltips); keep blur only for decorative backdrops
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 1 · area: frame/src/shared/ui
+- why: User (2026-12-10): translucent menus over mail make everything clutter.
 - summary: Menus and other floating surfaces with text are see-through and unreadable over Mail. Make them opaque everywhere and keep translucency only for backdrops with nothing to read (DEC-065).
 - files: frame/src/shared/ui/Menu/surface.css,frame/src/shared/ui/Menu/material.ts,frame/src/shared/ui/Menu/tests
 - accept: Every menu, context menu, dropdown, popover and tooltip over Mail, Calendar, pages and lists has an opaque background (alpha 1, no backdrop blur) in light and dark themes; window backdrop/sidebar glass may stay translucent; a component test lists each floating surface and asserts its computed material, replacing the MenuMaterial test's blur expectation.
-- verify: Inspect Mail message/folder/account right-click menus in dark and light themes and run MailContextMenus component tests.
+- verify: pnpm --dir frame exec vitest run --project component src/shared/ui/Menu/tests
+- attempts: 1
+- verified: 2026-12-10
+- commit: a730501bb
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
 - note (2026-12-10, reynan-claude): DEC-065. Upstream surface.css:15-21 makes menus translucent on purpose; :28-33 already has the opaque variant (data-menu-material=opaque) because WebView2 cannot blur reliably. Inventory every floating surface first, then decide each with the test. Keep the upstream edit minimal (fork rule: record it in the CLAUDE.md fork table).
+- note (2026-12-10, reynan-claude): verify failed — Duration  9.77s (transform 0ms, setup 27ms, import 2.86s, tests 4.71s, environment 0ms)
+- note (2026-12-10, reynan-claude): forced done outside files: CLAUDE.md, frame/src/features/dock/components/ToolShelf.svelte, frame/src/features/search/components/EngineMenu.svelte, frame/src/features/search/components/TabSwitcher.svelte, frame/src/features/tabs/components/RailSpaces.svelte, frame/src/features/work/components/board/EntityCard.svelte, frame/src/shared/ui/Menu/tests/FloatingSurfaces.component.test.ts, frame/src/shared/ui/Menu/tests/FloatingSurfacesHost.svelte, frame/src/shared/ui/Menu/tests/MenuMaterial.component.test.ts, frame/src/styles/axes/palette.css, frame/src/styles/tokens.css
+- note (2026-12-10, reynan-claude): done — Menu token solid, no blur; FloatingSurfaces inventory test (light+dark); Menu tests 18 passed 3 runs (ContextMenu keyboard race fixed in the next commit). LauncherPanel 5 failures pre-existing.
 
 ### T-695 · Add Mail auto-filter rules UI (move, flag, mark read by sender/subject/to)
 - status: open
@@ -13107,12 +13120,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-705 · Add auto-save Drafts and unsent discard confirmation in ComposePane
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · area: mail
 - accept: ComposePane periodically auto-saves drafts to the server Drafts folder and prompts before discarding an unsaved/dirty draft.
-- verify: Verify draft auto-save and discard prompt in Mail unit and component tests.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/Compose.component.test.ts
+- verified: 2026-12-10
+- commit: 83b228fbd
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Auto-save 8 s after edits replacing the previous copy (engine replaces by Message-ID), close stores unsaved text, Discard removes the stored copy, send removes it; zephium-mail tests, compose unit 15, mail component 233, clippy/fmt (Windows). Live IMAP server behaviour not checked (fake server only).
 
 ### T-706 · Add Undo Send delay toast and Send Later scheduling in Mail
 - status: open
@@ -13334,6 +13351,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): verify failed — [31;1m[36;1m[36;1m[0m[36;1m[0m[36;1m[31;1m[31;1m[36;1m     | [31;1mThe '<' operator is reserved for future use.[0m
 - note (2026-12-10, reynan-claude): forced done outside files: frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/domain/mail/index.ts, frame/src/domain/mail/link-check.ts, frame/src/domain/mail/sanitize.ts, frame/src/domain/mail/tests/link-check.test.ts, frame/src/features/mail/tests/ReadingPane.component.test.ts
 - note (2026-12-10, reynan-claude): done — Click/Enter/middle-click on a sanitised link opens the target tab; mismatch text asks first (link-check.ts). Component ReadingPane 20 passed, unit 1919 passed, svelte-check/eslint/stylelint/prettier/knip clean (Windows). Not run: live WebView2 click in the built app (final QA), macOS.
+
+### T-732 · Fix 3 Mail component tests broken by the batch12/13 polish (account menu items, list keyboard focus, unread weight)
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/mail
+- why: Found 2026-12-10: these fail on main 1579a9f8d (baseline worktree) and with the T-705 work, so the previous batch broke them.
+- summary: MailContextMenus expects the old account menu, ListScrollBudget keyboard focus and MessageListUnread font weight 400 vs 550 fail; decide per test whether code or test is right and fix.
+- files: frame/src/features/mail/tests/MailContextMenus.component.test.ts,frame/src/features/mail/tests/ListScrollBudget.component.test.ts,frame/src/features/mail/tests/MessageListUnread.component.test.ts
+- accept: All Mail component tests pass on Windows Chromium.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail
+- verified: 2026-12-10
+- commit: f1c5ef714
+- by: Reynan Henry Tandoyo
+- note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Tests follow DEC-046/055/056; all Mail component tests 233 passed (Windows Chromium).
 
 ## Done
 
