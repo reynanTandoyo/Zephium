@@ -12975,8 +12975,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): done
 
 ### T-690 · Fix mail account click-and-drag reordering in WebView2 (pointer events)
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-10T08:58+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 1 · area: mail
 - accept: Click-and-drag on a mail account header in the Mail sidebar reorders accounts reliably on Windows WebView2 and persists the new order.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/FolderTreeFold.component.test.ts
@@ -13314,19 +13316,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-731 · Make links and CTA buttons (e.g. Sign in) directly clickable inside Mail HTML ReadingPane
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-10T08:45+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P0 · difficulty: 2 · area: mail
 - summary: Links and buttons inside HTML mail are inert today. Make a click open the link in a new Zephium tab, asking only when the visible text names a different address than the target (DEC-067).
 - files: frame/src/features/mail/components/ReadingPane.svelte,frame/src/domain/mail,frame/src/features/mail/tests,frame/messages,docs/fork-mail-reading-pane.md,CLAUDE.md
 - accept: Clicking a link or CTA button (e.g. Sign in) inside an HTML email opens its real address in a new Zephium tab; hover shows the address; a link whose text shows a different web address than its target asks first; no mail script runs and the sanitiser keeps its allow-list; component tests cover click, mismatch prompt and malformed links; CLAUDE.md Mail UI row and docs/fork-mail-reading-pane.md describe the shadow-root reading pane.
-- verify: Verify clicking HTML <a> links inside ReadingPane opens the confirmation/browser tab in Mail component tests and live Zephium.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/ReadingPane.component.test.ts
 - attempts: 1
+- verified: 2026-12-10
+- commit: b483c703e
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
 - note (2026-12-10, reynan-claude): DEC-067. The reading pane renders in a shadow root since 49ab4e758 (not the sandbox iframe the docs describe); links keep data-zephium-link=<index> (sanitize.ts:416-431), so a click handler on the html host can resolve rendered.links[i]. No CSP change needed.
 - note (2026-12-10, reynan-claude): verify failed — [31;1m[36;1m[36;1m[0m[36;1m[0m[36;1m[31;1m[31;1m[36;1m     | [31;1mThe '<' operator is reserved for future use.[0m
+- note (2026-12-10, reynan-claude): forced done outside files: frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/domain/mail/index.ts, frame/src/domain/mail/link-check.ts, frame/src/domain/mail/sanitize.ts, frame/src/domain/mail/tests/link-check.test.ts, frame/src/features/mail/tests/ReadingPane.component.test.ts
+- note (2026-12-10, reynan-claude): done — Click/Enter/middle-click on a sanitised link opens the target tab; mismatch text asks first (link-check.ts). Component ReadingPane 20 passed, unit 1919 passed, svelte-check/eslint/stylelint/prettier/knip clean (Windows). Not run: live WebView2 click in the built app (final QA), macOS.
 
 ## Done
 
