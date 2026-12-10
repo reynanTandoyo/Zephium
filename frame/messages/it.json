@@ -3908,6 +3908,7 @@
   "mail_compose_save": "Salva bozza",
   "mail_compose_saving": "Salvataggio…",
   "mail_compose_saved": "Bozza salvata nella cartella Bozze.",
+  "mail_compose_autosave_failed": "Impossibile salvare automaticamente la bozza. Usa Salva bozza per riprovare.",
   "mail_compose_sent": "Messaggio inviato.",
   "mail_compose_no_sent_copy": "Non è stata salvata una copia in Inviata.",
   "mail_compose_discard_title": "Scartare questo messaggio?",

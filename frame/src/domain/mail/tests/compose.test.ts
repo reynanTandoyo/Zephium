@@ -3,13 +3,17 @@ import { parseAddresses } from "../address";
 import { buildDraft, composeFor, swapSignature, withSignature } from "../compose";
 import { account, message } from "./fixtures";
 
-const host = vi.hoisted(() => ({ send: vi.fn(), save: vi.fn() }));
+const host = vi.hoisted(() => ({ send: vi.fn(), save: vi.fn(), remove: vi.fn() }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
-  return mockBindings({ mailSend: host.send, mailSaveDraft: host.save });
+  return mockBindings({
+    mailSend: host.send,
+    mailSaveDraft: host.save,
+    mailDeleteDraft: host.remove,
+  });
 });
 
-const { ComposeSession } = await import("../compose.svelte");
+const { AUTOSAVE_DELAY_MS, ComposeSession } = await import("../compose.svelte");
 
 const ok = <T>(data: T) => Promise.resolve({ status: "ok" as const, data });
 const err = (error: string) => Promise.resolve({ status: "error" as const, error });
@@ -17,6 +21,8 @@ const err = (error: string) => Promise.resolve({ status: "error" as const, error
 afterEach(() => {
   host.send.mockReset();
   host.save.mockReset();
+  host.remove.mockReset();
+  vi.useRealTimers();
 });
 
 const original = {
@@ -167,7 +173,7 @@ test("a send that times out is a failure with an unknown outcome, never sent", a
 
 test("saving a draft marks it saved until the next edit, and refuses invalid recipients", async () => {
   const compose = session();
-  host.save.mockReturnValueOnce(ok(null));
+  host.save.mockReturnValueOnce(ok("d1@example.com"));
   expect(await compose.saveDraft()).toBe(true);
   expect(compose.saved).toBe(true);
   compose.edited();
@@ -201,4 +207,64 @@ test("changing From swaps the signature; attachments are capped and removable", 
   } as unknown as File;
   expect(await compose.attach(big)).toBe(false);
   expect(compose.problem).toBe("attachment_too_large");
+});
+
+test("a quiet pause after an edit stores the draft, and the next save replaces that copy", async () => {
+  vi.useFakeTimers();
+  const compose = session();
+  host.save.mockReturnValueOnce(ok("d1@example.com")).mockReturnValueOnce(ok("d2@example.com"));
+  compose.edited();
+  await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS - 100);
+  expect(host.save).not.toHaveBeenCalled();
+  compose.edited();
+  await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS + 10);
+  expect(host.save).toHaveBeenCalledTimes(1);
+  expect(host.save.mock.calls[0]![2]).toBeNull();
+  expect(compose.saved).toBe(true);
+  expect(compose.state).toBe("editing");
+  compose.text = "changed";
+  compose.edited();
+  await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS + 10);
+  expect(host.save.mock.calls[1]![2]).toBe("d1@example.com");
+  expect(compose.stored).toBe(true);
+});
+
+test("an automatic save that fails stays quiet and a manual save still works", async () => {
+  vi.useFakeTimers();
+  const compose = session();
+  host.save.mockReturnValueOnce(err("unavailable")).mockReturnValueOnce(ok("d1@example.com"));
+  compose.edited();
+  await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS + 10);
+  expect(compose.autosaveFailed).toBe(true);
+  expect(compose.state).toBe("editing");
+  expect(compose.failure).toBeNull();
+  expect(await compose.saveDraft()).toBe(true);
+  expect(compose.autosaveFailed).toBe(false);
+});
+
+test("closing stores unsaved text, discarding removes the stored copy, sending removes it too", async () => {
+  const closing = session();
+  host.save.mockReturnValueOnce(ok("d1@example.com"));
+  expect(await closing.flush()).toBe(true);
+  expect(host.save).toHaveBeenCalledTimes(1);
+  expect(await closing.flush()).toBe(true);
+  expect(host.save).toHaveBeenCalledTimes(1);
+
+  host.remove.mockReturnValue(ok(null));
+  await closing.discard();
+  expect(host.remove).toHaveBeenCalledExactlyOnceWith("a1", "d1@example.com");
+  expect(closing.stored).toBe(false);
+
+  const sending = session();
+  host.save.mockReturnValueOnce(ok("d2@example.com"));
+  await sending.saveDraft();
+  host.send.mockReturnValueOnce(ok({ sent: true, saved_copy: true }));
+  expect(await sending.send()).toBe(true);
+  expect(host.remove).toHaveBeenLastCalledWith("a1", "d2@example.com");
+});
+
+test("discarding a message that was never stored asks the server nothing", async () => {
+  const compose = session();
+  await compose.discard();
+  expect(host.remove).not.toHaveBeenCalled();
 });

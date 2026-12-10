@@ -3908,6 +3908,7 @@
   "mail_compose_save": "儲存草稿",
   "mail_compose_saving": "儲存中…",
   "mail_compose_saved": "草稿已儲存到草稿資料夾。",
+  "mail_compose_autosave_failed": "無法自動儲存草稿。請使用「儲存草稿」再試一次。",
   "mail_compose_sent": "郵件已傳送。",
   "mail_compose_no_sent_copy": "未在寄件備份中儲存副本。",
   "mail_compose_discard_title": "要捨棄這封郵件嗎？",

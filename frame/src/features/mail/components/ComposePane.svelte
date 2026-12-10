@@ -22,7 +22,15 @@
     store,
     compose,
     onclose,
-  }: { store: MailStore; compose: ComposeSession; onclose: () => void } = $props();
+    ondiscard,
+  }: {
+    store: MailStore;
+    compose: ComposeSession;
+    /** Closes the pane; unsaved text is stored in Drafts first. */
+    onclose: () => void;
+    /** Throws the message away, with its copy in Drafts. */
+    ondiscard: () => void;
+  } = $props();
 
   let showCopies = $state(false);
   let confirming = $state(false);
@@ -190,6 +198,9 @@
         {#if compose.saved && compose.state === "editing"}<p class="muted">
             {m.mail_compose_saved()}
           </p>{/if}
+        {#if compose.autosaveFailed && !compose.saved}<p class="muted" role="status">
+            {m.mail_compose_autosave_failed()}
+          </p>{/if}
       </div>
 
       <div class="bar">
@@ -228,8 +239,10 @@
     <div class="confirm" role="alertdialog" aria-labelledby="mail-discard-title">
       <p id="mail-discard-title">{m.mail_compose_discard_title()}</p>
       <div class="bar">
-        <Button variant="danger" onclick={onclose}>{m.mail_compose_discard()}</Button>
-        <Button onclick={() => (confirming = false)}>{m.mail_compose_keep()}</Button>
+        <Button variant="danger" onclick={ondiscard}>{m.mail_compose_discard()}</Button>
+        <Button onclick={onclose}>{m.mail_compose_save()}</Button>
+        <Button variant="ghost" onclick={() => (confirming = false)}>{m.mail_compose_keep()}</Button
+        >
       </div>
     </div>
   {/if}

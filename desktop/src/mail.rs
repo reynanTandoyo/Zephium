@@ -4143,22 +4143,47 @@ pub(crate) async fn mail_send(
     outcome.map_err(Into::into)
 }
 
-/// Stores a draft in the Drafts folder.
+/// Stores a draft in the Drafts folder and returns its Message-ID; with
+/// `replaces` (an id it returned before) the earlier copy is removed (T-705).
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn mail_save_draft(
     caller: WebviewWindow,
     account: String,
     draft: MailDraftV1,
-) -> Reply<()> {
+    replaces: Option<String>,
+) -> Reply<String> {
     let _permit = gate(&caller, "mail_save_draft")?;
     let outcome = async {
         let account = load_account(&account).await?;
         let draft = draft_in(&draft).map_err(|_| MailError::InvalidInput)?;
-        runtime().engine.save_draft(&account, &draft).await
+        runtime()
+            .engine
+            .save_draft(&account, &draft, replaces.as_deref())
+            .await
     }
     .await;
     log("save_draft", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// Removes a stored draft by the Message-ID `mail_save_draft` returned, after
+/// it was sent or when the person discards it (T-705). Only `\Draft` copies
+/// in the Drafts folder are touched.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_delete_draft(
+    caller: WebviewWindow,
+    account: String,
+    message_id: String,
+) -> Reply<()> {
+    let _permit = gate(&caller, "mail_delete_draft")?;
+    let outcome = async {
+        let account = load_account(&account).await?;
+        runtime().engine.delete_draft(&account, &message_id).await
+    }
+    .await;
+    log("delete_draft", outcome.is_ok());
     outcome.map_err(Into::into)
 }
 

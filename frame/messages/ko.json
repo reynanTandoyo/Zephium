@@ -3908,6 +3908,7 @@
   "mail_compose_save": "임시 저장",
   "mail_compose_saving": "저장 중…",
   "mail_compose_saved": "임시 보관함에 저장했습니다.",
+  "mail_compose_autosave_failed": "임시 보관 메일을 자동으로 저장하지 못했습니다. 임시 저장을 눌러 다시 시도하세요.",
   "mail_compose_sent": "메시지를 보냈습니다.",
   "mail_compose_no_sent_copy": "보낸 편지함에 사본이 저장되지 않았습니다.",
   "mail_compose_discard_title": "이 메시지를 삭제할까요?",

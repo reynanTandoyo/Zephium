@@ -3908,6 +3908,7 @@
   "mail_compose_save": "Taslağı kaydet",
   "mail_compose_saving": "Kaydediliyor…",
   "mail_compose_saved": "Taslak, Taslaklar klasörüne kaydedildi.",
+  "mail_compose_autosave_failed": "Taslak otomatik olarak kaydedilemedi. Yeniden denemek için Taslağı kaydet'i kullanın.",
   "mail_compose_sent": "İleti gönderildi.",
   "mail_compose_no_sent_copy": "Gönderilenler'e kopya kaydedilmedi.",
   "mail_compose_discard_title": "Bu ileti silinsin mi?",

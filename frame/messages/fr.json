@@ -3908,6 +3908,7 @@
   "mail_compose_save": "Enregistrer le brouillon",
   "mail_compose_saving": "Enregistrement…",
   "mail_compose_saved": "Brouillon enregistré dans le dossier Brouillons.",
+  "mail_compose_autosave_failed": "Le brouillon n’a pas pu être enregistré automatiquement. Utilisez Enregistrer le brouillon pour réessayer.",
   "mail_compose_sent": "Message envoyé.",
   "mail_compose_no_sent_copy": "Aucune copie n'a été enregistrée dans Envoyés.",
   "mail_compose_discard_title": "Abandonner ce message ?",

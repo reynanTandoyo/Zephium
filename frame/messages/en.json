@@ -3995,6 +3995,7 @@
   "mail_compose_save": "Save draft",
   "mail_compose_saving": "Saving…",
   "mail_compose_saved": "Draft saved in your Drafts folder.",
+  "mail_compose_autosave_failed": "The draft could not be saved automatically. Use Save draft to try again.",
   "mail_compose_sent": "Message sent.",
   "mail_compose_no_sent_copy": "A copy was not stored in Sent.",
   "mail_compose_discard_title": "Discard this message?",

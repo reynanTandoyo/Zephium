@@ -792,6 +792,12 @@ async fn serve(
                             .filter(|m| match criteria.as_str() {
                                 "ALL" => true,
                                 "UNSEEN" => !m.flags.iter().any(|x| x == "\\Seen"),
+                                c if c.starts_with("DRAFT ") => {
+                                    m.flags.iter().any(|x| x == "\\Draft")
+                                        && String::from_utf8_lossy(&m.raw)
+                                            .to_lowercase()
+                                            .contains(&needle)
+                                }
                                 _ => String::from_utf8_lossy(&m.raw)
                                     .to_lowercase()
                                     .contains(&needle),

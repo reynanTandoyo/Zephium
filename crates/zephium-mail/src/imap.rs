@@ -1458,6 +1458,30 @@ impl ImapSession {
         Ok(rows)
     }
 
+    /// Removes earlier copies of one draft (T-705): the messages in `folder`
+    /// flagged `\Draft` whose Message-ID is `message_id`. A sent or received
+    /// message with that id is never matched. At most
+    /// [`MAX_DRAFT_COPIES`] copies go in one call; returns how many went.
+    pub async fn delete_drafts_by_message_id(
+        &mut self,
+        folder: &str,
+        message_id: &str,
+    ) -> Result<u32> {
+        if !draft_message_id_ok(message_id) {
+            return Err(MailError::InvalidInput);
+        }
+        self.select(folder, true).await?;
+        let mut uids = self
+            .search_uids(&format!("DRAFT HEADER Message-ID \"<{message_id}>\""))
+            .await?;
+        if uids.is_empty() {
+            return Ok(0);
+        }
+        uids.truncate(MAX_DRAFT_COPIES);
+        self.expunge_uids(folder, &uids).await?;
+        Ok(u32::try_from(uids.len()).unwrap_or(u32::MAX))
+    }
+
     /// Appends a message to a folder with the given flags.
     pub async fn append(&mut self, folder: &str, flags: &[&str], raw: &[u8]) -> Result<()> {
         let wire = wire_name(folder)?;
@@ -1776,6 +1800,19 @@ fn hex_val(b: u8) -> Option<u8> {
         b'A'..=b'F' => Some(b - b'A' + 10),
         _ => None,
     }
+}
+
+/// The most copies of one draft [`ImapSession::delete_drafts_by_message_id`] removes.
+pub const MAX_DRAFT_COPIES: usize = 16;
+
+/// A Message-ID Zephium wrote for a draft (ULID `@` domain): only the
+/// characters that need no quoting inside an IMAP quoted string.
+pub fn draft_message_id_ok(id: &str) -> bool {
+    (3..=255).contains(&id.len())
+        && id.contains('@')
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'+' | b'@'))
 }
 
 #[cfg(test)]

@@ -3908,6 +3908,7 @@
   "mail_compose_save": "保存草稿",
   "mail_compose_saving": "正在保存…",
   "mail_compose_saved": "草稿已保存到草稿文件夹。",
+  "mail_compose_autosave_failed": "无法自动保存草稿。请使用“保存草稿”重试。",
   "mail_compose_sent": "邮件已发送。",
   "mail_compose_no_sent_copy": "未在已发送中保存副本。",
   "mail_compose_discard_title": "要放弃这封邮件吗？",

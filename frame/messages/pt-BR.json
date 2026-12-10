@@ -3908,6 +3908,7 @@
   "mail_compose_save": "Salvar rascunho",
   "mail_compose_saving": "Salvando…",
   "mail_compose_saved": "Rascunho salvo na pasta Rascunhos.",
+  "mail_compose_autosave_failed": "Não foi possível salvar o rascunho automaticamente. Use Salvar rascunho para tentar de novo.",
   "mail_compose_sent": "Mensagem enviada.",
   "mail_compose_no_sent_copy": "Uma cópia não foi guardada em Enviados.",
   "mail_compose_discard_title": "Descartar esta mensagem?",

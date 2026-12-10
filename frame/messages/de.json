@@ -3908,6 +3908,7 @@
   "mail_compose_save": "Entwurf speichern",
   "mail_compose_saving": "Wird gespeichert …",
   "mail_compose_saved": "Entwurf im Ordner „Entwürfe“ gespeichert.",
+  "mail_compose_autosave_failed": "Der Entwurf konnte nicht automatisch gespeichert werden. Mit „Entwurf speichern“ erneut versuchen.",
   "mail_compose_sent": "Nachricht gesendet.",
   "mail_compose_no_sent_copy": "Eine Kopie wurde nicht in „Gesendet“ abgelegt.",
   "mail_compose_discard_title": "Diese Nachricht verwerfen?",

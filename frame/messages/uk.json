@@ -3908,6 +3908,7 @@
   "mail_compose_save": "Зберегти чернетку",
   "mail_compose_saving": "Збереження…",
   "mail_compose_saved": "Чернетку збережено в папці «Чернетки».",
+  "mail_compose_autosave_failed": "Не вдалося автоматично зберегти чернетку. Натисніть «Зберегти чернетку», щоб спробувати знову.",
   "mail_compose_sent": "Повідомлення надіслано.",
   "mail_compose_no_sent_copy": "Копію не збережено в «Надіслані».",
   "mail_compose_discard_title": "Скасувати це повідомлення?",

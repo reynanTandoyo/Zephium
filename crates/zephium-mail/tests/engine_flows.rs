@@ -513,8 +513,9 @@ async fn a_failed_submission_stores_nothing_and_a_missing_sent_folder_does_not_f
 #[tokio::test]
 async fn saves_a_draft_with_its_blind_recipients() {
     let rig = rig();
-    rig.engine
-        .save_draft(&account(true), &draft())
+    let id = rig
+        .engine
+        .save_draft(&account(true), &draft(), None)
         .await
         .unwrap();
     let state = rig.server.state.lock().unwrap();
@@ -522,6 +523,47 @@ async fn saves_a_draft_with_its_blind_recipients() {
     assert_eq!(saved.len(), 1);
     assert!(saved[0].flags.contains(&"\\Draft".to_owned()));
     assert!(String::from_utf8_lossy(&saved[0].raw).contains("hidden@example.com"));
+    assert!(String::from_utf8_lossy(&saved[0].raw).contains(&format!("<{id}>")));
+}
+
+#[tokio::test]
+async fn saving_a_draft_again_replaces_the_earlier_copy_and_delete_removes_it() {
+    let rig = rig();
+    let a = account(true);
+    let first = rig.engine.save_draft(&a, &draft(), None).await.unwrap();
+    let second = rig
+        .engine
+        .save_draft(&a, &draft(), Some(&first))
+        .await
+        .unwrap();
+    assert_ne!(first, second);
+    {
+        let state = rig.server.state.lock().unwrap();
+        let saved = &state.folders[2].msgs;
+        assert_eq!(saved.len(), 1, "only the newest copy stays");
+        assert!(String::from_utf8_lossy(&saved[0].raw).contains(&format!("<{second}>")));
+    }
+    rig.engine.delete_draft(&a, &second).await.unwrap();
+    assert!(rig.server.state.lock().unwrap().folders[2].msgs.is_empty());
+}
+
+#[tokio::test]
+async fn a_draft_id_that_could_break_the_search_command_is_refused() {
+    let rig = rig();
+    let a = account(true);
+    for bad in ["x\" OR ALL \"@y", "no-at-sign", "a b@c", ""] {
+        assert_eq!(
+            rig.engine.delete_draft(&a, bad).await.unwrap_err(),
+            MailError::InvalidInput
+        );
+        assert_eq!(
+            rig.engine
+                .save_draft(&a, &draft(), Some(bad))
+                .await
+                .unwrap_err(),
+            MailError::InvalidInput
+        );
+    }
 }
 
 #[tokio::test]

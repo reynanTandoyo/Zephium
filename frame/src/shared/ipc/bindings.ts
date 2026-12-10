@@ -284,8 +284,17 @@ export const commands = {
 	mailDelete: (account: string, folder: string, uids: number[], permanent: boolean) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_delete", { account, folder, uids, permanent })),
 	/**  Sends a message, then files a copy in Sent when the account asks for it. */
 	mailSend: (account: string, draft: MailDraftV1) => typedError<MailSendOutcomeV1, MailErrorV1>(__TAURI_INVOKE("mail_send", { account, draft })),
-	/**  Stores a draft in the Drafts folder. */
-	mailSaveDraft: (account: string, draft: MailDraftV1) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_save_draft", { account, draft })),
+	/**
+	 *  Stores a draft in the Drafts folder and returns its Message-ID; with
+	 *  `replaces` (an id it returned before) the earlier copy is removed (T-705).
+	 */
+	mailSaveDraft: (account: string, draft: MailDraftV1, replaces: string | null) => typedError<string, MailErrorV1>(__TAURI_INVOKE("mail_save_draft", { account, draft, replaces })),
+	/**
+	 *  Removes a stored draft by the Message-ID `mail_save_draft` returned, after
+	 *  it was sent or when the person discards it (T-705). Only `\Draft` copies
+	 *  in the Drafts folder are touched.
+	 */
+	mailDeleteDraft: (account: string, messageId: string) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_delete_draft", { account, messageId })),
 	/**  Searches one folder on the server by subject, sender and text. */
 	mailSearch: (account: string, folder: string, query: string) => typedError<MailMessageV1[], MailErrorV1>(__TAURI_INVOKE("mail_search", { account, folder, query })),
 	/**

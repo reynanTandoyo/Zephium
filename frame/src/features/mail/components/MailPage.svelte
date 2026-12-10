@@ -911,7 +911,12 @@
           </div>
         {/if}
         {#if store.compose}
-          <ComposePane {store} compose={store.compose} onclose={() => store.closeCompose()} />
+          <ComposePane
+            {store}
+            compose={store.compose}
+            onclose={() => store.closeCompose()}
+            ondiscard={() => store.discardCompose()}
+          />
         {:else}
           <ReadingPane {store} />
         {/if}

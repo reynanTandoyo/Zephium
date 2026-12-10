@@ -22,6 +22,9 @@ type ComposeAttachment = MailOutgoingAttachmentV1 & { size: number };
 
 type ComposeProblem = Extract<DraftCheck, { ok: false }>["problem"] | "attachment_too_large";
 
+/** Quiet time after the last edit before the draft is stored on its own (T-705). */
+export const AUTOSAVE_DELAY_MS = 8_000;
+
 /** One message being written. Rust stores drafts; this holds the text meanwhile. */
 export class ComposeSession {
   account = $state("");
@@ -41,6 +44,11 @@ export class ComposeSession {
   unknownOutcome = $state(false);
   /** The Sent copy was stored along with the send. */
   savedCopy = $state(false);
+  /** The last automatic save did not reach the server; a manual save still can. */
+  autosaveFailed = $state(false);
+  /** The Message-ID of the copy in Drafts, replaced by the next save and removed after sending. */
+  private draftId: string | null = null;
+  private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly inReplyTo: string | null;
   private readonly references: string[];
   private signature: string;
@@ -71,11 +79,56 @@ export class ComposeSession {
     );
   }
 
-  /** Any edit means the stored draft is out of date. */
+  /** A copy of this message is stored in the Drafts folder. */
+  get stored() {
+    return this.draftId !== null;
+  }
+
+  /** Any edit means the stored draft is out of date; a quiet pause stores it again. */
   edited() {
     this.saved = false;
     this.problem = null;
     if (this.state === "failed") this.state = "editing";
+    this.scheduleAutosave();
+  }
+
+  private scheduleAutosave() {
+    if (this.autosaveTimer !== null) clearTimeout(this.autosaveTimer);
+    this.autosaveTimer = setTimeout(() => {
+      this.autosaveTimer = null;
+      void this.autosave();
+    }, AUTOSAVE_DELAY_MS);
+  }
+
+  /** Stores the draft without a visible state change; a refusal waits for the next edit. */
+  private async autosave(): Promise<boolean> {
+    if (!this.dirty || this.busy || this.state === "sent") return false;
+    return this.saveDraft({ quiet: true });
+  }
+
+  /**
+   * Stores unsaved text before the pane closes (Back, another conversation,
+   * a new message): closing never loses what was written.
+   */
+  async flush(): Promise<boolean> {
+    if (this.autosaveTimer !== null) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveTimer = null;
+    }
+    if (!this.dirty || this.state === "sent") return true;
+    return this.saveDraft({ quiet: true });
+  }
+
+  /** The person threw the message away: its stored copy goes too (best effort). */
+  async discard(): Promise<void> {
+    if (this.autosaveTimer !== null) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveTimer = null;
+    }
+    const id = this.draftId;
+    this.draftId = null;
+    if (id === null) return;
+    await callMail(() => commands.mailDeleteDraft(this.account, id), WRITE_TIMEOUT);
   }
 
   /** The From picker changed: the signature follows the account. */
@@ -142,27 +195,42 @@ export class ComposeSession {
     this.edited();
   }
 
-  /** Stores the draft in the Drafts folder. */
-  async saveDraft(): Promise<boolean> {
+  /**
+   * Stores the draft in the Drafts folder, replacing its earlier copy. A
+   * quiet save (automatic, or on closing) shows no saving state, keeps
+   * running when the pane closes, and on failure only sets `autosaveFailed`.
+   */
+  async saveDraft({ quiet = false }: { quiet?: boolean } = {}): Promise<boolean> {
     if (this.busy) return false;
     const checked = this.check(false);
-    if (!checked.ok) return this.refuse(checked);
-    this.state = "saving";
-    this.failure = null;
-    this.problem = null;
+    if (!checked.ok) return quiet ? false : this.refuse(checked);
+    if (!quiet) {
+      this.state = "saving";
+      this.failure = null;
+      this.problem = null;
+    }
     const generation = this.generation;
+    const replaces = this.draftId;
+    const account = this.account;
     const outcome = await callMail(
-      () => commands.mailSaveDraft(this.account, checked.draft),
+      () => commands.mailSaveDraft(account, checked.draft, replaces),
       WRITE_TIMEOUT,
-      this.lifetime.signal,
+      quiet ? undefined : this.lifetime.signal,
     );
-    if (generation !== this.generation || outcome.ok === "aborted") return false;
+    if (outcome.ok === "aborted") return false;
+    if (outcome.ok) this.draftId = outcome.value;
+    if (generation !== this.generation) return outcome.ok;
     if (!outcome.ok) {
+      if (quiet) {
+        this.autosaveFailed = true;
+        return false;
+      }
       this.state = "failed";
       this.failure = outcome.error;
       return false;
     }
-    this.state = "editing";
+    if (!quiet) this.state = "editing";
+    this.autosaveFailed = false;
     this.saved = true;
     return true;
   }
@@ -191,6 +259,16 @@ export class ComposeSession {
     }
     this.state = "sent";
     this.savedCopy = outcome.value.saved_copy;
+    if (this.autosaveTimer !== null) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveTimer = null;
+    }
+    // The message went out: its draft copy is no longer wanted.
+    const id = this.draftId;
+    this.draftId = null;
+    if (id !== null) {
+      void callMail(() => commands.mailDeleteDraft(this.account, id), WRITE_TIMEOUT);
+    }
     return true;
   }
 
@@ -202,6 +280,10 @@ export class ComposeSession {
   }
 
   dispose() {
+    if (this.autosaveTimer !== null) {
+      clearTimeout(this.autosaveTimer);
+      this.autosaveTimer = null;
+    }
     this.generation++;
     this.lifetime.abort();
     this.lifetime = new AbortController();

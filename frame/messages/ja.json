@@ -3908,6 +3908,7 @@
   "mail_compose_save": "下書きを保存",
   "mail_compose_saving": "保存中…",
   "mail_compose_saved": "下書きフォルダーに保存しました。",
+  "mail_compose_autosave_failed": "下書きを自動保存できませんでした。「下書きを保存」でもう一度お試しください。",
   "mail_compose_sent": "メッセージを送信しました。",
   "mail_compose_no_sent_copy": "送信済みに控えは保存されませんでした。",
   "mail_compose_discard_title": "このメッセージを破棄しますか？",

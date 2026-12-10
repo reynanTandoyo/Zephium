@@ -15,6 +15,7 @@ const native = vi.hoisted(() => ({
   setFlags: vi.fn(),
   send: vi.fn(),
   saveDraft: vi.fn(),
+  deleteDraft: vi.fn(),
   contacts: vi.fn(),
   settingGet: vi.fn(),
   keymap: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailSetFlags: native.setFlags,
     mailSend: native.send,
     mailSaveDraft: native.saveDraft,
+    mailDeleteDraft: native.deleteDraft,
     mailContacts: native.contacts,
     settingGet: native.settingGet,
     keymapEntries: native.keymap,
@@ -121,6 +123,7 @@ test("save draft stores it through the draft command", async () => {
   expect(native.saveDraft).toHaveBeenCalledWith(
     "acc-1",
     expect.objectContaining({ subject: "Later" }),
+    null,
   );
   await expect.element(page.getByText("Draft saved in your Drafts folder.")).toBeVisible();
 });
@@ -148,6 +151,36 @@ test("a reply quotes the original and threads it", async () => {
     in_reply_to: "<m1@x>",
     references: ["<m1@x>"],
   });
+});
+
+test("Back while writing stores the text in Drafts instead of losing it (T-705)", async () => {
+  start();
+  native.saveDraft.mockResolvedValue(ok("d1@example.com"));
+  render(MailPage);
+  await page.getByRole("button", { name: /New message/u }).click();
+  await page.getByLabelText("Subject").fill("Half written");
+  await page.getByRole("button", { name: "Back" }).click();
+  await vi.waitFor(() => expect(native.saveDraft).toHaveBeenCalledTimes(1));
+  expect(native.saveDraft.mock.calls[0]![1]).toMatchObject({ subject: "Half written" });
+  await expect.element(page.getByRole("button", { name: "Send" })).not.toBeInTheDocument();
+});
+
+test("discarding a message that was stored removes its copy from Drafts", async () => {
+  start();
+  native.saveDraft.mockResolvedValue(ok("d1@example.com"));
+  native.deleteDraft.mockResolvedValue(ok(null));
+  render(MailPage);
+  await page.getByRole("button", { name: /New message/u }).click();
+  await page.getByLabelText("Subject").fill("Not needed");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect.element(page.getByText("Draft saved in your Drafts folder.")).toBeVisible();
+  await page.getByLabelText("Subject").fill("Not needed at all");
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await vi.waitFor(() =>
+    expect(native.deleteDraft).toHaveBeenCalledExactlyOnceWith("acc-1", "d1@example.com"),
+  );
+  expect(native.saveDraft).toHaveBeenCalledTimes(1);
 });
 
 test("closing a message that has text asks before discarding it", async () => {

@@ -3908,6 +3908,7 @@
   "mail_compose_save": "Guardar borrador",
   "mail_compose_saving": "Guardando…",
   "mail_compose_saved": "Borrador guardado en la carpeta Borradores.",
+  "mail_compose_autosave_failed": "No se pudo guardar el borrador automáticamente. Usa Guardar borrador para intentarlo de nuevo.",
   "mail_compose_sent": "Mensaje enviado.",
   "mail_compose_no_sent_copy": "No se guardó una copia en Enviados.",
   "mail_compose_discard_title": "¿Descartar este mensaje?",

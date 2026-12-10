@@ -710,18 +710,56 @@ impl MailEngine {
     }
 
     /// Stores the draft in the Drafts folder.
-    pub async fn save_draft(&self, account: &Account, draft: &Draft) -> Result<()> {
+    /// Stores a draft in the Drafts folder and returns its Message-ID. With
+    /// `replaces`, the earlier copy of the same draft (by its Message-ID) is
+    /// removed after the new one is stored, so saving again, by hand or by
+    /// auto-save, keeps one copy (T-705). Removing the old copy is best
+    /// effort: the new copy is already safe when it fails.
+    pub async fn save_draft(
+        &self,
+        account: &Account,
+        draft: &Draft,
+        replaces: Option<&str>,
+    ) -> Result<String> {
+        if replaces.is_some_and(|id| !crate::imap::draft_message_id_ok(id)) {
+            return Err(MailError::InvalidInput);
+        }
         let composed = compose(account, draft, true, now())?;
         let drafts = self
             .role_path(account, FolderRole::Drafts)
             .await?
             .ok_or(MailError::NotFound)?;
         let raw = &composed.raw;
-        with_session!(self, account, |session| session.append(
-            &drafts,
-            &["\\Draft", "\\Seen"],
-            raw
-        ))
+        let drafts_path = &drafts;
+        with_session!(self, account, |session| async move {
+            session
+                .append(drafts_path, &["\\Draft", "\\Seen"], raw)
+                .await?;
+            if let Some(old) = replaces {
+                let _ = session.delete_drafts_by_message_id(drafts_path, old).await;
+            }
+            Ok::<_, MailError>(())
+        })?;
+        Ok(composed.message_id)
+    }
+
+    /// Removes a stored draft by the Message-ID [`Self::save_draft`] returned:
+    /// after the message was sent, or when the person discards it (T-705).
+    pub async fn delete_draft(&self, account: &Account, message_id: &str) -> Result<()> {
+        if !crate::imap::draft_message_id_ok(message_id) {
+            return Err(MailError::InvalidInput);
+        }
+        let drafts = self
+            .role_path(account, FolderRole::Drafts)
+            .await?
+            .ok_or(MailError::NotFound)?;
+        let drafts_path = &drafts;
+        with_session!(self, account, |session| async move {
+            session
+                .delete_drafts_by_message_id(drafts_path, message_id)
+                .await
+                .map(|_| ())
+        })
     }
 
     /// Waits on IDLE for the inbox on its own connection until it changes,

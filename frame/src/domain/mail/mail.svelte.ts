@@ -1437,7 +1437,7 @@ export class MailStore {
         : this.open!.row.account;
     const account = this.account(accountId) ?? this.defaultAccount();
     if (!account) return false;
-    this.compose?.dispose();
+    this.closeCompose();
     this.compose = new ComposeSession(composeFor(mode, account, original), () => this.accounts);
     return true;
   }
@@ -1455,7 +1455,7 @@ export class MailStore {
       this.pendingLink = link;
       return true;
     }
-    return this.openLink(link);
+    return this.openLink(link, true);
   }
 
   /**
@@ -1475,7 +1475,7 @@ export class MailStore {
     // Another link may have replaced this one while the draft was saving.
     if (this.pendingLink !== link) return false;
     this.pendingLink = null;
-    return this.openLink(link);
+    return this.openLink(link, saveDraft);
   }
 
   /** Keeps the open message and forgets the waiting link. */
@@ -1483,7 +1483,8 @@ export class MailStore {
     this.pendingLink = null;
   }
 
-  private openLink(link: MailtoV1): boolean {
+  /** `keep`: the open message is stored in Drafts if it has unsaved text; otherwise discarded. */
+  private openLink(link: MailtoV1, keep: boolean): boolean {
     const accountId =
       this.selection.account !== ALL_INBOXES
         ? this.selection.account
@@ -1492,7 +1493,8 @@ export class MailStore {
     if (!account) return false;
     const blank = composeFor("new", account);
     const text = link.body ? withSignature(`${link.body}\n`, account.signature) : blank.text;
-    this.compose?.dispose();
+    if (keep) this.closeCompose();
+    else this.discardCompose();
     this.open = null;
     this.compose = new ComposeSession(
       {
@@ -1523,8 +1525,23 @@ export class MailStore {
     return this.startComposeFromLink(outcome.value);
   }
 
+  /**
+   * Closes the message being written (Back, another conversation, a new
+   * message). Unsaved text is stored in Drafts first, so closing never loses
+   * it (T-705); the store lets go of the session once that save settled.
+   */
   closeCompose() {
-    this.compose?.dispose();
+    const current = this.compose;
     this.compose = null;
+    if (!current) return;
+    void current.flush().finally(() => current.dispose());
+  }
+
+  /** The person discarded the message: nothing is stored, and its copy in Drafts goes. */
+  discardCompose() {
+    const current = this.compose;
+    this.compose = null;
+    if (!current) return;
+    void current.discard().finally(() => current.dispose());
   }
 }
