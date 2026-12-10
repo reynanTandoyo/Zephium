@@ -322,7 +322,7 @@
     padding: 0;
     border: 0;
     border-radius: var(--radius-capsule);
-    background: color-mix(in srgb, var(--color-float) 80%, transparent);
+    background: var(--color-float);
     box-shadow: var(--shadow-raised);
     color: var(--color-faint);
     cursor: default;

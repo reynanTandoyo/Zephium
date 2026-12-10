@@ -354,12 +354,11 @@
     padding: 0;
     border: 0;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--color-float) 86%, transparent);
+    background: var(--color-float);
     box-shadow: var(--shadow-raised);
     color: var(--color-muted);
     opacity: 0;
     scale: 0.85;
-    backdrop-filter: blur(12px);
     transition:
       opacity var(--motion-instant) var(--ease-smooth),
       scale var(--motion-instant) var(--ease-smooth),

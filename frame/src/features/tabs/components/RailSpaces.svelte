@@ -106,7 +106,7 @@
 
 <style>
   /* Centred on the square button, six points either side of it. The rail's
-     marks lie behind it, so it is near-solid rather than glass. */
+     marks lie behind it, so it is solid (DEC-065). */
   :global(.ui-disclosure-panel.rail-space-stack[data-align]) {
     top: calc(100% + 4px);
     inset-inline-start: -6px;
@@ -115,7 +115,7 @@
     max-height: calc(100vh - 140px);
     overflow-y: auto;
     overscroll-behavior: contain;
-    background: color-mix(in srgb, var(--color-float) 96%, transparent);
+    background: var(--color-float);
     transform-origin: top center;
   }
 

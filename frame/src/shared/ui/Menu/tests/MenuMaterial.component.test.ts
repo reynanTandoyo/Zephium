@@ -7,7 +7,7 @@ for (const opaque of [true, false]) {
   test(
     opaque
       ? "sidebar policy follows menus through portals"
-      : "unmarked Settings and macOS menus retain blur",
+      : "unmarked menus are opaque too, with no blur (DEC-065)",
     async () => {
       const root = document.documentElement;
       const previous = root.getAttribute("style");
@@ -26,10 +26,10 @@ for (const opaque of [true, false]) {
             .toBe(opaque ? "opaque" : null);
           await expect
             .poll(() => surface() && getComputedStyle(surface()!).backdropFilter)
-            .toBe(opaque ? "none" : "blur(24px)");
+            .toBe("none");
           await expect
             .poll(() => surface() && getComputedStyle(surface()!).backgroundColor)
-            .toBe(opaque ? "rgb(61, 61, 68)" : "rgba(61, 61, 68, 0.66)");
+            .toBe("rgb(61, 61, 68)");
           await userEvent.keyboard("{Escape}");
         }
       } finally {

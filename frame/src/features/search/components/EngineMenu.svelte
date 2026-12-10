@@ -249,8 +249,8 @@
 
   /* It opens over the page's sky, which no trace of should read through. */
   :global(.engine-menu) {
-    background: color-mix(in srgb, var(--color-float) 98%, transparent);
-    backdrop-filter: blur(30px) saturate(1.4);
+    background: var(--color-float);
+    backdrop-filter: none;
     max-block-size: min(360px, var(--bits-dropdown-menu-content-available-height, 360px));
   }
 </style>

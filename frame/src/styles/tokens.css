@@ -24,7 +24,7 @@
      rung sits well above the page so the sheet stays legible while most of
      what is behind it comes through. */
   --color-float: #3d3d44;
-  --color-menu: color-mix(in srgb, var(--color-float) var(--wash-raised), transparent);
+  --color-menu: var(--color-float); /* opaque: menus carry text (DEC-065) */
 
   /* The menu layer. Rows here are taller than anywhere else in the product:
      a menu is a thing you point at once, not a list you scan, and the air is
@@ -636,7 +636,7 @@
   --color-surface: var(--gray-0);
   --color-raised: var(--gray-0);
   --color-float: var(--gray-0);
-  --color-menu: color-mix(in srgb, var(--color-float) var(--wash-raised), transparent);
+  --color-menu: var(--color-float); /* opaque: menus carry text (DEC-065) */
   --color-menu-separator: rgb(24 24 27 / 0.09);
 
   /* Chrome states are the dark theme's recipe with ink for light: a faint

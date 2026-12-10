@@ -29,7 +29,7 @@
     --color-surface: color-mix(in oklab, var(--seed-fg) calc(6.8% * var(--seed-k)), var(--seed-bg));
     --color-raised: color-mix(in oklab, var(--seed-fg) calc(10.1% * var(--seed-k)), var(--seed-bg));
     --color-float: color-mix(in oklab, var(--seed-fg) calc(19.2% * var(--seed-k)), var(--seed-bg));
-    --color-menu: color-mix(in srgb, var(--color-float) var(--wash-raised), transparent);
+    --color-menu: var(--color-float); /* opaque: menus carry text (DEC-065) */
     --color-menu-separator: color-mix(in srgb, var(--seed-fg) 10%, transparent);
     --color-fill: color-mix(in srgb, var(--seed-fg) 5%, transparent);
     --color-fill-hover: color-mix(in srgb, var(--seed-fg) 8%, transparent);

@@ -454,9 +454,9 @@
   }
 
   /* Centred on the 40px case: four points either side of it. The rail's marks
-     and header lie behind it, so it is near-solid rather than glass. */
+     and header lie behind it, so it is solid (DEC-065). */
   .shelf[data-glyphs="true"] :global(.shelf-stack) {
-    background: color-mix(in srgb, var(--color-float) 96%, transparent);
+    background: var(--color-float);
     inset-inline-start: -4px;
     min-width: 0;
     width: 48px;
