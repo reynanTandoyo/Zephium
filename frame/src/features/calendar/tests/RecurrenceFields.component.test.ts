@@ -84,3 +84,23 @@ test("edits yearly repeat by month and day and refuses invalid combinations", as
     by_month_day: [29],
   });
 });
+
+test("Weekly starts with Monday to Friday ticked and there is no separate weekday preset (DEC-064)", async () => {
+  const { screen, onsave } = await setup();
+
+  await screen.getByRole("button", { name: "Repeat", exact: true }).click();
+  await expect.element(screen.getByRole("option", { name: "Weekly" })).toBeVisible();
+  expect(document.body.textContent).not.toMatch(/Every weekday/u);
+  await screen.getByRole("option", { name: "Weekly" }).click();
+
+  const boxes = [...document.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+  expect(boxes.map((box) => box.checked)).toEqual([true, true, true, true, true, false, false]);
+  await screen.getByRole("button", { name: "Save" }).click();
+
+  const [, draft] = onsave.mock.calls[0] as [string, CalendarEventDraftV1];
+  expect(draft.recurrence).toEqual({
+    freq: "weekly",
+    interval: 1,
+    by_day: ["MO", "TU", "WE", "TH", "FR"],
+  });
+});

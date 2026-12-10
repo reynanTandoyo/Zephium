@@ -23,19 +23,10 @@
   const freqOptions = $derived([
     { value: "none", label: m.calendar_repeat_none() },
     { value: "daily", label: m.calendar_repeat_daily() },
-    { value: "weekdays", label: "Every weekday (Mon–Fri)" },
     { value: "weekly", label: m.calendar_repeat_weekly() },
     { value: "monthly", label: m.calendar_repeat_monthly() },
     { value: "yearly", label: m.calendar_repeat_yearly() },
   ]);
-  const selectValue = $derived(
-    recurrence.freq === "weekly" &&
-      recurrence.interval === "1" &&
-      recurrence.byDay.length === 5 &&
-      ["MO", "TU", "WE", "TH", "FR"].every((d) => recurrence.byDay.includes(d))
-      ? "weekdays"
-      : recurrence.freq,
-  );
   const endsOptions = $derived([
     { value: "never", label: m.calendar_ends_never() },
     { value: "count", label: m.calendar_ends_count() },
@@ -92,16 +83,15 @@
   // 2026-01-05 is a Monday: the names come from the interface language.
   const dayName = (index: number) => weekdayShort(new Date(2026, 0, 5 + index));
 
+  /** Weekly starts on the working days, Monday to Friday (DEC-064). */
+  const WORK_WEEK = ["MO", "TU", "WE", "TH", "FR"];
+
   function setFreq(value: string) {
-    if (value === "weekdays") {
-      recurrence.freq = "weekly";
-      recurrence.interval = "1";
-      recurrence.byDay = ["MO", "TU", "WE", "TH", "FR"];
-      return;
-    }
     const next = value as RecurrenceForm["freq"];
     recurrence.freq = next;
-    if (next === "monthly" && recurrence.monthMode === "day" && recurrence.monthDay === "") {
+    if (next === "weekly" && recurrence.byDay.length === 0) {
+      recurrence.byDay = [...WORK_WEEK];
+    } else if (next === "monthly" && recurrence.monthMode === "day" && recurrence.monthDay === "") {
       recurrence.monthDay = "1";
     } else if (next === "yearly") {
       if (recurrence.yearMonth === "") recurrence.yearMonth = "1";
@@ -133,7 +123,7 @@
   <Select
     label={m.calendar_field_repeat()}
     options={freqOptions}
-    value={selectValue}
+    value={recurrence.freq}
     onchange={setFreq}
   />
   {#if recurrence.freq !== "none"}
