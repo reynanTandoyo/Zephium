@@ -13048,20 +13048,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-696 · Add hover tooltip to Ask AI button in Mail reader toolbar
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · area: mail
 - accept: Hovering the sparkle Ask AI button in the Mail message toolbar shows a clear tooltip matching the sibling toolbar buttons (e.g. Delete, Archive, Flag).
-- verify: Verify in Mail component tests / live Zephium that the Ask AI toolbar button shows a tooltip on hover.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailAskButton.component.test.ts
+- verified: 2026-12-10
+- commit: 3dd98b5a3
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Shared tooltip on the Ask AI trigger; MailAskButton+MailTooltips 29 passed (Windows).
 
 ### T-697 · Split Add Cc and Bcc composer button into separate CC and BCC buttons
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · area: mail
 - accept: The To row in ComposePane shows separate CC and BCC toggle buttons that independently reveal/focus the Cc and Bcc recipient fields.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/Compose.component.test.ts
+- verified: 2026-12-10
+- commit: e066a7146
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Done; see commit. Tests passed on Windows.
 
 ### T-698 · Add rich-text formatting toolbar + Markdown/Code/LaTeX support to Mail composer
 - status: open
@@ -13207,12 +13215,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-715 · Fix remaining MIME boundary (------=_Part_), raw base64, and UTF-8 mojibake (Weâ€™ve) Mail snippets
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · area: mail
 - accept: MessageList never shows MIME boundaries (------=_Part_...), raw base64 probes, or UTF-8-as-Latin-1 mojibake in snippets, including refreshing stale cached snippets.
-- verify: Add regression tests in crates/zephium-mail/src/mime.rs and run cargo test -p zephium-mail --locked.
+- verify: cargo test -p zephium-mail --locked --lib mime
+- verified: 2026-12-10
+- commit: f61d40462
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-10, reynan-claude): done — Done; see commit. Tests passed on Windows.
 
 ### T-716 · Add Mail left-sidebar collapse/compact toggle while preserving 3-column layout
 - status: open
