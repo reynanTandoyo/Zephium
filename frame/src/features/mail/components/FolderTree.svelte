@@ -56,6 +56,14 @@
 
   let dropTarget = $state<string | null>(null);
   let accountDropTarget = $state<string | null>(null);
+  let accountDrag = $state<{
+    id: string;
+    startY: number;
+    active: boolean;
+    overId: string | null;
+  } | null>(null);
+  let suppressNextAccountClick = false;
+  let treeEl = $state<HTMLElement | undefined>();
   let editingAccount = $state<{ id: string; mode: "rename" | "colour"; name: string } | null>(null);
   const ACCOUNT_COLOURS = [
     "#3b82f6",
@@ -69,21 +77,7 @@
   ];
   const uid = $props.id();
 
-  function dragAccountStart(event: DragEvent, accountId: string) {
-    if (!event.dataTransfer) return;
-    event.dataTransfer.setData("application/x-zephium-mail-account", accountId);
-    event.dataTransfer.effectAllowed = "move";
-  }
-
-  function acceptsAccountDrop(event: DragEvent) {
-    return event.dataTransfer?.types.includes("application/x-zephium-mail-account") ?? false;
-  }
-
-  async function dropAccount(event: DragEvent, targetId: string) {
-    accountDropTarget = null;
-    const draggedId = event.dataTransfer?.getData("application/x-zephium-mail-account");
-    if (!draggedId || draggedId === targetId) return;
-    event.preventDefault();
+  async function reorderAccounts(draggedId: string, targetId: string) {
     const fromIdx = store.accounts.findIndex((a) => a.id === draggedId);
     const toIdx = store.accounts.findIndex((a) => a.id === targetId);
     if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
@@ -91,6 +85,68 @@
     for (let i = 0; i < Math.abs(toIdx - fromIdx); i++) {
       await store.moveAccount(draggedId, step);
     }
+  }
+
+  function findAccountAtY(clientY: number): string | null {
+    if (!treeEl) return null;
+    const sections = [...treeEl.querySelectorAll<HTMLElement>("section.account[data-account-id]")];
+    if (sections.length === 0) return null;
+    for (const sec of sections) {
+      const r = sec.getBoundingClientRect();
+      if (clientY >= r.top && clientY <= r.bottom) {
+        return sec.dataset.accountId ?? null;
+      }
+    }
+    const first = sections[0]!.getBoundingClientRect();
+    if (clientY < first.top) return sections[0]!.dataset.accountId ?? null;
+    return sections[sections.length - 1]!.dataset.accountId ?? null;
+  }
+
+  let stopAccountDrag: (() => void) | null = null;
+  $effect(() => () => stopAccountDrag?.());
+
+  function startAccountPointerDrag(event: PointerEvent, accountId: string) {
+    if (event.button !== 0 || store.accounts.length < 2) return;
+    stopAccountDrag?.();
+    const startY = event.clientY;
+    accountDrag = { id: accountId, startY, active: false, overId: null };
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (!accountDrag) return;
+      if (!accountDrag.active) {
+        if (Math.abs(moveEvent.clientY - accountDrag.startY) < 5) return;
+        accountDrag.active = true;
+        suppressNextAccountClick = true;
+      }
+      const overId = findAccountAtY(moveEvent.clientY);
+      accountDrag.overId = overId;
+      accountDropTarget = overId && overId !== accountDrag.id ? overId : null;
+    };
+
+    const finish = (commit: boolean) => {
+      cleanup();
+      const current = accountDrag;
+      accountDrag = null;
+      accountDropTarget = null;
+      if (commit && current?.active && current.overId && current.overId !== current.id) {
+        void reorderAccounts(current.id, current.overId);
+      }
+    };
+
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      stopAccountDrag = null;
+    };
+
+    stopAccountDrag = cleanup;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
   }
 
   async function saveAccountEdit(
@@ -266,7 +322,7 @@
   }
 </script>
 
-<nav class="tree" aria-label={m.mail_folders()}>
+<nav class="tree" aria-label={m.mail_folders()} bind:this={treeEl}>
   <button
     type="button"
     class="folder"
@@ -292,29 +348,27 @@
     {@const labelSelected =
       store.selection.account === account.id &&
       groups.labels.some((folder) => folder.path === store.selection.folder)}
-    <section class="account" aria-label={account.display_name}>
+    <section class="account" data-account-id={account.id} aria-label={account.display_name}>
       <h3>
         <button
           type="button"
           class="account-toggle"
+          class:account-dragging={accountDrag?.active && accountDrag.id === account.id}
           class:account-drop={accountDropTarget === account.id}
-          draggable="true"
+          data-tauri-drag-region="false"
           aria-expanded={!collapsed}
           aria-controls={listId}
           aria-label={collapsed
             ? m.mail_account_expand({ name: account.display_name })
             : m.mail_account_collapse({ name: account.display_name })}
-          onclick={() => folderFold.toggleAccount(account.id)}
-          ondragstart={(event) => dragAccountStart(event, account.id)}
-          ondragover={(event) => {
-            if (!acceptsAccountDrop(event)) return;
-            event.preventDefault();
-            accountDropTarget = account.id;
+          onpointerdown={(event) => startAccountPointerDrag(event, account.id)}
+          onclick={() => {
+            if (suppressNextAccountClick) {
+              suppressNextAccountClick = false;
+              return;
+            }
+            folderFold.toggleAccount(account.id);
           }}
-          ondragleave={() => {
-            if (accountDropTarget === account.id) accountDropTarget = null;
-          }}
-          ondrop={(event) => void dropAccount(event, account.id)}
           use:contextMenuTrigger={(event) => openAccountMenu(event, account)}
         >
           <span class="chevron" aria-hidden="true"><Icon icon={ArrowDown01Icon} size={12} /></span>
@@ -498,11 +552,19 @@
     letter-spacing: inherit;
     text-align: start;
     text-transform: inherit;
+    user-select: none;
+    touch-action: none;
     cursor: grab;
   }
 
+  .account-toggle.account-dragging {
+    opacity: 0.6;
+    cursor: grabbing;
+  }
+
   .account-toggle.account-drop {
-    outline: 1px dashed var(--color-accent);
+    outline: 1.5px solid var(--color-accent);
+    background: var(--color-accent-soft);
     border-radius: var(--radius-row);
   }
 
