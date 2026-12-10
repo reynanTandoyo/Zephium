@@ -35,6 +35,8 @@ const PREFETCH_GAP_MS = 60_000;
 const PREFETCH_KEYS = 64;
 /** The combined view over every account's inbox. */
 export const ALL_INBOXES = "*";
+/** Folders per account one search everywhere reads (T-700). */
+const SEARCH_ALL_FOLDERS = 12;
 
 type Load = "idle" | "loading" | "ready" | "failed";
 
@@ -139,6 +141,8 @@ export class MailStore {
   selection = $state<MailSelection>({ account: ALL_INBOXES, folder: "INBOX" });
   view = $state<"mail" | "settings" | "add">("mail");
   searchText = $state("");
+  /** A search reads every folder of every account, not only the open one (T-700). */
+  searchAll = $state(false);
   listScroll = $state(0);
   query = $state("");
   rows = $state.raw<readonly MailRow[]>([]);
@@ -451,6 +455,7 @@ export class MailStore {
 
   /** The `account/folder` pairs the current selection reads. */
   private sources(): { account: string; folder: string }[] {
+    if (this.searchAll && this.query.trim()) return this.everyFolder();
     if (this.selection.account === ALL_INBOXES) {
       return this.accounts.flatMap((account) => {
         const inbox = this.inboxOf(account.id);
@@ -460,11 +465,37 @@ export class MailStore {
     return [{ account: this.selection.account, folder: this.selection.folder }];
   }
 
+  /**
+   * Every selectable folder of every account for a search everywhere (T-700),
+   * the role folders first, at most {@link SEARCH_ALL_FOLDERS} per account so
+   * one search stays a bounded number of server commands.
+   */
+  private everyFolder(): { account: string; folder: string }[] {
+    const rank = (role: string) =>
+      ["inbox", "sent", "archive", "drafts", "other", "junk", "trash"].indexOf(role);
+    return this.accounts.flatMap((account) =>
+      (this.folders[account.id] ?? [])
+        .filter((folder) => folder.selectable)
+        .toSorted((a, b) => rank(a.role) - rank(b.role))
+        .slice(0, SEARCH_ALL_FOLDERS)
+        .map((folder) => ({ account: account.id, folder: folder.path })),
+    );
+  }
+
+  /** Switches a search between the open folder and everything; a running search reads again. */
+  setSearchAll(on: boolean) {
+    if (this.searchAll === on) return;
+    this.searchAll = on;
+    if (this.searching) void this.search(this.query);
+  }
+
   select(account: string, folder: string) {
     this.threadIndex.reset();
     this.selection = { account, folder };
     this.syncWatch();
     this.query = "";
+    // Choosing a folder means the next search is that folder's again.
+    this.searchAll = false;
     this.open = null;
     this.clearSelection();
     this.notice = null;

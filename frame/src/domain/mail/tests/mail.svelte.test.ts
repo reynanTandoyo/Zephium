@@ -1315,3 +1315,43 @@ test("changing folder, searching, moving and deleting clear the choice", async (
   expect(store.selected.size).toBe(0);
   store.dispose();
 });
+
+test("a search everywhere reads every folder of every account, role folders first (T-700)", async () => {
+  twoAccounts();
+  host.search.mockImplementation((id: string, folder: string) =>
+    ok(folder === "Sent" && id === "a2" ? [message(9, { date: 99 })] : []),
+  );
+  const store = new MailStore();
+  await store.start();
+  await store.search("from:ann has:attachment");
+  // Only the open view (the combined inbox) without the switch.
+  expect(host.search.mock.calls.map((call) => `${call[0]}/${call[1]}`)).toEqual([
+    "a1/INBOX",
+    "a2/INBOX",
+  ]);
+  host.search.mockClear();
+  store.setSearchAll(true);
+  await vi.waitFor(() => expect(host.search).toHaveBeenCalledTimes(8));
+  expect(host.search.mock.calls.map((call) => `${call[0]}/${call[1]}`)).toEqual([
+    "a1/INBOX",
+    "a1/Sent",
+    "a1/Work",
+    "a1/Trash",
+    "a2/INBOX",
+    "a2/Sent",
+    "a2/Work",
+    "a2/Trash",
+  ]);
+  expect(host.search.mock.calls.every((call) => call[2] === "from:ann has:attachment")).toBe(true);
+  await vi.waitFor(() =>
+    expect(store.rows.map((row) => `${row.account}/${row.folder}:${row.message.uid}`)).toEqual([
+      "a2/Sent:9",
+    ]),
+  );
+  // Turning it off while no search runs reads nothing.
+  await store.search("");
+  host.search.mockClear();
+  store.setSearchAll(false);
+  expect(host.search).not.toHaveBeenCalled();
+  store.dispose();
+});

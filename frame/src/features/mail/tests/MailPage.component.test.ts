@@ -205,6 +205,27 @@ test("search runs against the current folder", async () => {
   await expect.element(page.getByText("Invoice", { exact: true })).toBeVisible();
 });
 
+test("All folders widens a search to every folder and names the operators (T-700)", async () => {
+  withAccount(message(1));
+  native.search.mockResolvedValue(ok([]));
+  render(MailPage);
+  await expect.element(page.getByText("Ann Example")).toBeVisible();
+  await page.getByRole("button", { name: /^Inbox/u }).click();
+  const field = page.getByLabelText("Search this folder");
+  await expect.element(field).toHaveAttribute("title", expect.stringContaining("has:attachment"));
+  await field.fill("from:ann");
+  await vi.waitFor(() => expect(native.search).toHaveBeenCalledWith("acc-1", "INBOX", "from:ann"));
+  native.search.mockClear();
+  const all = page.getByRole("button", { name: "All folders" });
+  await expect.element(all).toHaveAttribute("aria-pressed", "false");
+  await all.click();
+  await expect.element(all).toHaveAttribute("aria-pressed", "true");
+  await vi.waitFor(() => expect(native.search.mock.calls.length).toBeGreaterThan(1));
+  expect(new Set(native.search.mock.calls.map((call) => call[1]))).toContain("Sent");
+  await expect.element(page.getByLabelText("Search all mail")).toHaveValue("from:ann");
+  await all.click();
+});
+
 test("typing quickly sends one search after a short pause, with the whole text", async () => {
   withAccount(message(1));
   native.search.mockResolvedValue(ok([]));

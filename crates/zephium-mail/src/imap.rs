@@ -154,17 +154,46 @@ fn quote_search(text: &str) -> Result<String> {
     Ok(out)
 }
 
-/// The `UID SEARCH` arguments for a text query over subject, sender and body.
+/// The `UID SEARCH` arguments for a query (T-700): each free word over
+/// subject, sender and body, and the `from:`, `to:`, `subject:`,
+/// `has:attachment`, `before:` and `after:` operators of
+/// [`crate::search_query`]. Every part must hold.
 pub fn search_command(query: &str) -> Result<String> {
-    let quoted = quote_search(query)?;
-    let charset = if quoted.is_ascii() {
+    let parsed = crate::search_query::parse(query)?;
+    let mut parts = Vec::new();
+    for word in &parsed.text {
+        let quoted = quote_search(word)?;
+        parts.push(format!(
+            "OR SUBJECT {quoted} OR FROM {quoted} TEXT {quoted}"
+        ));
+    }
+    for word in &parsed.from {
+        parts.push(format!("FROM {}", quote_search(word)?));
+    }
+    for word in &parsed.to {
+        let quoted = quote_search(word)?;
+        parts.push(format!("OR TO {quoted} CC {quoted}"));
+    }
+    for word in &parsed.subject {
+        parts.push(format!("SUBJECT {}", quote_search(word)?));
+    }
+    if parsed.has_attachment {
+        // IMAP has no attachment key; a mixed multipart is the common form.
+        parts.push("HEADER Content-Type \"multipart/mixed\"".to_owned());
+    }
+    if let Some(day) = parsed.before {
+        parts.push(format!("BEFORE {}", day.imap()));
+    }
+    if let Some(day) = parsed.after {
+        parts.push(format!("SINCE {}", day.imap()));
+    }
+    let body = parts.join(" ");
+    let charset = if body.is_ascii() {
         ""
     } else {
         "CHARSET UTF-8 "
     };
-    Ok(format!(
-        "{charset}OR SUBJECT {quoted} OR FROM {quoted} TEXT {quoted}"
-    ))
+    Ok(format!("{charset}{body}"))
 }
 
 // Folder names servers without SPECIAL-USE use for each role, lower case, in
@@ -1857,9 +1886,25 @@ mod tests {
         assert!(search_command("grüße")
             .unwrap()
             .starts_with("CHARSET UTF-8 "));
+        // A double quote groups words now (T-700); a backslash is still escaped.
         assert_eq!(
-            search_command("a\"b\\c").unwrap(),
-            "OR SUBJECT \"a\\\"b\\\\c\" OR FROM \"a\\\"b\\\\c\" TEXT \"a\\\"b\\\\c\""
+            search_command("a\\c").unwrap(),
+            "OR SUBJECT \"a\\\\c\" OR FROM \"a\\\\c\" TEXT \"a\\\\c\""
+        );
+        assert_eq!(
+            search_command(
+                "bill from:ann to:\"Bob S\" subject:Q3 has:attachment before:2024-03-01 after:2024-01-15"
+            )
+            .unwrap(),
+            concat!(
+                "OR SUBJECT \"bill\" OR FROM \"bill\" TEXT \"bill\" FROM \"ann\" ",
+                "OR TO \"Bob S\" CC \"Bob S\" SUBJECT \"Q3\" ",
+                "HEADER Content-Type \"multipart/mixed\" BEFORE 1-Mar-2024 SINCE 15-Jan-2024"
+            )
+        );
+        assert_eq!(
+            search_command("has:attachment").unwrap(),
+            "HEADER Content-Type \"multipart/mixed\""
         );
         for bad in ["", "   ", "x\r\nA1 DELETE", "x\0"] {
             assert_eq!(search_command(bad), Err(MailError::InvalidInput), "{bad:?}");

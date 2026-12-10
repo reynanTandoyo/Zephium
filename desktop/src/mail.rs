@@ -2933,6 +2933,25 @@ fn cached_query_input(query: &str) -> Result<&str, MailError> {
     Ok(query.trim())
 }
 
+/// A search with its operators (T-700), for the local index: the same parse
+/// the server search uses, with days as UTC unix seconds.
+fn search_filter(query: &str) -> Result<zephium_store::mail_cache::MailSearchFilter, MailError> {
+    let parsed = zephium_mail::search_query::parse(query)?;
+    Ok(zephium_store::mail_cache::MailSearchFilter {
+        text: parsed.text,
+        from: parsed.from,
+        to: parsed.to,
+        subject: parsed.subject,
+        has_attachment: parsed.has_attachment,
+        before: parsed
+            .before
+            .map(zephium_mail::search_query::Day::unix_start),
+        after: parsed
+            .after
+            .map(zephium_mail::search_query::Day::unix_start),
+    })
+}
+
 /// The saved hits as one page. A search has no next page, so `next_before` is
 /// always empty; the headers are the ones saved on this PC.
 fn search_page(hits: &[MailMessageRecord]) -> MailPageV1 {
@@ -2963,12 +2982,12 @@ pub(crate) async fn mail_search_cached(
     let started = std::time::Instant::now();
     let outcome = async {
         cached_scope_input(account.as_deref(), folder.as_deref())?;
-        let text = cached_query_input(&query)?.to_owned();
+        let filter = search_filter(cached_query_input(&query)?)?;
         let hits = db(move |cache| {
-            cache.search_cached(
+            cache.search_cached_filtered(
                 account.as_deref(),
                 folder.as_deref(),
-                &text,
+                &filter,
                 CACHED_SEARCH_LIMIT,
             )
         })
@@ -4842,6 +4861,17 @@ mod tests {
         let huge = batch_uids(&[arrival("acc-1", 1, 5001, 5000)]);
         assert_eq!(huge[0].3.len(), MAX_BATCH_UIDS);
         assert_eq!(huge[0].3.last(), Some(&5000), "the newest are kept");
+    }
+
+    #[test]
+    fn a_saved_mail_search_takes_the_same_operators_as_the_server() {
+        let filter = search_filter("bill from:ann has:attachment after:2024-01-01").unwrap();
+        assert_eq!(filter.text, ["bill"]);
+        assert_eq!(filter.from, ["ann"]);
+        assert!(filter.has_attachment);
+        assert_eq!(filter.after, Some(1_704_067_200));
+        assert_eq!(filter.before, None);
+        assert_eq!(search_filter("\"\"").unwrap_err(), MailError::InvalidInput);
     }
 
     #[test]

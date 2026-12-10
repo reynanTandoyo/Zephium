@@ -210,6 +210,60 @@ fn sanitise_fts_query(query: &str) -> Option<String> {
     }
 }
 
+/// Fork (T-700): a parsed Mail search for the local index. `before` and
+/// `after` are unix seconds (before is exclusive, after inclusive).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct MailSearchFilter {
+    /// Free words, over subject, sender and recipients.
+    pub text: Vec<String>,
+    /// Words the sender must hold.
+    pub from: Vec<String>,
+    /// Words the recipients (To and Cc) must hold.
+    pub to: Vec<String>,
+    /// Words the subject must hold.
+    pub subject: Vec<String>,
+    /// Only messages with attachments.
+    pub has_attachment: bool,
+    /// Sent before this time.
+    pub before: Option<i64>,
+    /// Sent at or after this time.
+    pub after: Option<i64>,
+}
+
+/// One FTS term, quoted, without quotes or control characters.
+fn fts_term(raw: &str) -> Option<String> {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && *c != '"')
+        .take(MAX_SEARCH_TERM_CHARS)
+        .collect();
+    let cleaned = cleaned.trim();
+    (!cleaned.is_empty()).then(|| format!("\"{cleaned}\""))
+}
+
+/// The FTS5 query of a filter, column filters included, or None when the
+/// filter has no words (dates and attachments alone).
+fn filter_fts_query(filter: &MailSearchFilter) -> Option<String> {
+    let columns: [(&str, &Vec<String>); 4] = [
+        ("", &filter.text),
+        ("sender : ", &filter.from),
+        ("recipients : ", &filter.to),
+        ("subject : ", &filter.subject),
+    ];
+    let mut terms = Vec::new();
+    for (column, words) in columns {
+        for word in words {
+            if terms.len() >= MAX_SEARCH_TERMS {
+                break;
+            }
+            if let Some(term) = fts_term(word) {
+                terms.push(format!("{column}{term}"));
+            }
+        }
+    }
+    (!terms.is_empty()).then(|| terms.join(" "))
+}
+
 fn index_message(
     tx: &rusqlite::Transaction<'_>,
     account_id: &str,
@@ -986,6 +1040,88 @@ impl<'a> MailCache<'a> {
             .collect()
     }
 
+    /// Searches saved mail with operators (T-700): words through the FTS
+    /// index (per column for `from:`, `to:` and `subject:`), attachments and
+    /// dates on the message rows. A filter with no words reads the rows
+    /// directly. Newest first, at most [`MAX_SEARCH_RESULTS`].
+    pub fn search_cached_filtered(
+        &self,
+        account: Option<&str>,
+        folder: Option<&str>,
+        filter: &MailSearchFilter,
+        limit: usize,
+    ) -> rusqlite::Result<Vec<MailSearchHit>> {
+        let capped = limit.min(MAX_SEARCH_RESULTS);
+        let no_row_filters =
+            !filter.has_attachment && filter.before.is_none() && filter.after.is_none();
+        let fts = filter_fts_query(filter);
+        if capped == 0 || (fts.is_none() && no_row_filters) {
+            return Ok(Vec::new());
+        }
+        let checks = "(?2 IS NULL OR m.account_id = ?2)
+               AND (?3 IS NULL OR m.folder = ?3)
+               AND (?5 = 0 OR m.has_attachments = 1)
+               AND (?6 IS NULL OR m.date < ?6)
+               AND (?7 IS NULL OR m.date >= ?7)";
+        let sql = if fts.is_some() {
+            format!(
+                "SELECT m.account_id, m.folder, {MESSAGE_COLUMNS_ALIASED}
+                 FROM mail_search s
+                 JOIN mail_search_map map ON map.rowid = s.rowid
+                 JOIN mail_messages m
+                   ON m.account_id = map.account_id
+                  AND m.folder = map.folder
+                  AND m.uid = map.uid
+                 WHERE mail_search MATCH ?1 AND {checks}
+                 ORDER BY m.date DESC, m.uid DESC
+                 LIMIT ?4"
+            )
+        } else {
+            format!(
+                "SELECT m.account_id, m.folder, {MESSAGE_COLUMNS_ALIASED}
+                 FROM mail_messages m
+                 WHERE ?1 IS NULL AND {checks}
+                 ORDER BY m.date DESC, m.uid DESC
+                 LIMIT ?4"
+            )
+        };
+        self.conn
+            .prepare_cached(&sql)?
+            .query_map(
+                params![
+                    fts,
+                    account,
+                    folder,
+                    capped as i64,
+                    i64::from(filter.has_attachment),
+                    filter.before,
+                    filter.after
+                ],
+                |row| {
+                    Ok(MailSearchHit {
+                        account_id: row.get(0)?,
+                        folder: row.get(1)?,
+                        message: MailMessageRecord {
+                            uid: row.get(2)?,
+                            message_id: row.get(3)?,
+                            subject: row.get(4)?,
+                            from_json: row.get(5)?,
+                            to_json: row.get(6)?,
+                            cc_json: row.get(7)?,
+                            date: row.get(8)?,
+                            flags: row.get(9)?,
+                            size: row.get(10)?,
+                            has_attachments: row.get(11)?,
+                            snippet: row.get(12)?,
+                            in_reply_to: row.get(13)?,
+                            references_json: row.get(14)?,
+                        },
+                    })
+                },
+            )?
+            .collect()
+    }
+
     /// Total bytes of cached bodies.
     pub fn cached_body_bytes(&self) -> rusqlite::Result<i64> {
         self.conn.query_row(
@@ -1626,6 +1762,103 @@ mod tests {
             .search_cached(Some("a1"), Some("Sent"), "cafe", 10)
             .unwrap();
         assert!(wrong_folder.is_empty());
+    }
+
+    #[test]
+    fn filtered_search_reads_columns_attachments_and_dates() {
+        let mut conn = meta();
+        let mut cache = MailCache::new(&mut conn);
+        cache.save_account(&account("a1")).unwrap();
+        cache
+            .replace_folders("a1", &[folder("INBOX", 9), folder("Sent", 9)])
+            .unwrap();
+        let mut first = message(1);
+        first.subject = "Quarterly report".into();
+        first.from_json = r#"[{"name":"Ann","email":"ann@example.com"}]"#.into();
+        first.to_json = r#"[{"name":"Bob","email":"bob@example.com"}]"#.into();
+        first.date = Some(1_704_067_200); // 2024-01-01
+        first.has_attachments = true;
+        let mut second = message(2);
+        second.subject = "Lunch with Ann".into();
+        second.from_json = r#"[{"name":"Bob","email":"bob@example.com"}]"#.into();
+        second.to_json = r#"[{"name":"Ann","email":"ann@example.com"}]"#.into();
+        second.date = Some(1_709_251_200); // 2024-03-01
+        second.has_attachments = false;
+        cache
+            .store_headers("a1", "INBOX", Some(9), &[first])
+            .unwrap();
+        cache
+            .store_headers("a1", "Sent", Some(9), &[second])
+            .unwrap();
+        let find = |filter: MailSearchFilter| -> Vec<u32> {
+            cache
+                .search_cached_filtered(None, None, &filter, 10)
+                .unwrap()
+                .into_iter()
+                .map(|hit| hit.message.uid)
+                .collect()
+        };
+        let words = |list: &[&str]| list.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            find(MailSearchFilter {
+                text: words(&["ann"]),
+                ..Default::default()
+            }),
+            [2, 1]
+        );
+        assert_eq!(
+            find(MailSearchFilter {
+                from: words(&["ann"]),
+                ..Default::default()
+            }),
+            [1]
+        );
+        assert_eq!(
+            find(MailSearchFilter {
+                to: words(&["ann"]),
+                ..Default::default()
+            }),
+            [2]
+        );
+        assert_eq!(
+            find(MailSearchFilter {
+                subject: words(&["lunch"]),
+                ..Default::default()
+            }),
+            [2]
+        );
+        assert_eq!(
+            find(MailSearchFilter {
+                has_attachment: true,
+                ..Default::default()
+            }),
+            [1]
+        );
+        assert_eq!(
+            find(MailSearchFilter {
+                after: Some(1_706_745_600),
+                ..Default::default()
+            }),
+            [2],
+            "after 2024-02-01"
+        );
+        assert_eq!(
+            find(MailSearchFilter {
+                text: words(&["ann"]),
+                before: Some(1_706_745_600),
+                ..Default::default()
+            }),
+            [1]
+        );
+        assert!(
+            find(MailSearchFilter::default()).is_empty(),
+            "an empty filter finds nothing"
+        );
+        assert!(find(MailSearchFilter {
+            text: words(&["\"\""]),
+            ..Default::default()
+        })
+        .is_empty());
     }
 
     #[test]

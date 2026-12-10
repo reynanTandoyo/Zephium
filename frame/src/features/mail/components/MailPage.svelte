@@ -796,8 +796,9 @@
             </p>
           {/if}
           <SearchField
-            label={m.mail_search()}
-            placeholder={m.mail_search()}
+            label={store.searchAll ? m.mail_search_everywhere() : m.mail_search()}
+            placeholder={store.searchAll ? m.mail_search_everywhere() : m.mail_search()}
+            inputProps={{ title: m.mail_search_operators() }}
             size="page"
             value={store.searchText}
             bind:ref={searchField}
@@ -808,9 +809,18 @@
             }}
           />
           {#if store.searchText}
-            <Button variant="ghost" size="compact" onclick={clearSearch}
-              >{m.mail_search_clear()}</Button
-            >
+            <div class="search-tools">
+              <Button
+                variant="ghost"
+                size="compact"
+                aria-pressed={store.searchAll}
+                onclick={() => store.setSearchAll(!store.searchAll)}
+                >{m.mail_search_all_folders()}</Button
+              >
+              <Button variant="ghost" size="compact" onclick={clearSearch}
+                >{m.mail_search_clear()}</Button
+              >
+            </div>
           {/if}
         </div>
         <MessageList
@@ -1168,6 +1178,16 @@
     gap: 8px;
     padding: 12px 12px 8px;
     border-inline-end: 1px solid var(--color-border);
+  }
+
+  .search-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .search-tools :global([aria-pressed="true"]) {
+    background: var(--color-fill-pressed);
   }
 
   h2 {
