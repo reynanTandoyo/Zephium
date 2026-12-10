@@ -1,6 +1,6 @@
 import { commands } from "$shared/ipc/bindings";
 import type { MailAccountV1, MailOutgoingAttachmentV1 } from "$shared/ipc/bindings";
-import { callMail, SLOW_TIMEOUT, WRITE_TIMEOUT, type MailFailure } from "./call";
+import { callMail, READ_TIMEOUT, SLOW_TIMEOUT, WRITE_TIMEOUT, type MailFailure } from "./call";
 import {
   buildDraft,
   bytesToBase64,
@@ -21,6 +21,12 @@ export type ComposeState = "editing" | "saving" | "sending" | "sent" | "failed";
 type ComposeAttachment = MailOutgoingAttachmentV1 & { size: number };
 
 type ComposeProblem = Extract<DraftCheck, { ok: false }>["problem"] | "attachment_too_large";
+
+/** Bytes a base64 text decodes to. */
+function base64Size(text: string): number {
+  const padding = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor((text.length * 3) / 4) - padding);
+}
 
 /** Quiet time after the last edit before the draft is stored on its own (T-705). */
 export const AUTOSAVE_DELAY_MS = 8_000;
@@ -169,24 +175,54 @@ export class ComposeSession {
     );
   }
 
-  /** Reads a chosen file into the message, within the size caps. */
-  async attach(file: File): Promise<boolean> {
+  /** True when `size` more bytes still fit the per-file and total caps. */
+  private fits(size: number): boolean {
     const used = this.attachments.reduce((sum, a) => sum + a.size, 0);
-    if (file.size > MAX_ATTACHMENT_BYTES || used + file.size > MAX_TOTAL_ATTACHMENT_BYTES) {
+    if (size > MAX_ATTACHMENT_BYTES || used + size > MAX_TOTAL_ATTACHMENT_BYTES) {
       this.problem = "attachment_too_large";
       return false;
     }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    this.attachments = [
-      ...this.attachments,
-      {
-        filename: safeFilename(file.name),
-        content_type: file.type || "application/octet-stream",
-        data_base64: bytesToBase64(bytes),
-        size: bytes.length,
-      },
-    ];
+    return true;
+  }
+
+  private add(attachment: ComposeAttachment) {
+    this.attachments = [...this.attachments, attachment];
     this.edited();
+  }
+
+  /**
+   * Reads a chosen, pasted or dropped-in-page file into the message, within
+   * the size caps. `name` replaces a file's own name (a pasted screenshot is
+   * just "image.png").
+   */
+  async attach(file: File, name?: string): Promise<boolean> {
+    if (!this.fits(file.size)) return false;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    this.add({
+      filename: safeFilename(name ?? file.name),
+      content_type: file.type || "application/octet-stream",
+      data_base64: bytesToBase64(bytes),
+      size: bytes.length,
+    });
+    return true;
+  }
+
+  /**
+   * Attaches a file the person dropped on the window (T-704). Rust reads it,
+   * and only when it is one of the latest drop's paths.
+   */
+  async attachDropped(path: string): Promise<boolean> {
+    const outcome = await callMail(() => commands.mailAttachDropped(path), READ_TIMEOUT);
+    if (outcome.ok !== true) {
+      if (outcome.ok === false && outcome.error === "too_large") {
+        this.problem = "attachment_too_large";
+      }
+      return false;
+    }
+    const { filename, content_type, data_base64 } = outcome.value;
+    const size = base64Size(data_base64);
+    if (!this.fits(size)) return false;
+    this.add({ filename: safeFilename(filename), content_type, data_base64, size });
     return true;
   }
 

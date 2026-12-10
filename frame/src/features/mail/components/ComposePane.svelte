@@ -1,7 +1,8 @@
 <!--
   Writing a message: new, reply, reply all or forward. Plain text, a From
-  picker over every account, attachments from the file picker. Sent is shown
-  only after the server accepted the message.
+  picker over every account, attachments from the file picker, a pasted
+  image, or files dropped on the pane (T-704), listed above the text. Sent is
+  shown only after the server accepted the message.
 -->
 <script lang="ts">
   import { tick } from "svelte";
@@ -68,6 +69,51 @@
     if (picker) picker.value = "";
   }
 
+  let root: HTMLElement | undefined = $state();
+
+  /** A pasted screenshot or copied file becomes an attachment; text pastes as text. */
+  function pasted(event: ClipboardEvent) {
+    const data = event.clipboardData;
+    if (!data || compose.busy || data.getData("text/plain")) return;
+    const files = [...data.files].slice(0, MAX_DROPPED);
+    if (!files.length) return;
+    event.preventDefault();
+    void (async () => {
+      for (const file of files) {
+        // A screenshot arrives as "image.png"; name it so the list tells pastes apart.
+        const generic = !file.name || /^image\.\w+$/u.test(file.name);
+        const extension = file.type.startsWith("image/") ? file.type.slice(6) : "bin";
+        await compose.attach(file, generic ? m.mail_compose_pasted_name({ extension }) : undefined);
+      }
+    })();
+  }
+
+  // Files dropped on the window arrive as their paths with the drop point; only
+  // a drop over this pane attaches them (Rust reads only the dropped paths).
+  const MAX_DROPPED = 8;
+  $effect(() => {
+    const dropped = (event: Event) => {
+      const detail = (event as CustomEvent<{ paths?: unknown; x?: unknown; y?: unknown }>).detail;
+      if (!root || compose.busy || compose.state === "sent") return;
+      if (typeof detail?.x !== "number" || typeof detail.y !== "number") return;
+      const box = root.getBoundingClientRect();
+      const inside =
+        detail.x >= box.left &&
+        detail.x <= box.right &&
+        detail.y >= box.top &&
+        detail.y <= box.bottom;
+      if (!inside || !Array.isArray(detail.paths)) return;
+      const paths = detail.paths
+        .filter((path): path is string => typeof path === "string")
+        .slice(0, MAX_DROPPED);
+      void (async () => {
+        for (const path of paths) await compose.attachDropped(path);
+      })();
+    };
+    window.addEventListener("zephium:work-paths-dropped", dropped);
+    return () => window.removeEventListener("zephium:work-paths-dropped", dropped);
+  });
+
   const problemText = $derived.by(() => {
     switch (compose.problem) {
       case "no_recipient":
@@ -88,6 +134,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
+  bind:this={root}
   class="compose"
   aria-label={m.mail_compose_title()}
   onkeydown={(event) => {
@@ -113,6 +160,7 @@
     </div>
   {:else}
     <form
+      onpaste={pasted}
       onsubmit={(event) => {
         event.preventDefault();
         void compose.send();
@@ -185,16 +233,6 @@
           />
         </div>
       </div>
-      <div class="editor">
-        <TextArea
-          label={m.mail_compose_body()}
-          rows={14}
-          bind:value={compose.text}
-          oninput={() => compose.edited()}
-          disabled={compose.busy}
-        />
-      </div>
-
       {#if compose.attachments.length}
         <ul class="files" aria-label={m.mail_attachments()}>
           {#each compose.attachments as attachment, at (at)}
@@ -211,6 +249,15 @@
           {/each}
         </ul>
       {/if}
+      <div class="editor">
+        <TextArea
+          label={m.mail_compose_body()}
+          rows={14}
+          bind:value={compose.text}
+          oninput={() => compose.edited()}
+          disabled={compose.busy}
+        />
+      </div>
 
       <div class="status" aria-live="polite">
         {#if problemText}<p class="bad" role="alert">{problemText}</p>{/if}

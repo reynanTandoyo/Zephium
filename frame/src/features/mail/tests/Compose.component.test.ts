@@ -17,6 +17,7 @@ const native = vi.hoisted(() => ({
   saveDraft: vi.fn(),
   deleteDraft: vi.fn(),
   contacts: vi.fn(),
+  attachDropped: vi.fn(),
   settingGet: vi.fn(),
   keymap: vi.fn(),
 }));
@@ -32,6 +33,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailSaveDraft: native.saveDraft,
     mailDeleteDraft: native.deleteDraft,
     mailContacts: native.contacts,
+    mailAttachDropped: native.attachDropped,
     settingGet: native.settingGet,
     keymapEntries: native.keymap,
   });
@@ -315,4 +317,81 @@ test("Cc and Bcc are two separate buttons that each open and focus their own row
   await page.getByRole("button", { name: "Add Cc" }).click();
   const cc = page.getByLabelText("Cc", { exact: true });
   await vi.waitFor(() => expect(document.activeElement).toBe(cc.element()));
+});
+
+test("a pasted screenshot becomes a named attachment above the text; pasted text stays text (T-704)", async () => {
+  start();
+  render(MailPage);
+  await page.getByRole("button", { name: /New message/u }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect.element(box).toBeVisible();
+  const editor = box.element() as HTMLTextAreaElement;
+
+  const shot = new DataTransfer();
+  shot.items.add(new File([new Uint8Array([137, 80, 78, 71])], "image.png", { type: "image/png" }));
+  editor.dispatchEvent(
+    new ClipboardEvent("paste", { clipboardData: shot, bubbles: true, cancelable: true }),
+  );
+  const list = page.getByRole("list", { name: "Attachments" });
+  await expect.element(list).toHaveTextContent(/Pasted image\.png/u);
+  // The list sits above the message text.
+  const above = list.element().compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(above).toBeTruthy();
+
+  const text = new DataTransfer();
+  text.setData("text/plain", "hello");
+  text.items.add(new File(["x"], "image.png", { type: "image/png" }));
+  const event = new ClipboardEvent("paste", {
+    clipboardData: text,
+    bubbles: true,
+    cancelable: true,
+  });
+  editor.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(false);
+  await expect.element(list.getByRole("listitem")).toHaveLength(1);
+});
+
+test("files dropped on the message are read through Rust and attached; a drop elsewhere is ignored (T-704)", async () => {
+  start();
+  native.attachDropped.mockResolvedValue(
+    ok({ filename: "report.pdf", content_type: "application/pdf", data_base64: "JVBERg==" }),
+  );
+  render(MailPage);
+  await page.getByRole("button", { name: /New message/u }).click();
+  const pane = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect.element(pane).toBeVisible();
+  const compose = (pane.element() as HTMLElement).closest(".compose")!.getBoundingClientRect();
+
+  const drop = (x: number, y: number) =>
+    window.dispatchEvent(
+      new CustomEvent("zephium:work-paths-dropped", {
+        detail: { paths: [String.raw`C:\Users\me\report.pdf`], x, y },
+      }),
+    );
+  drop(compose.left - 50, compose.top - 50);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(native.attachDropped).not.toHaveBeenCalled();
+
+  drop(compose.left + 20, compose.top + 60);
+  await expect
+    .element(page.getByRole("list", { name: "Attachments" }))
+    .toHaveTextContent(/report\.pdf/u);
+  expect(native.attachDropped).toHaveBeenCalledExactlyOnceWith(String.raw`C:\Users\me\report.pdf`);
+});
+
+test("a dropped file Rust refuses as too large says so and attaches nothing (T-704)", async () => {
+  start();
+  native.attachDropped.mockResolvedValue(failed("too_large"));
+  render(MailPage);
+  await page.getByRole("button", { name: /New message/u }).click();
+  const pane = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect.element(pane).toBeVisible();
+  const compose = (pane.element() as HTMLElement).closest(".compose")!.getBoundingClientRect();
+  window.dispatchEvent(
+    new CustomEvent("zephium:work-paths-dropped", {
+      detail: { paths: ["C:/big.iso"], x: compose.left + 20, y: compose.top + 60 },
+    }),
+  );
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  await expect.element(page.getByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
 });

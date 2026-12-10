@@ -3668,6 +3668,116 @@ pub(crate) async fn mail_invitation_bytes(
     outcome.map_err(Into::into)
 }
 
+/// Fork (T-704): files the person dropped on the window. The window's native
+/// drop handler records them; Mail's compose reads only these paths, only for
+/// a short while, so the frame can never name any other file to attach.
+static DROPPED: Mutex<Option<(std::time::Instant, Vec<std::path::PathBuf>)>> = Mutex::new(None);
+/// How long a drop may be read after it landed.
+const DROP_TTL: Duration = Duration::from_secs(60);
+/// Paths one drop keeps.
+const MAX_DROPPED_PATHS: usize = 20;
+/// The largest dropped file read, the same cap as a picked one.
+const MAX_DROPPED_BYTES: u64 = 15 * 1024 * 1024;
+
+/// Called from the window's drop handler for every drop.
+pub(crate) fn note_dropped(paths: &[std::path::PathBuf]) {
+    if let Ok(mut kept) = DROPPED.lock() {
+        *kept = Some((
+            std::time::Instant::now(),
+            paths.iter().take(MAX_DROPPED_PATHS).cloned().collect(),
+        ));
+    }
+}
+
+/// True when `path` is one of the latest drop's paths and the drop is fresh.
+fn dropped_recently(path: &std::path::Path, now: std::time::Instant) -> bool {
+    DROPPED.lock().ok().is_some_and(|kept| {
+        kept.as_ref().is_some_and(|(at, paths)| {
+            now.saturating_duration_since(*at) <= DROP_TTL
+                && paths.iter().any(|known| known == path)
+        })
+    })
+}
+
+/// A content type for an attachment by its file name; unknown is a plain
+/// byte stream.
+fn content_type_for(name: &str) -> &'static str {
+    let extension = name
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase())
+        .unwrap_or_default();
+    match extension.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "pdf" => "application/pdf",
+        "txt" | "log" | "md" => "text/plain",
+        "csv" => "text/csv",
+        "ics" => "text/calendar",
+        "eml" => "message/rfc822",
+        "zip" => "application/zip",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Reads one file the person just dropped on the window, for a message being
+/// written. Any path not in the latest drop is `forbidden`; a folder or a
+/// file over 15 MiB is refused.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_attach_dropped(
+    caller: WebviewWindow,
+    path: String,
+) -> Reply<MailOutgoingAttachmentV1> {
+    use base64::Engine as _;
+    let _permit = gate(&caller, "mail_attach_dropped")?;
+    let path = std::path::PathBuf::from(path);
+    if !dropped_recently(&path, std::time::Instant::now()) {
+        log("attach_dropped", false);
+        return Err(MailErrorV1::InvalidInput);
+    }
+    let read = tokio::task::spawn_blocking(move || {
+        let meta = std::fs::metadata(&path).map_err(|_| MailError::NotFound)?;
+        if !meta.is_file() {
+            return Err(MailError::InvalidInput);
+        }
+        if meta.len() > MAX_DROPPED_BYTES {
+            return Err(MailError::TooLarge);
+        }
+        let mut bytes = Vec::new();
+        use std::io::Read as _;
+        std::fs::File::open(&path)
+            .map_err(|_| MailError::NotFound)?
+            .take(MAX_DROPPED_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| MailError::Internal)?;
+        if bytes.len() as u64 > MAX_DROPPED_BYTES {
+            return Err(MailError::TooLarge);
+        }
+        let filename = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "attachment".to_owned());
+        Ok((filename, bytes))
+    })
+    .await
+    .map_err(|_| MailError::Internal)
+    .and_then(|outcome| outcome);
+    log("attach_dropped", read.is_ok());
+    let (filename, bytes) = read.map_err(MailErrorV1::from)?;
+    Ok(MailOutgoingAttachmentV1 {
+        content_type: content_type_for(&filename).to_owned(),
+        filename,
+        data_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+    })
+}
+
 /// Forgets the mail cache encryption key and deletes every cached message
 /// across all accounts. Accounts, folders and passwords stay.
 #[tauri::command]
@@ -4732,6 +4842,44 @@ mod tests {
         let huge = batch_uids(&[arrival("acc-1", 1, 5001, 5000)]);
         assert_eq!(huge[0].3.len(), MAX_BATCH_UIDS);
         assert_eq!(huge[0].3.last(), Some(&5000), "the newest are kept");
+    }
+
+    #[test]
+    fn only_a_fresh_drop_path_may_be_read_for_an_attachment() {
+        let dropped = std::path::PathBuf::from(r"C:\Users\me\Pictures\shot.png");
+        let other = std::path::PathBuf::from(r"C:\Users\me\secret.txt");
+        note_dropped(std::slice::from_ref(&dropped));
+        let now = std::time::Instant::now();
+        assert!(dropped_recently(&dropped, now));
+        assert!(
+            !dropped_recently(&other, now),
+            "a path that was not dropped"
+        );
+        assert!(
+            !dropped_recently(&dropped, now + DROP_TTL + Duration::from_secs(1)),
+            "a stale drop"
+        );
+        // A later drop replaces the earlier one.
+        note_dropped(std::slice::from_ref(&other));
+        assert!(!dropped_recently(&dropped, now));
+        let many: Vec<_> = (0..40)
+            .map(|n| std::path::PathBuf::from(format!("f{n}")))
+            .collect();
+        note_dropped(&many);
+        assert!(dropped_recently(&many[MAX_DROPPED_PATHS - 1], now));
+        assert!(!dropped_recently(&many[MAX_DROPPED_PATHS], now));
+        note_dropped(&[]);
+    }
+
+    #[test]
+    fn a_dropped_file_gets_a_content_type_by_its_extension() {
+        assert_eq!(content_type_for("Shot.PNG"), "image/png");
+        assert_eq!(content_type_for("report.pdf"), "application/pdf");
+        assert_eq!(
+            content_type_for("archive.tar.gz"),
+            "application/octet-stream"
+        );
+        assert_eq!(content_type_for("README"), "application/octet-stream");
     }
 
     fn label(path: &str) -> mail::Folder {

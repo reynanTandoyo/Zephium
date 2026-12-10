@@ -336,6 +336,12 @@ export const commands = {
 	 */
 	mailInvitationBytes: (account: string, folder: string, uid: number, part: number) => typedError<string, MailErrorV1>(__TAURI_INVOKE("mail_invitation_bytes", { account, folder, uid, part })),
 	/**
+	 *  Reads one file the person just dropped on the window, for a message being
+	 *  written. Any path not in the latest drop is `forbidden`; a folder or a
+	 *  file over 15 MiB is refused.
+	 */
+	mailAttachDropped: (path: string) => typedError<MailOutgoingAttachmentV1, MailErrorV1>(__TAURI_INVOKE("mail_attach_dropped", { path })),
+	/**
 	 *  Forgets the mail cache encryption key and deletes every cached message
 	 *  across all accounts. Accounts, folders and passwords stay.
 	 */

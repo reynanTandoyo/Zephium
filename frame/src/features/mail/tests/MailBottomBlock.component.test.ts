@@ -161,6 +161,9 @@ test("Tab reaches the sync and Add account buttons in the top header and focus s
   const add = addAccountButton(head);
   sync.focus();
   expect(document.activeElement).toBe(sync);
+  // Filter rules (T-702) sits between them.
+  await userEvent.keyboard("{Tab}");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(m.mail_menu_rules());
   await userEvent.keyboard("{Tab}");
   expect(document.activeElement).toBe(add);
   expect(add.matches(":focus-visible")).toBe(true);

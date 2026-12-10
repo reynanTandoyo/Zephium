@@ -2093,6 +2093,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail::mail_set_rules,
             mail::mail_parse_mailto,
             mail::mail_invitation_bytes,
+            mail::mail_attach_dropped,
             mail::mail_clear_cache,
             focus_alerts::mail_notify_new,
             oauth::oauth_sign_in,
@@ -8635,6 +8636,8 @@ fn finish_browser_setup(
                         paths,
                         position,
                     }) => {
+                        // Fork (T-704): Mail's compose may read these paths, and only these.
+                        mail::note_dropped(paths);
                         // Offer extension packages in Browse; Work routes the same drop as context.
                         if let Some(path) = webext::dropped_package(paths) {
                             emit_to_privileged(

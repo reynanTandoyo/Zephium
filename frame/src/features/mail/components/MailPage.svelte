@@ -6,10 +6,12 @@
 -->
 <script lang="ts" module>
   import {
+    ALL_INBOXES,
     holdMailStore,
     keptMailStore,
     composeRequest,
     folderFold,
+    mailSidebar,
     mailtoInbox,
     MailStore,
     releaseMailStore,
@@ -32,6 +34,10 @@
   import Forward01Icon from "@hugeicons/core-free-icons/Forward01Icon";
   import FolderTransferIcon from "@hugeicons/core-free-icons/FolderTransferIcon";
   import FilterMailCircleIcon from "@hugeicons/core-free-icons/FilterMailCircleIcon";
+  import InboxIcon from "@hugeicons/core-free-icons/InboxIcon";
+  import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
+  import SentIcon from "@hugeicons/core-free-icons/SentIcon";
+  import SidebarLeftIcon from "@hugeicons/core-free-icons/SidebarLeftIcon";
   import MailOpen01Icon from "@hugeicons/core-free-icons/MailOpen01Icon";
   import MailReply01Icon from "@hugeicons/core-free-icons/MailReply01Icon";
   import MailReplyAll01Icon from "@hugeicons/core-free-icons/MailReplyAll01Icon";
@@ -90,6 +96,27 @@
   let sourceSeq = 0;
   let sourceOpener: HTMLElement | null = null;
   let sourceClose = $state<HTMLButtonElement | undefined>();
+  // The slim rail (T-716) offers the open account's role folders, or the first account's.
+  const railAccount = $derived(
+    store.selection.account === ALL_INBOXES ? store.accounts[0]?.id : store.selection.account,
+  );
+  const railIcons = {
+    inbox: InboxIcon,
+    drafts: PencilEdit02Icon,
+    sent: SentIcon,
+    archive: Archive02Icon,
+    junk: SpamIcon,
+    trash: Delete02Icon,
+  } as const;
+  const railFolders = $derived(
+    railAccount
+      ? store
+          .foldersOf(railAccount)
+          .filter((folder) => folder.role !== "other")
+          .map((folder) => ({ folder, icon: railIcons[folder.role as keyof typeof railIcons] }))
+          .filter((entry) => entry.icon)
+      : [],
+  );
   // Filter rules over the reading pane (T-702): the account to start with, or null when closed.
   let rulesFor = $state<string | null>(null);
   let rulesClose = $state<HTMLButtonElement | undefined>();
@@ -659,56 +686,105 @@
     </div>
   {:else}
     <div class="mail" data-detail={detailShown}>
-      <aside class="side">
-        <div class="side-head">
-          <div class="compose-button">
-            <Button
-              variant="primary"
-              title={tip(m.mail_action_new(), KEYS.compose)}
-              onclick={() => store.startCompose("new")}
-            >
-              <Icon icon={PencilEdit02Icon} size={16} />
-              {m.mail_action_new()}
-            </Button>
-          </div>
-          <IconButton
-            icon={Refresh01Icon}
-            label={tip(m.mail_sync(), KEYS.sync)}
-            pending={store.syncing}
-            onclick={() => void store.sync()}
-          />
-          <IconButton
-            icon={FilterMailCircleIcon}
-            label={m.mail_menu_rules()}
-            onclick={() => openRules(store.selection.account)}
-          />
-          <IconButton
-            icon={UserAdd01Icon}
-            label={m.mail_settings_add()}
-            onclick={() => (store.view = "add")}
-          />
-        </div>
-        <FolderTree
-          {store}
-          ondropmessages={dropped}
-          onmenu={folderAction}
-          onaccountmenu={accountAction}
-        />
-        {#key folderAsk}
-          {#if folderAsk}
-            <FolderPrompt
-              kind={folderAsk.kind}
-              title={folderAsk.title}
-              value={folderAsk.value}
-              confirmLabel={folderAsk.confirmLabel}
-              danger={folderAsk.danger}
-              anchor={folderAsk.anchor}
-              error={folderAsk.error}
-              onsubmit={(value) => void answerFolderAsk(value)}
-              oncancel={() => (folderAsk = null)}
+      <aside class="side" data-compact={mailSidebar.compact || undefined}>
+        {#if mailSidebar.compact}
+          <div
+            class="rail"
+            role="toolbar"
+            aria-orientation="vertical"
+            aria-label={m.mail_folders()}
+          >
+            <IconButton
+              icon={SidebarLeftIcon}
+              label={m.mail_sidebar_expand()}
+              onclick={() => mailSidebar.toggle()}
             />
-          {/if}
-        {/key}
+            <IconButton
+              icon={PencilEdit02Icon}
+              label={tip(m.mail_action_new(), KEYS.compose)}
+              onclick={() => store.startCompose("new")}
+            />
+            <IconButton
+              icon={Refresh01Icon}
+              label={tip(m.mail_sync(), KEYS.sync)}
+              pending={store.syncing}
+              onclick={() => void store.sync()}
+            />
+            <span class="rail-rule" aria-hidden="true"></span>
+            <IconButton
+              icon={Mail01Icon}
+              label={m.mail_all_inboxes()}
+              active={store.selection.account === ALL_INBOXES}
+              onclick={() => void store.select(ALL_INBOXES, "INBOX")}
+            />
+            {#each railFolders as { folder, icon } (folder.path)}
+              <IconButton
+                {icon}
+                label={folder.unread > 0
+                  ? `${folderLabel(folder)} (${folder.unread})`
+                  : folderLabel(folder)}
+                active={store.selection.account === railAccount &&
+                  store.selection.folder === folder.path}
+                onclick={() => railAccount && void store.select(railAccount, folder.path)}
+              />
+            {/each}
+          </div>
+        {:else}
+          <div class="side-head">
+            <div class="compose-button">
+              <Button
+                variant="primary"
+                title={tip(m.mail_action_new(), KEYS.compose)}
+                onclick={() => store.startCompose("new")}
+              >
+                <Icon icon={PencilEdit02Icon} size={16} />
+                {m.mail_action_new()}
+              </Button>
+            </div>
+            <IconButton
+              icon={Refresh01Icon}
+              label={tip(m.mail_sync(), KEYS.sync)}
+              pending={store.syncing}
+              onclick={() => void store.sync()}
+            />
+            <IconButton
+              icon={FilterMailCircleIcon}
+              label={m.mail_menu_rules()}
+              onclick={() => openRules(store.selection.account)}
+            />
+            <IconButton
+              icon={UserAdd01Icon}
+              label={m.mail_settings_add()}
+              onclick={() => (store.view = "add")}
+            />
+            <IconButton
+              icon={SidebarLeftIcon}
+              label={m.mail_sidebar_collapse()}
+              onclick={() => mailSidebar.toggle()}
+            />
+          </div>
+          <FolderTree
+            {store}
+            ondropmessages={dropped}
+            onmenu={folderAction}
+            onaccountmenu={accountAction}
+          />
+          {#key folderAsk}
+            {#if folderAsk}
+              <FolderPrompt
+                kind={folderAsk.kind}
+                title={folderAsk.title}
+                value={folderAsk.value}
+                confirmLabel={folderAsk.confirmLabel}
+                danger={folderAsk.danger}
+                anchor={folderAsk.anchor}
+                error={folderAsk.error}
+                onsubmit={(value) => void answerFolderAsk(value)}
+                oncancel={() => (folderAsk = null)}
+              />
+            {/if}
+          {/key}
+        {/if}
       </aside>
 
       <div class="listcol">
@@ -1028,20 +1104,47 @@
     border-inline-end: 1px solid var(--color-border);
   }
 
+  /* Folded to a slim icon rail (T-716); the list and reading columns keep their place. */
+  .mail:has(.side[data-compact]) {
+    grid-template-columns: 52px minmax(280px, 380px) minmax(0, 1fr);
+  }
+
+  .rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 0;
+    overflow: auto;
+  }
+
+  .rail-rule {
+    inline-size: 24px;
+    block-size: 1px;
+    margin-block: 4px;
+    background: var(--color-border);
+  }
+
   .side :global(.tree) {
     flex: 1;
     min-block-size: 0;
   }
 
+  /* New message spans the column; the icon tools sit on one row below it. */
   .side-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
     padding: 12px 8px 4px;
   }
 
+  .side-head > :global(:last-child) {
+    margin-inline-start: auto;
+  }
+
   .compose-button {
-    flex: 1;
+    flex: 1 0 100%;
     min-inline-size: 0;
   }
 
@@ -1255,6 +1358,10 @@
   @container (max-width: 900px) {
     .mail {
       grid-template-columns: 180px minmax(0, 1fr);
+    }
+
+    .mail:has(.side[data-compact]) {
+      grid-template-columns: 52px minmax(0, 1fr);
     }
 
     .mail[data-detail="true"] .listcol,
