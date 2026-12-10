@@ -682,14 +682,17 @@ test("the folder menu opens in dark theme and keeps the frame still", async () =
 const accountHeader = () => document.querySelector<HTMLElement>(".account-toggle")!;
 const accountMenu = (name: string) => page.getByRole("menu", { name });
 
-test("the account menu offers refresh, collapse, settings and removal", async () => {
+test("the account menu offers rename, colour, refresh, collapse, settings and removal", async () => {
   withMail(message(1));
   render(MailPage);
   await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
 
   rightClick(accountHeader());
   await expect.element(accountMenu("Work")).toBeVisible();
+  // DEC-046 put rename and colour first.
   expect(menuLabels()).toEqual([
+    "Rename account",
+    "Account colour",
     "Check for new mail",
     "Collapse Work",
     "Account settings",

@@ -179,7 +179,10 @@ test("keyboard: Tab reaches the list, Shift+arrows walk past the rendered window
   await boundList();
   const outer = rect(list());
 
-  await userEvent.keyboard("{Tab}");
+  // The quick filter chips (DEC-056) come first in the tab order, then the rows.
+  for (let step = 0; step < 8 && !rows().includes(document.activeElement as HTMLElement); step++) {
+    await userEvent.keyboard("{Tab}");
+  }
   expect(document.activeElement).toBe(rows()[0]);
   // The list moves focus with Shift+arrows only; a plain arrow is left alone.
   for (let step = 0; step < 30; step++) await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");

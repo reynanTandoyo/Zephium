@@ -105,8 +105,14 @@ test("unread rows are bold with dot, read rows are normal weight and muted, with
       expect(getComputedStyle(unreadRow.querySelector(".from")!).fontWeight).toBe("700");
       expect(getComputedStyle(unreadRow.querySelector(".subject")!).fontWeight).toBe("700");
       expect(unreadRow.querySelector(".mark")).not.toBeNull();
-      expect(getComputedStyle(readRow.querySelector(".from")!).fontWeight).toBe("400");
-      expect(getComputedStyle(readRow.querySelector(".subject")!).fontWeight).toBe("400");
+      // DEC-055: read rows keep a lighter hierarchy (sender 550, subject 450), always
+      // clearly lighter than an unread row's 700.
+      expect(Number(getComputedStyle(readRow.querySelector(".from")!).fontWeight)).toBeLessThan(
+        600,
+      );
+      expect(Number(getComputedStyle(readRow.querySelector(".subject")!).fontWeight)).toBeLessThan(
+        500,
+      );
       expect(readRow.querySelector(".mark")).toBeNull();
       expect(rect(unreadRow).height).toBe(rect(readRow).height);
       expect(rect(unreadRow).width).toBe(rect(readRow).width);
