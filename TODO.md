@@ -13360,14 +13360,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-723 · Add Duplicate Event action and Move-to-Calendar support in EventEditor/EventDetails
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T01:22+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: calendar
 - accept: Users can duplicate an existing event in one click or change an event's target calendar cleanly.
-- verify: Verify duplicate and calendar-move behavior in Calendar component tests.
+- verify: cd frame && ./node_modules/.bin/vitest run --project unit src/domain/calendar/tests/draft.test.ts
+- verified: 2026-12-11
+- commit: 73ebc7464
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — Duplicate in EventDetails; move to calendar in editor (copy then delete; plain events only). check+build, component tests.
 
 ### T-724 · Add Tasks side-by-side drawer and drag-to-schedule Time Blocking on Calendar grid
 - status: open
@@ -13418,8 +13420,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-730 · Add Google Calendar-style keyboard shortcuts (t, d/w/m/a, c, n/p, Backspace) and ? help overlay
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T01:29+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 1 · area: calendar
 - accept: Single-key Calendar shortcuts (when not typing in inputs) switch views, step dates, jump to Today, open New event, and ? displays the shortcuts overlay.
 - verify: Run Calendar keyboard navigation component tests.

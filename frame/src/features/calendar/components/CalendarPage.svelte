@@ -61,6 +61,7 @@
   import EventDetails from "./EventDetails.svelte";
   import EventSearch from "./EventSearch.svelte";
   import GoToDate from "./GoToDate.svelte";
+  import CalendarKeys from "./CalendarKeys.svelte";
   import YearGrid from "./YearGrid.svelte";
   import EventEditor from "./EventEditor.svelte";
   import MiniMonth from "./MiniMonth.svelte";
@@ -84,7 +85,8 @@
         slot?: SlotUpdate;
       }
     | { kind: "scope"; action: "edit" | "move" | "delete"; event: PlacedEvent; start: Date | null }
-    | { kind: "accounts" };
+    | { kind: "accounts" }
+    | { kind: "keys" };
 
   // Weeks start on the day chosen in Settings > General, else where the
   // locale says; counted from Sunday as 0.
@@ -300,6 +302,15 @@
     panel = { kind: "editor", editing: null, scope: null, form: { ...form, calendarId } };
   }
 
+  // Backspace or Delete on an open event asks first (T-730): a repeating one
+  // asks which events, a single one shows the details panel's own question.
+  let confirmDelete = $state(false);
+  function deleteByKey(event: PlacedEvent) {
+    if (editPolicy(event.occurrence) !== "edit") return;
+    if (repeats(event)) ask("delete", event);
+    else confirmDelete = true;
+  }
+
   function edit(event: PlacedEvent) {
     if (editPolicy(event.occurrence) !== "edit") return;
     if (repeats(event)) ask("edit", event);
@@ -492,8 +503,12 @@
     if (event.key === "ArrowLeft" || event.key === "ArrowUp") step(-1);
     else if (event.key === "ArrowRight" || event.key === "ArrowDown") step(1);
     else if (key === "t") today();
+    else if (key === "n" || key === "j") step(1);
+    else if (key === "p" || key === "k") step(-1);
+    else if (event.key === "?") panel = panel?.kind === "keys" ? null : { kind: "keys" };
+    else if ((event.key === "Backspace" || event.key === "Delete") && shown) deleteByKey(shown);
     else if (key === "g") goingTo = true;
-    else if (key === "n" && writable.length > 0) createNow();
+    else if (key === "c" && writable.length > 0) createNow();
     else if (key in SHORTCUTS) calendar.setView(SHORTCUTS[key]!);
     else return;
     event.preventDefault();
@@ -638,6 +653,7 @@
             task={taskStates[shown.id] ?? "idle"}
             ontask={() => void makeTask(shown)}
             onduplicate={writable.length > 0 ? () => duplicate(shown) : undefined}
+            bind:confirming={confirmDelete}
             onclose={close}
           />
         {:else if panel.kind === "editor"}
@@ -669,6 +685,8 @@
             onchoose={choose}
             oncancel={close}
           />
+        {:else if panel.kind === "keys"}
+          <CalendarKeys onclose={close} />
         {:else if panel.kind === "accounts"}
           <!-- Account setup and its words load when it is opened. -->
           <LazyView

@@ -24,6 +24,7 @@
     ontask,
     onduplicate,
     onclose,
+    confirming = $bindable(false),
   }: {
     event: PlacedEvent;
     calendarName: string;
@@ -39,12 +40,13 @@
     /** Opens a new event with this one's fields; absent with no writable calendar. */
     onduplicate?: () => void;
     onclose: () => void;
+    /** Delete is waiting for its yes (also asked by the Backspace key, T-730). */
+    confirming?: boolean;
   } = $props();
 
   const occurrence = $derived(event.occurrence);
   const policy = $derived(editPolicy(occurrence));
   const meeting = $derived(meetingLink(occurrence));
-  let confirming = $state(false);
   // Another event was picked: the question was about the last one.
   $effect(() => {
     void event.id;

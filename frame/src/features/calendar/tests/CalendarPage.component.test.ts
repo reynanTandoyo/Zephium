@@ -1222,3 +1222,65 @@ test("a repeating event keeps its calendar: no calendar choice when editing it (
     .element(screen.getByRole("button", { name: "Calendar", exact: true }))
     .not.toBeInTheDocument();
 });
+
+test("n and p step the view, c starts a new event, ? lists the keys (T-730)", async () => {
+  const screen = await setup();
+  const heading = () => screen.container.querySelector(".toolbar h1")!.textContent;
+  const start = heading();
+  document.body.focus();
+  await userEvent.keyboard("n");
+  await vi.waitFor(() => expect(heading()).not.toBe(start));
+  await userEvent.keyboard("p");
+  await vi.waitFor(() => expect(heading()).toBe(start));
+  await userEvent.keyboard("k");
+  await vi.waitFor(() => expect(heading()).not.toBe(start));
+  await userEvent.keyboard("j");
+  await vi.waitFor(() => expect(heading()).toBe(start));
+
+  await userEvent.keyboard("c");
+  await expect.element(screen.getByRole("heading", { name: "New event" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("heading", { name: "New event" })).not.toBeInTheDocument();
+
+  document.body.focus();
+  await userEvent.keyboard("?");
+  const keys = screen.getByRole("region", { name: "Keyboard shortcuts" });
+  await expect.element(keys).toBeVisible();
+  await expect.element(keys.getByText("Go to today")).toBeVisible();
+  await userEvent.keyboard("?");
+  await expect.element(keys).not.toBeInTheDocument();
+});
+
+test("typing in a field never triggers a shortcut (T-730)", async () => {
+  native.search.mockResolvedValue(ok({ occurrences: [], truncated: false }));
+  const screen = await setup();
+  const heading = screen.container.querySelector(".toolbar h1")!.textContent;
+  await screen.getByRole("searchbox", { name: "Search events" }).fill("");
+  await userEvent.keyboard("ncp?");
+  await expect
+    .element(screen.getByRole("searchbox", { name: "Search events" }))
+    .toHaveValue("ncp?");
+  expect(screen.container.querySelector(".toolbar h1")!.textContent).toBe(heading);
+  await expect.element(screen.getByRole("heading", { name: "New event" })).not.toBeInTheDocument();
+});
+
+test("Backspace on an open event asks before deleting it (T-730)", async () => {
+  const screen = await setup();
+  await eventButton(screen, /Standup/u).click();
+  await expect.element(screen.getByRole("heading", { name: "Standup" })).toBeVisible();
+  document.body.focus();
+  await userEvent.keyboard("{Backspace}");
+  await expect.element(screen.getByText("Delete this event?")).toBeVisible();
+  expect(native.remove).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: "Delete" }).click();
+  await vi.waitFor(() => expect(native.remove).toHaveBeenCalledWith("work", "standup"));
+});
+
+test("Backspace on a repeating event asks which events (T-730)", async () => {
+  const screen = await setup();
+  await eventButton(screen, /Weekly sync/u).click();
+  document.body.focus();
+  await userEvent.keyboard("{Delete}");
+  await expect.element(screen.getByRole("button", { name: "All events" })).toBeVisible();
+  expect(native.remove).not.toHaveBeenCalled();
+});
