@@ -91,6 +91,51 @@ test("previous and next show only where the site has them, and press them (T-693
   );
 });
 
+test("in a 220px sidebar the title and artist keep the card's width on lines of their own (T-750)", async () => {
+  const screen = await render(MediaPlayer);
+  screen.container.style.width = "220px";
+  const longTitle = "Luis Fonsi - Despacito ft. Daddy Yankee (Official Music Video, Remastered)";
+  emitNativeEvent(
+    "mediaPlayerChanged",
+    view({ title: longTitle, artist: "Luis Fonsi", can_previous: true, can_next: true }),
+  );
+  const card = screen.getByRole("region", { name: "Now playing" }).element() as HTMLElement;
+  await expect.element(screen.getByText("Luis Fonsi", { exact: true })).toBeInTheDocument();
+  const title = card.querySelector<HTMLElement>("[data-media-title]")!;
+  const artist = card.querySelector<HTMLElement>(".media-artist")!;
+  const controls = card.querySelector<HTMLElement>(".media-head")!;
+  expect(title.getBoundingClientRect().width).toBeGreaterThanOrEqual(150);
+  expect(artist.getBoundingClientRect().width).toBeGreaterThanOrEqual(150);
+  // One line each, cut with an ellipsis and readable in full on hover.
+  for (const line of [title, artist]) {
+    const style = getComputedStyle(line);
+    expect(style.whiteSpace).toBe("nowrap");
+    expect(style.textOverflow).toBe("ellipsis");
+    expect(line.getBoundingClientRect().height).toBe(16);
+  }
+  expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
+  expect(title.getAttribute("title")).toBe(longTitle);
+  // The text sits above the controls and never beside them.
+  expect(title.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    controls.getBoundingClientRect().top,
+  );
+});
+
+test("the card keeps its height with or without an artist, and between tracks (T-750)", async () => {
+  const screen = await render(MediaPlayer);
+  screen.container.style.width = "220px";
+  emitNativeEvent("mediaPlayerChanged", view());
+  const card = screen.getByRole("region", { name: "Now playing" }).element() as HTMLElement;
+  await expect.element(screen.getByText("Neon Coast")).toBeInTheDocument();
+  const controls = card.querySelector<HTMLElement>(".media-head")!;
+  const height = card.offsetHeight;
+  const top = controls.getBoundingClientRect().top - card.getBoundingClientRect().top;
+  emitNativeEvent("mediaPlayerChanged", view({ title: "A much longer second track", artist: "" }));
+  await expect.element(screen.getByText("A much longer second track")).toBeInTheDocument();
+  expect(card.offsetHeight).toBe(height);
+  expect(controls.getBoundingClientRect().top - card.getBoundingClientRect().top).toBe(top);
+});
+
 test("the rest opens under the pointer: progress, times, picture in picture and close", async () => {
   const screen = await render(MediaPlayer);
   emitNativeEvent("mediaPlayerChanged", view({ playing: false }));
