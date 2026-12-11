@@ -51,6 +51,18 @@ test("a sleeping tab is dimmed and an awake one is not", async () => {
   expect(rowOf(waiting.container).hasAttribute("data-asleep")).toBe(false);
 });
 
+test("a frozen tab is dimmed like a sleeping one and wakes on select (DEC-080)", async () => {
+  const { props, screen } = row(
+    tabFixture({ id: "f", title: "Frozen", availability: { state: "frozen" } }),
+  );
+  const view = await screen;
+  expect(rowOf(view.container).getAttribute("data-asleep")).toBe("true");
+  await expect.poll(() => getComputedStyle(markOf(view.container)).opacity).toBe("0.55");
+  await userEvent.click(view.getByRole("button", { name: "Frozen", exact: true }));
+  expect(props.onSelect).toHaveBeenCalledOnce();
+  expect(props.onSelect.mock.calls[0]![0]).toBe("f");
+});
+
 test("the current tab is never dimmed, even if it is marked sleeping", async () => {
   const { screen } = row(tabFixture({ id: "a", title: "Docs", availability: SLEEPING }), true);
   const view = await screen;
