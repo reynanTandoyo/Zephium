@@ -1,6 +1,8 @@
 <script lang="ts">
   import {
     Cancel01Icon,
+    NextIcon,
+    PreviousIcon,
     PictureInPictureOnIcon,
     VolumeHighIcon,
     VolumeOffIcon,
@@ -138,6 +140,15 @@
           <span class="media-title" data-media-title>{player.title}</span>
           {#if player.artist}<span class="media-artist">{player.artist}</span>{/if}
         </div>
+        {#if player.can_previous}<button
+            type="button"
+            class="media-control"
+            aria-label={m.media_previous()}
+            title={m.media_previous()}
+            onclick={() => mediaPlayer.previous()}
+          >
+            <Icon icon={PreviousIcon} size={14} />
+          </button>{/if}
         <button
           type="button"
           class="media-control media-toggle"
@@ -147,6 +158,15 @@
         >
           {@render playGlyph(player.playing, 14)}
         </button>
+        {#if player.can_next}<button
+            type="button"
+            class="media-control"
+            aria-label={m.media_next()}
+            title={m.media_next()}
+            onclick={() => mediaPlayer.next()}
+          >
+            <Icon icon={NextIcon} size={14} />
+          </button>{/if}
         {#if player.can_mute}<button
             type="button"
             class="media-control"

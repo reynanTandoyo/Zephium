@@ -3049,6 +3049,8 @@
   "media_position_text": "{position} de {duration}",
   "media_live": "Ao vivo",
   "media_pip": "Picture-in-picture",
+  "media_previous": "Anterior",
+  "media_next": "Próximo",
   "media_close": "Fechar player",
   "media_show_tab": "Ir para a aba que está tocando {title}",
   "page_permission_applying": "Salvando…",

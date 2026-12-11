@@ -3049,6 +3049,8 @@
   "media_position_text": "{position} / {duration}",
   "media_live": "直播",
   "media_pip": "画中画",
+  "media_previous": "上一个",
+  "media_next": "下一个",
   "media_close": "关闭播放器",
   "media_show_tab": "前往正在播放{title}的标签页",
   "page_permission_applying": "正在保存…",

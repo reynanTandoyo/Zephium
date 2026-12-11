@@ -3049,6 +3049,8 @@
   "media_position_text": "{duration}中 {position}",
   "media_live": "ライブ",
   "media_pip": "ピクチャ・イン・ピクチャ",
+  "media_previous": "前へ",
+  "media_next": "次へ",
   "media_close": "プレーヤーを閉じる",
   "media_show_tab": "{title} を再生中のタブへ移動",
   "page_permission_applying": "保存しています…",

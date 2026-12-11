@@ -3049,6 +3049,8 @@
   "media_position_text": "{position} von {duration}",
   "media_live": "Live",
   "media_pip": "Bild-in-Bild",
+  "media_previous": "Zurück",
+  "media_next": "Weiter",
   "media_close": "Player schließen",
   "media_show_tab": "Zum Tab wechseln, der {title} abspielt",
   "page_permission_applying": "Wird gespeichert…",

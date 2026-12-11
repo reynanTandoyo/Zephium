@@ -13318,14 +13318,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — CalendarService::search + calendar_search + toolbar EventSearch; calendar tests 207, frame check+build, calendar component tests 104.
 
 ### T-718 · Add Calendar event Guests / Invitees, RSVP statuses, and invite sending
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T04:26+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 3 · area: calendar
 - accept: EventEditor lets users add/remove attendee emails, EventDetails displays RSVP statuses (Yes/No/Maybe), and Google/Microsoft/CalDAV sync sends invitations and updates.
-- verify: Run zephium-calendar invite tests and CalendarPage component tests.
+- verify: cargo test -p zephium-calendar --locked --lib
+- verified: 2026-12-11
+- commit: b2c95e2bb
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — Guests on events: draft attendees (100 max, checked), CalDAV organizer + server scheduling, Google sendUpdates=all, Microsoft attendees; editor Guests field (lazy) and replies in details. Verified: calendar crate 217, clippy, frame check, build, calendar component 143. Not live-tested against real servers.
 
 ### T-719 · Add Google Calendar-style quick-create popover with natural language date/time parsing
 - status: done
@@ -13388,14 +13390,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — Duplicate in EventDetails; move to calendar in editor (copy then delete; plain events only). check+build, component tests.
 
 ### T-724 · Add Tasks side-by-side drawer and drag-to-schedule Time Blocking on Calendar grid
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T04:34+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 3 · area: calendar
 - accept: Users can open Zephium Tasks beside the Calendar grid and drag a task onto any time slot to schedule a linked time block.
-- verify: Verify task drag-to-schedule and Task-Event link in Calendar component tests.
+- verify: cd frame && ./node_modules/.bin/vitest run --project component src/features/calendar/tests/CalendarTimeBlock.component.test.ts
+- verified: 2026-12-11
+- commit: b2c95e2bb
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — Tasks drawer (toolbar Tasks button) lists open tasks; drag onto a time slot or Schedule button creates an event of the task's length in the usual calendar and links the task (date, time, duration, event link) in one replace write. Verified: CalendarTimeBlock component tests (drop, button, foreign drag refused), time-block and task-session unit tests, frame check/build. Native WebView2 drag not hand-tested.
 
 ### T-725 · Add multiple reminders per event and custom reminder snooze presets (5m, 15m, 1h)
 - status: done

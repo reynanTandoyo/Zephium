@@ -3049,6 +3049,8 @@
   "media_position_text": "{position} из {duration}",
   "media_live": "Прямой эфир",
   "media_pip": "Картинка в картинке",
+  "media_previous": "Назад",
+  "media_next": "Далее",
   "media_close": "Закрыть плеер",
   "media_show_tab": "Перейти на вкладку, где играет {title}",
   "page_permission_applying": "Сохраняем…",

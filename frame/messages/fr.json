@@ -3049,6 +3049,8 @@
   "media_position_text": "{position} sur {duration}",
   "media_live": "En direct",
   "media_pip": "Image dans l’image",
+  "media_previous": "Précédent",
+  "media_next": "Suivant",
   "media_close": "Fermer le lecteur",
   "media_show_tab": "Aller à l’onglet qui lit {title}",
   "page_permission_applying": "Enregistrement…",

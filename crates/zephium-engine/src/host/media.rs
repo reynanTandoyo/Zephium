@@ -11,6 +11,10 @@
 /// roots and 4096 inspected elements at most), the one playing and heard, else
 /// one paused part way, else one finished; the longest wins a tie. Both scripts use it, so
 /// they agree on the element without sharing any state.
+///
+/// `skipControl` finds the page's own previous or next button where the site
+/// is known to have one (YouTube, YouTube Music, Spotify): shown, enabled, in
+/// the top document. Elsewhere, and on any failure, there is none.
 const CHOOSE_JS: &str = r#"
   function documents() {
     var list = [document], depths = [0], docCount = 1, nodeCount = 0;
@@ -55,11 +59,29 @@ const CHOOSE_JS: &str = r#"
     }
     return best;
   }
+  function skipControl(forward) {
+    try {
+      var host = String(location.hostname || ''), selector = null;
+      if (host === 'music.youtube.com')
+        selector = forward ? 'ytmusic-player-bar .next-button' : 'ytmusic-player-bar .previous-button';
+      else if (host === 'youtube.com' || /\.youtube\.com$/.test(host))
+        selector = forward ? '.ytp-next-button' : '.ytp-prev-button';
+      else if (host === 'open.spotify.com')
+        selector = forward ? '[data-testid="control-button-skip-forward"]'
+          : '[data-testid="control-button-skip-back"]';
+      if (!selector) return null;
+      var el = document.querySelector(selector);
+      if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return null;
+      if (el.getClientRects().length === 0) return null;
+      var style = getComputedStyle(el);
+      return style.display === 'none' || style.visibility === 'hidden' ? null : el;
+    } catch (_) { return null; }
+  }
 "#;
 
 /// Waits for the page's media to change and answers with a JSON report
 /// `{"k": token, "m": null | {"t", "a", "d", "p", "r", "s", "w", "e", "q",
-/// "i", "n"}}` (see `zephium_core::media::parse_report`).
+/// "i", "n", "b", "f"}}` (see `zephium_core::media::parse_report`).
 ///
 /// It answers at once when the state differs from `last` (the token of the
 /// previous answer), and otherwise on the first media event that changes it,
@@ -106,10 +128,11 @@ pub(super) const MEDIA_WATCH_JS: &str = r#"(function(last){
       t: title, a: artist, d: duration, p: Number(el.currentTime) || 0,
       r: Number(el.playbackRate) || 0, s: playing ? 1 : 0,
       w: playing && el.readyState < 3 ? 1 : 0, e: el.ended ? 1 : 0,
-      q: canPip ? 1 : 0, i: pip ? 1 : 0, n: item
+      q: canPip ? 1 : 0, i: pip ? 1 : 0, n: item,
+      b: skipControl(false) ? 1 : 0, f: skipControl(true) ? 1 : 0
     };
     var state = [title, artist, duration === null ? null : Math.round(duration), media.r,
-        media.s, media.w, media.e, media.q, media.i, item];
+        media.s, media.w, media.e, media.q, media.i, item, media.b, media.f];
     return {k: hash(JSON.stringify(state)), m: media};
   }
   return new Promise(function(resolve) {
@@ -169,6 +192,12 @@ pub(super) const MEDIA_WATCH_JS: &str = r#"(function(last){
 pub(super) const MEDIA_ACTION_JS: &str = r#"(async (action, value) => {
   __CHOOSE__
   try {
+    if (action === 'previous' || action === 'next') {
+      const control = skipControl(action === 'next');
+      if (!control) return false;
+      control.click();
+      return true;
+    }
     const el = choose(documents());
     if (!el) return false;
     if (action === 'play') await el.play();
@@ -213,6 +242,8 @@ pub(super) fn action_expression(
         MediaAction::Seek(seconds) if seconds.is_finite() && seconds >= 0.0 => ("seek", seconds),
         MediaAction::Seek(_) => return None,
         MediaAction::PictureInPicture => ("pip", 0.0),
+        MediaAction::Previous => ("previous", 0.0),
+        MediaAction::Next => ("next", 0.0),
     };
     let url = serde_json::to_string(url).ok()?;
     let script = MEDIA_ACTION_JS.replace("__CHOOSE__", CHOOSE_JS);
@@ -422,5 +453,28 @@ mod tests {
         for bad in [f64::NAN, f64::INFINITY, -1.0] {
             assert!(action_expression(url, MediaAction::Seek(bad)).is_none());
         }
+        assert!(action_expression(url, MediaAction::Previous)
+            .unwrap()
+            .ends_with("('previous', 0) : false"));
+        assert!(action_expression(url, MediaAction::Next)
+            .unwrap()
+            .ends_with("('next', 0) : false"));
+    }
+
+    #[test]
+    fn skipping_presses_only_a_known_site_control() {
+        // T-693: only the named sites' own buttons, read in the shared prelude.
+        for selector in [
+            "'.ytp-next-button'",
+            "'.ytp-prev-button'",
+            "'ytmusic-player-bar .next-button'",
+            "'ytmusic-player-bar .previous-button'",
+            "control-button-skip-forward",
+            "control-button-skip-back",
+        ] {
+            assert!(CHOOSE_JS.contains(selector), "{selector}");
+        }
+        assert!(MEDIA_ACTION_JS.contains("control.click()"));
+        assert!(watch_expression(None).contains("b: skipControl(false) ? 1 : 0"));
     }
 }

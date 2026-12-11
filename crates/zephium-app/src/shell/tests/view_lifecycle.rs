@@ -822,6 +822,8 @@ fn hidden_pages_with_sound_capture_or_picture_in_picture_stay_awake() {
             ended: false,
             can_pip: true,
             in_pip: true,
+            can_previous: false,
+            can_next: false,
             item: "1".into(),
         })),
     }));

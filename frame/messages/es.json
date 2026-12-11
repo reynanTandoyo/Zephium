@@ -3049,6 +3049,8 @@
   "media_position_text": "{position} de {duration}",
   "media_live": "En directo",
   "media_pip": "Imagen en imagen",
+  "media_previous": "Anterior",
+  "media_next": "Siguiente",
   "media_close": "Cerrar reproductor",
   "media_show_tab": "Ir a la pestaña que reproduce {title}",
   "page_permission_applying": "Guardando…",

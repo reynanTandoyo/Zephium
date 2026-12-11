@@ -31,6 +31,8 @@ fn media(item: &str, playing: bool) -> MediaSnapshot {
         ended: false,
         can_pip: true,
         in_pip: false,
+        can_previous: false,
+        can_next: false,
         item: item.into(),
     }
 }
@@ -140,6 +142,8 @@ fn the_player_acts_only_on_the_tab_it_shows() {
         (MediaPlayerAction::Play, "Play"),
         (MediaPlayerAction::Seek { seconds: 12.0 }, "Seek(12.0)"),
         (MediaPlayerAction::PictureInPicture, "PictureInPicture"),
+        (MediaPlayerAction::Previous, "Previous"),
+        (MediaPlayerAction::Next, "Next"),
     ] {
         let done = shell.operation_media_player(item, action);
         assert_eq!(done.outcome, OperationOutcome::Applied, "{call}");
@@ -151,6 +155,17 @@ fn the_player_acts_only_on_the_tab_it_shows() {
     let wild = shell.operation_media_player(item, MediaPlayerAction::Seek { seconds: f64::NAN });
     assert_eq!(wild.outcome, OperationOutcome::Rejected);
     assert!(!engine.calls().iter().any(|call| call.contains("NaN")));
+}
+
+#[test]
+fn the_player_says_when_the_site_can_skip() {
+    let (mut shell, _engine, screen, item) = ready();
+    let mut song = media("1", true);
+    song.can_next = true;
+    report(&mut shell, item, Some(song));
+    behind(&mut shell, &screen);
+    let shown = player(&shell).expect("the player shows");
+    assert!(shown.can_next && !shown.can_previous);
 }
 
 #[test]

@@ -29,6 +29,8 @@ function view(overrides: Partial<MediaPlayerView> = {}): MediaPlayerView {
     waiting: false,
     can_pip: true,
     in_pip: false,
+    can_previous: false,
+    can_next: false,
     muted: false,
     can_mute: true,
     ...overrides,
@@ -68,6 +70,25 @@ test("the compact card plays, pauses and mutes its tab", async () => {
   expect(native.player).toHaveBeenLastCalledWith("tab-1", { kind: "play" });
   const unmute = screen.getByRole("button", { name: "Unmute tab" });
   await expect.element(unmute).toHaveAttribute("aria-pressed", "true");
+});
+
+test("previous and next show only where the site has them, and press them (T-693)", async () => {
+  const screen = await render(MediaPlayer);
+  emitNativeEvent("mediaPlayerChanged", view());
+  await expect.element(screen.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  expect(screen.container.querySelector('[aria-label="Previous"]')).toBeNull();
+  expect(screen.container.querySelector('[aria-label="Next"]')).toBeNull();
+  emitNativeEvent("mediaPlayerChanged", view({ can_previous: true, can_next: true }));
+  await screen.getByRole("button", { name: "Next", exact: true }).click();
+  expect(native.player).toHaveBeenLastCalledWith("tab-1", { kind: "next" });
+  await screen.getByRole("button", { name: "Previous", exact: true }).click();
+  expect(native.player).toHaveBeenLastCalledWith("tab-1", { kind: "previous" });
+  // The title keeps its room: the card stays within its column.
+  const card = screen.getByRole("region", { name: "Now playing" }).element();
+  const title = card.querySelector<HTMLElement>("[data-media-title]")!;
+  expect(title.getBoundingClientRect().right).toBeLessThanOrEqual(
+    card.getBoundingClientRect().right,
+  );
 });
 
 test("the rest opens under the pointer: progress, times, picture in picture and close", async () => {

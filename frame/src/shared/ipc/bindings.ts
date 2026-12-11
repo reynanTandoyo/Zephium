@@ -3004,6 +3004,10 @@ export type MediaOrigin =
 { kind: "fetched"; url: string; observed_at: string };
 
 export type MediaPlayerAction = { kind: "play" } | { kind: "pause" } | { kind: "seek"; seconds: number | null } | { kind: "picture_in_picture" } |
+/**  Presses the site's own previous button (T-693). */
+{ kind: "previous" } |
+/**  Presses the site's own next button (T-693). */
+{ kind: "next" } |
 /**  Brings the tab to front, in its own space. */
 { kind: "show" } |
 /**  Closes the player until the tab plays something else. */
@@ -3034,6 +3038,10 @@ export type MediaPlayerView = {
 	waiting: boolean,
 	can_pip: boolean,
 	in_pip: boolean,
+	/**  The site's own previous button can be pressed (T-693). */
+	can_previous: boolean,
+	/**  The site's own next button can be pressed (T-693). */
+	can_next: boolean,
 	muted: boolean,
 	can_mute: boolean,
 };

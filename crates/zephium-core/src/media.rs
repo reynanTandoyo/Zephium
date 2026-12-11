@@ -31,6 +31,10 @@ pub struct MediaSnapshot {
     pub ended: bool,
     pub can_pip: bool,
     pub in_pip: bool,
+    /// The site shows its own previous button the player can press (T-693).
+    pub can_previous: bool,
+    /// The site shows its own next button the player can press (T-693).
+    pub can_next: bool,
     /// Names what is playing, so a closed player stays away until something
     /// else plays.
     pub item: String,
@@ -74,8 +78,9 @@ fn text(value: &str) -> String {
 }
 
 /// Reads the page's report: `{"k": token, "m": null | {"t", "a", "d", "p",
-/// "r", "s", "w", "e", "q", "i", "n"}}`. Page script wrote it, so anything
-/// malformed is refused whole and every value is bounded.
+/// "r", "s", "w", "e", "q", "i", "n", "b", "f"}}`; `b` and `f` (previous and
+/// next) may be left out. Page script wrote it, so anything malformed is
+/// refused whole and every value is bounded.
 pub fn parse_report(json: &str) -> Option<MediaReport> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -91,6 +96,10 @@ pub fn parse_report(json: &str) -> Option<MediaReport> {
         q: u8,
         i: u8,
         n: String,
+        #[serde(default)]
+        b: u8,
+        #[serde(default)]
+        f: u8,
     }
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -109,7 +118,9 @@ pub fn parse_report(json: &str) -> Option<MediaReport> {
         None => None,
         Some(m) => {
             if !token(&m.n)
-                || [m.s, m.w, m.e, m.q, m.i].iter().any(|flag| *flag > 1)
+                || [m.s, m.w, m.e, m.q, m.i, m.b, m.f]
+                    .iter()
+                    .any(|flag| *flag > 1)
                 || !m.p.is_finite()
                 || !m.r.is_finite()
             {
@@ -130,6 +141,8 @@ pub fn parse_report(json: &str) -> Option<MediaReport> {
                 ended: m.e == 1,
                 can_pip: m.q == 1,
                 in_pip: m.i == 1,
+                can_previous: m.b == 1,
+                can_next: m.f == 1,
                 item: m.n,
             })
         }
@@ -254,6 +267,8 @@ mod tests {
             ended: false,
             can_pip: false,
             in_pip: false,
+            can_previous: false,
+            can_next: false,
             item: item.into(),
         }
     }
@@ -276,6 +291,14 @@ mod tests {
         assert_eq!(media.duration, Some(200.5));
         assert_eq!(media.position, 200.5);
         assert!(media.playing && media.can_pip && !media.in_pip);
+        assert!(!media.can_previous && !media.can_next);
+        let skips = parse_report(
+            r#"{"k":"1","m":{"t":"","a":"","d":1,"p":0,"r":1,"s":1,"w":0,"e":0,"q":0,"i":0,"n":"2","b":0,"f":1}}"#,
+        )
+        .unwrap()
+        .media
+        .unwrap();
+        assert!(!skips.can_previous && skips.can_next);
         assert_eq!(
             parse_report(r#"{"k":"00","m":null}"#),
             Some(MediaReport {
@@ -315,6 +338,7 @@ mod tests {
             r#"{"k":"1","m":null,"x":1}"#,
             r#"{"k":"1","m":{"t":"","a":"","d":1,"p":0,"r":1,"s":2,"w":0,"e":0,"q":0,"i":0,"n":"2"}}"#,
             r#"{"k":"1","m":{"t":"","a":"","d":1,"p":0,"r":1,"s":1,"w":0,"e":0,"q":0,"i":0,"n":"<b>"}}"#,
+            r#"{"k":"1","m":{"t":"","a":"","d":1,"p":0,"r":1,"s":1,"w":0,"e":0,"q":0,"i":0,"n":"2","f":3}}"#,
             r#"{"k":"1","m":{"t":"","a":"","d":1,"p":0,"r":1,"s":1,"w":0,"e":0,"q":0,"i":0}}"#,
         ] {
             assert_eq!(parse_report(bad), None, "{bad}");

@@ -3049,6 +3049,8 @@
   "media_position_text": "{duration} 중 {position}",
   "media_live": "라이브",
   "media_pip": "PIP 모드",
+  "media_previous": "이전",
+  "media_next": "다음",
   "media_close": "플레이어 닫기",
   "media_show_tab": "{title}을(를) 재생 중인 탭으로 이동",
   "page_permission_applying": "저장하는 중…",

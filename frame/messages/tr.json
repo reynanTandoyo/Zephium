@@ -3049,6 +3049,8 @@
   "media_position_text": "{position} / {duration}",
   "media_live": "Canlı",
   "media_pip": "Resim içinde resim",
+  "media_previous": "Önceki",
+  "media_next": "Sonraki",
   "media_close": "Oynatıcıyı kapat",
   "media_show_tab": "{title} çalan sekmeye git",
   "page_permission_applying": "Kaydediliyor…",

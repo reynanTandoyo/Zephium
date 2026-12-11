@@ -1585,6 +1585,10 @@ pub enum MediaAction {
     Seek(f64),
     /// Enters picture in picture, or leaves it.
     PictureInPicture,
+    /// Presses the site's own previous button (T-693).
+    Previous,
+    /// Presses the site's own next button (T-693).
+    Next,
 }
 
 #[derive(Clone, Debug, PartialEq)]

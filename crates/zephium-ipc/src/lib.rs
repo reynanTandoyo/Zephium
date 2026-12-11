@@ -86,6 +86,10 @@ pub struct MediaPlayerView {
     pub waiting: bool,
     pub can_pip: bool,
     pub in_pip: bool,
+    /// The site's own previous button can be pressed (T-693).
+    pub can_previous: bool,
+    /// The site's own next button can be pressed (T-693).
+    pub can_next: bool,
     pub muted: bool,
     pub can_mute: bool,
 }
@@ -99,6 +103,10 @@ pub enum MediaPlayerAction {
         seconds: f64,
     },
     PictureInPicture,
+    /// Presses the site's own previous button (T-693).
+    Previous,
+    /// Presses the site's own next button (T-693).
+    Next,
     /// Brings the tab to front, in its own space.
     Show,
     /// Closes the player until the tab plays something else.

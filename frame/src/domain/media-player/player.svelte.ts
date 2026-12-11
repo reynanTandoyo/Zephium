@@ -58,6 +58,9 @@ export const play = () => act({ kind: "play" });
 export const pause = () => act({ kind: "pause" });
 export const seek = (seconds: number) => act({ kind: "seek", seconds });
 export const pictureInPicture = () => act({ kind: "picture_in_picture" });
+/** Presses the site's own previous or next button (T-693). */
+export const previous = () => act({ kind: "previous" });
+export const next = () => act({ kind: "next" });
 /** Puts the player away until its tab plays something else. */
 export const close = () => act({ kind: "close" });
 /** Brings the player's tab to front, in its own space. */

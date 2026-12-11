@@ -54,6 +54,8 @@ function view(over: Partial<MediaPlayerView> = {}): MediaPlayerView {
     waiting: false,
     can_pip: true,
     in_pip: false,
+    can_previous: false,
+    can_next: false,
     muted: false,
     can_mute: true,
     ...over,

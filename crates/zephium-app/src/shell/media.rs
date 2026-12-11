@@ -100,6 +100,8 @@ impl Shell {
             waiting: media.waiting,
             can_pip: media.can_pip,
             in_pip: media.in_pip,
+            can_previous: media.can_previous,
+            can_next: media.can_next,
             muted: tab.audio.muted,
             can_mute: self.engine.can_mute(),
         };
@@ -188,6 +190,8 @@ impl Shell {
                 return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
             }
             MediaPlayerAction::PictureInPicture => MediaAction::PictureInPicture,
+            MediaPlayerAction::Previous => MediaAction::Previous,
+            MediaPlayerAction::Next => MediaAction::Next,
         };
         // The page's answer comes back through the watch.
         if self.engine.media_action(id, action) == NativeDispatch::Scheduled {
