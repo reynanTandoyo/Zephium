@@ -90,6 +90,12 @@ impl Shell {
         if self.items.tab(id).is_some_and(TabState::has_view) {
             let _ = self.engine.set_muted(id, muted);
         }
+        // A muted tab's sound never stops, so it never starts again either:
+        // the person's mute is a fresh chance to find its media (T-771). A
+        // watch already running is left as it is by the engine.
+        if self.items.tab(id).is_some_and(|tab| tab.audio.shown()) {
+            self.watch_tab_media(id);
+        }
         self.project_tab(id);
         self.sync_extension_browser_surface_metadata(id);
         operation_result(OperationOutcome::Applied, OperationReason::MutationApplied)

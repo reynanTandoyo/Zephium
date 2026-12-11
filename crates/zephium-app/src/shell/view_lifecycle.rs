@@ -1183,6 +1183,7 @@ impl Shell {
             Some(PendingDiscardProbe::Probing { probe: pending, .. }) if *pending == probe
         );
         if exact {
+            crate::diagnostic!("discard: a hidden page did not answer its sleep check in time");
             self.residency.discard_probes.remove(&id);
             self.protect_discard_candidate(id);
             self.maintain_views();

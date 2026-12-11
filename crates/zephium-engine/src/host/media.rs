@@ -3,8 +3,9 @@
 //! tab starts making sound, and one host-initiated evaluation then waits in
 //! the page for its media to change (play, pause, a seek, a new item, picture
 //! in picture) and answers with what it is doing. The host asks again from
-//! the answer until the document has no media left. Progress between answers
-//! is the chrome's arithmetic, not the page's.
+//! the answer until the document has no media left and nothing comes back on
+//! its next change. Progress between answers is the chrome's arithmetic, not
+//! the page's.
 
 /// Finds the media element the player follows: in the document and up to
 /// seven same-origin frames and their open shadow roots (eight levels, 64
@@ -229,6 +230,22 @@ pub(super) fn watch_expression(last: Option<&str>) -> String {
         .replace("__LAST__", &last)
 }
 
+/// What the watch does after an answer: wait on from the answer's state
+/// (with whether that state has media), or stop. Media that goes away right
+/// after it played, as between two items of a playlist, is waited on once
+/// more from "none", so the next item is reported although the tab never
+/// went quiet and so never asked for a new watch (T-771: a muted tab stays
+/// "audible" across a track change). A document that had no media when its
+/// answer came, or a failed answer, ends the watch.
+pub(super) fn next_watch(
+    report: Option<&zephium_core::media::MediaReport>,
+    after_media: bool,
+) -> Option<(String, bool)> {
+    let report = report?;
+    let media = report.media.is_some();
+    (media || after_media).then(|| (report.token.clone(), media))
+}
+
 /// The action for the document at `url` only; `None` for a seek that is not a
 /// finite time.
 pub(super) fn action_expression(
@@ -284,7 +301,7 @@ mod supported {
             }
             let generation = view.media_watch.get().0.wrapping_add(1).max(1);
             view.media_watch.set((generation, true));
-            self.media_watch_run(id, generation, epoch, None);
+            self.media_watch_run(id, generation, epoch, None, false);
         }
 
         fn media_watch_run(
@@ -293,6 +310,7 @@ mod supported {
             generation: u64,
             epoch: NavigationEpoch,
             last: Option<String>,
+            after_media: bool,
         ) {
             let Some(view) = self.views.get(&id) else {
                 return;
@@ -303,7 +321,7 @@ mod supported {
                 move |answer| {
                     let report = answer.as_deref().and_then(parse_report);
                     let _ = crate::host::try_with(move |host| {
-                        host.media_watch_report(id, generation, epoch, report);
+                        host.media_watch_report(id, generation, epoch, report, after_media);
                     });
                 },
             );
@@ -318,6 +336,7 @@ mod supported {
             generation: u64,
             epoch: NavigationEpoch,
             report: Option<MediaReport>,
+            after_media: bool,
         ) {
             let Some(view) = self.views.get(&id) else {
                 return;
@@ -336,11 +355,12 @@ mod supported {
                 .as_ref()
                 .and_then(|report| report.media.clone())
                 .map(Box::new);
-            let more = media.is_some();
             view.event_permit
                 .emit(&self.sink, EngineEvent::MediaChanged { id, media });
-            match report.filter(|_| more) {
-                Some(report) => self.media_watch_run(id, generation, epoch, Some(report.token)),
+            match next_watch(report.as_ref(), after_media) {
+                Some((token, has_media)) => {
+                    self.media_watch_run(id, generation, epoch, Some(token), has_media)
+                }
                 None => view.media_watch.set((generation, false)),
             }
         }
@@ -459,6 +479,56 @@ mod tests {
         assert!(action_expression(url, MediaAction::Next)
             .unwrap()
             .ends_with("('next', 0) : false"));
+    }
+
+    fn answer(token: &str, media: bool) -> zephium_core::media::MediaReport {
+        let snapshot = media.then(|| zephium_core::media::MediaSnapshot {
+            title: "Song".into(),
+            artist: String::new(),
+            duration: Some(200.0),
+            position: 0.0,
+            rate: 1.0,
+            playing: true,
+            waiting: false,
+            ended: false,
+            can_pip: false,
+            in_pip: false,
+            can_previous: true,
+            can_next: true,
+            item: "1a".into(),
+        });
+        zephium_core::media::MediaReport {
+            token: token.into(),
+            media: snapshot,
+        }
+    }
+
+    #[test]
+    fn the_watch_waits_through_a_gap_between_two_items() {
+        // T-771: media that went away right after it played (a track change
+        // in a muted tab, which never goes quiet) is waited on from "none".
+        assert_eq!(
+            next_watch(Some(&answer("a1", true)), false),
+            Some(("a1".into(), true))
+        );
+        assert_eq!(
+            next_watch(Some(&answer("b2", false)), true),
+            Some(("b2".into(), false))
+        );
+        // The next item playing carries the watch on as before.
+        assert_eq!(
+            next_watch(Some(&answer("c3", true)), false),
+            Some(("c3".into(), true))
+        );
+    }
+
+    #[test]
+    fn the_watch_ends_on_a_document_without_media_or_a_failed_answer() {
+        // A first answer without media, or a second "none" after the gap,
+        // leaves nothing installed in the page.
+        assert_eq!(next_watch(Some(&answer("b2", false)), false), None);
+        assert_eq!(next_watch(None, true), None);
+        assert_eq!(next_watch(None, false), None);
     }
 
     #[test]
