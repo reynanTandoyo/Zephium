@@ -1938,3 +1938,182 @@ fn minimized_work_pane_keeps_the_presented_native_page_awake() {
         "the covered Browse selection is a background page"
     );
 }
+
+/// T-772: "Sleep inactive tabs after 5 minutes", timed on a backdated clock.
+/// Six hidden pages and the one in front: the two used most recently stay
+/// warm, an always-awake site and a page playing sound stay awake, and every
+/// other page idle past five minutes is asked to sleep on the next maintenance
+/// pass (at most a minute later), then shows asleep without its view.
+fn sleep_after_five_minutes(native_notifications: bool) {
+    use std::time::{Duration, Instant};
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    shell.handle(Command::SetAppSetting {
+        key: "performance.after".into(),
+        value: "5".into(),
+    });
+    shell.handle(Command::SetAppSetting {
+        key: "performance.exceptions".into(),
+        value: "kept.example".into(),
+    });
+    assert_eq!(
+        shell.residency.discard_idle_min,
+        Duration::from_secs(5 * 60)
+    );
+    assert_eq!(
+        shell.residency.warm_view_limit, 2,
+        "Balanced keeps two hidden pages warm"
+    );
+    let first = active_id(&screen);
+    navigate_and_commit(&mut shell, first, "start.example");
+    let mut tabs = vec![first];
+    for host in [
+        "kept.example",
+        "idle.example",
+        "music.example",
+        "warm-older.example",
+        "warm-newer.example",
+        "active.example",
+    ] {
+        shell.handle(Command::Open);
+        let id = active_id(&screen);
+        navigate_and_commit(&mut shell, id, host);
+        tabs.push(id);
+    }
+    let [start, kept, idle, music, warm_older, warm_newer, active] =
+        <[ItemId; 7]>::try_from(tabs).unwrap();
+    shell.handle(Command::Engine(EngineEvent::AudioChanged {
+        id: music,
+        audible: true,
+    }));
+    if native_notifications {
+        // Windows reads the profile's notification grants; none are saved.
+        *engine.site_permission_reply.lock().unwrap() = Some(Some(Vec::new()));
+        shell.enable_native_notification_source_for_test();
+    }
+    let hidden = [start, kept, idle, music, warm_older, warm_newer];
+    // Oldest first, a second apart. A freshly booted runner cannot represent
+    // a moment minutes before its own uptime.
+    let idle_for = |shell: &mut Shell, newest: u64| -> bool {
+        for (age, id) in (newest..).zip(hidden.iter().rev()) {
+            let Some(at) = Instant::now().checked_sub(Duration::from_secs(age)) else {
+                return false;
+            };
+            shell.residency.last_focus.insert(*id, at);
+            shell.residency.resident_since.insert(*id, at);
+            shell.residency.inactive_since.insert(*id, at);
+        }
+        true
+    };
+
+    // Just under five minutes: nothing is asked to sleep yet.
+    if !idle_for(&mut shell, 290) {
+        return;
+    }
+    shell.handle(Command::Tick);
+    assert!(
+        shell.residency.discard_probes.is_empty(),
+        "no page has been idle for five minutes yet"
+    );
+
+    // Just past five minutes: the next maintenance pass asks the two idle
+    // pages outside the warm set, and no other.
+    if !idle_for(&mut shell, 301) {
+        return;
+    }
+    shell.handle(Command::Tick);
+    let probing: Vec<(ItemId, DiscardProbeId)> = shell
+        .residency
+        .discard_probes
+        .iter()
+        .filter_map(|(id, state)| match state {
+            PendingDiscardProbe::Probing { probe, .. } => Some((*id, *probe)),
+            PendingDiscardProbe::Closing { .. } => None,
+        })
+        .collect();
+    let mut asked: Vec<ItemId> = probing.iter().map(|(id, _)| *id).collect();
+    asked.sort();
+    let mut expected = vec![start, idle];
+    expected.sort();
+    assert_eq!(asked, expected);
+    for id in [kept, music, warm_older, warm_newer, active] {
+        assert!(
+            !engine
+                .calls()
+                .iter()
+                .any(|call| call.starts_with(&format!("probe-discard {id} "))),
+            "{id} stays loaded"
+        );
+    }
+
+    for (id, probe) in probing {
+        acknowledge_safe_discard(&mut shell, id, probe);
+    }
+    for id in [start, idle] {
+        let tab = shell.items.tab(id).unwrap();
+        assert!(!tab.has_view(), "the renderer is let go");
+        assert!(
+            matches!(
+                shell.presentation_tab_view(id, tab, None).availability,
+                Some(zephium_ipc::TabAvailability::Sleeping)
+            ),
+            "the tab shows asleep"
+        );
+    }
+    for id in [kept, music, warm_older, warm_newer, active] {
+        assert!(shell.items.tab(id).unwrap().has_view());
+    }
+}
+
+#[test]
+fn with_sleep_after_five_minutes_an_idle_hidden_tab_sleeps_on_the_next_pass() {
+    sleep_after_five_minutes(false);
+}
+
+#[test]
+fn with_sleep_after_five_minutes_windows_notification_reads_do_not_keep_tabs_awake() {
+    sleep_after_five_minutes(true);
+}
+
+#[test]
+fn a_hidden_tab_the_engine_keeps_is_asked_again_only_after_the_retry_pause() {
+    // A refusal is the engine keeping what a reload would lose; the shell
+    // waits before asking again instead of waking the page on every pass.
+    let (mut shell, engine, screen) = setup();
+    shell.residency.warm_view_limit = 1;
+    shell.handle(Command::Bootstrap);
+    let refused = active_id(&screen);
+    navigate_and_commit(&mut shell, refused, "refused.example");
+    shell.handle(Command::Open);
+    let active = active_id(&screen);
+    navigate_and_commit(&mut shell, active, "active.example");
+    shell.handle(Command::Open);
+    let warm = active_id(&screen);
+    navigate_and_commit(&mut shell, warm, "warm.example");
+    shell.handle(Command::Activate(active));
+    idle_grace_passes(&mut shell);
+    shell.handle(Command::Tick);
+    let (id, probe) = first_probing_discard(&shell);
+    assert_eq!(id, refused);
+    shell.handle(Command::Engine(EngineEvent::DiscardSafety {
+        id,
+        probe,
+        can_discard: false,
+    }));
+    for _ in 0..3 {
+        shell.handle(Command::Tick);
+    }
+    let probes = || {
+        engine
+            .calls()
+            .iter()
+            .filter(|call| call.starts_with(&format!("probe-discard {refused} ")))
+            .count()
+    };
+    assert_eq!(probes(), 1);
+    assert!(shell.items.tab(refused).unwrap().has_view());
+    // The pause is over: it is asked once more.
+    shell.residency.discard_protected_until.clear();
+    shell.handle(Command::Tick);
+    assert_eq!(probes(), 2);
+}
