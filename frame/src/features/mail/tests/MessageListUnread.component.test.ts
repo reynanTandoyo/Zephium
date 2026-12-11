@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "$styles/global.css";
-import { ALL_INBOXES, type MailStore, type MailThread } from "$domain/mail";
+import { ALL_INBOXES, emptySearchFilter, type MailStore, type MailThread } from "$domain/mail";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import MessageList from "../components/MessageList.svelte";
 import { account, message } from "./fixtures";
@@ -42,6 +42,7 @@ const makeStore = (accounts: (typeof account)[], threads: MailThread[]): MailSto
   ({
     accounts,
     threads,
+    searchFilter: emptySearchFilter(),
     selection: { account: ALL_INBOXES, folder: "INBOX" },
     open: null,
     fromCache: false,

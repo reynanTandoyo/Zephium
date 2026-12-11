@@ -40,6 +40,7 @@ const native = vi.hoisted(() => ({
   deleteFolder: vi.fn(),
   empty: vi.fn(),
   rules: vi.fn(),
+  framePrint: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -64,6 +65,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailDeleteFolder: native.deleteFolder,
     mailEmptyFolder: native.empty,
     mailRules: native.rules,
+    framePrint: native.framePrint,
     workAiApps: async () => ({ apps: aiState.apps }),
     settingGet: async (key: string) => aiState.settings[key] ?? null,
     settingSet: async () => ({ accepted: true, operation_id: null }),
@@ -298,31 +300,52 @@ test("View source shows the message read-only with a copy button, and Escape clo
   expect(document.activeElement).toBe(rowEl(1));
 });
 
-test("Print opens the message and prints only its copy, without controls, until the dialog closes", async () => {
+test("Print opens the message and asks the native host to print only its copy, without controls, until the dialog closes", async () => {
   withMail(message(1));
   native.message.mockResolvedValue(ok(body(message(1), { text: "Print me" })));
   let printed = "";
   let buttons = -1;
   let marked = false;
-  const print = vi.spyOn(window, "print").mockImplementation(() => {
+  // The page's own window.print() is locked in every privileged WebView
+  // (T-740): printing must go through the native command, never through it.
+  const pagePrint = vi.spyOn(window, "print");
+  native.framePrint.mockImplementation(async () => {
     const copy = document.querySelector("[data-mail-print]");
     printed = copy?.textContent ?? "";
     buttons = copy?.querySelectorAll("button").length ?? -1;
     marked = document.documentElement.dataset.mailPrinting !== undefined;
+    return true;
   });
   render(MailPage);
   await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
 
   await openMenuOn(1);
   await item("Print…").click();
-  await vi.waitFor(() => expect(print).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(native.framePrint).toHaveBeenCalledOnce());
+  expect(pagePrint).not.toHaveBeenCalled();
   expect(printed).toContain("Subject 1");
   expect(printed).toContain("Print me");
   expect(buttons).toBe(0);
   expect(marked).toBe(true);
   // The copy stays only while the dialog is open.
+  await Promise.resolve();
+  expect(document.querySelector("[data-mail-print]")).not.toBeNull();
   window.dispatchEvent(new Event("afterprint"));
   expect(document.querySelector("[data-mail-print]")).toBeNull();
+  expect(document.documentElement.dataset.mailPrinting).toBeUndefined();
+});
+
+test("Print leaves nothing behind when the native host cannot open the dialog", async () => {
+  withMail(message(1));
+  native.message.mockResolvedValue(ok(body(message(1), { text: "Print me" })));
+  native.framePrint.mockResolvedValue(false);
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+
+  await openMenuOn(1);
+  await item("Print…").click();
+  await vi.waitFor(() => expect(native.framePrint).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(document.querySelector("[data-mail-print]")).toBeNull());
   expect(document.documentElement.dataset.mailPrinting).toBeUndefined();
 });
 

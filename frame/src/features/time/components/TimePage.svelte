@@ -22,6 +22,7 @@
   import { preferences } from "$domain/preferences";
   import { surface as browser } from "$domain/surface";
   import { tabs } from "$domain/tabs";
+  import ToolDockButton from "$session/ToolDockButton.svelte";
   import {
     TimeSession,
     currentPeriod,
@@ -160,7 +161,7 @@
       icon={ArrowLeft02Icon}
       label={m.settings_back()}
       onclick={() => void browser.close()}
-    /><span class="toolbar-current">{m.time_title()}</span>
+    /><span class="toolbar-current">{m.time_title()}</span><ToolDockButton tool="time" />
   </header>
 
   <div class="scroller">

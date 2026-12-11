@@ -154,12 +154,19 @@ pub(crate) fn install(
     });
 }
 
-/// Opens a mail window for a message or a message being written. False when
-/// Mail is off, the private window is in front, too many are open, the
-/// request is malformed or the window could not be made.
+/// Opens a mail window for a message or a message being written, and answers
+/// once the window is made. False when Mail is off, the private window is in
+/// front, too many are open, the request is malformed or the window could
+/// not be made (T-754).
+///
+/// The command is async, so the window is built on a later turn of the main
+/// event loop, never inside this IPC callback: a WebView2 controller created
+/// inside another webview's IPC callback never completes, and the build gave
+/// up with `TaskCanceled` (the first pop out only worked because the launcher
+/// was not made yet, which deferred it).
 #[tauri::command]
 #[specta::specta]
-pub(crate) fn mail_pop_out(
+pub(crate) async fn mail_pop_out(
     caller: WebviewWindow,
     app: tauri::AppHandle,
     request: MailWindowRequestV1,
@@ -177,20 +184,22 @@ pub(crate) fn mail_pop_out(
     requests()
         .get_or_insert_with(HashMap::new)
         .insert(id, request);
+    let (done, built) = tokio::sync::oneshot::channel::<bool>();
     let handle = app.clone();
     let build_on_main = move || {
-        if !build(&handle, id) {
-            forget(id);
-        }
+        let _ = done.send(build(&handle, id));
     };
     #[cfg(target_os = "windows")]
     let scheduled = crate::overlay::request(&app, move |_| build_on_main());
     #[cfg(not(target_os = "windows"))]
     let scheduled = app.run_on_main_thread(build_on_main).is_ok();
-    if !scheduled {
+    // A build that was dropped unrun (shutdown, a full queue) counts as failed.
+    let opened = scheduled && built.await.unwrap_or(false);
+    if !opened {
         forget(id);
+        crate::write_diagnostic(format_args!("mail window: not opened"));
     }
-    scheduled
+    opened
 }
 
 /// What this window shows, once: a reload finds nothing and closes.

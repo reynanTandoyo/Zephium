@@ -9,11 +9,23 @@
  * carry: its already sanitised markup is copied into a new shadow root.
  */
 
+import { commands } from "$shared/ipc/bindings";
+
 /** Marks parts of the reading pane that stay off paper. */
 const PRINT_SKIP = "data-print-skip";
 const SKIPPED = `button, [${PRINT_SKIP}]`;
 
-export function printMessage(source: HTMLElement, print: () => void = () => window.print()) {
+/**
+ * The app's own `window.print()` is locked in every privileged WebView (the
+ * page print guard), so the dialog is asked of the native host (T-740). It
+ * answers false when it could not open one.
+ */
+const nativePrint = (): Promise<boolean> => commands.framePrint();
+
+export function printMessage(
+  source: HTMLElement,
+  print: () => boolean | void | Promise<boolean | void> = nativePrint,
+) {
   const doc = source.ownerDocument;
   doc.querySelector("[data-mail-print]")?.remove();
   const copy = source.cloneNode(true) as HTMLElement;
@@ -42,9 +54,20 @@ export function printMessage(source: HTMLElement, print: () => void = () => wind
     delete doc.documentElement.dataset.mailPrinting;
   };
   view?.addEventListener("afterprint", done);
+  let opened: ReturnType<typeof print>;
   try {
-    print();
+    opened = print();
   } catch {
     done();
+    return;
+  }
+  if (opened === false) done();
+  else if (opened instanceof Promise) {
+    opened.then(
+      (shown) => {
+        if (shown === false) done();
+      },
+      () => done(),
+    );
   }
 }

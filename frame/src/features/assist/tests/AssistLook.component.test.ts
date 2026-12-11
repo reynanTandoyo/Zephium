@@ -29,6 +29,7 @@ vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   const { models } = await import("$shared/testing/work-models");
   return mockBindings({
+    pageAssistHistory: async () => ({ version: 2, conversations: [] }),
     pageAssistStatus: async () => native.status!,
     pageAssistClose: async () => true,
     pageAssistFocus: async () => true,

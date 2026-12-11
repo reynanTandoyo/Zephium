@@ -3157,8 +3157,12 @@ fn cached_query_input(query: &str) -> Result<&str, MailError> {
 /// the server search uses, with days as UTC unix seconds.
 fn search_filter(query: &str) -> Result<zephium_store::mail_cache::MailSearchFilter, MailError> {
     let parsed = zephium_mail::search_query::parse(query)?;
+    // The saved mail keeps no body, only the start of it: body words (T-746)
+    // are looked for where free words are.
+    let mut text = parsed.text;
+    text.extend(parsed.body);
     Ok(zephium_store::mail_cache::MailSearchFilter {
-        text: parsed.text,
+        text,
         from: parsed.from,
         to: parsed.to,
         subject: parsed.subject,
@@ -4297,6 +4301,66 @@ pub(crate) async fn mail_attachment_preview(
     outcome.map_err(Into::into)
 }
 
+/// Largest file a draft taken up again carries back into the message: the
+/// same per-file cap the compose pane has for a file the person attaches.
+const MAX_DRAFT_ATTACHMENT_BYTES: usize = 15 * 1024 * 1024;
+
+/// Fork (T-743): one attachment of a stored draft, read back so the draft can
+/// be written on and sent again with it. Bounded like a newly attached file.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_draft_attachment(
+    caller: WebviewWindow,
+    account: String,
+    folder: String,
+    uid: u32,
+    part: u32,
+) -> Reply<MailOutgoingAttachmentV1> {
+    use base64::Engine as _;
+    let _permit = gate(&caller, "mail_draft_attachment")?;
+    let outcome = async {
+        folder_path_input(&folder)?;
+        let account = load_account(&account).await?;
+        let (info, bytes) = runtime()
+            .engine
+            .attachment(&account, &folder, uid, part)
+            .await?;
+        draft_attachment(&info.filename, &info.content_type, &bytes).map(
+            |(filename, content_type)| MailOutgoingAttachmentV1 {
+                filename,
+                content_type,
+                data_base64: base64::engine::general_purpose::STANDARD.encode(&bytes),
+            },
+        )
+    }
+    .await;
+    log("draft_attachment", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// The name and type a draft's attachment goes back into the message with,
+/// or why it cannot: too large for a compose attachment.
+fn draft_attachment(
+    filename: &str,
+    content_type: &str,
+    bytes: &[u8],
+) -> Result<(String, String), MailError> {
+    if bytes.len() > MAX_DRAFT_ATTACHMENT_BYTES {
+        return Err(MailError::TooLarge);
+    }
+    let filename = if filename.trim().is_empty() {
+        "attachment".to_owned()
+    } else {
+        filename.to_owned()
+    };
+    let content_type = if content_type.trim().is_empty() {
+        "application/octet-stream".to_owned()
+    } else {
+        content_type.to_owned()
+    };
+    Ok((filename, content_type))
+}
+
 fn write_attachment(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let parent = path
@@ -5066,6 +5130,30 @@ pub(crate) fn route_mailto(
     });
 }
 
+/// The `mailto:` link typed into the address bar, trimmed, or `None` for any
+/// other input. A typed link is taken over like a clicked one; it never
+/// loads in the tab.
+pub(crate) fn typed_mailto(input: &str) -> Option<&str> {
+    let link = input.trim();
+    zephium_mail::mailto::is_mailto(link).then_some(link)
+}
+
+/// The event a typed `mailto:` link stands for: the same request a clicked
+/// link makes, so Mail takes it over and anything else falls back to the
+/// usual "open in another application" answer for that tab.
+pub(crate) fn typed_mailto_event(
+    tab: zephium_core::ids::ItemId,
+    link: &str,
+) -> zephium_core::ports::engine::EngineEvent {
+    zephium_core::ports::engine::EngineEvent::ExternalAppRequested {
+        id: tab,
+        url: link.to_owned(),
+        app: None,
+        user_gesture: true,
+        initiator: zephium_core::navigation::AppLinkSource::Page,
+    }
+}
+
 async fn open_mailto(app: &tauri::AppHandle, url: &str) -> bool {
     // Private windows never open Mail compose; let the shell handle the link.
     if crate::private_window::private_in_front() || shutdown_started(app) || !enabled() {
@@ -5331,6 +5419,26 @@ pub(crate) async fn mail_watch_folder(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_draft_attachment_goes_back_with_a_name_and_type_within_the_compose_cap() {
+        assert_eq!(
+            draft_attachment("report.pdf", "application/pdf", b"%PDF").unwrap(),
+            ("report.pdf".to_owned(), "application/pdf".to_owned())
+        );
+        assert_eq!(
+            draft_attachment(" ", "", b"x").unwrap(),
+            (
+                "attachment".to_owned(),
+                "application/octet-stream".to_owned()
+            )
+        );
+        let big = vec![0_u8; MAX_DRAFT_ATTACHMENT_BYTES + 1];
+        assert!(matches!(
+            draft_attachment("big.bin", "application/octet-stream", &big),
+            Err(MailError::TooLarge)
+        ));
+    }
 
     fn folder(path: &str, uid_next: u32, unread: u32, total: u32) -> mail::Folder {
         mail::Folder {
@@ -6533,6 +6641,58 @@ Bcc: x"
         assert!(!is_mailto_request(&event("mailto:a@example.com", false)));
         assert!(!is_mailto_request(&event("zoommtg://zoom.us/join", true)));
         assert!(!is_mailto_request(&EngineEvent::RuntimeRestartRequired));
+    }
+
+    #[test]
+    fn a_typed_mailto_link_becomes_the_clicked_link_request() {
+        assert_eq!(
+            typed_mailto("  mailto:a@example.com?subject=Hi%20there  "),
+            Some("mailto:a@example.com?subject=Hi%20there")
+        );
+        assert_eq!(
+            typed_mailto("MAILTO:a@example.com"),
+            Some("MAILTO:a@example.com")
+        );
+        for other in [
+            "",
+            "example.com",
+            "mailto",
+            "mail to:a@example.com",
+            "https://example.com/?u=mailto:a@example.com",
+            "zoommtg://zoom.us/join",
+        ] {
+            assert_eq!(typed_mailto(other), None, "{other}");
+        }
+
+        let tab = zephium_core::ids::ItemId::generate();
+        let link = "mailto:a@example.com?cc=b@example.com&subject=Hi%20there&body=Yo";
+        let event = typed_mailto_event(tab, link);
+        assert!(is_mailto_request(&event));
+        let zephium_core::ports::engine::EngineEvent::ExternalAppRequested { id, url, .. } = event
+        else {
+            panic!("a typed link is an external-app request");
+        };
+        assert_eq!(id, tab);
+        let wire = mailto_out(zephium_mail::mailto::parse(&url).unwrap());
+        assert_eq!(wire.to, ["a@example.com"]);
+        assert_eq!(wire.cc, ["b@example.com"]);
+        assert_eq!(wire.subject, "Hi there");
+        assert_eq!(wire.body, "Yo");
+    }
+
+    #[test]
+    fn a_malformed_typed_mailto_link_is_refused_by_the_parser() {
+        for bad in [
+            "mailto:not-an-address",
+            "mailto:a@example.com?subject=Hi%0D%0ABcc:x@example.com",
+            "mailto:a@example.com?subject=%ZZ",
+            "mailto:a@example.com,<b@example.com>",
+        ] {
+            let link = typed_mailto(bad).expect("typed as a mailto link");
+            assert!(zephium_mail::mailto::parse(link).is_err(), "{bad}");
+        }
+        let long = format!("mailto:a@example.com?body={}", "a".repeat(20_000));
+        assert!(zephium_mail::mailto::parse(&long).is_err());
     }
 
     #[test]

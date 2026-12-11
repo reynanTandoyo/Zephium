@@ -6,6 +6,7 @@
 -->
 <script lang="ts" module>
   import {
+    activeFilters,
     ALL_INBOXES,
     holdMailStore,
     keptMailStore,
@@ -37,6 +38,7 @@
   import Forward01Icon from "@hugeicons/core-free-icons/Forward01Icon";
   import FolderTransferIcon from "@hugeicons/core-free-icons/FolderTransferIcon";
   import FilterMailCircleIcon from "@hugeicons/core-free-icons/FilterMailCircleIcon";
+  import FilterHorizontalIcon from "@hugeicons/core-free-icons/FilterHorizontalIcon";
   import InboxIcon from "@hugeicons/core-free-icons/InboxIcon";
   import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
   import SentIcon from "@hugeicons/core-free-icons/SentIcon";
@@ -55,6 +57,7 @@
   import { AiApps, askRequest, type AskRequest } from "$domain/ai";
   import { preferences } from "$domain/preferences";
   import { tabs } from "$domain/tabs";
+  import { formatDateTime } from "$domain/time";
   import * as tools from "$session/tools.svelte";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
@@ -67,8 +70,10 @@
   import ComposePane from "./ComposePane.svelte";
   import { printMessage } from "../lib/print";
   import { laterChoices, localInputValue } from "../lib/send-later";
-  import FolderPrompt from "./FolderPrompt.svelte";
   import FolderTree from "./FolderTree.svelte";
+  // The small name/confirm card loads on first use (bundle budget); it floats
+  // over the row or button it answers, so nothing moves while it loads.
+  const loadFolderPrompt = () => import("./FolderPrompt.svelte");
   import MessageList from "./MessageList.svelte";
   import ReadingPane from "./ReadingPane.svelte";
   import { KEYS, shortcutFor, type MailShortcut } from "../lib/shortcuts";
@@ -92,6 +97,27 @@
   let searchField = $state<HTMLInputElement | undefined>();
   let list = $state<ReturnType<typeof MessageList> | undefined>();
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  // The search filter (T-746): a button inside the right end of the search
+  // bar and the panel it opens under the bar.
+  let filterOpen = $state(false);
+  let filterButton = $state<HTMLButtonElement | undefined>();
+  let searchBox = $state<HTMLElement | undefined>();
+  const filterCount = $derived(activeFilters(store.searchFilter));
+
+  function closeFilter() {
+    filterOpen = false;
+    filterButton?.focus();
+  }
+
+  // A press outside the search bar and its panel closes the panel.
+  $effect(() => {
+    if (!filterOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (searchBox && !searchBox.contains(event.target as Node)) filterOpen = false;
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  });
   // The message menu's source view and short notices (T-363).
   type SourceView =
     | { state: "loading" }
@@ -294,7 +320,13 @@
   }
 
   function openThread(thread: MailThread) {
-    void store.openRow(thread.latest);
+    const row = thread.latest;
+    // A draft opens to be written on, saved again or sent (T-743).
+    if (store.isDrafts(row.account, row.folder)) {
+      void store.resumeDraft(row);
+      return;
+    }
+    void store.openRow(row);
     store.closeCompose();
   }
 
@@ -370,23 +402,31 @@
 
   // Pop out (T-714): Mail stays here by default; a message or a message being
   // written can move to a window of its own.
+  // The host answers once the window is made, or that it could not be
+  // (T-754); until then a second press opens no second window.
+  let poppingOut = false;
+
   async function popOutCompose() {
     const compose = store.compose;
-    if (!compose?.movable) return;
+    if (!compose?.movable || poppingOut) return;
+    poppingOut = true;
     const opened = await commands
       .mailPopOut({ kind: "compose", compose: compose.handOff() })
-      .catch(() => false);
+      .catch(() => false)
+      .finally(() => (poppingOut = false));
     if (!opened) flashNotice(m.mail_pop_out_failed());
     else if (store.compose === compose) store.releaseCompose();
   }
 
   async function popOutMessage() {
     const open = store.open;
-    if (!open) return;
+    if (!open || poppingOut) return;
     const { account, folder, message } = open.row;
+    poppingOut = true;
     const opened = await commands
       .mailPopOut({ kind: "message", account, folder, message })
-      .catch(() => false);
+      .catch(() => false)
+      .finally(() => (poppingOut = false));
     if (!opened) flashNotice(m.mail_pop_out_failed());
   }
 
@@ -425,12 +465,7 @@
         ? (new DOMParser().parseFromString(body.html, "text/html").body.textContent ?? "")
         : target.message.snippet);
     const from = formatAddresses(target.message.from);
-    const sent = target.message.date
-      ? new Date(target.message.date * 1000).toLocaleString(undefined, {
-          dateStyle: "medium",
-          timeStyle: "short",
-        })
-      : "";
+    const sent = target.message.date ? formatDateTime(new Date(target.message.date * 1000)) : "";
     return [m.mail_event_from({ from, when: sent }), "", text.trim()].join("\n");
   }
 
@@ -944,17 +979,18 @@
           />
           {#key folderAsk}
             {#if folderAsk}
-              <FolderPrompt
-                kind={folderAsk.kind}
-                title={folderAsk.title}
-                value={folderAsk.value}
-                confirmLabel={folderAsk.confirmLabel}
-                danger={folderAsk.danger}
-                anchor={folderAsk.anchor}
-                error={folderAsk.error}
-                onsubmit={(value) => void answerFolderAsk(value)}
-                oncancel={() => (folderAsk = null)}
-              />
+              <!-- Loaded on first use; it floats over the folder's row. -->
+              {#await loadFolderPrompt() then { default: FolderPrompt }}<FolderPrompt
+                  kind={folderAsk.kind}
+                  title={folderAsk.title}
+                  value={folderAsk.value}
+                  confirmLabel={folderAsk.confirmLabel}
+                  danger={folderAsk.danger}
+                  anchor={folderAsk.anchor}
+                  error={folderAsk.error}
+                  onsubmit={(value) => void answerFolderAsk(value)}
+                  oncancel={() => (folderAsk = null)}
+                />{/await}
             {/if}
           {/key}
         {/if}
@@ -968,19 +1004,50 @@
               {m.mail_offline_badge()}
             </p>
           {/if}
-          <SearchField
-            label={store.searchAll ? m.mail_search_everywhere() : m.mail_search()}
-            placeholder={store.searchAll ? m.mail_search_everywhere() : m.mail_search()}
-            inputProps={{ title: m.mail_search_operators() }}
-            size="page"
-            value={store.searchText}
-            bind:ref={searchField}
-            oninput={onsearch}
-            onsubmit={(value) => {
-              clearTimeout(searchTimer);
-              void store.search(value);
-            }}
-          />
+          <div class="search-box" bind:this={searchBox}>
+            <SearchField
+              label={store.searchAll ? m.mail_search_everywhere() : m.mail_search()}
+              placeholder={store.searchAll ? m.mail_search_everywhere() : m.mail_search()}
+              inputProps={{ title: m.mail_search_operators() }}
+              size="page"
+              value={store.searchText}
+              bind:ref={searchField}
+              oninput={onsearch}
+              onsubmit={(value) => {
+                clearTimeout(searchTimer);
+                void store.search(value);
+              }}
+            >
+              {#snippet trail()}
+                <button
+                  type="button"
+                  class="search-filter"
+                  bind:this={filterButton}
+                  aria-label={filterCount
+                    ? m.mail_search_filter_count({ count: filterCount })
+                    : m.mail_search_filter()}
+                  title={m.mail_search_filter()}
+                  aria-haspopup="dialog"
+                  aria-expanded={filterOpen}
+                  aria-pressed={filterCount > 0}
+                  onclick={() => (filterOpen = !filterOpen)}
+                >
+                  <Icon icon={FilterHorizontalIcon} size={16} />
+                  <span
+                    class="filter-count"
+                    aria-hidden="true"
+                    data-shown={filterCount > 0 || undefined}>{filterCount || ""}</span
+                  >
+                </button>
+              {/snippet}
+            </SearchField>
+            {#if filterOpen}
+              <!-- Loaded on first use; it floats over the list, so nothing moves. -->
+              {#await import("./SearchFilterPanel.svelte") then { default: SearchFilterPanel }}
+                <SearchFilterPanel {store} onclose={closeFilter} />
+              {/await}
+            {/if}
+          </div>
           {#if store.searchText}
             <div class="search-tools">
               <Button
@@ -1012,16 +1079,16 @@
           />
         {/if}
         {#if searchAsk}
-          <FolderPrompt
-            kind="name"
-            title={m.mail_saved_search_name()}
-            value={suggestedName()}
-            confirmLabel={m.mail_saved_search_save_yes()}
-            anchor={searchAsk.anchor}
-            error={searchAsk.error}
-            onsubmit={(value) => void saveSearch(value)}
-            oncancel={() => (searchAsk = null)}
-          />
+          {#await loadFolderPrompt() then { default: FolderPrompt }}<FolderPrompt
+              kind="name"
+              title={m.mail_saved_search_name()}
+              value={suggestedName()}
+              confirmLabel={m.mail_saved_search_save_yes()}
+              anchor={searchAsk.anchor}
+              error={searchAsk.error}
+              onsubmit={(value) => void saveSearch(value)}
+              oncancel={() => (searchAsk = null)}
+            />{/await}
         {/if}
       </div>
 
@@ -1147,18 +1214,18 @@
 
         {#if snoozeAsk}
           {#key snoozeAsk.anchor}
-            <FolderPrompt
-              kind="name"
-              title={m.mail_snooze_pick_title()}
-              fieldType="datetime-local"
-              fieldLabel={m.mail_snooze_pick_label()}
-              value={pickedSnooze}
-              confirmLabel={m.mail_snooze()}
-              anchor={snoozeAsk.anchor}
-              error={snoozeAsk.error}
-              onsubmit={(value) => void snoozePicked(value)}
-              oncancel={() => (snoozeAsk = null)}
-            />
+            {#await loadFolderPrompt() then { default: FolderPrompt }}<FolderPrompt
+                kind="name"
+                title={m.mail_snooze_pick_title()}
+                fieldType="datetime-local"
+                fieldLabel={m.mail_snooze_pick_label()}
+                value={pickedSnooze}
+                confirmLabel={m.mail_snooze()}
+                anchor={snoozeAsk.anchor}
+                error={snoozeAsk.error}
+                onsubmit={(value) => void snoozePicked(value)}
+                oncancel={() => (snoozeAsk = null)}
+              />{/await}
           {/key}
         {/if}
         {#if store.notice}
@@ -1430,6 +1497,81 @@
     gap: 8px;
     padding: 12px 12px 8px;
     border-inline-end: 1px solid var(--color-border);
+  }
+
+  /* The search filter (T-746): the panel floats under the bar, and the
+     button keeps its size whatever the count, so nothing moves (DEC-022). */
+  .search-box {
+    position: relative;
+    min-width: 0;
+  }
+
+  .search-filter {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin-inline-end: -6px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-muted);
+    cursor: pointer;
+    transition:
+      color var(--motion-instant) var(--ease-smooth),
+      background-color var(--motion-instant) var(--ease-smooth);
+  }
+
+  .search-filter:hover,
+  .search-filter[aria-expanded="true"] {
+    color: var(--color-text);
+    background: var(--color-hover);
+  }
+
+  .search-filter[aria-pressed="true"] {
+    color: var(--color-accent);
+  }
+
+  .search-filter:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-focus);
+  }
+
+  .filter-count {
+    position: absolute;
+    inset-block-start: 1px;
+    inset-inline-end: 1px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border-radius: var(--radius-capsule);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 14px;
+    text-align: center;
+    visibility: hidden;
+  }
+
+  .filter-count[data-shown] {
+    visibility: visible;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .search-filter {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .search-filter[aria-pressed="true"] {
+      outline: 2px solid Highlight;
+    }
   }
 
   .search-tools {

@@ -156,7 +156,7 @@ fn quote_search(text: &str) -> Result<String> {
 
 /// The `UID SEARCH` arguments for a query (T-700): each free word over
 /// subject, sender and body, and the `from:`, `to:`, `subject:`,
-/// `has:attachment`, `before:` and `after:` operators of
+/// `body:`, `has:attachment`, `before:` and `after:` operators of
 /// [`crate::search_query`]. Every part must hold.
 pub fn search_command(query: &str) -> Result<String> {
     let parsed = crate::search_query::parse(query)?;
@@ -176,6 +176,9 @@ pub fn search_command(query: &str) -> Result<String> {
     }
     for word in &parsed.subject {
         parts.push(format!("SUBJECT {}", quote_search(word)?));
+    }
+    for word in &parsed.body {
+        parts.push(format!("BODY {}", quote_search(word)?));
     }
     if parsed.has_attachment {
         // IMAP has no attachment key; a mixed multipart is the common form.
@@ -1920,6 +1923,10 @@ mod tests {
         assert_eq!(
             search_command("has:attachment").unwrap(),
             "HEADER Content-Type \"multipart/mixed\""
+        );
+        assert_eq!(
+            search_command("body:\"quarterly plan\"").unwrap(),
+            "BODY \"quarterly plan\""
         );
         for bad in ["", "   ", "x\r\nA1 DELETE", "x\0"] {
             assert_eq!(search_command(bad), Err(MailError::InvalidInput), "{bad:?}");

@@ -10,9 +10,14 @@
   ><PreferenceSwitch id="performance.sleep" preference="performance.sleep" /><PreferenceSelect
     id="performance.after"
     preference="performance.after"
+    placement="below"
   /></SettingsGroup
 ><SettingsGroup title={m.settings_resource_policy()}
-  ><PreferenceSelect id="performance.memory" preference="performance.memory" /></SettingsGroup
+  ><PreferenceSelect
+    id="performance.memory"
+    preference="performance.memory"
+    placement="below"
+  /></SettingsGroup
 >
 <SettingsGroup
   title={m.pref_performance_exceptions()}

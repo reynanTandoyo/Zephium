@@ -215,6 +215,8 @@ fn changed(app: &tauri::AppHandle) {
 /// refresh. A failure leaves every `calendar_*` command answering
 /// `unsupported` rather than blocking startup.
 pub(crate) fn install(app: &tauri::AppHandle, data_dir: &std::path::Path) {
+    // Failed provider requests name their operation, status and reason (T-748).
+    zephium_calendar::diagnostics::set_sink(write_diagnostic);
     let Some(store) = APP_STORE.get().cloned() else {
         write_diagnostic(format_args!("calendar: unavailable: no application store"));
         return;
@@ -1030,9 +1032,20 @@ pub(crate) async fn calendar_invitation_respond(
         }
     };
     let decline = decline_mode(app_setting(DECLINE_SETTING).as_deref());
-    let reply = service
+    let outcome = service
         .respond_invitation(&invitation, &own, response, calendar.as_deref(), decline)
-        .await?;
+        .await;
+    // Only closed facts: the answer, whether a calendar was chosen, the
+    // outcome or the error kind (T-748). No addresses, ids or event text.
+    write_diagnostic(format_args!(
+        "calendar: command=invitation_respond response={response:?} calendar={} {}",
+        calendar.is_some(),
+        match &outcome {
+            Ok(reply) => format!("ok=true action={:?}", reply.calendar_action),
+            Err(error) => format!("ok=false error={error:?}"),
+        }
+    ));
+    let reply = outcome?;
     if reply.calendar_action != CalendarInvitationActionV1::None {
         changed(&app);
     }

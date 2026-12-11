@@ -18,6 +18,7 @@
   import SquareArrowUpRightIcon from "@hugeicons/core-free-icons/SquareArrowUpRightIcon";
   import { commands } from "$shared/ipc/bindings";
   import { preferences } from "$domain/preferences";
+  import { formatDateTime } from "$domain/time";
   import * as m from "$shared/i18n/messages";
   import {
     displayName,
@@ -55,8 +56,7 @@
   const header = $derived(body?.header ?? open?.row.message ?? null);
   /** The open message waits in Snoozed until then (T-711). */
   const snoozedUntil = $derived(open ? store.snoozedUntil(open.row) : null);
-  const whenText = (seconds: number) =>
-    new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const whenText = (seconds: number) => formatDateTime(new Date(seconds * 1000));
 
   /** A link the person clicked, waiting to be opened or dismissed. */
   let target = $state<string | null>(null);
@@ -855,11 +855,14 @@
     background: var(--color-surface);
   }
 
+  /* Plain text reads in the interface face at the body size, like the card text
+     above. pre-wrap keeps the message's own line breaks and spacing. */
   .text {
     margin: 0;
     padding: 16px 20px;
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
     font-size: var(--text-body);
+    font-weight: 400;
     line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;

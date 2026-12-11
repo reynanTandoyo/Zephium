@@ -12,6 +12,7 @@
 
 pub mod api;
 pub mod caldav;
+pub mod diagnostics;
 pub mod error;
 pub mod http;
 pub mod ical;

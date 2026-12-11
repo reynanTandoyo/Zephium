@@ -1,13 +1,14 @@
-import { getLocale } from "$shared/i18n/runtime";
 import * as m from "$shared/i18n/messages";
 import type { CalendarFault, CalendarView, PlacedEvent } from "$domain/calendar";
 import { addDays, dayNumber } from "$domain/calendar";
-import { formatHour, timeOptions } from "$domain/time";
+import { dateLocale, formatHour, timeOptions } from "$domain/time";
 
 export { safeColor } from "$domain/calendar";
 
+/** Dates with words follow the date format's order (T-738): `9 December`
+ *  rather than `December 9` in English when the day comes first. */
 const formatter = (options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(getLocale(), options);
+  new Intl.DateTimeFormat(dateLocale(), options);
 
 /** `Sat`, `Sam.`, `土`: the weekday in the interface language. */
 export const weekdayShort = (date: Date) => formatter({ weekday: "short" }).format(date);

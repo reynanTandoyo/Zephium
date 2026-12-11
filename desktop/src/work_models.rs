@@ -79,6 +79,8 @@ pub(crate) struct WorkModelsV1 {
     pub(crate) efforts: Vec<WorkModelEffortsV1>,
     /// The effort the lead runs at now; null when its model takes none.
     pub(crate) effort: Option<WorkModelReasoning>,
+    /// The effort the Ask panel's page model runs at now; null when it takes none.
+    pub(crate) page_effort: Option<WorkModelReasoning>,
 }
 
 impl WorkModelsV1 {
@@ -93,6 +95,7 @@ impl WorkModelsV1 {
             fault: Some(fault),
             efforts: Vec::new(),
             effort: None,
+            page_effort: None,
         }
     }
 }
@@ -223,6 +226,7 @@ mod product {
                 .map(|(id, levels)| WorkModelEffortsV1 { id, levels })
                 .collect(),
             effort: view.effort,
+            page_effort: view.page_effort,
         }
     }
 
@@ -230,7 +234,7 @@ mod product {
         let result = match action {
             Action::Read => Ok(()),
             Action::Choose(role, id) => models::choose(profile, role, id.as_deref()),
-            Action::Effort(effort) => models::set_effort(profile, effort),
+            Action::Effort(role, effort) => models::set_effort(profile, role, effort),
             Action::SetKey(provider, secret) => match models::set_key(provider, secret).await {
                 Ok(status) => return checked(profile, provider, status),
                 Err(WorkModelError::BadRequest) => return Some(WorkModelsFaultV1::Invalid),
@@ -262,7 +266,7 @@ mod product {
 pub(crate) enum Action {
     Read,
     Choose(WorkModelRole, Option<String>),
-    Effort(Option<WorkModelReasoning>),
+    Effort(WorkModelRole, Option<WorkModelReasoning>),
     SetKey(WorkModelProvider, String),
     TestKey(WorkModelProvider),
     ClearKey(WorkModelProvider),
@@ -425,18 +429,20 @@ pub(crate) async fn work_choose_model(
     .await
 }
 
-/// The lead's reasoning effort for this profile; null returns it to each model's default.
+/// The reasoning effort of the lead (Work) or the page model (the Ask panel)
+/// for this profile; null returns it to each model's default.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn work_set_model_effort(
     caller: WebviewWindow,
     expected_profile: String,
+    role: WorkModelRole,
     effort: Option<WorkModelReasoning>,
 ) -> WorkModelsV1 {
     respond(
         caller,
         expected_profile,
-        Action::Effort(effort),
+        Action::Effort(role, effort),
         "work_set_model_effort",
     )
     .await

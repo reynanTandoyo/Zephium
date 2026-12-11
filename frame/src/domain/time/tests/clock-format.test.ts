@@ -1,8 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PreferenceFixture } from "$shared/testing/preferences.svelte";
 import {
+  dateFormat,
+  dateLocale,
+  datePattern,
   firstWeekday,
   formatClock,
+  formatDate,
+  formatDateTime,
+  formatDayKey,
+  formatDayMonth,
+  formatTimeValue,
+  parseDateText,
+  parseTimeValue,
   formatHour,
   formatZoneHour,
   timeFormat,
@@ -132,5 +142,89 @@ describe("first day of the week", () => {
     expect(firstWeekday()).toBe(locale);
     state.prefs.values["ui.week-start"] = "friday";
     expect(firstWeekday()).toBe(locale);
+  });
+});
+
+describe("date format (T-738)", () => {
+  const day = new Date(2026, 11, 9, 21, 36, 31);
+
+  it("reads the setting and treats anything unknown as system", () => {
+    expect(dateFormat()).toBe("system");
+    for (const value of ["dmy", "mdy", "ymd"] as const) {
+      state.prefs.values["ui.date-format"] = value;
+      expect(dateFormat()).toBe(value);
+    }
+    state.prefs.values["ui.date-format"] = "dd.mm.yyyy";
+    expect(dateFormat()).toBe("system");
+  });
+
+  it("writes a date in numbers in each format", () => {
+    expect(formatDate(day, "dmy")).toBe("09.12.2026");
+    expect(formatDate(day, "mdy")).toBe("12/09/2026");
+    expect(formatDate(day, "ymd")).toBe("2026-12-09");
+    expect(formatDayMonth(day, "dmy")).toBe("09.12.");
+    expect(formatDayMonth(day, "mdy")).toBe("12/09");
+    expect(formatDayKey("2026-12-09", "dmy")).toBe("09.12.2026");
+    expect(formatDayKey("", "dmy")).toBe("");
+    expect(formatDayKey("9.12.2026", "dmy")).toBe("");
+  });
+
+  it("writes a date and time in the chosen formats, not the locale's", () => {
+    state.prefs.values["ui.date-format"] = "dmy";
+    state.prefs.values["ui.time-format"] = "24h";
+    expect(formatDateTime(day)).toBe("09.12.2026 21:36");
+  });
+
+  it("puts the day first for English words when the date format does", () => {
+    expect(dateLocale("dmy")).toBe("en-GB");
+    expect(dateLocale("mdy")).toBe("en-US");
+    state.locale = "de";
+    expect(dateLocale("dmy")).toBe("de");
+  });
+
+  it("names the pattern an empty field shows", () => {
+    expect(datePattern("dmy")).toBe("DD.MM.YYYY");
+    expect(datePattern("mdy")).toBe("MM/DD/YYYY");
+    expect(datePattern("ymd")).toBe("YYYY-MM-DD");
+    state.locale = "de";
+    expect(datePattern("system")).toBe("DD/MM/YYYY");
+  });
+
+  it("reads a typed date in the chosen order, with any separator", () => {
+    expect(parseDateText("09.12.2026", "dmy")).toBe("2026-12-09");
+    expect(parseDateText("9/12/26", "dmy")).toBe("2026-12-09");
+    expect(parseDateText("12/09/2026", "mdy")).toBe("2026-12-09");
+    expect(parseDateText("2026-12-09", "dmy")).toBe("2026-12-09");
+    expect(parseDateText("2026-12-09", "mdy")).toBe("2026-12-09");
+  });
+
+  it("refuses what is not a real day", () => {
+    for (const text of [
+      "",
+      "31.02.2026",
+      "13.13.2026",
+      "1.2",
+      "1.2.3.4",
+      "aa.bb.cccc",
+      "1.1.12345",
+    ]) {
+      expect(parseDateText(text, "dmy"), text).toBeNull();
+    }
+  });
+
+  it("writes and reads a time of day", () => {
+    expect(formatTimeValue("21:05", "24h")).toBe("21:05");
+    expect(formatTimeValue("21:05", "12h")).toMatch(/^09:05\sPM$/u);
+    expect(formatTimeValue("", "24h")).toBe("");
+    expect(parseTimeValue("9")).toBe("09:00");
+    expect(parseTimeValue("930")).toBe("09:30");
+    expect(parseTimeValue("21:30")).toBe("21:30");
+    expect(parseTimeValue("9.30")).toBe("09:30");
+    expect(parseTimeValue("9:30 pm")).toBe("21:30");
+    expect(parseTimeValue("12:15 AM")).toBe("00:15");
+    expect(parseTimeValue("12 pm")).toBe("12:00");
+    for (const text of ["", "24:00", "9:60", "13 pm", "nine", "9:3"]) {
+      expect(parseTimeValue(text), text).toBeNull();
+    }
   });
 });

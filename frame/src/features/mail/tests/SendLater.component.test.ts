@@ -119,7 +119,10 @@ test("a picked time in the past is refused before anything is stored", async () 
   await write();
   await page.getByRole("button", { name: "Send later" }).click();
   await page.getByRole("menuitem", { name: /Pick a date and time/u }).click();
-  await page.getByLabelText("Send at").fill("2001-01-01T08:00");
+  // Own fields, not the WebView's datetime-local (T-738); a year-first date
+  // is read in every date format.
+  await page.getByLabelText("Send on", { exact: true }).fill("2001-01-01");
+  await page.getByLabelText("Send at time", { exact: true }).fill("08:00");
   await page.getByRole("button", { name: "Schedule", exact: true }).click();
   await expect
     .element(page.getByRole("alert"))

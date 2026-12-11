@@ -1,6 +1,13 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { parseAddresses } from "../address";
-import { buildDraft, composeFor, signatureText, swapSignature, withSignature } from "../compose";
+import {
+  buildDraft,
+  composeFor,
+  draftCompose,
+  signatureText,
+  swapSignature,
+  withSignature,
+} from "../compose";
 import { account, message } from "./fixtures";
 
 const host = vi.hoisted(() => ({
@@ -66,6 +73,15 @@ test("reply addresses the sender, quotes the text and threads the headers", () =
   expect(f.references).toEqual(["<m1@x>", "<m4@x>"]);
   expect(f.text).toContain("> Line one\n>\n> Line two");
   expect(f.text.indexOf("-- \nMe")).toBeLessThan(f.text.indexOf("> Line one"));
+});
+
+test("the reply's quote line writes the date day.month.year and the time 24-hour (T-738)", () => {
+  const sent = new Date(2026, 11, 9, 21, 36, 31).getTime() / 1000;
+  const f = composeFor("reply", account("a1", { email: "me@example.com" }), {
+    ...original,
+    header: { ...original.header, date: sent },
+  });
+  expect(f.text).toContain("09.12.2026 21:36, Ann <ann@x.org> wrote:\n> Line one");
 });
 
 test("reply all adds the others once and never the account itself", () => {
@@ -357,4 +373,56 @@ test("Send later stores the message for its time and removes the draft copy", as
   expect(await refused.schedule(at)).toBe(false);
   expect(refused.state).toBe("failed");
   expect(refused.failure).toBe("too_large");
+});
+
+test("a stored draft goes back to the compose pane as written, plain unless it has its own HTML", () => {
+  const header = message(9, {
+    subject: "Plan",
+    to: [{ name: "Bob", email: "bob@example.com" }],
+    cc: [],
+    in_reply_to: "<orig@x>",
+    references: ["<orig@x>"],
+  });
+  const body = {
+    header,
+    reply_to: [],
+    text: "Hi Bob,\r\n\r\nsee you & bye",
+    html: "<html><body>Hi Bob,<br/><br/>see you &amp; bye</body></html>",
+    truncated: false,
+    attachments: [],
+    inline_images: [],
+    invitations: [],
+  };
+  const plain = draftCompose("a1", body);
+  expect(plain).toMatchObject({
+    account: "a1",
+    subject: "Plan",
+    text: "Hi Bob,\n\nsee you & bye",
+    format: "plain",
+    html: null,
+    in_reply_to: "<orig@x>",
+    references: ["<orig@x>"],
+    draft_id: "<m9@x>",
+  });
+  expect(plain.to).toContain("bob@example.com");
+
+  const rich = draftCompose("a1", {
+    ...body,
+    html: "<p>Hi <b>Bob</b>,</p><p>see you &amp; bye</p><p>PS: bring the plan</p>",
+  });
+  expect(rich.format).toBe("rich");
+  expect(rich.html).toContain("<b>Bob</b>");
+
+  const htmlOnly = draftCompose("a1", { ...body, text: null, html: "<p>Only <i>HTML</i></p>" });
+  expect(htmlOnly).toMatchObject({ format: "rich", text: "Only HTML" });
+});
+
+test("a draft set to encrypt goes to the host with its protection, to be stored encrypted (T-751)", async () => {
+  const compose = session();
+  compose.protection = { protocol: "openpgp", sign: true, encrypt: true };
+  host.save.mockReturnValueOnce(ok("d1@example.com"));
+  expect(await compose.saveDraft()).toBe(true);
+  expect(host.save.mock.calls[0]![1]).toMatchObject({
+    protection: { protocol: "openpgp", sign: true, encrypt: true },
+  });
 });

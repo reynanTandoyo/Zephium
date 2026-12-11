@@ -1783,6 +1783,151 @@ async fn accepting_an_invitation_into_google_imports_it_or_answers_the_stored_co
 }
 
 #[tokio::test]
+async fn accepting_into_the_organizers_own_google_calendar_leaves_the_answer_to_the_reply() {
+    use crate::invite::{DeclineMode, Response};
+    use crate::service::CalendarInvitationActionV1;
+
+    // T-748: the account organized the event, from this calendar or from
+    // another calendar of the same account. Google refuses a patch or an
+    // import there; the reply mail carries the answer.
+    let rig = rig();
+    rig.http.push(
+        200,
+        &json!({"items": [
+            {"id": "ann@example.com", "summary": "Ann", "accessRole": "owner", "primary": true},
+            {"id": "team@group.calendar.google.com", "summary": "Team", "accessRole": "owner"}
+        ]}),
+    );
+    rig.service
+        .add_oauth_account(&grant(Provider::Google, vec![Purpose::Calendar]), None)
+        .await
+        .expect("account");
+    let calendars = rig.service.calendars();
+    let primary = calendars
+        .iter()
+        .find(|c| c.name == "Ann")
+        .expect("primary")
+        .id
+        .clone();
+    let inv = crate::invite::parse(GOOGLE_INVITE_REQUEST.as_bytes()).expect("parse");
+    let own = vec!["ann@example.com".to_owned()];
+    let organizer_copy = json!({"items": [
+        {"id": "g1", "organizer": {"email": "dana@gmail.example", "self": true}}
+    ]});
+
+    // The chosen calendar holds the organizer's copy: one lookup, no patch.
+    rig.http.push(200, &organizer_copy);
+    let before = rig.http.requests().len();
+    let reply = rig
+        .service
+        .respond_invitation(
+            &inv,
+            &own,
+            Response::Accept,
+            Some(&primary),
+            DeclineMode::KeepDeclined,
+        )
+        .await
+        .expect("accept own event");
+    assert_eq!(reply.calendar_action, CalendarInvitationActionV1::None);
+    assert!(reply.ics.contains("METHOD:REPLY"));
+    let requests = rig.http.requests();
+    assert_eq!(requests.len(), before + 1);
+    assert_eq!(requests[before].method, Method::Get);
+
+    // Not in the chosen calendar, but another calendar of the account
+    // organizes it: two lookups, no import.
+    rig.http.push(200, &json!({"items": []}));
+    rig.http.push(200, &organizer_copy);
+    let before = rig.http.requests().len();
+    let reply = rig
+        .service
+        .respond_invitation(
+            &inv,
+            &own,
+            Response::Accept,
+            Some(&primary),
+            DeclineMode::KeepDeclined,
+        )
+        .await
+        .expect("accept event of another calendar");
+    assert_eq!(reply.calendar_action, CalendarInvitationActionV1::None);
+    let requests = rig.http.requests();
+    assert_eq!(requests.len(), before + 2);
+    assert!(requests[before..].iter().all(|r| r.method == Method::Get));
+    assert!(rig
+        .http
+        .url(before + 1)
+        .contains("team%40group.calendar.google.com"));
+}
+
+#[tokio::test]
+async fn a_google_invited_copy_is_answered_as_its_own_attendee_and_a_refusal_is_invalid_input() {
+    use crate::invite::{DeclineMode, Response};
+
+    let rig = google_rig().await;
+    let cal_id = rig
+        .service
+        .calendars()
+        .into_iter()
+        .find(|c| !c.read_only)
+        .expect("writable cal")
+        .id;
+    let inv = crate::invite::parse(GOOGLE_INVITE_REQUEST.as_bytes()).expect("parse");
+    let own = vec!["ann@example.com".to_owned()];
+
+    // Google lists the person under another address of theirs: that one answers.
+    rig.http.push(
+        200,
+        &json!({"items": [{"id": "g1",
+            "organizer": {"email": "dana@gmail.example"},
+            "attendees": [{"email": "ann.alias@example.com", "self": true}]}]}),
+    );
+    rig.http.push(
+        200,
+        &json!({"id": "g1", "summary": "Sync",
+            "start": {"dateTime": "2026-01-21T09:00:00Z"},
+            "end": {"dateTime": "2026-01-21T09:30:00Z"}}),
+    );
+    rig.service
+        .respond_invitation(
+            &inv,
+            &own,
+            Response::Accept,
+            Some(&cal_id),
+            DeclineMode::KeepDeclined,
+        )
+        .await
+        .expect("accept");
+    let patch = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.requests()[patch].method, Method::Patch);
+    assert_eq!(
+        rig.http.body(patch)["attendees"][0]["email"],
+        "ann.alias@example.com"
+    );
+
+    // Google refuses the import with 400: the person reads that the request
+    // was refused, not that the server broke.
+    rig.http.push(200, &json!({"items": []}));
+    rig.http.push(
+        400,
+        &json!({"error": {"code": 400, "errors": [{"reason": "invalid"}]}}),
+    );
+    let error = rig
+        .service
+        .respond_invitation(
+            &inv,
+            &own,
+            Response::Accept,
+            Some(&cal_id),
+            DeclineMode::KeepDeclined,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error, CalendarError::InvalidInput);
+}
+
+#[tokio::test]
 async fn accepting_an_invitation_into_microsoft_answers_the_stored_copy_or_creates_one() {
     use crate::invite::{DeclineMode, Response};
     use crate::service::CalendarInvitationActionV1;

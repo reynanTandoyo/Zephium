@@ -225,6 +225,8 @@ describe("EventEditor calendar picker", () => {
           `button.ui-select[aria-label="${m.calendar_field_calendar()}"]`,
         )!;
         const valueEl = trigger.querySelector<HTMLElement>(".value")!;
+        // The repeat fields load apart from the editor; measure once they are in.
+        await expect.poll(() => host.querySelector(".load-state")).toBeNull();
 
         const hostBefore = rect(host);
         const siblingBefore = rect(sibling);

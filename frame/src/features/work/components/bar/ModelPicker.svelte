@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Popover } from "bits-ui";
-  import { tick, untrack } from "svelte";
+  import { tick } from "svelte";
   import type { WorkModelEntry, WorkModelProvider, WorkModelReasoning } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
   import {
@@ -184,13 +184,20 @@
   /** The effort the person last set while the menu is open, ahead of Rust's answer. */
   let intent = $state<WorkModelReasoning | null>(null);
   const levels = $derived(currentGroup ? currentGroup.levels : effortLevels(models, chosen));
+  /**
+   * The level Rust holds for this picker's own role: the lead's for Work, the page
+   * model's for the Ask panel. Never the other role's, which may take no level at all.
+   */
+  const held = $derived<WorkModelReasoning | null>(
+    (role === "page" ? models?.page_effort : models?.effort) ?? null,
+  );
   const effort = $derived<WorkModelReasoning | null>(
     currentGroup
       ? (currentGroup.activeLevel ?? levels[0] ?? null)
       : levels.length
         ? intent
           ? nearestEffort(levels, intent)
-          : (models?.effort ?? null)
+          : held
         : null,
   );
 
@@ -322,9 +329,9 @@
     if (sending) return;
     sending = true;
     try {
-      while (session && wanted && wanted !== models?.effort) {
+      while (session && wanted && wanted !== held) {
         const asked: WorkModelReasoning = wanted;
-        if (!(await session.setEffort(asked))) {
+        if (!(await session.setEffort(role, asked))) {
           if (session.busy) {
             await new Promise((done) => setTimeout(done, 60));
             continue;
@@ -495,15 +502,17 @@
     if (item) void choose(item.entry);
   }
 
-  /** One plate glides under the row the pointer or the arrows are on, rather than each row lighting on its own. */
-  let plate = $state<{ y: number; h: number; glide: boolean } | null>(null);
+  /**
+   * One plate sits under the row the pointer or the arrows are on, rather than each row lighting on its own.
+   * It lands on that row at once: a glide would leave it straddling two rows for as long as it travels.
+   */
+  let plate = $state<{ y: number; h: number } | null>(null);
   $effect(() => {
     void items;
     const id = active;
     const host = list;
     const at = id ? host?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`) : null;
-    const before = untrack(() => plate);
-    plate = at ? { y: at.offsetTop, h: at.offsetHeight, glide: !!before } : null;
+    plate = at ? { y: at.offsetTop, h: at.offsetHeight } : null;
   });
 
   const triggerLabel = $derived(
@@ -686,7 +695,6 @@
               >
                 {#if plate}<span
                     class="plate"
-                    data-glide={plate.glide ? "" : undefined}
                     aria-hidden="true"
                     style:transform="translateY({plate.y}px)"
                     style:block-size="{plate.h}px"
@@ -1083,12 +1091,6 @@
     pointer-events: none;
   }
 
-  .plate[data-glide] {
-    transition:
-      transform var(--motion-page) var(--ease-spring),
-      block-size var(--motion-base) var(--ease-out);
-  }
-
   .section + .section {
     margin-block-start: 4px;
   }
@@ -1261,7 +1263,6 @@
       animation: ui-menu-fade var(--motion-instant) linear;
     }
 
-    .plate[data-glide],
     .find,
     .title,
     .star {

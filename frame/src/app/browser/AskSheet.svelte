@@ -6,10 +6,12 @@
   import * as toolHost from "$session/tools.svelte";
   import * as m from "$shared/i18n/messages";
 
-  // Ask Zephium over a page that has no tool column of its own (Mail, Calendar,
-  // Work, Settings): the same panel as in Browse, laid over the start edge of the
-  // stage. It is a layer, so the page beneath never moves or resizes (DEC-022).
-  const shown = $derived(toolHost.overPage() && toolHost.activeTool() === "ai");
+  // A tool over a page that has no tool column of its own (Mail, Calendar, Work;
+  // Ask also over Settings): the same panel as in Browse, laid over the start edge
+  // of the stage. It is a layer, so the page beneath never moves or resizes
+  // (DEC-022), and opening the tool never leaves the view (DEC-074).
+  const kind = $derived(toolHost.overPage() ? toolHost.activeTool() : null);
+  const shown = $derived(kind !== null);
 
   // Whatever held focus when the panel was asked for gets it back on close.
   let opener: HTMLElement | null = null;
@@ -28,15 +30,20 @@
   });
 </script>
 
-{#if shown}
-  <aside class="ask-sheet" aria-label={m.tool_zephium()} data-ask-sheet>
+{#if kind !== null}
+  <aside
+    class="ask-sheet"
+    aria-label={kind === "ai" ? m.tool_zephium() : undefined}
+    data-ask-sheet
+    data-tool={kind}
+  >
     <LazyView
       loader={loadToolSlot}
       loadingLabel={m.surface_loading()}
       failureLabel={m.surface_render_failed()}
       retryLabel={m.surface_retry()}
       >{#snippet children(View)}<View
-          tool="ai"
+          tool={kind}
           profile={tabs.profile()?.id ?? "unbound"}
           onclose={toolHost.close}
         />{/snippet}</LazyView
@@ -66,6 +73,11 @@
       inset 0 0 0 0.5px var(--color-border),
       var(--shadow-raised);
     animation: ask-sheet-in var(--motion-base) var(--ease-emphasized) backwards;
+  }
+
+  /* The assistant's conversation breathes wider than a list (as in the column). */
+  .ask-sheet:not([data-tool="ai"]) {
+    inline-size: 336px;
   }
 
   @keyframes ask-sheet-in {

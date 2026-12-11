@@ -5,9 +5,11 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
   import { getLocale } from "$shared/i18n/runtime";
+  import DateField from "$shared/ui/DateField";
   import Field from "$shared/ui/Field";
   import Select from "$shared/ui/Select";
   import { maxDaysInMonth, WEEKDAYS, type RecurrenceForm } from "$domain/calendar";
+  import { dateFieldProps } from "$domain/time";
   import { weekdayShort } from "../lib/format";
 
   let {
@@ -249,7 +251,11 @@
         oninput={(event) => (recurrence.count = event.currentTarget.value)}
       />
     {:else if recurrence.ends === "until"}
-      <Field label={m.calendar_field_until()} type="date" bind:value={recurrence.until} />
+      <DateField
+        label={m.calendar_field_until()}
+        {...dateFieldProps()}
+        bind:value={recurrence.until}
+      />
     {/if}
     {#if error || dayInvalid}<p class="error" role="alert">
         {error ?? m.calendar_error_recurrence()}

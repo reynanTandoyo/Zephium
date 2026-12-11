@@ -189,6 +189,11 @@ struct Live {
     /// How many messages, counted from the start of the chat, the session
     /// store already holds. A new chat starts at 0.
     saved: u32,
+    /// The last save of this chat was refused or got no answer, so the store
+    /// may hold an older copy of messages it already counts (a reply that grew
+    /// after it was first saved). Memory only; cleared by the next save that
+    /// succeeds, and tried again when the history is read.
+    dirty: bool,
     /// The chat's stored permission mode (`always_ask` or `always_allow`), as
     /// last read from the session store.
     permission: Option<String>,
@@ -314,6 +319,7 @@ impl Live {
             model: None,
             held_mail: false,
             saved: 0,
+            dirty: false,
             permission: None,
             checkpoint: None,
             legacy: false,
@@ -332,7 +338,9 @@ impl Live {
     /// Whether the chat holds messages the session store does not have yet and
     /// that a save would store (a chat made from Mail is never saved).
     fn unsaved(&self) -> bool {
-        !self.conversation.is_empty() && self.saved < self.conversation.total() && !self.has_mail()
+        !self.conversation.is_empty()
+            && (self.saved < self.conversation.total() || self.dirty)
+            && !self.has_mail()
     }
 
     /// Whether Mail the person pointed at is, or ever was, in the chat.
@@ -472,15 +480,6 @@ fn host_of(url: &str) -> String {
     host.strip_prefix("www.")
         .unwrap_or(host)
         .to_ascii_lowercase()
-}
-
-/// The sidebar answers while the person waits: the person's effort, held at
-/// high at most.
-pub(crate) fn sidebar_effort(effort: WorkModelReasoning) -> WorkModelReasoning {
-    match effort {
-        WorkModelReasoning::XHigh | WorkModelReasoning::Max => WorkModelReasoning::High,
-        effort => effort,
-    }
 }
 
 fn effort_name(effort: WorkModelReasoning) -> &'static str {
@@ -796,7 +795,7 @@ impl PageAssist {
                 effort: choice
                     .effort
                     .filter(|_| choice.entry.supports.reasoning)
-                    .map(|effort| effort_name(sidebar_effort(effort)).to_owned()),
+                    .map(|effort| effort_name(effort).to_owned()),
             });
         let (Some(tab), Some(facts), PageAssistAvailabilityV1::Ready) = (tab, facts, availability)
         else {
@@ -2109,6 +2108,49 @@ impl PageAssist {
         list
     }
 
+    /// Tries again to save every chat of `profile` that the session store
+    /// refused or did not answer for, so the history does not wait for the
+    /// next message to show it. At most [`MAX_LIVE`] chats are in memory.
+    fn flush_unsaved(&self, profile: &ProfileId) {
+        let pending: Vec<String> = self
+            .state()
+            .live
+            .iter()
+            .filter(|(_, live)| live.profile == *profile && live.unsaved())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in pending {
+            self.persist(&id);
+        }
+    }
+
+    /// Chats of `profile` that are in memory with messages and that the store
+    /// still does not hold after [`PageAssist::flush_unsaved`], newest first.
+    /// They are listed so a refusing store never makes a chat vanish from the
+    /// history while it is still usable. A chat made from Mail is never listed.
+    fn unstored_chats(&self, profile: &ProfileId) -> Vec<StoredConversation> {
+        let now = self.ports().clock.unix_ms();
+        let state = self.state();
+        let mut list: Vec<StoredConversation> = state
+            .live
+            .iter()
+            .filter(|(_, live)| {
+                live.profile == *profile && !live.conversation.is_empty() && !live.has_mail()
+            })
+            .map(|(id, live)| {
+                let title = live.conversation.view().title.as_deref();
+                StoredConversation {
+                    id: id.clone(),
+                    space: live.conversation.space().to_owned(),
+                    title: stored_title(title.unwrap_or_default()),
+                    updated_ms: now,
+                }
+            })
+            .collect();
+        list.sort_by(|a, b| a.id.cmp(&b.id));
+        list
+    }
+
     /// Past conversations of the profile `space` belongs to.
     pub fn history(&self, space: &str) -> PageAssistHistoryV1 {
         let conversations = self
@@ -2116,7 +2158,11 @@ impl PageAssist {
             .tabs
             .profile(space)
             .map(|profile| {
-                let stored = self.saved_chats(&profile);
+                self.flush_unsaved(&profile);
+                let mut unstored = self.unstored_chats(&profile);
+                let saved = self.saved_chats(&profile);
+                unstored.retain(|entry| !saved.iter().any(|known| known.id == entry.id));
+                let stored: Vec<StoredConversation> = unstored.into_iter().chain(saved).collect();
                 let ids: Vec<String> = stored.iter().map(|s| s.id.clone()).collect();
                 let labels: HashMap<String, ChatLabel> = self
                     .ports()
@@ -2268,16 +2314,20 @@ impl PageAssist {
         if let Some(running) = self.state().running.remove(conversation) {
             running.cancel.cancel(CancelReason::Gone);
         }
-        {
+        let from_memory = {
             let mut state = self.state();
-            state.live.remove(conversation);
+            let held = state
+                .live
+                .remove(conversation)
+                .is_some_and(|live| live.profile == profile && !live.conversation.is_empty());
             if let Some(list) = state.tabs.get_mut(&profile) {
                 list.retain(|tab| tab.id != conversation);
             }
-        }
+            held
+        };
         let from_sessions = self.sessions().delete(&profile, conversation);
         let from_old_table = self.ports().conversations.delete(&profile, conversation);
-        let deleted = from_sessions || from_old_table;
+        let deleted = from_sessions || from_old_table || from_memory;
         if deleted {
             self.ports().chat_meta.forget(&profile, conversation);
             self.emit_tabs(profile);
@@ -2420,6 +2470,10 @@ impl PageAssist {
             self.ports()
                 .diagnostics
                 .note(format_args!("page assist: conversation not stored"));
+            // The chat stays whole in memory; reading the history tries again.
+            if let Some(live) = self.state().live.get_mut(&job.id) {
+                live.dirty = true;
+            }
             return;
         }
         if let Some((app, model)) = &job.model {
@@ -2437,6 +2491,7 @@ impl PageAssist {
             .is_some_and(|mode| self.sessions().set_permission(&job.profile, &job.id, mode));
         if let Some(live) = self.state().live.get_mut(&job.id) {
             live.saved = live.saved.max(job.total);
+            live.dirty = false;
             if job.legacy {
                 live.legacy = false;
             }

@@ -14,6 +14,7 @@
     finished,
     formatDownloadBytes,
   } from "$domain/downloads";
+  import { dateLocale } from "$domain/time";
   import type { DownloadError, DownloadState, DownloadView } from "$shared/ipc/bindings";
   import { IS_MAC } from "$shared/platform";
   import Button from "$shared/ui/Button";
@@ -54,7 +55,8 @@
     error === "file_too_large";
 
   const rates = new TransferRate();
-  const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+  // The day first or the month first, as the date format says (T-738).
+  const day = $derived(new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium" }));
 
   function dayOf(entry: DownloadView) {
     const at = new Date(Number(entry.created_at) * 1000);

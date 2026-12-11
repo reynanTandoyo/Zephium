@@ -226,6 +226,77 @@ test("All folders widens a search to every folder and names the operators (T-700
   await all.click();
 });
 
+test("the filter button in the search bar narrows the search and moves nothing (T-746)", async () => {
+  withAccount(message(1), message(2, { subject: "Read one" }));
+  native.search.mockResolvedValue(ok([message(5, { subject: "Invoice", flags: unseen })]));
+  render(MailPage);
+  await expect.element(page.getByText("Ann Example").first()).toBeVisible();
+  await page.getByRole("button", { name: /^Inbox/u }).click();
+  const field = page.getByLabelText("Search this folder");
+  const bar = field.element().closest("form")!;
+  const filter = page.getByRole("button", { name: "Filter search" });
+  // The button sits inside the bar, at its end: its icon as far in from the
+  // right as the magnifier is from the left (18px padding, -6px margin).
+  expect(bar.contains(filter.element())).toBe(true);
+  const barBox = bar.getBoundingClientRect();
+  const buttonBox = filter.element().getBoundingClientRect();
+  expect(barBox.right - buttonBox.right).toBeLessThanOrEqual(12);
+  const list = document.querySelector(".listcol")!.getBoundingClientRect();
+
+  await filter.click();
+  const panel = page.getByRole("dialog", { name: "Filter search" });
+  await expect.element(panel).toBeVisible();
+  const after = bar.getBoundingClientRect();
+  expect(after.top).toBeCloseTo(barBox.top, 1);
+  expect(after.height).toBeCloseTo(barBox.height, 1);
+  expect(document.querySelector(".listcol")!.getBoundingClientRect().height).toBeCloseTo(
+    list.height,
+    1,
+  );
+
+  await panel.getByLabelText("From", { exact: true }).fill("ann");
+  await panel.getByLabelText("Words in the body", { exact: true }).fill("quarterly plan");
+  await panel.getByLabelText("From date", { exact: true }).fill("2026-12-01");
+  await panel.getByRole("checkbox", { name: "Has attachments" }).click();
+  await panel.getByRole("button", { name: "Search", exact: true }).click();
+  await expect.element(panel).not.toBeInTheDocument();
+  await vi.waitFor(() =>
+    expect(native.search).toHaveBeenLastCalledWith(
+      "acc-1",
+      "INBOX",
+      'from:ann body:"quarterly plan" has:attachment after:2026-12-01',
+    ),
+  );
+  await expect.element(page.getByRole("button", { name: "Filter search, 4 on" })).toBeVisible();
+  expect(filter.element().getBoundingClientRect().width).toBeCloseTo(buttonBox.width, 1);
+
+  // Clearing the filters searches again without them.
+  native.search.mockClear();
+  await page.getByRole("button", { name: "Filter search, 4 on" }).click();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect.element(page.getByRole("button", { name: "Filter search" })).toBeVisible();
+});
+
+test("the search filter looks in the open account's folders when asked (T-746)", async () => {
+  withAccount(message(1));
+  native.search.mockResolvedValue(ok([]));
+  render(MailPage);
+  await expect.element(page.getByText("Ann Example").first()).toBeVisible();
+  await page.getByRole("button", { name: /^Inbox/u }).click();
+  await page.getByRole("button", { name: "Filter search" }).click();
+  const panel = page.getByRole("dialog", { name: "Filter search" });
+  await panel.getByLabelText("Subject", { exact: true }).fill("Q3");
+  await panel.getByRole("radio", { name: "This account" }).click();
+  await panel.getByRole("button", { name: "Search", exact: true }).click();
+  await vi.waitFor(() => expect(native.search.mock.calls.length).toBeGreaterThan(1));
+  const searched = new Set(native.search.mock.calls.map((call) => call[1]));
+  expect(searched).toContain("INBOX");
+  expect(searched).toContain("Sent");
+  expect(
+    native.search.mock.calls.every((call) => call[0] === "acc-1" && call[2] === "subject:Q3"),
+  ).toBe(true);
+});
+
 test("typing quickly sends one search after a short pause, with the whole text", async () => {
   withAccount(message(1));
   native.search.mockResolvedValue(ok([]));

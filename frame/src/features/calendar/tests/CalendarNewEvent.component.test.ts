@@ -417,10 +417,11 @@ describe("CalendarPage placeholder follows the panel fields", () => {
     await field(screen, m.calendar_field_title()).fill("Sprint review");
     await vi.waitFor(() => expect(ghostIn(col1)?.textContent?.trim()).toBe("Sprint review"));
 
-    // 09:00 to 11:00: 432 px down, 96 px tall.
+    // 09:00 to 10:00: 432 px down, and the hour-long draft keeps its length
+    // when its start moves (T-737), so 48 px tall.
     await field(screen, m.calendar_field_start_time()).fill("09:00");
     await vi.waitFor(() => expect(offset(ghostIn(col1)!, col1)).toBeCloseTo(432, 0));
-    expect(rect(ghostIn(col1)!).height).toBeCloseTo(96, 0);
+    expect(rect(ghostIn(col1)!).height).toBeCloseTo(48, 0);
 
     await field(screen, m.calendar_field_end_time()).fill("12:30");
     await vi.waitFor(() => expect(rect(ghostIn(col1)!).height).toBeCloseTo(168, 0));
@@ -549,6 +550,8 @@ describe("CalendarPage placeholder is moved and resized on the grid", () => {
   type Screen = Awaited<ReturnType<typeof mount>>["screen"];
   const value = (screen: Screen, label: string) =>
     (screen.getByLabelText(label).element() as HTMLInputElement).value;
+  /** A day key as the date fields write it by default, DD.MM.YYYY (T-738). */
+  const shown = (key: string | undefined) => key?.split("-").reverse().join(".");
 
   async function openAt(screen: Screen, column: HTMLElement, y: number) {
     await page.elementLocator(column).click({ position: { x: 20, y } });
@@ -575,7 +578,7 @@ describe("CalendarPage placeholder is moved and resized on the grid", () => {
     expect(body(col1)).toBeNull();
     await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("12:00");
     await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("13:00");
-    expect(value(screen, m.calendar_field_start_date())).toBe(col3.dataset.day);
+    expect(value(screen, m.calendar_field_start_date())).toBe(shown(col3.dataset.day));
     await expect.element(screen.getByLabelText(m.calendar_field_title())).toHaveValue("Workshop");
 
     // The end edge 48 px lower: ends at 14:00.
@@ -623,7 +626,7 @@ describe("CalendarPage placeholder is moved and resized on the grid", () => {
     for (let i = 0; i < 70; i += 1) await userEvent.keyboard("{ArrowDown}");
     await expect.element(screen.getByLabelText(m.calendar_field_start_time())).toHaveValue("23:00");
     await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("00:00");
-    expect(value(screen, m.calendar_field_end_date())).not.toBe(col.dataset.day);
+    expect(value(screen, m.calendar_field_end_date())).not.toBe(shown(col.dataset.day));
     expect(ghosts(host).length).toBe(1);
 
     // Then by pointer, with the bottom of the day in view: still 23:00 to 24:00.
@@ -671,7 +674,7 @@ describe("CalendarPage placeholder is moved and resized on the grid", () => {
     await expect.element(screen.getByLabelText(m.calendar_field_end_time())).toHaveValue("11:30");
     await userEvent.keyboard("{ArrowRight}");
     await vi.waitFor(() => expect(body(columns[3]!)).not.toBeNull());
-    expect(value(screen, m.calendar_field_start_date())).toBe(columns[3]!.dataset.day);
+    expect(value(screen, m.calendar_field_start_date())).toBe(shown(columns[3]!.dataset.day));
     await vi.waitFor(() => expect(document.activeElement).toBe(body(columns[3]!)));
     expect((document.activeElement as HTMLElement).matches(":focus-visible")).toBe(true);
 

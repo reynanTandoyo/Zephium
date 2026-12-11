@@ -1161,6 +1161,19 @@ impl super::EngineHost {
         {
             return wry::NewWindowResponse::Deny;
         }
+        // Fork (T-650): the extension's own page (its unlock or passkey
+        // popout) opens as an ordinary Shell tab, as from a page; see
+        // `extension_page_opens_as_shell_tab`.
+        if super::page_open::extension_page_opens_as_shell_tab(url) {
+            view.event_permit.emit(
+                &self.sink,
+                EngineEvent::NewWindowRequested {
+                    id: source,
+                    url: url.to_owned(),
+                },
+            );
+            return wry::NewWindowResponse::Deny;
+        }
         let permit = view.event_permit.clone();
         let clicked = features.user_initiated;
         self.adopt_native_tab(

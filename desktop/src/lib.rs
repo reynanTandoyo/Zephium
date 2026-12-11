@@ -98,6 +98,7 @@ mod assist_store;
 mod assist_tools;
 mod assist_v2;
 mod calendar;
+mod frame_print;
 #[cfg(target_os = "linux")]
 mod linux_global_shortcuts;
 #[cfg(any(target_os = "linux", test))]
@@ -2072,6 +2073,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail::mail_attachment,
             mail::mail_save_attachments,
             mail::mail_attachment_preview,
+            mail::mail_draft_attachment,
             mail::mail_export_eml,
             mail::mail_set_flags,
             mail::mail_move,
@@ -2360,6 +2362,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail_window::mail_pop_out,
             mail_window::mail_window_request,
             mail_window::mail_window_ready,
+            frame_print::frame_print,
             mini::mini_ready,
             mini::mini_action,
             mini::mini_space_menu
@@ -3557,6 +3560,27 @@ fn tabs_navigate(
         || !bounded(&input, MAX_NAVIGATION_INPUT_BYTES)
     {
         return rejected_operation();
+    }
+    // Fork (T-747): a typed `mailto:` link is taken over like a clicked one
+    // (Mail's compose when it can, else the usual application-link answer for
+    // this tab). It never navigates the tab, so it must not reach the shell as
+    // an address, which would refuse it.
+    if let Some(link) = mail::typed_mailto(&input) {
+        let tab = bounded(&id, MAX_ITEM_ID_BYTES)
+            .then(|| ItemId::parse(&id))
+            .flatten();
+        let Some(tab) = tab else {
+            return rejected_operation();
+        };
+        let fallback_shell = shell.inner().clone();
+        mail::route_mailto(
+            caller.app_handle().clone(),
+            mail::typed_mailto_event(tab, link),
+            move |event| {
+                fallback_shell.dispatch(Command::Engine(event));
+            },
+        );
+        return ui_admission(true);
     }
     dispatch_with_id(caller.app_handle(), &shell, &id, |id| Command::Navigate {
         id,

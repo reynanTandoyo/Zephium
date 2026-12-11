@@ -214,12 +214,17 @@ pub fn parse_list_header(header: &[u8], text_probe: Option<&[u8]>) -> Result<Mes
         // The own walker first (T-715): it follows boundaries, nested parts,
         // transfer encodings and the declared charset over a cut-off probe.
         parsed.snippet = match walk_probe_snippet(header, probe) {
-            Some(walked) => walked,
-            None => {
+            Walk::Text(walked) => walked,
+            // Attachments only (T-744): there is no text to preview.
+            Walk::NoText => String::new(),
+            Walk::Unknown => {
                 let mut fallback = snippet(message.body_text(0), message.body_html(0));
                 if snippet_looks_encoded(&fallback) || snippet_has_mime_junk(&fallback) {
-                    if let Some(decoded) = decode_probe_snippet(header, probe) {
-                        fallback = decoded;
+                    match decode_probe_snippet(header, probe) {
+                        Some(decoded) => fallback = decoded,
+                        // Base64 that does not decode to text is a file (T-744).
+                        None if snippet_is_base64_run(&fallback) => fallback.clear(),
+                        None => {}
                     }
                 }
                 fallback
@@ -229,6 +234,7 @@ pub fn parse_list_header(header: &[u8], text_probe: Option<&[u8]>) -> Result<Mes
         if snippet_has_mime_junk(&parsed.snippet) {
             parsed.snippet.clear();
         }
+        parsed.snippet = plausible_snippet(parsed.snippet);
     }
     Ok(parsed)
 }
@@ -244,6 +250,8 @@ struct ProbePart {
     boundary: Option<String>,
     charset: Option<String>,
     encoding: String,
+    /// `Content-Disposition: attachment`: a file, never a preview source.
+    attachment: bool,
 }
 
 /// Reads Content-Type (type, boundary, charset) and Content-Transfer-Encoding
@@ -288,6 +296,9 @@ fn probe_part(block: &[u8]) -> ProbePart {
             }
             "content-transfer-encoding" => {
                 part.encoding = value.trim().to_ascii_lowercase();
+            }
+            "content-disposition" => {
+                part.attachment = value.trim().to_ascii_lowercase().starts_with("attachment");
             }
             _ => {}
         }
@@ -381,7 +392,7 @@ fn probe_text(part: ProbePart, body: &[u8], depth: usize) -> Option<(ProbePart, 
     } else {
         part.content_type.as_str()
     };
-    (kind == "text/plain" || kind == "text/html").then_some((part, body))
+    (!part.attachment && (kind == "text/plain" || kind == "text/html")).then_some((part, body))
 }
 
 /// UTF-8 of a cut-off byte prefix: a character cut by the probe's end is
@@ -414,14 +425,42 @@ fn decode_charset(bytes: &[u8], charset: Option<&str>) -> String {
     }
 }
 
-/// The snippet from the probe through the own MIME walker, or None when the
-/// probe holds no readable text part.
-fn walk_probe_snippet(header: &[u8], probe: &[u8]) -> Option<String> {
+/// What the probe walker found.
+#[derive(Debug, Eq, PartialEq)]
+enum Walk {
+    /// The readable text of the first text part.
+    Text(String),
+    /// The structure is understood and holds no text part in the probe (only
+    /// attachments, or the probe ends before any text): the snippet is empty.
+    NoText,
+    /// The structure is not understood; the older heuristics may try.
+    Unknown,
+}
+
+/// The snippet from the probe through the own MIME walker.
+fn walk_probe_snippet(header: &[u8], probe: &[u8]) -> Walk {
     let probe = &probe[..probe.len().min(2048)];
-    let (part, body) = probe_text(probe_part(header), probe, 0)?;
+    let top = probe_part(header);
+    // A multipart with a boundary, or a single part with a declared type, is
+    // a structure the walker can judge: no text part in it means no preview.
+    let structured = if top.content_type.starts_with("multipart/") {
+        top.boundary.is_some()
+    } else {
+        !top.content_type.is_empty()
+    };
+    let Some((part, body)) = probe_text(top, probe, 0) else {
+        return if structured {
+            Walk::NoText
+        } else {
+            Walk::Unknown
+        };
+    };
     let raw = match part.encoding.as_str() {
         "quoted-printable" => decode_quoted_printable(body),
-        "base64" => decode_base64_prefix(body)?,
+        "base64" => match decode_base64_prefix(body) {
+            Some(bytes) => bytes,
+            None => return Walk::Unknown,
+        },
         _ => body.to_vec(),
     };
     let text = decode_charset(&raw, part.charset.as_deref());
@@ -436,9 +475,40 @@ fn walk_probe_snippet(header: &[u8], probe: &[u8]) -> Option<String> {
         || (!declared && snippet_looks_encoded(&result))
     {
         // Undeclared encodings are left to the older heuristics.
-        return None;
+        return Walk::Unknown;
     }
-    Some(result)
+    Walk::Text(result)
+}
+
+/// Whether a snippet reads as text. Random bytes shown as Latin-1 have
+/// control characters, replacement characters or a high share of characters
+/// from U+0080 to U+00FF; real text has none or few.
+fn snippet_is_plausible_text(s: &str) -> bool {
+    let mut total = 0usize;
+    let mut high = 0usize;
+    for ch in s.chars() {
+        if ch == '\u{fffd}' || (ch.is_control() && !ch.is_whitespace()) {
+            return false;
+        }
+        if ch.is_whitespace() {
+            continue;
+        }
+        total += 1;
+        if ('\u{80}'..='\u{ff}').contains(&ch) {
+            high += 1;
+        }
+    }
+    total < 4 || high * 100 <= total * 35
+}
+
+/// The snippet when it reads as text, else nothing: a preview is never raw
+/// bytes (T-744).
+fn plausible_snippet(snippet: String) -> String {
+    if snippet_is_plausible_text(&snippet) {
+        snippet
+    } else {
+        String::new()
+    }
 }
 
 /// MIME structure that leaked into a snippet: a boundary line or part headers.
@@ -500,6 +570,26 @@ fn looks_like_base64_token(token: &str) -> bool {
         && clean.bytes().any(|b| b.is_ascii_uppercase())
         && (clean.bytes().any(|b| b.is_ascii_lowercase())
             || clean.bytes().any(|b| b.is_ascii_digit()))
+}
+
+/// A snippet that is nothing but base64: every word is made of base64
+/// characters and most of the text sits in long base64-looking words.
+fn snippet_is_base64_run(s: &str) -> bool {
+    let mut total = 0usize;
+    let mut long = 0usize;
+    for token in s.split_whitespace() {
+        if !token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+        {
+            return false;
+        }
+        total += token.len();
+        if looks_like_base64_token(token) {
+            long += token.len();
+        }
+    }
+    long > 0 && long * 2 >= total
 }
 
 fn snippet_looks_encoded(s: &str) -> bool {
@@ -584,6 +674,17 @@ fn decode_probe_snippet(header: &[u8], probe: &[u8]) -> Option<String> {
     };
 
     let part_hdr_lower = String::from_utf8_lossy(part_headers).to_ascii_lowercase();
+    if part_hdr_lower.contains("content-disposition: attachment")
+        || part_hdr_lower
+            .split("content-type:")
+            .nth(1)
+            .map(str::trim_start)
+            .is_some_and(|ty| {
+                !ty.is_empty() && !ty.starts_with("text/") && !ty.starts_with("multipart/")
+            })
+    {
+        return None;
+    }
     let top_hdr_lower = header_text.to_ascii_lowercase();
     let hdr_source = if part_hdr_lower.contains("content-transfer-encoding:") {
         &part_hdr_lower
@@ -591,9 +692,10 @@ fn decode_probe_snippet(header: &[u8], probe: &[u8]) -> Option<String> {
         &top_hdr_lower
     };
 
-    let is_qp = hdr_source.contains("quoted-printable") || has_qp_escape(&probe_text);
-    let is_b64 =
-        hdr_source.contains("base64") || (!is_qp && snippet_looks_encoded(probe_text.trim()));
+    let says_qp = hdr_source.contains("quoted-printable");
+    let says_b64 = hdr_source.contains("base64");
+    let is_qp = says_qp || (!says_b64 && has_qp_escape(&probe_text));
+    let is_b64 = says_b64 || (!is_qp && snippet_looks_encoded(probe_text.trim()));
 
     let decoded_bytes = if is_qp {
         decode_quoted_printable(body_slice)
@@ -604,6 +706,9 @@ fn decode_probe_snippet(header: &[u8], probe: &[u8]) -> Option<String> {
     };
     let decoded = match String::from_utf8(decoded_bytes) {
         Ok(utf8) => utf8,
+        // Decoded base64 that is not UTF-8 is a file, not text (T-744); a
+        // character cut by the probe's end is dropped.
+        Err(err) if !is_qp => utf8_prefix(err.as_bytes())?,
         Err(err) => err.into_bytes().into_iter().map(char::from).collect(),
     };
     let is_html = part_hdr_lower.contains("text/html")
@@ -723,7 +828,7 @@ pub fn parse_message(raw: &[u8]) -> Result<MessageBody> {
         truncated |= cut;
         kept
     });
-    header.snippet = snippet(message.body_text(0), message.body_html(0));
+    header.snippet = plausible_snippet(snippet(message.body_text(0), message.body_html(0)));
     let mut attachments = Vec::new();
     let mut inline_images = Vec::new();
     for (index, part) in message.attachments().enumerate().take(MAX_ATTACHMENTS) {
@@ -969,6 +1074,109 @@ mod tests {
             "Caf\u{e9} \u{c0} la carte"
         );
         assert_eq!(repair_mojibake("plain text"), "plain text");
+    }
+
+    /// Bytes that are not text in any charset, as base64 in 76-column lines.
+    fn binary_base64(len: u32) -> String {
+        use base64::Engine as _;
+        let bytes: Vec<u8> = (0..len)
+            .map(|i| u8::try_from((i * 167 + 91) % 256).unwrap())
+            .collect();
+        let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+        encoded
+            .as_bytes()
+            .chunks(76)
+            .map(|line| String::from_utf8_lossy(line).into_owned())
+            .collect::<Vec<_>>()
+            .join("\r\n")
+    }
+
+    const MIXED_HEADER: &[u8] =
+        b"Subject: multi host sim run\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"mx\"\r\n\r\n";
+
+    #[test]
+    fn a_base64_attachment_before_the_text_is_never_the_snippet() {
+        // T-744: the attachment came first and its bytes were shown as text.
+        let probe = format!(
+            "--mx\r\nContent-Type: application/zip; name=\"sim.zip\"\r\n\
+             Content-Transfer-Encoding: base64\r\n\
+             Content-Disposition: attachment; filename=\"sim.zip\"\r\n\r\n{}\r\n\
+             --mx\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nSim run finished.\r\n--mx--\r\n",
+            binary_base64(60)
+        );
+        let parsed = parse_list_header(MIXED_HEADER, Some(probe.as_bytes())).unwrap();
+        assert_eq!(parsed.snippet, "Sim run finished.");
+    }
+
+    #[test]
+    fn a_text_part_marked_attachment_is_not_a_snippet_source() {
+        let probe = "--mx\r\nContent-Type: text/plain; charset=utf-8\r\n\
+             Content-Disposition: attachment; filename=\"run.log\"\r\n\r\nlog line one\r\n\
+             --mx\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThe body.\r\n--mx--\r\n";
+        let parsed = parse_list_header(MIXED_HEADER, Some(probe.as_bytes())).unwrap();
+        assert_eq!(parsed.snippet, "The body.");
+    }
+
+    #[test]
+    fn a_message_with_only_attachments_has_an_empty_snippet() {
+        let probe = format!(
+            "--mx\r\nContent-Type: application/octet-stream\r\n\
+             Content-Transfer-Encoding: base64\r\n\r\n{}\r\n--mx--\r\n",
+            binary_base64(90)
+        );
+        let parsed = parse_list_header(MIXED_HEADER, Some(probe.as_bytes())).unwrap();
+        assert_eq!(parsed.snippet, "");
+
+        // A single part that is a file, not multipart.
+        let header = b"Subject: s\r\nContent-Type: application/gzip\r\nContent-Transfer-Encoding: base64\r\n\r\n";
+        let parsed = parse_list_header(header, Some(binary_base64(90).as_bytes())).unwrap();
+        assert_eq!(parsed.snippet, "");
+
+        // Headers that do not say what the body is, with part headers of a file.
+        let probe = format!(
+            "--mx\r\nContent-Type: image/png\r\nContent-Transfer-Encoding: base64\r\n\r\n{}",
+            binary_base64(90)
+        );
+        let parsed = parse_list_header(b"Subject: s\r\n\r\n", Some(probe.as_bytes())).unwrap();
+        assert_eq!(parsed.snippet, "");
+    }
+
+    #[test]
+    fn a_probe_cut_inside_an_attachment_has_an_empty_snippet() {
+        for cut in [1000, 1001, 1002, 1003] {
+            let mut probe = format!(
+                "--mx\r\nContent-Type: application/zip\r\nContent-Transfer-Encoding: base64\r\n\r\n{}",
+                binary_base64(2000)
+            )
+            .into_bytes();
+            probe.truncate(cut);
+            let parsed = parse_list_header(MIXED_HEADER, Some(&probe)).unwrap();
+            assert_eq!(parsed.snippet, "", "cut at {cut}");
+        }
+    }
+
+    #[test]
+    fn binary_that_reaches_a_snippet_is_dropped_not_shown() {
+        // Raw base64 of non-text bytes with no headers to say what it is.
+        let parsed =
+            parse_list_header(b"Subject: s\r\n\r\n", Some(binary_base64(120).as_bytes())).unwrap();
+        assert_eq!(parsed.snippet, "");
+
+        // A declared text part whose base64 holds bytes that are not text.
+        let header = b"Subject: s\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n";
+        let parsed = parse_list_header(header, Some(binary_base64(120).as_bytes())).unwrap();
+        assert_eq!(parsed.snippet, "");
+
+        assert!(!snippet_is_plausible_text(
+            "\u{fd}\u{aa}i\u{b3}\u{fb}-j\u{b7} mt\u{da}\u{bf}?I0#>\u{db}]6\u{d3}N\u{d1}\u{f3}\u{fb}"
+        ));
+        assert!(!snippet_is_plausible_text("text with \u{0}\u{1} control"));
+        assert!(!snippet_is_plausible_text("broken \u{fffd} text"));
+        assert!(snippet_is_plausible_text("Gr\u{fc}\u{df}e aus K\u{f6}ln"));
+        assert!(snippet_is_plausible_text(
+            "Caf\u{e9} \u{c0} la carte, na\u{ef}ve"
+        ));
+        assert!(snippet_is_plausible_text(""));
     }
 
     const ICS: &str = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:u1\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";

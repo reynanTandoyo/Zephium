@@ -104,7 +104,7 @@
       aria-valuenow={percent}
       aria-valuetext={line || undefined}
     >
-      <svg class="ring" viewBox="0 0 20 20" aria-hidden="true">
+      <svg class="dial" viewBox="0 0 20 20" aria-hidden="true">
         <circle class="track" cx="10" cy="10" r={RADIUS} />
         <circle
           class="progress"
@@ -173,6 +173,9 @@
     block-size: 28px;
   }
 
+  /* The control is the circle: its corner, hover fill and focus ring all follow
+     the 999px radius, and nothing at rest, on hover, open or after a click draws
+     an outline or a shadow around it. */
   .ring-btn {
     display: inline-grid;
     place-items: center;
@@ -181,6 +184,9 @@
     padding: 0;
     border: 0;
     border-radius: 999px;
+    appearance: none;
+    outline: none;
+    box-shadow: none;
     background: transparent;
     color: var(--color-muted);
     cursor: pointer;
@@ -191,9 +197,20 @@
     color: var(--color-text);
   }
 
+  /* Keyboard focus only (DEC-049). The ring is inset, so it takes no space
+     and never reaches the Compact button beside it. */
   .ring-btn:focus-visible {
     outline: none;
-    box-shadow: var(--shadow-focus);
+    box-shadow: inset 0 0 0 2px var(--color-ring);
+  }
+
+  /* Forced colours drop box-shadow, so the focus ring is an outline there. An
+     outline follows the circle's radius as well. */
+  @media (forced-colors: active) {
+    .ring-btn:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: 1px;
+    }
   }
 
   .gauge {
@@ -203,7 +220,9 @@
     block-size: 18px;
   }
 
-  .ring {
+  /* Not `ring`: Tailwind's `ring` utility would draw a 1px box-shadow square
+     around the svg (T-676). */
+  .dial {
     inline-size: 18px;
     block-size: 18px;
   }

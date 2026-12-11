@@ -68,7 +68,10 @@
   ><LanguageRow /><PreferenceSelect
     id="general.time-format"
     preference="ui.time-format"
-  /><PreferenceSelect id="general.week-start" preference="ui.week-start" /></SettingsGroup
+  /><PreferenceSelect id="general.date-format" preference="ui.date-format" /><PreferenceSelect
+    id="general.week-start"
+    preference="ui.week-start"
+  /></SettingsGroup
 >
 <SettingsGroup title={m.general_data_group()}>
   <ImportBrowserData />

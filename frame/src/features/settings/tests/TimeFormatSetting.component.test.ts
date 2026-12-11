@@ -64,6 +64,30 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
+describe("General settings: date format (T-738)", () => {
+  it("sits between the time format and the week start and writes the one chosen", async () => {
+    const { screen, trigger } = await mount();
+    const time = trigger(m.pref_time_format());
+    const date = trigger(m.pref_date_format());
+    const week = trigger(m.pref_week_start());
+    expect(rowOf(date).dataset.setting).toBe("general.date-format");
+    expect(rect(rowOf(time)).y).toBeLessThan(rect(rowOf(date)).y);
+    expect(rect(rowOf(date)).y).toBeLessThan(rect(rowOf(week)).y);
+    await expect.element(screen.getByText(m.pref_date_format_help())).toBeVisible();
+
+    await userEvent.click(date);
+    expect(
+      page
+        .getByRole("option")
+        .elements()
+        .map((option) => option.textContent?.trim()),
+    ).toEqual([m.pref_date_format_option_system(), "DD.MM.YYYY", "MM/DD/YYYY", "YYYY-MM-DD"]);
+    await page.getByRole("option", { name: "YYYY-MM-DD" }).click();
+    await vi.waitFor(() => expect(native.prefs.values["ui.date-format"]).toBe("ymd"));
+    screen.unmount();
+  });
+});
+
 describe("General settings: time format and first day of the week", () => {
   it("shows both choices with their options and writes the one chosen", async () => {
     native.prefs.values["ui.time-format"] = "system";
@@ -93,17 +117,20 @@ describe("General settings: time format and first day of the week", () => {
     await vi.waitFor(() => expect(format.textContent).toContain(m.pref_time_format_option_24h()));
 
     await userEvent.click(week);
-    expect(
-      page
-        .getByRole("option")
-        .elements()
-        .map((option) => option.textContent?.trim()),
-    ).toEqual([
-      m.pref_week_start_option_system(),
-      m.pref_week_start_option_sunday(),
-      m.pref_week_start_option_monday(),
-      m.pref_week_start_option_saturday(),
-    ]);
+    // The time format's list may still be closing: wait for the week's alone.
+    await vi.waitFor(() =>
+      expect(
+        page
+          .getByRole("option")
+          .elements()
+          .map((option) => option.textContent?.trim()),
+      ).toEqual([
+        m.pref_week_start_option_system(),
+        m.pref_week_start_option_sunday(),
+        m.pref_week_start_option_monday(),
+        m.pref_week_start_option_saturday(),
+      ]),
+    );
     await page.getByRole("option", { name: m.pref_week_start_option_saturday() }).click();
     await vi.waitFor(() => expect(native.prefs.values["ui.week-start"]).toBe("saturday"));
     screen.unmount();
@@ -132,7 +159,9 @@ describe("General settings: time format and first day of the week", () => {
     await expect.poll(() => document.activeElement).toBe(week);
     expect(native.prefs.values["ui.week-start"]).toBe("monday");
 
-    // Shift+Tab reaches the time format above it.
+    // Shift+Tab reaches the date format above it (T-738), then the time format.
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(document.activeElement).toBe(trigger(m.pref_date_format()));
     await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
     expect(document.activeElement).toBe(format);
     await userEvent.keyboard("{Enter}{ArrowDown}{Enter}");

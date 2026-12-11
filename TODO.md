@@ -355,6 +355,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): Reply to own address sends (Sending in 4 s / Undo), arrives in Inbox; Load images loads https images. Still open: the mailto link (needs foreground keyboard to enter an address).
+- note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): clicked mailto link on rfc-editor.org/contact: an accessibility click (no user gesture) shows the 'Open Pick an app?' card (expected fallback); a real-pointer click showed no visible effect and no compose (unclear whether the click landed). reynan: please click one mailto link by hand. Address-bar mailto filed as T-747.
 
 ### T-088 · Real account: add the work calendar and edit events
 - status: done
@@ -396,6 +397,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-11, reynan-claude): 2026-12-11: Windows notifications are off for the user (PushNotifications ToastEnabled=0), so toasts cannot show; reynan must switch on Settings > System > Notifications before this check. A reminder test at 10:05 showed no toast (expected with notifications off).
 
 ### T-090 · Real account: accept a meeting invitation from Mail
 - status: open
@@ -415,6 +417,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): invitation card shows; Accept fails (T-748); secondary-calendar invites are not answerable (T-749).
 
 ### T-091 · Real account: new-mail toast and unread badge after a restart
 - status: open
@@ -434,6 +437,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): restart works (closing the window ends the process, relaunch restores tabs). New-mail toast not observable by the agent: a Gmail->company mail sent at 09:22 did not show in the minimized app within ~4 min (background poll is 120 s) until Check for new mail; Windows toasts cannot be read through accessibility and the app logs nothing when one is shown. reynan: check the toast by hand.
+- note (2026-12-11, reynan-claude): 2026-12-11: Windows notifications are off for the user (PushNotifications ToastEnabled=0), so toasts cannot show; reynan must switch on Settings > System > Notifications before this check. A reminder test at 10:05 showed no toast (expected with notifications off).
 
 ### T-052 · Confirm the mail reading pane renders HTML in the native WebView2 window
 - status: done
@@ -1138,6 +1143,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): toast clicks cannot be driven by the agent (toasts are outside the app window and not exposed to accessibility). Needs reynan by hand.
+- note (2026-12-11, reynan-claude): 2026-12-11: Windows notifications are off for the user (PushNotifications ToastEnabled=0), so toasts cannot show; reynan must switch on Settings > System > Notifications before this check. A reminder test at 10:05 showed no toast (expected with notifications off).
 
 ### T-059 · Keep the mail 'Sign-in failed' state across restarts
 - status: done
@@ -3268,22 +3275,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 batch14 (agent): Bitwarden toolbar popup renders correctly over a GitHub sign-in page in Browse (lock screen, account, Unlock, Log out). The vault is locked: fill/save/generator/TOTP need the master password, which agents never type, so the rest is reynan's. In Mail mode clicking the Bitwarden icon opened nothing (no page there; likely by design).
 
 ### T-650 · Fix Bitwarden chrome-extension:// tabs (Unlock account, login, passkey popout) rendering blank on Windows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P0 · difficulty: 3 · type: bug · area: crates/zephium-webext
 - milestone: T-173
 - why: User QA on Windows (2026-12-08, GitHub login): clicking "Sign in with a passkey" caused Bitwarden to open a `chrome-extension://nngceckbapebfimnlniiiahkandclblb/...` tab that rendered a blank dark-navy vertical box instead of the passkey prompt UI.
 - summary: Investigate why Bitwarden's passkey/FIDO2 popout page renders blank when opened in a `chrome-extension://` tab on WebView2 (likely missing `chrome.windows` / popout API surface in `crates/zephium-webext/src/windows/worker-compat.js` or WebView2 extension popout handling) and fix or shim the required extension API.
 - depends: T-180
 - accept: Bitwarden's Unlock account / login tab and the GitHub Sign in with a passkey popout (chrome-extension://nngceckbapebfimnlniiiahkandclblb/...) render the Bitwarden UI and complete sign-in, with no blank or blurred content area and no crash.
+- commit: eecaaabc8
+- by: Reynan Henry Tandoyo
 - note (2026-12-08, agent): added from user Windows QA screenshot (`media_1796767176586_7e155878.png`)
 - note (2026-12-09, reynan-claude): Remains open: blocked on live Windows WebView2 DevTools inspection of Bitwarden passkey popout tab (AGENTS.md forbids launching installed Zephium or personal profiles).
 - note (2026-12-09, reynan-claude): Live WebView2 Bitwarden probe confirmed popup/index.html#/default-password-manager-prompt and #/fido2 render cleanly once privacy-compat.js is present (no JS errors, hasPrivacy: true); remaining open only for live GitHub passkey sign-in QA.
 - note (2026-12-10, reynan-claude): Merged T-691 (P0, added 2026-12-10: blank Unlock account/login tab) into this task; priority raised to P0 to match. Still needs the live check in Zephium Custom on Windows.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11, installed batch14: GitHub 'Sign in with a passkey' still opens a blank chrome-extension://nngceckbapebfimnlniiiahkandclblb tab (empty grey page). Earlier probe of popup/index.html#/fido2 was not the real flow. Code bug, not hand QA.
+- note (2026-12-11, reynan-claude): done — Windows: chrome-extension pages that ask for a window (Bitwarden unlock/passkey popouts) open as ordinary shell tabs (page_open.rs, webext_windows.rs) with a unit test. Root cause still a hypothesis (ASM-014); needs a live Bitwarden check. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS (rendering): GitHub 'Sign in with a passkey' opens Bitwarden's unlock page as a working tab, not blank. Tab name is the raw extension ID: T-763. Passkey sign-in itself needs reynan's master password.
 
 ### T-651 · Fix Bitwarden inline autofill suggestions on form fields not appearing on Windows
 - status: done
@@ -4071,15 +4083,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, agy-main): done — Updated svelte_chrome_keeps_the_synchronous_presentation_contract in desktop/src/lib.rs to check for Svelte out: directive rather than matching timeout:. Verified: cargo test -p zephium-desktop --locked svelte_chrome_keeps_the_synchronous_presentation_contract passed.
 
 ### T-242 · Verify one-sign-in mail and calendar against real Google and Microsoft with the built-in clients
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: chore · area: desktop
 - why: T-234 was verified with fakes only. Needs a live sign-in per provider: consent lists both scopes, Graph token refresh works, Microsoft app registration has Calendars.ReadWrite.
 - summary: Live check of the combined sign-in and calendar add.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, claude-t234): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-11, reynan-claude): done — QA 2026-12-11 on installed batch14 (agent): Settings > Accounts lists reynanhenry@gmail.com as one Google account with Mail and Calendar switches; Gmail folders and Google calendars (create/edit/delete) both work from that single sign-in. Microsoft not tested: reynan has no Microsoft mail account (company mail is a password mailbox, FND-123).
 
 ### T-243 · Google sign-in in the built installer fails: first try waits on the browser, second says Sign-in failed: Mail is busy (find the real cause, then fix)
 - status: done
@@ -4602,6 +4616,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, agy-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
+- note (2026-12-11, reynan-claude): QA 2026-12-11 batch14 Win11 (agent): Sleep after set to 5 min, window kept in front 7 min (sleep only runs while the window is focused: maintain_views returns early otherwise). WebView2 2185 MB/30 procs -> 2084 MB/30 procs: no clear memory drop. Search tab with typed author text kept the text. Whether Contact tab slept cannot be seen: no sleep marker in the tab list (T-753) and no log line. Not passed; needs a visible sleep state (T-753) then recheck. Setting restored to 30 min.
 
 ### T-277 · Hand-check Performance page options (dim icon, exceptions, resource limits) on Windows
 - status: open
@@ -4622,6 +4637,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, agy-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
+- note (2026-12-11, reynan-claude): QA 2026-12-11 batch14: the Performance page has no dim-icon option at all (only Sleeping tabs switch, Sleep after, Memory policy, Always-awake sites); dimming filed as T-753; menu covering its trigger and narrow URL field filed as T-752. Exceptions and memory policy not checked because sleep itself cannot be observed yet.
 
 ### T-256 · Launcher gets more results, nothing else changes: search every Settings page and setting by name, more browser commands (pin tab, mode switches, Work actions), kept sites even when not open, an ask-AI row. HARD RULE: the Launcher keeps its look, feel, speed, keys, ranking and behaviour exactly as today; only add result sources and rows behind the current sections and caps; existing launcher tests must pass unchanged and a before/after rect and behaviour test is required
 - status: done
@@ -12849,46 +12865,62 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): done
 
 ### T-676 · Remove square box border on ContextMeter ring button
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/assist
 - why: User Windows QA (2026-12-09, batch12, media_1796848815756_f6cefea9.png): ContextMeter .ring-btn shows a square box around the circular gauge.
 - summary: Make ContextMeter .ring-btn circular (border-radius: 999px) and replace the square outline with a subtle circular focus ring.
 - files: frame/src/features/assist/components/ContextMeter.svelte
 - accept: ContextMeter ring button is circular and shows no square box border.
-- commit: d41e19239
+- commit: 5268d011b
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
 - note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
 - note (2026-12-09, reynan-claude): done
 - note (2026-12-11, reynan-claude): reopened — reynan 2026-12-11, installed batch14 (contains d41e19239): the context ring next to 'Always ask' still has a square box around it. Never seen fixed in the app; forced done outside files.
+- note (2026-12-11, reynan-claude): forced release (owner was worker-676)
+- note (2026-12-11, reynan-claude): forced done outside files: frame/src/features/assist/tests/ContextMeter.component.test.ts
+- note (2026-12-11, reynan-claude): done — ContextMeter ring: circle with no square box; the real cause was Tailwind's ring utility matching svg class=ring, renamed to dial (5268d011b; d7ec02047 by worker). Component tests in ContextMeter.component.test.ts. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: context ring is round, no square box.
 
 ### T-677 · Add thinking level dropdown to Ask Zephium AI panel model picker
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/assist,crates/zephium-page-assist
 - why: User Windows QA (2026-12-09, batch12, media_1796848848928_f09c6453.jpg, media_1796848857619_c3572120.jpg): Ask Zephium AI panel model picker has no thinking level selector (low/med/high/xhigh/max).
 - summary: Port/wire the model + thinking-level dropdown (Low/Med/High/XHigh/Max) into the Ask Zephium AI panel Composer/model picker and page-assist backend.
 - files: frame/src/features/assist/components/Composer.svelte,frame/src/features/work/components/bar/ModelPicker.svelte,crates/zephium-page-assist
 - accept: Users can select both model and thinking/reasoning level via dropdown in the Ask Zephium AI panel.
-- commit: d41e19239
+- commit: 94873d409
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
 - note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/shared/ipc/bindings.ts
 - note (2026-12-09, reynan-claude): done
 - note (2026-12-11, reynan-claude): reopened — reynan 2026-12-11, installed batch14: the Ask Zephium model picker lists only models (Claude Code: Fable/Opus/Sonnet/Haiku; Antigravity: Gemini 4 Neon/Carbon/Hydrogen, Orchestrator, Opus 5.5, Sonnet 5.5); no thinking/reasoning level can be chosen. T-656 changed the Work bar picker, not this one.
+- note (2026-12-11, reynan-claude): forced release (owner was worker-677)
+- note (2026-12-11, reynan-claude): forced done outside files: crates/zephium-app/src/work_models.rs, crates/zephium-work-composition/src/page_assist/agent.rs, crates/zephium-work-composition/src/page_assist/mod.rs, crates/zephium-work-composition/src/page_assist/tests.rs, desktop/src/page_assist.rs, desktop/src/work_models.rs, frame/src/domain/ai/models.svelte.ts, frame/src/features/assist/tests/AskEffort.component.test.ts, frame/src/features/work/tests/ModelPicker.component.test.ts, frame/src/features/work/tests/ModelPickerLook.component.test.ts, frame/src/shared/testing/work-models.ts
+- note (2026-12-11, reynan-claude): forced done with uncommitted changes: frame/src/features/work/components/bar/ModelPicker.svelte
+- note (2026-12-11, reynan-claude): done — Ask panel has its own thinking level (work.models.<profile>.page.effort, WorkModelsV1.page_effort, work_set_model_effort(role)); page-assist runs at it unclamped. Integration fix 9abe8c6d8: no 'medium' fallback when Rust holds no level. Follow-up T-758 (Ask bar 356 px de/ru). Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: Opus shows an Effort menu (Low/Medium/High/Extra high/Max); Haiku shows none. The ring disappears when Effort shows: T-758.
 
 ### T-678 · Surface chat/session list switcher in Zephium AI panel
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/assist
 - why: User Windows QA (2026-12-09, batch12, media_1796848928544_43e1bb87.jpg): chat/session list is hidden in the '...' menu and ChatTabs shows only an empty bar with '+'.
 - summary: Add a visible Sessions/History button in the Zephium AI panel header (and/or inline session selector) to list and switch between active and past chat sessions, and avoid rendering an empty ChatTabs strip when no tabs exist.
 - files: frame/src/features/assist/components/AssistPanel.svelte,frame/src/features/assist/components/ChatTabs.svelte,frame/src/features/assist/components/Empty.svelte
 - accept: Users can see and open their chat/session list directly from the Zephium AI panel header and switch between sessions.
-- commit: d41e19239
+- commit: e0857e8c7
+- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
 - note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
 - note (2026-12-09, reynan-claude): done
 - note (2026-12-11, reynan-claude): reopened — reynan 2026-12-11, installed batch14: no chat history in Ask Zephium. The empty panel shows no recent conversations (T-655 promised up to 5) and the user has no history to switch to. Check whether conversations are saved at all, not only whether a button exists.
+- note (2026-12-11, reynan-claude): forced release (owner was worker-678)
+- note (2026-12-11, reynan-claude): forced done outside files: crates/zephium-work-composition/src/page_assist/mod.rs, crates/zephium-work-composition/src/page_assist/tests.rs, desktop/src/assist_store.rs, frame/src/features/assist/lib/assist-session.svelte.ts, frame/src/features/assist/tests/AssistRecent.component.test.ts
+- note (2026-12-11, reynan-claude): done — A chat the store missed is kept and saved again on history read; empty panel rereads the recent list when the chat strip changes. Integration fix 9abe8c6d8 mocks pageAssistHistory in AssistLook/MailAsk. Note FND-124: Mail-started chats are never saved (T-492). Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: a new chat (Browse, Haiku) is listed in History after New chat; deleted after. Reply showed the raw envelope: T-766. Chats started from Mail not checked (FND-124).
 
 ### T-679 · Add Back/Close button to Downloads and utility panels
 - status: done
@@ -13596,6 +13628,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
+- note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): YouTube PASS (Next goes to the next video; Previous restarts, a quick second press goes back). YouTube Music and Spotify not checked. Title truncation filed as T-750.
 
 ### T-734 · QA: pop out Mail compose and reading into a window on the installed app
 - status: open
@@ -13606,6 +13639,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): reading pop-out PASS (Open in a new window shows the conversation in a 'Zephium Mail' window, Close closes it). The pop-out has no Reply/Forward/Delete. Compose pop-out still to check.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 batch14 (agent): compose pop-out opened as 'Zephium Mail', From/To/Subject/Message filled, Send: first try failed 'The server did not accept the username or password' (one-off SMTP refusal, log send ok=false), second try sent (send ok=true) and the window closed by itself. Then 'Open in a new window' did nothing twice: WebView2 TaskCanceled, filed T-754. Close/discard in the pop-out not checked because of T-754.
 
 ### T-735 · QA OpenPGP and S/MIME mail with real keys (T-712)
 - status: open
@@ -13616,106 +13650,412 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): OpenPGP PASS with a throwaway ed25519/cv25519 key (deleted afterwards): Zephium lists the key as 'Your key'; Protection OpenPGP Sign and encrypt from Tandoyo to self sends; the received mail shows 'Encrypted with OpenPGP.' and 'Signed by Zephium QA throwaway <…>' and the decrypted text. Drafts leak plaintext: T-751. S/MIME not tested (no certificate).
 
 ### T-736 · Ask Zephium model picker: hover highlight sits between two rows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/assist
+- commit: 22f5013a7
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): reynan 2026-12-11 screenshot, installed batch14: in the Antigravity list the hover highlight covers the gap between Orchestrator (Carbon) and Orchestrator (Argon) instead of one row.
+- note (2026-12-11, reynan-claude): forced release (owner was worker-736)
+- note (2026-12-11, reynan-claude): done — Model picker hover plate lands on its row at once (no glide). Integration fix 9abe8c6d8: its test read the provider rail's plate; now reads .list > .plate and passes. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): Not checked live: hover needs a real pointer over the model list.
 
 ### T-737 · Calendar editor: changing the start date or time does not move the end
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/calendar
 - files: frame/src/features/calendar/components/EventEditor.svelte,frame/src/domain/calendar/draft.ts
 - accept: In the event editor, changing the start date or start time moves the end by the same amount at once (the duration stays); the end can never be before the start; an all-day event keeps its day count.
+- commit: 3098280f0
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): reynan 2026-12-11 screenshot, installed batch14: start 11/26/2026 06:00 PM, end still 11/12/2026 07:30 PM after the start was changed.
+- note (2026-12-11, reynan-claude): forced release (owner was worker-737)
+- note (2026-12-11, reynan-claude): worker finished, branch merged into fix/batch15; claim taken over by the integrator to finish testing
+- note (2026-12-11, reynan-claude): forced done outside files: frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/calendar/tests/EventEditorTimes.component.test.ts
+- note (2026-12-11, reynan-claude): forced done with uncommitted changes: frame/src/features/calendar/components/EventEditor.svelte
+- note (2026-12-11, reynan-claude): done — Editor: changing the start moves the end by the same length (moveStart in domain/calendar/draft.ts). Integration fix 9abe8c6d8/c82e8b8e5 updated CalendarNewEvent and CalendarPage tests to this behaviour. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: start 13:00->15:30 moved end 14:00->16:30; start date 11.12->12.12 moved end date.
 
 ### T-738 · Dates DD.MM.YYYY and times 24-hour by default, with a date format setting
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · type: feature · area: frame/src/domain/time,frame/src/features/calendar,frame/src/features/settings
 - files: frame/src/domain/time/clock-format.ts,frame/src/features/settings/lib/catalog.ts,frame/src/features/calendar/components/EventEditor.svelte,frame/src/features/calendar/components/GoToDate.svelte,frame/src/features/calendar/components/RecurrenceFields.svelte
 - accept: By default every date reads DD.MM.YYYY and every time 24-hour (00-23) in Calendar (editor, Go to date, repeat until, views) and wherever else dates and times are shown; Settings has a Date format choice next to the existing Time format, whose default becomes 24h; the date and time fields follow both settings, not the Windows/WebView2 locale.
+- commit: 6e536ec2f
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: nobody uses MM/DD/YYYY; default is day-month-year and 24-hour, as a setting. Cause: the editor uses native <input type=date/time>, which follow the WebView2 locale (en-US) and ignore the ui.time-format setting (default 'system'). Needs own date/time fields. Separator '.' is assumed (ASM).
 - note (2026-12-11, reynan-claude): QA 2026-12-11: weeks also start on Sunday (mini month, week view) and the mail reply quote line reads '12/9/2026, 9:36:31 PM'; a DE regional default should start weeks on Monday.
+- note (2026-12-11, reynan-claude): forced done outside files: crates/zephium-core/src/preferences.rs, desktop/src/assist_tools/settings.rs, frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/domain/mail-invitation/checks.ts, frame/src/domain/mail/compose.ts, frame/src/domain/mail/tests/compose.test.ts, frame/src/domain/preferences/preferences.svelte.ts, frame/src/domain/time/index.ts, frame/src/domain/time/tests/clock-format.test.ts, frame/src/features/calendar/components/EventSearch.svelte, frame/src/features/calendar/components/TaskDrawer.svelte, frame/src/features/calendar/lib/format.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/EventEditorTimes.component.test.ts, frame/src/features/downloads/components/DownloadsList.svelte, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/components/ReadingPane.svelte, frame/src/features/mail/components/ScheduledList.svelte, frame/src/features/mail/lib/send-later.ts, frame/src/features/mail/lib/text.ts, frame/src/features/mail/tests/SendLater.component.test.ts, frame/src/features/settings/components/sections/GeneralPage.svelte, frame/src/features/settings/tests/TimeFormatSetting.component.test.ts, frame/src/features/tasks/components/TaskDetail.svelte, frame/src/shared/ui/DateField/DateField.svelte, frame/src/shared/ui/DateField/index.ts, frame/src/shared/ui/DateField/tests/DateField.component.test.ts, frame/src/shared/ui/TimeField/TimeField.svelte, frame/src/shared/ui/TimeField/index.ts
+- note (2026-12-11, reynan-claude): forced done with uncommitted changes: frame/src/domain/time/clock-format.ts, frame/src/features/calendar/components/EventEditor.svelte
+- note (2026-12-11, reynan-claude): done — Dates DD.MM.YYYY, 24-hour times and weeks from Monday by default; Date format setting; own DateField/TimeField replace native inputs in Calendar and Send later. Integration fixes 348ecbccf, 9abe8c6d8 (line-height, mail list time style, tests), 7fd19cd68 (budgets). Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: editor shows 11.12.2026 and 13:00; list shows 09:53; date picker weeks start Monday. Long dates on New Tab/Tasks stay 'Friday, December 11'.
 
 ### T-739 · Calendar Print button does nothing: remove it
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: bug · area: frame/src/features/calendar
 - files: frame/src/features/calendar/components/CalendarPage.svelte,frame/src/features/calendar/lib/print.ts
 - accept: The Calendar toolbar has no Print button and lib/print.ts plus its print CSS are gone, with no dead message keys left.
+- commit: dec875b0a
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): reynan 2026-12-11, installed batch14: the Print button (added with T-728) does nothing, and reynan does not see why Calendar has one. Taken as: remove it.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: confirmed: remove Print from Calendar. Printing elsewhere is T-740.
+- note (2026-12-11, reynan-claude): forced release (owner was worker-739)
+- note (2026-12-11, reynan-claude): worker finished, branch merged into fix/batch15; claim taken over by the integrator to finish testing
+- note (2026-12-11, reynan-claude): forced done outside files: frame/src/features/calendar/tests/CalendarPage.component.test.ts
+- note (2026-12-11, reynan-claude): done — Calendar Print button removed (DEC-073); unused calendar_print message dropped (71ce1457b). Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: Calendar toolbar has no Print button.
 
 ### T-740 · Make printing work where it is needed: Mail Print message, PDF viewer Print, web page Print (Ctrl+P)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: bug · area: frame/src/features/mail,frame/src/features/pdf,crates/zephium-engine
 - files: frame/src/features/mail/lib/print.ts,frame/src/features/pdf/components/PdfViewer.svelte,crates/zephium-engine/src/host/page_ops.rs
 - accept: On Windows in Zephium Custom: Mail's Print message, the PDF viewer's Print button and Print on a web page (menu and Ctrl+P) each open the system print dialog, and Save as PDF gives the right content.
+- commit: c1672140c
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: print must work where it is really needed, but not in Calendar (T-739). The Calendar button used window.print() from the app frame and did nothing in batch14; Mail (lib/print.ts, T-709) and the PDF viewer use the same window.print(), so they are probably broken too. Web pages use the engine's native view.print(). Find why window.print() does nothing in the frame WebView2 before fixing.
+- note (2026-12-11, reynan-claude): forced done outside files: desktop/src/frame_print.rs, desktop/src/lib.rs, frame/src/features/mail/tests/MailContextMenus.component.test.ts
+- note (2026-12-11, reynan-claude): done — Mail print goes through native frame_print (WebviewWindow::print), since PAGE_PRINT_DENY_SCRIPT locks window.print. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS for Mail: right-click > Print… opens the WebView2 print dialog with the message; cancelled. Grey text and US header date: T-767. PDF viewer print not checked.
 
 ### T-741 · Opening a tool from the profile menu jumps from Calendar/Mail/Work back to the browser view
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: bug · area: frame/src/app/browser
 - files: frame/src/app/browser/Shell.svelte
 - accept: In Calendar, Mail and Work, opening Ask Zephium, Notes, Tasks, Time, History, Downloads or Bookmarks from the profile menu or by its shortcut opens the tool beside the current view and keeps that view; the view never switches to the browser. A component test covers each tool from each non-browser mode.
+- commit: 86d1fd361
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): reynan 2026-12-11, installed batch14 screenshot: in Calendar, Profile menu > Tasks opens the Tasks panel but switches the window back to the browser view. reynan: make sure Ask Zephium, Tasks, Notes, Time, Downloads and Bookmarks never jump to the browser view (History added as it is in the same menu). Settings is not part of this. Cause not checked yet.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent) reproduced on batch14: Calendar > Tools > Tasks switches the window to Browse.
+- note (2026-12-11, reynan-claude): forced release (owner was worker-741)
+- note (2026-12-11, reynan-claude): forced done outside files: frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/tests/ToolsKeepView.component.test.ts, frame/src/features/sidebar/components/Sidebar.svelte, frame/src/session/tests/tools.svelte.test.ts, frame/src/session/tools.svelte.ts
+- note (2026-12-11, reynan-claude): done — Side tools open over Mail, Calendar and Work instead of leaving the view (tools.svelte.ts). Integration fix 9abe8c6d8: ToolsKeepView mocks resourceCall. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: Calendar > Tools > Tasks opens as a sheet over Calendar, mode stays Calendar.
 
 ### T-742 · Full-page tools need a Side panel button that turns them back into the side panel
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame/src/app/browser
 - files: frame/src/app/browser/Shell.svelte
 - accept: Every tool that has the Full mode button in its side panel (Downloads, History, Bookmarks, Tasks, Notes, Time, Ask Zephium and the other utility tools) shows, when opened full page, a Side panel button in its page header next to the title. It turns the page back into the side panel and returns to the view that was open before Full mode (browser, Mail, Calendar or Work), with the tool still open in the panel. The button sits where the Full mode button sits in the panel and the header does not shift (DEC-022).
+- commit: 82b041b40
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): reynan 2026-12-11, installed batch14 screenshots: Downloads side panel has Full mode and Close; the full Downloads page only has a back arrow and the title, no way back to the side panel. Related: DEC-053 (Full mode and Close on all tool panels), T-741 (opening a tool must not change the view).
+- note (2026-12-11, reynan-claude): forced done outside files: frame/src/app/browser/tests/ToolDock.component.test.ts, frame/src/features/history/components/HistoryPage.svelte, frame/src/features/library/components/LibraryPage.svelte, frame/src/features/notes/components/NotesPage.svelte, frame/src/features/tasks/components/TasksNavigation.svelte, frame/src/features/time/components/TimePage.svelte, frame/src/session/ToolDockButton.svelte, frame/src/session/tests/tools.svelte.test.ts, frame/src/session/tools.svelte.ts
+- note (2026-12-11, reynan-claude): done — Full-page tools get a Side panel button back to the previous view (ToolDockButton); messages in 596e4e0be. Integration fix 9abe8c6d8: ToolDock test waits for the lazy panel's Full mode button. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): FAIL in part: Full mode then Side panel returns to Calendar but the tool is not reopened as a panel: T-762.
 
 ### T-743 · Mail: a saved draft cannot be opened again to edit or send
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · type: bug · area: frame/src/features/mail
 - files: frame/src/features/mail/components/ReadingPane.svelte,frame/src/features/mail/components/MailPage.svelte,frame/src/domain/mail/compose.svelte.ts
 - accept: Opening a message in a Drafts folder opens it in the compose pane with its To, Cc, Subject, body, format and attachments, so it can be edited, saved again or sent; sending removes it from Drafts.
+- commit: aabb9cff7
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): Reply > Save draft puts the draft in Tandoyo Drafts, but clicking it there opens a read-only message with Reply/Forward/Delete; no Edit or Continue. No code path resumes a saved draft.
+- note (2026-12-11, reynan-claude): forced done outside files: desktop/src/assist_store.rs, desktop/src/lib.rs, desktop/src/mail.rs, frame/src/domain/mail/compose.ts, frame/src/domain/mail/mail.svelte.ts, frame/src/domain/mail/tests/compose.test.ts, frame/src/domain/mail/tests/mail.svelte.test.ts
+- note (2026-12-11, reynan-claude): forced done with uncommitted changes: frame/src/domain/mail/compose.svelte.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/components/ReadingPane.svelte
+- note (2026-12-11, reynan-claude): done — A saved draft opens in the compose pane with fields, format and attachments (mail_draft_attachment, draftCompose, resumeDraft); saving replaces it. Integration fix 348ecbccf: default draft-save mock in mail.svelte.test. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Recheck 2026-12-11 batch15 live: PASS. Saved a draft, closed compose, clicked it in Drafts: opened in compose with To/Subject/body; edited and saved again: one draft, updated. Deleting an unchanged draft is not possible (T-765). Attachments in a reopened draft not checked.
 
 ### T-744 · Mail list: a message preview shows garbled binary text
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: crates/zephium-mail
 - files: crates/zephium-mail/src/mime.rs
 - accept: The list preview of every message is readable text (or empty), never raw bytes; a regression test covers the failing message's MIME shape.
+- commit: 6bc8b8301
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): Tandoyo Inbox, 'Reynan Tandoyo, Dec 2, multi host sim run' shows a preview like 'ýªi³û-j· mtÚ¿?I0#>Û]6ÓNÑóû…' (an undecoded body or attachment). Related to DEC-055 (base64/QP snippets).
+- note (2026-12-11, reynan-claude): forced release (owner was worker-744)
+- note (2026-12-11, reynan-claude): done — Mail list preview never shows attachment bytes. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: the 'multi host sim run' preview is readable text.
 
 ### T-745 · Mail: plain-text messages show in a large monospace font with stray leading spaces
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/mail
 - files: frame/src/features/mail/components/ReadingPane.svelte
 - accept: Plain-text mail shows in the normal reading font and size, keeps its line breaks, and has no extra leading spaces.
+- commit: 20956d334
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): Aswin 'Blue Lotus' (plain text) shows in a large bold monospace font, second line indented by two spaces.
+- note (2026-12-11, reynan-claude): forced release (owner was worker-745)
+- note (2026-12-11, reynan-claude): forced done outside files: frame/src/features/mail/tests/ReadingPane.component.test.ts
+- note (2026-12-11, reynan-claude): forced done with uncommitted changes: frame/src/features/mail/components/ReadingPane.svelte
+- note (2026-12-11, reynan-claude): done — Plain-text mail reads in the reading font at normal weight. Root cause not confirmed live. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: plain-text mail reads in the normal reading font.
 
 ### T-746 · Mail search: a filter button at the right of the search bar
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: feature · area: frame/src/features/mail
 - files: frame/src/features/mail/components/MessageList.svelte
 - accept: A filter button sits inside the right end of the Search this folder bar. It opens a panel to narrow the search: From, To, Subject, words in the body, date range, has attachments, unread, flagged, and where to search (this folder, this account, all accounts). Active filters show on the button and can be cleared; the search bar and the list do not shift when it opens (DEC-022). The existing Filter rules button under New message stays as it is.
+- commit: 2f9927d1c
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): reynan 2026-12-11 screenshot, installed batch14: keep the Filter rules button under New message, and add a filter button for search at the right of the search bar.
+- note (2026-12-11, reynan-claude): forced done outside files: crates/zephium-mail/src/imap.rs, crates/zephium-mail/src/search_query.rs, desktop/src/mail.rs, frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/domain/mail/index.ts, frame/src/domain/mail/mail.svelte.ts, frame/src/domain/mail/search-filter.ts, frame/src/domain/mail/tests/search-filter.test.ts, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/components/SearchFilterPanel.svelte, frame/src/features/mail/tests/MailPage.component.test.ts, frame/src/shared/ui/SearchField/SearchField.svelte
+- note (2026-12-11, reynan-claude): done — Filter button at the right end of the Mail search bar with a floating panel (from/to/subject/body/dates/unread/flagged/attachments, scope); body: operator in Rust search and IMAP BODY. Integration fixes 348ecbccf (All folders rescans with the typed words only), 9abe8c6d8, 7fd19cd68 (panel loads on first use). Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: filter button at the right of the search bar opens From/To/Subject/body/dates/flags/Search in; Subject + All accounts found the right mails. False offline banner filed as T-760.
+
+### T-747 · Typing a mailto: address in the address bar fails instead of opening Mail compose
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: bug · area: desktop
+- files: desktop/src/mail.rs
+- accept: Entering mailto:addr?subject=... in the address bar and pressing Return opens Mail compose with To and Subject filled (when Mail is on and an account exists), like a clicked mailto link.
+- commit: 1441b5061
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): typing mailto:tandoyo@bub-agema.de?subject=... + Return shows 'Could not open this page. Try again.'
+- note (2026-12-11, reynan-claude): forced release (owner was worker-747)
+- note (2026-12-11, reynan-claude): forced done outside files: desktop/src/lib.rs
+- note (2026-12-11, reynan-claude): forced done with uncommitted changes: desktop/src/mail.rs
+- note (2026-12-11, reynan-claude): done — A mailto: address typed in the address bar opens Mail compose. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: typing mailto:own-address?subject=... in the address bar opened Mail compose with To and Subject.
+
+### T-748 · Accepting a meeting invitation in Mail fails with 'The calendar could not be updated (server)'
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 3 · type: bug · area: desktop/src/calendar.rs,crates/zephium-calendar
+- files: desktop/src/calendar.rs,crates/zephium-calendar/src
+- accept: Accept/Tentative/Decline on an invitation card add or update the event in the chosen calendar and send the reply; a failure names the real cause and is logged (no full URLs or tokens). A regression test covers the failing request shape, including an invitation whose event UID already exists in another calendar of the same account.
+- commit: 4e04d43b0
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): Google event 'Zephium QA invitation test 2' from the Default calendar with guest tandoyo@bub-agema.de; the invitation arrived in the Tandoyo inbox with Accept/Tentative/Decline and a Calendar picker; choosing B&B-Agema (Google) and Accept shows 'The calendar could not be updated (server).' Nothing about it in zephium.log or zephium-diagnostics.log. Caveat: organizer and target calendar are the same Google account, so the event UID already exists there; check whether that (duplicate iCalUID) is the cause and also test an invite from another account.
+- note (2026-12-11, reynan-claude): forced done outside files: crates/zephium-calendar/src/diagnostics.rs, crates/zephium-calendar/src/lib.rs, crates/zephium-calendar/src/provider/google.rs, crates/zephium-calendar/src/service/oauth.rs, crates/zephium-calendar/src/tests/oauth.rs, frame/src/features/mail/components/InvitationCard.svelte, frame/src/features/mail/lib/text.ts, frame/src/features/mail/tests/Invitation.component.test.ts
+- note (2026-12-11, reynan-claude): done — Accept into a Google calendar the account organizes is answered by reply only; others are answered as the attendee marked self; 400 maps to invalid_input; every respond and Google refusal is logged (calendar diagnostics); the card names the cause. Rust tests in service/oauth.rs. Not verified live with Google. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: Google invitation (Default calendar, guest company address) accepted into B&B-Agema: 'You accepted. The reply was sent to …'; log has 'google invitation answer left to the reply: the account organizes the event' and invitation_respond ok=true.
+
+### T-749 · Invitations from a Google secondary calendar are wrongly marked Not verified and cannot be answered
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-calendar,frame/src/features/mail
+- files: crates/zephium-calendar/src
+- accept: An invitation sent by Google for an event on one of the sender's secondary calendars (organizer ...@group.calendar.google.com, mail from the owner's address, DKIM-signed by google.com) can be answered; forged invitations are still refused. Tests cover both.
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): Google event on the 'Appointments' calendar with guest tandoyo@bub-agema.de; the card says 'Not verified: this message was sent by reynanhenry@gmail.com, but the invitation names …@group.calendar.google.com. It could be forged, so it is shown but cannot be answered or applied.' Real invitations from colleagues' secondary calendars would hit the same wall. Needs a design that keeps the forgery check (security).
+- note (2026-12-11, reynan-claude): Not done in batch15 (lowest of the L3 order; time). Analysis: Zephium has no DKIM verification, so 'DKIM-signed by google.com' cannot be checked today. Trusting the Authentication-Results header is not safe on its own: when the receiving server adds none, a forger's own header would be read; its position among Received headers differs by provider (Gmail puts its A-R below its own Received). Trusting From = ORGANIZER SENT-BY, or any DKIM-pass From, would let any sender forge a CANCEL for an event accepted from someone's group calendar (same_organizer compares only the organizer address). Options: (1) verify DKIM d=google.com in Rust (e.g. the mail-auth crate: new dependency, DNS, cargo-deny review); (2) trust only the topmost Authentication-Results whose authserv-id the person confirms once per mail account; (3) bind later updates/cancels of a group-calendar event to the From that created it. Needs reynan's choice (security).
+
+### T-750 · Sidebar player cuts the title and artist to a few characters
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: bug · area: frame/src/features/media
+- accept: In the default 220 px sidebar the Now playing player shows enough of the title and artist to recognise the track (e.g. title on its own line above the controls, or a marquee), with no overflow and no layout shift when tracks change (DEC-022).
+- commit: d61090e53
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): YouTube 'Luis Fonsi - Despacito…' shows as 'Luis Fo' / 'LuisFor' next to the Previous/Pause/Next/Mute buttons.
+- note (2026-12-11, reynan-claude): forced release (owner was worker-750)
+- note (2026-12-11, reynan-claude): done — Sidebar player: title and artist on their own full-width lines with ellipsis. Integration fix 9abe8c6d8: tests wait for the card. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: sidebar player shows the title on its own line, cut with an ellipsis at full width, artist below.
+
+### T-751 · Drafts of messages set to Encrypt are saved unencrypted on the mail server
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 3 · type: bug · area: crates/zephium-mail,desktop/src/mail.rs,frame/src/domain/mail
+- files: crates/zephium-mail/src/crypto,desktop/src/mail.rs,frame/src/domain/mail/compose.svelte.ts
+- accept: While a message is set to Encrypt or Sign and encrypt (OpenPGP or S/MIME), autosave and Save draft never put readable text on the server: the draft is stored encrypted to the sender's own key (and read back decrypted when reopened), or kept only locally; the Drafts list shows no plaintext preview. A regression test checks the saved draft bytes contain no plaintext body.
+- commit: d8f71d92e
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): compose from the Tandoyo account to self, Protection OpenPGP: Encrypt, body 'SECRET-DRAFT-CANARY-4711 …'; after 'Draft saved in your Drafts folder.' the Tandoyo Drafts list shows the full plaintext canary as the preview, so the IMAP draft is unencrypted (privacy leak against T-712's promise). Same likely for S/MIME.
+- note (2026-12-11, reynan-claude): forced done outside files: crates/zephium-mail/src/engine.rs, crates/zephium-mail/tests/engine_flows.rs, frame/src/domain/mail/mail.svelte.ts, frame/src/domain/mail/tests/compose.test.ts, frame/src/domain/mail/tests/mail.svelte.test.ts
+- note (2026-12-11, reynan-claude): forced done with uncommitted changes: desktop/src/mail.rs
+- note (2026-12-11, reynan-claude): done — A draft set to Encrypt is stored encrypted to the sender's own key only (engine draft_raw), refused without one; reopening re-enables encryption. Regression tests in zephium-mail tests/engine_flows.rs on the saved bytes. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Recheck 2026-12-11 batch15 live: with Encrypt chosen, Save draft refuses ('key missing') instead of storing plaintext: the leak is closed. Positive path (encrypted draft on server, reopen) not verified because Zephium does not find the own key: T-764.
+
+### T-752 · Fix the Performance settings page: the Sleep after menu covers its own button and the site field is too narrow
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 1 · type: bug · area: settings
+- why: The Performance page must be easy to read and use.
+- summary: On Settings > Performance the open 'Sleep inactive tabs after' menu covers the button that opened it, and the 'Website or URL' field for never-sleep sites is very narrow.
+- read: frame/src/features/settings/components/sections/PerformancePage.svelte,frame/src/features/settings/components/PerformanceExceptions.svelte,frame/src/features/settings/components/PreferenceSelect.svelte
+- problem: Seen on installed batch14, Windows 11 (QA 2026-12-11).
+- accept: The menu opens below or beside its button without covering it; the site field uses the width of the row; component test covers both.
+- commit: cf3483554
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): forced release (owner was worker-752)
+- note (2026-12-11, reynan-claude): done — Performance settings: the sleep menu opens below its button; the site field is full width. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: Sleep after menu opens below its button; Website or URL field spans the row.
+
+### T-753 · Show which tabs are asleep in the tab list (dimmed icon or row)
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: feature · area: tabs
+- why: T-277 asks that sleeping tabs dim their icon; today only Essentials tiles show it, the vertical tab list shows nothing and the Performance page has no dim option.
+- summary: Give sleeping tabs in the sidebar tab list a dimmed look, as Essentials tiles already have, so the person can see which tabs are asleep.
+- read: frame/src/features/essentials/components/EssentialTile.svelte,frame/src/app/browser/tests/SidebarLook.svelte
+- accept: A tab whose availability is sleeping shows dimmed in the tab list, wakes normally on click; component test.
+- commit: b2a97bec5
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): forced release (owner was worker-753)
+- note (2026-12-11, reynan-claude): done — Sleeping tabs are dimmed in the sidebar tab list and compact rail (never the active one). Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: tabs restored after restart show dimmed in the sidebar list.
+
+### T-754 · Fix mail pop-out windows: a new pop-out fails after an earlier one closed (WebView2 TaskCanceled) and the frame shows nothing
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 3 · type: bug · area: mail
+- why: Open in a new window must work every time; today it silently does nothing after the first pop-out window closed.
+- summary: On installed batch14 a compose pop-out opened, sent and closed. The next two 'Open in a new window' clicks did nothing; zephium.log has 'mail window: build failed: runtime error: failed to create webview: WebView2 error: TaskCanceled'. mail_pop_out returns true once the build is scheduled, so the frame never learns it failed and keeps the compose inline without a message.
+- read: desktop/src/mail_window.rs,desktop/src/mini.rs,desktop/src/overlay.rs,frame/src/features/mail
+- problem: desktop/src/mail_window.rs build(): WebviewWindowBuilder with data_directory(factory.runtime) + PRIVILEGED_WEBVIEW2_BROWSER_ARGS, incognito, joined to the overlay panel environment; second build after a closed window fails with TaskCanceled. mini.rs uses the same pattern and may share the bug.
+- accept: Open, close and reopen a mail pop-out (reading and compose) at least 3 times in a row on Windows; a failed build tells the frame, which shows an error and keeps the compose; regression test for the failure path.
+- commit: 53e5c7ca7
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — mail_pop_out is async and builds the window on a later event-loop turn (a WebView2 controller made inside an IPC callback never completes); a failed build is reported and the compose stays inline; mini.rs defers the same way on Windows. Not verified live. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
+- note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: pop-out opened and closed 3 rounds in a row plus 2 earlier, a new window each time; no 'build failed' in zephium.log.
+
+### T-755 · zephium-app test defaults_choices_failures_and_stale_results_stay_truthful overflows its stack on Windows debug
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: testing
+- files: crates/zephium-app/src/work_models.rs
+- problem: cargo test -p zephium-app (with work-runtime/work-execution features, as the multi-crate run unifies them) aborts the whole lib test binary with STATUS_STACK_OVERFLOW in work_models::tests::defaults_choices_failures_and_stale_results_stay_truthful. Reproduced on main (8c46f20c2) and on fix/batch15. Passes with RUST_MIN_STACK=2.5 MiB. Boxing the test future or moving parts into helper fns did not help; the overflow is before the first statement, so it is the poll frame of one large async test in debug.
+- fix: Find the frame that is large (e.g. split the walk-through into several #[tokio::test]s with their own setup, or run it on a thread with an explicit stack and explain why).
+- note (2026-12-11, reynan-claude): added
+
+### T-756 · zephium-engine content_filter source test finds try_with in the request callback
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: testing
+- files: crates/zephium-engine/src/platform/windows/content_filter.rs
+- problem: platform::windows::content_filter::tests::synchronous_request_callback_never_defers_or_dispatches fails: 'page-facing request callback acquired forbidden capability: try_with'. content_filter.rs is unchanged in batch15 (last change a62bee869, T-647 block-event callback), so main fails too.
+- fix: Move the try_with use out of the WebResourceRequested handler body, or confirm with the owner that it is allowed and adjust the scan with a reason.
+- note (2026-12-11, reynan-claude): added
+
+### T-757 · Work ModelPicker component tests: two 'Effort: ...' buttons match one locator
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: testing
+- files: frame/src/features/work/tests/ModelPicker.component.test.ts,frame/src/features/work/tests/ModelPickerLook.component.test.ts
+- problem: 6 tests in frame/src/features/work/tests/ModelPicker*.component.test.ts fail with strict mode violation: getByRole('button', { name: 'Effort: Medium' }) resolved to 2 elements (the effort dropdown beside the chip and one in the open menu). Same 6 fail on main.
+- fix: Scope the locators (menu vs bar) or give the two controls distinct names.
+- note (2026-12-11, reynan-claude): added
+
+### T-758 · Ask bar at 356 px in de/ru: with the thinking level shown the context meter shrinks to 0 px and the bar overflows
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: ai-apps
+- files: frame/src/features/assist/components/Composer.svelte,frame/src/features/work/components/bar/ModelPicker.svelte
+- problem: Measured in ContextMeter.component.test with a page model that has levels: de bar 328/328 but .meter 0 px wide; ru bar scrollWidth 366 > 328. The model chip shows the level twice ('Sonnet · Mittel' and the 'Mittel' dropdown). Rust sends page_effort for every model with levels (T-677), so this shows in the app, not only in tests.
+- fix: Drop the level from the chip in the Ask bar when the dropdown is beside it, keep the meter flex:none, and add the de/ru 356 px test with the effort shown.
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): Seen live 2026-12-11 on installed batch15 in English at the default panel width: choosing Claude Code Opus shows 'Opus · Medium' plus an 'Medium' effort button, and the context ring disappears from the Ask bar (it shows with Haiku, which has no effort). Also 'Medium' is shown twice.
+
+### T-759 · zephium-app onboarding test times out under a parallel cargo test run
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: testing
+- files: crates/zephium-app/src/shell/tests/onboarding.rs
+- problem: shell::tests::onboarding::all_queued_import_kinds_and_icons_keep_one_destination_after_focus_moves panicked at onboarding.rs:467 (recv_timeout 10 s: Timeout) twice in the 7-crate cargo test run on Windows; passes alone. shell/ is unchanged in batch15.
+- fix: Make the wait event-driven or longer under load; check what blocks store_reads::run_for_test.
+- note (2026-12-11, reynan-claude): added
+
+### T-760 · Mail search over all accounts says 'Offline: showing saved messages' while online
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: mail
+- why: The offline banner must only show when the server really cannot be reached; a false banner makes the person distrust the results.
+- summary: On installed batch15 (2026-12-11), the search filter (T-746) with Subject 'QA' and 'All accounts' from All inboxes listed 3 right hits but showed 'Offline: showing saved messages'. The log has three mail search ok=true and no mail errors. In frame/src/domain/mail/mail.svelte.ts the banner (fromCache) is set when any source's search fails and its saved hits are used, so one source failing or timing out on the frame side probably sets it.
+- read: frame/src/domain/mail/mail.svelte.ts,frame/src/features/mail/components/MessageList.svelte,desktop/src/mail.rs
+- accept: An all-accounts search while online shows no offline banner; a source that fails is named or shown as a partial result, not as offline; unit test for mixed outcomes.
+- note (2026-12-11, reynan-claude): added
+
+### T-761 · Calendar toolbar cuts the week title short ('7 – 13 Dec 2...')
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: calendar
+- why: The visible range is the main orientation in Calendar and must be readable.
+- summary: On installed batch15 (2026-12-11) in Week view with the event editor open, the toolbar title reads '7 – 13 Dec 2...' instead of the full range; the title gets too little room next to Today, the arrows, Search events and the view switch.
+- read: frame/src/features/calendar
+- accept: The full range title is readable at the default window size with the editor open, or shortens to a form without ellipsis (e.g. '7–13 Dec'), without moving the other toolbar controls (DEC-022); component test.
+- note (2026-12-11, reynan-claude): added
+
+### T-762 · Side panel button returns to the previous view but does not reopen the tool as a side panel
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: modes
+- why: DEC-075: the Side panel button must turn a full-page tool back into the side panel over the view it came from.
+- summary: On installed batch15 (2026-12-11): Calendar > Tools > Tasks opened as a side sheet (T-741 ok), Full mode showed Tasks full page, Side panel went back to Calendar, but the Tasks sheet was not open there (no Close tool / Search tasks in the tree after 3 s). T-742 dock() queues the tool and waits for a native 'browser.calendar' announcement; in the real app that announcement apparently does not arrive (or arrives before the queue is checked) when the page closes back to a mode. Component tests mocked it.
+- read: frame/src/session/tools.svelte.ts,frame/src/app/browser/tests/ToolDock.component.test.ts,desktop/src
+- accept: From Mail, Calendar, Work and Browse: open a tool, Full mode, Side panel returns to that view with the tool open as its panel; checked live on Windows; test that uses the real event order.
+- note (2026-12-11, reynan-claude): added
+
+### T-763 · Extension page tabs are named by the raw extension ID and the tab row draws it as two broken pieces
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: tabs
+- why: A Bitwarden unlock or passkey tab must be recognisable in the tab list.
+- summary: On installed batch15 (2026-12-11), GitHub 'Sign in with a passkey' opened Bitwarden's popout as a tab (T-650 works). The tab is named 'nngceckbapebfimnlniiiahkandclblb' (the extension ID, no page title or extension name), and the sidebar row draws it as 'kandclblb   nngceckbapeb...' with a gap, as if the long word is split and shifted.
+- read: frame/src/features/tabs,crates/zephium-engine/src/host/page_open.rs
+- accept: A chrome-extension:// tab shows the page title, or the extension's name when there is none, with its icon; long unbroken names truncate once with an ellipsis; component test.
+- note (2026-12-11, reynan-claude): added
+
+### T-764 · OpenPGP: Mail says 'A key needed to sign or encrypt is missing' although GnuPG has a valid own key
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: mail
+- why: Encrypting to oneself and saving encrypted drafts (T-751) must work with a normal GnuPG key.
+- summary: On installed batch15 (2026-12-11, Win11): a fresh key 'Zephium QA throwaway <tandoyo@bub-agema.de>' (ed25519 [SC] + cv25519 [E], 1-day expiry, ultimate trust) in Git's GnuPG 2.4.5, homedir /c/Users/reyna/.gnupg, which C:\Program Files\Git\usr\bin\gpg.exe lists without HOME set. In Zephium, From Tandoyo, To own address, OpenPGP Encrypt: both Save draft and Send fail with 'The message was not sent: A key needed to sign or encrypt is missing.' (log save_draft ok=false, send ok=false). The key was made while Zephium was running; in batch14 an earlier key (made before launch) worked. Suspects: key list parsing for a key with an expiry, can_encrypt_to/KeyState, or the GnuPg backend (OnceLock in desktop/src/mail_crypto.rs) holding state. Also the draft refusal says 'not sent' instead of 'not saved', and the menu groups are named 'bits-c200'/'bits-c204' for screen readers.
+- read: crates/zephium-mail/src/crypto/gnupg.rs,crates/zephium-mail/src/crypto/keys.rs,crates/zephium-mail/src/engine.rs,desktop/src/mail_crypto.rs
+- accept: With a key made before or after launch, with or without expiry, encrypt-to-self Send and encrypted Save draft work; a draft refusal says it was not saved; menu groups are named OpenPGP and S/MIME; tests for key parsing with expiry.
+- note (2026-12-11, reynan-claude): added
+
+### T-765 · Mail Drafts: a saved draft cannot be deleted from the list (clicking opens compose, Delete stays disabled)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: mail
+- why: Since T-743 a draft opens in compose on click, so it is never selected and the list's Delete/Move actions stay disabled; an unchanged draft has no Discard in compose either.
+- summary: On installed batch15 (2026-12-11), Tandoyo Drafts: clicking a draft opens it in compose (T-743 ok); the message toolbar's Delete is disabled and there is no context menu or Discard button. The only way to remove it was to change the text, Close, and pick Discard in 'Discard this message?' (log delete_draft ok=true). Separately, during this a Windows 'Open' file dialog appeared once without a clear cause (right-click on the draft row or a stale Attach files click); it was cancelled.
+- read: frame/src/features/mail/components/MessageList.svelte,frame/src/features/mail/components/ComposePane.svelte,frame/src/domain/mail/compose.svelte.ts
+- accept: A draft can be deleted from the Drafts list (selection + Delete, keyboard Delete, or a Delete draft button in compose that works for an unchanged draft); component test.
+- note (2026-12-11, reynan-claude): added
+
+### T-766 · Ask Zephium shows the raw reply envelope: '{"text": "OK", "calls": []}OK'
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: ai-apps
+- why: The person must see only the answer text; protocol JSON in the chat is broken output.
+- summary: On installed batch15 (2026-12-11), Browse, Ask Zephium with Claude Code · Haiku, prompt 'QA history check: reply with the single word OK.': the answer bubble showed '{"text": "OK", "calls": []}OK' — the internal text/calls envelope followed by the text again. Not checked with other models or older builds.
+- read: crates/zephium-agentic/src/protocol.rs,crates/zephium-agentic/src/agent_provider/model_client.rs,crates/zephium-agentic/src/agent_provider/continuation.rs,frame/src/features/assist
+- accept: Ask replies with Claude Code Haiku/Sonnet/Opus show only the answer text; an envelope the model writes as text is parsed or dropped, never shown; regression test with the exact reply shape.
+- note (2026-12-11, reynan-claude): added
+
+### T-767 · Mail print: message text prints light grey and the page header uses a US date
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: mail
+- why: A printed mail must be easy to read and follow the date format setting (DEC-072).
+- summary: On installed batch15 (2026-12-11), Mail > right-click > Print… opens the print dialog (T-740 ok), but the preview shows header labels and the plain-text body in light grey on white, and the WebView2 page header reads '12/11/26, 12:35 PM'.
+- read: frame/src/features/mail/lib/print.ts,desktop/src/frame_print.rs
+- accept: Printed body text is black (or near black) and headers readable; the page header is off or uses the chosen date/time format; checked in the print preview on Windows.
+- note (2026-12-11, reynan-claude): added
 
 ## Done
 

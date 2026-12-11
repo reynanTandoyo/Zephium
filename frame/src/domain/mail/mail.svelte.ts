@@ -30,10 +30,22 @@ import {
   type MailFailure,
   type MailOutcome,
 } from "./call";
-import { composeFor, signatureText, withSignature, type ComposeMode } from "./compose";
+import {
+  composeFor,
+  draftCompose,
+  signatureText,
+  withSignature,
+  type ComposeMode,
+} from "./compose";
 import { ComposeSession } from "./compose.svelte";
 import { rowKey, ThreadIndex, type MailRow, type MailThread } from "./thread";
 import { formatAddresses } from "./address";
+import {
+  combinedQuery,
+  emptySearchFilter,
+  type MailSearchFilter,
+  type MailSearchScope,
+} from "./search-filter";
 
 const PAGE_SIZE = 50;
 /** Background reads start this long after a folder list arrives (T-397). */
@@ -163,6 +175,10 @@ export class MailStore {
   searchText = $state("");
   /** A search reads every folder of every account, not only the open one (T-700). */
   searchAll = $state(false);
+  /** What the filter beside the search bar narrows a search to (T-746). */
+  searchFilter = $state<MailSearchFilter>(emptySearchFilter());
+  /** A search in one account's folders, not every account's (T-746). */
+  searchAccount = $state<string | null>(null);
   /** The quick filter over the list (DEC-056); a saved search sets its own. */
   listFilter = $state<MailListFilter>("all");
   /** Searches saved as sidebar folders (T-701), in the person's order. */
@@ -177,6 +193,8 @@ export class MailStore {
   snoozed = $state.raw<readonly MailSnoozedV1[]>([]);
   listScroll = $state(0);
   query = $state("");
+  /** The words last searched for, without the filter panel's (T-746). */
+  private typedQuery = "";
   rows = $state.raw<readonly MailRow[]>([]);
   listState = $state<Load>("idle");
   listError = $state<MailFailure | null>(null);
@@ -514,7 +532,11 @@ export class MailStore {
   private everyFolder(): { account: string; folder: string }[] {
     const rank = (role: string) =>
       ["inbox", "sent", "archive", "drafts", "other", "junk", "trash"].indexOf(role);
-    return this.accounts.flatMap((account) =>
+    const searchAccount = this.searchAccount;
+    const accounts = searchAccount
+      ? this.accounts.filter((account) => account.id === searchAccount)
+      : this.accounts;
+    return accounts.flatMap((account) =>
       (this.folders[account.id] ?? [])
         .filter((folder) => folder.selectable)
         .toSorted((a, b) => rank(a.role) - rank(b.role))
@@ -527,7 +549,35 @@ export class MailStore {
   setSearchAll(on: boolean) {
     if (this.searchAll === on) return;
     this.searchAll = on;
-    if (this.searching) void this.search(this.query);
+    if (!on) this.searchAccount = null;
+    if (this.searching) void this.search(this.typedQuery);
+  }
+
+  /** Where a search looks (T-746): the open folder, the open account or everywhere. */
+  searchScope(): MailSearchScope {
+    if (!this.searchAll) return "folder";
+    return this.searchAccount ? "account" : "all";
+  }
+
+  /**
+   * Narrows the search by the filter panel (T-746) and runs it again with
+   * the typed words. "This account" is the open account's folders; in the
+   * combined inboxes it is every account.
+   */
+  applySearchFilter(filter: MailSearchFilter, scope: MailSearchScope) {
+    this.searchFilter = { ...filter };
+    const account = this.selection.account === ALL_INBOXES ? null : this.selection.account;
+    this.searchAll = scope !== "folder";
+    this.searchAccount = scope === "account" ? account : null;
+    return this.search(this.searchText);
+  }
+
+  /** Clears the filter panel's choices and runs the search again (T-746). */
+  clearSearchFilter() {
+    this.searchFilter = emptySearchFilter();
+    this.searchAll = false;
+    this.searchAccount = null;
+    return this.search(this.searchText);
   }
 
   select(account: string, folder: string) {
@@ -541,6 +591,8 @@ export class MailStore {
     this.query = "";
     // Choosing a folder means the next search is that folder's again.
     this.searchAll = false;
+    this.searchAccount = null;
+    this.searchFilter = emptySearchFilter();
     this.open = null;
     this.clearSelection();
     this.notice = null;
@@ -830,7 +882,9 @@ export class MailStore {
       this.listFilter = "all";
       if (!query.trim()) this.searchAll = false;
     }
-    this.query = query;
+    // The filter panel's words go with the typed ones (T-746).
+    this.typedQuery = query;
+    this.query = combinedQuery(query, this.searchFilter);
     this.open = null;
     this.clearSelection();
     return this.loadList();
@@ -1964,6 +2018,41 @@ export class MailStore {
     this.compose = null;
     if (!current) return;
     void current.flush().finally(() => current.dispose());
+  }
+
+  /** Whether `folder` is the account's Drafts folder. */
+  isDrafts(account: string, folder: string): boolean {
+    return this.roleFolder(account, "drafts")?.path === folder;
+  }
+
+  /**
+   * Takes a stored draft up again to write on, save or send (T-743): its
+   * fields, format and attachments go into the compose pane, and its copy in
+   * Drafts is the one the next save replaces and sending removes.
+   */
+  async resumeDraft(row: MailRow): Promise<boolean> {
+    if (this.open?.row.key !== row.key || this.open.state !== "ready") await this.openRow(row);
+    const current = this.open;
+    if (current?.row.key !== row.key || current.state !== "ready" || !current.body) return false;
+    const body = current.body;
+    // An encrypted draft that did not open has no text to write on: saving
+    // it again would replace it with an empty one.
+    if (body.security?.encrypted && body.security.problem) return false;
+    this.closeCompose();
+    const session = ComposeSession.resume(draftCompose(row.account, body), () => this.accounts);
+    // It was stored encrypted, so it stays so when saved again (T-751).
+    if (body.security?.encrypted) {
+      session.protect({ protocol: body.security.protocol, sign: false, encrypt: true });
+    }
+    this.compose = session;
+    this.open = null;
+    for (const attachment of body.attachments) {
+      if (attachment.inline) continue;
+      if (this.compose !== session) return false;
+      await session.attachStored(row.folder, row.message.uid, attachment.part);
+    }
+    session.saved = true;
+    return this.compose === session;
   }
 
   /** A mail window (T-714) goes on with a message handed over from Mail. */

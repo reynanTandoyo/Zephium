@@ -16,7 +16,7 @@
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import Select from "$shared/ui/Select";
-  import { reasonText } from "../lib/text";
+  import { calendarFailureText, reasonText } from "../lib/text";
 
   let { card }: { card: MailInvitation } = $props();
 
@@ -220,6 +220,7 @@
       {#if card.calendarFailure}
         <p class="warn" role="alert">
           {m.mail_invitation_calendar_failed({ code: card.calendarFailure })}
+          {calendarFailureText(card.calendarFailure)}
         </p>
       {/if}
       {#if card.applied !== null}<p role="status">{appliedText}</p>{/if}

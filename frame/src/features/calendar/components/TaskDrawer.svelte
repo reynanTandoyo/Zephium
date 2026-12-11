@@ -9,6 +9,7 @@
   import { untrack } from "svelte";
   import { CalendarAdd01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
   import { taskSession, type TaskRow } from "$domain/resources";
+  import { dateLocale, timeOptions } from "$domain/time";
   import {
     blockMinutes,
     calendar,
@@ -154,9 +155,16 @@
     const date = new Date(year!, month! - 1, day!, hour ?? 0, minute ?? 0);
     if (Number.isNaN(date.getTime())) return null;
     const options: Intl.DateTimeFormatOptions = row.dueTime
-      ? { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }
+      ? {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+          hour: "numeric",
+          minute: "2-digit",
+          ...timeOptions(),
+        }
       : { weekday: "short", day: "numeric", month: "short" };
-    return date.toLocaleString(undefined, options);
+    return date.toLocaleString(dateLocale(), options);
   };
 </script>
 

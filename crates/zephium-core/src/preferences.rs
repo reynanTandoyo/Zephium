@@ -114,6 +114,7 @@ pub const KEYS: &[&str] = &[
     "blocker.list.adguard_extra",
     "blocker.list.ublock_extra",
     "ui.time-format",
+    "ui.date-format",
     "ui.week-start",
     "calendar.work_days",
     "calendar.work_start",
@@ -418,6 +419,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         }
         "ui.newtab-clock-format" => matches!(value, "system" | "12h" | "24h"),
         "ui.time-format" => matches!(value, "system" | "12h" | "24h"),
+        "ui.date-format" => matches!(value, "system" | "dmy" | "mdy" | "ymd"),
         "ui.week-start" => matches!(value, "system" | "sunday" | "monday" | "saturday"),
         "calendar.work_days" => valid_work_days(value),
         "calendar.work_start" | "calendar.work_end" => valid_hhmm(value),
@@ -953,6 +955,13 @@ mod tests {
         }
         for value in ["", "Monday", "tuesday", "friday", "0", "1", long.as_str()] {
             assert!(!value_allowed("ui.week-start", value), "{value:?}");
+        }
+        assert!(KEYS.contains(&"ui.date-format"));
+        for value in ["system", "dmy", "mdy", "ymd"] {
+            assert!(value_allowed("ui.date-format", value), "{value:?}");
+        }
+        for value in ["", "DMY", "dd.mm.yyyy", "ydm", " dmy", long.as_str()] {
+            assert!(!value_allowed("ui.date-format", value), "{value:?}");
         }
     }
 

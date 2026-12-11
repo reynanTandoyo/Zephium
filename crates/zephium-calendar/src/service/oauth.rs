@@ -721,6 +721,34 @@ impl CalendarService {
         }
     }
 
+    /// True when another writable calendar of the same Google account holds
+    /// the organizer's own copy of the event `uid` (T-748). At most eight
+    /// calendars are asked; a calendar that cannot be asked counts as not.
+    async fn organized_in_account(
+        &self,
+        api: &Api<'_>,
+        account: &CalendarAccountV1,
+        except: &str,
+        uid: &str,
+    ) -> bool {
+        let others: Vec<CalendarV1> = self
+            .calendars()
+            .into_iter()
+            .filter(|other| {
+                other.account_id == account.id && other.id != except && !other.read_only
+            })
+            .take(8)
+            .collect();
+        for other in others {
+            if let Ok(Some(copy)) = google::find_copy_by_ical_uid(api, &other.url, uid).await {
+                if copy.organizer_self {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// Stores or updates the answer to a meeting invitation on a Google or
     /// Microsoft calendar.
     pub(super) async fn oauth_respond_invitation(
@@ -747,19 +775,38 @@ impl CalendarService {
                 let own_index = invitation
                     .own_attendee(own)
                     .ok_or(CalendarError::NotFound)?;
-                let own_email = &invitation.attendees[own_index].person.email;
-                let found = google::find_by_ical_uid(&api, &calendar.url, &invitation.uid).await?;
+                let invited = &invitation.attendees[own_index].person.email;
+                let found =
+                    google::find_copy_by_ical_uid(&api, &calendar.url, &invitation.uid).await?;
+                // The event is this account's own (T-748): it was organized
+                // from this calendar or another calendar of the same Google
+                // account. Google keeps the organizer's copy and takes the
+                // answer from the reply mail; patching or importing it here
+                // is refused.
+                if found.as_ref().is_some_and(|copy| copy.organizer_self)
+                    || (found.is_none()
+                        && self
+                            .organized_in_account(&api, account, &calendar.id, &invitation.uid)
+                            .await)
+                {
+                    crate::diagnostics::note(format_args!(
+                        "calendar: google invitation answer left to the reply: the account organizes the event"
+                    ));
+                    return Ok(CalendarInvitationActionV1::None);
+                }
                 match (found, &invitation.recurrence_id) {
-                    (Some(id), None) => {
+                    (Some(copy), None) => {
+                        let email = copy.self_email.as_deref().unwrap_or(invited);
                         let items =
-                            google::respond(&api, &calendar.url, &id, own_email, partstat).await?;
+                            google::respond(&api, &calendar.url, &copy.id, email, partstat).await?;
                         self.apply_written(&calendar.id, items)?;
                         Ok(CalendarInvitationActionV1::Updated)
                     }
-                    (Some(id), Some(rid)) => {
-                        let instance = google::instance_id(&id, rid.is_date(), rid);
+                    (Some(copy), Some(rid)) => {
+                        let email = copy.self_email.as_deref().unwrap_or(invited);
+                        let instance = google::instance_id(&copy.id, rid.is_date(), rid);
                         let items =
-                            google::respond(&api, &calendar.url, &instance, own_email, partstat)
+                            google::respond(&api, &calendar.url, &instance, email, partstat)
                                 .await?;
                         self.apply_written(&calendar.id, items)?;
                         Ok(CalendarInvitationActionV1::Updated)

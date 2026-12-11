@@ -12,6 +12,7 @@
   import {
     ALL_INBOXES,
     displayName,
+    keepsThread,
     type MailListFilter,
     type MailRow,
     type MailStore,
@@ -63,7 +64,9 @@
     return Math.max(74, Math.ceil(22 + 1.25 * (2 * body + label)));
   });
   const threads = $derived.by(() => {
-    const all = store.threads;
+    // The search filter's unread and flagged choices narrow first (T-746).
+    const searchFilter = store.searchFilter;
+    const all = store.threads.filter((thread) => keepsThread(searchFilter, thread));
     const filter = store.listFilter;
     if (filter === "unread") return all.filter((thread) => thread.unread > 0);
     if (filter === "flagged") return all.filter((thread) => thread.flagged);

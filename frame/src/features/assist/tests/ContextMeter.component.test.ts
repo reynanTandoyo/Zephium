@@ -299,3 +299,77 @@ test("the keyboard reaches Compact and runs it once", async () => {
   await vi.waitFor(() => expect(native.compact).toHaveBeenCalledTimes(1));
   expect(compactButton()?.matches(":focus-visible")).toBe(true);
 });
+
+/** What draws around the ring: its corner, outline, shadow, border and fill. */
+function ringBox(ring: HTMLElement) {
+  const style = getComputedStyle(ring);
+  return {
+    radius: parseFloat(style.borderTopLeftRadius),
+    outline: style.outlineStyle,
+    shadow: style.boxShadow,
+    border: style.borderTopWidth,
+    appearance: style.appearance,
+    background: style.backgroundColor,
+  };
+}
+
+test("the ring is a circle with no square box at rest, on hover, open or after a click", async () => {
+  await open(withContext({}));
+  const ring = ringButton()!;
+  const before = rect(ring);
+  const noBox = () => {
+    const box = ringBox(ring);
+    expect(box).toMatchObject({
+      outline: "none",
+      shadow: "none",
+      border: "0px",
+      appearance: "none",
+    });
+    expect(box.radius).toBeGreaterThanOrEqual(ring.offsetWidth / 2);
+  };
+
+  noBox();
+  expect(ringBox(ring).background).toBe("rgba(0, 0, 0, 0)");
+  // The box the person saw was Tailwind's `ring` utility (a 1px box-shadow)
+  // matching a `class="ring"` on the gauge's svg. Nothing inside draws one.
+  for (const inner of ring.querySelectorAll("*")) {
+    expect(getComputedStyle(inner).boxShadow).toBe("none");
+  }
+
+  await userEvent.hover(ring);
+  await settle();
+  noBox();
+  expect(rect(ring)).toEqual(before);
+
+  // A pointer click moves focus to the ring without keyboard focus: no ring shows.
+  await userEvent.click(ring);
+  await vi.waitFor(() => expect(popover()).not.toBeNull());
+  expect(ring.getAttribute("aria-expanded")).toBe("true");
+  expect(ring.matches(":focus-visible")).toBe(false);
+  noBox();
+  expect(rect(ring)).toEqual(before);
+
+  await userEvent.click(ring);
+  await vi.waitFor(() => expect(popover()).toBeNull());
+  noBox();
+  expect(rect(ring)).toEqual(before);
+});
+
+test("keyboard focus draws one inset circle on the ring and moves nothing", async () => {
+  await open(withContext({}));
+  const ring = ringButton()!;
+  const before = rect(ring);
+  const compact = rect(compactButton());
+  // A key press first: from here on Chromium shows the focus ring for focus moved in code.
+  await userEvent.keyboard("{Shift}");
+  ring.focus();
+  await settle();
+
+  expect(ring.matches(":focus-visible")).toBe(true);
+  const box = ringBox(ring);
+  expect(box.outline).toBe("none");
+  expect(box.shadow).toContain("inset");
+  expect(box.radius).toBeGreaterThanOrEqual(ring.offsetWidth / 2);
+  expect(rect(ring)).toEqual(before);
+  expect(rect(compactButton())).toEqual(compact);
+});

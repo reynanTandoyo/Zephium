@@ -41,6 +41,7 @@ pub(crate) const ASK_MAY_USE: &[&str] = &[
     "ui.font-size",
     "ui.language",
     "ui.time-format",
+    "ui.date-format",
     "ui.week-start",
     "ui.newtab-greeting",
     "ui.newtab-clock",
@@ -300,7 +301,7 @@ mod tests {
             assert_ne!(*key, "search.custom-url");
             assert_eq!(allowed_key(key), Some(*key));
         }
-        assert_eq!(ASK_MAY_USE.len(), 31);
+        assert_eq!(ASK_MAY_USE.len(), 32);
     }
 
     #[test]

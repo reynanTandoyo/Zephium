@@ -11,6 +11,7 @@
   import Select from "$shared/ui/Select";
   import { surface as browser } from "$domain/surface";
   import { tabs } from "$domain/tabs";
+  import ToolDockButton from "$session/ToolDockButton.svelte";
   import * as m from "$shared/i18n/messages";
   import { historySession } from "../lib/history-session.svelte";
   import HistoryList from "./HistoryList.svelte";
@@ -76,7 +77,9 @@
       icon={ArrowLeft02Icon}
       label={m.settings_back()}
       onclick={() => void browser.close()}
-    /><span class="toolbar-current">{m.browser_history_title()}</span>
+    /><span class="toolbar-current">{m.browser_history_title()}</span><ToolDockButton
+      tool="history"
+    />
   </header>
 
   <div class="content">

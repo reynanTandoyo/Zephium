@@ -4,8 +4,10 @@ import type {
   MailBodyV1,
   MailDraftV1,
   MailOutgoingAttachmentV1,
+  MailWindowComposeV1,
 } from "$shared/ipc/bindings";
 import { formatAddress, formatAddresses, parseAddresses } from "./address";
+import { formatDateTime } from "$domain/time";
 import { baseSubject } from "./thread";
 
 export type ComposeMode = "new" | "reply" | "reply_all" | "forward";
@@ -86,8 +88,10 @@ export function swapSignature(text: string, from: string, to: string): string {
   return next ? withSignature(text, to) : text;
 }
 
+/** The original's date in the chosen date and time formats (T-738), such as
+ *  `09.12.2026 21:36`, not the WebView locale's `12/9/2026, 9:36:31 PM`. */
 const dateLine = (seconds: number | null) =>
-  seconds === null ? "" : new Date(seconds * 1000).toLocaleString();
+  seconds === null ? "" : formatDateTime(new Date(seconds * 1000));
 
 /** Quotes the original with `> ` and an attribution line, as a reply does. */
 function quoteText(body: MailBodyV1): string {
@@ -123,6 +127,46 @@ const prefixed = (prefix: "Re" | "Fwd", subject: string) => {
 };
 
 const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The words of an HTML part, with tags dropped and spaces folded. */
+function wordsOf(html: string): string {
+  return html
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/giu, " ")
+    .replace(/<[^>]*>/gu, " ")
+    .replace(/&nbsp;/giu, " ")
+    .replace(/&lt;/giu, "<")
+    .replace(/&gt;/giu, ">")
+    .replace(/&quot;/giu, '"')
+    .replace(/&#39;|&apos;/giu, "'")
+    .replace(/&amp;/giu, "&")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+/**
+ * A stored draft taken up again (T-743): its recipients, subject, text and
+ * format, and its Message-ID as the copy in Drafts that the next save
+ * replaces and that sending removes. An HTML part that only repeats the
+ * text (as the reader makes for plain mail) keeps the draft plain.
+ */
+export function draftCompose(account: string, draft: MailBodyV1): MailWindowComposeV1 {
+  const header = draft.header;
+  const text = (draft.text ?? "").replace(/\r\n?/gu, "\n");
+  const html = draft.html && wordsOf(draft.html) !== wordsOf(text) ? draft.html : null;
+  return {
+    account,
+    to: formatAddresses(header.to),
+    cc: formatAddresses(header.cc),
+    bcc: "",
+    subject: header.subject,
+    text: html && !text ? wordsOf(html) : text,
+    format: html ? "rich" : "plain",
+    html,
+    in_reply_to: header.in_reply_to,
+    references: [...header.references],
+    draft_id: header.message_id,
+  };
+}
 
 /** The fields a new message, reply, reply-all or forward starts with. */
 export function composeFor(

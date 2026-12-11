@@ -1,0 +1,171 @@
+import "$styles/global.css";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { cleanup, render } from "vitest-browser-svelte";
+import { page, userEvent } from "vitest/browser";
+import { flushSync, tick } from "svelte";
+import { emitNativeEvent } from "$shared/testing/native-events";
+import { tabFixture, revision } from "$shared/testing/fixtures";
+import * as m from "$shared/i18n/messages";
+import { applyLanguage } from "$shared/lib/locale.svelte";
+import { tabs } from "$domain/tabs";
+import { surface } from "$domain/surface";
+import { uiCommands } from "$domain/ui-commands";
+import { preferences } from "$domain/preferences";
+import * as toolHost from "$session/tools.svelte";
+import Shell from "../Shell.svelte";
+import { preloadWorkStage } from "./work-stage";
+
+// T-742 (DEC-075): a tool opened full page has a Side panel button in its page header that
+// turns it back into the side panel and returns to the view that was open before Full mode.
+const native = vi.hoisted(() => ({
+  run: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
+}));
+vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
+vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"));
+await preloadWorkStage();
+vi.mock("$shared/ipc/bindings", async (original) => {
+  const real = await original<typeof import("$shared/ipc/bindings")>();
+  const { models } = await import("$shared/testing/work-models");
+  const answers: Record<string, unknown> = {
+    pagePermissionCardHost: undefined,
+    tabsBootstrap: undefined,
+    sidebarSetHidden: undefined,
+    settingGet: null,
+    settingSet: { accepted: true, operation_id: null },
+    noteCall: { profile: "profile", response: { kind: "error", error: "unavailable" } },
+    workModels: models({ apps: { claude_code: "ready" }, lead: "claude-code/sonnet" }),
+    calendarAccounts: { status: "ok", data: [] },
+    calendarCalendars: { status: "ok", data: [] },
+    calendarEvents: { status: "ok", data: { occurrences: [], truncated: false } },
+    calendarSync: { status: "ok", data: { outcomes: [] } },
+    profilesGet: {
+      status: "ok",
+      data: { current: null, private: false, profiles: [], revision: 1 },
+    },
+  };
+  const commands = new Proxy({} as typeof real.commands, {
+    get(_target, key) {
+      if (typeof key === "symbol" || key === "then") return undefined;
+      if (key === "runCommand")
+        // Native confirms a page change by announcing it, as the real host does.
+        return async (id: string) => {
+          const result = await native.run(id);
+          if (id.startsWith("browser.")) emitNativeEvent("uiCommand", id);
+          return result;
+        };
+      return async () =>
+        key in answers ? answers[key] : { status: "ok" as const, data: [] as unknown[] };
+    },
+  });
+  return { ...real, commands };
+});
+
+afterEach(async () => {
+  toolHost.close();
+  toolHost.dispose();
+  await cleanup();
+  uiCommands.dispose();
+  surface.dispose();
+  tabs.dispose();
+  preferences.dispose();
+  native.run.mockClear();
+  await applyLanguage("en");
+});
+
+const settle = async (ms = 300) => {
+  await tick();
+  await new Promise((resolve) => setTimeout(resolve, ms));
+};
+
+async function openShell(command: string | null) {
+  await page.viewport(1400, 900);
+  await surface.init();
+  await uiCommands.init();
+  await tabs.init();
+  await toolHost.init();
+  const tab = tabFixture();
+  emitNativeEvent("itemsChanged", {
+    projection_revision: revision(70),
+    profile: { id: "profile", name: "Personal", kind: "default" },
+    spaces: [],
+    active_space_id: null,
+    nodes: [],
+    tabs: [tab],
+    active: tab.id,
+    split_group: null,
+  });
+  const screen = await render(Shell);
+  if (command) {
+    emitNativeEvent("uiCommand", command);
+    flushSync();
+  }
+  return screen;
+}
+
+const sidePanelButton = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>(`[aria-label="${m.tool_dock_panel()}"]`);
+const sheet = (container: HTMLElement, kind: string) =>
+  container.querySelector(`[data-ask-sheet][data-tool="${kind}"]`);
+
+describe("from Browse", () => {
+  // Every tool with a Full mode button in its panel.
+  for (const tool of ["downloads", "history", "notes", "tasks", "time"] as const) {
+    test(`${tool}: the full page's Side panel button returns to Browse with the tool open`, async () => {
+      const screen = await openShell(`browser.${tool}`);
+      await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe(tool);
+      await expect.poll(() => sidePanelButton(screen.container), { timeout: 8000 }).not.toBeNull();
+      native.run.mockClear();
+      await userEvent.click(sidePanelButton(screen.container)!);
+      await expect.poll(() => toolHost.activeTool(), { timeout: 8000 }).toBe(tool);
+      expect(surface.currentPage()).toBeNull();
+      expect(toolHost.overPage()).toBe(false);
+      expect(native.run.mock.calls.map(([id]) => id)).toContain("browser.return");
+    });
+  }
+});
+
+const MODES = [
+  { name: "Mail", command: "browser.mail", page: "mail" },
+  { name: "Calendar", command: "browser.calendar", page: "calendar" },
+  { name: "Work", command: "browser.work", page: "work" },
+] as const;
+
+for (const view of MODES) {
+  describe(view.name, () => {
+    test(`a tool taken to full page and back lies over ${view.name} again`, async () => {
+      const screen = await openShell(view.command);
+      await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe(view.page);
+      await settle(400);
+      emitNativeEvent("uiCommand", "tool.downloads");
+      await expect
+        .poll(() => sheet(screen.container, "downloads"), { timeout: 8000 })
+        .not.toBeNull();
+      // Full mode gives the window to the page, remembering the mode it was opened over.
+      // The tool's own panel loads lazily inside the sheet.
+      const fullButton = () =>
+        sheet(screen.container, "downloads")?.querySelector<HTMLElement>(
+          `[aria-label="${m.tool_open_full()}"]`,
+        ) ?? null;
+      await expect.poll(fullButton, { timeout: 8000 }).not.toBeNull();
+      await userEvent.click(fullButton()!);
+      await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe("downloads");
+      expect(toolHost.activeTool()).toBeNull();
+      await expect.poll(() => sidePanelButton(screen.container), { timeout: 8000 }).not.toBeNull();
+      await userEvent.click(sidePanelButton(screen.container)!);
+      await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe(view.page);
+      await expect
+        .poll(() => sheet(screen.container, "downloads"), { timeout: 8000 })
+        .not.toBeNull();
+      expect(toolHost.activeTool()).toBe("downloads");
+      expect(toolHost.overPage()).toBe(true);
+    });
+  });
+}
+
+test("a full page reached with no recorded view falls back to Browse", async () => {
+  const screen = await openShell("browser.history");
+  await expect.poll(() => sidePanelButton(screen.container), { timeout: 8000 }).not.toBeNull();
+  await userEvent.click(sidePanelButton(screen.container)!);
+  await expect.poll(() => toolHost.activeTool(), { timeout: 8000 }).toBe("history");
+  expect(surface.currentPage()).toBeNull();
+});

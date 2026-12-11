@@ -446,8 +446,9 @@ test("a refused save stays in the editor with its reason and shows nothing as sa
 test("rejects an end before the start without calling native", async () => {
   const screen = await setup();
   await screen.getByRole("button", { name: "New event" }).first().click();
-  await screen.getByLabelText("End time").fill("00:00");
+  // The end is set after the start: a moved start takes the end along (T-737).
   await screen.getByLabelText("Start time").fill("09:00");
+  await screen.getByLabelText("End time").fill("00:00");
   await screen.getByRole("button", { name: "Save" }).click();
   await expect.element(screen.getByText("The end must not be before the start.")).toBeVisible();
   expect(native.create).not.toHaveBeenCalled();
@@ -1156,7 +1157,8 @@ test("go to date moves the view to the chosen day (T-720)", async () => {
   await userEvent.keyboard("g");
   const dialog = screen.getByRole("dialog", { name: "Go to date" });
   await expect.element(dialog).toBeVisible();
-  await dialog.getByLabelText("Date").fill("2031-03-14");
+  // The own date field (T-738) reads a year-first date in every format.
+  await dialog.getByLabelText("Date", { exact: true }).fill("2031-03-14");
   await dialog.getByRole("button", { name: "Go" }).click();
   await expect.element(dialog).not.toBeInTheDocument();
   await expect
@@ -1400,21 +1402,13 @@ test(".ics files dropped on the page are imported, other files are left alone (T
     .toHaveTextContent("Imported: 2 · Skipped: 0");
 });
 
-test("Print puts a copy of the view on the page only while printing (T-728)", async () => {
-  const print = vi.spyOn(window, "print").mockImplementation(() => {
-    const copy = document.querySelector("[data-calendar-print]");
-    expect(copy).not.toBeNull();
-    expect(copy?.getAttribute("aria-hidden")).toBe("true");
-    expect(copy?.querySelector("h1")?.textContent).toBeTruthy();
-    expect(copy?.textContent).toContain("Standup");
-    expect(document.documentElement.dataset.calendarPrinting).toBe("");
-  });
+test("the Calendar toolbar has no Print button; printing is not offered here (DEC-073)", async () => {
   const screen = await setup();
   await expect.element(eventButton(screen, /Standup/u)).toBeVisible();
-  await screen.getByRole("button", { name: "Print" }).click();
-  expect(print).toHaveBeenCalledTimes(1);
-  window.dispatchEvent(new Event("afterprint"));
-  expect(document.querySelector("[data-calendar-print]")).toBeNull();
-  expect(document.documentElement.dataset.calendarPrinting).toBeUndefined();
-  print.mockRestore();
+  await expect.element(screen.getByRole("button", { name: "New event" }).first()).toBeVisible();
+  const names = [...screen.container.querySelectorAll<HTMLElement>(".toolbar button")].map(
+    (button) => button.getAttribute("aria-label") ?? button.textContent?.trim(),
+  );
+  expect(names).toContain("New event");
+  expect(names).not.toContain("Print");
 });
