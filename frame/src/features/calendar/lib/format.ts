@@ -45,7 +45,9 @@ export function viewTitles(view: CalendarView, days: readonly Date[], anchor: Da
       const day = days[0]!;
       return [
         dayTitle(day),
-        formatter({ weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(day),
+        formatter({ weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(
+          day,
+        ),
         formatter({ day: "numeric", month: "short", year: "numeric" }).format(day),
         formatter({ day: "numeric", month: "short" }).format(day),
       ];
@@ -54,10 +56,25 @@ export function viewTitles(view: CalendarView, days: readonly Date[], anchor: Da
     const last = days[days.length - 1]!;
     return [
       formatter({ day: "numeric", month: "short", year: "numeric" }).formatRange(first, last),
-      formatter({ day: "numeric", month: "short" }).formatRange(first, last),
+      spanWithoutYear(first, last),
     ];
   })();
   return [...new Set(forms)];
+}
+
+/**
+ * `7 – 13 Dec`, and `28 Dec – 3 Jan` across the turn of a year, where a range without a
+ * year still prints both years: each end is then formatted alone and joined by the
+ * locale's own range separator.
+ */
+function spanWithoutYear(first: Date, last: Date): string {
+  const short = formatter({ day: "numeric", month: "short" });
+  if (first.getFullYear() === last.getFullYear()) return short.formatRange(first, last);
+  const separator =
+    short
+      .formatRangeToParts(first, last)
+      .find((part) => part.source === "shared" && part.type === "literal")?.value ?? " – ";
+  return `${short.format(first)}${separator}${short.format(last)}`;
 }
 
 /** The time line of an event: all-day, a span of dates, or from–to. */

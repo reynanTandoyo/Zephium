@@ -2,8 +2,8 @@
   The toolbar's title (T-761): the visible range, in the longest of its forms that fits the
   room the toolbar leaves it, so it reads `7 – 13 Dec` rather than `7 – 13 Dec 2…`. The
   full form stays its name and its tooltip. The room never depends on the text: the title
-  takes what the controls leave, with a fixed minimum, so switching views changes only the
-  words, never where the controls stand (DEC-022).
+  takes what the controls leave, so switching views changes only the words, never where
+  the controls stand (DEC-022).
 -->
 <script lang="ts">
   /** The title from its full form down to its shortest. */
@@ -32,12 +32,13 @@
 </div>
 
 <style>
+  /* The title takes what the controls leave and claims no minimum: a minimum would wrap
+     the controls after it onto another toolbar line beside the editor and push the grid
+     down. Its room never depends on its words, so no view's title moves a control. */
   .calendar-title {
     position: relative;
     flex: 1 1 0;
-    /* The title keeps room for a short form ahead of the controls after it, which wrap
-       first. A fixed size, so no view's words move a control. */
-    min-inline-size: min(7em, 100%);
+    min-inline-size: 0;
     margin: 0 8px;
     overflow: hidden;
     font-size: var(--text-title);
@@ -53,11 +54,15 @@
     white-space: nowrap;
   }
 
-  /* The forms laid out once, unseen, to know which one fits. */
+  /* The forms laid out once, unseen, to know which one fits. The layer has no size and
+     clips them, so their widths never overflow the title or stretch anything around it. */
   .measure {
     position: absolute;
     inset-block-start: 0;
     inset-inline-start: 0;
+    inline-size: 0;
+    block-size: 0;
+    overflow: hidden;
     visibility: hidden;
     pointer-events: none;
   }
