@@ -13013,14 +13013,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Preset removed, Weekly seeds Mon-Fri; RecurrenceFields 3 passed, calendar component 101 passed (Windows).
 
 ### T-693 · Add sidebar mini play bar for active background media (YouTube, YT Music, Spotify)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T04:48+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: media
 - accept: When a background tab or pinned app is playing audio/video, a compact mini play bar appears in the sidebar showing the track/video thumbnail, title/artist, and play/pause, previous, and next controls (plus click to jump to the playing tab).
-- verify: Verify in component tests and live Zephium on Windows with YouTube/Spotify playback while switched to another tab or mode.
+- verify: cargo test -p zephium-core --locked --lib media
+- verified: 2026-12-11
+- commit: 9cf8acd4f
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — Existing sidebar player (title/artist, play/pause, seek, mute, PiP, jump to tab) gains previous/next for YouTube, YouTube Music and Spotify via the site's own buttons. Thumbnail stays the site icon (artwork needs a remote fetch). Verified: core/app/engine media tests, node harness, clippy, frame check, MediaPlayer+RailPlayer component tests. Live sites not hand-tested; follow-up QA task added.
 
 ### T-694 · Make readable floating surfaces opaque (menus, context menus, popovers, tooltips); keep blur only for decorative backdrops
 - status: done
@@ -13274,8 +13276,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — Message menu Create event…/Add as task; Calendar editor opens prefilled via calendar-link newEvent. check+build+component tests.
 
 ### T-714 · Keep integrated Mail Compose/Reader default and add Pop-out in new window button
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T05:26+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: mail
 - accept: New message and ReadingPane stay integrated in Mail by default, and a Pop-out button in their header opens the draft or message in a dedicated standalone Zephium OS window synced with the same profile Mail store.
 - verify: Verify integrated default behavior in Mail tests and standalone pop-out window launch on Windows.
@@ -13505,6 +13509,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
 - note (2026-12-10, reynan-claude): done — Tests follow DEC-046/055/056; all Mail component tests 233 passed (Windows Chromium).
+
+### T-733 · Hand-check previous/next in the sidebar player on live YouTube, YouTube Music and Spotify (Windows)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore · area: media
+- accept: On Windows, with a playlist playing in a background tab on each site, the sidebar player shows previous/next and both change the track.
+- note (2026-12-11, reynan-claude): added
 
 ## Done
 

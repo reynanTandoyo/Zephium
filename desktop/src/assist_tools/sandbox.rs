@@ -277,6 +277,14 @@ mod tests {
             })
         }
 
+        /// A runner with no sandbox installed: it answers `None`.
+        fn absent() -> Arc<Self> {
+            Arc::new(Self {
+                answer: Mutex::new(None),
+                calls: Mutex::new(Vec::new()),
+            })
+        }
+
         fn count(&self) -> usize {
             self.calls.lock().unwrap().len()
         }
@@ -541,12 +549,15 @@ mod tests {
 
     #[tokio::test]
     async fn a_missing_sandbox_is_unavailable() {
-        // The desktop runner answers `None` while no sandbox is installed.
-        let adapter = SandboxTools::new(store(Some("true")));
+        // The desktop runner answers `None` while no sandbox is installed. The
+        // global sandbox is not used here: another test of this binary sets it.
+        let fake = Fake::absent();
+        let adapter = tools(Some("true"), &fake);
         assert_eq!(
             adapter.run(&request(json!({"code": "print(1)"}))).await,
             Err(ToolRefusal::Unavailable)
         );
+        assert_eq!(fake.count(), 1);
     }
 
     #[tokio::test]

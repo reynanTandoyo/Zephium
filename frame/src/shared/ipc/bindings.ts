@@ -1106,6 +1106,16 @@ export const commands = {
 	height: number | null,
 } | null) => __TAURI_INVOKE<boolean>("swipe_region", { region }),
 	/**
+	 *  Opens a mail window for a message or a message being written. False when
+	 *  Mail is off, the private window is in front, too many are open, the
+	 *  request is malformed or the window could not be made.
+	 */
+	mailPopOut: (request: MailWindowRequestV1) => __TAURI_INVOKE<boolean>("mail_pop_out", { request }),
+	/**  What this window shows, once: a reload finds nothing and closes. */
+	mailWindowRequest: () => __TAURI_INVOKE<{ kind: "message"; account: string; folder: string; message: MailMessageV1 } | { kind: "compose"; compose: MailWindowComposeV1 } | null>("mail_window_request"),
+	/**  The window's page is drawn: it is shown and brought forward. */
+	mailWindowReady: () => __TAURI_INVOKE<boolean>("mail_window_ready"),
+	/**
 	 *  The toolbar finished its first render: the window shows, and the shell
 	 *  lays its page out and lets it be verified.
 	 */
@@ -2923,6 +2933,32 @@ export type MailTestV1 = {
 	imap: MailErrorV1 | null,
 	smtp: MailErrorV1 | null,
 };
+
+/**
+ *  A message being written, carried to the window that goes on with it.
+ *  Attachments stay behind: the composer offers Pop out only without them.
+ */
+export type MailWindowComposeV1 = {
+	account: string,
+	to: string,
+	cc: string,
+	bcc: string,
+	subject: string,
+	text: string,
+	/**  `plain`, `rich` or `markdown`. */
+	format: string,
+	html: string | null,
+	in_reply_to: string | null,
+	references: string[],
+	/**
+	 *  The Message-ID of the copy in Drafts, which the window replaces when
+	 *  it saves again.
+	 */
+	draft_id: string | null,
+};
+
+/**  What a mail window shows. */
+export type MailWindowRequestV1 = { kind: "message"; account: string; folder: string; message: MailMessageV1 } | { kind: "compose"; compose: MailWindowComposeV1 };
 
 /**  A parsed `mailto:` link: only the fields a compose window starts with. */
 export type MailtoV1 = {

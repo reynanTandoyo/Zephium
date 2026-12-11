@@ -11,6 +11,7 @@
   import { tick } from "svelte";
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+  import SquareArrowUpRightIcon from "@hugeicons/core-free-icons/SquareArrowUpRightIcon";
   import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
   import { preferences } from "$domain/preferences";
   import { signatureText } from "$domain/mail";
@@ -34,6 +35,7 @@
     compose,
     onclose,
     ondiscard,
+    onpopout,
   }: {
     store: MailStore;
     compose: ComposeSession;
@@ -41,6 +43,8 @@
     onclose: () => void;
     /** Throws the message away, with its copy in Drafts. */
     ondiscard: () => void;
+    /** Moves the message to a window of its own (T-714); absent in that window. */
+    onpopout?: () => void;
   } = $props();
 
   let showCc = $state(false);
@@ -270,7 +274,15 @@
 >
   <header>
     <h2>{m.mail_compose_title()}</h2>
-    <IconButton icon={Cancel01Icon} label={m.mail_compose_close()} onclick={close} />
+    <span class="head-actions">
+      {#if onpopout}<IconButton
+          icon={SquareArrowUpRightIcon}
+          label={m.mail_pop_out()}
+          disabled={!compose.movable}
+          onclick={onpopout}
+        />{/if}
+      <IconButton icon={Cancel01Icon} label={m.mail_compose_close()} onclick={close} />
+    </span>
   </header>
 
   {#if compose.state === "sent"}
@@ -528,6 +540,12 @@
     justify-content: space-between;
     padding: 12px 20px;
     border-block-end: 1px solid var(--color-border);
+  }
+
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
   }
 
   h2 {

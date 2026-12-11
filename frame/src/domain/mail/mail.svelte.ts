@@ -11,12 +11,14 @@ import type {
   MailFlagV1,
   MailFolderRoleV1,
   MailFolderV1,
+  MailMessageV1,
   MailSavedSearchV1,
   MailScheduledV1,
   MailSnoozedV1,
   MailSearchFilterV1,
   MailSourceV1,
   MailtoV1,
+  MailWindowComposeV1,
 } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 import { preferences } from "$domain/preferences";
@@ -1962,6 +1964,25 @@ export class MailStore {
     this.compose = null;
     if (!current) return;
     void current.flush().finally(() => current.dispose());
+  }
+
+  /** A mail window (T-714) goes on with a message handed over from Mail. */
+  resumeCompose(handed: MailWindowComposeV1) {
+    this.closeCompose();
+    this.compose = ComposeSession.resume(handed, () => this.accounts);
+  }
+
+  /** A mail window (T-714) opens the message it was handed. */
+  openMessage(account: string, folder: string, message: MailMessageV1) {
+    return this.openRow({ key: rowKey(account, folder, message.uid), account, folder, message });
+  }
+
+  /** The message moved to a mail window (T-714): it is neither stored nor
+   *  discarded here, since that window goes on with it. */
+  releaseCompose() {
+    const current = this.compose;
+    this.compose = null;
+    current?.dispose();
   }
 
   /** The person discarded the message: nothing is stored, and its copy in Drafts goes. */

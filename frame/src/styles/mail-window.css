@@ -1,0 +1,11 @@
+@import "./axes/bootstrap.css";
+@import "./global.css";
+
+/* A popped-out message or composer (T-714): the page fills its window. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}

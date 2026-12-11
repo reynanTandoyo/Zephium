@@ -108,6 +108,7 @@ mod linux_shortcut_portal;
 mod linux_x11_shortcut;
 mod login_item;
 mod mail;
+mod mail_window;
 mod material;
 mod media;
 mod memory_pressure;
@@ -878,12 +879,6 @@ fn diagnostic_stamp() -> (u128, u128, u32) {
         .map_or(0, |time| time.as_millis());
     let session = *SESSION_STARTED.get_or_init(|| millis);
     (millis, session, std::process::id())
-}
-
-#[cfg(test)]
-fn write_diagnostic_to(writer: &mut dyn std::io::Write, arguments: std::fmt::Arguments<'_>) {
-    let (millis, session, pid) = diagnostic_stamp();
-    write_diagnostic_stamped(writer, millis, session, pid, arguments);
 }
 
 fn write_diagnostic_stamped(
@@ -2353,6 +2348,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             divider_drag,
             divider_release,
             swipe::swipe_region,
+            mail_window::mail_pop_out,
+            mail_window::mail_window_request,
+            mail_window::mail_window_ready,
             mini::mini_ready,
             mini::mini_action,
             mini::mini_space_menu
@@ -2779,6 +2777,9 @@ fn emit_ui_command(app: &tauri::AppHandle, id: &str) {
         for label in mini::labels(app) {
             emit_to_privileged(app, &label, EVENT_UI, &id);
         }
+        for label in mail_window::labels(app) {
+            emit_to_privileged(app, &label, EVENT_UI, &id);
+        }
     }
 }
 
@@ -2894,6 +2895,12 @@ enum CallerPolicy {
     Mini,
     /// Any privileged chrome, for read-only appearance and language state.
     AnyChrome,
+    /// A popped-out mail window (T-714); the command acts on that window alone.
+    MailWindow,
+    /// The main window or a mail window: Mail's own commands.
+    MainOrMail,
+    /// The main window, the launcher or a mail window: opening a link in a tab.
+    BothOrMail,
 }
 
 // `WebviewWindow` is injected from Tauri's invoke message (and omitted by
@@ -2905,7 +2912,15 @@ fn caller_allowed(policy: CallerPolicy, label: &str) -> bool {
         CallerPolicy::Both => matches!(label, MAIN_LABEL | overlay::PANEL_LABEL),
         CallerPolicy::Mini => mini::window_of(label).is_some(),
         CallerPolicy::AnyChrome => {
-            matches!(label, MAIN_LABEL | overlay::PANEL_LABEL) || mini::window_of(label).is_some()
+            matches!(label, MAIN_LABEL | overlay::PANEL_LABEL)
+                || mini::window_of(label).is_some()
+                || mail_window::window_of(label).is_some()
+        }
+        CallerPolicy::MailWindow => mail_window::window_of(label).is_some(),
+        CallerPolicy::MainOrMail => label == MAIN_LABEL || mail_window::window_of(label).is_some(),
+        CallerPolicy::BothOrMail => {
+            matches!(label, MAIN_LABEL | overlay::PANEL_LABEL)
+                || mail_window::window_of(label).is_some()
         }
     }
 }
@@ -5370,7 +5385,7 @@ fn browser_open_url(
     url: String,
     new_tab: bool,
 ) -> zephium_ipc::OperationAdmission {
-    if !authorize(&caller, CallerPolicy::Both, "browser_open_url")
+    if !authorize(&caller, CallerPolicy::BothOrMail, "browser_open_url")
         || !bounded(&url, MAX_NAVIGATION_INPUT_BYTES)
         || !zephium_core::navigation::is_allowed_str(&url)
     {
@@ -8485,6 +8500,12 @@ fn finish_browser_setup(
         #[cfg(target_os = "windows")]
         privileged_runtime.panel.clone(),
     );
+    mail_window::install(
+        app,
+        privileged_app_url(app, &tauri::WebviewUrl::App("mail-window.html".into()))?,
+        #[cfg(target_os = "windows")]
+        privileged_runtime.panel.clone(),
+    );
     notes::install(app, &data_dir, store.clone(), &shell);
     external_links::adopt(app);
     #[cfg(feature = "work-product")]
@@ -10286,6 +10307,7 @@ mod tests {
             crate::frame_sources::INDEX_HTML,
             crate::frame_sources::PANEL_HTML,
             crate::frame_sources::MINI_HTML,
+            crate::frame_sources::MAIL_WINDOW_HTML,
             crate::frame_sources::ONBOARDING_HTML,
         ] {
             assert!(
@@ -10297,6 +10319,7 @@ mod tests {
             include_str!("../../frame/src/styles/global.css"),
             include_str!("../../frame/src/styles/panel.css"),
             include_str!("../../frame/src/styles/mini.css"),
+            include_str!("../../frame/src/styles/mail-window.css"),
         ] {
             assert!(css.starts_with("@import \"./axes/bootstrap.css\";"));
         }
@@ -10671,14 +10694,22 @@ mod tests {
             }
         }
 
-        super::write_diagnostic_to(&mut FailingWriter, format_args!("terminal diagnostic"));
+        write_diagnostic_to(&mut FailingWriter, format_args!("terminal diagnostic"));
+    }
+
+    /// Writes one stamped diagnostic line, as `write_diagnostic` does. Kept in
+    /// this module: the source contract tests read `lib.rs` only up to the
+    /// first `#[cfg(test)]`, so a test-only helper above them hides the rest.
+    fn write_diagnostic_to(writer: &mut dyn std::io::Write, arguments: std::fmt::Arguments<'_>) {
+        let (millis, session, pid) = super::diagnostic_stamp();
+        super::write_diagnostic_stamped(writer, millis, session, pid, arguments);
     }
 
     #[test]
     fn diagnostics_identify_time_and_process_session() {
         let mut output = Vec::new();
-        super::write_diagnostic_to(&mut output, format_args!("work: event=first"));
-        super::write_diagnostic_to(&mut output, format_args!("work: event=second"));
+        write_diagnostic_to(&mut output, format_args!("work: event=first"));
+        write_diagnostic_to(&mut output, format_args!("work: event=second"));
         let text = String::from_utf8(output).unwrap();
         let lines: Vec<_> = text.lines().collect();
         assert_eq!(lines.len(), 2);
@@ -11867,6 +11898,33 @@ mod tests {
         assert!(!super::caller_allowed(Both, "content"));
         assert!(!super::caller_allowed(Both, "Main"));
         assert!(!super::caller_allowed(Both, ""));
+    }
+
+    #[test]
+    fn mail_windows_reach_mail_and_links_but_nothing_else() {
+        use super::CallerPolicy::{AnyChrome, Both, BothOrMail, MailWindow, Main, MainOrMail};
+        for label in ["mailwin-1", "mailwin-42"] {
+            assert!(super::caller_allowed(MainOrMail, label), "{label}");
+            assert!(super::caller_allowed(MailWindow, label), "{label}");
+            assert!(super::caller_allowed(BothOrMail, label), "{label}");
+            assert!(super::caller_allowed(AnyChrome, label), "{label}");
+            assert!(!super::caller_allowed(Main, label), "{label}");
+            assert!(!super::caller_allowed(Both, label), "{label}");
+        }
+        assert!(super::caller_allowed(MainOrMail, "main"));
+        assert!(!super::caller_allowed(MainOrMail, "panel"));
+        assert!(!super::caller_allowed(MainOrMail, "mini-1"));
+        assert!(!super::caller_allowed(MailWindow, "main"));
+        for forged in [
+            "mailwin-",
+            "mailwin-01",
+            "mailwin-x",
+            "content",
+            "Mailwin-1",
+        ] {
+            assert!(!super::caller_allowed(MainOrMail, forged), "{forged}");
+            assert!(!super::caller_allowed(MailWindow, forged), "{forged}");
+        }
     }
 
     #[test]

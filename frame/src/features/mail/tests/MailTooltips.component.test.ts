@@ -113,7 +113,7 @@ test("hovering each toolbar button shows its name and shortcut after the delay, 
 test("the Move trigger has a tooltip with its name and keeps its accessible name", async () => {
   await page.viewport(1280, 800);
   const { bar } = await openMessage();
-  const move = bar.querySelector<HTMLElement>(".mail-move")!;
+  const move = bar.querySelector<HTMLElement>(".mail-move:not(.mail-snooze):not(.mail-ask)")!;
   expect(move.getAttribute("aria-label")).toBe("Move to…");
   const before = rect(move);
   await userEvent.hover(move);

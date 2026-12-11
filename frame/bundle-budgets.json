@@ -590,5 +590,71 @@
       "js": 146237,
       "css": 53999
     }
+  },
+  "mail-window": {
+    "lazy:features/mail/components/InvitationList.svelte": {
+      "js": 21586,
+      "css": 1355
+    },
+    "lazy:features/mail/components/MailWindow.svelte": {
+      "js": 278886,
+      "css": 28093
+    },
+    "lazy:features/mail/components/MarkdownEditor.svelte": {
+      "js": 76490,
+      "css": 1263
+    },
+    "lazy:features/mail/components/RichEditor.svelte": {
+      "js": 426529,
+      "css": 2057
+    },
+    "lazy:features/mail/lib/rich/markdown.ts": {
+      "js": 61756,
+      "css": 0
+    },
+    "lazy:features/mail/lib/rich/signature.ts": {
+      "js": 63911,
+      "css": 0
+    },
+    "lazy:features/pdf/components/PdfPreview.svelte": {
+      "js": 2818,
+      "css": 384
+    },
+    "lazy:styles/fonts/atkinson-hyperlegible-next.css": {
+      "js": 0,
+      "css": 734
+    },
+    "lazy:styles/fonts/ibm-plex-sans.css": {
+      "js": 0,
+      "css": 910
+    },
+    "lazy:styles/fonts/inter.css": {
+      "js": 0,
+      "css": 862
+    },
+    "lazy:styles/fonts/jetbrains-mono.css": {
+      "js": 0,
+      "css": 916
+    },
+    "lazy:styles/fonts/lexend.css": {
+      "js": 0,
+      "css": 654
+    },
+    "lazy:styles/fonts/nunito.css": {
+      "js": 0,
+      "css": 868
+    },
+    "lazy:styles/fonts/source-sans-3.css": {
+      "js": 0,
+      "css": 916
+    },
+    "lazy:styles/fonts/source-serif-4.css": {
+      "js": 0,
+      "css": 922
+    },
+    "mail-window": {
+      "js": 115134,
+      "css": 86899
+    }
   }
 }

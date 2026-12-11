@@ -1507,7 +1507,7 @@ static ADMISSION: Semaphore = Semaphore::const_new(MAX_IN_FLIGHT);
 /// Mail is on unless Settings switched it off. The Settings worker owns the
 /// `mail.enabled` key; until it writes one this stays on, so the backend is
 /// usable, and an explicit `false` shuts every command.
-fn enabled() -> bool {
+pub(crate) fn enabled() -> bool {
     use zephium_core::ports::store::Store;
     !matches!(
         APP_STORE
@@ -1532,7 +1532,10 @@ fn gate(
     caller: &WebviewWindow,
     command: &'static str,
 ) -> Reply<tokio::sync::SemaphorePermit<'static>> {
-    if !authorize(caller, CallerPolicy::Main, command) || shutdown_started(caller.app_handle()) {
+    // A popped-out mail window (T-714) acts on Mail as the main window does.
+    if !authorize(caller, CallerPolicy::MainOrMail, command)
+        || shutdown_started(caller.app_handle())
+    {
         return Err(MailErrorV1::Internal);
     }
     admission(crate::private_window::private_in_front(), enabled())?;
@@ -1598,6 +1601,9 @@ async fn load_account(id: &str) -> Result<Account, MailError> {
 
 fn emit(app: &tauri::AppHandle, event: &MailChanged) {
     emit_to_privileged(app, MAIN_LABEL, EVENT, event);
+    for label in crate::mail_window::labels(app) {
+        emit_to_privileged(app, &label, EVENT, event);
+    }
 }
 
 async fn refresh_folders(

@@ -15,6 +15,7 @@
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
   import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
+  import SquareArrowUpRightIcon from "@hugeicons/core-free-icons/SquareArrowUpRightIcon";
   import { commands } from "$shared/ipc/bindings";
   import { preferences } from "$domain/preferences";
   import * as m from "$shared/i18n/messages";
@@ -38,7 +39,14 @@
   import { splitQuoted } from "../lib/quotes";
   import { formatFull, formatSize, formatWhen, reasonText } from "../lib/text";
 
-  let { store }: { store: MailStore } = $props();
+  let {
+    store,
+    onpopout,
+  }: {
+    store: MailStore;
+    /** Opens the message in a window of its own (T-714); absent in that window. */
+    onpopout?: () => void;
+  } = $props();
 
   const open = $derived(store.open);
   /** The message on screen: changes with the message, not with its state (read, images). */
@@ -359,7 +367,16 @@
     </div>
   {:else if header && body}
     <header>
-      <h2>{header.subject || m.mail_no_subject()}</h2>
+      <div class="title">
+        <h2>{header.subject || m.mail_no_subject()}</h2>
+        {#if onpopout}<span data-print-skip
+            ><IconButton
+              icon={SquareArrowUpRightIcon}
+              label={m.mail_pop_out()}
+              onclick={onpopout}
+            /></span
+          >{/if}
+      </div>
       <dl>
         <dt>{m.mail_from()}</dt>
         <dd>{formatAddresses(header.from) || m.mail_no_sender()}</dd>
@@ -659,6 +676,13 @@
     gap: 8px;
     padding: 16px 20px 12px;
     border-block-end: 1px solid var(--color-border);
+  }
+
+  .title {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
   }
 
   h2 {

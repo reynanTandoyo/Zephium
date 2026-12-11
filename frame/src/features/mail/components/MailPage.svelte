@@ -28,7 +28,7 @@
 
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import type { MailAccountV1, MailFolderV1 } from "$shared/ipc/bindings";
+  import { commands, type MailAccountV1, type MailFolderV1 } from "$shared/ipc/bindings";
   import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
   import AlarmClockIcon from "@hugeicons/core-free-icons/AlarmClockIcon";
   import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
@@ -366,6 +366,28 @@
     flash = text;
     clearTimeout(flashTimer);
     flashTimer = setTimeout(() => (flash = null), 2000);
+  }
+
+  // Pop out (T-714): Mail stays here by default; a message or a message being
+  // written can move to a window of its own.
+  async function popOutCompose() {
+    const compose = store.compose;
+    if (!compose?.movable) return;
+    const opened = await commands
+      .mailPopOut({ kind: "compose", compose: compose.handOff() })
+      .catch(() => false);
+    if (!opened) flashNotice(m.mail_pop_out_failed());
+    else if (store.compose === compose) store.releaseCompose();
+  }
+
+  async function popOutMessage() {
+    const open = store.open;
+    if (!open) return;
+    const { account, folder, message } = open.row;
+    const opened = await commands
+      .mailPopOut({ kind: "message", account, folder, message })
+      .catch(() => false);
+    if (!opened) flashNotice(m.mail_pop_out_failed());
   }
 
   /** Copies text and says so, or says that the clipboard refused it. */
@@ -1260,9 +1282,10 @@
             compose={store.compose}
             onclose={() => store.closeCompose()}
             ondiscard={() => store.discardCompose()}
+            onpopout={() => void popOutCompose()}
           />
         {:else}
-          <ReadingPane {store} />
+          <ReadingPane {store} onpopout={() => void popOutMessage()} />
         {/if}
       </div>
     </div>

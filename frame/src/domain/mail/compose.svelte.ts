@@ -1,5 +1,9 @@
 import { commands } from "$shared/ipc/bindings";
-import type { MailAccountV1, MailOutgoingAttachmentV1 } from "$shared/ipc/bindings";
+import type {
+  MailAccountV1,
+  MailOutgoingAttachmentV1,
+  MailWindowComposeV1,
+} from "$shared/ipc/bindings";
 import { callMail, READ_TIMEOUT, SLOW_TIMEOUT, WRITE_TIMEOUT, type MailFailure } from "./call";
 import {
   buildDraft,
@@ -436,6 +440,56 @@ export class ComposeSession {
     this.invalid = checked.invalid;
     this.state = "editing";
     return false;
+  }
+
+  /** The message can move to a window of its own (T-714): being written, with
+   *  no attachment to carry. */
+  get movable() {
+    return (this.state === "editing" || this.state === "failed") && this.attachments.length === 0;
+  }
+
+  /** What a mail window needs to go on with this message (T-714). */
+  handOff(): MailWindowComposeV1 {
+    return {
+      account: this.account,
+      to: this.to,
+      cc: this.cc,
+      bcc: this.bcc,
+      subject: this.subject,
+      text: this.text,
+      format: this.format,
+      html: this.format === "plain" ? null : this.html,
+      in_reply_to: this.inReplyTo,
+      references: [...this.references],
+      draft_id: this.draftId,
+    };
+  }
+
+  /** Goes on with a message handed over from another window (T-714); its
+   *  copy in Drafts stays the one this session replaces. */
+  static resume(
+    handed: MailWindowComposeV1,
+    accounts: () => readonly MailAccountV1[],
+  ): ComposeSession {
+    const session = new ComposeSession(
+      {
+        account: handed.account,
+        to: handed.to,
+        cc: handed.cc,
+        bcc: handed.bcc,
+        subject: handed.subject,
+        text: handed.text,
+        in_reply_to: handed.in_reply_to,
+        references: handed.references,
+      },
+      accounts,
+    );
+    if (handed.format === "rich" || handed.format === "markdown") {
+      session.format = handed.format;
+      session.html = handed.html;
+    }
+    session.draftId = handed.draft_id;
+    return session;
   }
 
   dispose() {
