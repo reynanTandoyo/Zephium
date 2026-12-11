@@ -141,7 +141,7 @@
       };
       request.matched = () => {
         if (request.nativeDone) settle();
-        else if (grace === null) grace = setTimeout(settle, GRACE_MS);
+        else if (grace === null) grace = setTimeout(() => settle(), GRACE_MS);
       };
       const timer = setTimeout(settle, WAIT_MS);
       if (!pending.length) {

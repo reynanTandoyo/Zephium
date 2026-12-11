@@ -4,7 +4,6 @@
 //! against them rather than against itself.
 
 use super::*;
-use base64::Engine as _;
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair, RsaKeyPair, RSA_PKCS1_SHA256};
 use std::sync::Mutex;
