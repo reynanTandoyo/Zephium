@@ -303,6 +303,57 @@ fn a_webview2_origin_that_is_no_site_is_unknown_rather_than_the_tab() {
     );
 }
 
+/// Fork (T-768): a link the tab's own document navigated to speaks for the
+/// tab, so a click on it reaches Mail as the page's own request.
+#[cfg(target_os = "windows")]
+#[test]
+fn a_top_level_webview2_app_link_speaks_for_the_tab() {
+    use crate::platform::imp::ExternalUriSource;
+    use zephium_core::navigation::AppLinkSource;
+    assert_eq!(
+        webview2_uri_source(ExternalUriSource::TopDocument),
+        AppLinkSource::Page
+    );
+    assert_eq!(
+        webview2_uri_source(ExternalUriSource::Origin(None)),
+        AppLinkSource::Unknown
+    );
+    assert_eq!(
+        webview2_uri_source(ExternalUriSource::Origin(Some("https://widget.example"))),
+        AppLinkSource::Frame(
+            zephium_core::permissions::PageOrigin::parse_exact("https://widget.example").unwrap()
+        )
+    );
+}
+
+/// Fork (T-768): the top document's app links are reported once, with
+/// WebView2's gesture flag, by the routing handler; Wry's navigation callback
+/// never reports them as script-started first.
+#[cfg(target_os = "windows")]
+#[test]
+fn a_top_level_app_link_is_reported_with_its_gesture_only() {
+    let construction = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src/host/construction.rs"
+    ));
+    let windows = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src/platform/windows/mod.rs"
+    ));
+    assert!(!construction.contains("navigation_app_link("));
+    let routing = windows
+        .split_once("pub fn route_external_uris(")
+        .expect("route_external_uris exists")
+        .1;
+    let routing = routing
+        .split_once("pub fn judge_frame_navigations(")
+        .expect("routing ends before frame judging")
+        .0;
+    assert!(routing.contains("add_NavigationStarting"));
+    assert!(routing.contains("IsUserInitiated"));
+    assert!(routing.contains("ExternalUriSource::TopDocument"));
+}
+
 #[test]
 fn a_new_browser_keeps_its_bootstrap_until_the_first_controller_is_proven() {
     let construction = include_str!(concat!(
