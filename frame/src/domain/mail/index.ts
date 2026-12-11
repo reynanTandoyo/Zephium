@@ -20,6 +20,15 @@ export { signatureText } from "./compose";
 export { callCalendar, callMail, READ_TIMEOUT, SLOW_TIMEOUT, WRITE_TIMEOUT } from "./call";
 export type { CalendarFailure, MailFailure } from "./call";
 export type { MailRow, MailThread } from "./thread";
+export {
+  activeFilters,
+  combinedQuery,
+  emptySearchFilter,
+  filterQuery,
+  keepsThread,
+  type MailSearchFilter,
+  type MailSearchScope,
+} from "./search-filter";
 export { completeEntry, displayName, formatAddresses, parseAddresses } from "./address";
 export {
   inlineImageUrl,

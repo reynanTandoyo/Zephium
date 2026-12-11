@@ -3157,8 +3157,12 @@ fn cached_query_input(query: &str) -> Result<&str, MailError> {
 /// the server search uses, with days as UTC unix seconds.
 fn search_filter(query: &str) -> Result<zephium_store::mail_cache::MailSearchFilter, MailError> {
     let parsed = zephium_mail::search_query::parse(query)?;
+    // The saved mail keeps no body, only the start of it: body words (T-746)
+    // are looked for where free words are.
+    let mut text = parsed.text;
+    text.extend(parsed.body);
     Ok(zephium_store::mail_cache::MailSearchFilter {
-        text: parsed.text,
+        text,
         from: parsed.from,
         to: parsed.to,
         subject: parsed.subject,

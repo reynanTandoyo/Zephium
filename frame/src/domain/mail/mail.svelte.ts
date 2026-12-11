@@ -40,6 +40,12 @@ import {
 import { ComposeSession } from "./compose.svelte";
 import { rowKey, ThreadIndex, type MailRow, type MailThread } from "./thread";
 import { formatAddresses } from "./address";
+import {
+  combinedQuery,
+  emptySearchFilter,
+  type MailSearchFilter,
+  type MailSearchScope,
+} from "./search-filter";
 
 const PAGE_SIZE = 50;
 /** Background reads start this long after a folder list arrives (T-397). */
@@ -169,6 +175,10 @@ export class MailStore {
   searchText = $state("");
   /** A search reads every folder of every account, not only the open one (T-700). */
   searchAll = $state(false);
+  /** What the filter beside the search bar narrows a search to (T-746). */
+  searchFilter = $state<MailSearchFilter>(emptySearchFilter());
+  /** A search in one account's folders, not every account's (T-746). */
+  searchAccount = $state<string | null>(null);
   /** The quick filter over the list (DEC-056); a saved search sets its own. */
   listFilter = $state<MailListFilter>("all");
   /** Searches saved as sidebar folders (T-701), in the person's order. */
@@ -520,7 +530,11 @@ export class MailStore {
   private everyFolder(): { account: string; folder: string }[] {
     const rank = (role: string) =>
       ["inbox", "sent", "archive", "drafts", "other", "junk", "trash"].indexOf(role);
-    return this.accounts.flatMap((account) =>
+    const searchAccount = this.searchAccount;
+    const accounts = searchAccount
+      ? this.accounts.filter((account) => account.id === searchAccount)
+      : this.accounts;
+    return accounts.flatMap((account) =>
       (this.folders[account.id] ?? [])
         .filter((folder) => folder.selectable)
         .toSorted((a, b) => rank(a.role) - rank(b.role))
@@ -533,7 +547,35 @@ export class MailStore {
   setSearchAll(on: boolean) {
     if (this.searchAll === on) return;
     this.searchAll = on;
-    if (this.searching) void this.search(this.query);
+    if (!on) this.searchAccount = null;
+    if (this.searching) void this.search(this.searchText);
+  }
+
+  /** Where a search looks (T-746): the open folder, the open account or everywhere. */
+  searchScope(): MailSearchScope {
+    if (!this.searchAll) return "folder";
+    return this.searchAccount ? "account" : "all";
+  }
+
+  /**
+   * Narrows the search by the filter panel (T-746) and runs it again with
+   * the typed words. "This account" is the open account's folders; in the
+   * combined inboxes it is every account.
+   */
+  applySearchFilter(filter: MailSearchFilter, scope: MailSearchScope) {
+    this.searchFilter = { ...filter };
+    const account = this.selection.account === ALL_INBOXES ? null : this.selection.account;
+    this.searchAll = scope !== "folder";
+    this.searchAccount = scope === "account" ? account : null;
+    return this.search(this.searchText);
+  }
+
+  /** Clears the filter panel's choices and runs the search again (T-746). */
+  clearSearchFilter() {
+    this.searchFilter = emptySearchFilter();
+    this.searchAll = false;
+    this.searchAccount = null;
+    return this.search(this.searchText);
   }
 
   select(account: string, folder: string) {
@@ -547,6 +589,8 @@ export class MailStore {
     this.query = "";
     // Choosing a folder means the next search is that folder's again.
     this.searchAll = false;
+    this.searchAccount = null;
+    this.searchFilter = emptySearchFilter();
     this.open = null;
     this.clearSelection();
     this.notice = null;
@@ -836,7 +880,8 @@ export class MailStore {
       this.listFilter = "all";
       if (!query.trim()) this.searchAll = false;
     }
-    this.query = query;
+    // The filter panel's words go with the typed ones (T-746).
+    this.query = combinedQuery(query, this.searchFilter);
     this.open = null;
     this.clearSelection();
     return this.loadList();

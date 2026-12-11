@@ -1,7 +1,7 @@
 //! Fork-owned (T-700): the operators a Mail search understands.
 //!
-//! `from:`, `to:`, `subject:`, `has:attachment`, `before:YYYY-MM-DD` and
-//! `after:YYYY-MM-DD`; every other word is free text. A value may be quoted
+//! `from:`, `to:`, `subject:`, `body:` (T-746), `has:attachment`,
+//! `before:YYYY-MM-DD` and `after:YYYY-MM-DD`; every other word is free text. A value may be quoted
 //! (`from:"Ann Example"`). The query is parsed once into a bounded
 //! [`SearchQuery`] that both the server search (IMAP `UID SEARCH`) and the
 //! local index use, so the two never disagree about what a word means. An
@@ -90,6 +90,8 @@ pub struct SearchQuery {
     pub to: Vec<String>,
     /// `subject:` values.
     pub subject: Vec<String>,
+    /// `body:` values: words in the message text only (T-746).
+    pub body: Vec<String>,
     /// `has:attachment`.
     pub has_attachment: bool,
     /// `before:` — strictly before the start of that day.
@@ -105,13 +107,14 @@ impl SearchQuery {
             && self.from.is_empty()
             && self.to.is_empty()
             && self.subject.is_empty()
+            && self.body.is_empty()
             && !self.has_attachment
             && self.before.is_none()
             && self.after.is_none()
     }
 
     fn words(&self) -> usize {
-        self.text.len() + self.from.len() + self.to.len() + self.subject.len()
+        self.text.len() + self.from.len() + self.to.len() + self.subject.len() + self.body.len()
     }
 }
 
@@ -165,6 +168,7 @@ pub fn parse(query: &str) -> Result<SearchQuery> {
             "from" => parsed.from.extend(clean(value)),
             "to" => parsed.to.extend(clean(value)),
             "subject" => parsed.subject.extend(clean(value)),
+            "body" => parsed.body.extend(clean(value)),
             "has"
                 if matches!(
                     value.to_ascii_lowercase().as_str(),
@@ -201,6 +205,14 @@ mod tests {
         assert!(parsed.has_attachment);
         assert_eq!(parsed.before.unwrap().imap(), "1-Mar-2024");
         assert_eq!(parsed.after.unwrap().imap(), "15-Jan-2024");
+    }
+
+    #[test]
+    fn body_words_are_their_own_operator() {
+        let parsed = parse(r#"body:"quarterly plan" from:ann"#).unwrap();
+        assert_eq!(parsed.body, ["quarterly plan"]);
+        assert!(parsed.text.is_empty());
+        assert_eq!(parse("body:").unwrap().text, ["body:"]);
     }
 
     #[test]

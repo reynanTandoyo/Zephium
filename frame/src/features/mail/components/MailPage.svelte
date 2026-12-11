@@ -6,6 +6,7 @@
 -->
 <script lang="ts" module>
   import {
+    activeFilters,
     ALL_INBOXES,
     holdMailStore,
     keptMailStore,
@@ -37,6 +38,7 @@
   import Forward01Icon from "@hugeicons/core-free-icons/Forward01Icon";
   import FolderTransferIcon from "@hugeicons/core-free-icons/FolderTransferIcon";
   import FilterMailCircleIcon from "@hugeicons/core-free-icons/FilterMailCircleIcon";
+  import FilterHorizontalIcon from "@hugeicons/core-free-icons/FilterHorizontalIcon";
   import InboxIcon from "@hugeicons/core-free-icons/InboxIcon";
   import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
   import SentIcon from "@hugeicons/core-free-icons/SentIcon";
@@ -63,6 +65,7 @@
   import Menu from "$shared/ui/Menu";
   import type { MenuEntry } from "$shared/ui/Menu";
   import SearchField from "$shared/ui/SearchField";
+  import SearchFilterPanel from "./SearchFilterPanel.svelte";
   import { tooltip } from "$shared/ui/Tooltip";
   import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
@@ -93,6 +96,27 @@
   let searchField = $state<HTMLInputElement | undefined>();
   let list = $state<ReturnType<typeof MessageList> | undefined>();
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  // The search filter (T-746): a button inside the right end of the search
+  // bar and the panel it opens under the bar.
+  let filterOpen = $state(false);
+  let filterButton = $state<HTMLButtonElement | undefined>();
+  let searchBox = $state<HTMLElement | undefined>();
+  const filterCount = $derived(activeFilters(store.searchFilter));
+
+  function closeFilter() {
+    filterOpen = false;
+    filterButton?.focus();
+  }
+
+  // A press outside the search bar and its panel closes the panel.
+  $effect(() => {
+    if (!filterOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (searchBox && !searchBox.contains(event.target as Node)) filterOpen = false;
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  });
   // The message menu's source view and short notices (T-363).
   type SourceView =
     | { state: "loading" }
@@ -980,6 +1004,7 @@
               {m.mail_offline_badge()}
             </p>
           {/if}
+          <div class="search-box" bind:this={searchBox}>
           <SearchField
             label={store.searchAll ? m.mail_search_everywhere() : m.mail_search()}
             placeholder={store.searchAll ? m.mail_search_everywhere() : m.mail_search()}
@@ -992,7 +1017,32 @@
               clearTimeout(searchTimer);
               void store.search(value);
             }}
-          />
+          >
+            {#snippet trail()}
+              <button
+                type="button"
+                class="search-filter"
+                bind:this={filterButton}
+                aria-label={filterCount
+                  ? m.mail_search_filter_count({ count: filterCount })
+                  : m.mail_search_filter()}
+                title={m.mail_search_filter()}
+                aria-haspopup="dialog"
+                aria-expanded={filterOpen}
+                aria-pressed={filterCount > 0}
+                onclick={() => (filterOpen = !filterOpen)}
+              >
+                <Icon icon={FilterHorizontalIcon} size={16} />
+                <span class="filter-count" aria-hidden="true" data-shown={filterCount > 0 || undefined}
+                  >{filterCount || ""}</span
+                >
+              </button>
+            {/snippet}
+          </SearchField>
+          {#if filterOpen}
+            <SearchFilterPanel {store} onclose={closeFilter} />
+          {/if}
+          </div>
           {#if store.searchText}
             <div class="search-tools">
               <Button
@@ -1442,6 +1492,81 @@
     gap: 8px;
     padding: 12px 12px 8px;
     border-inline-end: 1px solid var(--color-border);
+  }
+
+  /* The search filter (T-746): the panel floats under the bar, and the
+     button keeps its size whatever the count, so nothing moves (DEC-022). */
+  .search-box {
+    position: relative;
+    min-width: 0;
+  }
+
+  .search-filter {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin-inline-end: -6px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-muted);
+    cursor: pointer;
+    transition:
+      color var(--motion-instant) var(--ease-smooth),
+      background-color var(--motion-instant) var(--ease-smooth);
+  }
+
+  .search-filter:hover,
+  .search-filter[aria-expanded="true"] {
+    color: var(--color-text);
+    background: var(--color-hover);
+  }
+
+  .search-filter[aria-pressed="true"] {
+    color: var(--color-accent);
+  }
+
+  .search-filter:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-focus);
+  }
+
+  .filter-count {
+    position: absolute;
+    inset-block-start: 1px;
+    inset-inline-end: 1px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border-radius: 7px;
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 14px;
+    text-align: center;
+    visibility: hidden;
+  }
+
+  .filter-count[data-shown] {
+    visibility: visible;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .search-filter {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .search-filter[aria-pressed="true"] {
+      outline: 2px solid Highlight;
+    }
   }
 
   .search-tools {

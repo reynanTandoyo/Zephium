@@ -13,9 +13,12 @@
     oninput,
     inputProps = {},
     lead,
+    trail,
   }: {
     /** Stands where the magnifier does, for a field that says more there. */
     lead?: Snippet;
+    /** Stands at the end of the field, inside it, such as a filter button. */
+    trail?: Snippet;
     inputProps?: Omit<HTMLInputAttributes, "value" | "oninput">;
     oninput?: (value: string) => void;
     label: string;
@@ -49,7 +52,7 @@
     autocomplete="off"
     {...inputProps}
     oninput={(event) => oninput?.(event.currentTarget.value)}
-  />
+  />{#if trail}{@render trail()}{/if}
 </form>
 
 <style>
