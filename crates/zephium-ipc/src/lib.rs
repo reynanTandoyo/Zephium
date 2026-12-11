@@ -263,8 +263,15 @@ pub enum TabBlockReason {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum TabAvailability {
     Sleeping,
-    WaitingForCapacity { url: String },
-    BlockedByCapacity { url: String },
+    /// Fork (DEC-080): asleep with its page kept, frozen like Edge's
+    /// sleeping tabs; selecting it resumes it with history and scroll.
+    Frozen,
+    WaitingForCapacity {
+        url: String,
+    },
+    BlockedByCapacity {
+        url: String,
+    },
 }
 
 /// Browser chrome's bounded tab renderer choice. Future extension-owned

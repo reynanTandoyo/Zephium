@@ -6,6 +6,7 @@
   import { favicons } from "$domain/favicons";
   import { Add01Icon, Cancel01Icon, GridViewIcon } from "@hugeicons/core-free-icons";
   import { tabFallbackIcon } from "../lib/tab-icon";
+  import { tabAsleep } from "../lib/tab-asleep";
   import Icon from "$shared/ui/Icon";
   import * as m from "$shared/i18n/messages";
   import { untrack } from "svelte";
@@ -165,7 +166,7 @@
         {#each entries as tab, index (tab.id)}
           {@const active = tab.id === tabs.activeId()}
           <li
-            data-asleep={(tab.availability?.state === "sleeping" && !active) || undefined}
+            data-asleep={tabAsleep(tab, active) || undefined}
             data-cascade
             style:--cascade={index + 1}
             data-motion-key={`tab:${tab.id}`}

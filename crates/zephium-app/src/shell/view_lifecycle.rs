@@ -230,6 +230,13 @@ pub(super) struct ResidencyState {
     pub(super) discard_protected_until: std::collections::HashMap<ItemId, std::time::Instant>,
     /// While a warm spare may be waiting, the last browsing activity.
     pub(super) spare_activity: Option<std::time::Instant>,
+    /// Fork (DEC-080, T-772): a hidden page frozen past the sleep time is
+    /// asleep like Edge's sleeping tabs, keeping its history and scroll.
+    /// Windows freezes (WebView2 suspend) the pages its engine will not
+    /// unload; macOS shows only unloaded pages asleep, as before.
+    pub(super) freeze_shows_asleep: bool,
+    /// The pages shown frozen in the last projection of each.
+    pub(super) frozen: std::collections::HashSet<ItemId>,
 }
 
 impl Default for ResidencyState {
@@ -272,6 +279,8 @@ impl Default for ResidencyState {
             discard_probes: std::collections::HashMap::new(),
             discard_protected_until: std::collections::HashMap::new(),
             spare_activity: None,
+            freeze_shows_asleep: cfg!(target_os = "windows"),
+            frozen: std::collections::HashSet::new(),
         }
     }
 }
@@ -1012,7 +1021,55 @@ impl Shell {
                 queue.schedule_discard_probe(id, probe, deadline);
             }
         }
+        self.refresh_frozen(&warm);
         false
+    }
+
+    /// Fork (DEC-080): a page frozen in place of an unload, so asleep. It is
+    /// hidden, past the sleep time, outside the warm set, and either asked to
+    /// freeze (the engine has not refused) or being checked for an unload,
+    /// which only wakes it for that check. Kept-awake sites, pages that keep
+    /// running and shown pages are never in either set.
+    fn frozen_asleep(&self, id: ItemId, warm: &Warmth) -> bool {
+        self.residency.freeze_shows_asleep
+            && self.residency.sleeping
+            && !warm.warm.contains(&id)
+            && !self.residency.suspend_refused.contains(&id)
+            && (self.residency.dormant_sent.contains(&id)
+                || self.residency.discard_probes.contains_key(&id))
+            && self.items.tab(id).is_some_and(|tab| {
+                tab.has_view() && tab.content == zephium_core::item::TabContent::Web
+            })
+            && self.idle_for(id, self.residency.idle_grace())
+    }
+
+    /// Re-projects every tab that fell asleep frozen or woke since the last
+    /// pass, so the tab list dims it or stops dimming it.
+    fn refresh_frozen(&mut self, warm: &Warmth) {
+        let frozen: std::collections::HashSet<ItemId> = self
+            .items
+            .view_ids()
+            .into_iter()
+            .filter(|id| self.frozen_asleep(*id, warm))
+            .collect();
+        if frozen == self.residency.frozen {
+            return;
+        }
+        let changed: Vec<ItemId> = frozen
+            .symmetric_difference(&self.residency.frozen)
+            .copied()
+            .collect();
+        self.residency.frozen = frozen;
+        for id in changed {
+            if self.items.tab(id).is_some() {
+                self.project_tab(id);
+            }
+        }
+    }
+
+    /// Whether the tab list shows `id` asleep while its page stays loaded.
+    pub(super) fn shows_frozen(&self, id: ItemId) -> bool {
+        self.residency.frozen.contains(&id) && self.items.tab(id).is_some_and(TabState::has_view)
     }
 
     pub(super) fn discard_protected_leaves(&self) -> std::collections::HashSet<ItemId> {
