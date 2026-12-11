@@ -1379,6 +1379,22 @@
   /* Printing one message (T-709, lib/print.ts): only its copy reaches paper. */
   :global([data-mail-print]) {
     display: none;
+
+    /* Ink on white paper whatever the theme (T-767): the copy's own styles
+       read these tokens, so a dark theme's light text does not print grey. */
+    --color-text: var(--gray-950);
+    --color-label-secondary: var(--gray-800);
+    --color-muted: var(--gray-700);
+    --color-faint: var(--gray-600);
+    --color-border: var(--gray-300);
+    --color-surface: var(--gray-0);
+    --color-raised: var(--gray-0);
+    --color-fill: transparent;
+    --color-field: transparent;
+
+    color-scheme: light;
+    color: var(--color-text);
+    background: var(--gray-0);
   }
 
   @media print {
@@ -1396,8 +1412,12 @@
 
     :global(html[data-mail-printing] [data-mail-print]) {
       display: block;
-      color: CanvasText;
-      background: Canvas;
+
+      /* The page has no margin while a message prints (lib/print.ts), so the
+         browser draws no header or footer; this padding is the margin, on
+         every page. */
+      padding: 14mm 16mm;
+      box-decoration-break: clone;
     }
 
     :global([data-mail-print] .pane) {
