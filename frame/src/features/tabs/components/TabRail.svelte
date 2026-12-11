@@ -165,6 +165,7 @@
         {#each entries as tab, index (tab.id)}
           {@const active = tab.id === tabs.activeId()}
           <li
+            data-asleep={(tab.availability?.state === "sleeping" && !active) || undefined}
             data-cascade
             style:--cascade={index + 1}
             data-motion-key={`tab:${tab.id}`}
@@ -342,6 +343,19 @@
 
   .rail-list > li {
     position: relative;
+  }
+
+  /* An asleep tab's mark steps back, as its row's does in the wide column.
+     Only opacity changes, so nothing moves (DEC-022). */
+  .rail-list > li[data-asleep="true"] :global(.favicon) {
+    opacity: 0.55;
+    transition: opacity var(--motion-base) var(--ease-out);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rail-list > li[data-asleep="true"] :global(.favicon) {
+      transition: none;
+    }
   }
 
   .rail-capture {

@@ -65,6 +65,9 @@
   // A tab with no page yet is a different thing from a page whose site simply
   // supplies no icon, and the row should say which.
   let fallback = $derived(tabFallbackIcon(tab.content));
+  // A page the engine has let go of. The current tab is never drawn this way:
+  // it is the one in front, so whatever else is said of it, it is not asleep.
+  let asleep = $derived(tab.availability?.state === "sleeping" && !active);
   let indent = $derived(grouped ? 8 : 8 + Math.min(depth, 8) * 13);
 
   let labelEl = $state<HTMLSpanElement | null>(null);
@@ -151,6 +154,7 @@
   data-audio-host
   class={["browse-tab", grouped && "browse-tab-grouped", className]}
   data-selected={active}
+  data-asleep={asleep || undefined}
   data-multi-selected={selected || undefined}
   data-split-candidate={splitCandidate}
   data-cascade={cascade < CASCADE_ROWS || undefined}
@@ -278,6 +282,18 @@
 
   .browse-tab[data-split-candidate="true"] {
     box-shadow: inset 0 0 0 1px var(--color-accent);
+  }
+
+  /* An asleep tab steps back: its mark dims and its title is muted, and nothing
+     else changes (DEC-022). Hover brings the title colour back; the mark stays
+     dim, so the row still says it holds no page. */
+  .browse-tab[data-asleep="true"] {
+    color: var(--color-faint);
+  }
+
+  .browse-tab[data-asleep="true"] :global(.favicon) {
+    opacity: 0.55;
+    transition: opacity var(--motion-base) var(--ease-out);
   }
 
   .browse-tab[data-multi-selected="true"],
@@ -426,7 +442,19 @@
     opacity: 1;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .browse-tab[data-asleep="true"] :global(.favicon) {
+      transition: none;
+    }
+  }
+
+  /* The system keeps its own text colours, so the muted title is carried by
+     the disabled-text colour; the mark's opacity still applies. */
   @media (forced-colors: active) {
+    .browse-tab[data-asleep="true"] {
+      color: GrayText;
+    }
+
     .browse-tab[data-multi-selected="true"] {
       outline: 2px solid Highlight;
       outline-offset: -2px;
