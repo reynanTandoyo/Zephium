@@ -197,9 +197,18 @@ export const commands = {
 	 *  `calendar_invitation_*` commands (kept for the last 64 invitations).
 	 *  `from_addresses` are the message From address(es): the sender must be the
 	 *  ORGANIZER (request, cancel) or the replying attendee (reply), otherwise the
-	 *  other commands refuse this invitation with `forbidden`.
+	 *  other commands refuse this invitation with `forbidden`. Fork (T-749):
+	 *  `message`, the stored message the bytes came from, lets a Google group
+	 *  calendar invitation be believed by its `google.com` DKIM signature
+	 *  instead (`mail::dkim::google_vouches`).
 	 */
-	calendarInvitationParse: (bytesB64: string, ownAddresses: string[], fromAddresses: string[]) => typedError<CalendarInvitationV1, CalendarError>(__TAURI_INVOKE("calendar_invitation_parse", { bytesB64, ownAddresses, fromAddresses })),
+	calendarInvitationParse: (bytesB64: string, ownAddresses: string[], fromAddresses: string[], message: {
+	account: string,
+	folder: string,
+	uid: number,
+	/**  The calendar part, as for `mail_invitation_bytes`. */
+	part: number,
+} | null) => typedError<CalendarInvitationV1, CalendarError>(__TAURI_INVOKE("calendar_invitation_parse", { bytesB64, ownAddresses, fromAddresses, message })),
 	/**
 	 *  Answers a REQUEST: applies the answer to `calendar` (accept and tentative
 	 *  store or update the event, decline removes an earlier copy or keeps it as
@@ -1754,6 +1763,18 @@ export type CalendarInvitationExistingV1 = {
 };
 
 /**
+ *  The stored message an invitation was read from, so its signature can be
+ *  checked: `calendar_invitation_parse` takes it next to the part's bytes.
+ */
+export type CalendarInvitationMessageV1 = {
+	account: string,
+	folder: string,
+	uid: number,
+	/**  The calendar part, as for `mail_invitation_bytes`. */
+	part: number,
+};
+
+/**
  *  An invitation as the Mail card shows it.
  *
  *  `start`/`end` use the formats of `CalendarOccurrenceV1`.
@@ -1806,6 +1827,13 @@ export type CalendarInvitationV1 = {
 	 *  first writable Google or Microsoft calendar.
 	 */
 	suggested_calendar: string | null,
+	/**
+	 *  Fork (T-749): the message may be believed: its From is the organizer
+	 *  (or the attendee that answers), or Google vouched for it with a DKIM
+	 *  signature (DEC-078). Set by the desktop; without it the other
+	 *  `calendar_invitation_*` commands refuse the invitation.
+	 */
+	sender_verified: boolean,
 };
 
 /**
@@ -4878,7 +4906,12 @@ export type TabAudioView = {
 	can_mute: boolean,
 };
 
-export type TabAvailability = { state: "sleeping" } | { state: "waiting_for_capacity"; url: string } | { state: "blocked_by_capacity"; url: string };
+export type TabAvailability = { state: "sleeping" } |
+/**
+ *  Fork (DEC-080): asleep with its page kept, frozen like Edge's
+ *  sleeping tabs; selecting it resumes it with history and scroll.
+ */
+{ state: "frozen" } | { state: "waiting_for_capacity"; url: string } | { state: "blocked_by_capacity"; url: string };
 
 export type TabBlockReason =
 /**  A known scam or malware site, from uBlock Origin's badware list. */
