@@ -446,7 +446,7 @@ test("a refused save stays in the editor with its reason and shows nothing as sa
 test("rejects an end before the start without calling native", async () => {
   const screen = await setup();
   await screen.getByRole("button", { name: "New event" }).first().click();
-  // The end is set after the start: a moved start takes the end along (T-747).
+  // The end is set after the start: a moved start takes the end along (T-737).
   await screen.getByLabelText("Start time").fill("09:00");
   await screen.getByLabelText("End time").fill("00:00");
   await screen.getByRole("button", { name: "Save" }).click();

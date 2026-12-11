@@ -418,7 +418,7 @@ describe("CalendarPage placeholder follows the panel fields", () => {
     await vi.waitFor(() => expect(ghostIn(col1)?.textContent?.trim()).toBe("Sprint review"));
 
     // 09:00 to 10:00: 432 px down, and the hour-long draft keeps its length
-    // when its start moves (T-747), so 48 px tall.
+    // when its start moves (T-737), so 48 px tall.
     await field(screen, m.calendar_field_start_time()).fill("09:00");
     await vi.waitFor(() => expect(offset(ghostIn(col1)!, col1)).toBeCloseTo(432, 0));
     expect(rect(ghostIn(col1)!).height).toBeCloseTo(48, 0);
