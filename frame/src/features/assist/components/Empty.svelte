@@ -30,8 +30,11 @@
     onexit: () => void;
   } = $props();
 
+  // Read again whenever Rust reports a change to the chat strip, so a chat that
+  // was saved a moment after the panel opened is listed without reopening it.
   $effect(() => {
     void session?.space;
+    void session?.tabs;
     void session?.history();
   });
 
