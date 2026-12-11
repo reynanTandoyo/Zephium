@@ -44,18 +44,20 @@
   let inMode = $derived(browserPage.isModePage(browserPage.currentPage()));
   let inWork = $derived(browserPage.currentPage() === "work");
   // A mode keeps the column as its compact rail, always: a panel open in Browse
-  // closes on the way in, and a tool asked for while in Work opens over its
+  // closes on the way in, and Tasks asked for while in Work opens over its
   // canvas instead of beside it. Only Work has a canvas to open it over.
   let settledInMode = false;
   // Ask is the exception (T-298): over a mode or Settings it is a sheet laid
-  // over the page by the shell, so it stays open across the switch.
+  // over the page by the shell, so it stays open across the switch. Any tool
+  // asked for from a mode is such a sheet (T-741) and follows the page the same way.
   $effect(() => {
     const tool = tools.activeTool();
     const mode = inMode;
     const sheetPage = mode || settings;
     const work = untrack(() => inWork);
     untrack(() => {
-      if (tool === "ai") tools.followPage(sheetPage);
+      // A tool already lying over a mode (T-741) follows the page the way Ask does.
+      if (tool === "ai" || (tool !== null && tools.overPage())) tools.followPage(sheetPage);
       else if (mode && tool !== null) {
         tools.close();
         if (settledInMode && work)

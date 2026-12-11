@@ -5,7 +5,7 @@ export type ToolKind = "notes" | "tasks" | "ai" | "time" | "history" | "download
 let tool = $state<ToolKind | null>(null);
 /** The assistant's conversation breathes wider than a list. */
 const extentOf = (kind: ToolKind) => (kind === "ai" ? 372 : 336);
-/** Ask drawn as a sheet over a mode or Settings page, not in the tool column (T-298). */
+/** A tool drawn as a sheet over a mode page (Ask also over Settings), not in the tool column (T-298, T-741). */
 let over = $state(false);
 let queued: ToolKind | null = null;
 let stop: (() => void) | null = null;
@@ -18,18 +18,26 @@ export const overPage = () => over;
 const asksOver = (page: ReturnType<typeof browser.currentPage>) =>
   page === "settings" || browser.isModePage(page);
 /**
- * Ask follows the page it is on: over a mode or Settings it is a sheet and the
- * page is never moved aside; anywhere else it is the column panel again.
+ * Every other tool lies over a mode page too, so opening it never leaves Mail,
+ * Calendar or Work (DEC-074). Work's own Tasks panel stays how Tasks opens there.
+ */
+const liesOver = (kind: ToolKind, page: ReturnType<typeof browser.currentPage>) =>
+  kind === "ai"
+    ? asksOver(page)
+    : browser.isModePage(page) && !(page === "work" && kind === "tasks");
+/**
+ * An open sheet follows the page it is on: over a mode (Ask also over Settings) it
+ * is a sheet and the page is never moved aside; anywhere else it is the column panel.
  */
 export function followPage(onSheetPage: boolean) {
-  if (tool !== "ai" || over === onSheetPage) return;
+  if (tool === null || over === onSheetPage) return;
   over = onSheetPage;
-  setPanelExtent(onSheetPage ? 0 : extentOf("ai"));
+  setPanelExtent(onSheetPage ? 0 : extentOf(tool));
 }
 export function open(kind: ToolKind) {
-  // Work keeps the column, so a tool opens beside its canvas; any other page gives way to Browse.
+  // A tool opens beside the view it is asked from; a page that cannot hold it gives way to Browse.
   const page = browser.currentPage();
-  if (kind === "ai" && asksOver(page)) {
+  if (liesOver(kind, page)) {
     queued = null;
     tool = kind;
     over = true;
@@ -80,8 +88,9 @@ async function initialize(owner: number) {
         "browser.time",
       ].includes(payload)
     ) {
-      // Ask over a mode stays when another page is asked for from there.
-      if (!over) {
+      // Ask over a mode stays when another page is asked for from there; any other
+      // tool gives way to the page it was opened in full for.
+      if (!over || tool !== "ai") {
         tool = null;
         setPanelExtent(0);
       }
