@@ -13283,14 +13283,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — Snooze menu (later today/tomorrow/Monday/pick), Snoozed folder, 30 s return task, reading pane banner; engine flow test with fake IMAP. Live account not run.
 
 ### T-712 · Add OpenPGP / S/MIME encryption, signing, verification, and decrypted search
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T06:02+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 5 · area: mail
 - accept: Users can import/manage PGP keys, sign/encrypt outgoing mail, decrypt/verify incoming PGP/S/MIME messages, and search decrypted content.
 - verify: cargo test -p zephium-mail --locked crypto
+- verified: 2026-12-11
+- commit: 899f84fbe
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — System GnuPG (gpg/gpgsm) for PGP/MIME and S/MIME sign, encrypt, sign+encrypt, read and verify; key management in Mail settings; decrypted search opt-in (FORK_META v11). Windows: mail/store/desktop tests, clippy, fmt, frame check, build and mail/settings component suites pass. Live keys, pinentry and macOS in T-735.
 
 ### T-713 · Add one-click Mail to Calendar event and Task conversion
 - status: done

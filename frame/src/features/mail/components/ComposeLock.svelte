@@ -71,7 +71,7 @@
   <Menu
     label={lockLabel}
     entries={lockEntries}
-    triggerClass="mail-lock"
+    triggerClass={compose.protection === null ? "mail-lock" : "mail-lock mail-lock-on"}
     onselect={(id) => compose.protect(protectionOf(id))}
   >
     {#snippet trigger()}<Icon
@@ -97,6 +97,12 @@
     background: transparent;
     color: inherit;
     cursor: pointer;
+  }
+
+  /* On: the closed lock sits on a filled square, like a pressed toggle, so a
+     protected message reads at a glance. */
+  .lock :global(.mail-lock-on) {
+    background: var(--color-fill-active);
   }
 
   .lock :global(.mail-lock:hover) {
