@@ -154,6 +154,22 @@ impl EngineHost {
             {
                 return NewWindowResponse::Deny;
             }
+            // Fork (T-650): an extension page asked for in a new window (a
+            // password manager's unlock or passkey popout) opens as an
+            // ordinary Shell tab that navigates to it, the way the extension's
+            // options page does. Adopting WebView2's own new window left that
+            // page blank: its first document ran before the tab's document
+            // scripts (the chrome.privacy shim) were in place.
+            if extension_page_opens_as_shell_tab(url) {
+                permit.emit(
+                    &self.sink,
+                    EngineEvent::NewWindowRequested {
+                        id: source,
+                        url: url.to_owned(),
+                    },
+                );
+                return NewWindowResponse::Deny;
+            }
         }
         self.adopt_native_tab(source, permit, activity, url, features, clicked, || true)
     }
@@ -385,9 +401,41 @@ pub(super) fn windows_menu_item_allowed(name: &str) -> bool {
             | "extension"
     )
 }
+/// Fork (T-650): whether a native new-window request for `url` is an
+/// extension's own page, which Windows opens as an ordinary Shell tab instead
+/// of adopting WebView2's new window. The caller has already checked the
+/// profile's live extension grant.
+#[cfg(any(target_os = "windows", test))]
+pub(super) fn extension_page_opens_as_shell_tab(url: &str) -> bool {
+    url::Url::parse(url)
+        .ok()
+        .is_some_and(|url| zephium_core::navigation::extension_document_id(&url).is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extension_pages_open_as_shell_tabs_and_web_pages_do_not() {
+        let id = "nngceckbapebfimnlniiiahkandclblb";
+        assert!(extension_page_opens_as_shell_tab(&format!(
+            "chrome-extension://{id}/popup/index.html?uilocation=popout#/fido2"
+        )));
+        assert!(extension_page_opens_as_shell_tab(&format!(
+            "chrome-extension://{id}/popup/index.html#/lock"
+        )));
+        for url in [
+            "https://github.com/login",
+            "about:blank",
+            "chrome-extension://not-an-extension-id/popup.html",
+            "chrome-extension://user@nngceckbapebfimnlniiiahkandclblb/popup.html",
+            "chrome://settings",
+            "not a url",
+        ] {
+            assert!(!extension_page_opens_as_shell_tab(url), "{url}");
+        }
+    }
     #[test]
     fn native_windows_context_menu_keeps_file_actions_but_denies_unbrokered_surfaces() {
         assert!(windows_menu_item_allowed("saveImageAs"));
