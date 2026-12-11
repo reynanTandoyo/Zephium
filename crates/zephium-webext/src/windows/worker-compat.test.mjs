@@ -137,6 +137,160 @@ test('action relay checks host identity and honors listener removal and popup ch
   assert.deepEqual(seen, [23]);
 });
 
+// Fork (T-769): the passkey popout path. WebView2 gives `windows.create` no
+// usable Window when Zephium opens the extension page as an ordinary tab.
+function windowFixture({create} = {}) {
+  const created = [], timers = new Set();
+  const id = 'b'.repeat(32);
+  const chrome = {
+    runtime: {id, onMessage: event(), getURL: path => `chrome-extension://${id}/${path.replace(/^\/+/, '')}`},
+    tabs: {onCreated: event(), onUpdated: event(), create: () => {}},
+    windows: {create: create || ((properties, callback) => created.push({properties, callback}))},
+  };
+  const context = vm.createContext({chrome, URL, setTimeout: fn => { timers.add(fn); return fn; }, clearTimeout: fn => timers.delete(fn)});
+  vm.runInContext(source, context);
+  return {chrome, created, timers, context};
+}
+const popoutPath = 'popup/index.html?uilocation=popout&singleActionPopout=vault_Fido2Popout_s1#/fido2?sessionId=s1&senderTabId=4';
+const listening = chrome => chrome.tabs.onCreated.listeners.size + chrome.tabs.onUpdated.listeners.size;
+
+test('a popout opened as a tab resolves to that tab\'s window in callback form', async () => {
+  const {chrome, created, timers} = windowFixture();
+  const url = chrome.runtime.getURL(popoutPath);
+  let window;
+  assert.equal(chrome.windows.create({url, type: 'popup', focused: true, width: 380, height: 570}, w => window = w), undefined);
+  assert.equal(created[0].properties.url, url);
+  created[0].callback(undefined);
+  chrome.tabs.onCreated.emit({id: 31, windowId: 9, pendingUrl: url});
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(window.id, 9);
+  assert.equal(window.tabs[0].id, 31);
+  assert.equal(window.focused, true);
+  assert.equal(listening(chrome), 0);
+  assert.equal(timers.size, 0);
+});
+
+test('a denied native window still resolves once the tab navigates to the page', async () => {
+  // A reused blank view reports the page only through onUpdated, and the
+  // router may already have rewritten the fragment.
+  const {chrome, created} = windowFixture();
+  const url = chrome.runtime.getURL(popoutPath);
+  const result = chrome.windows.create({url, type: 'popup'});
+  chrome.tabs.onCreated.emit({id: 40, windowId: 12, url: 'about:blank'});
+  chrome.runtime.lastError = {message: 'Failed to create window'};
+  created[0].callback();
+  delete chrome.runtime.lastError;
+  const navigated = url.replace('#/fido2', '#/fido2-redirected');
+  chrome.tabs.onUpdated.emit(41, {url: navigated}, {id: 40, windowId: 12, url: navigated});
+  chrome.tabs.onUpdated.emit(40, {url: navigated}, {id: 40, windowId: 12, url: navigated});
+  const window = await result;
+  assert.equal(window.id, 12);
+  assert.equal(window.tabs[0].id, 40);
+  assert.equal(listening(chrome), 0);
+});
+
+test('a real native Window wins over a matching tab and is returned untouched', async () => {
+  const {chrome, created, timers} = windowFixture();
+  const url = chrome.runtime.getURL('popup/index.html');
+  const result = chrome.windows.create({url});
+  const native = {id: 77, tabs: [{id: 78}]};
+  created[0].callback(native);
+  assert.equal(await result, native);
+  assert.equal(listening(chrome), 0);
+  assert.equal(timers.size, 0);
+});
+
+test('a matched tab settles after a grace period when the native callback never comes', async () => {
+  const {chrome, timers} = windowFixture();
+  const url = chrome.runtime.getURL(popoutPath);
+  const result = chrome.windows.create({url: [url]});
+  chrome.tabs.onCreated.emit({id: 50, windowId: 15, url});
+  assert.equal(timers.size, 2);
+  const [grace] = [...timers].slice(-1);
+  grace();
+  assert.equal((await result).id, 15);
+  assert.equal(timers.size, 0);
+  assert.equal(listening(chrome), 0);
+});
+
+test('other tabs are never taken for the popout, and an unmatched request keeps the native answer', async () => {
+  const {chrome, created, timers} = windowFixture();
+  const url = chrome.runtime.getURL(popoutPath);
+  const result = chrome.windows.create({url});
+  chrome.tabs.onCreated.emit({id: 60, windowId: 20, url: 'https://github.com/login'});
+  chrome.tabs.onCreated.emit({id: 61, windowId: 21});
+  chrome.tabs.onCreated.emit({id: 62, url});
+  chrome.tabs.onUpdated.emit(63, {title: 'x'}, {id: 63, windowId: 22, url});
+  created[0].callback(undefined);
+  for (const timer of [...timers]) timer();
+  assert.equal(await result, undefined);
+  assert.equal(listening(chrome), 0);
+});
+
+test('an unmatched native error rejects the promise and reaches a callback only as lastError', async () => {
+  const {chrome, created, timers} = windowFixture();
+  const url = chrome.runtime.getURL(popoutPath);
+  const first = chrome.windows.create({url});
+  let message, argument = 'unset';
+  chrome.windows.create({url: chrome.runtime.getURL('other.html')}, value => {
+    argument = value;
+    message = chrome.runtime.lastError?.message;
+  });
+  chrome.runtime.lastError = {message: 'Failed to create window'};
+  created.forEach(call => call.callback());
+  delete chrome.runtime.lastError;
+  for (const timer of [...timers]) timer();
+  await assert.rejects(first, /Failed to create window/);
+  await Promise.resolve();
+  assert.equal(message, 'Failed to create window');
+  assert.equal(argument, undefined);
+  assert.equal(chrome.runtime.lastError, undefined);
+  assert.equal(listening(chrome), 0);
+});
+
+test('two popouts match their own URLs in any order', async () => {
+  const {chrome, created} = windowFixture();
+  const first = chrome.windows.create({url: chrome.runtime.getURL('popup/index.html?singleActionPopout=a')});
+  const second = chrome.windows.create({url: chrome.runtime.getURL('popup/index.html?singleActionPopout=b')});
+  created.forEach(call => call.callback());
+  chrome.tabs.onCreated.emit({id: 72, windowId: 32, url: chrome.runtime.getURL('popup/index.html?singleActionPopout=b')});
+  chrome.tabs.onCreated.emit({id: 71, windowId: 31, url: chrome.runtime.getURL('popup/index.html?singleActionPopout=a')});
+  assert.equal((await first).id, 31);
+  assert.equal((await second).id, 32);
+  assert.equal(listening(chrome), 0);
+});
+
+test('a synchronous native refusal rejects at once without leaking listeners or timers', async () => {
+  const {chrome, timers} = windowFixture({create: () => { throw new Error('Invalid value for bounds'); }});
+  await assert.rejects(chrome.windows.create({url: chrome.runtime.getURL(popoutPath)}), /Invalid value for bounds/);
+  assert.equal(listening(chrome), 0);
+  assert.equal(timers.size, 0);
+});
+
+test('a create without a URL passes straight through to the native call', () => {
+  const {chrome, created} = windowFixture();
+  const callback = () => {};
+  chrome.windows.create({type: 'normal'}, callback);
+  chrome.windows.create(callback);
+  assert.equal(created.length, 2);
+  assert.equal(created[0].callback, callback);
+  assert.equal(created[1].properties, undefined);
+  assert.equal(created[1].callback, callback);
+  assert.equal(listening(chrome), 0);
+});
+
+test('the popout shim keeps the native objects after the worker replaces its chrome global', async () => {
+  const {chrome, created, context} = windowFixture();
+  const windows = chrome.windows;
+  const url = chrome.runtime.getURL(popoutPath);
+  context.chrome = new Proxy({}, {get: () => undefined});
+  const result = windows.create({url});
+  created[0].callback();
+  chrome.tabs.onCreated.emit({id: 80, windowId: 40, url});
+  assert.equal((await result).id, 40);
+});
+
 const privacySource = readFileSync(new URL('./privacy-compat.js', import.meta.url), 'utf8');
 
 test('privacy shim exposes passwordSavingEnabled and persists set/clear with onChange', async () => {

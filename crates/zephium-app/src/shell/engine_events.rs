@@ -242,12 +242,15 @@ impl Shell {
                 ) {
                     self.project_extension_actions(profile);
                 }
-                if matches!(
-                    observation,
-                    extension_actions::ExtensionActionObservation::Retained
-                ) {
+                // Fork (T-770): a refusal repeats on every refresh of the
+                // same tab; log it once per new reason, not each time.
+                if let extension_actions::ExtensionActionObservation::Retained {
+                    reason,
+                    report: true,
+                } = observation
+                {
                     crate::diagnostic!(
-                        "extensions: native toolbar action refresh failed; retaining prior state"
+                        "extensions: native toolbar action refresh refused ({reason:?}); retaining prior state until it applies"
                     );
                 }
                 if matches!(
