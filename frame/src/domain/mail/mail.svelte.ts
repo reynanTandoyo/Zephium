@@ -668,7 +668,7 @@ export class MailStore {
     // and a read still waiting its turn is not sent once a newer list started.
     const stale = () => generation !== this.generation || sequence !== this.listSequence;
     const read = <T>(
-      request: Parameters<typeof callMail<T>>[0],
+      request: () => Promise<{ status: "ok"; data: T } | { status: "error"; error: MailErrorV1 }>,
     ): Promise<MailOutcome<T> | { ok: "aborted" }> =>
       retryBusy<T>(
         () =>

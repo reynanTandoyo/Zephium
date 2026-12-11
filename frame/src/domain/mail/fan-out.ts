@@ -10,9 +10,9 @@ import type { MailOutcome } from "./call";
  */
 export const LIST_CONCURRENCY = 4;
 /** Extra tries of a request the desktop answered `busy`. */
-export const BUSY_RETRIES = 3;
+const BUSY_RETRIES = 3;
 /** Wait before the first retry of a `busy` answer; doubles each time. */
-export const BUSY_RETRY_MS = 120;
+const BUSY_RETRY_MS = 120;
 
 /**
  * Runs `task` for every item with at most `limit` running at once. Items start
