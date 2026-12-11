@@ -207,6 +207,20 @@ upstream file.
   name for the area you touched. At minimum: `cargo fmt --all -- --check`,
   and `cargo clippy` for the changed crates with `--locked -- -D warnings`.
   For `frame/`: `pnpm --dir frame run check`.
+- Testing scope and order (reynan, DEC-068). These override any broader
+  "run everything" wording in AGENTS.md or CONTRIBUTING.md:
+  1. Test only what the code change touches: the changed crates
+     (`cargo test -p <crate>`, clippy for those crates), and the frame
+     tests of the changed features and of the files that import them
+     (`vitest run --project component <paths>`, unit tests, typecheck,
+     lint, build when budgets may move). Never run the whole workspace or
+     the whole component suite as a routine step.
+  2. With several todo items, or several agents working on them, write all
+     the code changes first, then run the tests once at the end for
+     everything the changes touched together.
+  3. When tests fail, list every failure first. Fix all of them, then run
+     again only the tests that failed (plus fmt/clippy/typecheck for the
+     files the fixes changed), not the whole set.
 - Report exactly what ran, on which host, and the result. Name anything not
   run, especially macOS, which cannot be checked on this Windows machine.
   Compiling is not a behaviour test.
