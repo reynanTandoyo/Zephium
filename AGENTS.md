@@ -136,3 +136,14 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 This checkout is the fork `reynanTandoyo/Zephium`. Every agent must also follow
 the fork rules in [CLAUDE.md](CLAUDE.md) and the task-list protocol in
 [TODO.md](TODO.md); where they conflict with this file, CLAUDE.md wins.
+
+Testing in this fork (DEC-068, for every agent and person; it overrides the
+broader "reproduce the CI jobs" wording above):
+
+1. Test only what the code change touches: the changed crates and the frame
+   tests of the changed features and their importers. Never run the whole
+   workspace or the whole component suite as a routine step.
+2. With several todo items, or several agents working on them, write all the
+   code changes first, then test once at the end.
+3. When tests fail, list every failure, fix them all, then rerun only the
+   tests that failed.
