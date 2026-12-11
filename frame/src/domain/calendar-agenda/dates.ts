@@ -7,7 +7,19 @@ import { linkId, linkOf } from "$domain/calendar-link";
 
 const DAY_MS = 86_400_000;
 
-export type CalendarView = "day" | "week" | "month" | "agenda";
+export type CalendarView = "day" | "days" | "week" | "month" | "year" | "agenda";
+/** The N-day view's span when none is set (T-720), and its bounds. */
+const DEFAULT_CUSTOM_DAYS = 4;
+const MIN_CUSTOM_DAYS = 2;
+const MAX_CUSTOM_DAYS = 14;
+
+/** A span for the N-day view: a whole number within its bounds. */
+export const customDayCount = (value: string | number | null | undefined): number => {
+  const count = Number(value);
+  return Number.isInteger(count) && count >= MIN_CUSTOM_DAYS && count <= MAX_CUSTOM_DAYS
+    ? count
+    : DEFAULT_CUSTOM_DAYS;
+};
 
 /** Days listed by the agenda from its anchor. */
 const AGENDA_DAYS = 30;
@@ -92,12 +104,24 @@ export function monthGrid(anchor: Date, firstDay: number, rows?: number): Date[]
   return Array.from({ length: weeks * 7 }, (_, index) => addDays(start, index));
 }
 
-/** Local days the view shows for `anchor`. */
-export function visibleDays(view: CalendarView, anchor: Date, firstDay: number): Date[] {
+/** Local days the view shows for `anchor`; `count` is the N-day view's span. */
+export function visibleDays(
+  view: CalendarView,
+  anchor: Date,
+  firstDay: number,
+  count = DEFAULT_CUSTOM_DAYS,
+): Date[] {
   const day = startOfDay(anchor);
   switch (view) {
     case "day":
       return [day];
+    case "days":
+      return Array.from({ length: customDayCount(count) }, (_, index) => addDays(day, index));
+    case "year": {
+      const first = new Date(day.getFullYear(), 0, 1);
+      const length = dayNumber(new Date(day.getFullYear() + 1, 0, 1)) - dayNumber(first);
+      return Array.from({ length }, (_, index) => addDays(first, index));
+    }
     case "week": {
       const start = startOfWeek(day, firstDay);
       return Array.from({ length: 7 }, (_, index) => addDays(start, index));
@@ -114,8 +138,9 @@ export function rangeOf(
   view: CalendarView,
   anchor: Date,
   firstDay: number,
+  count = DEFAULT_CUSTOM_DAYS,
 ): { from: Date; to: Date; fromText: string; toText: string } {
-  const days = visibleDays(view, anchor, firstDay);
+  const days = visibleDays(view, anchor, firstDay, count);
   const from = days[0]!;
   const to = addDays(days[days.length - 1]!, 1);
   return { from, to, fromText: from.toISOString(), toText: to.toISOString() };
@@ -123,11 +148,25 @@ export function rangeOf(
 
 /** Moves the anchor one step: a day, a week, a month (clamped to its length)
  *  or the agenda's span. */
-export function stepAnchor(view: CalendarView, anchor: Date, direction: 1 | -1): Date {
+export function stepAnchor(
+  view: CalendarView,
+  anchor: Date,
+  direction: 1 | -1,
+  count = DEFAULT_CUSTOM_DAYS,
+): Date {
   const day = startOfDay(anchor);
   switch (view) {
     case "day":
       return addDays(day, direction);
+    case "days":
+      return addDays(day, customDayCount(count) * direction);
+    case "year": {
+      // The same date a year on; 29 February becomes the 28th.
+      const target = new Date(day.getFullYear() + direction, day.getMonth(), 1);
+      const length = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+      target.setDate(Math.min(day.getDate(), length));
+      return target;
+    }
     case "week":
       return addDays(day, 7 * direction);
     case "agenda":

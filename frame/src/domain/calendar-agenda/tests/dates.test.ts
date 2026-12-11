@@ -3,6 +3,7 @@ import type { CalendarOccurrenceV1 } from "../../../shared/ipc/bindings";
 import {
   addDays,
   agendaDays,
+  customDayCount,
   dayKey,
   dayNumber,
   layoutOverlaps,
@@ -324,5 +325,43 @@ describe("overlap layout", () => {
     const segments = timedSegments(events, new Date(2026, 9, 7));
     expect(segments.map((entry) => entry.columns)).toEqual([2, 2]);
     expect(segments[0]!.bottom - segments[0]!.top).toBe(30);
+  });
+});
+
+describe("year and N-day views (T-720)", () => {
+  it("the N-day view shows its span from the anchor and steps by it", () => {
+    const anchor = new Date(2026, 5, 10, 15, 30);
+    const days = visibleDays("days", anchor, 1, 5);
+    expect(days.map(dayKey)).toEqual([
+      "2026-06-10",
+      "2026-06-11",
+      "2026-06-12",
+      "2026-06-13",
+      "2026-06-14",
+    ]);
+    expect(dayKey(stepAnchor("days", anchor, 1, 5))).toBe("2026-06-15");
+    expect(dayKey(stepAnchor("days", anchor, -1, 5))).toBe("2026-06-05");
+  });
+
+  it("a span outside 2 to 14 days, or not a whole number, falls back to 4", () => {
+    expect(customDayCount("7")).toBe(7);
+    for (const value of ["1", "15", "3.5", "", null, undefined, "four"]) {
+      expect(customDayCount(value)).toBe(4);
+    }
+    expect(visibleDays("days", new Date(2026, 0, 1), 1, 99)).toHaveLength(4);
+  });
+
+  it("the year view covers every day of its year and loads the whole year", () => {
+    expect(visibleDays("year", new Date(2026, 5, 10), 1)).toHaveLength(365);
+    expect(visibleDays("year", new Date(2028, 1, 3), 1)).toHaveLength(366);
+    const range = rangeOf("year", new Date(2026, 5, 10), 1);
+    expect(range.from).toEqual(new Date(2026, 0, 1));
+    expect(range.to).toEqual(new Date(2027, 0, 1));
+  });
+
+  it("a year step keeps the date, and 29 February becomes the 28th", () => {
+    expect(dayKey(stepAnchor("year", new Date(2026, 5, 10), 1))).toBe("2027-06-10");
+    expect(dayKey(stepAnchor("year", new Date(2028, 1, 29), 1))).toBe("2029-02-28");
+    expect(dayKey(stepAnchor("year", new Date(2028, 1, 29), -1))).toBe("2027-02-28");
   });
 });

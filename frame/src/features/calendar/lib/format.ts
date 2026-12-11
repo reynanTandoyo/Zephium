@@ -28,6 +28,7 @@ export const hourLabel = (hour: number) => formatHour(hour);
 /** The title above a view: the month, the day, or the span of days. */
 export function viewTitle(view: CalendarView, days: readonly Date[], anchor: Date): string {
   if (view === "month") return monthTitle(anchor);
+  if (view === "year") return formatter({ year: "numeric" }).format(anchor);
   if (view === "day") return dayTitle(days[0]!);
   const first = days[0]!;
   const last = days[days.length - 1]!;

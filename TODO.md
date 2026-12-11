@@ -13304,14 +13304,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Fold button in the folder column header; slim 52px rail with New, Sync, All inboxes and role folders; choice kept in localStorage. MailSidebarRail + MailBottomBlock component tests pass; frame check 1924 pass.
 
 ### T-717 · Add Calendar global event search bar (title, notes, location, attendee)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T00:36+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · area: calendar
 - accept: CalendarPage header includes a search bar that queries all synced calendars by title, notes, location, or attendee and jumps to the selected event's date.
-- verify: Run Calendar search unit and component tests.
+- verify: cargo test -p zephium-calendar --locked --lib search_finds
+- verified: 2026-12-11
+- commit: bbc1ff1e6
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — CalendarService::search + calendar_search + toolbar EventSearch; calendar tests 207, frame check+build, calendar component tests 104.
 
 ### T-718 · Add Calendar event Guests / Invitees, RSVP statuses, and invite sending
 - status: open
@@ -13330,8 +13332,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-720 · Add Year view (12-month overview), custom N-day view, and Go-to-Date picker
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T00:48+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: calendar
 - accept: CalendarPage supports a 12-month Year view, configurable multi-day view, and a Go-to-Date jump control.
 - verify: Run Calendar views component tests.

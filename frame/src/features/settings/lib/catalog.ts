@@ -948,6 +948,16 @@ export const fields = {
       { value: "30", label: m.calendar_default_reminder_option_30 },
     ],
   },
+  "calendar.custom_days": {
+    section: "calendar",
+    label: m.calendar_custom_days_title,
+    description: m.calendar_custom_days_help,
+    initial: "4",
+    options: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map((count) => ({
+      value: String(count),
+      label: () => m.calendar_view_days({ count }),
+    })),
+  },
   "calendar.invitation_decline": {
     section: "calendar",
     label: m.calendar_invitation_decline_title,

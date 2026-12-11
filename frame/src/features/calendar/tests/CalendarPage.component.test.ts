@@ -312,7 +312,7 @@ test("switches between day, week, month and agenda, by button and by key", async
   await expect.element(screen.getByRole("heading", { level: 3 }).first()).toBeVisible();
   expect(screen.container.querySelector(".agenda")).not.toBeNull();
 
-  await page.getByRole("radio", { name: "Day" }).click();
+  await page.getByRole("radio", { name: "Day", exact: true }).click();
   expect(screen.container.querySelectorAll(".column")).toHaveLength(1);
 
   // Keys act on the page, not inside a form.
@@ -332,7 +332,7 @@ test("two resources with the same UID and start are both listed in day, week and
   );
   const screen = await setup();
   for (const view of ["Day", "Week", "Agenda"]) {
-    await screen.getByRole("radio", { name: view }).click();
+    await screen.getByRole("radio", { name: view, exact: true }).click();
     await expect.element(eventButton(screen, /Twin one/u)).toBeVisible();
     await expect.element(eventButton(screen, /Twin two/u)).toBeVisible();
   }
@@ -1108,4 +1108,42 @@ test("search says when nothing matches", async () => {
   const screen = await setup();
   await screen.getByRole("searchbox", { name: "Search events" }).fill("nothing here");
   await expect.element(screen.getByText("No events match.")).toBeVisible();
+});
+
+test("the year view shows twelve months, marks busy days and opens a day (T-720)", async () => {
+  const screen = await setup();
+  await screen.getByRole("radio", { name: "Year" }).click();
+  const year = screen.getByRole("region", { name: "Year" });
+  await expect.element(year).toBeVisible();
+  expect(year.element().querySelectorAll("section.month")).toHaveLength(12);
+  const busyToday = year.getByRole("button", { name: /has events$/u }).first();
+  await expect.element(busyToday).toHaveAttribute("aria-current", "date");
+  await busyToday.click();
+  await expect.element(screen.getByRole("radio", { name: "Day", exact: true })).toBeChecked();
+  await expect.element(eventButton(screen, /Standup/u)).toBeVisible();
+});
+
+test("x shows the multi-day view of the set span and y the year (T-720)", async () => {
+  const screen = await setup();
+  document.body.focus();
+  await userEvent.keyboard("x");
+  await expect.element(screen.getByRole("radio", { name: "4 days" })).toBeChecked();
+  await vi.waitFor(() => expect(screen.container.querySelectorAll(".column")).toHaveLength(4));
+  await userEvent.keyboard("y");
+  await expect.element(screen.getByRole("region", { name: "Year" })).toBeVisible();
+});
+
+test("go to date moves the view to the chosen day (T-720)", async () => {
+  const screen = await setup();
+  await screen.getByRole("radio", { name: "Day", exact: true }).click();
+  document.body.focus();
+  await userEvent.keyboard("g");
+  const dialog = screen.getByRole("dialog", { name: "Go to date" });
+  await expect.element(dialog).toBeVisible();
+  await dialog.getByLabelText("Date").fill("2031-03-14");
+  await dialog.getByRole("button", { name: "Go" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("heading", { level: 1 }))
+    .toHaveTextContent(/14.*2031|2031.*14/u);
 });

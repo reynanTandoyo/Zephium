@@ -19,7 +19,7 @@ export type CalendarResult<T = null> = { ok: true; value: T } | { ok: false; err
 
 export type LoadState = "idle" | "loading" | "ready" | "failed";
 export type Busy = "sync" | "account" | "save" | "delete" | "visibility" | null;
-export type CalendarView = "day" | "week" | "month" | "agenda";
+export type CalendarView = "day" | "days" | "week" | "month" | "year" | "agenda";
 
 const IDLE_DISPOSE_MS = 15 * 60 * 1000;
 

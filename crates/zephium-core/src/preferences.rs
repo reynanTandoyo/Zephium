@@ -81,6 +81,7 @@ pub const KEYS: &[&str] = &[
     "assist.auto_send_email",
     "calendar.reminders",
     "calendar.default_reminder",
+    "calendar.custom_days",
     "notifications.enabled",
     "focus.notifications",
     "work.notifications",
@@ -548,6 +549,10 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
             matches!(value, "true" | "false")
         }
         "calendar.default_reminder" => matches!(value, "none" | "5" | "10" | "15" | "30"),
+        // The span of Calendar's N-day view (T-720).
+        "calendar.custom_days" => value
+            .parse::<u8>()
+            .is_ok_and(|days| (2..=14).contains(&days) && value == days.to_string()),
         "calendar.invitation_decline" => matches!(value, "keep" | "remove"),
         "calendar.invitation_cancel" => matches!(value, "mark" | "remove"),
         "calendar.teams_join_target" => matches!(value, "essential" | "new_tab" | "desktop_app"),
@@ -866,6 +871,11 @@ mod tests {
         assert!(value_allowed("mail.default_account", "acc-1"));
         for value in ["a b", "a\nb", "a/b", "é", &"a".repeat(41)] {
             assert!(!value_allowed("mail.default_account", value), "{value:?}");
+        }
+        assert!(value_allowed("calendar.custom_days", "2"));
+        assert!(value_allowed("calendar.custom_days", "14"));
+        for value in ["1", "15", "04", "+4", "", "four"] {
+            assert!(!value_allowed("calendar.custom_days", value), "{value:?}");
         }
         assert!(value_allowed("calendar.time_zone", ""));
         assert!(value_allowed("calendar.time_zone", "Europe/Berlin"));

@@ -14,6 +14,7 @@
     Calendar01Icon,
     RefreshIcon,
   } from "@hugeicons/core-free-icons";
+  import { preferences } from "$domain/preferences";
   import * as m from "$shared/i18n/messages";
   import { isComposing } from "$shared/lib/keyboard";
   import Button from "$shared/ui/Button";
@@ -40,6 +41,7 @@
     movedForm,
     placeAll,
     rangeOf,
+    customDayCount,
     rememberCalendar,
     startOfDay,
     stepAnchor,
@@ -57,6 +59,8 @@
   import CalendarList from "./CalendarList.svelte";
   import EventDetails from "./EventDetails.svelte";
   import EventSearch from "./EventSearch.svelte";
+  import GoToDate from "./GoToDate.svelte";
+  import YearGrid from "./YearGrid.svelte";
   import EventEditor from "./EventEditor.svelte";
   import MiniMonth from "./MiniMonth.svelte";
   import MonthGrid from "./MonthGrid.svelte";
@@ -103,9 +107,11 @@
     };
   });
 
-  const days = $derived(visibleDays(view, anchor, firstDay));
+  // The N-day view's span (T-720), from Settings > Calendar.
+  const dayCount = $derived(customDayCount(preferences.value("calendar.custom_days")));
+  const days = $derived(visibleDays(view, anchor, firstDay, dayCount));
   $effect(() => {
-    const range = rangeOf(view, anchor, firstDay);
+    const range = rangeOf(view, anchor, firstDay, dayCount);
     void calendar.setRange(range.fromText, range.toText);
   });
 
@@ -167,13 +173,17 @@
   const title = $derived(viewTitle(view, days, anchor));
   const viewOptions = $derived([
     { value: "day", label: m.calendar_view_day() },
+    { value: "days", label: m.calendar_view_days({ count: dayCount }) },
     { value: "week", label: m.calendar_view_week() },
     { value: "month", label: m.calendar_view_month() },
+    { value: "year", label: m.calendar_view_year() },
     { value: "agenda", label: m.calendar_view_agenda() },
   ]);
 
   const go = (day: Date) => calendar.setAnchor(startOfDay(day));
-  const step = (direction: 1 | -1) => calendar.setAnchor(stepAnchor(view, anchor, direction));
+  const step = (direction: 1 | -1) =>
+    calendar.setAnchor(stepAnchor(view, anchor, direction, dayCount));
+  let goingTo = $state(false);
   const today = () => go(new Date());
 
   function close() {
@@ -422,7 +432,14 @@
     calendar.setView(next as CalendarView);
   }
 
-  const SHORTCUTS: Record<string, CalendarView> = { d: "day", w: "week", m: "month", a: "agenda" };
+  const SHORTCUTS: Record<string, CalendarView> = {
+    d: "day",
+    x: "days",
+    w: "week",
+    m: "month",
+    y: "year",
+    a: "agenda",
+  };
 
   function keydown(event: KeyboardEvent) {
     if (event.defaultPrevented) return;
@@ -445,6 +462,7 @@
     if (event.key === "ArrowLeft" || event.key === "ArrowUp") step(-1);
     else if (event.key === "ArrowRight" || event.key === "ArrowDown") step(1);
     else if (key === "t") today();
+    else if (key === "g") goingTo = true;
     else if (key === "n" && writable.length > 0) createNow();
     else if (key in SHORTCUTS) calendar.setView(SHORTCUTS[key]!);
     else return;
@@ -458,7 +476,7 @@
 
 <section class="page" aria-label={m.mode_calendar()}>
   <aside class="sidebar">
-    <MiniMonth {anchor} {view} {firstDay} onpick={go} />
+    <MiniMonth {anchor} {view} {firstDay} count={dayCount} onpick={go} />
     <CalendarList />
   </aside>
 
@@ -467,6 +485,7 @@
       <Button onclick={today}>{m.calendar_today()}</Button>
       <IconButton icon={ArrowLeft01Icon} label={m.calendar_previous()} onclick={() => step(-1)} />
       <IconButton icon={ArrowRight01Icon} label={m.calendar_next()} onclick={() => step(1)} />
+      <GoToDate {anchor} bind:open={goingTo} ongo={go} />
       <h1>{title}</h1>
       <span class="status" role="status">{loading ? m.calendar_loading() : ""}</span>
       <EventSearch />
@@ -540,6 +559,20 @@
           onopenday={(day) => {
             go(day);
             calendar.setView("day");
+          }}
+        />
+      {:else if view === "year"}
+        <YearGrid
+          year={anchor}
+          {firstDay}
+          events={placed}
+          onpickday={(day) => {
+            go(day);
+            calendar.setView("day");
+          }}
+          onpickmonth={(month) => {
+            go(month);
+            calendar.setView("month");
           }}
         />
       {:else if view === "agenda"}

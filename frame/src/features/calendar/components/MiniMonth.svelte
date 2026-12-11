@@ -22,11 +22,14 @@
     anchor,
     view,
     firstDay,
+    count,
     onpick,
   }: {
     anchor: Date;
     view: CalendarView;
     firstDay: number;
+    /** The N-day view's span. */
+    count?: number;
     onpick: (day: Date) => void;
   } = $props();
 
@@ -39,7 +42,10 @@
   const shown = $derived(browsed ?? new Date(anchor.getFullYear(), anchor.getMonth(), 1));
 
   const grid = $derived(monthGrid(shown, firstDay, 6));
-  const covered = $derived(new Set(visibleDays(view, anchor, firstDay).map(dayKey)));
+  // The Year view covers everything, so only the chosen day is marked then.
+  const covered = $derived(
+    new Set(view === "year" ? [] : visibleDays(view, anchor, firstDay, count).map(dayKey)),
+  );
   let today = $state(new Date());
   onMount(() => {
     const timer = setInterval(() => (today = new Date()), 60_000);
