@@ -304,6 +304,22 @@ async fn a_streamed_draft_that_differs_is_not_followed_by_the_answer() {
     ));
 }
 
+/// T-766: the model wrote the answer JSON as text (then gave it again as the
+/// tool call); only the answer text reaches the page, once.
+#[tokio::test]
+async fn an_answer_written_as_json_text_streams_only_its_text_once() {
+    for mode in ["stream_text_envelope", "stream_text_only"] {
+        let (outcome, events, _) =
+            streamed_call(mode, "just talk", WorkModelToolChoice::Auto).await;
+        let outcome = outcome.unwrap();
+        assert_eq!(streamed_text(&events), "Hello from the fake.", "{mode}");
+        assert!(matches!(
+            &outcome.assistant[..],
+            [WorkModelPart::Text(text)] if text == "Hello from the fake."
+        ));
+    }
+}
+
 #[tokio::test]
 async fn streamed_tool_calls_come_after_the_streamed_text_once() {
     let (outcome, events, _) =

@@ -372,7 +372,9 @@ pub(crate) fn claude_args_with_session(
     );
     args.push("--system-prompt-file".into());
     args.push(system.as_os_str().to_owned());
-    if let Some(reasoning) = request.reasoning.filter(|_| request.model.model != "haiku") {
+    // Every alias takes `--effort`: `haiku` runs Haiku 5.5 since Claude Code
+    // 2.1.341 (T-775).
+    if let Some(reasoning) = request.reasoning {
         args.push("--effort".into());
         args.push(effort(reasoning).into());
     }
@@ -550,10 +552,12 @@ pub(crate) fn claude_result(
     };
     let structured = match result.get("structured_output") {
         Some(value) if value.is_object() => value.clone(),
-        // An older app may put the JSON answer in its text instead.
+        // An older app may put the JSON answer in its text instead, possibly
+        // fenced or followed by its text again (T-766).
         _ => serde_json::from_str::<Value>(text)
             .ok()
             .filter(Value::is_object)
+            .or_else(|| prompt::envelope_in_text(text).map(Value::Object))
             .ok_or(WorkModelError::Protocol)?,
     };
     Ok((structured, usage))
@@ -636,8 +640,27 @@ mod tests {
         assert!(!args
             .iter()
             .any(|arg| arg.contains("Hello") || arg.contains("Be brief")));
+        // Haiku 5.5 takes effort too (T-775), every level as written.
         let mut haiku = request.clone();
         haiku.model.model = "haiku".into();
+        for (reasoning, word) in [
+            (WorkModelReasoning::Low, "low"),
+            (WorkModelReasoning::Medium, "medium"),
+            (WorkModelReasoning::High, "high"),
+            (WorkModelReasoning::XHigh, "xhigh"),
+            (WorkModelReasoning::Max, "max"),
+        ] {
+            haiku.reasoning = Some(reasoning);
+            let args: Vec<String> = claude_args(&haiku, Path::new("/s"), "{}")
+                .into_iter()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect();
+            let at = args.iter().position(|arg| arg == "--effort").unwrap();
+            assert_eq!(args[at + 1], word);
+            assert_eq!(args.iter().filter(|arg| *arg == "--effort").count(), 1);
+        }
+        // No level chosen: no flag, so the app keeps its own default.
+        haiku.reasoning = None;
         assert!(!claude_args(&haiku, Path::new("/s"), "{}").contains(&"--effort".into()));
     }
 
@@ -687,6 +710,27 @@ mod tests {
         assert_eq!(claude_result(single, b"").unwrap().0["text"], "one");
         let pretty = b"{\n  \"type\": \"result\",\n  \"subtype\": \"success\",\n  \"is_error\": false,\n  \"result\": \"\",\n  \"structured_output\": {\"text\": \"pretty\", \"calls\": []}\n}\n";
         assert_eq!(claude_result(pretty, b"").unwrap().0["text"], "pretty");
+        // No structured output: the answer written as text, fenced or followed
+        // by its text again, is still read as the answer (T-766).
+        for written in [
+            r#"{\"text\": \"OK\", \"calls\": []}OK"#,
+            r#"```json\n{\"text\": \"OK\", \"calls\": []}\n```"#,
+        ] {
+            let line = format!(
+                r#"{{"type":"result","subtype":"success","is_error":false,"result":"{written}"}}"#
+            );
+            assert_eq!(
+                claude_result(line.as_bytes(), b"").unwrap().0["text"],
+                "OK",
+                "{written}"
+            );
+        }
+        let prose =
+            br#"{"type":"result","subtype":"success","is_error":false,"result":"Just words."}"#;
+        assert_eq!(
+            claude_result(prose, b"").err(),
+            Some(WorkModelError::Protocol)
+        );
         // A stream that ends before its result is a protocol error, as before.
         let cut = br#"{"type":"stream_event","event":{"type":"message_start"}}"#;
         assert_eq!(
