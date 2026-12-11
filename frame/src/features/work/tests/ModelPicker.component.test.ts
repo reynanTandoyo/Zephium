@@ -2,6 +2,7 @@ import "$styles/global.css";
 import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
+import { tick } from "svelte";
 import type { WorkModelReasoning, WorkModelsReadyV1 } from "$shared/ipc/bindings";
 import { preferences } from "$domain/preferences";
 import ModelPicker from "../components/bar/ModelPicker.svelte";
@@ -238,6 +239,46 @@ test("the rail moves with the arrow keys, and arrowing the list moves the row En
   expect(native.choose).not.toHaveBeenCalled();
   await userEvent.keyboard("{Enter}");
   expect(native.choose).toHaveBeenCalledWith(PROFILE, "lead", "claude-code/opus");
+});
+
+test("the plate covers exactly the active row at once, by pointer and by keys", async () => {
+  await page.viewport(1200, 800);
+  native.ready.mockImplementation(ready(true));
+  native.read.mockResolvedValue(view("claude-code/sonnet"));
+  const screen = await render(ModelPicker, { profile: PROFILE, onsettings: vi.fn() });
+  await screen.getByRole("button", { name: /Model: Claude Code · Sonnet/u }).click();
+  await expect.element(page.getByRole("listbox")).toHaveFocus();
+
+  // Read straight after each change, with no waiting for a transition to finish.
+  const coversExactly = (row: HTMLElement) => {
+    const bar = document.querySelector<HTMLElement>(".model-menu .plate")!;
+    const plate = bar.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    expect(plate.top).toBeCloseTo(box.top, 0);
+    expect(plate.height).toBeCloseTo(box.height, 0);
+    expect(plate.left).toBeCloseTo(box.left, 0);
+    expect(plate.width).toBeCloseTo(box.width, 0);
+  };
+  const rowNamed = (name: RegExp) => page.getByRole("option", { name }).element() as HTMLElement;
+  const rows = () => [...document.querySelectorAll<HTMLElement>(".model-menu [role='option']")];
+
+  coversExactly(rowNamed(/^Sonnet\b/u));
+
+  await userEvent.hover(page.getByRole("option", { name: /^Opus\b/u }));
+  await tick();
+  coversExactly(rowNamed(/^Opus\b/u));
+
+  await userEvent.hover(page.getByRole("option", { name: /^Sonnet\b/u }));
+  await tick();
+  coversExactly(rowNamed(/^Sonnet\b/u));
+
+  // The keys move the same plate, as the pointer does: first row, then last.
+  await userEvent.keyboard("{Home}");
+  await tick();
+  coversExactly(rows()[0]!);
+  await userEvent.keyboard("{End}");
+  await tick();
+  coversExactly(rows().at(-1)!);
 });
 
 test("typing slides the search in over every provider, Enter takes the first match, Escape puts it away", async () => {
