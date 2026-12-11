@@ -330,6 +330,11 @@ test("the ring is a circle with no square box at rest, on hover, open or after a
 
   noBox();
   expect(ringBox(ring).background).toBe("rgba(0, 0, 0, 0)");
+  // The box the person saw was Tailwind's `ring` utility (a 1px box-shadow)
+  // matching a `class="ring"` on the gauge's svg. Nothing inside draws one.
+  for (const inner of ring.querySelectorAll("*")) {
+    expect(getComputedStyle(inner).boxShadow).toBe("none");
+  }
 
   await userEvent.hover(ring);
   await settle();

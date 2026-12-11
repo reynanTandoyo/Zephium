@@ -104,7 +104,7 @@
       aria-valuenow={percent}
       aria-valuetext={line || undefined}
     >
-      <svg class="ring" viewBox="0 0 20 20" aria-hidden="true">
+      <svg class="dial" viewBox="0 0 20 20" aria-hidden="true">
         <circle class="track" cx="10" cy="10" r={RADIUS} />
         <circle
           class="progress"
@@ -220,7 +220,9 @@
     block-size: 18px;
   }
 
-  .ring {
+  /* Not `ring`: Tailwind's `ring` utility would draw a 1px box-shadow square
+     around the svg (T-676). */
+  .dial {
     inline-size: 18px;
     block-size: 18px;
   }
