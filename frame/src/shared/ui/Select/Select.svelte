@@ -13,6 +13,7 @@
     options,
     value = $bindable(""),
     disabled = false,
+    placement = "over",
     onchange,
     lead,
   }: {
@@ -23,6 +24,10 @@
     options: ReadonlyArray<{ value: string; label: string; disabled?: boolean; group?: string }>;
     value?: string;
     disabled?: boolean;
+    /** `over` (the default) opens with the chosen row over the trigger, as a
+     *  platform pop-up does. `below` opens the list under the trigger's edge and
+     *  never covers the trigger. */
+    placement?: "over" | "below";
     onchange?: (value: string) => void;
   } = $props();
   const uid = $props.id();
@@ -33,13 +38,16 @@
 
   // A pop-up, the way the platform draws one: the chosen row opens over the
   // trigger with its label on the trigger's, and the list grows around it.
+  // `below` anchors the list to the trigger's own box instead, as a menu does.
   const popup = $derived(
-    triggerElement
-      ? {
-          contextElement: triggerElement,
-          getBoundingClientRect: (): DOMRect => untrack(() => place()),
-        }
-      : null,
+    !triggerElement
+      ? null
+      : placement === "below"
+        ? layoutAnchor(triggerElement)
+        : {
+            contextElement: triggerElement,
+            getBoundingClientRect: (): DOMRect => untrack(() => place()),
+          },
   );
 
   // The click that opens it ends over the chosen row. A release that has not
@@ -121,8 +129,8 @@
         side="bottom"
         align="start"
         customAnchor={popup}
-        sideOffset={0}
-        avoidCollisions={false}
+        sideOffset={placement === "below" ? 6 : 0}
+        avoidCollisions={placement === "below"}
         collisionPadding={12}
       >
         <Select.Viewport class="ui-menu-viewport">

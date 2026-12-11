@@ -5,8 +5,13 @@
   import Select from "$shared/ui/Select";
 
   /** `id` names the row (labels, options, search); `preference` is what it
-   *  changes. The catalog's option values are the preference's own values. */
-  let { id, preference }: { id: FieldId; preference: PreferenceKey } = $props();
+   *  changes. The catalog's option values are the preference's own values.
+   *  `placement` is passed to the select: `below` keeps its list off its button. */
+  let {
+    id,
+    preference,
+    placement = "over",
+  }: { id: FieldId; preference: PreferenceKey; placement?: "over" | "below" } = $props();
   let field = $derived(fields[id]);
   let options = $derived(
     "options" in field
@@ -22,6 +27,7 @@
     value={preferences.value(preference)}
     disabled={preferences.saving()}
     {options}
+    {placement}
     onchange={(value) => void preferences.set(preference, value)}
   /></SettingsRow
 >
