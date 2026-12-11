@@ -68,6 +68,8 @@
     onopenchange?: (open: boolean) => void;
     open?: boolean;
   } = $props();
+  // Fork (T-764): names each heading's rows as a group for assistive tech.
+  const uid = $props.id();
   let triggerElement = $state<HTMLButtonElement | null>(null);
   let material = $state<"opaque" | undefined>();
   // A menu that can express a choice keeps the mark column on every row, so
@@ -75,6 +77,35 @@
   const choosing = (list: MenuEntry[]) =>
     list.some((entry) => entry.kind === "item" && "checked" in entry);
   let contentClasses = $derived(["ui-menu ui-menu-scroll", contentClass].filter(Boolean).join(" "));
+
+  // Fork (T-764): a heading and the rows after it, up to the next separator
+  // or heading, form one group named by that heading, so a screen reader
+  // announces "OpenPGP" rather than an unnamed group.
+  type Row = { entry: Extract<MenuEntry, { kind: "item" | "submenu" }>; index: number };
+  type Section =
+    | { kind: "separator" }
+    | { kind: "rows"; rows: Row[] }
+    | { kind: "group"; label: string; index: number; rows: Row[] };
+  function sections(items: MenuEntry[]): Section[] {
+    const out: Section[] = [];
+    let open: Row[] | null = null;
+    for (const [index, entry] of items.entries()) {
+      if (entry.kind === "separator") {
+        out.push({ kind: "separator" });
+        open = null;
+      } else if (entry.kind === "heading") {
+        open = [];
+        out.push({ kind: "group", label: entry.label, index, rows: open });
+      } else {
+        if (open === null) {
+          open = [];
+          out.push({ kind: "rows", rows: open });
+        }
+        open.push({ entry, index });
+      }
+    }
+    return out;
+  }
 </script>
 
 {#snippet lead(entry: Extract<MenuEntry, { kind: "item" | "submenu" }>)}
@@ -97,7 +128,7 @@
   {/if}
 {/snippet}
 
-{#snippet list(items: MenuEntry[])}
+{#snippet list(items: MenuEntry[], key: string)}
   {@const choice = choosing(items)}
   {@const hasRadio = items.some((e) => e.kind === "item" && e.radio === true)}
   {#if hasRadio}
@@ -107,77 +138,99 @@
           e.kind === "item" && e.radio === true && e.checked === true,
       )?.id ?? ""}
     <DropdownMenu.RadioGroup value={radioValue}>
-      {@render listBody(items, choice)}
+      {#snippet child({ props })}
+        <!-- With headings, the named groups inside carry the structure; an
+             unnamed group around them would be read by its id (T-764). -->
+        <div {...props} role={items.some((e) => e.kind === "heading") ? "none" : "group"}>
+          {@render listBody(items, choice, key)}
+        </div>
+      {/snippet}
     </DropdownMenu.RadioGroup>
   {:else}
-    {@render listBody(items, choice)}
+    {@render listBody(items, choice, key)}
   {/if}
 {/snippet}
 
-{#snippet listBody(items: MenuEntry[], choice: boolean)}
-  {#each items as entry, index (index)}
-    {#if entry.kind === "separator"}
-      <DropdownMenu.Separator class="ui-menu-separator" />
-    {:else if entry.kind === "heading"}
-      <div class="ui-menu-heading" role="presentation">{entry.label}</div>
-    {:else if entry.kind === "submenu"}
-      <DropdownMenu.Sub>
-        <DropdownMenu.SubTrigger class="ui-menu-item">
-          {@render lead(entry)}
-          {entry.label}
-          <span class="ui-menu-chevron" aria-hidden="true"
-            ><Icon icon={ArrowRight01Icon} size={12} strokeWidth={2} /></span
-          >
-        </DropdownMenu.SubTrigger>
-        <!-- Out of the parent's scroller, which would clip it to a scrollbar. -->
-        <DropdownMenu.Portal>
-          <DropdownMenu.SubContent
-            data-menu-material={material}
-            class={`${contentClasses} ui-menu-sub`}
-            sideOffset={4}
-            collisionPadding={10}
-          >
-            <MenuStep dir="up" />
-            {@render list(entry.entries)}
-            <MenuStep dir="down" />
-          </DropdownMenu.SubContent>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Sub>
-    {:else if entry.radio === true}
-      <DropdownMenu.RadioItem
-        value={entry.id}
-        class="ui-menu-item"
-        textValue={entry.label}
-        disabled={entry.disabled}
-        data-danger={entry.danger || undefined}
-        onSelect={() => onselect(entry.id)}
-      >
-        {@render lead(entry)}
-        {entry.label}
-        {#if entry.description}<span class="ui-menu-hint">{entry.description}</span
-          >{:else if entry.hint}<span class="ui-menu-hint" aria-hidden="true">{entry.hint}</span
-          >{/if}
-        {#if choice}<Mark on={entry.checked === true} />{/if}
-      </DropdownMenu.RadioItem>
+{#snippet listBody(items: MenuEntry[], choice: boolean, key: string)}
+  {#each sections(items) as section, at (at)}
+    {#if section.kind === "separator"}
+      <!-- bits-ui gives a separator role="group"; it is a separator (T-764). -->
+      <DropdownMenu.Separator class="ui-menu-separator">
+        {#snippet child({ props })}<div {...props} role="separator"></div>{/snippet}
+      </DropdownMenu.Separator>
+    {:else if section.kind === "group"}
+      {@const headingId = `${uid}-${key}-${section.index}`}
+      <div class="ui-menu-group" role="group" aria-labelledby={headingId}>
+        <!-- Read once, as the group's name. -->
+        <div class="ui-menu-heading" id={headingId} aria-hidden="true">{section.label}</div>
+        {#each section.rows as row (row.index)}
+          {@render listRow(row.entry, row.index, choice, key)}
+        {/each}
+      </div>
     {:else}
-      {@const Item = "checked" in entry ? DropdownMenu.CheckboxItem : DropdownMenu.Item}
-      <Item
-        {..."checked" in entry ? { checked: entry.checked === true } : {}}
-        class="ui-menu-item"
-        textValue={entry.label}
-        disabled={entry.disabled}
-        data-danger={entry.danger || undefined}
-        onSelect={() => onselect(entry.id)}
-      >
-        {@render lead(entry)}
-        {entry.label}
-        {#if entry.description}<span class="ui-menu-hint">{entry.description}</span
-          >{:else if entry.hint}<span class="ui-menu-hint" aria-hidden="true">{entry.hint}</span
-          >{/if}
-        {#if choice}<Mark on={entry.checked === true} />{/if}
-      </Item>
+      {#each section.rows as row (row.index)}
+        {@render listRow(row.entry, row.index, choice, key)}
+      {/each}
     {/if}
   {/each}
+{/snippet}
+
+{#snippet listRow(entry: Row["entry"], index: number, choice: boolean, key: string)}
+  {#if entry.kind === "submenu"}
+    <DropdownMenu.Sub>
+      <DropdownMenu.SubTrigger class="ui-menu-item">
+        {@render lead(entry)}
+        {entry.label}
+        <span class="ui-menu-chevron" aria-hidden="true"
+          ><Icon icon={ArrowRight01Icon} size={12} strokeWidth={2} /></span
+        >
+      </DropdownMenu.SubTrigger>
+      <!-- Out of the parent's scroller, which would clip it to a scrollbar. -->
+      <DropdownMenu.Portal>
+        <DropdownMenu.SubContent
+          data-menu-material={material}
+          class={`${contentClasses} ui-menu-sub`}
+          sideOffset={4}
+          collisionPadding={10}
+        >
+          <MenuStep dir="up" />
+          {@render list(entry.entries, `${key}-${index}`)}
+          <MenuStep dir="down" />
+        </DropdownMenu.SubContent>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Sub>
+  {:else if entry.radio === true}
+    <DropdownMenu.RadioItem
+      value={entry.id}
+      class="ui-menu-item"
+      textValue={entry.label}
+      disabled={entry.disabled}
+      data-danger={entry.danger || undefined}
+      onSelect={() => onselect(entry.id)}
+    >
+      {@render lead(entry)}
+      {entry.label}
+      {#if entry.description}<span class="ui-menu-hint">{entry.description}</span
+        >{:else if entry.hint}<span class="ui-menu-hint" aria-hidden="true">{entry.hint}</span>{/if}
+      {#if choice}<Mark on={entry.checked === true} />{/if}
+    </DropdownMenu.RadioItem>
+  {:else}
+    {@const Item = "checked" in entry ? DropdownMenu.CheckboxItem : DropdownMenu.Item}
+    <Item
+      {..."checked" in entry ? { checked: entry.checked === true } : {}}
+      class="ui-menu-item"
+      textValue={entry.label}
+      disabled={entry.disabled}
+      data-danger={entry.danger || undefined}
+      onSelect={() => onselect(entry.id)}
+    >
+      {@render lead(entry)}
+      {entry.label}
+      {#if entry.description}<span class="ui-menu-hint">{entry.description}</span
+        >{:else if entry.hint}<span class="ui-menu-hint" aria-hidden="true">{entry.hint}</span>{/if}
+      {#if choice}<Mark on={entry.checked === true} />{/if}
+    </Item>
+  {/if}
 {/snippet}
 
 <DropdownMenu.Root
@@ -204,7 +257,7 @@
       }}
     >
       <MenuStep dir="up" />
-      {@render list(entries)}
+      {@render list(entries, "m")}
       <MenuStep dir="down" />
     </DropdownMenu.Content>
   </DropdownMenu.Portal>

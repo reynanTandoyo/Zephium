@@ -4100,6 +4100,7 @@
   "mail_problem_too_large": "附件总大小过大。",
   "mail_problem_attachment_too_large": "该文件过大，无法添加为附件。",
   "mail_send_failed": "邮件未发送：{reason}",
+  "mail_save_failed": "草稿未保存：{reason}",
   "mail_send_unknown": "服务器没有响应。邮件可能已经发出，请先查看已发送文件夹再重试。",
   "mail_error_invalid_input": "请检查输入内容后重试。",
   "mail_error_not_found": "在服务器上找不到。",

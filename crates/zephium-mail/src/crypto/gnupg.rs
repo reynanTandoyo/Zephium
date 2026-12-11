@@ -66,6 +66,35 @@ impl Tool {
     }
 }
 
+/// The `PATH` for a child of `program`: the program's own folder first
+/// (once), then `inherited`. `None` when the folder cannot be named.
+fn child_path(program: &Path, inherited: Option<OsString>) -> Option<OsString> {
+    let folder = program.parent().filter(|folder| folder.is_absolute())?;
+    let mut folders = vec![folder.to_path_buf()];
+    if let Some(inherited) = inherited {
+        folders.extend(
+            std::env::split_paths(&inherited)
+                .filter(|other| !other.as_os_str().is_empty() && !same_folder(other, folder)),
+        );
+    }
+    std::env::join_paths(folders).ok()
+}
+
+/// Two folder names that are the same folder, ignoring a trailing
+/// separator and (on Windows) letter case.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    let text = |path: &Path| {
+        let text = path.to_string_lossy().replace('\\', "/");
+        let text = text.trim_end_matches('/').to_owned();
+        if cfg!(windows) {
+            text.to_lowercase()
+        } else {
+            text
+        }
+    };
+    text(a) == text(b)
+}
+
 /// `C:\Users\x` as MSYS2 spells it: `/c/Users/x`.
 fn posix_path(path: &Path) -> String {
     let text = path.to_string_lossy().replace('\\', "/");
@@ -163,6 +192,17 @@ impl GnuPg {
                 command.args(["--disable-crl-checks", "--disable-dirmngr"]);
             }
             Protocol::Smime => {}
+        }
+        // An MSYS2 build starts its key database daemon (`keyboxd`, in
+        // `usr/lib/gnupg`) by path; that program loads the MSYS2 runtime
+        // from the tool's own folder only when that folder is on `PATH`.
+        // Zephium's `PATH` does not name Git's `usr/bin`, so without this
+        // every listing failed whenever no `keyboxd` was already running
+        // (T-764).
+        if tool.msys {
+            if let Some(path) = child_path(&tool.path, std::env::var_os("PATH")) {
+                command.env("PATH", path);
+            }
         }
         command
             .args(args)
@@ -336,6 +376,20 @@ impl Drop for SignatureFile {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
+}
+
+/// The keys a listing run gave. A run that failed and listed nothing is
+/// an error, not an empty keyring: GnuPG could not read its key database
+/// (T-764), and reporting that as "a key is missing" sent the person to
+/// look for a key that was there all along.
+fn listed(protocol: Protocol, run: &Run, secret: bool) -> Result<Vec<Key>, CryptoProblem> {
+    let keys = colons::parse_keys(protocol, &String::from_utf8_lossy(&run.stdout), secret);
+    if keys.is_empty() && !run.success {
+        return Err(status::failure(&run.status)
+            .filter(|problem| *problem == CryptoProblem::Timeout)
+            .unwrap_or(CryptoProblem::Refused));
+    }
+    Ok(keys)
 }
 
 fn os(args: &[&str]) -> Vec<OsString> {
@@ -519,11 +573,7 @@ impl Crypto for GnuPg {
                 "--list-keys"
             });
             let run = self.run(protocol, &os(&args), &[], QUICK_DEADLINE, MAX_LISTING_BYTES)?;
-            Ok(colons::parse_keys(
-                protocol,
-                &String::from_utf8_lossy(&run.stdout),
-                secret,
-            ))
+            listed(protocol, &run, secret)
         };
         let own = listing(true)?;
         if secret {
@@ -611,6 +661,63 @@ mod tests {
         );
         assert_eq!(posix_path(Path::new(r"\\?\D:\a")), "/d/a");
         assert_eq!(posix_path(Path::new("/tmp/k")), "/tmp/k");
+    }
+
+    #[test]
+    fn the_tools_folder_leads_the_child_path_once() {
+        let (program, other) = if cfg!(windows) {
+            (
+                Path::new(r"C:\Program Files\Git\usr\bin\gpg.exe"),
+                r"C:\Windows\system32",
+            )
+        } else {
+            (Path::new("/opt/git/usr/bin/gpg"), "/usr/bin")
+        };
+        let folder = program.parent().unwrap().to_path_buf();
+        let inherited = std::env::join_paths([
+            PathBuf::from(other),
+            folder.clone(),
+            PathBuf::from(format!("{}/", folder.display())),
+        ])
+        .unwrap();
+        let path = child_path(program, Some(inherited)).unwrap();
+        let folders: Vec<PathBuf> = std::env::split_paths(&path).collect();
+        assert_eq!(folders, vec![folder.clone(), PathBuf::from(other)]);
+        // Nothing inherited: the folder alone.
+        let alone: Vec<PathBuf> =
+            std::env::split_paths(&child_path(program, None).unwrap()).collect();
+        assert_eq!(alone, vec![folder]);
+        // A bare name has no folder to add.
+        assert_eq!(child_path(Path::new("gpg"), None), None);
+    }
+
+    /// What Git's `gpg` printed, started without its folder on `PATH` and no
+    /// `keyboxd` running (T-764): nothing on stdout, exit 2.
+    #[test]
+    fn a_listing_that_failed_is_an_error_not_an_empty_keyring() {
+        let failed = Run {
+            stdout: Vec::new(),
+            status: status::lines(b"gpg: can't connect to the keyboxd: Configuration error\n[GNUPG:] FAILURE gpg-exit 33554433\n"),
+            success: false,
+        };
+        assert_eq!(
+            listed(Protocol::OpenPgp, &failed, true).unwrap_err(),
+            CryptoProblem::Refused
+        );
+        // An empty keyring that listed fine is just empty.
+        let empty = Run {
+            stdout: b"tru::1:1796988271:0:3:1:5\n".to_vec(),
+            status: Vec::new(),
+            success: true,
+        };
+        assert!(listed(Protocol::OpenPgp, &empty, true).unwrap().is_empty());
+        // Keys listed by a run that also complained are kept.
+        let partial = Run {
+            stdout: b"sec:u:255:22:0E01DB0EEC3A2787:1797026254:1797112654::u:::scESC:::+::ed25519:::0:\nfpr:::::::::E2F0630FAA2A2A7F715D3C7D0E01DB0EEC3A2787:\nuid:u::::1797026254::CF::QA <qa@example.org>::::::::::0:\n".to_vec(),
+            status: Vec::new(),
+            success: false,
+        };
+        assert_eq!(listed(Protocol::OpenPgp, &partial, true).unwrap().len(), 1);
     }
 
     #[test]

@@ -4100,6 +4100,7 @@
   "mail_problem_too_large": "Os anexos juntos são grandes demais.",
   "mail_problem_attachment_too_large": "Esse arquivo é grande demais para anexar.",
   "mail_send_failed": "A mensagem não foi enviada: {reason}",
+  "mail_save_failed": "O rascunho não foi salvo: {reason}",
   "mail_send_unknown": "O servidor não respondeu. A mensagem pode ter sido enviada: confira Enviados antes de tentar de novo.",
   "mail_error_invalid_input": "Confira os dados e tente novamente.",
   "mail_error_not_found": "Não foi encontrado no servidor.",

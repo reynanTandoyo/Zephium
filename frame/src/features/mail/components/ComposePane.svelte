@@ -471,9 +471,11 @@
         {#if keyText}<p class="bad" data-testid="mail-key-status">{keyText}</p>{/if}
         {#if compose.state === "failed" && compose.failure}
           <p class="bad" role="alert">
-            {compose.unknownOutcome
-              ? m.mail_send_unknown()
-              : m.mail_send_failed({ reason: reasonText(compose.failure) })}
+            {compose.failedSave
+              ? m.mail_save_failed({ reason: reasonText(compose.failure) })
+              : compose.unknownOutcome
+                ? m.mail_send_unknown()
+                : m.mail_send_failed({ reason: reasonText(compose.failure) })}
           </p>
         {/if}
         {#if compose.saved && compose.state === "editing"}<p class="muted">
