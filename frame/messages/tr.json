@@ -94,7 +94,6 @@
   "calendar_export_ics": ".ics dosyası olarak dışa aktar…",
   "calendar_imported": "İçe aktarılan: {added} · Atlanan: {skipped}",
   "calendar_exported": "Takvim dışa aktarıldı.",
-  "calendar_print": "Yazdır",
   "mode_calendar": "Takvim",
   "mode_coming_soon": "Yakında",
   "mode_switch": "Gezinme veya Çalışma",

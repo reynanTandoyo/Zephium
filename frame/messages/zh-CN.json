@@ -94,7 +94,6 @@
   "calendar_export_ics": "导出为 .ics 文件…",
   "calendar_imported": "已导入：{added} · 已跳过：{skipped}",
   "calendar_exported": "日历已导出。",
-  "calendar_print": "打印",
   "mode_calendar": "日历",
   "mode_coming_soon": "即将推出",
   "mode_switch": "浏览或工作",

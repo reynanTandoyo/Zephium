@@ -100,7 +100,6 @@
   "calendar_export_ics": "Export as .ics file…",
   "calendar_imported": "Imported: {added} · Skipped: {skipped}",
   "calendar_exported": "Calendar exported.",
-  "calendar_print": "Print",
   "mode_calendar": "Calendar",
   "mode_coming_soon": "Coming soon",
   "mode_switch": "Browse or Work",

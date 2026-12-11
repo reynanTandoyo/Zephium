@@ -94,7 +94,6 @@
   "calendar_export_ics": "Экспортировать в файл .ics…",
   "calendar_imported": "Импортировано: {added} · Пропущено: {skipped}",
   "calendar_exported": "Календарь экспортирован.",
-  "calendar_print": "Печать",
   "mode_calendar": "Календарь",
   "mode_coming_soon": "Скоро",
   "mode_switch": "Просмотр или работа",

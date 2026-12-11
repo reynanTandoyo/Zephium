@@ -94,7 +94,6 @@
   "calendar_export_ics": "Exporter en fichier .ics…",
   "calendar_imported": "Importés : {added} · Ignorés : {skipped}",
   "calendar_exported": "Calendrier exporté.",
-  "calendar_print": "Imprimer",
   "mode_calendar": "Calendrier",
   "mode_coming_soon": "Bientôt disponible",
   "mode_switch": "Navigation ou Travail",

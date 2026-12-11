@@ -94,7 +94,6 @@
   "calendar_export_ics": ".ics ファイルに書き出す…",
   "calendar_imported": "読み込み: {added} · スキップ: {skipped}",
   "calendar_exported": "カレンダーを書き出しました。",
-  "calendar_print": "印刷",
   "mode_calendar": "カレンダー",
   "mode_coming_soon": "近日公開",
   "mode_switch": "ブラウズまたはワーク",
