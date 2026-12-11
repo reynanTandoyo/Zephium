@@ -1,12 +1,18 @@
-//! Live answer text from Claude Code's partial output (T-595).
+//! Live answer text from Claude Code's partial output (T-595, T-766).
 //!
 //! With `--include-partial-messages` Claude Code prints one JSON object per
-//! line. The answer is structured output, so its text arrives as
-//! `input_json_delta` fragments of `{"text": "...", "calls": [...]}`. This
-//! module finds the top-level `"text"` string inside that partial JSON and
-//! yields the new part each time. It is purely cosmetic: the final `result`
-//! event stays the authority, anything not understood yields nothing, and no
-//! input can make it panic or grow without bound. Pure, no I/O.
+//! line. The answer is structured output, `{"text": "...", "calls": [...]}`.
+//! It arrives as `input_json_delta` fragments of the structured-output tool
+//! call, or as `text_delta` fragments of a text block in which the model wrote
+//! that same JSON itself (bare, in a code fence, or after a few words), and a
+//! model may write it as text first and then give it again as the tool call.
+//! Each content block is read on its own: JSON is read for its top-level
+//! `"text"` string, plain text is taken as written up to an envelope that
+//! starts inside it, and a block only yields what extends the text already
+//! handed out, so the envelope itself is never shown and a block that repeats
+//! the answer adds nothing. It is purely cosmetic: the final `result` event
+//! stays the authority, anything not understood yields nothing, and no input
+//! can make it panic or grow without bound. Pure, no I/O.
 
 use serde_json::Value;
 
@@ -16,38 +22,89 @@ const MAX_LINE_BYTES: usize = 64 * 1024;
 const MAX_STREAM_BYTES: usize = 512 * 1024;
 /// If the `"text"` key is not found in this much JSON, streaming stops.
 const MAX_KEY_SEARCH_BYTES: usize = 16 * 1024;
+/// A code fence's first line, or what follows an opening brace before its
+/// first key, longer than this does not start an answer envelope.
+const MAX_OPENING_BYTES: usize = 64;
+/// The key that opens an answer envelope.
+const TEXT_KEY: &str = "\"text\"";
 
-/// Follows one answer as its partial lines arrive.
-pub(crate) struct Live {
-    /// The partial JSON of the structured answer so far.
+/// What a content block turned out to hold.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum Form {
+    /// Only blank space, or the start of a code fence, so far.
+    #[default]
+    Unknown,
+    /// The structured answer as JSON.
+    Json,
+    /// Plain text.
+    Prose,
+}
+
+/// The kind of delta a block is made of.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Kind {
+    ToolJson,
+    Text,
+}
+
+/// One content block of the reply, read on its own.
+#[derive(Default)]
+struct Source {
+    /// The block's index in its message, when the lines name it.
+    index: Option<u64>,
+    kind: Option<Kind>,
+    form: Form,
+    /// A text block as written, while it is unknown or prose.
+    raw: String,
+    /// Offset in `raw` before which no envelope can start.
+    scanned: usize,
+    /// The partial JSON of the structured answer, from its opening brace.
     json: String,
-    /// Every part of the answer text already handed out.
-    text: String,
-    /// Bytes of deltas taken in, against [`MAX_STREAM_BYTES`].
-    taken: usize,
     /// Byte offset in `json` just after the opening quote of the text value.
     text_start: Option<usize>,
     /// Byte offset in `json` up to which the text is decoded.
     decoded_to: usize,
     /// The text value was closed (or was malformed): nothing more to read.
     text_done: bool,
+    /// The answer text this block holds so far.
+    decoded: String,
+    /// Leading bytes of `decoded` known to equal the text handed out.
+    agreed: usize,
+    /// It said something other than what was handed out: it yields no more.
+    diverged: bool,
+}
+
+/// How a text block opens.
+enum Opening {
+    /// Not known yet.
+    Wait,
+    /// The answer JSON, from this byte offset.
+    Json(usize),
+    Prose,
+}
+
+/// Follows one answer as its partial lines arrive.
+pub(crate) struct Live {
+    /// Every part of the answer text already handed out.
+    text: String,
+    /// Bytes of deltas taken in, against [`MAX_STREAM_BYTES`].
+    taken: usize,
     /// Streaming was given up (too long, or the key was not found).
     stopped: bool,
-    /// An `input_json_delta` was seen, so plain `text_delta`s are ignored.
+    /// Structured JSON was seen, so plain text is no longer shown.
     seen_json: bool,
+    /// The content block being read.
+    source: Source,
 }
 
 impl Live {
     pub(crate) fn new() -> Self {
         Self {
-            json: String::new(),
             text: String::new(),
             taken: 0,
-            text_start: None,
-            decoded_to: 0,
-            text_done: false,
             stopped: false,
             seen_json: false,
+            source: Source::default(),
         }
     }
 
@@ -61,26 +118,48 @@ impl Live {
             return None;
         }
         let event = value.get("event")?;
-        if event.get("type")?.as_str()? != "content_block_delta" {
-            return None;
+        match event.get("type")?.as_str()? {
+            // A new message or block is a new source; what was handed out stays.
+            "message_start" | "content_block_start" => {
+                self.source = Source::default();
+                return None;
+            }
+            "content_block_delta" => {}
+            _ => return None,
         }
         let delta = event.get("delta")?;
-        match delta.get("type")?.as_str()? {
-            "input_json_delta" => {
-                let partial = delta.get("partial_json")?.as_str()?;
-                self.seen_json = true;
-                self.take_json(partial)
-            }
-            "text_delta" => {
-                let text = delta.get("text")?.as_str()?;
-                if self.seen_json || !self.admit(text.len()) || text.is_empty() {
-                    return None;
-                }
-                self.text.push_str(text);
-                Some(text.to_owned())
-            }
-            _ => None,
+        let (kind, piece) = match delta.get("type")?.as_str()? {
+            "input_json_delta" => (Kind::ToolJson, delta.get("partial_json")?.as_str()?),
+            "text_delta" => (Kind::Text, delta.get("text")?.as_str()?),
+            _ => return None,
+        };
+        let index = event.get("index").and_then(Value::as_u64);
+        let other_index = index.is_some() && self.source.index.is_some_and(|at| Some(at) != index);
+        let other_kind = self.source.kind.is_some_and(|known| known != kind);
+        if other_index || other_kind {
+            self.source = Source::default();
         }
+        self.source.index = self.source.index.or(index);
+        self.source.kind = Some(kind);
+        if piece.is_empty() || !self.admit(piece.len()) {
+            return None;
+        }
+        match (kind, self.source.form) {
+            (Kind::ToolJson, _) => {
+                self.seen_json = true;
+                self.source.form = Form::Json;
+                self.source.json.push_str(piece);
+            }
+            (Kind::Text, Form::Json) => self.source.json.push_str(piece),
+            (Kind::Text, Form::Unknown | Form::Prose) => {
+                self.source.raw.push_str(piece);
+                self.read_raw();
+            }
+        }
+        if self.source.form == Form::Json {
+            self.read_json();
+        }
+        self.emit()
     }
 
     /// The part of the final answer not yet handed out, when what was handed
@@ -106,32 +185,138 @@ impl Live {
         true
     }
 
-    fn take_json(&mut self, partial: &str) -> Option<String> {
-        if !self.admit(partial.len()) {
-            return None;
+    /// Reads a text block: decides what it holds, then takes its prose.
+    fn read_raw(&mut self) {
+        if self.source.form == Form::Unknown {
+            match opening(&self.source.raw) {
+                Opening::Wait => {
+                    if self.source.raw.len() > MAX_KEY_SEARCH_BYTES {
+                        self.stopped = true;
+                    }
+                    return;
+                }
+                Opening::Json(at) => {
+                    self.seen_json = true;
+                    self.source.form = Form::Json;
+                    self.source.json = self.source.raw.split_off(at);
+                    self.source.raw.clear();
+                    return;
+                }
+                Opening::Prose => self.source.form = Form::Prose,
+            }
         }
-        self.json.push_str(partial);
-        if self.text_start.is_none() {
-            let Some(start) = find_text_start(&self.json) else {
-                if self.json.len() > MAX_KEY_SEARCH_BYTES {
+        // Prose is shown as written, up to an answer envelope that starts
+        // inside it; from that brace on the block is read as JSON. Prose
+        // after structured JSON is never shown.
+        let source = &mut self.source;
+        let mut end = source.raw.len();
+        while let Some(found) = source.raw[source.scanned..].find('{') {
+            let at = source.scanned + found;
+            let rest = &source.raw[at + 1..];
+            let key = rest.trim_start();
+            if key.starts_with(TEXT_KEY) {
+                if !self.seen_json {
+                    source
+                        .decoded
+                        .push_str(&source.raw[source.decoded.len()..at]);
+                }
+                source.json = source.raw.split_off(at);
+                source.form = Form::Json;
+                self.seen_json = true;
+                return;
+            }
+            if TEXT_KEY.starts_with(key) && rest.len() <= MAX_OPENING_BYTES {
+                // It may still become an envelope: hold the brace back.
+                end = at;
+                break;
+            }
+            source.scanned = at + 1;
+        }
+        if !self.seen_json {
+            source
+                .decoded
+                .push_str(&source.raw[source.decoded.len()..end]);
+        }
+    }
+
+    /// Reads the top-level text value of the block's JSON as far as it goes.
+    fn read_json(&mut self) {
+        let source = &mut self.source;
+        if source.text_start.is_none() {
+            let Some(start) = find_text_start(&source.json) else {
+                if source.json.len() > MAX_KEY_SEARCH_BYTES {
                     self.stopped = true;
                 }
-                return None;
+                return;
             };
-            self.text_start = Some(start);
-            self.decoded_to = start;
+            source.text_start = Some(start);
+            source.decoded_to = start;
         }
-        if self.text_done {
+        if source.text_done {
+            return;
+        }
+        let (fresh, to, done) = decode_string_from(&source.json, source.decoded_to);
+        source.decoded_to = to;
+        source.text_done = done;
+        source.decoded.push_str(&fresh);
+    }
+
+    /// Hands out what the block adds to the text handed out so far, while it
+    /// agrees with that text; a block that disagrees once yields no more.
+    fn emit(&mut self) -> Option<String> {
+        let source = &mut self.source;
+        if self.stopped || source.diverged {
             return None;
         }
-        let (fresh, to, done) = decode_string_from(&self.json, self.decoded_to);
-        self.decoded_to = to;
-        self.text_done = done;
-        if fresh.is_empty() {
+        let shared = source.decoded.len().min(self.text.len());
+        if source.decoded.as_bytes()[source.agreed..shared]
+            != self.text.as_bytes()[source.agreed..shared]
+        {
+            source.diverged = true;
             return None;
         }
+        source.agreed = shared;
+        let fresh = source
+            .decoded
+            .get(self.text.len()..)
+            .filter(|fresh| !fresh.is_empty())?
+            .to_owned();
         self.text.push_str(&fresh);
+        source.agreed = self.text.len();
         Some(fresh)
+    }
+}
+
+/// How a text block opens: JSON after blank space or a code fence's first
+/// line, prose, or not known yet.
+fn opening(raw: &str) -> Opening {
+    let body = raw.trim_start();
+    if body.is_empty() {
+        return Opening::Wait;
+    }
+    if body.starts_with('{') {
+        return Opening::Json(raw.len() - body.len());
+    }
+    if "```".starts_with(body) {
+        return Opening::Wait;
+    }
+    let Some(fenced) = body.strip_prefix("```") else {
+        return Opening::Prose;
+    };
+    let Some(line_end) = fenced.find('\n') else {
+        return if fenced.len() > MAX_OPENING_BYTES {
+            Opening::Prose
+        } else {
+            Opening::Wait
+        };
+    };
+    let inner = fenced[line_end + 1..].trim_start();
+    if inner.is_empty() {
+        Opening::Wait
+    } else if inner.starts_with('{') {
+        Opening::Json(raw.len() - inner.len())
+    } else {
+        Opening::Prose
     }
 }
 
@@ -592,5 +777,215 @@ mod tests {
         }
         assert_eq!(got, answer);
         assert_eq!(live.finish(answer), "");
+    }
+
+    // T-766: Claude Code lines as they really come, with block indexes and
+    // block starts, where the model writes the envelope itself as text.
+
+    fn event(event: Value) -> String {
+        json!({"type": "stream_event", "event": event}).to_string()
+    }
+
+    fn text_start(index: u64) -> String {
+        event(json!({"type": "content_block_start", "index": index,
+            "content_block": {"type": "text", "text": ""}}))
+    }
+
+    fn tool_start(index: u64) -> String {
+        event(json!({"type": "content_block_start", "index": index,
+            "content_block": {"type": "tool_use", "id": "toolu_1", "name": "StructuredOutput", "input": {}}}))
+    }
+
+    fn text_at(index: u64, text: &str) -> String {
+        event(json!({"type": "content_block_delta", "index": index,
+            "delta": {"type": "text_delta", "text": text}}))
+    }
+
+    fn json_at(index: u64, partial: &str) -> String {
+        event(json!({"type": "content_block_delta", "index": index,
+            "delta": {"type": "input_json_delta", "partial_json": partial}}))
+    }
+
+    /// `whole` cut into pieces of about `size` bytes, on character boundaries.
+    fn pieces(whole: &str, size: usize) -> Vec<&str> {
+        let mut out = Vec::new();
+        let mut at = 0;
+        while at < whole.len() {
+            let mut end = (at + size).min(whole.len());
+            while !whole.is_char_boundary(end) {
+                end += 1;
+            }
+            out.push(&whole[at..end]);
+            at = end;
+        }
+        out
+    }
+
+    fn shown(live: &mut Live, lines: &[String]) -> String {
+        lines
+            .iter()
+            .filter_map(|line| live.feed_line(line))
+            .collect()
+    }
+
+    /// The installed batch15 reply: `{"text": "OK", "calls": []}OK`.
+    #[test]
+    fn an_envelope_written_as_text_then_given_as_the_tool_call_shows_the_answer_once() {
+        let envelope = r#"{"text": "OK", "calls": []}"#;
+        for size in [1, 4, 9, envelope.len()] {
+            let mut lines = vec![text_start(0)];
+            lines.extend(pieces(envelope, size).into_iter().map(|p| text_at(0, p)));
+            lines.push(tool_start(1));
+            lines.extend(pieces(envelope, size).into_iter().map(|p| json_at(1, p)));
+            let mut live = Live::new();
+            assert_eq!(shown(&mut live, &lines), "OK", "size {size}");
+            assert_eq!(live.finish("OK"), "", "size {size}");
+        }
+        // Without block starts: the new index alone makes a new block.
+        let lines = [text_at(0, envelope), json_at(1, envelope)];
+        assert_eq!(shown(&mut Live::new(), &lines), "OK");
+        // The tool call in a second message, at index 0 again.
+        let lines = [
+            text_at(0, envelope),
+            event(json!({"type": "message_start", "message": {}})),
+            json_at(0, envelope),
+        ];
+        assert_eq!(shown(&mut Live::new(), &lines), "OK");
+        // The other order: tool call first, the same envelope as text after.
+        let lines = [json_at(0, envelope), text_at(1, envelope)];
+        assert_eq!(shown(&mut Live::new(), &lines), "OK");
+    }
+
+    /// The installed batch15 long reply that showed as raw JSON only.
+    #[test]
+    fn a_long_answer_written_only_as_an_envelope_in_text_shows_only_the_answer() {
+        let answer = "Here is what the page says.\n\n1. The \"first\" point \u{2013} with a \
+                      quote and a backslash \\ here.\n2. Caf\u{e9} \u{1f600} and {braces}.\n\n\
+                      That is all.";
+        let envelope = format!(
+            "{{\"text\": {}, \"calls\": []}}",
+            serde_json::to_string(answer).unwrap()
+        );
+        for size in [1, 3, 7, 64, envelope.len()] {
+            let mut lines = vec![text_start(0)];
+            lines.extend(pieces(&envelope, size).into_iter().map(|p| text_at(0, p)));
+            let mut live = Live::new();
+            let got = shown(&mut live, &lines);
+            assert_eq!(got, answer, "size {size}");
+            assert!(!got.contains("\"calls\""), "size {size}");
+            assert_eq!(live.finish(answer), "", "size {size}");
+        }
+    }
+
+    #[test]
+    fn an_envelope_in_a_code_fence_or_after_words_is_read_not_shown() {
+        let fenced = "\n```json\n{\"text\": \"Fenced answer\", \"calls\": []}\n```\n";
+        for size in [1, 2, 5, fenced.len()] {
+            let lines: Vec<String> = pieces(fenced, size)
+                .into_iter()
+                .map(|p| text_at(0, p))
+                .collect();
+            assert_eq!(shown(&mut Live::new(), &lines), "Fenced answer");
+        }
+        let worded = "Sure:\n{ \"text\": \"OK\", \"calls\": [] }";
+        for size in [1, 2, 5, worded.len()] {
+            let lines: Vec<String> = pieces(worded, size)
+                .into_iter()
+                .map(|p| text_at(0, p))
+                .collect();
+            assert_eq!(shown(&mut Live::new(), &lines), "Sure:\nOK", "size {size}");
+        }
+    }
+
+    #[test]
+    fn text_after_an_envelope_in_the_same_block_is_not_shown() {
+        let doubled = r#"{"text": "OK", "calls": []}OK"#;
+        for size in [1, 3, doubled.len()] {
+            let lines: Vec<String> = pieces(doubled, size)
+                .into_iter()
+                .map(|p| text_at(0, p))
+                .collect();
+            let mut live = Live::new();
+            assert_eq!(shown(&mut live, &lines), "OK");
+            assert_eq!(live.finish("OK"), "");
+        }
+    }
+
+    #[test]
+    fn prose_with_braces_still_streams_as_written() {
+        let prose = "Use {a} and { \"b\": 1 } or {\"t\": 2}, then a lone {";
+        for size in [1, 2, 7, prose.len()] {
+            let lines: Vec<String> = pieces(prose, size)
+                .into_iter()
+                .map(|p| text_at(0, p))
+                .collect();
+            let mut live = Live::new();
+            let got = shown(&mut live, &lines);
+            // A trailing brace that could still open an envelope waits for
+            // the final answer, which supplies it.
+            assert_eq!(got, prose.strip_suffix('{').unwrap(), "size {size}");
+            assert_eq!(live.finish(prose), "{");
+        }
+        // A brace followed by long blank space is not held forever.
+        let spaced = format!("a {{{}", " ".repeat(MAX_OPENING_BYTES + 1));
+        assert_eq!(shown(&mut Live::new(), &[text_at(0, &spaced)]), spaced);
+        // A code fence that is not JSON is prose.
+        let code = "```rust\nfn main() {}\n```";
+        assert_eq!(shown(&mut Live::new(), &[text_at(0, code)]), code);
+    }
+
+    #[test]
+    fn a_later_block_that_disagrees_adds_nothing() {
+        let lines = [
+            json_at(0, r#"{"text":"Hello"#),
+            text_at(1, r#"{"text": "Goodbye", "calls": []}"#),
+        ];
+        let mut live = Live::new();
+        assert_eq!(shown(&mut live, &lines), "Hello");
+        // A block that starts like the text so far and goes on extends it.
+        let lines = [
+            json_at(0, r#"{"text":"Hel"#),
+            text_at(1, r#"{"text": "Hello there"}"#),
+        ];
+        assert_eq!(shown(&mut Live::new(), &lines), "Hello there");
+        // Prose first, then an answer that differs: the answer is not appended.
+        let lines = [text_at(0, "Draft"), json_at(1, r#"{"text":"Final"}"#)];
+        let mut live = Live::new();
+        assert_eq!(shown(&mut live, &lines), "Draft");
+        assert_eq!(live.finish("Final"), "");
+        // Prose after structured JSON is never shown.
+        let lines = [
+            json_at(0, r#"{"text":"A","calls":[]}"#),
+            text_at(1, "chatter"),
+        ];
+        assert_eq!(shown(&mut Live::new(), &lines), "A");
+    }
+
+    #[test]
+    fn malformed_text_blocks_stay_bounded_and_never_show_an_envelope() {
+        // Blank space that never ends gives up instead of growing.
+        let mut live = Live::new();
+        let blank = " ".repeat(9 * 1024);
+        assert_eq!(live.feed_line(&text_at(0, &blank)), None);
+        assert_eq!(live.feed_line(&text_at(0, &blank)), None);
+        assert!(live.stopped);
+        assert_eq!(live.feed_line(&text_at(0, "x")), None);
+        assert_eq!(live.finish("whole"), "whole");
+        // A fence line that never ends is prose.
+        let long_fence = format!("```{}", "j".repeat(MAX_OPENING_BYTES + 1));
+        assert_eq!(
+            shown(&mut Live::new(), &[text_at(0, &long_fence)]),
+            long_fence
+        );
+        // An envelope cut anywhere, in either line shape, never shows its JSON.
+        let envelope = "{\"text\": \"a\\u00e9\\\"b\", \"calls\": [{\"name\": \"x\", \"arguments\": {\"text\": \"NO\"}}]}";
+        for end in 0..=envelope.len() {
+            let prefix = &envelope[..end];
+            for line in [text_at(0, prefix), json_at(0, prefix)] {
+                let got = Live::new().feed_line(&line).unwrap_or_default();
+                assert!(!got.contains('{') && !got.contains("NO"), "{prefix}: {got}");
+                assert!("a\u{e9}\"b".starts_with(&got), "{prefix}: {got}");
+            }
+        }
     }
 }

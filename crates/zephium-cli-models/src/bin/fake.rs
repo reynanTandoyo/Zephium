@@ -26,7 +26,9 @@ fn after(args: &[String], flag: &str) -> Option<String> {
 /// Modes (the `.mode` file next to the program): `stream` prints the answer
 /// JSON as two `input_json_delta` lines with a pause between; `stream_garbage`
 /// prints unreadable and unrelated partial lines first; `stream_mismatch`
-/// streams a draft that is not a prefix of the final answer.
+/// streams a draft that is not a prefix of the final answer;
+/// `stream_text_envelope` and `stream_text_only` write the answer JSON as a
+/// text block (then, for the first, as the tool call too).
 fn stream_lines(mode: &str, answer: &serde_json::Value) {
     let delta = |partial: &str| {
         serde_json::json!({"type": "stream_event", "event": {
@@ -50,6 +52,50 @@ fn stream_lines(mode: &str, answer: &serde_json::Value) {
                 "delta": {"type": "input_json_delta", "partial_json": 42},
             }})
         );
+    }
+    // T-766: the model writes the answer JSON itself as a text block, in small
+    // pieces, and (`stream_text_envelope`) then gives it again as the
+    // structured-output tool call.
+    if mode == "stream_text_envelope" || mode == "stream_text_only" {
+        // The value's Display is its JSON, quotes and escapes included.
+        let written = format!("{{\"text\": {}, \"calls\": []}}", answer["text"]);
+        let block = |index: u64, kind: &str| {
+            println!(
+                "{}",
+                serde_json::json!({"type": "stream_event", "event": {
+                    "type": "content_block_start", "index": index,
+                    "content_block": {"type": kind},
+                }})
+            );
+        };
+        block(0, "text");
+        let mut at = 0;
+        while at < written.len() {
+            let mut end = (at + 5).min(written.len());
+            while !written.is_char_boundary(end) {
+                end += 1;
+            }
+            println!(
+                "{}",
+                serde_json::json!({"type": "stream_event", "event": {
+                    "type": "content_block_delta", "index": 0,
+                    "delta": {"type": "text_delta", "text": &written[at..end]},
+                }})
+            );
+            at = end;
+        }
+        if mode == "stream_text_only" {
+            return;
+        }
+        block(1, "tool_use");
+        println!(
+            "{}",
+            serde_json::json!({"type": "stream_event", "event": {
+                "type": "content_block_delta", "index": 1,
+                "delta": {"type": "input_json_delta", "partial_json": answer.to_string()},
+            }})
+        );
+        return;
     }
     let whole = if mode == "stream_mismatch" {
         serde_json::json!({"text": "Draft answer.", "calls": []}).to_string()

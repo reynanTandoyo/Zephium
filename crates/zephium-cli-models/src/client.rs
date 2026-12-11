@@ -550,10 +550,12 @@ pub(crate) fn claude_result(
     };
     let structured = match result.get("structured_output") {
         Some(value) if value.is_object() => value.clone(),
-        // An older app may put the JSON answer in its text instead.
+        // An older app may put the JSON answer in its text instead, possibly
+        // fenced or followed by its text again (T-766).
         _ => serde_json::from_str::<Value>(text)
             .ok()
             .filter(Value::is_object)
+            .or_else(|| prompt::envelope_in_text(text).map(Value::Object))
             .ok_or(WorkModelError::Protocol)?,
     };
     Ok((structured, usage))
@@ -687,6 +689,27 @@ mod tests {
         assert_eq!(claude_result(single, b"").unwrap().0["text"], "one");
         let pretty = b"{\n  \"type\": \"result\",\n  \"subtype\": \"success\",\n  \"is_error\": false,\n  \"result\": \"\",\n  \"structured_output\": {\"text\": \"pretty\", \"calls\": []}\n}\n";
         assert_eq!(claude_result(pretty, b"").unwrap().0["text"], "pretty");
+        // No structured output: the answer written as text, fenced or followed
+        // by its text again, is still read as the answer (T-766).
+        for written in [
+            r#"{\"text\": \"OK\", \"calls\": []}OK"#,
+            r#"```json\n{\"text\": \"OK\", \"calls\": []}\n```"#,
+        ] {
+            let line = format!(
+                r#"{{"type":"result","subtype":"success","is_error":false,"result":"{written}"}}"#
+            );
+            assert_eq!(
+                claude_result(line.as_bytes(), b"").unwrap().0["text"],
+                "OK",
+                "{written}"
+            );
+        }
+        let prose =
+            br#"{"type":"result","subtype":"success","is_error":false,"result":"Just words."}"#;
+        assert_eq!(
+            claude_result(prose, b"").err(),
+            Some(WorkModelError::Protocol)
+        );
         // A stream that ends before its result is a protocol error, as before.
         let cut = br#"{"type":"stream_event","event":{"type":"message_start"}}"#;
         assert_eq!(
