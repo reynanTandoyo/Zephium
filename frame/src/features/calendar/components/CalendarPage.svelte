@@ -14,6 +14,7 @@
     Calendar01Icon,
     PrinterIcon,
     RefreshIcon,
+    TaskDone01Icon,
   } from "@hugeicons/core-free-icons";
   import { printView } from "../lib/print";
   import { preferences } from "$domain/preferences";
@@ -52,6 +53,7 @@
     visibleDays,
     type CalendarFault,
     type CalendarView,
+    type DraggedTask,
     type EventForm,
     type PlacedEvent,
     type QuickResult,
@@ -65,8 +67,8 @@
   import CalendarList from "./CalendarList.svelte";
   import EventDetails from "./EventDetails.svelte";
   import EventSearch from "./EventSearch.svelte";
-  import GoToDate from "./GoToDate.svelte";
   import EventEditor from "./EventEditor.svelte";
+  import GoToDate from "./GoToDate.svelte";
   import MiniMonth from "./MiniMonth.svelte";
   import MonthGrid from "./MonthGrid.svelte";
   import ScopeChoice from "./ScopeChoice.svelte";
@@ -90,7 +92,8 @@
     | { kind: "scope"; action: "edit" | "move" | "delete"; event: PlacedEvent; start: Date | null }
     | { kind: "accounts" }
     | { kind: "keys" }
-    | { kind: "look"; id: string };
+    | { kind: "look"; id: string }
+    | { kind: "tasks" };
 
   // Weeks start on the day chosen in Settings > General, else where the
   // locale says; counted from Sunday as 0.
@@ -284,6 +287,16 @@
     quickFault = null;
     const slot = { start, end, allDay };
     quick = { slot, current: { ...slot, title: "" }, calendarId };
+  }
+
+  /** Guests are the organizer's to change (T-718): a new event, or one
+   *  without an organizer or organized from this calendar's account. */
+  function guestsAllowed(event: PlacedEvent | null, calendarId: string): boolean {
+    const organizer = event?.occurrence.organizer;
+    if (!organizer) return true;
+    const account = calendar.calendars().find((entry) => entry.id === calendarId)?.account_id;
+    const own = calendar.accounts().find((entry) => entry.id === account)?.username ?? "";
+    return own !== "" && own.toLowerCase() === organizer.email.toLowerCase();
   }
 
   function closeQuick() {
@@ -606,6 +619,9 @@
       .catch(() => "failed" as const);
   }
 
+  // Time blocking (T-724): the open Tasks drawer hands the grid its drop.
+  let dropTask = $state<((task: DraggedTask, start: Date) => void) | undefined>();
+
   // Another surface asked for an event: go to its day, then show it once the
   // day's events are in.
   $effect(() => {
@@ -716,6 +732,14 @@
         size="compact"
         onchange={chooseView}
       />
+      {#if tabs.profile()}
+        <IconButton
+          icon={TaskDone01Icon}
+          label={m.calendar_tasks()}
+          active={panel?.kind === "tasks"}
+          onclick={() => (panel = panel?.kind === "tasks" ? null : { kind: "tasks" })}
+        />
+      {/if}
       <IconButton
         icon={PrinterIcon}
         label={m.calendar_print()}
@@ -826,6 +850,7 @@
             else draftEvent(start, end);
           }}
           secondZone={preferences.value("calendar.secondary_time_zone")}
+          ontaskdrop={panel?.kind === "tasks" ? dropTask : undefined}
         />
       {/if}
       {#if quick}
@@ -891,6 +916,8 @@
               movable={panel.editing !== null && canMoveCalendar(panel.editing.occurrence)}
               calendars={editorCalendars}
               room={preferences.value("calendar.meeting_url")}
+              guestsAllowed={guestsAllowed(panel.editing, panel.form.calendarId)}
+              people={panel.editing?.occurrence.attendees ?? []}
               pending={calendar.busy() === "save"}
               fault={panelFault}
               onsave={(id, draft) => void save(id, draft)}
@@ -928,6 +955,26 @@
           >
             {#snippet children(CalendarKeys)}<CalendarKeys onclose={close} />{/snippet}
           </LazyView>
+        {:else if panel.kind === "tasks"}
+          {@const profile = tabs.profile()}
+          {#if profile}
+            <!-- Tasks load when the drawer is first opened. -->
+            <LazyView
+              loader={() => import("./TaskDrawer.svelte")}
+              loadingLabel={m.calendar_loading()}
+              failureLabel={m.calendar_load_failed()}
+              retryLabel={m.calendar_retry()}
+            >
+              {#snippet children(TaskDrawer)}<TaskDrawer
+                  profile={profile.id}
+                  calendarId={defaultCalendar()}
+                  events={placed}
+                  {anchor}
+                  bind:drop={dropTask}
+                  onclose={close}
+                />{/snippet}
+            </LazyView>
+          {/if}
         {:else if panel.kind === "accounts"}
           <!-- Account setup and its words load when it is opened. -->
           <LazyView

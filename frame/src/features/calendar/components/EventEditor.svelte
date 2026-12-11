@@ -12,6 +12,7 @@
   import Field from "$shared/ui/Field";
   import IconButton from "$shared/ui/IconButton";
   import Select from "$shared/ui/Select";
+  import LazyView from "$shared/ui/LazyView";
   import RecurrenceFields from "./RecurrenceFields.svelte";
   import Switch from "$shared/ui/Switch";
   import TextArea from "$shared/ui/TextArea";
@@ -23,7 +24,11 @@
     type Scope,
   } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
-  import type { CalendarEventDraftV1, CalendarLocationSuggestionV1 } from "$shared/ipc/bindings";
+  import type {
+    CalendarEventDraftV1,
+    CalendarLocationSuggestionV1,
+    CalendarPersonV1,
+  } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
   import { faultText, reminderLabel, safeColor } from "../lib/format";
   import { TIME_ZONES, zoneLabel } from "$shared/lib/time-zones";
@@ -37,6 +42,8 @@
     movable = false,
     calendars,
     room = "",
+    guestsAllowed = false,
+    people = [],
     pending,
     fault,
     onsave,
@@ -65,6 +72,11 @@
     }[];
     /** The person's own meeting room, added to the notes on request; empty for none. */
     room?: string;
+    /** Guests may be invited or changed here: a new event, or one the
+     *  person organizes (T-718). */
+    guestsAllowed?: boolean;
+    /** The guests the event has, with their replies. */
+    people?: readonly CalendarPersonV1[];
     pending: boolean;
     fault: CalendarFault | null;
     onsave: (calendar: string, draft: CalendarEventDraftV1) => void;
@@ -456,6 +468,29 @@
       <p class="hint">{m.calendar_microsoft_one_reminder()}</p>
     {/if}
   </section>
+
+  {#if guestsAllowed && scope !== "this"}
+    <section class="group">
+      <!-- Guests load when an event that can have them is edited. -->
+      <LazyView
+        loader={() => import("./GuestsField.svelte")}
+        loadingLabel={m.calendar_loading()}
+        failureLabel={m.calendar_load_failed()}
+        retryLabel={m.calendar_retry()}
+      >
+        {#snippet children(GuestsField)}<GuestsField
+            bind:guests={
+              () => form.guests ?? [],
+              (next: string[]) => {
+                form.guests = next;
+                form.guestsEdited = true;
+              }
+            }
+            {people}
+          />{/snippet}
+      </LazyView>
+    </section>
+  {/if}
 
   {#if fault}<p class="error" role="alert">{faultText(fault)}</p>{/if}
 

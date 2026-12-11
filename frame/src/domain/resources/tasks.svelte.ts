@@ -739,6 +739,29 @@ export class TaskSession {
     );
   }
 
+  /** Places the task in a calendar block (T-724): its day, time and length
+   *  follow the block, and its link names the block's event, in one write. */
+  timeBlock(
+    id: string,
+    block: { date: string; time: string; minutes: number; context: TaskContext },
+  ): Promise<boolean> {
+    const context = { url: block.context.url, title: block.context.title.slice(0, 256) };
+    return this.#enqueue(id, {
+      patch: { dueDate: block.date, dueTime: block.time, duration: block.minutes, context },
+      build: (record) => {
+        const task = record.draft.content;
+        if (task.kind !== "task") return null;
+        const details = { ...detailsOf(task), duration: block.minutes };
+        const draft = {
+          ...record.draft,
+          content: { ...task, details, due_date: block.date, due_time: block.time, context },
+        } as ResourceDraft;
+        return { kind: "replace", id, expected_revision: record.revision, draft };
+      },
+      error: null,
+    });
+  }
+
   /** A manual position, which drag and its keyboard equal write. */
   setPosition(id: string, sortKey: string) {
     return this.#update(id, [{ field: "position", sort_key: sortKey }], { reversible: false });

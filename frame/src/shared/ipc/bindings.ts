@@ -1601,6 +1601,13 @@ export type CalendarEventDraftV1 = {
 	 *  Microsoft has no focus time: both are refused there.
 	 */
 	kind?: string | null,
+	/**
+	 *  Guest addresses (T-718); absent keeps the event's guests. A guest
+	 *  already on the event keeps their reply; a new one awaits it. Google
+	 *  and Microsoft send the invitations; a CalDAV server sends them when
+	 *  it schedules (RFC 6638).
+	 */
+	attendees?: string[] | null,
 };
 
 /**  An event on a calendar. */

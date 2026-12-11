@@ -29,6 +29,9 @@
     startOfDay,
     timedSegments,
     workingMinutes,
+    readDraggedTask,
+    TASK_DRAG,
+    type DraggedTask,
     type PlacedEvent,
   } from "$domain/calendar";
   import { DRAG_SLOP, SNAP_MINUTES, dayUnder, snap } from "../lib/drag";
@@ -56,6 +59,7 @@
     oncreate,
     onmove,
     onplaceholder,
+    ontaskdrop,
     secondZone = "",
   }: {
     days: readonly Date[];
@@ -70,6 +74,8 @@
     onmove: (event: PlacedEvent, start: Date) => void;
     /** The placeholder was moved or resized on the grid. */
     onplaceholder?: (start: Date, end: Date) => void;
+    /** A task from the Tasks drawer was dropped on a slot (T-724). */
+    ontaskdrop?: (task: DraggedTask, start: Date) => void;
     /** Another IANA zone whose hours are shown beside the grid's own (T-722); empty for none. */
     secondZone?: string;
   } = $props();
@@ -178,6 +184,31 @@
   }
   function createKey(event: KeyboardEvent) {
     if (event.key === "Escape") creating = null;
+  }
+
+  // A task dragged in from the Tasks drawer: a line marks where its block starts.
+  let dropping = $state<{ index: number; minute: number } | null>(null);
+  const carriesTask = (event: DragEvent) =>
+    Boolean(ontaskdrop && writable && event.dataTransfer?.types.includes(TASK_DRAG));
+  const dropMinute = (clientY: number) => Math.min(minuteAt(clientY), 1440 - SNAP_MINUTES);
+
+  function taskOver(event: DragEvent, index: number) {
+    if (!carriesTask(event)) return;
+    event.preventDefault();
+    event.dataTransfer!.dropEffect = "copy";
+    const minute = dropMinute(event.clientY);
+    if (dropping?.index !== index || dropping.minute !== minute) dropping = { index, minute };
+  }
+  function taskLeave(event: DragEvent) {
+    const into = event.relatedTarget as Node | null;
+    if (!into || !(event.currentTarget as HTMLElement).contains(into)) dropping = null;
+  }
+  function taskDrop(event: DragEvent, index: number) {
+    dropping = null;
+    if (!carriesTask(event)) return;
+    event.preventDefault();
+    const task = readDraggedTask(event.dataTransfer!.getData(TASK_DRAG));
+    if (task) ontaskdrop!(task, at(days[index]!, dropMinute(event.clientY)));
   }
 
   // Moving: drag an event; the day comes from the column under the pointer.
@@ -503,6 +534,9 @@
             onpointerup={createUp}
             onpointercancel={() => (creating = null)}
             onkeydown={createKey}
+            ondragover={(event) => taskOver(event, index)}
+            ondragleave={taskLeave}
+            ondrop={(event) => taskDrop(event, index)}
           >
             <div class="free" aria-hidden="true" style:background={freeShade(day)}></div>
             {#each hours as hour (hour)}
@@ -642,6 +676,9 @@
                 {/if}
               </button>
             {/each}
+            {#if dropping?.index === index}
+              <div class="drop" style:top="{top(dropping.minute)}px" aria-hidden="true"></div>
+            {/if}
             {#if sameDay(day, now)}
               <div class="now" style:top="{top(now.getHours() * 60 + now.getMinutes())}px"></div>
             {/if}
@@ -1014,6 +1051,15 @@
   .event:focus-visible,
   .chip:focus-visible {
     outline: 2px solid var(--color-ring);
+  }
+
+  .drop {
+    position: absolute;
+    inset-inline: 2px;
+    z-index: 3;
+    block-size: 0;
+    border-block-start: 2px dashed var(--color-accent);
+    pointer-events: none;
   }
 
   .now {

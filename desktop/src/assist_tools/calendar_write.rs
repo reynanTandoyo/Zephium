@@ -236,6 +236,7 @@ fn create_draft(args: &CreateArgs, zone_name: Option<&str>) -> CalendarEventDraf
         url: None,
         online_meeting: None,
         kind: None,
+        attendees: None,
     }
 }
 
@@ -405,6 +406,7 @@ fn draft_of_event(event: &Event) -> Result<CalendarEventDraftV1, ToolRefusal> {
         url: event.url.clone(),
         online_meeting: None,
         kind: None,
+        attendees: None,
     })
 }
 

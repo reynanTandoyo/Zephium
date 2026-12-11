@@ -623,6 +623,10 @@ pub async fn create(
     let mut url = calendar_events_url(calendar_url)?;
     let mut body = event_body(event, true);
     kind_fields(&mut body, event.kind);
+    if !event.attendees.is_empty() {
+        guest_fields(&mut body, event);
+        url.query_pairs_mut().append_pair("sendUpdates", "all");
+    }
     if let Some(request_id) = meeting {
         url.query_pairs_mut()
             .append_pair("conferenceDataVersion", "1");
@@ -642,6 +646,17 @@ pub fn kind_fields(body: &mut Value, kind: EventKind) {
     };
     body["eventType"] = json!(name);
     body[properties] = json!({"autoDeclineMode": "declineNone"});
+}
+
+/// The guest list of `event`, with the replies Google already has (T-718).
+pub fn guest_fields(body: &mut Value, event: &Event) {
+    body["attendees"] = Value::Array(
+        event
+            .attendees
+            .iter()
+            .map(|person| person_json(person, true))
+            .collect(),
+    );
 }
 
 /// The `conferenceData` that asks Google to make a Meet call for an event.
@@ -670,14 +685,18 @@ pub async fn update(
     event: &Event,
     etag: Option<&str>,
     include_description: bool,
+    guests: bool,
 ) -> Result<Vec<Item>> {
-    let url = event_url(calendar_url, &event.uid)?;
-    let request = json_request(
-        Method::Patch,
-        url,
-        &patch_body(event, true, include_description),
-        etag,
-    )?;
+    let mut url = event_url(calendar_url, &event.uid)?;
+    let mut body = patch_body(event, true, include_description);
+    if guests {
+        guest_fields(&mut body, event);
+    }
+    // Guests hear of the change; Google sends nothing for an attendee's copy.
+    if guests || !event.attendees.is_empty() {
+        url.query_pairs_mut().append_pair("sendUpdates", "all");
+    }
+    let request = json_request(Method::Patch, url, &body, etag)?;
     single_item(&api.call(request).await?)
 }
 

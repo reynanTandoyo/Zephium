@@ -535,3 +535,26 @@ test("a short pause mid-sentence is not yet a save", async () => {
   expect(sent).toEqual(["update_task"]);
   session.stop();
 });
+
+test("a calendar block sets the task's time, length and link in one write (T-724)", async () => {
+  const { session, id } = await editingSession("Write report");
+  const before = host.call.mock.calls.filter(([, call]) => call.kind === "mutate").length;
+  const url = "https://calendar.zephium.invalid/event?calendar=work&uid=u1&at=2026-06-10T09%3A00";
+  const ok = await session.timeBlock(id, {
+    date: "2026-06-10",
+    time: "09:00",
+    minutes: 90,
+    context: { url, title: "Write report" },
+  });
+  expect(ok).toBe(true);
+  const writes = host.call.mock.calls.filter(([, call]) => call.kind === "mutate");
+  expect(writes.length - before).toBe(1);
+  expect(writes.at(-1)![1].command.intent.kind).toBe("replace");
+  const row = session.rows.find((item) => item.id === id)!;
+  expect(row.dueDate).toBe("2026-06-10");
+  expect(row.dueTime).toBe("09:00");
+  expect(row.duration).toBe(90);
+  expect(row.context?.url).toBe(url);
+  expect(row.title).toBe("Write report");
+  session.stop();
+});

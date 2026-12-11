@@ -798,7 +798,24 @@ fn time_json(time: &EventTime) -> Value {
 /// The JSON body that writes `event`. `series` adds the repeat rule (only
 /// possible when creating; an existing occurrence keeps its series).
 pub fn event_body(event: &Event, series: bool) -> Result<Value> {
-    patch_body(event, series, true, false)
+    patch_body(event, series, true, false, !event.attendees.is_empty())
+}
+
+/// The guest list of `event` (T-718); Microsoft sends the invitations.
+fn guest_fields(body: &mut Value, event: &Event) {
+    body["attendees"] = Value::Array(
+        event
+            .attendees
+            .iter()
+            .map(|person| {
+                let mut address = json!({ "address": person.email });
+                if let Some(name) = &person.name {
+                    address["name"] = json!(name);
+                }
+                json!({ "emailAddress": address, "type": "required" })
+            })
+            .collect(),
+    );
 }
 
 /// `showAs` for `event`: `oof` while away, `busy` when it stops being away
@@ -818,6 +835,7 @@ fn patch_body(
     series: bool,
     include_description: bool,
     was_away: bool,
+    guests: bool,
 ) -> Result<Value> {
     let reminder = event
         .alarms
@@ -838,6 +856,9 @@ fn patch_body(
         body["reminderMinutesBeforeStart"] = json!(alarm.minutes_before);
     }
     show_as(&mut body, event, was_away)?;
+    if guests {
+        guest_fields(&mut body, event);
+    }
     if series {
         if let Some(rule) = &event.rrule {
             body["recurrence"] = recurrence_json(rule, &event.start)?;
@@ -870,10 +891,15 @@ fn event_url(id: &str) -> Result<Url> {
 /// The JSON body that updates the shared fields of a series master
 /// (`subject`, `body`, `location`, `isReminderOn`, `reminderMinutesBeforeStart`).
 pub fn series_body(event: &Event) -> Result<Value> {
-    series_patch_body(event, true, false)
+    series_patch_body(event, true, false, false)
 }
 
-fn series_patch_body(event: &Event, include_description: bool, was_away: bool) -> Result<Value> {
+fn series_patch_body(
+    event: &Event,
+    include_description: bool,
+    was_away: bool,
+    guests: bool,
+) -> Result<Value> {
     let reminder = event
         .alarms
         .iter()
@@ -890,6 +916,9 @@ fn series_patch_body(event: &Event, include_description: bool, was_away: bool) -
         body["reminderMinutesBeforeStart"] = json!(alarm.minutes_before);
     }
     show_as(&mut body, event, was_away)?;
+    if guests {
+        guest_fields(&mut body, event);
+    }
     Ok(body)
 }
 
@@ -917,18 +946,20 @@ pub async fn create(
 /// Changes one event or occurrence (`id` is the cached Graph event id).
 /// `include_description` is `false` when the notes did not change, so long
 /// descriptions are not overwritten with a clipped copy.
-/// `was_away` is `true` when the stored event is out of office.
+/// `was_away` is `true` when the stored event is out of office; `guests`
+/// when the guest list changed and goes with the change.
 pub async fn update(
     api: &Api<'_>,
     id: &str,
     event: &Event,
     include_description: bool,
     was_away: bool,
+    guests: bool,
 ) -> Result<Item> {
     let request = json_request(
         Method::Patch,
         event_url(id)?,
-        &patch_body(event, false, include_description, was_away)?,
+        &patch_body(event, false, include_description, was_away, guests)?,
     )?;
     item_of(&api.call(request).await?)
 }
@@ -940,11 +971,12 @@ pub async fn update_series(
     event: &Event,
     include_description: bool,
     was_away: bool,
+    guests: bool,
 ) -> Result<()> {
     let request = json_request(
         Method::Patch,
         event_url(series_id)?,
-        &series_patch_body(event, include_description, was_away)?,
+        &series_patch_body(event, include_description, was_away, guests)?,
     )?;
     check_status(api.call(request).await?.status)
 }

@@ -70,6 +70,7 @@ pub(super) fn draft(summary: &str) -> CalendarEventDraftV1 {
         url: None,
         online_meeting: None,
         kind: None,
+        attendees: None,
         recurrence: None,
     }
 }
@@ -704,6 +705,7 @@ fn series_draft(summary: &str, start_hour: u32) -> CalendarEventDraftV1 {
         url: None,
         online_meeting: None,
         kind: None,
+        attendees: None,
         recurrence: None,
     }
 }
@@ -1358,4 +1360,119 @@ async fn search_finds_an_event_by_its_words_at_its_next_or_latest_occurrence() {
         .service
         .search(&long, utc("2026-01-14T12:00:00Z"))
         .is_err());
+}
+
+fn organized_report(organizer: &str) -> String {
+    multistatus(&format!(
+        "<d:response><d:href>/dav/calendars/ann/work/one.ics</d:href><d:propstat><d:prop>\
+         <d:getetag>\"e1\"</d:getetag><c:calendar-data>BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\n\
+         UID:one@x\nSUMMARY:Planning\nDTSTART;TZID=Europe/Berlin:20260112T090000\n\
+         DTEND;TZID=Europe/Berlin:20260112T100000\nORGANIZER:mailto:{organizer}\n\
+         ATTENDEE;PARTSTAT=ACCEPTED;CN=Bob:mailto:bob@example.com\nEND:VEVENT\n\
+         END:VCALENDAR\n</c:calendar-data>\
+         </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+    ))
+}
+
+/// The last PUT body, unfolded.
+fn last_put_unfolded(h: &Harness) -> String {
+    last_put_body(h).replace("\r\n ", "")
+}
+
+#[tokio::test]
+async fn caldav_guests_are_written_with_the_account_as_organizer() {
+    let h = signed_in().await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(201, &[("etag", "\"n1\"")], ""),
+    );
+    let mut guests = draft("Lunch");
+    guests.attendees = Some(vec![
+        "Bob@Example.com".to_owned(),
+        "mailto:bob@example.com".to_owned(),
+        "carol@example.org".to_owned(),
+    ]);
+    h.service
+        .create_event(&work, &guests)
+        .await
+        .expect("created");
+    let body = last_put_unfolded(&h);
+    assert!(body.contains("ORGANIZER:mailto:ann@example.com"), "{body}");
+    assert_eq!(body.matches("ATTENDEE").count(), 2, "{body}");
+    assert!(
+        body.contains("PARTSTAT=NEEDS-ACTION:mailto:bob@example.com"),
+        "{body}"
+    );
+    assert!(body.contains("mailto:carol@example.org"), "{body}");
+
+    // A bad address is refused before any request.
+    let sent = h.fake.requests().len();
+    guests.attendees = Some(vec!["not an address".to_owned()]);
+    assert_eq!(
+        h.service.create_event(&work, &guests).await,
+        Err(CalendarError::InvalidInput)
+    );
+    guests.attendees = Some(vec!["a@b.c".to_owned(); 101]);
+    assert_eq!(
+        h.service.create_event(&work, &guests).await,
+        Err(CalendarError::InvalidInput)
+    );
+    assert_eq!(h.fake.requests().len(), sent);
+}
+
+#[tokio::test]
+async fn only_the_organizer_changes_the_guests_of_a_caldav_event() {
+    // Someone else's meeting: the guests stay as they are.
+    let h = signed_in_on(harness(), organized_report("boss@corp.example")).await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "/dav/calendars/ann/work/one.ics",
+        "",
+        response(204, &[("etag", "\"e2\"")], ""),
+    );
+    let mut change = draft("Planning");
+    change.attendees = Some(vec!["eve@example.com".to_owned()]);
+    assert_eq!(
+        h.service.update_event(&work, "one@x", &change).await,
+        Err(CalendarError::Forbidden)
+    );
+    change.attendees = None;
+    assert!(h
+        .service
+        .update_event(&work, "one@x", &change)
+        .await
+        .is_ok());
+
+    // One's own: a new guest is added and Bob keeps his answer.
+    let h = signed_in_on(harness(), organized_report("ann@example.com")).await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "/dav/calendars/ann/work/one.ics",
+        "",
+        response(204, &[("etag", "\"e2\"")], ""),
+    );
+    change.attendees = Some(vec![
+        "bob@example.com".to_owned(),
+        "eve@example.com".to_owned(),
+    ]);
+    h.service
+        .update_event(&work, "one@x", &change)
+        .await
+        .expect("updated");
+    let body = last_put_unfolded(&h);
+    assert!(
+        body.contains("PARTSTAT=ACCEPTED;CN=Bob:mailto:bob@example.com")
+            || body.contains("CN=\"Bob\";PARTSTAT=ACCEPTED"),
+        "{body}"
+    );
+    assert!(body.contains("mailto:eve@example.com"), "{body}");
+    assert!(body.contains("ORGANIZER:mailto:ann@example.com"), "{body}");
 }

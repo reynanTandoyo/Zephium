@@ -557,3 +557,17 @@ describe("away and focus events (T-721)", () => {
     expect(away.ok && away.draft.kind).toBe("out_of_office");
   });
 });
+
+describe("guests (T-718)", () => {
+  it("sends the guest list only once it was changed", () => {
+    const placed = place(
+      occurrence({ attendees: [{ email: "bob@example.com", name: null, partstat: "accepted" }] }),
+    )!;
+    const form = formFromEvent(placed);
+    expect(form.guests).toEqual(["bob@example.com"]);
+    const untouched = formToDraft(form);
+    expect(untouched.ok && "attendees" in untouched.draft).toBe(false);
+    const changed = formToDraft({ ...form, guests: [], guestsEdited: true });
+    expect(changed.ok && changed.draft.attendees).toEqual([]);
+  });
+});

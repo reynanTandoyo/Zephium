@@ -241,6 +241,7 @@ fn draft(summary: &str, rrule: Option<&str>) -> CalendarEventDraftV1 {
         url: None,
         online_meeting: None,
         kind: None,
+        attendees: None,
     }
 }
 
@@ -1966,4 +1967,58 @@ async fn a_google_away_event_is_created_with_its_type_and_the_type_stays() {
         CalendarError::Unsupported
     );
     assert_eq!(rig.http.requests().len(), sent);
+}
+
+#[tokio::test]
+async fn google_and_microsoft_send_the_guest_list() {
+    let rig = google_rig().await;
+    let (page1, page2) = google_first_sync();
+    rig.http.push(200, &page1);
+    rig.http.push(200, &page2);
+    rig.http.push(200, &json!({"items": []}));
+    rig.service.sync_all().await;
+    let calendar = rig.service.calendars()[0].id.clone();
+    rig.http.push(
+        200,
+        &json!({"id": "meet1", "etag": "\"m1\"", "summary": "Sync",
+                "attendees": [{"email": "bob@example.com", "responseStatus": "needsAction"}],
+                "start": berlin("2026-01-13T10:00:00+01:00"),
+                "end": berlin("2026-01-13T11:00:00+01:00")}),
+    );
+    let mut meeting = draft("Sync", None);
+    meeting.attendees = Some(vec!["Bob@example.com".to_owned()]);
+    rig.service
+        .create_event(&calendar, &meeting)
+        .await
+        .expect("create");
+    let at = rig.http.requests().len() - 1;
+    assert!(rig.http.url(at).contains("sendUpdates=all"));
+    assert_eq!(
+        rig.http.body(at)["attendees"][0]["email"],
+        "bob@example.com"
+    );
+
+    // Microsoft: the guests go in the body; the server sends the invitations.
+    let Some(Item::Event { mut event, .. }) = graph::parse_event(&graph_event(
+        "g1",
+        "Sync",
+        "2026-01-13T09:00:00",
+        "2026-01-13T10:00:00",
+    )) else {
+        panic!("event");
+    };
+    assert!(graph::event_body(&event, false)
+        .expect("body")
+        .get("attendees")
+        .is_none());
+    event.attendees = vec![crate::model::Person {
+        email: "bob@example.com".to_owned(),
+        name: Some("Bob".to_owned()),
+        partstat: crate::model::PartStat::NeedsAction,
+    }];
+    let body = graph::event_body(&event, false).expect("body");
+    assert_eq!(
+        body["attendees"],
+        json!([{"emailAddress": {"address": "bob@example.com", "name": "Bob"}, "type": "required"}])
+    );
 }

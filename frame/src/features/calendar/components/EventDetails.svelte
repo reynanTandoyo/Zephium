@@ -10,7 +10,14 @@
   import IconButton from "$shared/ui/IconButton";
   import { editPolicy, meetingLink, type PlacedEvent } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
-  import { eventWhen, faultText, kindText, reminderLabel, safeColor } from "../lib/format";
+  import {
+    eventWhen,
+    faultText,
+    kindText,
+    reminderLabel,
+    rsvpText,
+    safeColor,
+  } from "../lib/format";
 
   let {
     event,
@@ -119,7 +126,10 @@
       <dd>
         <ul>
           {#each occurrence.attendees as person (person.email)}
-            <li>{person.name || person.email}</li>
+            <li>
+              {person.name || person.email}
+              <span class="reply">{rsvpText(person.partstat)}</span>
+            </li>
           {/each}
         </ul>
       </dd>
@@ -175,6 +185,15 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+
+  .reply {
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
+  .reply::before {
+    content: " · ";
   }
 
   .kind {

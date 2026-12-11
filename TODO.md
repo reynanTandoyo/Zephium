@@ -13013,8 +13013,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Preset removed, Weekly seeds Mon-Fri; RecurrenceFields 3 passed, calendar component 101 passed (Windows).
 
 ### T-693 · Add sidebar mini play bar for active background media (YouTube, YT Music, Spotify)
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T04:48+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: media
 - accept: When a background tab or pinned app is playing audio/video, a compact mini play bar appears in the sidebar showing the track/video thumbnail, title/artist, and play/pause, previous, and next controls (plus click to jump to the playing tab).
 - verify: Verify in component tests and live Zephium on Windows with YouTube/Spotify playback while switched to another tab or mode.
@@ -13316,22 +13318,26 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — CalendarService::search + calendar_search + toolbar EventSearch; calendar tests 207, frame check+build, calendar component tests 104.
 
 ### T-718 · Add Calendar event Guests / Invitees, RSVP statuses, and invite sending
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T04:26+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 3 · area: calendar
 - accept: EventEditor lets users add/remove attendee emails, EventDetails displays RSVP statuses (Yes/No/Maybe), and Google/Microsoft/CalDAV sync sends invitations and updates.
 - verify: Run zephium-calendar invite tests and CalendarPage component tests.
 - note (2026-12-10, reynan-claude): added
 
 ### T-719 · Add Google Calendar-style quick-create popover with natural language date/time parsing
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T03:50+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: calendar
 - accept: Clicking a time slot can open a compact inline quick-create bubble supporting quick title + time/natural language input (e.g. tomorrow 3pm) with an option to expand into full EventEditor.
-- verify: Run quick-create and natural language parser unit/component tests.
+- verify: cmd /c "cd frame && node_modules\.bin\vitest run --project unit src/domain/calendar/tests/quick.test.ts && node_modules\.bin\vitest run --project component src/features/calendar/tests/CalendarQuickAdd.component.test.ts"
+- verified: 2026-12-11
+- commit: 867852beb
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — Quick add card on slot click (calendar.quick_create, default on) with English date/time/range/length parsing (domain/calendar/quick.ts), More options to the full editor. Verified: frame check 1974, build, calendar+settings component 442. Not native-tested.
 
 ### T-720 · Add Year view (12-month overview), custom N-day view, and Go-to-Date picker
 - status: done
@@ -13382,8 +13388,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — Duplicate in EventDetails; move to calendar in editor (copy then delete; plain events only). check+build, component tests.
 
 ### T-724 · Add Tasks side-by-side drawer and drag-to-schedule Time Blocking on Calendar grid
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T04:34+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 3 · area: calendar
 - accept: Users can open Zephium Tasks beside the Calendar grid and drag a task onto any time slot to schedule a linked time block.
 - verify: Verify task drag-to-schedule and Task-Event link in Calendar component tests.

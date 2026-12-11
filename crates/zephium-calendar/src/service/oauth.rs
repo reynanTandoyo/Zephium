@@ -484,6 +484,7 @@ impl CalendarService {
                     &updated,
                     resource.etag.as_deref(),
                     description_changed,
+                    crate::api::guests_changed(&base, &updated),
                 )
                 .await?;
                 self.apply_written(&calendar.id, item)?;
@@ -496,8 +497,15 @@ impl CalendarService {
                     let description_changed = draft.description != base.description;
                     let updated = apply_draft(uid, draft, Some(&base))?;
                     let was_away = base.kind == EventKind::OutOfOffice;
-                    let item =
-                        graph::update(&api, &href, &updated, description_changed, was_away).await?;
+                    let item = graph::update(
+                        &api,
+                        &href,
+                        &updated,
+                        description_changed,
+                        was_away,
+                        crate::api::guests_changed(&base, &updated),
+                    )
+                    .await?;
                     self.apply_written(&calendar.id, vec![item])?;
                 } else {
                     let instances = self.graph_series_instances(&calendar.id, uid);
@@ -531,8 +539,18 @@ impl CalendarService {
                     let was_away = instances
                         .iter()
                         .any(|(_, event)| event.kind == EventKind::OutOfOffice);
-                    graph::update_series(&api, uid, &updated, description_changed, was_away)
-                        .await?;
+                    let guests = instances
+                        .first()
+                        .is_some_and(|(_, event)| crate::api::guests_changed(event, &updated));
+                    graph::update_series(
+                        &api,
+                        uid,
+                        &updated,
+                        description_changed,
+                        was_away,
+                        guests,
+                    )
+                    .await?;
                     self.refresh_after_write(&calendar.id).await;
                 }
             }
@@ -598,9 +616,14 @@ impl CalendarService {
                 clean.rrule = None;
                 clean.recurrence = None;
                 let updated = apply_draft(uid, &clean, Some(&instance))?;
+                // Guests belong to the whole series.
+                if crate::api::guests_changed(&instance, &updated) {
+                    return Err(CalendarError::Unsupported);
+                }
                 let was_away = instance.kind == EventKind::OutOfOffice;
                 let item =
-                    graph::update(&api, &href, &updated, description_changed, was_away).await?;
+                    graph::update(&api, &href, &updated, description_changed, was_away, false)
+                        .await?;
                 self.apply_written(&calendar.id, vec![item])?;
             }
         }

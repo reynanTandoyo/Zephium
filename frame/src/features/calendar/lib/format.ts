@@ -72,6 +72,24 @@ export function titleWithKind(title: string, kind: string | null | undefined): s
   return text ? m.calendar_kind_labelled({ kind: text, title }) : title;
 }
 
+/** A guest's reply in words (T-718). */
+export function rsvpText(partstat: string): string {
+  if (partstat === "accepted") return m.calendar_rsvp_accepted();
+  if (partstat === "declined") return m.calendar_rsvp_declined();
+  if (partstat === "tentative") return m.calendar_rsvp_tentative();
+  return m.calendar_rsvp_needs_action();
+}
+
+const NOT_IN_ADDRESS = /[\s<>()[\]\\,;:"]/u;
+
+/** A plain `local@domain` address, the shape the backend admits. */
+export function isGuestAddress(text: string): boolean {
+  const at = text.indexOf("@");
+  if (at < 1 || at > 64 || text.length > 254 || NOT_IN_ADDRESS.test(text)) return false;
+  const domain = text.slice(at + 1);
+  return !domain.includes("@") && domain.includes(".") && !/^[.-]|[.-]$/u.test(domain);
+}
+
 /** Reminder offsets in the words the editor offers. */
 export function reminderLabel(minutes: number): string {
   if (minutes === 0) return m.calendar_reminder_at_start();

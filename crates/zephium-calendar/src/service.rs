@@ -3,9 +3,9 @@
 //! secrets and the clock are injected.
 
 use crate::api::{
-    apply_draft, occurrence_wire, parse_draft_time, CalendarAccountKindV1, CalendarAccountV1,
-    CalendarDiscoveryV1, CalendarEventDraftV1, CalendarEventRefV1, CalendarEventsV1,
-    CalendarSyncOutcomeV1, CalendarSyncReportV1, CalendarV1,
+    apply_draft, guest_address_ok, guests_changed, occurrence_wire, parse_draft_time,
+    CalendarAccountKindV1, CalendarAccountV1, CalendarDiscoveryV1, CalendarEventDraftV1,
+    CalendarEventRefV1, CalendarEventsV1, CalendarSyncOutcomeV1, CalendarSyncReportV1, CalendarV1,
 };
 use crate::caldav::{self, CaldavClient};
 use crate::error::{CalendarError, Result};
@@ -13,7 +13,7 @@ use crate::http::{
     check_status, parse_address, send, Credentials, HttpClient, HttpRequest, Method, Secret,
 };
 use crate::ical;
-use crate::model::{Event, EventTime, TimeKind};
+use crate::model::{Event, EventTime, PartStat, Person, TimeKind};
 use crate::recur::{self, MAX_OCCURRENCES_PER_EVENT};
 use crate::reminders::{self, Reminder};
 use crate::store::{
@@ -1016,7 +1016,8 @@ impl CalendarService {
             return Err(CalendarError::Unsupported);
         }
         let uid = format!("{}@zephium", new_id().to_ascii_lowercase());
-        let event = apply_draft(&uid, draft, None)?;
+        let mut event = apply_draft(&uid, draft, None)?;
+        organize(&account, None, &mut event)?;
         let ics = ical::serialize_event(&event, self.now());
         let url = Url::parse(&calendar.url).map_err(|_| CalendarError::InvalidInput)?;
         let client = CaldavClient::new(self.http.as_ref(), self.credentials_for(&account)?);
@@ -1084,7 +1085,8 @@ impl CalendarService {
             return self.oauth_update(&calendar, &account, uid, draft).await;
         }
         let (href, resource, master) = self.master_of(calendar_id, uid)?;
-        let updated = apply_draft(uid, draft, Some(&master))?;
+        let mut updated = apply_draft(uid, draft, Some(&master))?;
+        organize(&account, Some(&master), &mut updated)?;
         self.put_master(calendar_id, uid, &href, &resource, updated)
             .await
     }
@@ -1140,6 +1142,10 @@ impl CalendarService {
         draft.rrule = None;
         draft.recurrence = None;
         let mut item = apply_draft(&master.uid, &draft, Some(&base))?;
+        // Guests belong to the whole series.
+        if guests_changed(&base, &item) {
+            return Err(CalendarError::Unsupported);
+        }
         item.recurrence_id = Some(instance.clone());
         item.rrule = None;
         item.rdates.clear();
@@ -1257,4 +1263,33 @@ impl CalendarService {
 /// The wall clock.
 pub fn system_clock() -> Clock {
     Arc::new(Timestamp::now)
+}
+
+/// Guests on a CalDAV event (T-718): the event needs an organizer, the
+/// account's own address, so the server can send the invitations; and only
+/// its organizer may change who is invited.
+fn organize(account: &CalendarAccountV1, base: Option<&Event>, event: &mut Event) -> Result<()> {
+    let changed = base.map_or(!event.attendees.is_empty(), |base| {
+        guests_changed(base, event)
+    });
+    if !changed {
+        return Ok(());
+    }
+    let own = crate::invite::normalize_address(account.username.as_deref().unwrap_or(""));
+    if let Some(organizer) = base.and_then(|base| base.organizer.as_ref()) {
+        if crate::invite::normalize_address(&organizer.email) != own {
+            return Err(CalendarError::Forbidden);
+        }
+    }
+    if !event.attendees.is_empty() && event.organizer.is_none() {
+        if !guest_address_ok(&own) {
+            return Err(CalendarError::Unsupported);
+        }
+        event.organizer = Some(Person {
+            email: own,
+            name: None,
+            partstat: PartStat::Accepted,
+        });
+    }
+    Ok(())
 }

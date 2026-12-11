@@ -2,7 +2,7 @@
 //! conversions between them and the iCalendar model.
 
 use crate::error::{CalendarError, Result};
-use crate::model::{Alarm, Event, EventKind, EventStatus, EventTime, TimeKind};
+use crate::model::{Alarm, Event, EventKind, EventStatus, EventTime, PartStat, Person, TimeKind};
 use crate::recur::{self, Occurrence};
 use crate::tz;
 use jiff::civil::{Date, DateTime};
@@ -265,6 +265,72 @@ pub struct CalendarEventDraftV1 {
     #[serde(default)]
     #[cfg_attr(feature = "ipc-types", specta(optional))]
     pub kind: Option<String>,
+    /// Guest addresses (T-718); absent keeps the event's guests. A guest
+    /// already on the event keeps their reply; a new one awaits it. Google
+    /// and Microsoft send the invitations; a CalDAV server sends them when
+    /// it schedules (RFC 6638).
+    #[serde(default)]
+    #[cfg_attr(feature = "ipc-types", specta(optional))]
+    pub attendees: Option<Vec<String>>,
+}
+
+/// Most guests a draft may list.
+pub const MAX_DRAFT_GUESTS: usize = 100;
+
+/// A plain `local@domain` address, without spaces or the characters that
+/// would break an iCalendar or JSON field.
+pub(crate) fn guest_address_ok(email: &str) -> bool {
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    (3..=254).contains(&email.len())
+        && !local.is_empty()
+        && local.len() <= 64
+        && domain.contains('.')
+        && !domain.contains('@')
+        && !domain.starts_with(['.', '-'])
+        && !domain.ends_with(['.', '-'])
+        && !email.chars().any(|ch| {
+            ch.is_whitespace()
+                || ch.is_control()
+                || matches!(
+                    ch,
+                    '<' | '>' | '(' | ')' | '[' | ']' | '\\' | ',' | ';' | ':' | '"'
+                )
+        })
+}
+
+/// The draft's guests, cleaned: lower-case, without `mailto:`, each once.
+fn clean_guests(list: &[String]) -> Result<Vec<String>> {
+    if list.len() > MAX_DRAFT_GUESTS {
+        return Err(CalendarError::InvalidInput);
+    }
+    let mut out: Vec<String> = Vec::new();
+    for raw in list {
+        let email = crate::invite::normalize_address(raw);
+        if !guest_address_ok(&email) {
+            return Err(CalendarError::InvalidInput);
+        }
+        if !out.contains(&email) {
+            out.push(email);
+        }
+    }
+    Ok(out)
+}
+
+/// `true` when `new` lists other guests than `old`, in any order.
+pub fn guests_changed(old: &Event, new: &Event) -> bool {
+    let set = |event: &Event| {
+        let mut list: Vec<String> = event
+            .attendees
+            .iter()
+            .map(|person| crate::invite::normalize_address(&person.email))
+            .collect();
+        list.sort();
+        list.dedup();
+        list
+    };
+    set(old) != set(new)
 }
 
 /// What an `.ics` import did (T-728).
@@ -446,6 +512,7 @@ pub fn apply_draft(uid: &str, draft: &CalendarEventDraftV1, base: Option<&Event>
         .as_deref()
         .map(|name| EventKind::parse(name).ok_or(CalendarError::InvalidInput))
         .transpose()?;
+    let guests = draft.attendees.as_deref().map(clean_guests).transpose()?;
     let start = parse_draft_time(&draft.start, draft.all_day, draft.tzid.as_deref())?;
     let end = parse_draft_time(&draft.end, draft.all_day, draft.tzid.as_deref())?;
     if end.to_utc() < start.to_utc() || (draft.all_day && end.local <= start.local) {
@@ -493,6 +560,23 @@ pub fn apply_draft(uid: &str, draft: &CalendarEventDraftV1, base: Option<&Event>
     }
     if let Some(kind) = kind {
         event.kind = kind;
+    }
+    if let Some(guests) = guests {
+        let before = std::mem::take(&mut event.attendees);
+        event.attendees = guests
+            .into_iter()
+            .map(|email| {
+                before
+                    .iter()
+                    .find(|person| crate::invite::normalize_address(&person.email) == email)
+                    .cloned()
+                    .unwrap_or(Person {
+                        email,
+                        name: None,
+                        partstat: PartStat::NeedsAction,
+                    })
+            })
+            .collect();
     }
     event.summary = draft.summary.trim().to_owned();
     event.description = draft.description.clone();

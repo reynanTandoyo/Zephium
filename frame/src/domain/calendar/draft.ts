@@ -112,6 +112,9 @@ export type EventForm = {
   wallZone?: string | null;
   /** Out of office or focus time; absent keeps the event's kind. */
   kind?: EventKind;
+  /** Guest addresses (T-718), sent only once the person changed them. */
+  guests?: string[];
+  guestsEdited?: boolean;
 };
 
 const localZone = (): string => {
@@ -248,6 +251,7 @@ export function formFromEvent(event: PlacedEvent, scope: Scope = "this"): EventF
     moreReminders: occurrence.reminders.slice(1),
     zone: (series ? occurrence.series_tzid : occurrence.tzid) ?? occurrence.tzid,
     kind: eventKindOf(occurrence),
+    guests: occurrence.attendees.map((person) => person.email),
   };
 }
 
@@ -451,6 +455,7 @@ export function formToDraft(
     reminders,
     url: form.url,
     ...(form.kind ? { kind: form.kind } : {}),
+    ...(form.guestsEdited ? { attendees: [...(form.guests ?? [])] } : {}),
   };
   if (form.allDay) {
     const first = parseDayKey(form.startDate);

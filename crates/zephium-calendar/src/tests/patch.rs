@@ -215,6 +215,7 @@ fn restate(text: &str, summary: &str) -> CalendarEventDraftV1 {
         url: event.url.clone(),
         online_meeting: None,
         kind: None,
+        attendees: None,
         recurrence: None,
     }
 }
