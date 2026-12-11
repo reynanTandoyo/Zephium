@@ -257,6 +257,16 @@ pub struct CalendarEventDraftV1 {
     pub online_meeting: Option<bool>,
 }
 
+/// What an `.ics` import did (T-728).
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct CalendarImportV1 {
+    /// Events written to the calendar.
+    pub added: u32,
+    /// Events left out: already there, refused by the server, or over the cap.
+    pub skipped: u32,
+}
+
 /// An event on a calendar.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]

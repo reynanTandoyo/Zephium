@@ -362,7 +362,24 @@ impl CalendarService {
         draft: &CalendarEventDraftV1,
     ) -> Result<CalendarEventRefV1> {
         let event = apply_draft("new", draft, None)?;
-        let meeting = draft.online_meeting == Some(true);
+        self.oauth_write_new(
+            calendar,
+            account,
+            &event,
+            draft.online_meeting == Some(true),
+        )
+        .await
+    }
+
+    /// Writes a new event to a Google or Microsoft calendar (from a draft or
+    /// an import). A Graph series is read back with the next sync.
+    pub(super) async fn oauth_write_new(
+        &self,
+        calendar: &CalendarV1,
+        account: &CalendarAccountV1,
+        event: &Event,
+        meeting: bool,
+    ) -> Result<CalendarEventRefV1> {
         let session = self.session(account)?;
         let api = Api {
             http: self.http.as_ref(),
@@ -374,11 +391,11 @@ impl CalendarService {
             CalendarAccountKindV1::Google => {
                 let request_id = meeting.then(|| new_id().to_ascii_lowercase());
                 let items =
-                    google::create(&api, &calendar.url, &event, request_id.as_deref()).await?;
+                    google::create(&api, &calendar.url, event, request_id.as_deref()).await?;
                 (items, false)
             }
             _ => {
-                let item = graph::create(&api, &calendar.url, &event, meeting).await?;
+                let item = graph::create(&api, &calendar.url, event, meeting).await?;
                 let series = matches!(&item, Item::Event { event, .. } if event.is_recurring());
                 (vec![item], series)
             }

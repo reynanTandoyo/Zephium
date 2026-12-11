@@ -29,6 +29,8 @@ use zephium_core::ports::store::Store;
 
 #[path = "calendar_display.rs"]
 pub(crate) mod display;
+#[path = "calendar_files.rs"]
+pub(crate) mod files;
 
 /// How often the background task looks for calendars that are due. A CalDAV
 /// calendar is due once its last refresh is 15 minutes old (see

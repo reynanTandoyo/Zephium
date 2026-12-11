@@ -70,7 +70,7 @@
       </h3>
       <ul id={listId(group.account.id)} hidden={collapsed}>
         {#each group.calendars as entry (entry.id)}
-          <li style:--calendar-color={safeColor(entry.color)}>
+          <li style:--calendar-color={safeColor(entry.color)} data-calendar-id={entry.id}>
             <label>
               <input
                 type="checkbox"

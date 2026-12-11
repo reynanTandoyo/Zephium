@@ -147,6 +147,26 @@ export const commands = {
 	 *  refused. Entries of calendars that no longer exist are dropped.
 	 */
 	calendarSetDisplay: (calendar: string, name: string | null, color: string | null) => typedError<null, CalendarError>(__TAURI_INVOKE("calendar_set_display", { calendar, name, color })),
+	/**
+	 *  Saves every event of a calendar as an `.ics` file where the person
+	 *  chooses. `false` when they cancelled.
+	 */
+	calendarExportIcs: (calendar: string, name: string) => typedError<boolean, CalendarError>(__TAURI_INVOKE("calendar_export_ics", { calendar, name })),
+	/**
+	 *  Imports an `.ics` file the person picks into a writable calendar. `None`
+	 *  when they cancelled.
+	 */
+	calendarImportIcs: (calendar: string) => typedError<{
+	/**  Events written to the calendar. */
+	added: number,
+	/**  Events left out: already there, refused by the server, or over the cap. */
+	skipped: number,
+} | null, CalendarError>(__TAURI_INVOKE("calendar_import_ics", { calendar })),
+	/**
+	 *  Imports an `.ics` file dropped on the window into a writable calendar.
+	 *  Only a path of the latest native drop, at most a minute old, is read.
+	 */
+	calendarImportDropped: (calendar: string, path: string) => typedError<CalendarImportV1, CalendarError>(__TAURI_INVOKE("calendar_import_dropped", { calendar, path })),
 	/**  Creates an event in a writable calendar. */
 	calendarCreateEvent: (calendar: string, draft: CalendarEventDraftV1) => typedError<CalendarEventRefV1, CalendarError>(__TAURI_INVOKE("calendar_create_event", { calendar, draft })),
 	/**
@@ -1597,6 +1617,14 @@ export type CalendarHolidayV1 = {
 	/**  ISO date `YYYY-MM-DD`. */
 	date: string,
 	name: string,
+};
+
+/**  What an `.ics` import did (T-728). */
+export type CalendarImportV1 = {
+	/**  Events written to the calendar. */
+	added: number,
+	/**  Events left out: already there, refused by the server, or over the cap. */
+	skipped: number,
 };
 
 /**  What an operation did to the calendar. */

@@ -330,6 +330,69 @@ async fn incremental_sync_uses_the_token_and_falls_back_when_refused() {
 }
 
 #[tokio::test]
+async fn an_ics_import_adds_new_events_without_guests_and_an_export_lists_them() {
+    let h = signed_in().await;
+    h.service.sync_all().await;
+    let calendars = h.service.calendars();
+    let (work, holidays) = (calendars[0].id.clone(), calendars[1].id.clone());
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(201, &[("etag", "\"i1\"")], ""),
+    );
+    let event = |uid: &str, summary: &str| {
+        format!(
+            "BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART:20260114T090000Z\r\nDTEND:20260114T100000Z\r\n\
+SUMMARY:{summary}\r\nORGANIZER:mailto:boss@example.com\r\nATTENDEE:mailto:ann@example.com\r\nEND:VEVENT\r\n"
+        )
+    };
+    let text = format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{}{}{}END:VCALENDAR\r\n",
+        event("one@x", "Already here"),
+        event("new1@ext", "Retro"),
+        event("new1@ext", "Retro again"),
+    );
+    let before = h.fake.requests().len();
+    let outcome = h.service.import_events(&work, &text).await.expect("import");
+    assert_eq!((outcome.added, outcome.skipped), (1, 2));
+    let puts: Vec<_> = h.fake.requests()[before..]
+        .iter()
+        .filter(|request| request.method == Method::Put)
+        .cloned()
+        .collect();
+    assert_eq!(puts.len(), 1);
+    assert!(puts[0].headers.contains(&("if-none-match", "*".to_owned())));
+    let body = String::from_utf8_lossy(&puts[0].body).into_owned();
+    assert!(body.contains("SUMMARY:Retro") && body.contains("UID:new1@ext"));
+    assert!(!body.contains("ORGANIZER") && !body.contains("ATTENDEE"));
+
+    // Importing again adds nothing.
+    let again = h.service.import_events(&work, &text).await.expect("import");
+    assert_eq!((again.added, again.skipped), (0, 3));
+
+    let exported = h.service.export_calendar(&work).expect("export");
+    assert!(exported.starts_with("BEGIN:VCALENDAR"));
+    assert!(exported.contains("UID:new1@ext") && exported.contains("UID:one@x"));
+    assert_eq!(exported.matches("BEGIN:VEVENT").count(), 2);
+    // A read-only calendar exports but takes no import.
+    assert!(h.service.export_calendar(&holidays).is_ok());
+    assert_eq!(
+        h.service.import_events(&holidays, &text).await,
+        Err(CalendarError::ReadOnly)
+    );
+    assert_eq!(
+        h.service.export_calendar("nope"),
+        Err(CalendarError::NotFound)
+    );
+    let huge = "x".repeat(crate::service::MAX_IMPORT_BYTES + 1);
+    assert_eq!(
+        h.service.import_events(&work, &huge).await,
+        Err(CalendarError::InvalidInput)
+    );
+}
+
+#[tokio::test]
 async fn create_update_and_delete_go_through_etag_guarded_requests() {
     let h = signed_in().await;
     h.service.sync_all().await;

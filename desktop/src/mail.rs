@@ -3897,7 +3897,7 @@ pub(crate) fn note_dropped(paths: &[std::path::PathBuf]) {
 }
 
 /// True when `path` is one of the latest drop's paths and the drop is fresh.
-fn dropped_recently(path: &std::path::Path, now: std::time::Instant) -> bool {
+pub(crate) fn dropped_recently(path: &std::path::Path, now: std::time::Instant) -> bool {
     DROPPED.lock().ok().is_some_and(|kept| {
         kept.as_ref().is_some_and(|(at, paths)| {
             now.saturating_duration_since(*at) <= DROP_TTL

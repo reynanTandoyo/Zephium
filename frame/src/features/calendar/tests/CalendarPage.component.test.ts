@@ -48,6 +48,9 @@ const native = vi.hoisted(() => ({
   takeOpen: vi.fn(),
   search: vi.fn(),
   setDisplay: vi.fn(),
+  importIcs: vi.fn(),
+  exportIcs: vi.fn(),
+  importDropped: vi.fn(),
 }));
 
 const ok = <T>(data: T) => ({ status: "ok" as const, data });
@@ -79,6 +82,9 @@ vi.mock("$shared/ipc/bindings", async () => {
     calendarTakeOpenRequest: native.takeOpen,
     calendarSearch: native.search,
     calendarSetDisplay: native.setDisplay,
+    calendarImportIcs: native.importIcs,
+    calendarExportIcs: native.exportIcs,
+    calendarImportDropped: native.importDropped,
     runCommand: async () => ({ accepted: true, operation_id: null }),
   });
 });
@@ -1328,4 +1334,79 @@ test("a refused name or colour stays in the editor with the reason (T-727)", asy
   await look.getByRole("button", { name: "Save" }).click();
   await expect.element(look.getByRole("alert")).toBeVisible();
   await expect.element(look).toBeVisible();
+});
+
+test("a calendar's panel imports and exports .ics files; a read-only one only exports (T-728)", async () => {
+  native.importIcs.mockResolvedValue(ok({ added: 2, skipped: 1 }));
+  native.exportIcs.mockResolvedValue(ok(true));
+  const screen = await setup();
+  await screen.getByRole("button", { name: "Name and colour of Work" }).click();
+  const look = screen.getByRole("region", { name: "Work" });
+  await look.getByRole("button", { name: "Import .ics file…" }).click();
+  await vi.waitFor(() => expect(native.importIcs).toHaveBeenCalledWith("work"));
+  await expect.element(look.getByRole("status")).toHaveTextContent("Imported: 2 · Skipped: 1");
+  await look.getByRole("button", { name: "Export as .ics file…" }).click();
+  await vi.waitFor(() => expect(native.exportIcs).toHaveBeenCalledWith("work", "Work"));
+  await expect.element(look.getByRole("status")).toHaveTextContent("Calendar exported.");
+
+  // A cancelled dialog says nothing; a refused import shows its reason.
+  native.importIcs.mockResolvedValueOnce(ok(null));
+  await look.getByRole("button", { name: "Import .ics file…" }).click();
+  await expect.element(look.getByRole("status")).not.toBeInTheDocument();
+  native.importIcs.mockResolvedValueOnce(err("invalid_input"));
+  await look.getByRole("button", { name: "Import .ics file…" }).click();
+  await expect.element(look.getByRole("alert")).toBeVisible();
+
+  await screen.getByRole("button", { name: "Name and colour of Holidays" }).click();
+  const holidays = screen.getByRole("region", { name: "Holidays" });
+  await expect
+    .element(holidays.getByRole("button", { name: "Export as .ics file…" }))
+    .toBeVisible();
+  await expect
+    .element(holidays.getByRole("button", { name: "Import .ics file…" }))
+    .not.toBeInTheDocument();
+});
+
+test(".ics files dropped on the page are imported, other files are left alone (T-728)", async () => {
+  native.importDropped.mockResolvedValue(ok({ added: 1, skipped: 0 }));
+  const screen = await setup();
+  await expect.element(eventButton(screen, /Standup/u)).toBeVisible();
+  const drop = (paths: string[], target: Element) => {
+    const box = target.getBoundingClientRect();
+    window.dispatchEvent(
+      new CustomEvent("zephium:work-paths-dropped", {
+        detail: { paths, x: box.left + box.width / 2, y: box.top + box.height / 2 },
+      }),
+    );
+  };
+  const page = screen.container.querySelector("section.page")!;
+  drop(["C:/files/notes.txt"], page);
+  drop(["C:/files/team.ics", "C:/files/photo.png", "C:/files/more.ICS"], page);
+  await vi.waitFor(() => expect(native.importDropped).toHaveBeenCalledTimes(2));
+  expect(native.importDropped.mock.calls).toEqual([
+    ["work", "C:/files/team.ics"],
+    ["work", "C:/files/more.ICS"],
+  ]);
+  await expect
+    .element(screen.getByRole("status").filter({ hasText: "Imported" }))
+    .toHaveTextContent("Imported: 2 · Skipped: 0");
+});
+
+test("Print puts a copy of the view on the page only while printing (T-728)", async () => {
+  const print = vi.spyOn(window, "print").mockImplementation(() => {
+    const copy = document.querySelector("[data-calendar-print]");
+    expect(copy).not.toBeNull();
+    expect(copy?.getAttribute("aria-hidden")).toBe("true");
+    expect(copy?.querySelector("h1")?.textContent).toBeTruthy();
+    expect(copy?.textContent).toContain("Standup");
+    expect(document.documentElement.dataset.calendarPrinting).toBe("");
+  });
+  const screen = await setup();
+  await expect.element(eventButton(screen, /Standup/u)).toBeVisible();
+  await screen.getByRole("button", { name: "Print" }).click();
+  expect(print).toHaveBeenCalledTimes(1);
+  window.dispatchEvent(new Event("afterprint"));
+  expect(document.querySelector("[data-calendar-print]")).toBeNull();
+  expect(document.documentElement.dataset.calendarPrinting).toBeUndefined();
+  print.mockRestore();
 });

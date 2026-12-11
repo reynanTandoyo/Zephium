@@ -4,6 +4,7 @@ import type {
   CalendarError,
   CalendarEventDraftV1,
   CalendarEventsV1,
+  CalendarImportV1,
   CalendarOccurrenceV1,
   CalendarV1,
 } from "$shared/ipc/bindings";
@@ -230,6 +231,31 @@ export async function setDisplay(
   if (result.ok) await refresh();
   return result;
 }
+
+/** Imports an `.ics` file the person picks into `calendar` (T-728); `null`
+ *  when they cancelled. */
+export async function importFile(
+  calendar: string,
+): Promise<CalendarResult<CalendarImportV1 | null>> {
+  const result = await call(() => commands.calendarImportIcs(calendar));
+  if (result.ok && result.value && result.value.added > 0) await refresh();
+  return result;
+}
+
+/** Imports an `.ics` file dropped on the window into `calendar`. */
+export async function importDropped(
+  calendar: string,
+  path: string,
+): Promise<CalendarResult<CalendarImportV1>> {
+  const result = await call(() => commands.calendarImportDropped(calendar, path));
+  if (result.ok && result.value.added > 0) await refresh();
+  return result;
+}
+
+/** Saves `calendar` as an `.ics` file where the person chooses; `false` when
+ *  they cancelled. */
+export const exportFile = (calendar: string, name: string): Promise<CalendarResult<boolean>> =>
+  call(() => commands.calendarExportIcs(calendar, name));
 
 /** Events in visible calendars matching `query` by title, notes, place or
  *  people, each at its next (or latest) occurrence (T-717). Read only. */

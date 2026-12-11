@@ -12,8 +12,10 @@
     ArrowLeft01Icon,
     ArrowRight01Icon,
     Calendar01Icon,
+    PrinterIcon,
     RefreshIcon,
   } from "@hugeicons/core-free-icons";
+  import { printView } from "../lib/print";
   import { preferences } from "$domain/preferences";
   import * as m from "$shared/i18n/messages";
   import { isComposing } from "$shared/lib/keyboard";
@@ -97,6 +99,65 @@
   let panelFault = $state<CalendarFault | null>(null);
   let moveFault = $state<CalendarFault | null>(null);
   let panelElement = $state<HTMLElement>();
+  let pageElement = $state<HTMLElement>();
+  let viewElement = $state<HTMLElement>();
+
+  // The outcome of a dropped .ics import (T-728), shown in the toolbar for a while.
+  let fileNote = $state<string | null>(null);
+  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  function showNote(text: string) {
+    fileNote = text;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => (fileNote = null), 6000);
+  }
+
+  async function importDropped(target: string, paths: readonly string[]) {
+    let added = 0;
+    let skipped = 0;
+    for (const path of paths) {
+      const result = await calendar.importDropped(target, path);
+      if (!result.ok) {
+        showNote(faultText(result.error));
+        return;
+      }
+      added += result.value.added;
+      skipped += result.value.skipped;
+    }
+    showNote(m.calendar_imported({ added, skipped }));
+  }
+
+  // .ics files dropped on the page are imported: into the calendar whose row
+  // they land on when it takes events, else into the usual one. Rust reads
+  // only paths of the latest native drop.
+  const MAX_DROPPED_FILES = 4;
+  $effect(() => {
+    const dropped = (event: Event) => {
+      const detail = (event as CustomEvent<{ paths?: unknown; x?: unknown; y?: unknown }>).detail;
+      if (!pageElement || typeof detail?.x !== "number" || typeof detail.y !== "number") return;
+      const box = pageElement.getBoundingClientRect();
+      const inside =
+        detail.x >= box.left &&
+        detail.x <= box.right &&
+        detail.y >= box.top &&
+        detail.y <= box.bottom;
+      if (!inside || !Array.isArray(detail.paths)) return;
+      const paths = detail.paths
+        .filter((path): path is string => typeof path === "string" && /\.ics$/iu.test(path))
+        .slice(0, MAX_DROPPED_FILES);
+      if (paths.length === 0) return;
+      const row = document
+        .elementFromPoint(detail.x, detail.y)
+        ?.closest<HTMLElement>("[data-calendar-id]");
+      const target =
+        writable.find((entry) => entry.id === row?.dataset.calendarId)?.id ?? defaultCalendar();
+      if (target) void importDropped(target, paths);
+    };
+    window.addEventListener("zephium:work-paths-dropped", dropped);
+    return () => {
+      window.removeEventListener("zephium:work-paths-dropped", dropped);
+      clearTimeout(noteTimer);
+    };
+  });
   let opener: HTMLElement | null = null;
   let wasOpen = false;
 
@@ -525,7 +586,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<section class="page" aria-label={m.mode_calendar()}>
+<section class="page" aria-label={m.mode_calendar()} bind:this={pageElement}>
   <aside class="sidebar">
     <MiniMonth {anchor} {view} {firstDay} count={dayCount} onpick={go} />
     <CalendarList onlook={(id) => (panel = { kind: "look", id })} />
@@ -538,7 +599,7 @@
       <IconButton icon={ArrowRight01Icon} label={m.calendar_next()} onclick={() => step(1)} />
       <GoToDate {anchor} bind:open={goingTo} ongo={go} />
       <h1>{title}</h1>
-      <span class="status" role="status">{loading ? m.calendar_loading() : ""}</span>
+      <span class="status" role="status">{loading ? m.calendar_loading() : (fileNote ?? "")}</span>
       <EventSearch />
       <SegmentedControl
         label={m.calendar_views()}
@@ -546,6 +607,12 @@
         value={view}
         size="compact"
         onchange={chooseView}
+      />
+      <IconButton
+        icon={PrinterIcon}
+        label={m.calendar_print()}
+        disabled={empty}
+        onclick={() => viewElement && printView(title, viewElement)}
       />
       <IconButton
         icon={RefreshIcon}
@@ -587,7 +654,7 @@
       <div class="banner" role="status">{m.calendar_no_writable()}</div>
     {/if}
 
-    <div class="view">
+    <div class="view" bind:this={viewElement}>
       {#if empty}
         <EmptyState title={m.calendar_no_accounts_title()} description={m.calendar_no_accounts()}>
           {#snippet icon()}<Icon icon={Calendar01Icon} size={28} />{/snippet}
@@ -738,6 +805,42 @@
 </section>
 
 <style>
+  /* Printing the view (T-728, lib/print.ts): only its copy reaches paper, its
+     scroll areas grown so nothing is cut off. */
+  :global([data-calendar-print]) {
+    display: none;
+  }
+
+  @media print {
+    :global(html[data-calendar-printing] body > :not([data-calendar-print])) {
+      display: none;
+    }
+
+    :global(html[data-calendar-printing]),
+    :global(html[data-calendar-printing] body) {
+      overflow: visible;
+      block-size: auto;
+      color-scheme: light;
+      background: Canvas;
+    }
+
+    :global(html[data-calendar-printing] [data-calendar-print]) {
+      display: block;
+      color: CanvasText;
+      background: Canvas;
+    }
+
+    :global([data-calendar-print] > h1) {
+      margin: 0 0 12px;
+      font-size: 18px;
+    }
+
+    :global([data-calendar-print] *) {
+      overflow: visible;
+      max-block-size: none;
+    }
+  }
+
   .page {
     display: flex;
     block-size: 100%;

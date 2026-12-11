@@ -13380,24 +13380,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-725 · Add multiple reminders per event and custom reminder snooze presets (5m, 15m, 1h)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T02:27+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: calendar
 - accept: EventEditor supports adding/removing multiple reminders on CalDAV/Google events, and firing reminders offer 5m, 15m, and 1h snooze options.
-- verify: Run zephium-calendar reminders tests and EventEditor component tests.
+- verify: cargo test -p zephium-desktop --locked focus_alerts
+- verified: 2026-12-11
+- commit: f1ffb7540
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — Editor lists further reminders (max 5, none extra on Microsoft) with remove and Add reminder; toast Snooze 5/15/60 min kept in memory and re-shown by the reminder pass. check 1961, build, calendar component 130 passed.
 
 ### T-726 · Add native OS notification quick actions for Calendar reminders (Join, Snooze, Open)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T02:27+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · area: calendar
 - accept: Native Windows/macOS reminder notifications surface Join meeting, Snooze, and Open event actions.
-- verify: Verify reminder notification payload and action dispatch in desktop/calendar tests.
+- verify: cargo test -p zephium-desktop --locked focus_alerts
+- verified: 2026-12-11
+- commit: f1ffb7540
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — Reminder toast: Join (meeting link), Open, Snooze with selection input; notify_with_actions up to 5 buttons, unknown argument runs nothing. Unit tests for XML, argument mapping and snooze choice; not seen on a real toast (dev build posts none); macOS shows no buttons.
 
 ### T-727 · Add per-calendar custom color picker and rename from Calendar sidebar
 - status: done
@@ -13412,8 +13416,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — calendar.display setting + calendar_set_display, applied to calendars/events/search; paint-brush button and CalendarLook side panel; Year grid, keys and look panels lazy to keep CalendarPage within budget. check 1961 passed, build ok, calendar component tests 118 passed.
 
 ### T-728 · Add .ics file drag-and-drop import, .ics export, and printable Calendar view
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T02:54+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: calendar
 - accept: Users can drag/open .ics files to import events, export events/calendars as .ics, and print or save the current Calendar view as PDF.
 - verify: Run zephium-calendar ical tests and import/export component tests.

@@ -27,6 +27,31 @@
   let color = $state(hex(entry.color));
   let saving = $state(false);
   let fault = $state<CalendarFault | null>(null);
+  // Import and export (T-728): the outcome of the last one, in words.
+  let filing = $state<"import" | "export" | null>(null);
+  let filed = $state<string | null>(null);
+  let fileFault = $state<CalendarFault | null>(null);
+
+  async function importFile() {
+    filing = "import";
+    filed = null;
+    fileFault = null;
+    const result = await calendar.importFile(entry.id);
+    filing = null;
+    if (!result.ok) fileFault = result.error;
+    else if (result.value)
+      filed = m.calendar_imported({ added: result.value.added, skipped: result.value.skipped });
+  }
+
+  async function exportFile() {
+    filing = "export";
+    filed = null;
+    fileFault = null;
+    const result = await calendar.exportFile(entry.id, entry.name);
+    filing = null;
+    if (!result.ok) fileFault = result.error;
+    else if (result.value) filed = m.calendar_exported();
+  }
 
   async function save(next: { name: string | null; color: string | null }) {
     saving = true;
@@ -66,6 +91,23 @@
       >{m.calendar_look_reset()}</Button
     >
   </div>
+  <section class="file" aria-label={m.calendar_file_title()}>
+    <h3>{m.calendar_file_title()}</h3>
+    {#if !entry.read_only}
+      <Button
+        pending={filing === "import"}
+        disabled={filing !== null}
+        onclick={() => void importFile()}>{m.calendar_import_ics()}</Button
+      >
+    {/if}
+    <Button
+      pending={filing === "export"}
+      disabled={filing !== null}
+      onclick={() => void exportFile()}>{m.calendar_export_ics()}</Button
+    >
+    {#if filed}<p class="note" role="status">{filed}</p>{/if}
+    {#if fileFault}<p class="error" role="alert">{faultText(fileFault)}</p>{/if}
+  </section>
 </section>
 
 <style>
@@ -106,6 +148,28 @@
   .actions {
     display: flex;
     gap: 8px;
+  }
+
+  .file {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 8px;
+    padding-block-start: 12px;
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  h3 {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--text-label);
+    font-weight: 600;
+  }
+
+  .note {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--text-label);
   }
 
   .error {

@@ -742,6 +742,11 @@ pub(crate) fn zone_component(
 /// Zones used by `event` and its overrides.
 fn zones_used(event: &Event) -> Zones {
     let mut zones = Zones::new();
+    add_zones(event, &mut zones);
+    zones
+}
+
+fn add_zones(event: &Event, zones: &mut Zones) {
     for item in std::iter::once(event).chain(event.overrides.iter()) {
         for time in [&item.start, &item.end]
             .into_iter()
@@ -749,10 +754,35 @@ fn zones_used(event: &Event) -> Zones {
             .chain(item.exdates.iter())
             .chain(item.recurrence_id.iter())
         {
-            zones_in(&mut zones, time);
+            zones_in(zones, time);
         }
     }
-    zones
+}
+
+/// Serializes several events, each with its overrides, as one VCALENDAR (an
+/// export, T-728). Each time zone used is described once.
+pub fn serialize_calendar(events: &[Event], stamp: Timestamp) -> String {
+    let mut zones = Zones::new();
+    for event in events {
+        add_zones(event, &mut zones);
+    }
+    let mut out = String::new();
+    fold("BEGIN:VCALENDAR", &mut out);
+    fold("VERSION:2.0", &mut out);
+    fold("PRODID:-//Zephium//Calendar//EN", &mut out);
+    for (zone, first, last) in zones.into_values() {
+        for line in zone_component(&zone, first, last, stamp) {
+            fold(&line, &mut out);
+        }
+    }
+    for event in events {
+        write_event(event, stamp, &mut out);
+        for item in &event.overrides {
+            write_event(item, stamp, &mut out);
+        }
+    }
+    fold("END:VCALENDAR", &mut out);
+    out
 }
 
 /// Serializes one event with its overrides as a complete VCALENDAR. Every
