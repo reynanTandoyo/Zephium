@@ -121,6 +121,14 @@
       <span class="media-ambient" aria-hidden="true">
         <FavIcon image={favicons.image(player.icon)} size={56} lit />
       </span>
+      <!-- The title and artist have the card's whole width on lines of their
+           own, above the controls: beside four buttons in a 220px sidebar
+           they were cut to a few letters. The artist line keeps its room when
+           a track has none, so the card never changes height. -->
+      <div class="media-text">
+        <span class="media-title" data-media-title title={player.title}>{player.title}</span>
+        <span class="media-artist" title={player.artist || undefined}>{player.artist}</span>
+      </div>
       <div class="media-head">
         <button
           type="button"
@@ -136,10 +144,7 @@
             lit
           />
         </button>
-        <div class="media-text">
-          <span class="media-title" data-media-title>{player.title}</span>
-          {#if player.artist}<span class="media-artist">{player.artist}</span>{/if}
-        </div>
+        <span class="media-spacer"></span>
         {#if player.can_previous}<button
             type="button"
             class="media-control"
@@ -299,15 +304,26 @@
 
   .media-text {
     display: grid;
+    min-width: 0;
+    margin-block-end: 6px;
+    padding-inline: 2px 4px;
+  }
+
+  .media-spacer {
     flex: 1;
     min-width: 0;
   }
 
+  /* Fixed line boxes, so a track with no artist, or a longer title, never
+     moves the controls below. */
   .media-title,
   .media-artist {
+    display: block;
+    block-size: 16px;
     overflow: hidden;
+    line-height: 16px;
+    text-overflow: ellipsis;
     white-space: nowrap;
-    mask-image: var(--mask-fade-end);
   }
 
   .media-title {
@@ -319,11 +335,6 @@
   .media-artist {
     color: var(--color-muted);
     font-size: var(--text-caption);
-  }
-
-  .media-title:dir(rtl),
-  .media-artist:dir(rtl) {
-    mask-image: var(--mask-fade-end-rtl);
   }
 
   .media-control {
@@ -571,13 +582,6 @@
     from {
       opacity: 0;
       translate: 0 6px;
-    }
-  }
-
-  @media (forced-colors: active) {
-    .media-title,
-    .media-artist {
-      mask-image: none;
     }
   }
 </style>
