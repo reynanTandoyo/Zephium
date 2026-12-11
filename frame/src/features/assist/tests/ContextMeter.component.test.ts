@@ -167,11 +167,70 @@ test("the ring and click popover show Rust's context in K/M format", async () =>
   await userEvent.click(ringButton()!);
   await vi.waitFor(() => expect(popover()).not.toBeNull());
   expect(popover()?.textContent).toContain("24%");
-  expect(popover()?.textContent).toContain("120K / 500K");
+  expect(popover()?.textContent).toContain("120K used");
+  expect(popover()?.textContent).toContain("Compacts at 500K");
+  expect(popover()?.textContent).not.toContain("120K / 500K");
   expect(popover()?.textContent).toContain("380K");
 
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => expect(popover()).toBeNull());
+});
+
+const limitLine = (kind: "compaction" | "window") =>
+  popover()?.querySelector<HTMLElement>(`[data-limit="${kind}"]`) ?? null;
+
+test("the popup names the compaction point and the model's whole window apart (T-774)", async () => {
+  // Haiku 4.5 holds 200K; Rust compacts at 85% of it, 170K.
+  const haiku = {
+    model: { id: "anthropic/claude-haiku-4-5-20251001", name: "Claude Haiku 4.5", effort: null },
+  };
+  const snapshot = withContext({ used_tokens: 15200, limit_tokens: 170000 });
+  const screen = await open(snapshot, status(TALK, haiku));
+  expect(gauge()?.getAttribute("aria-valuetext")).toBe("15.2K of 170K tokens (9%)");
+
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(limitLine("window")).not.toBeNull());
+  expect(popover()?.querySelector(".pop-of")?.textContent).toBe("15.2K used");
+  expect(limitLine("compaction")?.textContent).toBe("Compacts at 170K");
+  expect(limitLine("window")?.textContent).toBe("Model holds 200K");
+  expect(popover()?.textContent).not.toContain("/ 170K");
+  await screen.unmount();
+
+  // Other catalogs have the words too, with the meter's own number format.
+  await applyLanguage("de");
+  await open(snapshot, status(TALK, haiku));
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(limitLine("window")).not.toBeNull());
+  expect(limitLine("compaction")?.textContent).toBe(m.ask2_context_compacts_at({ limit: "170K" }));
+  expect(limitLine("window")?.textContent).toBe(m.ask2_context_model_window({ size: "200K" }));
+  expect(popover()?.querySelector(".pop-of")?.textContent).toBe(
+    m.ask2_context_pop_used({ used: "15.2K" }),
+  );
+});
+
+test("with the model's window unknown the popup shows only the compaction point", async () => {
+  // A model the list does not know: no window to name.
+  const unknown = { model: { id: "compatible/local-model", name: "Local model", effort: null } };
+  await open(withContext({ used_tokens: 15200, limit_tokens: 170000 }), status(TALK, unknown));
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(limitLine("compaction")).not.toBeNull());
+  // Give the model list time to answer: it still names no window.
+  await settle();
+  await settle();
+  expect(limitLine("compaction")?.textContent).toBe("Compacts at 170K");
+  expect(limitLine("window")).toBeNull();
+  expect(popover()?.textContent).not.toContain("Model holds");
+
+  // No limit from Rust and no window: neither line, and the headline says nothing is known.
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(popover()).toBeNull());
+  await change(withContext({ used_tokens: 0, limit_tokens: 0 }));
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(popover()).not.toBeNull());
+  await settle();
+  expect(limitLine("compaction")).toBeNull();
+  expect(limitLine("window")).toBeNull();
+  expect(popover()?.querySelector(".pop-of")?.textContent).toBe("—");
 });
 
 test("an estimate is said to be one", async () => {

@@ -79,7 +79,10 @@ summarizes the exchanges after the previous checkpoint into one checkpoint: the
 summary is at most 16 KiB, is produced in rounds of at most 60 percent of the
 limit, and there are at most 4 rounds. The full transcript stays in the
 database. The summary is untrusted model output and is framed as data in later
-prompts. The panel shows a note where a checkpoint sits.
+prompts. The panel shows a note where a checkpoint sits. The meter's popup
+names the limit as the compaction point ("Compacts at 170K") and, apart from
+it, the model's whole window from the model list ("Model holds 200K"); without
+a known window only the compaction point is shown.
 
 **D6 Permission modes per tab.** Each session has `always_ask` or
 `always_allow`, stored per session. A new session copies
