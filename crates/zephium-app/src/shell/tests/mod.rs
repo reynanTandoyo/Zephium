@@ -2727,3 +2727,6 @@ mod webext;
 mod recent_tabs;
 #[cfg(target_os = "windows")]
 mod webext_windows;
+// Fork (T-763): extension pages open as tabs only on Windows.
+#[cfg(target_os = "windows")]
+mod extension_titles;
