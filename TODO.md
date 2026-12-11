@@ -2099,7 +2099,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w5-cal-recur): done — Omitted description/body from Google and Microsoft Graph PATCH bodies when draft.description matches the cached description, and added unchanged_long_notes_are_omitted_from_google_and_graph_patches in tests/oauth.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings, and cargo test -p zephium-calendar --locked (163 passed).
 
 ### T-141 · Merge the official Zephium changes (upstream/main at 9997ed745)
-- status: blocked
+- status: dropped
 - owner: —
 - priority: P1 · type: milestone · area: repo (upstream merge)
 - goal: The fork main contains upstream/main 9997ed745 with fork additions kept, the account still removed, saved Mail/Calendar secrets carried over, checks green on Windows, and a PR on the fork only with user approval.
@@ -2111,6 +2111,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): User decisions 2026-11-25: (1) database steps: separate fork list (T-054 split into T-137..T-140), not renumbering upstream steps; (2) move saved Mail, Calendar and sign-in secrets once into the new per-identity vault area (T-151), AI keys and MCP secrets are re-entered instead; (3) upstream switches the updater off for app.zephium.custom (17079585a): accepted, matches the T-0004 decision of no fork releases.
 - note (2026-11-27, claude-main): 2026-11-27: the analysis of 9997ed745 is out of date (ASM-004 refuted). upstream/main is a99a6411a (15 more commits, tags up to v1.0.5); merge-tree shows 26 conflicted files: the 25 in upstream-merge-report.md plus frame/src/domain/voice/settings.svelte.ts (fork 6b70e035e removed the Zephium AI voice options; upstream f291362b2 releases settings listeners on failure or restart: keep upstream's fix without the removed options). Merge the latest upstream/main, not 9997ed745, and rewrite upstream-merge-report.md for it first (CLAUDE.md section 4). New Rust dep bumps: dirs 7.0.0, rfd 0.18.0.
 - note (2026-12-11, reynan-claude): blocked — An upstream merge needs the person's approval first (CLAUDE.md section 4); the analysis is in upstream-merge-report.md.
+- note (2026-12-11, reynan-claude): dropped — reynan (2026-12-11): no upstream merge needed; Zephium Custom is only for reynan's own use (DEC-070).
 
 ### T-142 · Start the upstream merge in its own worktree
 - status: done
@@ -2487,7 +2488,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w14-upstream): done — Windows 11 gates run after final commit 7698ecd3f: cargo fmt --all -- --check (pass), cargo clippy --workspace --all-targets --locked -- -D warnings (pass), cargo test -p zephium-desktop --locked export_typescript_bindings (1 pass, 0 drift), cargo test -p zephium-calendar --locked (185 pass), cargo test -p zephium-credentials --locked (10 pass), cargo test -p zephium-store --locked migrations (84 pass, 1 ignored), cargo test -p zephium-work-composition --features durable-runtime --locked page_assist (64 pass), cargo test --locked --manifest-path desktop/windows-log-tests/Cargo.toml (6 pass), cargo xtask check-engine-floors / check-advisory-exceptions / check-agentic-probe-boundary (pass; 3 WebView2/macOS/WebKitGTK expiry warnings), node scripts/blocker-scriptlets/library.test.mjs (pass). Workspace cargo test --workspace --exclude zephium-desktop --locked --no-fail-fast passed every crate except 1 test in zephium-private-fs (fixed_database_refuses_real_reparse_without_touching_target, Windows Os 1314 symlink privilege not held on non-elevated host). Frame: i18n, svelte-check (0 errors/0 warnings), tsc6, build, check:styles (140 CSS), lint, stylelint, format:check all passed; vitest unit suite had 219/222 pass in parallel (the 2 timeout tests architecture.config.test.ts and diagram-cache.test.ts passed alone; settings.svelte.test.ts fixed in 7698ecd3f and passed 2/2). Not run/missing on host: knip (3 pre-existing unused exports in src/domain/mail/index.ts), vitest component tests (Playwright chromium_headless_shell-1248 not installed), cargo-nextest, cargo-deny, check-security-fork-locks --offline (objc2-core-services 0.3.2 macOS crate not in cache), macOS host checks.
 
 ### T-155 · Check the merged app by hand on Windows
-- status: blocked
+- status: dropped
 - owner: —
 - priority: P1 · difficulty: 2 · type: test · area: desktop, frame
 - milestone: T-141
@@ -2510,6 +2511,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Before the first run of the merged build, back up %APPDATA%\app.zephium.custom and %APPDATA%\app.zephium.dev: database steps only go forward, and the old build cannot open an upgraded profile.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): dropped with T-141 — reynan (2026-12-11): no upstream merge needed; Zephium Custom is only for reynan's own use (DEC-070).
 
 ### T-156 · Push the merge branch and open a pull request with approval
 - status: done
