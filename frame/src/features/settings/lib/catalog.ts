@@ -989,6 +989,12 @@ export const fields = {
       { value: "desktop_app", label: m.calendar_teams_join_desktop_app },
     ],
   },
+  "calendar.meeting_url": {
+    section: "calendar",
+    label: m.calendar_meeting_url_title,
+    description: m.calendar_meeting_url_help,
+    initial: "",
+  },
   "notes.enabled": {
     section: "features",
     label: m.feature_notes_title,

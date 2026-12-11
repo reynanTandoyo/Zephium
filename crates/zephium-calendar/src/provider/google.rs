@@ -606,10 +606,30 @@ fn single_item(response: &HttpResponse) -> Result<Vec<Item>> {
 }
 
 /// Creates a (possibly recurring) event. Returns the item to cache.
-pub async fn create(api: &Api<'_>, calendar_url: &str, event: &Event) -> Result<Vec<Item>> {
-    let url = calendar_events_url(calendar_url)?;
-    let request = json_request(Method::Post, url, &event_body(event, true), None)?;
+/// `meeting` carries the request id of a Google Meet call to add with it.
+pub async fn create(
+    api: &Api<'_>,
+    calendar_url: &str,
+    event: &Event,
+    meeting: Option<&str>,
+) -> Result<Vec<Item>> {
+    let mut url = calendar_events_url(calendar_url)?;
+    let mut body = event_body(event, true);
+    if let Some(request_id) = meeting {
+        url.query_pairs_mut()
+            .append_pair("conferenceDataVersion", "1");
+        body["conferenceData"] = meeting_request(request_id);
+    }
+    let request = json_request(Method::Post, url, &body, None)?;
     single_item(&api.call(request).await?)
+}
+
+/// The `conferenceData` that asks Google to make a Meet call for an event.
+pub fn meeting_request(request_id: &str) -> Value {
+    json!({"createRequest": {
+        "requestId": request_id,
+        "conferenceSolutionKey": {"type": "hangoutsMeet"},
+    }})
 }
 
 fn event_url(calendar_url: &str, id: &str) -> Result<Url> {

@@ -362,6 +362,7 @@ impl CalendarService {
         draft: &CalendarEventDraftV1,
     ) -> Result<CalendarEventRefV1> {
         let event = apply_draft("new", draft, None)?;
+        let meeting = draft.online_meeting == Some(true);
         let session = self.session(account)?;
         let api = Api {
             http: self.http.as_ref(),
@@ -371,10 +372,13 @@ impl CalendarService {
         };
         let (items, series) = match account.kind {
             CalendarAccountKindV1::Google => {
-                (google::create(&api, &calendar.url, &event).await?, false)
+                let request_id = meeting.then(|| new_id().to_ascii_lowercase());
+                let items =
+                    google::create(&api, &calendar.url, &event, request_id.as_deref()).await?;
+                (items, false)
             }
             _ => {
-                let item = graph::create(&api, &calendar.url, &event).await?;
+                let item = graph::create(&api, &calendar.url, &event, meeting).await?;
                 let series = matches!(&item, Item::Event { event, .. } if event.is_recurring());
                 (vec![item], series)
             }
@@ -732,7 +736,7 @@ impl CalendarService {
                     let mut event = event_to_store(invitation, None, own, response)?;
                     event.attendees.clear();
                     event.organizer = None;
-                    let item = graph::create(&api, &calendar.url, &event).await?;
+                    let item = graph::create(&api, &calendar.url, &event, false).await?;
                     let series = matches!(&item, Item::Event { event, .. } if event.is_recurring());
                     if series {
                         self.refresh_after_write(&calendar.id).await;

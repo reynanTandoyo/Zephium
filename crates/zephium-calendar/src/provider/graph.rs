@@ -871,11 +871,22 @@ fn series_patch_body(event: &Event, include_description: bool) -> Value {
 
 /// Creates an event. A series comes back as its master, which the caller must
 /// not cache (the expanded instances arrive with the next sync).
-pub async fn create(api: &Api<'_>, calendar_url: &str, event: &Event) -> Result<Item> {
+/// `meeting` asks for an online meeting through the calendar's own default
+/// provider (Teams for work and school accounts).
+pub async fn create(
+    api: &Api<'_>,
+    calendar_url: &str,
+    event: &Event,
+    meeting: bool,
+) -> Result<Item> {
     owned_calendar(calendar_url)?;
     let url =
         Url::parse(&format!("{calendar_url}/events")).map_err(|_| CalendarError::InvalidInput)?;
-    let request = json_request(Method::Post, url, &event_body(event, true)?)?;
+    let mut body = event_body(event, true)?;
+    if meeting {
+        body["isOnlineMeeting"] = json!(true);
+    }
+    let request = json_request(Method::Post, url, &body)?;
     item_of(&api.call(request).await?)
 }
 

@@ -234,6 +234,7 @@ fn create_draft(args: &CreateArgs, zone_name: Option<&str>) -> CalendarEventDraf
         reminders: args.reminder.into_iter().collect(),
         recurrence: None,
         url: None,
+        online_meeting: None,
     }
 }
 
@@ -401,6 +402,7 @@ fn draft_of_event(event: &Event) -> Result<CalendarEventDraftV1, ToolRefusal> {
             .collect(),
         recurrence: None,
         url: event.url.clone(),
+        online_meeting: None,
     })
 }
 

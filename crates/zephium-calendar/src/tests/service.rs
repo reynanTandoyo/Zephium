@@ -68,6 +68,7 @@ pub(super) fn draft(summary: &str) -> CalendarEventDraftV1 {
         rrule: None,
         reminders: vec![10],
         url: None,
+        online_meeting: None,
         recurrence: None,
     }
 }
@@ -435,6 +436,17 @@ async fn invalid_drafts_and_read_only_calendars_are_refused_before_any_request()
         h.service.create_event(&work, &bad).await.err(),
         Some(CalendarError::InvalidInput)
     );
+    // CalDAV cannot make a video call, and no change adds one.
+    let mut call = draft("x");
+    call.online_meeting = Some(true);
+    assert_eq!(
+        h.service.create_event(&work, &call).await.err(),
+        Some(CalendarError::Unsupported)
+    );
+    assert_eq!(
+        h.service.update_event(&work, "any", &call).await.err(),
+        Some(CalendarError::Unsupported)
+    );
     assert_eq!(h.fake.requests().len(), before);
 }
 
@@ -626,6 +638,7 @@ fn series_draft(summary: &str, start_hour: u32) -> CalendarEventDraftV1 {
         rrule: Some("FREQ=DAILY;COUNT=5".to_owned()),
         reminders: Vec::new(),
         url: None,
+        online_meeting: None,
         recurrence: None,
     }
 }

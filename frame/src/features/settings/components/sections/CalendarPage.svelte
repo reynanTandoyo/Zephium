@@ -5,6 +5,7 @@
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import PreferenceSelect from "../PreferenceSelect.svelte";
   import PreferenceSwitch from "../PreferenceSwitch.svelte";
+  import MeetingRoomRow from "../MeetingRoomRow.svelte";
   import SettingsRow from "$shared/ui/SettingsRow";
   import Button from "$shared/ui/Button";
   import Chip from "$shared/ui/Chip";
@@ -115,7 +116,7 @@
   ><PreferenceSelect
     id="calendar.teams_join_target"
     preference="calendar.teams_join_target"
-  /></SettingsGroup
+  /><MeetingRoomRow /></SettingsGroup
 >
 <SettingsGroup title={m.calendar_settings_invitations()}
   ><PreferenceSelect

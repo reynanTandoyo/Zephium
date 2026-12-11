@@ -92,6 +92,7 @@ pub const KEYS: &[&str] = &[
     "mail.undo_send",
     "calendar.time_zone",
     "calendar.teams_join_target",
+    "calendar.meeting_url",
     "permissions.default.camera",
     "permissions.default.microphone",
     "permissions.default.geolocation",
@@ -162,6 +163,20 @@ pub fn startup_pages(value: &str) -> Vec<String> {
 /// The home page a stored value names, if it is a web address.
 pub fn home_page(value: &str) -> Option<String> {
     crate::navigation::web_address(value).map(|page| page.to_string())
+}
+
+/// The person's own video meeting room: an `https` address of at most 2,000
+/// bytes with a host and no credentials.
+pub fn meeting_room(value: &str) -> Option<url::Url> {
+    if value.len() > 2_000 || value.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let url = url::Url::parse(value).ok()?;
+    (url.scheme() == "https"
+        && url.host_str().is_some_and(|host| !host.is_empty())
+        && url.username().is_empty()
+        && url.password().is_none())
+    .then_some(url)
 }
 
 /// A bounded new-tab preference, without treating invalid input as a search.
@@ -589,6 +604,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
         }
+        // The person's own meeting room (T-729): empty, or an https address.
+        "calendar.meeting_url" => value.is_empty() || meeting_room(value).is_some(),
         // An IANA zone id (shape only; the calendar resolves it and falls back
         // to the machine's zone when it is unknown) or empty for the machine's.
         "calendar.time_zone" => {
@@ -877,6 +894,28 @@ mod tests {
         for value in ["1", "15", "04", "+4", "", "four"] {
             assert!(!value_allowed("calendar.custom_days", value), "{value:?}");
         }
+        assert!(value_allowed("calendar.meeting_url", ""));
+        assert!(value_allowed(
+            "calendar.meeting_url",
+            "https://zoom.us/j/1234567890?pwd=abc"
+        ));
+        for refused in [
+            "http://zoom.us/j/1",
+            "zoom.us/j/1",
+            "https://user:pw@zoom.us/j/1",
+            "https:// zoom.us",
+            "javascript:alert(1)",
+            "https://",
+        ] {
+            assert!(
+                !value_allowed("calendar.meeting_url", refused),
+                "{refused:?}"
+            );
+        }
+        assert!(!value_allowed(
+            "calendar.meeting_url",
+            &format!("https://a.example/{}", "x".repeat(2_000))
+        ));
         assert!(value_allowed("calendar.time_zone", ""));
         assert!(value_allowed("calendar.time_zone", "Europe/Berlin"));
         assert!(value_allowed("calendar.time_zone", "Etc/GMT+5"));

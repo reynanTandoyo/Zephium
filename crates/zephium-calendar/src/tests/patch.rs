@@ -213,6 +213,7 @@ fn restate(text: &str, summary: &str) -> CalendarEventDraftV1 {
             .map(|alarm| u32::try_from(alarm.minutes_before).expect("small"))
             .collect(),
         url: event.url.clone(),
+        online_meeting: None,
         recurrence: None,
     }
 }

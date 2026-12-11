@@ -112,10 +112,13 @@ test("Calendar chooses where Teams meetings open, defaulting to the Teams Essent
   const heading = screen.getByText("Open Teams meetings in", { exact: true }).first();
   const anchor = screen.getByRole("button", { name: "Time zone", exact: true });
   // Relative to the Time zone control above, so the pane's own scrolling does not count.
+  // Rounded to Chromium's 1/64 px layout unit: a fractional scroll leaves float noise
+  // in the subtraction, while any real shift is at least one unit.
+  const unit = (value: number) => Math.round(value * 64) / 64;
   const rect = () => {
     const box = heading.element().getBoundingClientRect();
     const ref = anchor.element().getBoundingClientRect();
-    return [box.left - ref.left, box.top - ref.top, box.width, box.height];
+    return [box.left - ref.left, box.top - ref.top, box.width, box.height].map(unit);
   };
   const before = rect();
   await trigger.click();

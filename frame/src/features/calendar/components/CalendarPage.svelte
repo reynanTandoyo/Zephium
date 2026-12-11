@@ -124,13 +124,16 @@
   const calendarChoices = $derived(calendarGroups(calendar.accounts(), calendar.calendars()));
   const editorCalendars = $derived(
     calendarChoices.flatMap((group) => {
-      const oneReminder =
-        calendar.accounts().find((account) => account.id === group.account.id)?.kind ===
-        "microsoft";
+      const kind = calendar.accounts().find((account) => account.id === group.account.id)?.kind;
+      const oneReminder = kind === "microsoft";
+      // Google and Microsoft make a call when asked; CalDAV cannot (T-729).
+      const call: "meet" | "teams" | null =
+        kind === "google" ? "meet" : kind === "microsoft" ? "teams" : null;
       return group.calendars.map((entry) => ({
         ...entry,
         accountLabel: group.account.label,
         oneReminder,
+        call,
       }));
     }),
   );
@@ -680,6 +683,7 @@
                 !panel.editing.occurrence.series_start}
               movable={panel.editing !== null && canMoveCalendar(panel.editing.occurrence)}
               calendars={editorCalendars}
+              room={preferences.value("calendar.meeting_url")}
               pending={calendar.busy() === "save"}
               fault={panelFault}
               onsave={(id, draft) => void save(id, draft)}

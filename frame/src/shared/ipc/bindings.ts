@@ -1570,6 +1570,11 @@ export type CalendarEventDraftV1 = {
 	recurrence?: CalendarRecurrenceV1 | null,
 	/**  Link. */
 	url: string | null,
+	/**
+	 *  Asks Google or Microsoft to add a video call (Meet or Teams) when the
+	 *  event is created. Refused for CalDAV and when changing an event.
+	 */
+	online_meeting?: boolean | null,
 };
 
 /**  An event on a calendar. */

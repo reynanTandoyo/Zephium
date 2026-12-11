@@ -29,6 +29,7 @@
     fixedTimes = false,
     movable = false,
     calendars,
+    room = "",
     pending,
     fault,
     onsave,
@@ -52,7 +53,11 @@
       accountLabel?: string;
       color?: string | null;
       oneReminder?: boolean;
+      /** The video call the account can make for a new event (T-729). */
+      call?: "meet" | "teams" | null;
     }[];
+    /** The person's own meeting room, added to the notes on request; empty for none. */
+    room?: string;
     pending: boolean;
     fault: CalendarFault | null;
     onsave: (calendar: string, draft: CalendarEventDraftV1) => void;
@@ -66,6 +71,17 @@
   // svelte-ignore state_referenced_locally
   let form = $state<EventForm>({ ...initial });
   let invalid = $state<"range" | "reminder" | "recurrence" | null>(null);
+  // Ask the account for a Meet or Teams call when the new event is saved.
+  let addCall = $state(false);
+  const callKind = $derived(
+    editing ? null : (calendars.find((entry) => entry.id === form.calendarId)?.call ?? null),
+  );
+  const roomAdded = $derived(room !== "" && form.description.includes(room));
+
+  function addRoom() {
+    const notes = form.description.trimEnd();
+    form.description = notes === "" ? room : `${notes}\n\n${room}`;
+  }
   let suggestions = $state<CalendarLocationSuggestionV1[]>([]);
   let locationOpen = $state(false);
   let locationSeq = 0;
@@ -155,7 +171,10 @@
       return;
     }
     invalid = null;
-    onsave(form.calendarId, result.draft);
+    onsave(
+      form.calendarId,
+      addCall && callKind ? { ...result.draft, online_meeting: true } : result.draft,
+    );
   }
 </script>
 
@@ -288,6 +307,21 @@
         </div>
       {/if}
     </div>
+    {#if callKind || (room && !roomAdded)}
+      <div class="call" role="group" aria-label={m.calendar_call_link()}>
+        {#if callKind}
+          <Switch
+            label={callKind === "meet" ? m.calendar_call_meet() : m.calendar_call_teams()}
+            checked={addCall}
+            onchange={(checked) => (addCall = checked)}
+          />
+        {/if}
+        {#if room && !roomAdded && !(addCall && callKind)}
+          <Button size="compact" onclick={addRoom}>{m.calendar_call_room()}</Button>
+        {/if}
+        {#if addCall && callKind}<p class="hint">{m.calendar_call_after_save()}</p>{/if}
+      </div>
+    {/if}
     <TextArea label={m.calendar_field_notes()} bind:value={form.description} />
 
     {#if scope === "this"}
@@ -419,6 +453,12 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 8px;
+  }
+
+  .call {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
   }
 
   .hint {

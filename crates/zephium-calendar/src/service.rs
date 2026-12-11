@@ -1007,6 +1007,11 @@ impl CalendarService {
         if account.kind.is_oauth() {
             return self.oauth_create(&calendar, &account, draft).await;
         }
+        // A CalDAV server has no way to make a call; the person's own room
+        // goes in as the link instead.
+        if draft.online_meeting == Some(true) {
+            return Err(CalendarError::Unsupported);
+        }
         let uid = format!("{}@zephium", new_id().to_ascii_lowercase());
         let event = apply_draft(&uid, draft, None)?;
         let ics = ical::serialize_event(&event, self.now());
@@ -1068,6 +1073,9 @@ impl CalendarService {
         uid: &str,
         draft: &CalendarEventDraftV1,
     ) -> Result<CalendarEventRefV1> {
+        if draft.online_meeting == Some(true) {
+            return Err(CalendarError::Unsupported);
+        }
         let (calendar, account) = self.writable(calendar_id)?;
         if account.kind.is_oauth() {
             return self.oauth_update(&calendar, &account, uid, draft).await;
@@ -1148,6 +1156,9 @@ impl CalendarService {
         recurrence_id: &str,
         draft: &CalendarEventDraftV1,
     ) -> Result<CalendarEventRefV1> {
+        if draft.online_meeting == Some(true) {
+            return Err(CalendarError::Unsupported);
+        }
         let (calendar, account) = self.writable(calendar_id)?;
         if account.kind.is_oauth() {
             return self

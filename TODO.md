@@ -13396,14 +13396,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-727 · Add per-calendar custom color picker and rename from Calendar sidebar
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T01:39+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: calendar
 - accept: Each calendar in CalendarList has a menu/control to change its color and display name without leaving CalendarPage.
-- verify: Verify calendar color/name update in CalendarList component tests.
+- verify: cargo test -p zephium-desktop --locked calendar::display; pnpm --dir frame exec vitest run --project component src/features/calendar
+- verified: 2026-12-11
+- commit: 51004ccec
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — calendar.display setting + calendar_set_display, applied to calendars/events/search; paint-brush button and CalendarLook side panel; Year grid, keys and look panels lazy to keep CalendarPage within budget. check 1961 passed, build ok, calendar component tests 118 passed.
 
 ### T-728 · Add .ics file drag-and-drop import, .ics export, and printable Calendar view
 - status: open
@@ -13414,8 +13416,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-729 · Add one-click Video Call link (Meet/Zoom/Teams/personal room) toggle in EventEditor
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T02:03+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: calendar
 - accept: EventEditor offers a quick Add video call action that attaches a Google Meet/Teams link (where supported) or user-configured personal meeting URL.
 - verify: Verify video call link attachment in EventEditor component tests.

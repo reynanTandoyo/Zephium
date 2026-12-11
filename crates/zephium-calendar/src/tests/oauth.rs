@@ -239,6 +239,7 @@ fn draft(summary: &str, rrule: Option<&str>) -> CalendarEventDraftV1 {
         reminders: vec![10],
         recurrence: None,
         url: None,
+        online_meeting: None,
     }
 }
 
@@ -921,6 +922,96 @@ async fn graph_links_to_other_hosts_are_not_followed() {
     );
     let report = rig.service.sync_all().await;
     assert_eq!(report.outcomes[0].error, Some(CalendarError::Server));
+}
+
+#[tokio::test]
+async fn a_google_event_can_be_created_with_a_meet_call() {
+    let rig = google_rig().await;
+    let (page1, page2) = google_first_sync();
+    rig.http.push(200, &page1);
+    rig.http.push(200, &page2);
+    rig.http.push(200, &json!({"items": []}));
+    rig.service.sync_all().await;
+    let calendar = rig.service.calendars()[0].id.clone();
+    rig.http.push(
+        200,
+        &json!({"id": "call1", "etag": "\"c1\"", "summary": "Call",
+                "hangoutLink": "https://meet.google.com/abc-defg-hij",
+                "start": berlin("2026-01-13T10:00:00+01:00"),
+                "end": berlin("2026-01-13T11:00:00+01:00")}),
+    );
+    let mut call = draft("Call", None);
+    call.online_meeting = Some(true);
+    rig.service
+        .create_event(&calendar, &call)
+        .await
+        .expect("create");
+    let at = rig.http.requests().len() - 1;
+    assert!(rig
+        .http
+        .url(at)
+        .ends_with("/events?conferenceDataVersion=1"));
+    let request = &rig.http.body(at)["conferenceData"]["createRequest"];
+    assert_eq!(request["conferenceSolutionKey"]["type"], "hangoutsMeet");
+    assert!(request["requestId"]
+        .as_str()
+        .is_some_and(|id| !id.is_empty()));
+    let link = rig
+        .service
+        .events(utc("2026-01-13T00:00:00Z"), utc("2026-01-14T00:00:00Z"))
+        .expect("events")
+        .occurrences
+        .into_iter()
+        .find(|event| event.summary == "Call")
+        .and_then(|event| event.url);
+    assert_eq!(
+        link.as_deref(),
+        Some("https://meet.google.com/abc-defg-hij")
+    );
+
+    // Without the switch nothing about a call is sent.
+    rig.http.push(
+        200,
+        &json!({"id": "plain1", "summary": "Plain",
+                "start": berlin("2026-01-13T12:00:00+01:00"),
+                "end": berlin("2026-01-13T13:00:00+01:00")}),
+    );
+    rig.service
+        .create_event(&calendar, &draft("Plain", None))
+        .await
+        .expect("create");
+    let at = rig.http.requests().len() - 1;
+    assert!(rig.http.url(at).ends_with("/events"));
+    assert_eq!(rig.http.body(at)["conferenceData"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_microsoft_event_can_be_created_as_an_online_meeting() {
+    let rig = graph_rig().await;
+    rig.http.push(
+        200,
+        &json!({"value": [], "@odata.deltaLink": delta_link("d1")}),
+    );
+    rig.service.sync_all().await;
+    let calendar = rig.service.calendars()[0].id.clone();
+    rig.http.push(
+        201,
+        &graph_event(
+            "call1",
+            "Call",
+            "2026-01-13T09:00:00",
+            "2026-01-13T10:00:00",
+        ),
+    );
+    let mut call = draft("Call", None);
+    call.online_meeting = Some(true);
+    rig.service
+        .create_event(&calendar, &call)
+        .await
+        .expect("create");
+    let at = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.body(at)["isOnlineMeeting"], true);
+    assert_eq!(rig.http.body(at)["onlineMeetingProvider"], Value::Null);
 }
 
 #[tokio::test]

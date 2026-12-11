@@ -250,6 +250,11 @@ pub struct CalendarEventDraftV1 {
     pub recurrence: Option<CalendarRecurrenceV1>,
     /// Link.
     pub url: Option<String>,
+    /// Asks Google or Microsoft to add a video call (Meet or Teams) when the
+    /// event is created. Refused for CalDAV and when changing an event.
+    #[serde(default)]
+    #[cfg_attr(feature = "ipc-types", specta(optional))]
+    pub online_meeting: Option<bool>,
 }
 
 /// An event on a calendar.
