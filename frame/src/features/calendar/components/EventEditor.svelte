@@ -4,6 +4,14 @@
   nothing is shown as saved until the backend says so. A repeating event is
   edited with a scope chosen beforehand: `this` leaves the repeat rule alone.
 -->
+<script lang="ts" module>
+  // The repeat fields load apart from the Calendar page (bundle budget), and
+  // start loading with this module, so they are ready before an editor shows
+  // and nothing below them moves when they appear (DEC-022).
+  const loadRecurrenceFields = () => import("./RecurrenceFields.svelte");
+  void loadRecurrenceFields().catch(() => {});
+</script>
+
 <script lang="ts">
   import { untrack } from "svelte";
   import { Cancel01Icon } from "@hugeicons/core-free-icons";
@@ -16,7 +24,6 @@
   import IconButton from "$shared/ui/IconButton";
   import Select from "$shared/ui/Select";
   import LazyView from "$shared/ui/LazyView";
-  import RecurrenceFields from "./RecurrenceFields.svelte";
   import Switch from "$shared/ui/Switch";
   import TextArea from "$shared/ui/TextArea";
   import {
@@ -424,10 +431,17 @@
     {:else if fixedTimes}
       <p class="hint">{m.calendar_series_times_fixed()}</p>
     {:else}
-      <RecurrenceFields
-        bind:recurrence={form.recurrence}
-        error={invalid === "recurrence" ? m.calendar_error_recurrence() : undefined}
-      />
+      <LazyView
+        loader={loadRecurrenceFields}
+        loadingLabel={m.calendar_loading()}
+        failureLabel={m.calendar_load_failed()}
+        retryLabel={m.calendar_retry()}
+      >
+        {#snippet children(RecurrenceFields)}<RecurrenceFields
+            bind:recurrence={form.recurrence}
+            error={invalid === "recurrence" ? m.calendar_error_recurrence() : undefined}
+          />{/snippet}
+      </LazyView>
       {#if scope === "all"}
         <p class="hint">{m.calendar_apply_all()}</p>
       {/if}

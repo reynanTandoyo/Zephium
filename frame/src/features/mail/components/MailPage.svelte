@@ -65,14 +65,15 @@
   import Menu from "$shared/ui/Menu";
   import type { MenuEntry } from "$shared/ui/Menu";
   import SearchField from "$shared/ui/SearchField";
-  import SearchFilterPanel from "./SearchFilterPanel.svelte";
   import { tooltip } from "$shared/ui/Tooltip";
   import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
   import { printMessage } from "../lib/print";
   import { laterChoices, localInputValue } from "../lib/send-later";
-  import FolderPrompt from "./FolderPrompt.svelte";
   import FolderTree from "./FolderTree.svelte";
+  // The small name/confirm card loads on first use (bundle budget); it floats
+  // over the row or button it answers, so nothing moves while it loads.
+  const loadFolderPrompt = () => import("./FolderPrompt.svelte");
   import MessageList from "./MessageList.svelte";
   import ReadingPane from "./ReadingPane.svelte";
   import { KEYS, shortcutFor, type MailShortcut } from "../lib/shortcuts";
@@ -978,17 +979,18 @@
           />
           {#key folderAsk}
             {#if folderAsk}
-              <FolderPrompt
-                kind={folderAsk.kind}
-                title={folderAsk.title}
-                value={folderAsk.value}
-                confirmLabel={folderAsk.confirmLabel}
-                danger={folderAsk.danger}
-                anchor={folderAsk.anchor}
-                error={folderAsk.error}
-                onsubmit={(value) => void answerFolderAsk(value)}
-                oncancel={() => (folderAsk = null)}
-              />
+              <!-- Loaded on first use; it floats over the folder's row. -->
+              {#await loadFolderPrompt() then { default: FolderPrompt }}<FolderPrompt
+                  kind={folderAsk.kind}
+                  title={folderAsk.title}
+                  value={folderAsk.value}
+                  confirmLabel={folderAsk.confirmLabel}
+                  danger={folderAsk.danger}
+                  anchor={folderAsk.anchor}
+                  error={folderAsk.error}
+                  onsubmit={(value) => void answerFolderAsk(value)}
+                  oncancel={() => (folderAsk = null)}
+                />{/await}
             {/if}
           {/key}
         {/if}
@@ -1040,7 +1042,10 @@
               {/snippet}
             </SearchField>
             {#if filterOpen}
-              <SearchFilterPanel {store} onclose={closeFilter} />
+              <!-- Loaded on first use; it floats over the list, so nothing moves. -->
+              {#await import("./SearchFilterPanel.svelte") then { default: SearchFilterPanel }}
+                <SearchFilterPanel {store} onclose={closeFilter} />
+              {/await}
             {/if}
           </div>
           {#if store.searchText}
@@ -1074,16 +1079,16 @@
           />
         {/if}
         {#if searchAsk}
-          <FolderPrompt
-            kind="name"
-            title={m.mail_saved_search_name()}
-            value={suggestedName()}
-            confirmLabel={m.mail_saved_search_save_yes()}
-            anchor={searchAsk.anchor}
-            error={searchAsk.error}
-            onsubmit={(value) => void saveSearch(value)}
-            oncancel={() => (searchAsk = null)}
-          />
+          {#await loadFolderPrompt() then { default: FolderPrompt }}<FolderPrompt
+              kind="name"
+              title={m.mail_saved_search_name()}
+              value={suggestedName()}
+              confirmLabel={m.mail_saved_search_save_yes()}
+              anchor={searchAsk.anchor}
+              error={searchAsk.error}
+              onsubmit={(value) => void saveSearch(value)}
+              oncancel={() => (searchAsk = null)}
+            />{/await}
         {/if}
       </div>
 
@@ -1209,18 +1214,18 @@
 
         {#if snoozeAsk}
           {#key snoozeAsk.anchor}
-            <FolderPrompt
-              kind="name"
-              title={m.mail_snooze_pick_title()}
-              fieldType="datetime-local"
-              fieldLabel={m.mail_snooze_pick_label()}
-              value={pickedSnooze}
-              confirmLabel={m.mail_snooze()}
-              anchor={snoozeAsk.anchor}
-              error={snoozeAsk.error}
-              onsubmit={(value) => void snoozePicked(value)}
-              oncancel={() => (snoozeAsk = null)}
-            />
+            {#await loadFolderPrompt() then { default: FolderPrompt }}<FolderPrompt
+                kind="name"
+                title={m.mail_snooze_pick_title()}
+                fieldType="datetime-local"
+                fieldLabel={m.mail_snooze_pick_label()}
+                value={pickedSnooze}
+                confirmLabel={m.mail_snooze()}
+                anchor={snoozeAsk.anchor}
+                error={snoozeAsk.error}
+                onsubmit={(value) => void snoozePicked(value)}
+                oncancel={() => (snoozeAsk = null)}
+              />{/await}
           {/key}
         {/if}
         {#if store.notice}

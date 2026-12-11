@@ -22,10 +22,11 @@
   import * as m from "$shared/i18n/messages";
   import { isComposing } from "$shared/lib/keyboard";
   import Button from "$shared/ui/Button";
-  import DateField from "$shared/ui/DateField";
   import Field from "$shared/ui/Field";
-  import TimeField from "$shared/ui/TimeField";
   import { dateFieldProps, formatDateTime, timeFieldProps } from "$domain/time";
+  // Send later's day and time fields load on first use (bundle budget).
+  const loadWhenFields = () =>
+    Promise.all([import("$shared/ui/DateField"), import("$shared/ui/TimeField")]);
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
   import Menu, { type MenuEntry } from "$shared/ui/Menu";
@@ -495,29 +496,32 @@
         </div>
       {/if}
       {#if picking}
-        <div class="pick">
-          <span class="when">{m.mail_send_later_when()}</span>
-          <DateField
-            label={m.mail_send_later_day()}
-            labelHidden
-            {...dateFieldProps()}
-            bind:value={pickedDay}
-            required
-          />
-          <TimeField
-            label={m.mail_send_later_time()}
-            labelHidden
-            {...timeFieldProps()}
-            bind:value={pickedClock}
-            required
-          />
-          <Button variant="primary" disabled={!pickedDay || !pickedClock} onclick={schedulePicked}
-            >{m.mail_send_later_schedule()}</Button
+        <!-- The day and time fields load on first use, and the row shows whole. -->
+        {#await loadWhenFields() then [{ default: DateField }, { default: TimeField }]}<div
+            class="pick"
           >
-          <Button variant="ghost" onclick={() => (picking = false)}
-            >{m.mail_folder_prompt_cancel()}</Button
-          >
-        </div>
+            <span class="when">{m.mail_send_later_when()}</span>
+            <DateField
+              label={m.mail_send_later_day()}
+              labelHidden
+              {...dateFieldProps()}
+              bind:value={pickedDay}
+              required
+            />
+            <TimeField
+              label={m.mail_send_later_time()}
+              labelHidden
+              {...timeFieldProps()}
+              bind:value={pickedClock}
+              required
+            />
+            <Button variant="primary" disabled={!pickedDay || !pickedClock} onclick={schedulePicked}
+              >{m.mail_send_later_schedule()}</Button
+            >
+            <Button variant="ghost" onclick={() => (picking = false)}
+              >{m.mail_folder_prompt_cancel()}</Button
+            >
+          </div>{/await}
       {/if}
       <div class="bar">
         <span class="send">
