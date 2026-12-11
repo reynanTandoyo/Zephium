@@ -94,6 +94,7 @@ const defaults = {
   "calendar.invitation_cancel": "mark",
   "calendar.teams_join_target": "essential",
   "calendar.meeting_url": "",
+  "calendar.secondary_time_zone": "",
   "notes.enabled": "true",
   "tasks.enabled": "true",
   "time.enabled": "true",

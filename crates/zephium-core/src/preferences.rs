@@ -91,6 +91,7 @@ pub const KEYS: &[&str] = &[
     "mail.default_account",
     "mail.undo_send",
     "calendar.time_zone",
+    "calendar.secondary_time_zone",
     "calendar.teams_join_target",
     "calendar.meeting_url",
     "permissions.default.camera",
@@ -608,7 +609,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "calendar.meeting_url" => value.is_empty() || meeting_room(value).is_some(),
         // An IANA zone id (shape only; the calendar resolves it and falls back
         // to the machine's zone when it is unknown) or empty for the machine's.
-        "calendar.time_zone" => {
+        "calendar.time_zone" | "calendar.secondary_time_zone" => {
             value.len() <= 64
                 && value.bytes().all(|byte| {
                     byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'_' | b'-' | b'+')
@@ -915,6 +916,15 @@ mod tests {
         assert!(!value_allowed(
             "calendar.meeting_url",
             &format!("https://a.example/{}", "x".repeat(2_000))
+        ));
+        assert!(value_allowed("calendar.secondary_time_zone", ""));
+        assert!(value_allowed(
+            "calendar.secondary_time_zone",
+            "America/Argentina/Buenos_Aires"
+        ));
+        assert!(!value_allowed(
+            "calendar.secondary_time_zone",
+            "Europe/Berlin;x"
         ));
         assert!(value_allowed("calendar.time_zone", ""));
         assert!(value_allowed("calendar.time_zone", "Europe/Berlin"));

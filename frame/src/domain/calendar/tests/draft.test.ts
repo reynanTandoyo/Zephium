@@ -7,6 +7,7 @@ import {
   formForSlot,
   formFromEvent,
   formToDraft,
+  inLocalTime,
   movedForm,
   noRecurrence,
   wallClock,
@@ -57,6 +58,41 @@ const occurrence = (patch: Partial<CalendarOccurrenceV1> = {}): CalendarOccurren
 });
 
 describe("event drafts", () => {
+  it("writes the times as they read in a picked zone (T-722)", () => {
+    const result = formToDraft({ ...base, wallZone: "America/New_York" }, "Europe/Berlin");
+    expect(result).toMatchObject({
+      ok: true,
+      draft: { start: "2026-10-07T09:00:00", end: "2026-10-07T10:30:00", tzid: "America/New_York" },
+    });
+    expect(formToDraft({ ...base, wallZone: "America/New_York", endTime: "08:00" })).toEqual({
+      ok: false,
+      error: "range",
+    });
+    // An unknown picked zone falls back to the usual way.
+    const odd = formToDraft({ ...base, wallZone: "Mars/Olympus" }, "Europe/Berlin");
+    expect(odd).toMatchObject({ ok: true, draft: { tzid: "Europe/Berlin" } });
+  });
+
+  it("draws a picked zone's times at this computer's wall clock (T-722)", () => {
+    // 09:00 in New York on 7 October 2026 is 15:00 in Berlin.
+    expect(inLocalTime({ ...base, wallZone: "America/New_York" })).toMatchObject({
+      startDate: "2026-10-07",
+      startTime: "15:00",
+      endTime: "16:30",
+      wallZone: null,
+    });
+    // Late evening in Los Angeles is the next morning in Berlin.
+    expect(
+      inLocalTime({
+        ...base,
+        startTime: "23:00",
+        endTime: "23:30",
+        wallZone: "America/Los_Angeles",
+      }),
+    ).toMatchObject({ startDate: "2026-10-08", startTime: "08:00" });
+    expect(inLocalTime(base)).toBe(base);
+  });
+
   it("writes timed events as wall-clock times in the zone", () => {
     expect(formToDraft(base, "Europe/Berlin")).toEqual({
       ok: true,

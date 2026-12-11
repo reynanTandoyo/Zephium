@@ -22,6 +22,9 @@ vi.mock("$shared/ipc/bindings", async () => {
     settingGet: async () => null,
     keymapEntries: async () => [],
     mailAccounts: async () => ({ status: "ok", data: [] }),
+    mailSavedSearches: async () => ({ status: "ok", data: [] }),
+    mailScheduled: async () => ({ status: "ok", data: [] }),
+    mailSnoozed: async () => ({ status: "ok", data: [] }),
     workAiApps: async () => ({ apps: [] }),
   };
   return {

@@ -96,6 +96,9 @@ export type EventForm = {
   moreReminders: number[];
   /** The event's own IANA zone, kept so a repeating event holds its hour. */
   zone: string | null;
+  /** Set when the person picked a time zone (T-722): the dates and times
+   *  above are then that zone's wall clock, not this computer's. */
+  wallZone?: string | null;
 };
 
 const localZone = (): string => {
@@ -271,6 +274,53 @@ function formDate(date: string, time: string): Date | null {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), clock.hours, clock.minutes);
 }
 
+/** The instant at which the wall clock in `zone` reads `date` `time`; null
+ *  for a time that cannot be read. A time skipped by a clock change lands
+ *  just after it. */
+function instantIn(date: string, time: string, zone: string): Date | null {
+  const local = formDate(date, time);
+  if (!local || !knownZone(zone)) return null;
+  const wanted = Date.UTC(
+    local.getFullYear(),
+    local.getMonth(),
+    local.getDate(),
+    local.getHours(),
+    local.getMinutes(),
+  );
+  const reads = (instant: number) => {
+    const text = wallClock(new Date(instant), zone);
+    const [day, clock] = text.split("T") as [string, string];
+    const [year, month, dayOfMonth] = day.split("-").map(Number) as [number, number, number];
+    const [hours, minutes] = clock.split(":").map(Number) as [number, number];
+    return Date.UTC(year, month - 1, dayOfMonth, hours, minutes);
+  };
+  let guess = wanted;
+  for (let round = 0; round < 3; round += 1) {
+    const off = reads(guess) - wanted;
+    if (off === 0) break;
+    guess -= off;
+  }
+  return new Date(guess);
+}
+
+/** `form` with its dates and times as this computer's wall clock, for
+ *  drawing; a form without a picked zone comes back as it is. */
+export function inLocalTime(form: EventForm): EventForm {
+  const zone = knownZone(form.wallZone ?? null);
+  if (!zone || form.allDay) return form;
+  const start = instantIn(form.startDate, form.startTime, zone);
+  const end = instantIn(form.endDate, form.endTime, zone);
+  if (!start || !end) return form;
+  return {
+    ...form,
+    startDate: dayKey(start),
+    startTime: timeKey(start),
+    endDate: dayKey(end),
+    endTime: timeKey(end),
+    wallZone: null,
+  };
+}
+
 /** `YYYY-MM-DDTHH:MM:SS` as the wall clock in `zone` reads at `instant`. */
 export function wallClock(instant: Date, zone: string): string {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -398,6 +448,22 @@ export function formToDraft(
         start: dayKey(first),
         end: dayKey(addDays(startOfDay(last), 1)),
         tzid: null,
+      },
+    };
+  }
+  const picked = knownZone(form.wallZone ?? null);
+  if (picked) {
+    // The times were written in the picked zone: they go out as they are.
+    const start = instantIn(form.startDate, form.startTime, picked);
+    const end = instantIn(form.endDate, form.endTime, picked);
+    if (!start || !end || end.getTime() < start.getTime()) return { ok: false, error: "range" };
+    return {
+      ok: true,
+      draft: {
+        ...base,
+        start: wallClock(start, picked),
+        end: wallClock(end, picked),
+        tzid: picked,
       },
     };
   }

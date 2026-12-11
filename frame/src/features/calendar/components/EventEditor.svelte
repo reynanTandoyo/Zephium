@@ -20,6 +20,7 @@
   import type { CalendarEventDraftV1, CalendarLocationSuggestionV1 } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
   import { faultText, reminderLabel, safeColor } from "../lib/format";
+  import { TIME_ZONES, zoneLabel } from "$shared/lib/time-zones";
 
   let {
     initial,
@@ -148,6 +149,7 @@
       form.startTime,
       form.endDate,
       form.endTime,
+      form.wallZone,
     ];
     const report = ondraft;
     const frame = requestAnimationFrame(() => report(untrack(() => $state.snapshot(form))));
@@ -160,6 +162,18 @@
       value: String(minutes),
       label: reminderLabel(minutes),
     })),
+  ]);
+
+  // The zone the times are written in (T-722): this computer's, or one picked.
+  const ownZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const zoneOptions = $derived([
+    { value: "", label: m.calendar_zone_own({ zone: zoneLabel(ownZone) }) },
+    ...[
+      ...TIME_ZONES,
+      ...(form.wallZone && !(TIME_ZONES as readonly string[]).includes(form.wallZone)
+        ? [form.wallZone]
+        : []),
+    ].map((zone) => ({ value: zone, label: zoneLabel(zone) })),
   ]);
 
   /** Google keeps at most five reminders; Microsoft one (T-725). */
@@ -285,6 +299,17 @@
         />
       {/if}
     </div>
+    {#if !form.allDay && !fixedTimes}
+      <Select
+        label={m.calendar_field_time_zone()}
+        options={zoneOptions}
+        value={form.wallZone ?? ""}
+        onchange={(value) => {
+          form.wallZone = value || null;
+          if (value) form.zone = value;
+        }}
+      />
+    {/if}
   </section>
 
   <section class="group">

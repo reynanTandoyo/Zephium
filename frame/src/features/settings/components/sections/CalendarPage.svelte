@@ -64,7 +64,10 @@
   </div>
 </SettingsGroup>
 <SettingsGroup title={m.calendar_time_zone_title()}
-  ><PreferenceSelect id="calendar.time_zone" preference="calendar.time_zone" /></SettingsGroup
+  ><PreferenceSelect id="calendar.time_zone" preference="calendar.time_zone" /><PreferenceSelect
+    id="calendar.secondary_time_zone"
+    preference="calendar.secondary_time_zone"
+  /></SettingsGroup
 >
 <SettingsGroup
   title={m.calendar_working_hours_title()}

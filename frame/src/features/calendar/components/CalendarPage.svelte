@@ -27,6 +27,7 @@
   import SegmentedControl from "$shared/ui/SegmentedControl";
   import {
     addDays,
+    inLocalTime,
     calendar,
     calendarGroups,
     defaultCalendarId,
@@ -313,7 +314,7 @@
    *  null for an existing event or a range the editor would refuse. */
   const placeholder = $derived.by((): Placeholder | null => {
     if (panel?.kind !== "editor" || panel.editing !== null) return null;
-    const form = panel.form;
+    const form = inLocalTime(panel.form);
     const first = parseDayKey(form.startDate);
     const last = parseDayKey(form.endDate);
     if (!first || !last) return null;
@@ -714,6 +715,7 @@
           oncreate={draftEvent}
           onmove={move}
           onplaceholder={(start, end) => draftEvent(start, end)}
+          secondZone={preferences.value("calendar.secondary_time_zone")}
         />
       {/if}
     </div>

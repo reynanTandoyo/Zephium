@@ -13352,8 +13352,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-722 · Add secondary World Clock timezone column and per-event timezone picker
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T03:06+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: calendar
 - accept: TimeGrid optionally shows a secondary timezone column next to the hour gutter, and EventEditor lets users choose an explicit IANA timezone per event.
 - verify: Run timezone formatting and CalendarTimeFormat component tests.
@@ -13416,14 +13418,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — calendar.display setting + calendar_set_display, applied to calendars/events/search; paint-brush button and CalendarLook side panel; Year grid, keys and look panels lazy to keep CalendarPage within budget. check 1961 passed, build ok, calendar component tests 118 passed.
 
 ### T-728 · Add .ics file drag-and-drop import, .ics export, and printable Calendar view
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T02:54+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: calendar
 - accept: Users can drag/open .ics files to import events, export events/calendars as .ics, and print or save the current Calendar view as PDF.
-- verify: Run zephium-calendar ical tests and import/export component tests.
+- verify: cargo test -p zephium-calendar --locked import
+- verified: 2026-12-11
+- commit: 09d710318
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — ical::serialize_calendar, service import/export (8 MiB/500 events, guests stripped, existing UIDs skipped, If-None-Match), desktop calendar_export_ics/import_ics/import_dropped, File section in CalendarLook, page drop import, Print copy + print CSS. calendar 211 passed, desktop files 3, frame check 1961 + build, calendar component 129. Dialogs/printing not driven natively.
 
 ### T-729 · Add one-click Video Call link (Meet/Zoom/Teams/personal room) toggle in EventEditor
 - status: done

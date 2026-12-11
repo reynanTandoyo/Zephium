@@ -2,7 +2,7 @@ import * as m from "$shared/i18n/messages";
 import { getLocale } from "$shared/i18n/runtime";
 import { formatCompactTokens } from "$shared/lib/tokens";
 import { timeOptions } from "$domain/time";
-import { TIME_ZONES, zoneLabel } from "./time-zones";
+import { TIME_ZONES, zoneLabel } from "$shared/lib/time-zones";
 
 /** Half-hour steps from 00:00 to 23:30 for the Calendar working hours, labelled
  *  in the chosen time format. The end list is narrowed to later times by the page. */
@@ -900,6 +900,16 @@ export const fields = {
     initial: "",
     options: [
       { value: "", label: m.calendar_time_zone_system },
+      ...TIME_ZONES.map((zone) => ({ value: zone, label: () => zoneLabel(zone) })),
+    ],
+  },
+  "calendar.secondary_time_zone": {
+    section: "calendar",
+    label: m.calendar_secondary_zone_title,
+    description: m.calendar_secondary_zone_help,
+    initial: "",
+    options: [
+      { value: "", label: m.calendar_secondary_zone_none },
       ...TIME_ZONES.map((zone) => ({ value: zone, label: () => zoneLabel(zone) })),
     ],
   },

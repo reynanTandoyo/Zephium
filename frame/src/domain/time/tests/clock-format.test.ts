@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PreferenceFixture } from "$shared/testing/preferences.svelte";
-import { firstWeekday, formatClock, formatHour, timeFormat, timeOptions } from "../clock-format";
+import {
+  firstWeekday,
+  formatClock,
+  formatHour,
+  formatZoneHour,
+  timeFormat,
+  timeOptions,
+  zoneShortName,
+} from "../clock-format";
 import { firstDayOfWeek } from "../time-model";
 
 const state = vi.hoisted(() => ({
@@ -84,6 +92,26 @@ describe("time format", () => {
     state.locale = "ru";
     state.prefs.values["ui.time-format"] = "24h";
     expect(formatHour(16)).toBe("16:00");
+  });
+});
+
+describe("a second time zone (T-722)", () => {
+  // 15:00 UTC on 13 January 2026.
+  const at = new Date(Date.UTC(2026, 0, 13, 15));
+
+  it("labels the same instant in another zone, with minutes only when off by part of an hour", () => {
+    state.prefs.values["ui.time-format"] = "24h";
+    expect(formatZoneHour(at, "America/New_York")).toBe("10:00");
+    expect(formatZoneHour(at, "Asia/Kolkata")).toBe("20:30");
+    state.prefs.values["ui.time-format"] = "12h";
+    expect(formatZoneHour(at, "America/New_York")).toMatch(/^10\sAM$/u);
+    expect(formatZoneHour(at, "Asia/Kolkata")).toMatch(/^8:30\sPM$/u);
+  });
+
+  it("gives an unknown zone no label and its own id as a name", () => {
+    expect(formatZoneHour(at, "Mars/Olympus")).toBe("");
+    expect(zoneShortName("Mars/Olympus", at)).toBe("Mars/Olympus");
+    expect(zoneShortName("America/New_York", at)).toBe("EST");
   });
 });
 

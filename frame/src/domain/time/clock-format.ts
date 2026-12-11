@@ -59,6 +59,39 @@ export function formatHour(hour: number): string {
   return formatter(getLocale(), options).format(at);
 }
 
+/** The hour row label of the instant `at` in another IANA `zone` (T-722): the
+ *  same form as {@link formatHour}, with minutes when the zone is off by part
+ *  of an hour (`3:30 PM`, `15:30`). Empty for a zone the engine does not know. */
+export function formatZoneHour(at: Date, zone: string): string {
+  try {
+    const minute = Number(formatter("en-US", { minute: "numeric", timeZone: zone }).format(at));
+    const format = timeFormat();
+    const options: Intl.DateTimeFormatOptions =
+      format === "24h"
+        ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }
+        : format === "12h"
+          ? { hour: "numeric", hour12: true }
+          : { hour: "numeric" };
+    if (minute !== 0) options.minute = "2-digit";
+    return formatter(getLocale(), { ...options, timeZone: zone }).format(at);
+  } catch {
+    return "";
+  }
+}
+
+/** The short name of `zone` at `at`, such as `EST` or `GMT+5:30`; the id
+ *  itself when the engine has none. */
+export function zoneShortName(zone: string, at: Date): string {
+  try {
+    const parts = formatter(getLocale(), { timeZone: zone, timeZoneName: "short" }).formatToParts(
+      at,
+    );
+    return parts.find((part) => part.type === "timeZoneName")?.value ?? zone;
+  } catch {
+    return zone;
+  }
+}
+
 /** The first day of the week, counted from Sunday as 0: Sunday (0), Monday
  *  (1) or Saturday (6) when chosen, otherwise the locale's own first day. */
 export function firstWeekday(): number {

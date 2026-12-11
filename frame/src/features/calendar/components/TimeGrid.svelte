@@ -42,6 +42,7 @@
     dayTitle,
   } from "../lib/format";
   import { holidayName, isRedDay } from "../lib/holidays.svelte";
+  import { formatZoneHour, zoneShortName } from "$domain/time";
 
   let {
     days,
@@ -53,6 +54,7 @@
     oncreate,
     onmove,
     onplaceholder,
+    secondZone = "",
   }: {
     days: readonly Date[];
     events: readonly PlacedEvent[];
@@ -66,10 +68,31 @@
     onmove: (event: PlacedEvent, start: Date) => void;
     /** The placeholder was moved or resized on the grid. */
     onplaceholder?: (start: Date, end: Date) => void;
+    /** Another IANA zone whose hours are shown beside the grid's own (T-722); empty for none. */
+    secondZone?: string;
   } = $props();
 
   const HOUR = 48;
   const hours = Array.from({ length: 24 }, (_, hour) => hour);
+
+  // The second zone's hour at each row of the first day shown, and both zones' short names.
+  const secondHours = $derived.by(() => {
+    if (!secondZone || days.length === 0) return null;
+    const first = days[0]!;
+    return hours.map((hour) =>
+      formatZoneHour(
+        new Date(first.getFullYear(), first.getMonth(), first.getDate(), hour),
+        secondZone,
+      ),
+    );
+  });
+  const zoneNames = $derived.by(() => {
+    if (!secondZone || days.length === 0) return null;
+    const first = days[0]!;
+    const at = new Date(first.getFullYear(), first.getMonth(), first.getDate(), 12);
+    const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return { second: zoneShortName(secondZone, at), own: zoneShortName(own, at) };
+  });
 
   const banners = $derived(
     packSegments(
@@ -386,9 +409,16 @@
     `${event.occurrence.summary || m.calendar_untitled()}, ${eventWhen(event)}`;
 </script>
 
-<div class="grid" style:--days={days.length}>
+<div class="grid" style:--days={days.length} style:--gutter={secondHours ? "104px" : undefined}>
   <div class="head">
-    <div class="gutter"></div>
+    {#if zoneNames}
+      <div class="gutter zones">
+        <span class="zone" title={secondZone}>{zoneNames.second}</span>
+        <span class="zone">{zoneNames.own}</span>
+      </div>
+    {:else}
+      <div class="gutter"></div>
+    {/if}
     {#each days as day (dayKey(day))}
       <div
         class="day-head"
@@ -449,6 +479,11 @@
           <div class="hour-label" style:top="{top(hour * 60)}px">
             {hour === 0 ? "" : hourLabel(hour)}
           </div>
+          {#if secondHours && hour > 0}
+            <div class="hour-label second" style:top="{top(hour * 60)}px">
+              {secondHours[hour]}
+            </div>
+          {/if}
         {/each}
       </div>
       <div class="columns" bind:this={columns}>
@@ -751,6 +786,26 @@
     transform: translateY(-50%);
     color: var(--color-faint);
     font-size: var(--text-caption);
+    white-space: nowrap;
+  }
+
+  .hour-label.second {
+    inset-inline: 4px auto;
+    opacity: 0.8;
+  }
+
+  .zones {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    padding: 0 8px 4px 4px;
+    color: var(--color-faint);
+    font-size: var(--text-caption);
+  }
+
+  .zone {
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
