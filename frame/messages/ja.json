@@ -3961,6 +3961,7 @@
   "mail_load_more": "さらに読み込む",
   "mail_offline_cache": "オフライン: 保存済みのメッセージを表示中",
   "mail_list_failed": "メッセージを読み込めませんでした: {reason}",
+  "mail_list_partial": "一部のフォルダーを読み込めませんでした: {reason}",
   "mail_search": "このフォルダーを検索",
   "mail_search_clear": "検索をクリア",
   "mail_search_everywhere": "すべてのメールを検索",

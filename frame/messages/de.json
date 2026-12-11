@@ -3961,6 +3961,7 @@
   "mail_load_more": "Mehr laden",
   "mail_offline_cache": "Offline: gespeicherte Nachrichten werden angezeigt",
   "mail_list_failed": "Nachrichten konnten nicht geladen werden: {reason}",
+  "mail_list_partial": "Einige Ordner konnten nicht gelesen werden: {reason}",
   "mail_search": "Diesen Ordner durchsuchen",
   "mail_search_clear": "Suche löschen",
   "mail_search_everywhere": "Alle E-Mails durchsuchen",

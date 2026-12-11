@@ -3961,6 +3961,7 @@
   "mail_load_more": "Завантажити ще",
   "mail_offline_cache": "Офлайн: показано збережені повідомлення",
   "mail_list_failed": "Не вдалося завантажити повідомлення: {reason}",
+  "mail_list_partial": "Не вдалося прочитати деякі теки: {reason}",
   "mail_search": "Шукати в цій папці",
   "mail_search_clear": "Скинути пошук",
   "mail_search_everywhere": "Шукати в усій пошті",

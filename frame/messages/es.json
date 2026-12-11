@@ -3961,6 +3961,7 @@
   "mail_load_more": "Cargar más",
   "mail_offline_cache": "Sin conexión: se muestran mensajes guardados",
   "mail_list_failed": "No se pudieron cargar los mensajes: {reason}",
+  "mail_list_partial": "No se pudieron leer algunas carpetas: {reason}",
   "mail_search": "Buscar en esta carpeta",
   "mail_search_clear": "Borrar búsqueda",
   "mail_search_everywhere": "Buscar en todo el correo",

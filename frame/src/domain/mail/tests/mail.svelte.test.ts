@@ -1495,3 +1495,108 @@ test("an encrypted draft is taken up encrypted, and one that did not open is lef
   );
   store.dispose();
 });
+
+// T-760: a search over every account is not "offline" while the servers answer.
+
+const { LIST_CONCURRENCY } = await import("../fan-out");
+
+test("a search everywhere keeps at most a few reads in flight (T-760)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  let inFlight = 0;
+  let most = 0;
+  host.search.mockImplementation(async () => {
+    inFlight += 1;
+    most = Math.max(most, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    inFlight -= 1;
+    return { status: "ok" as const, data: [] as MailMessageV1[] };
+  });
+  store.searchAll = true;
+  await store.search("QA");
+  expect(host.search).toHaveBeenCalledTimes(8);
+  expect(most).toBeLessThanOrEqual(LIST_CONCURRENCY);
+  store.dispose();
+});
+
+test("a busy answer is retried, so an online search everywhere is not offline (T-760)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  host.searchCached.mockImplementation((id?: string | null, path?: string | null) =>
+    id === "a1" && path === "Sent" ? saved(5) : saved(),
+  );
+  let busy = true;
+  host.search.mockImplementation((id: string, path: string) => {
+    if (id === "a1" && path === "Sent" && busy) {
+      busy = false;
+      return err("busy");
+    }
+    return ok(id === "a1" && path === "Sent" ? [message(5)] : []);
+  });
+  store.searchAll = true;
+  await store.search("QA");
+  const sent = host.search.mock.calls.filter((call) => call[0] === "a1" && call[1] === "Sent");
+  expect(sent).toHaveLength(2);
+  expect(uids(store)).toEqual([5]);
+  expect(store.fromCache).toBe(false);
+  expect(store.offline).toBe(false);
+  expect(store.listError).toBeNull();
+  store.dispose();
+});
+
+test("a source that fails while others answer is a partial result, not offline (T-760)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  host.searchCached.mockImplementation((id?: string | null, path?: string | null) =>
+    id === "a2" && path === "INBOX" ? saved(7) : saved(),
+  );
+  host.search.mockImplementation((id: string, path: string) => {
+    if (id === "a2" && path === "INBOX") return err("server_rejected");
+    return ok(id === "a1" && path === "INBOX" ? [message(3)] : []);
+  });
+  store.searchAll = true;
+  await store.search("QA");
+  // The failed source keeps its saved hits; the others are the server's.
+  expect(uids(store)).toEqual([3, 7]);
+  expect(store.listState).toBe("ready");
+  expect(store.fromCache).toBe(false);
+  expect(store.offline).toBe(false);
+  expect(store.listError).toBe("server_rejected");
+  store.dispose();
+});
+
+test("a source that cannot reach its server in a mixed search still says offline (T-760)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  host.searchCached.mockImplementation((id?: string | null, path?: string | null) =>
+    id === "a2" && path === "INBOX" ? saved(7) : saved(),
+  );
+  host.search.mockImplementation((id: string, path: string) =>
+    id === "a2" ? err("offline") : ok(path === "INBOX" ? [message(3)] : []),
+  );
+  store.searchAll = true;
+  await store.search("QA");
+  expect(uids(store)).toEqual([3, 7]);
+  expect(store.fromCache).toBe(true);
+  store.dispose();
+});
+
+test("saved hits with every server refusing are not offline either (T-760)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "INBOX");
+  host.searchCached.mockReturnValue(saved(5));
+  host.search.mockReturnValue(err("auth_failed"));
+  await store.search("invoice");
+  expect(uids(store)).toEqual([5]);
+  expect(store.listState).toBe("ready");
+  expect(store.fromCache).toBe(false);
+  expect(store.offline).toBe(false);
+  expect(store.listError).toBe("auth_failed");
+  store.dispose();
+});

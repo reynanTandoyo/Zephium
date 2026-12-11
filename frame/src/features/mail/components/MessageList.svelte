@@ -345,6 +345,11 @@
   </div>
   {#if store.fromCache}
     <p class="banner" role="status">{m.mail_offline_cache()}</p>
+  {:else if store.listState === "ready" && store.listError}
+    <!-- A source that failed while others answered is a partial list, not offline (T-760). -->
+    <p class="banner" role="status">
+      {m.mail_list_partial({ reason: reasonText(store.listError) })}
+    </p>
   {/if}
   {#if store.listState === "failed"}
     <div class="state" role="alert">
