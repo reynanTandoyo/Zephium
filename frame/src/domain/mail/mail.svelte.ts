@@ -1987,8 +1987,15 @@ export class MailStore {
     const current = this.open;
     if (current?.row.key !== row.key || current.state !== "ready" || !current.body) return false;
     const body = current.body;
+    // An encrypted draft that did not open has no text to write on: saving
+    // it again would replace it with an empty one.
+    if (body.security?.encrypted && body.security.problem) return false;
     this.closeCompose();
     const session = ComposeSession.resume(draftCompose(row.account, body), () => this.accounts);
+    // It was stored encrypted, so it stays so when saved again (T-751).
+    if (body.security?.encrypted) {
+      session.protect({ protocol: body.security.protocol, sign: false, encrypt: true });
+    }
     this.compose = session;
     this.open = null;
     for (const attachment of body.attachments) {

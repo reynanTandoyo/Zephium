@@ -327,7 +327,8 @@ export class ComposeSession {
     const replaces = this.draftId;
     const account = this.account;
     const outcome = await callMail(
-      () => commands.mailSaveDraft(account, checked.draft, replaces),
+      // A draft set to encrypt is stored encrypted to the sender (T-751).
+      () => commands.mailSaveDraft(account, this.outgoing(checked.draft), replaces),
       WRITE_TIMEOUT,
       quiet ? undefined : this.lifetime.signal,
     );

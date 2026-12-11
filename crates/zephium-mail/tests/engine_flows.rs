@@ -10,6 +10,10 @@ use fake_imap::{simple, standard_folders, FakeConnector, Hostile, PASSWORD, TOKE
 use futures::future::BoxFuture;
 use tokio::sync::Notify;
 use zephium_mail::auth::{AuthKind, Credential};
+use zephium_mail::crypto::{
+    CryptoProblem, Decrypted, ImportSummary, Key, KeyState, Protection, Protocol, Recipient,
+    Signature, Signed, Validity,
+};
 use zephium_mail::engine::MailEngine;
 use zephium_mail::error::{MailError, Result};
 use zephium_mail::model::{
@@ -524,6 +528,157 @@ async fn saves_a_draft_with_its_blind_recipients() {
     assert!(saved[0].flags.contains(&"\\Draft".to_owned()));
     assert!(String::from_utf8_lossy(&saved[0].raw).contains("hidden@example.com"));
     assert!(String::from_utf8_lossy(&saved[0].raw).contains(&format!("<{id}>")));
+}
+
+/// A keyring with only the sender's own OpenPGP key (when `own`), whose
+/// "encryption" never writes the text it was given (T-751).
+struct OwnKeyCrypto {
+    own: bool,
+    encrypted: Mutex<Vec<(Vec<String>, Option<String>)>>,
+}
+
+const OWN_FINGERPRINT: &str = "0123456789ABCDEF0123456789ABCDEF01234567";
+
+impl zephium_mail::crypto::Crypto for OwnKeyCrypto {
+    fn available(&self, _protocol: Protocol) -> bool {
+        true
+    }
+    fn decrypt(&self, _p: Protocol, _i: &[u8]) -> std::result::Result<Decrypted, CryptoProblem> {
+        Err(CryptoProblem::NoTool)
+    }
+    fn verify_detached(
+        &self,
+        _p: Protocol,
+        _d: &[u8],
+        _s: &[u8],
+    ) -> std::result::Result<Signature, CryptoProblem> {
+        Err(CryptoProblem::NoTool)
+    }
+    fn verify_opaque(
+        &self,
+        _p: Protocol,
+        _i: &[u8],
+    ) -> std::result::Result<(Vec<u8>, Signature), CryptoProblem> {
+        Err(CryptoProblem::NoTool)
+    }
+    fn sign_detached(
+        &self,
+        _p: Protocol,
+        _s: &str,
+        _d: &[u8],
+    ) -> std::result::Result<Signed, CryptoProblem> {
+        Err(CryptoProblem::NoTool)
+    }
+    fn encrypt(
+        &self,
+        _protocol: Protocol,
+        recipients: &[Recipient],
+        signer: Option<&str>,
+        _data: &[u8],
+    ) -> std::result::Result<Vec<u8>, CryptoProblem> {
+        self.encrypted.lock().unwrap().push((
+            recipients.iter().map(|r| r.fingerprint.clone()).collect(),
+            signer.map(str::to_owned),
+        ));
+        Ok(
+            b"-----BEGIN PGP MESSAGE-----\r\n\r\nhQEMA0opaque\r\n-----END PGP MESSAGE-----\r\n"
+                .to_vec(),
+        )
+    }
+    fn keys(
+        &self,
+        protocol: Protocol,
+        _secret: bool,
+    ) -> std::result::Result<Vec<Key>, CryptoProblem> {
+        Ok(if self.own {
+            vec![Key {
+                protocol,
+                fingerprint: OWN_FINGERPRINT.into(),
+                user_ids: vec!["Me <me@example.com>".into()],
+                emails: vec!["me@example.com".into()],
+                secret: true,
+                can_encrypt: true,
+                can_sign: true,
+                state: KeyState::Valid,
+                validity: Validity::Ultimate,
+                created: Some(1),
+                expires: None,
+            }]
+        } else {
+            Vec::new()
+        })
+    }
+    fn import(&self, _p: Protocol, _d: &[u8]) -> std::result::Result<ImportSummary, CryptoProblem> {
+        Err(CryptoProblem::NoTool)
+    }
+    fn export(&self, _p: Protocol, _f: &str) -> std::result::Result<Vec<u8>, CryptoProblem> {
+        Err(CryptoProblem::NoTool)
+    }
+    fn delete(&self, _p: Protocol, _f: &str) -> std::result::Result<(), CryptoProblem> {
+        Err(CryptoProblem::NoTool)
+    }
+}
+
+fn encrypted_draft(sign: bool) -> Draft {
+    Draft {
+        text: "SECRET-DRAFT-CANARY-4711".into(),
+        protection: Some(Protection {
+            protocol: Protocol::OpenPgp,
+            sign,
+            encrypt: true,
+        }),
+        ..draft()
+    }
+}
+
+#[tokio::test]
+async fn a_draft_set_to_encrypt_is_stored_encrypted_to_the_sender_only() {
+    let rig = rig();
+    let crypto = Arc::new(OwnKeyCrypto {
+        own: true,
+        encrypted: Mutex::new(Vec::new()),
+    });
+    let engine = rig.engine.with_crypto(crypto.clone());
+    for sign in [false, true] {
+        engine
+            .save_draft(&account(true), &encrypted_draft(sign), None)
+            .await
+            .unwrap();
+    }
+    // Only the sender's own key, never the recipients', and unsigned.
+    assert_eq!(
+        *crypto.encrypted.lock().unwrap(),
+        vec![
+            (vec![OWN_FINGERPRINT.to_owned()], None),
+            (vec![OWN_FINGERPRINT.to_owned()], None)
+        ]
+    );
+    let state = rig.server.state.lock().unwrap();
+    let saved = &state.folders[2].msgs;
+    assert_eq!(saved.len(), 2);
+    for message in saved {
+        let raw = String::from_utf8_lossy(&message.raw);
+        assert!(!raw.contains("SECRET-DRAFT-CANARY-4711"), "{raw}");
+        assert!(raw.contains("multipart/encrypted"), "{raw}");
+        assert!(message.flags.contains(&"\\Draft".to_owned()));
+    }
+}
+
+#[tokio::test]
+async fn a_draft_set_to_encrypt_without_an_own_key_is_not_stored_at_all() {
+    let rig = rig();
+    let engine = rig.engine.with_crypto(Arc::new(OwnKeyCrypto {
+        own: false,
+        encrypted: Mutex::new(Vec::new()),
+    }));
+    assert_eq!(
+        engine
+            .save_draft(&account(true), &encrypted_draft(false), None)
+            .await
+            .unwrap_err(),
+        MailError::MissingKey
+    );
+    assert!(rig.server.state.lock().unwrap().folders[2].msgs.is_empty());
 }
 
 #[tokio::test]

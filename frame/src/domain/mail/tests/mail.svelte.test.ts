@@ -36,6 +36,7 @@ const host = vi.hoisted(() => ({
   empty: vi.fn(),
   draftAttachment: vi.fn(),
   saveDraft: vi.fn(),
+  keyStatus: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -66,6 +67,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailEmptyFolder: host.empty,
     mailDraftAttachment: host.draftAttachment,
     mailSaveDraft: host.saveDraft,
+    mailCryptoKeyStatus: host.keyStatus,
   });
 });
 vi.mock("$shared/ipc/native-events", () => ({
@@ -1434,6 +1436,56 @@ test("a draft opens in the compose pane with its fields and attachments, and sav
     "a1",
     expect.objectContaining({ subject: "Plan", in_reply_to: "<orig@example.com>" }),
     "<d1@example.com>",
+  );
+  store.dispose();
+});
+
+test("an encrypted draft is taken up encrypted, and one that did not open is left alone (T-751)", async () => {
+  host.accounts.mockReturnValue(ok([account("a1")]));
+  host.folders.mockReturnValue(ok([folder("INBOX", "inbox"), folder("Drafts", "drafts")]));
+  host.messages.mockReturnValue(page([]));
+  const store = new MailStore();
+  await store.start();
+  const stored = message(6, {
+    message_id: "<d6@example.com>",
+    subject: "Secret plan",
+    to: [{ name: null, email: "bob@example.com" }],
+  });
+  const row = { key: "a1/Drafts/6", account: "a1", folder: "Drafts", message: stored };
+  const body = (problem: "decrypt_failed" | null) =>
+    ok({
+      header: stored,
+      reply_to: [],
+      text: problem ? null : "Only for me",
+      html: null,
+      truncated: false,
+      attachments: [],
+      inline_images: [],
+      invitations: [],
+      security: { protocol: "openpgp" as const, encrypted: true, signature: null, problem },
+    });
+
+  host.message.mockReturnValueOnce(body("decrypt_failed"));
+  expect(await store.resumeDraft(row)).toBe(false);
+  expect(store.compose).toBeNull();
+
+  store.open = null;
+  host.message.mockReturnValueOnce(body(null));
+  host.keyStatus.mockReturnValue(ok({ available: true, own: true, missing: [] }));
+  expect(await store.resumeDraft(row)).toBe(true);
+  const compose = store.compose!;
+  expect(compose.text).toBe("Only for me");
+  expect(compose.protection).toEqual({ protocol: "openpgp", sign: false, encrypt: true });
+
+  host.saveDraft.mockReturnValueOnce(ok("<d7@example.com>"));
+  compose.text = "Only for me, edited";
+  expect(await compose.saveDraft()).toBe(true);
+  expect(host.saveDraft).toHaveBeenCalledWith(
+    "a1",
+    expect.objectContaining({
+      protection: { protocol: "openpgp", sign: false, encrypt: true },
+    }),
+    "<d6@example.com>",
   );
   store.dispose();
 });

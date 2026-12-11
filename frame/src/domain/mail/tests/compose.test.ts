@@ -407,3 +407,13 @@ test("a stored draft goes back to the compose pane as written, plain unless it h
   const htmlOnly = draftCompose("a1", { ...body, text: null, html: "<p>Only <i>HTML</i></p>" });
   expect(htmlOnly).toMatchObject({ format: "rich", text: "Only HTML" });
 });
+
+test("a draft set to encrypt goes to the host with its protection, to be stored encrypted (T-751)", async () => {
+  const compose = session();
+  compose.protection = { protocol: "openpgp", sign: true, encrypt: true };
+  host.save.mockReturnValueOnce(ok("d1@example.com"));
+  expect(await compose.saveDraft()).toBe(true);
+  expect(host.save.mock.calls[0]![1]).toMatchObject({
+    protection: { protocol: "openpgp", sign: true, encrypt: true },
+  });
+});

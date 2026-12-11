@@ -372,6 +372,40 @@ impl MailEngine {
         .map_err(MailError::from)
     }
 
+    /// The draft as the Drafts folder may hold it (T-751). A draft set to
+    /// encrypt never reaches the server readable: it is encrypted to the
+    /// sender's own key only, unsigned, so only the sender can open it again;
+    /// without such a key it is refused ([`MailError::MissingKey`]) rather
+    /// than stored in the clear. A draft that is only signed is stored as it
+    /// is: signing a text that will still change proves nothing.
+    async fn draft_raw(&self, account: &Account, draft: &Draft, raw: Vec<u8>) -> Result<Vec<u8>> {
+        let Some(asked) = draft.protection.filter(|protection| protection.encrypt) else {
+            return Ok(raw);
+        };
+        let protection = Protection {
+            protocol: asked.protocol,
+            sign: false,
+            encrypt: true,
+        };
+        let own_only = Draft {
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            ..Draft::default()
+        };
+        let plan = self.key_plan(account, &own_only, protection).await?;
+        if !plan.complete() {
+            return Err(MailError::MissingKey);
+        }
+        let crypto = Arc::clone(&self.crypto);
+        tokio::task::spawn_blocking(move || {
+            crypto::mime::protect(crypto.as_ref(), &raw, protection, &plan)
+        })
+        .await
+        .map_err(|_| MailError::Internal)?
+        .map_err(MailError::from)
+    }
+
     /// What to present to the account's servers right now: its password, or
     /// a bearer token that is refreshed first when it is about to expire.
     async fn credential(&self, account: &Account) -> Result<Credential> {
@@ -944,11 +978,12 @@ impl MailEngine {
             return Err(MailError::InvalidInput);
         }
         let composed = compose(account, draft, true, now())?;
+        let raw = self.draft_raw(account, draft, composed.raw).await?;
         let drafts = self
             .role_path(account, FolderRole::Drafts)
             .await?
             .ok_or(MailError::NotFound)?;
-        let raw = &composed.raw;
+        let raw = &raw;
         let drafts_path = &drafts;
         with_session!(self, account, |session| async move {
             session
