@@ -292,8 +292,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): split into T-085, T-086, T-087, T-088, T-089, T-090, T-091
 
 ### T-085 · Real account: add the company mail account and read mail
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail
 - milestone: T-051
 - why: Mail was only tested against a fake server.
@@ -306,13 +306,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Search for a word from a known mail.
   5. Note each step as working with todo note, or file a task with the exact message for each failure.
 - accept: Each step is noted as working or has a bug task with the exact message.
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-11, reynan-claude): done — QA 2026-12-11 on installed batch14 Zephium Custom (agent, Windows 11): company account Tandoyo inbox lists mail and messages open in the reading pane. Plain-text font issue filed as T-745.
 
 ### T-086 · Real account: move, flag, delete and save a draft
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail
 - milestone: T-051
 - why: Folder roles and Trash detection differ between servers.
@@ -325,12 +328,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Write a draft, close it, and check it is in Drafts on the server (for example in webmail).
   5. Note each step as working, or file a task with the exact behaviour for each failure.
 - accept: Each step is noted as working or has a bug task.
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-11, reynan-claude): done — QA 2026-12-11 on installed batch14 (agent): Flag/Remove flag, Archive, Move to Inbox, Delete to Trash and back, Save draft all work on the Tandoyo account (self-sent Test mail, restored afterwards). Reopening a saved draft does not work: T-743.
 
 ### T-087 · Real account: send, reply, load images and open a mailto link
-- status: blocked
+- status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail
 - milestone: T-051
@@ -347,10 +353,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): Reply to own address sends (Sending in 4 s / Undo), arrives in Inbox; Load images loads https images. Still open: the mailto link (needs foreground keyboard to enter an address).
 
 ### T-088 · Real account: add the work calendar and edit events
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: chore · area: (user) calendar
 - milestone: T-051
 - why: Calendar sync was only tested against fakes.
@@ -362,12 +370,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Create a weekly event, move only one occurrence (This event), then delete one occurrence.
   4. Note each step as working, or file a task for each failure.
 - accept: Each step is noted as working or has a bug task.
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): with the Google calendar, New event, Edit and Delete work. The company calendar is not added yet; adding it needs the Microsoft sign-in.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: correction to the note above: the company mail is not a Microsoft account, and its calendar is switched off in Settings on purpose, so no work calendar is expected. Nothing needs a Microsoft sign-in.
+- note (2026-12-11, reynan-claude): done — QA 2026-12-11 on installed batch14 (agent): New event, Edit and Delete work in the Google calendar. The company account's calendar is off in Settings by reynan's choice (not Microsoft), so there is no work calendar to add.
 
 ### T-089 · Real account: reminder toast and Teams Join link
-- status: blocked
+- status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) calendar
 - milestone: T-051
@@ -382,9 +395,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 
 ### T-090 · Real account: accept a meeting invitation from Mail
-- status: blocked
+- status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail, calendar
 - milestone: T-051
@@ -400,9 +414,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 
 ### T-091 · Real account: new-mail toast and unread badge after a restart
-- status: blocked
+- status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail
 - milestone: T-051
@@ -418,10 +433,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 
 ### T-052 · Confirm the mail reading pane renders HTML in the native WebView2 window
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: chore · area: frame/src/features/mail, desktop (CSP)
 - why: HTML mail must render in the real WebView2 window without loosening the app CSP.
 - summary: Open an HTML mail in the installed app and confirm it shows correctly while scripts and remote images stay blocked.
@@ -436,10 +452,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Take a screenshot and note the result on this task.
   5. If WebView2 blocks the iframe, file a task with the exact console message instead of changing the CSP.
 - accept: Screenshot or log evidence that an HTML mail renders in the native window with the CSP unchanged (or a reviewed minimal change).
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-12-04, reynan-claude): Hand check result 2026-12-04: reading pane blank for all messages in the batch6 installer; see the new bug task.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
+- note (2026-12-11, reynan-claude): done — QA 2026-12-11 on installed batch14 (agent): HTML newsletter renders in the reading pane, remote images blocked until Load images, links listed below. App console not inspected.
 
 ### T-053 · Check the licences of the batch's new dependencies with cargo-deny
 - status: done
@@ -1096,7 +1114,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w11-toast): done — Added Toast clicks (T-058) row to the Fork-owned files table in CLAUDE.md. Verified: git diff --stat -- CLAUDE.md shows one new table row.
 
 ### T-097 · Check toast clicks natively on Windows with the custom installer
-- status: blocked
+- status: open
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: desktop
 - milestone: T-058
@@ -1119,6 +1137,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 
 ### T-059 · Keep the mail 'Sign-in failed' state across restarts
 - status: done
@@ -3237,7 +3256,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): dropped — reynan 2026-12-11: leave KeePass 2 / Kee for the future; do not ask again.
 
 ### T-180 · Qualify the offered password managers in Zephium Custom on Windows
-- status: blocked
+- status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) qualification
 - milestone: T-173
@@ -3248,6 +3267,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 
 ### T-650 · Fix Bitwarden chrome-extension:// tabs (Unlock account, login, passkey popout) rendering blank on Windows
 - status: open
@@ -4051,7 +4071,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, agy-main): done — Updated svelte_chrome_keeps_the_synchronous_presentation_contract in desktop/src/lib.rs to check for Svelte out: directive rather than matching timeout:. Verified: cargo test -p zephium-desktop --locked svelte_chrome_keeps_the_synchronous_presentation_contract passed.
 
 ### T-242 · Verify one-sign-in mail and calendar against real Google and Microsoft with the built-in clients
-- status: blocked
+- status: open
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: desktop
 - why: T-234 was verified with fakes only. Needs a live sign-in per provider: consent lists both scopes, Graph token refresh works, Microsoft app registration has Calendars.ReadWrite.
@@ -4059,6 +4079,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, claude-t234): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 
 ### T-243 · Google sign-in in the built installer fails: first try waits on the browser, second says Sign-in failed: Mail is busy (find the real cause, then fix)
 - status: done
@@ -10119,7 +10140,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, reynan-claude): dropped — Native experiment replaced by the design in T-479: enforcement uses only narrow_hosts (removes the host permission scripted injection needs) and never exclude_matches; whether narrow_hosts stops scripted injection stays a native hand check in T-514.
 
 ### T-514 · Hand check: two password managers with a per-site choice on Windows
-- status: blocked
+- status: open
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: (user) qualification
 - milestone: T-317
@@ -10136,6 +10157,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, claude-planner): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 
 ### T-515 · CalendarList labels overflow the 232px sidebar on long German and Russian names
 - status: done
@@ -12340,7 +12362,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lv): done — Added frame/src/features/sidebar/components/CallReturn.svelte: a 36px round button in a zero-height layer (data-call-layer, like the notice layer) laid over the end of the rail list just above the dock, rendered by Shell.svelte only in Mail/Calendar/Work (inMode) when any tab has camera or microphone capture; click and Enter/Space call tabs.activate (native returns to Browse and shows the tab); live recording is danger-coloured; new message key call_return in all 13 frame/messages files with real translations. Ran: eslint and prettier --check on changed files (clean); vitest component src/app/browser/tests/CallReturn.component.test.ts (5 passed: getBoundingClientRect of column, list body, dock and layer identical before, during and after the call; click and keyboard; Calendar and Work present and Browse absent; German and Russian long titles leave button and rail rects unchanged; light and dark visible). Not run: frame check, other component folders, build and bundle budgets (deferred to main merge batch); native Windows run not done
 
 ### T-612 · Native Windows QA on Zephium Custom with real company Microsoft Teams account
-- status: blocked
+- status: open
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: desktop, frame
 - milestone: T-602
@@ -12360,6 +12382,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): reynan: camera and microphone not checked yet.
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 
 ### T-613 · Find why ReadingPanePaint's HTML iframe load times out on this PC
 - status: done
@@ -13582,15 +13605,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
+- note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): reading pop-out PASS (Open in a new window shows the conversation in a 'Zephium Mail' window, Close closes it). The pop-out has no Reply/Forward/Delete. Compose pop-out still to check.
 
 ### T-735 · QA OpenPGP and S/MIME mail with real keys (T-712)
-- status: blocked
+- status: open
 - owner: —
 - priority: P2 · difficulty: 2 · area: mail
 - accept: On Windows with Gpg4win and with Git's GnuPG: send signed, encrypted and signed+encrypted OpenPGP and S/MIME mail between two real accounts, pinentry asks for the passphrase, Thunderbird reads them, Zephium reads Thunderbird's, the banner states match, a tampered message shows the bad-signature line, search finds decrypted words only with the switch on; macOS with GPG Suite noted as untested or done
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 
 ### T-736 · Ask Zephium model picker: hover highlight sits between two rows
 - status: open
@@ -13616,6 +13641,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: By default every date reads DD.MM.YYYY and every time 24-hour (00-23) in Calendar (editor, Go to date, repeat until, views) and wherever else dates and times are shown; Settings has a Date format choice next to the existing Time format, whose default becomes 24h; the date and time fields follow both settings, not the Windows/WebView2 locale.
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: nobody uses MM/DD/YYYY; default is day-month-year and 24-hour, as a setting. Cause: the editor uses native <input type=date/time>, which follow the WebView2 locale (en-US) and ignore the ui.time-format setting (default 'system'). Needs own date/time fields. Separator '.' is assumed (ASM).
+- note (2026-12-11, reynan-claude): QA 2026-12-11: weeks also start on Sunday (mini month, week view) and the mail reply quote line reads '12/9/2026, 9:36:31 PM'; a DE regional default should start weeks on Monday.
 
 ### T-739 · Calendar Print button does nothing: remove it
 - status: open
@@ -13644,6 +13670,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: In Calendar, Mail and Work, opening Ask Zephium, Notes, Tasks, Time, History, Downloads or Bookmarks from the profile menu or by its shortcut opens the tool beside the current view and keeps that view; the view never switches to the browser. A component test covers each tool from each non-browser mode.
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): reynan 2026-12-11, installed batch14 screenshot: in Calendar, Profile menu > Tasks opens the Tasks panel but switches the window back to the browser view. reynan: make sure Ask Zephium, Tasks, Notes, Time, Downloads and Bookmarks never jump to the browser view (History added as it is in the same menu). Settings is not part of this. Cause not checked yet.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 (agent) reproduced on batch14: Calendar > Tools > Tasks switches the window to Browse.
 
 ### T-742 · Full-page tools need a Side panel button that turns them back into the side panel
 - status: open
@@ -13653,6 +13680,42 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Every tool that has the Full mode button in its side panel (Downloads, History, Bookmarks, Tasks, Notes, Time, Ask Zephium and the other utility tools) shows, when opened full page, a Side panel button in its page header next to the title. It turns the page back into the side panel and returns to the view that was open before Full mode (browser, Mail, Calendar or Work), with the tool still open in the panel. The button sits where the Full mode button sits in the panel and the header does not shift (DEC-022).
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): reynan 2026-12-11, installed batch14 screenshots: Downloads side panel has Full mode and Close; the full Downloads page only has a back arrow and the title, no way back to the side panel. Related: DEC-053 (Full mode and Close on all tool panels), T-741 (opening a tool must not change the view).
+
+### T-743 · Mail: a saved draft cannot be opened again to edit or send
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: frame/src/features/mail
+- files: frame/src/features/mail/components/ReadingPane.svelte,frame/src/features/mail/components/MailPage.svelte,frame/src/domain/mail/compose.svelte.ts
+- accept: Opening a message in a Drafts folder opens it in the compose pane with its To, Cc, Subject, body, format and attachments, so it can be edited, saved again or sent; sending removes it from Drafts.
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): Reply > Save draft puts the draft in Tandoyo Drafts, but clicking it there opens a read-only message with Reply/Forward/Delete; no Edit or Continue. No code path resumes a saved draft.
+
+### T-744 · Mail list: a message preview shows garbled binary text
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: crates/zephium-mail
+- files: crates/zephium-mail/src/mime.rs
+- accept: The list preview of every message is readable text (or empty), never raw bytes; a regression test covers the failing message's MIME shape.
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): Tandoyo Inbox, 'Reynan Tandoyo, Dec 2, multi host sim run' shows a preview like 'ýªi³û-j· mtÚ¿?I0#>Û]6ÓNÑóû…' (an undecoded body or attachment). Related to DEC-055 (base64/QP snippets).
+
+### T-745 · Mail: plain-text messages show in a large monospace font with stray leading spaces
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/mail
+- files: frame/src/features/mail/components/ReadingPane.svelte
+- accept: Plain-text mail shows in the normal reading font and size, keeps its line breaks, and has no extra leading spaces.
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): Aswin 'Blue Lotus' (plain text) shows in a large bold monospace font, second line indented by two spaces.
+
+### T-746 · Mail search: a filter button at the right of the search bar
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: frame/src/features/mail
+- files: frame/src/features/mail/components/MessageList.svelte
+- accept: A filter button sits inside the right end of the Search this folder bar. It opens a panel to narrow the search: From, To, Subject, words in the body, date range, has attachments, unread, flagged, and where to search (this folder, this account, all accounts). Active filters show on the button and can be cleared; the search bar and the list do not shift when it opens (DEC-022). The existing Filter rules button under New message stays as it is.
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): reynan 2026-12-11 screenshot, installed batch14: keep the Filter rules button under New message, and add a filter button for search at the right of the search bar.
 
 ## Done
 

@@ -124,8 +124,13 @@ Rule precedence, highest first:
 - **Never** run plain `pnpm build` to install. It creates the official
   identity (`app.zephium`), which overwrites the user's installed Zephium and
   its profile, and its updater pulls official releases.
-- **Never** launch, modify or read the installed Zephium in
-  `%LOCALAPPDATA%\Zephium` or its profile.
+- The app installed in `%LOCALAPPDATA%\Zephium` is Zephium Custom
+  (`app.zephium.custom`); there is no official Zephium on this machine.
+  Agents may launch and drive it for QA, where the person is already signed
+  in (DEC-076; this overrides CONTRIBUTING.md's "do not test against an
+  installed Zephium"). Never enter credentials or 2FA, never delete its
+  profile data, and send mail or accept invitations only to or from the
+  person's own address.
 - Toolchain: Rust `1.95.0`, Node `24.18.x`, pnpm `11.17.0`. Use only these
   pinned versions.
 - Windows execution: run CLI tools through `cmd /c …`, run Python with `-u`,
