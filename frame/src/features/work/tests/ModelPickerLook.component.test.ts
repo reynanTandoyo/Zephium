@@ -29,10 +29,12 @@ vi.mock("$shared/ipc/bindings", async () => {
       missing_roles: (native.ready ? [] : ["lead"]) as WorkModelRole[],
       fault: null,
     })),
-    workSetModelEffort: vi.fn(async (_profile: string, effort: WorkModelReasoning | null) => {
-      native.view = { ...native.view, effort };
-      return native.view;
-    }),
+    workSetModelEffort: vi.fn(
+      async (_profile: string, _role: WorkModelRole, effort: WorkModelReasoning | null) => {
+        native.view = { ...native.view, effort };
+        return native.view;
+      },
+    ),
     workMoreModels: vi.fn(async (_profile: string, provider: WorkModelProvider) => ({
       provider,
       entries: [],

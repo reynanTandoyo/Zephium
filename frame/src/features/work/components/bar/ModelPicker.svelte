@@ -184,13 +184,18 @@
   /** The effort the person last set while the menu is open, ahead of Rust's answer. */
   let intent = $state<WorkModelReasoning | null>(null);
   const levels = $derived(currentGroup ? currentGroup.levels : effortLevels(models, chosen));
+  /**
+   * The level Rust holds for this picker's own role: the lead's for Work, the page
+   * model's for the Ask panel. Never the other role's, which may take no level at all.
+   */
+  const held = $derived<WorkModelReasoning | null>(
+    (role === "page" ? models?.page_effort : models?.effort) ?? null,
+  );
   const effort = $derived<WorkModelReasoning | null>(
     currentGroup
       ? (currentGroup.activeLevel ?? levels[0] ?? null)
       : levels.length
-        ? intent
-          ? nearestEffort(levels, intent)
-          : (models?.effort ?? null)
+        ? nearestEffort(levels, intent ?? held ?? "medium")
         : null,
   );
 
@@ -322,9 +327,9 @@
     if (sending) return;
     sending = true;
     try {
-      while (session && wanted && wanted !== models?.effort) {
+      while (session && wanted && wanted !== held) {
         const asked: WorkModelReasoning = wanted;
-        if (!(await session.setEffort(asked))) {
+        if (!(await session.setEffort(role, asked))) {
           if (session.busy) {
             await new Promise((done) => setTimeout(done, 60));
             continue;

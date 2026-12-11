@@ -131,9 +131,9 @@ export class ModelsSession {
     return this.act(`choose:${role}`, () => commands.workChooseModel(this.profile, role, id));
   }
 
-  /** The lead's effort for this profile; null returns it to each model's default. */
-  setEffort(effort: WorkModelReasoning | null) {
-    return this.act("effort", () => commands.workSetModelEffort(this.profile, effort));
+  /** The effort of the lead (Work) or the page model (the Ask panel) for this profile; null returns it to each model's default. */
+  setEffort(role: WorkModelRole, effort: WorkModelReasoning | null) {
+    return this.act("effort", () => commands.workSetModelEffort(this.profile, role, effort));
   }
 
   /** The key goes straight to Rust, which checks it with the provider first. */

@@ -213,6 +213,10 @@ export function models(options: {
   lead?: string | null;
   chosen?: string | null;
   effort?: WorkModelReasoning;
+  /** The model the Ask panel runs (the page role), chosen or defaulted. */
+  page?: string | null;
+  /** The effort the page model runs at; its default when left out. */
+  pageEffort?: WorkModelReasoning;
   /** The AI apps' scan; an app left out is not installed. */
   apps?: Partial<Record<WorkAiAppIdV1, WorkAiAppStateV1>>;
 }): WorkModelsV1 {
@@ -220,13 +224,14 @@ export function models(options: {
     .map((item) => ({ id: item.id, levels: levels(item) }))
     .filter((row) => row.levels.length);
   const lead = efforts.find((row) => row.id === options.lead)?.levels;
+  const pageLevels = efforts.find((row) => row.id === options.page)?.levels;
   // The view carries only what the picker reads; the hosted block it once had is gone.
   return {
     version: 1,
     profile: PROFILE,
     entries: builtin,
-    chosen: { lead: options.chosen ?? null, page: null, light: null },
-    effective: { lead: options.lead ?? null, page: null, light: null },
+    chosen: { lead: options.chosen ?? null, page: options.page ?? null, light: null },
+    effective: { lead: options.lead ?? null, page: options.page ?? null, light: null },
     providers: (
       [
         "claude_code",
@@ -257,6 +262,12 @@ export function models(options: {
     effort: lead?.length
       ? (options.effort ??
         (lead.includes("medium") ? "medium" : (lead.find((level) => level !== "low") ?? null)))
+      : null,
+    page_effort: pageLevels?.length
+      ? (options.pageEffort ??
+        (pageLevels.includes("medium")
+          ? "medium"
+          : (pageLevels.find((level) => level !== "low") ?? null)))
       : null,
   } as WorkModelsV1;
 }

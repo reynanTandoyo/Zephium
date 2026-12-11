@@ -858,7 +858,7 @@ async fn body(reply: &Reply) -> End {
     reply.note(format_args!(
         "start model={} effort={:?} tools={} attachments={} suggestion={:?}",
         model.entry.id,
-        model.effort.map(super::sidebar_effort),
+        model.effort,
         model.entry.supports.tools,
         reply.attachments.len(),
         reply.suggestion
@@ -922,10 +922,7 @@ async fn body(reply: &Reply) -> End {
             tools: tools.clone(),
             messages: messages.clone(),
             max_output_tokens: prompt::MAX_OUTPUT_TOKENS.min(model.entry.max_output.max(8_192)),
-            reasoning: model
-                .effort
-                .filter(|_| model.entry.supports.reasoning)
-                .map(super::sidebar_effort),
+            reasoning: model.effort.filter(|_| model.entry.supports.reasoning),
             native_search: false,
             parallel_tools: false,
             tool_choice: WorkModelToolChoice::Auto,

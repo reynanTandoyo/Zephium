@@ -282,8 +282,9 @@ test("the effort shows in a word, and opens a dropdown to set it", async () => {
   await page.viewport(1200, 800);
   native.ready.mockImplementation(ready(true));
   native.read.mockResolvedValue(view("claude-code/sonnet"));
-  native.effort.mockImplementation(async (_profile: string, effort: WorkModelReasoning) =>
-    view("claude-code/sonnet", null, effort),
+  native.effort.mockImplementation(
+    async (_profile: string, _role: string, effort: WorkModelReasoning) =>
+      view("claude-code/sonnet", null, effort),
   );
   const screen = await render(ModelPicker, { profile: PROFILE, onsettings: vi.fn() });
   await screen.getByRole("button", { name: /Model: Claude Code · Sonnet, Medium effort/u }).click();
@@ -296,7 +297,7 @@ test("the effort shows in a word, and opens a dropdown to set it", async () => {
     .element(page.getByRole("menuitemradio", { name: "Medium" }))
     .toHaveAttribute("aria-checked", "true");
   await page.getByRole("menuitemradio", { name: "Max" }).click();
-  expect(native.effort).toHaveBeenLastCalledWith(PROFILE, "max");
+  expect(native.effort).toHaveBeenLastCalledWith(PROFILE, "lead", "max");
   await expect
     .element(screen.getByRole("button", { name: /Model: Claude Code · Sonnet, Max effort/u }))
     .toBeInTheDocument();

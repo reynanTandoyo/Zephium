@@ -780,7 +780,7 @@ mod product {
                     zephium_app::work_models::resolve_entry(*profile, WorkModelRole::Page)
                         .await
                         .ok()?;
-                let effort = zephium_app::work_models::lead_effort(*profile, &entry);
+                let effort = zephium_app::work_models::page_effort(*profile, &entry);
                 Some(ModelChoice { entry, effort })
             })
         }
@@ -791,7 +791,7 @@ mod product {
             Box::pin(async move {
                 let (entry, client) =
                     zephium_app::work_models::resolve_entry(*profile, WorkModelRole::Page).await?;
-                let effort = zephium_app::work_models::lead_effort(*profile, &entry);
+                let effort = zephium_app::work_models::page_effort(*profile, &entry);
                 Ok(ResolvedModel {
                     entry,
                     effort,
