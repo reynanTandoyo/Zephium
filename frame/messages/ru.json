@@ -4101,6 +4101,7 @@
   "mail_problem_too_large": "Вложения вместе слишком велики.",
   "mail_problem_attachment_too_large": "Этот файл слишком велик для вложения.",
   "mail_send_failed": "Сообщение не отправлено: {reason}",
+  "mail_save_failed": "Черновик не сохранён: {reason}",
   "mail_send_unknown": "Сервер не ответил. Сообщение могло быть отправлено: проверьте «Отправленные», прежде чем повторять.",
   "mail_error_invalid_input": "Проверьте данные и повторите попытку.",
   "mail_error_not_found": "Не найдено на сервере.",

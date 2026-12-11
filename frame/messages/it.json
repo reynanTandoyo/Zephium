@@ -4101,6 +4101,7 @@
   "mail_problem_too_large": "Gli allegati insieme sono troppo grandi.",
   "mail_problem_attachment_too_large": "Quel file è troppo grande per essere allegato.",
   "mail_send_failed": "Il messaggio non è stato inviato: {reason}",
+  "mail_save_failed": "La bozza non è stata salvata: {reason}",
   "mail_send_unknown": "Il server non ha risposto. Il messaggio potrebbe essere stato inviato: controlla Inviata prima di riprovare.",
   "mail_error_invalid_input": "Controlla i dati e riprova.",
   "mail_error_not_found": "Non trovato sul server.",

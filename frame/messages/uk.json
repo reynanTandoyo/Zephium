@@ -4101,6 +4101,7 @@
   "mail_problem_too_large": "Вкладення разом завеликі.",
   "mail_problem_attachment_too_large": "Цей файл завеликий для вкладення.",
   "mail_send_failed": "Повідомлення не надіслано: {reason}",
+  "mail_save_failed": "Чернетку не збережено: {reason}",
   "mail_send_unknown": "Сервер не відповів. Повідомлення могло бути надіслано: перевірте «Надіслані», перш ніж повторювати.",
   "mail_error_invalid_input": "Перевірте дані й повторіть спробу.",
   "mail_error_not_found": "Не знайдено на сервері.",

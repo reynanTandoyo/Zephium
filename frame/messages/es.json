@@ -4101,6 +4101,7 @@
   "mail_problem_too_large": "Los adjuntos son demasiado grandes en conjunto.",
   "mail_problem_attachment_too_large": "Ese archivo es demasiado grande para adjuntarlo.",
   "mail_send_failed": "El mensaje no se envió: {reason}",
+  "mail_save_failed": "El borrador no se guardó: {reason}",
   "mail_send_unknown": "El servidor no respondió. Puede que el mensaje se haya enviado: revisa Enviados antes de reintentar.",
   "mail_error_invalid_input": "Revisa los datos e inténtalo de nuevo.",
   "mail_error_not_found": "No se encontró en el servidor.",

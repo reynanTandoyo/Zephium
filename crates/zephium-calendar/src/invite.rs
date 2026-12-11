@@ -17,6 +17,10 @@ pub const MAX_INVITATION_BYTES: usize = 1024 * 1024;
 pub const MAX_DESCRIPTION_CHARS: usize = 4_000;
 /// Most own addresses considered when matching an attendee.
 pub const MAX_OWN_ADDRESSES: usize = 50;
+/// Most signed To and Cc addresses compared with the user's own (T-749).
+pub const MAX_SIGNED_RECIPIENTS: usize = 200;
+/// Where Google's secondary (group) calendars have their addresses (T-749).
+pub const GOOGLE_GROUP_CALENDAR_DOMAIN: &str = "group.calendar.google.com";
 /// Content type of a REPLY part.
 pub const REPLY_CONTENT_TYPE: &str = "text/calendar; method=REPLY; charset=UTF-8";
 
@@ -210,6 +214,44 @@ impl Invitation {
                         .all(|item| all_are(&normalize_address(&item.person.email)))
             }
         }
+    }
+
+    /// Fork (T-749, DEC-078): an invitation Google sent for an event on one of
+    /// the sender's secondary calendars names that calendar
+    /// (`…@group.calendar.google.com`) as ORGANIZER while the mail comes from
+    /// the owner's address, so [`Self::sender_matches`] fails. Such a REQUEST
+    /// or CANCEL is believed when the caller checked that the message carries
+    /// a valid DKIM signature with `d=google.com` (only Google's mail system
+    /// can make one) and `signed_recipients` are the To and Cc addresses that
+    /// signature covers: one of them must be one of `own`, so a genuine
+    /// Google message sent to someone else (a CANCEL that removed only that
+    /// person, say) cannot be replayed to the user.
+    pub fn vouched_by_google(&self, signed_recipients: &[String], own: &[String]) -> bool {
+        if !matches!(self.method, ItipMethod::Request | ItipMethod::Cancel)
+            || !self.google_group_calendar_organizer()
+        {
+            return false;
+        }
+        let own = own_set(own);
+        !own.is_empty()
+            && signed_recipients
+                .iter()
+                .take(MAX_SIGNED_RECIPIENTS)
+                .any(|address| own.contains(&normalize_address(address)))
+    }
+
+    /// The ORGANIZER is a Google group calendar: a non-empty local part at
+    /// exactly `group.calendar.google.com`.
+    pub fn google_group_calendar_organizer(&self) -> bool {
+        self.event.organizer.as_ref().is_some_and(|organizer| {
+            normalize_address(&organizer.email)
+                .rsplit_once('@')
+                .is_some_and(|(local, domain)| {
+                    !local.is_empty()
+                        && !local.contains(['@', ' ', '<', '>'])
+                        && domain == GOOGLE_GROUP_CALENDAR_DOMAIN
+                })
+        })
     }
 
     /// `true` when the organizer is one of `own`.

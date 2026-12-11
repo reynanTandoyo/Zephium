@@ -4101,6 +4101,7 @@
   "mail_problem_too_large": "Die Anhänge sind zusammen zu groß.",
   "mail_problem_attachment_too_large": "Diese Datei ist zu groß zum Anhängen.",
   "mail_send_failed": "Die Nachricht wurde nicht gesendet: {reason}",
+  "mail_save_failed": "Der Entwurf wurde nicht gespeichert: {reason}",
   "mail_send_unknown": "Der Server hat nicht geantwortet. Die Nachricht wurde möglicherweise gesendet. Prüfen Sie den Ordner „Gesendet“, bevor Sie es erneut versuchen.",
   "mail_error_invalid_input": "Prüfen Sie die Angaben und versuchen Sie es erneut.",
   "mail_error_not_found": "Auf dem Server nicht gefunden.",

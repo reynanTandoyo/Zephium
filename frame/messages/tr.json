@@ -4101,6 +4101,7 @@
   "mail_problem_too_large": "Ekler birlikte çok büyük.",
   "mail_problem_attachment_too_large": "Bu dosya eklenemeyecek kadar büyük.",
   "mail_send_failed": "İleti gönderilemedi: {reason}",
+  "mail_save_failed": "Taslak kaydedilmedi: {reason}",
   "mail_send_unknown": "Sunucu yanıt vermedi. İleti gönderilmiş olabilir; yeniden denemeden önce Gönderilenler'i kontrol edin.",
   "mail_error_invalid_input": "Bilgileri denetleyip yeniden deneyin.",
   "mail_error_not_found": "Sunucuda bulunamadı.",

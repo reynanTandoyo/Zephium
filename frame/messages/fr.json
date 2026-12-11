@@ -4101,6 +4101,7 @@
   "mail_problem_too_large": "Les pièces jointes sont trop volumineuses ensemble.",
   "mail_problem_attachment_too_large": "Ce fichier est trop volumineux pour être joint.",
   "mail_send_failed": "Le message n'a pas été envoyé : {reason}",
+  "mail_save_failed": "Le brouillon n'a pas été enregistré : {reason}",
   "mail_send_unknown": "Le serveur n'a pas répondu. Le message a peut-être été envoyé : vérifiez Envoyés avant de réessayer.",
   "mail_error_invalid_input": "Vérifiez les informations et réessayez.",
   "mail_error_not_found": "Introuvable sur le serveur.",

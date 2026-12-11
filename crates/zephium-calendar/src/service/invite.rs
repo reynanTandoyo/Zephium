@@ -130,6 +130,11 @@ pub struct CalendarInvitationV1 {
     /// existing copy, else the first writable CalDAV calendar, or else the
     /// first writable Google or Microsoft calendar.
     pub suggested_calendar: Option<String>,
+    /// Fork (T-749): the message may be believed: its From is the organizer
+    /// (or the attendee that answers), or Google vouched for it with a DKIM
+    /// signature (DEC-078). Set by the desktop; without it the other
+    /// `calendar_invitation_*` commands refuse the invitation.
+    pub sender_verified: bool,
 }
 
 /// The REPLY for the mail side to send, and what the answer did to the
@@ -292,6 +297,7 @@ impl CalendarService {
                 && own_index.is_some(),
             existing,
             suggested_calendar,
+            sender_verified: false,
         }
     }
 

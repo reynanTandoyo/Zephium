@@ -4101,6 +4101,7 @@
   "mail_problem_too_large": "附件總大小過大。",
   "mail_problem_attachment_too_large": "該檔案過大，無法加入附件。",
   "mail_send_failed": "郵件未傳送：{reason}",
+  "mail_save_failed": "草稿未儲存：{reason}",
   "mail_send_unknown": "伺服器沒有回應。郵件可能已經送出，請先查看寄件備份再重試。",
   "mail_error_invalid_input": "請檢查輸入內容後再試。",
   "mail_error_not_found": "在伺服器上找不到。",
