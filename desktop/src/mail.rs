@@ -4297,6 +4297,66 @@ pub(crate) async fn mail_attachment_preview(
     outcome.map_err(Into::into)
 }
 
+/// Largest file a draft taken up again carries back into the message: the
+/// same per-file cap the compose pane has for a file the person attaches.
+const MAX_DRAFT_ATTACHMENT_BYTES: usize = 15 * 1024 * 1024;
+
+/// Fork (T-743): one attachment of a stored draft, read back so the draft can
+/// be written on and sent again with it. Bounded like a newly attached file.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_draft_attachment(
+    caller: WebviewWindow,
+    account: String,
+    folder: String,
+    uid: u32,
+    part: u32,
+) -> Reply<MailOutgoingAttachmentV1> {
+    use base64::Engine as _;
+    let _permit = gate(&caller, "mail_draft_attachment")?;
+    let outcome = async {
+        folder_path_input(&folder)?;
+        let account = load_account(&account).await?;
+        let (info, bytes) = runtime()
+            .engine
+            .attachment(&account, &folder, uid, part)
+            .await?;
+        draft_attachment(&info.filename, &info.content_type, &bytes).map(
+            |(filename, content_type)| MailOutgoingAttachmentV1 {
+                filename,
+                content_type,
+                data_base64: base64::engine::general_purpose::STANDARD.encode(&bytes),
+            },
+        )
+    }
+    .await;
+    log("draft_attachment", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// The name and type a draft's attachment goes back into the message with,
+/// or why it cannot: too large for a compose attachment.
+fn draft_attachment(
+    filename: &str,
+    content_type: &str,
+    bytes: &[u8],
+) -> Result<(String, String), MailError> {
+    if bytes.len() > MAX_DRAFT_ATTACHMENT_BYTES {
+        return Err(MailError::TooLarge);
+    }
+    let filename = if filename.trim().is_empty() {
+        "attachment".to_owned()
+    } else {
+        filename.to_owned()
+    };
+    let content_type = if content_type.trim().is_empty() {
+        "application/octet-stream".to_owned()
+    } else {
+        content_type.to_owned()
+    };
+    Ok((filename, content_type))
+}
+
 fn write_attachment(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let parent = path
@@ -5355,6 +5415,26 @@ pub(crate) async fn mail_watch_folder(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_draft_attachment_goes_back_with_a_name_and_type_within_the_compose_cap() {
+        assert_eq!(
+            draft_attachment("report.pdf", "application/pdf", b"%PDF").unwrap(),
+            ("report.pdf".to_owned(), "application/pdf".to_owned())
+        );
+        assert_eq!(
+            draft_attachment(" ", "", b"x").unwrap(),
+            (
+                "attachment".to_owned(),
+                "application/octet-stream".to_owned()
+            )
+        );
+        let big = vec![0_u8; MAX_DRAFT_ATTACHMENT_BYTES + 1];
+        assert!(matches!(
+            draft_attachment("big.bin", "application/octet-stream", &big),
+            Err(MailError::TooLarge)
+        ));
+    }
 
     fn folder(path: &str, uid_next: u32, unread: u32, total: u32) -> mail::Folder {
         mail::Folder {

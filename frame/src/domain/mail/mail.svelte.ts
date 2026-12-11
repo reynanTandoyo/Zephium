@@ -30,7 +30,13 @@ import {
   type MailFailure,
   type MailOutcome,
 } from "./call";
-import { composeFor, signatureText, withSignature, type ComposeMode } from "./compose";
+import {
+  composeFor,
+  draftCompose,
+  signatureText,
+  withSignature,
+  type ComposeMode,
+} from "./compose";
 import { ComposeSession } from "./compose.svelte";
 import { rowKey, ThreadIndex, type MailRow, type MailThread } from "./thread";
 import { formatAddresses } from "./address";
@@ -1964,6 +1970,34 @@ export class MailStore {
     this.compose = null;
     if (!current) return;
     void current.flush().finally(() => current.dispose());
+  }
+
+  /** Whether `folder` is the account's Drafts folder. */
+  isDrafts(account: string, folder: string): boolean {
+    return this.roleFolder(account, "drafts")?.path === folder;
+  }
+
+  /**
+   * Takes a stored draft up again to write on, save or send (T-743): its
+   * fields, format and attachments go into the compose pane, and its copy in
+   * Drafts is the one the next save replaces and sending removes.
+   */
+  async resumeDraft(row: MailRow): Promise<boolean> {
+    if (this.open?.row.key !== row.key || this.open.state !== "ready") await this.openRow(row);
+    const current = this.open;
+    if (current?.row.key !== row.key || current.state !== "ready" || !current.body) return false;
+    const body = current.body;
+    this.closeCompose();
+    const session = ComposeSession.resume(draftCompose(row.account, body), () => this.accounts);
+    this.compose = session;
+    this.open = null;
+    for (const attachment of body.attachments) {
+      if (attachment.inline) continue;
+      if (this.compose !== session) return false;
+      await session.attachStored(row.folder, row.message.uid, attachment.part);
+    }
+    session.saved = true;
+    return this.compose === session;
   }
 
   /** A mail window (T-714) goes on with a message handed over from Mail. */

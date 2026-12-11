@@ -1,6 +1,13 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { parseAddresses } from "../address";
-import { buildDraft, composeFor, signatureText, swapSignature, withSignature } from "../compose";
+import {
+  buildDraft,
+  composeFor,
+  draftCompose,
+  signatureText,
+  swapSignature,
+  withSignature,
+} from "../compose";
 import { account, message } from "./fixtures";
 
 const host = vi.hoisted(() => ({
@@ -357,4 +364,46 @@ test("Send later stores the message for its time and removes the draft copy", as
   expect(await refused.schedule(at)).toBe(false);
   expect(refused.state).toBe("failed");
   expect(refused.failure).toBe("too_large");
+});
+
+test("a stored draft goes back to the compose pane as written, plain unless it has its own HTML", () => {
+  const header = message(9, {
+    subject: "Plan",
+    to: [{ name: "Bob", email: "bob@example.com" }],
+    cc: [],
+    in_reply_to: "<orig@x>",
+    references: ["<orig@x>"],
+  });
+  const body = {
+    header,
+    reply_to: [],
+    text: "Hi Bob,\r\n\r\nsee you & bye",
+    html: "<html><body>Hi Bob,<br/><br/>see you &amp; bye</body></html>",
+    truncated: false,
+    attachments: [],
+    inline_images: [],
+    invitations: [],
+  };
+  const plain = draftCompose("a1", body);
+  expect(plain).toMatchObject({
+    account: "a1",
+    subject: "Plan",
+    text: "Hi Bob,\n\nsee you & bye",
+    format: "plain",
+    html: null,
+    in_reply_to: "<orig@x>",
+    references: ["<orig@x>"],
+    draft_id: "<m9@x>",
+  });
+  expect(plain.to).toContain("bob@example.com");
+
+  const rich = draftCompose("a1", {
+    ...body,
+    html: "<p>Hi <b>Bob</b>,</p><p>see you &amp; bye</p><p>PS: bring the plan</p>",
+  });
+  expect(rich.format).toBe("rich");
+  expect(rich.html).toContain("<b>Bob</b>");
+
+  const htmlOnly = draftCompose("a1", { ...body, text: null, html: "<p>Only <i>HTML</i></p>" });
+  expect(htmlOnly).toMatchObject({ format: "rich", text: "Only HTML" });
 });

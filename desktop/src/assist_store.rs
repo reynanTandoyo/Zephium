@@ -318,7 +318,14 @@ mod tests {
         for index in 0..8 {
             let id = format!("chat-{index}");
             assert_eq!(
-                sessions.save(&profile, &id, "space", &format!("Chat {index}"), 0, &bodies(2)),
+                sessions.save(
+                    &profile,
+                    &id,
+                    "space",
+                    &format!("Chat {index}"),
+                    0,
+                    &bodies(2)
+                ),
                 SaveResult::Saved
             );
         }

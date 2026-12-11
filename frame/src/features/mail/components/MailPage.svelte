@@ -294,7 +294,13 @@
   }
 
   function openThread(thread: MailThread) {
-    void store.openRow(thread.latest);
+    const row = thread.latest;
+    // A draft opens to be written on, saved again or sent (T-743).
+    if (store.isDrafts(row.account, row.folder)) {
+      void store.resumeDraft(row);
+      return;
+    }
+    void store.openRow(row);
     store.closeCompose();
   }
 

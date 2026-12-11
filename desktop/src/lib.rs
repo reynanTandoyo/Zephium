@@ -98,6 +98,7 @@ mod assist_store;
 mod assist_tools;
 mod assist_v2;
 mod calendar;
+mod frame_print;
 #[cfg(target_os = "linux")]
 mod linux_global_shortcuts;
 #[cfg(any(target_os = "linux", test))]
@@ -108,7 +109,6 @@ mod linux_shortcut_portal;
 mod linux_x11_shortcut;
 mod login_item;
 mod mail;
-mod frame_print;
 mod mail_window;
 mod material;
 mod media;
@@ -2073,6 +2073,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail::mail_attachment,
             mail::mail_save_attachments,
             mail::mail_attachment_preview,
+            mail::mail_draft_attachment,
             mail::mail_export_eml,
             mail::mail_set_flags,
             mail::mail_move,

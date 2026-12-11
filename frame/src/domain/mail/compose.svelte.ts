@@ -277,6 +277,33 @@ export class ComposeSession {
     return true;
   }
 
+  /**
+   * Carries one attachment of the stored draft this message goes on from
+   * back into it (T-743). It is the stored copy's own, so the message stays
+   * as saved: no autosave follows.
+   */
+  async attachStored(folder: string, uid: number, part: number): Promise<boolean> {
+    const outcome = await callMail(
+      () => commands.mailDraftAttachment(this.account, folder, uid, part),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok !== true) {
+      if (outcome.ok === false && outcome.error === "too_large") {
+        this.problem = "attachment_too_large";
+      }
+      return false;
+    }
+    const { filename, content_type, data_base64 } = outcome.value;
+    const size = base64Size(data_base64);
+    if (!this.fits(size)) return false;
+    this.attachments = [
+      ...this.attachments,
+      { filename: safeFilename(filename), content_type, data_base64, size },
+    ];
+    return true;
+  }
+
   detach(index: number) {
     this.attachments = this.attachments.filter((_, at) => at !== index);
     this.edited();
