@@ -605,7 +605,7 @@ fn json_request(method: Method, url: Url, body: &Value, etag: Option<&str>) -> R
 }
 
 fn single_item(response: &HttpResponse) -> Result<Vec<Item>> {
-    check_status(response.status)?;
+    checked("write", response)?;
     let value: Value = parse_json(response)?;
     parse_event(&value)
         .map(|item| vec![item])
@@ -786,12 +786,63 @@ fn person_json(person: &Person, include_response: bool) -> Value {
     obj
 }
 
+/// Checks a response's status (T-748). A failure is written to the
+/// diagnostic log with `op`, the status and Google's own reason code, and a
+/// `400 Bad Request` means Google refused what was sent, not that it broke.
+fn checked(op: &'static str, response: &HttpResponse) -> Result<()> {
+    if (200..300).contains(&response.status) {
+        return Ok(());
+    }
+    let reason = serde_json::from_slice::<Value>(&response.body)
+        .ok()
+        .and_then(|value| {
+            value
+                .pointer("/error/errors/0/reason")
+                .and_then(Value::as_str)
+                .map(|reason| crate::diagnostics::reason_code(reason).to_owned())
+        })
+        .unwrap_or_else(|| "-".to_owned());
+    crate::diagnostics::note(format_args!(
+        "calendar: google op={op} status={} reason={reason}",
+        response.status
+    ));
+    if response.status == 400 {
+        return Err(CalendarError::InvalidInput);
+    }
+    check_status(response.status)
+}
+
+/// Google's copy of an event in one calendar, found by its `iCalUID`.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct GoogleCopy {
+    /// The provider id.
+    pub id: String,
+    /// True when this calendar is the event's organizer (`organizer.self`):
+    /// the copy is the organizer's own, not an invited one.
+    pub organizer_self: bool,
+    /// The address of the attendee this calendar stands for
+    /// (`attendees[].self`), when it is one.
+    pub self_email: Option<String>,
+}
+
 /// Finds the provider id of an active event with `uid` (`iCalUID`), if any.
 pub async fn find_by_ical_uid(
     api: &Api<'_>,
     calendar_url: &str,
     uid: &str,
 ) -> Result<Option<String>> {
+    Ok(find_copy_by_ical_uid(api, calendar_url, uid)
+        .await?
+        .map(|copy| copy.id))
+}
+
+/// Finds this calendar's active copy of the event with `uid` (`iCalUID`),
+/// with whose copy it is (T-748).
+pub async fn find_copy_by_ical_uid(
+    api: &Api<'_>,
+    calendar_url: &str,
+    uid: &str,
+) -> Result<Option<GoogleCopy>> {
     if !id_ok(uid) {
         return Err(CalendarError::InvalidInput);
     }
@@ -805,14 +856,27 @@ pub async fn find_by_ical_uid(
     let response = api
         .call(HttpRequest::new(Method::Get, url).header("accept", "application/json"))
         .await?;
-    check_status(response.status)?;
+    checked("find", &response)?;
     let page: EventsPage = parse_json(&response)?;
-    Ok(page
-        .items
-        .iter()
-        .filter_map(|value| value.get("id").and_then(Value::as_str))
-        .find(|id| id_ok(id))
-        .map(str::to_owned))
+    Ok(page.items.iter().find_map(|value| {
+        let id = value
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| id_ok(id))?;
+        let is_self = |person: &Value| person.get("self").and_then(Value::as_bool) == Some(true);
+        let self_email = value
+            .get("attendees")
+            .and_then(Value::as_array)
+            .and_then(|attendees| attendees.iter().find(|person| is_self(person)))
+            .and_then(|person| person.get("email").and_then(Value::as_str))
+            .filter(|email| email.len() <= 320 && !email.chars().any(char::is_control))
+            .map(str::to_owned);
+        Some(GoogleCopy {
+            id: id.to_owned(),
+            organizer_self: value.get("organizer").is_some_and(is_self),
+            self_email,
+        })
+    }))
 }
 
 /// Imports an invited event under its organizer `iCalUID` without sending

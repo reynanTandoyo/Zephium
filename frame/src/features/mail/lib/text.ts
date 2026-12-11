@@ -1,6 +1,7 @@
 import type { MailFolderV1 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
 import { timeOptions } from "$domain/time";
+import type { CalendarFailure } from "$shared/lib/native-call";
 
 // The failure words live with the shared account form (T-234) and are re-exported for Mail.
 export { reasonText } from "$features/accounts";
@@ -69,3 +70,35 @@ export function formatSize(bytes: number): string {
 
 /** A tooltip that names the action and its key. */
 export const tip = (label: string, keys: string) => m.mail_tip({ label, keys });
+
+/** Why an invitation answer could not change the calendar, in words (T-748). */
+export function calendarFailureText(error: CalendarFailure): string {
+  switch (error) {
+    case "network":
+    case "timeout":
+    case "server":
+    case "not_found":
+      return m.calendar_fault_network();
+    case "unauthorized":
+    case "forbidden":
+    case "credentials":
+      return m.calendar_fault_auth();
+    case "conflict":
+      return m.calendar_fault_conflict();
+    case "insecure":
+      return m.calendar_fault_insecure();
+    case "invalid_input":
+    case "too_large":
+    case "limit":
+    case "parse":
+      return m.calendar_fault_invalid();
+    case "read_only":
+      return m.calendar_read_only_note();
+    case "storage":
+      return m.calendar_fault_storage();
+    case "unsupported":
+      return m.calendar_fault_unsupported();
+    case "unavailable":
+      return m.calendar_fault_unavailable();
+  }
+}

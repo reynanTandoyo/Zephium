@@ -251,7 +251,18 @@ test("a calendar refusal is shown and nothing is sent", async () => {
   await page.getByRole("button", { name: "Accept" }).click();
   await expect
     .element(page.getByRole("alert"))
-    .toHaveTextContent(/could not be updated \(read_only\)/u);
+    .toHaveTextContent(/could not be updated \(read_only\)\. This calendar is read-only\./u);
+  expect(native.send).not.toHaveBeenCalled();
+});
+
+test("a refused calendar change names its cause in words (T-748)", async () => {
+  setup();
+  native.respond.mockResolvedValue(failed("invalid_input"));
+  render(InvitationList, { sources: [source()] });
+  await page.getByRole("button", { name: "Accept" }).click();
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent(/could not be updated \(invalid_input\)\. The input is not valid/u);
   expect(native.send).not.toHaveBeenCalled();
 });
 
