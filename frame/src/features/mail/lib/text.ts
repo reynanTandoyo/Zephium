@@ -1,6 +1,6 @@
 import type { MailFolderV1 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
-import { dateLocale, formatClock, formatDate, timeOptions } from "$domain/time";
+import { dateLocale, formatDate, timeOptions } from "$domain/time";
 import type { CalendarFailure } from "$shared/lib/native-call";
 
 // The failure words live with the shared account form (T-234) and are re-exported for Mail.
@@ -37,7 +37,10 @@ const sameDay = (a: Date, b: Date) =>
 export function formatWhen(seconds: number | null, now = new Date()): string {
   if (seconds === null) return "";
   const date = new Date(seconds * 1000);
-  if (sameDay(date, now)) return formatClock(date);
+  if (sameDay(date, now))
+    return new Intl.DateTimeFormat(undefined, { timeStyle: "short", ...timeOptions() }).format(
+      date,
+    );
   // Day and month in the order the date format puts them (T-738).
   if (date.getFullYear() === now.getFullYear()) {
     return new Intl.DateTimeFormat(dateLocale(), { month: "short", day: "numeric" }).format(date);

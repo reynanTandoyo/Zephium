@@ -56,7 +56,11 @@ test("the start date is picked from the field's own month, not the WebView's (T-
   await screen.getByRole("button", { name: "Choose a date" }).first().click();
   const month = screen.getByRole("dialog", { name: "Choose a date" });
   await expect.element(month).toBeVisible();
-  await month.getByRole("button", { name: /20, 2026|20 November 2026|November 20/u }).click();
+  // English with day-first dates names the days as en-GB does.
+  const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "full" }).format(
+    new Date(2026, 10, 20),
+  );
+  await month.getByRole("button", { name: day, exact: true }).click();
   await expect.element(month).not.toBeInTheDocument();
   await expect.element(start).toHaveValue("20.11.2026");
   await expect.element(screen.getByLabelText("End date")).toHaveValue("20.11.2026");

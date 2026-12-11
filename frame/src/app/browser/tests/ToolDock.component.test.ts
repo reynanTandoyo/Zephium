@@ -141,11 +141,13 @@ for (const view of MODES) {
         .poll(() => sheet(screen.container, "downloads"), { timeout: 8000 })
         .not.toBeNull();
       // Full mode gives the window to the page, remembering the mode it was opened over.
-      const full = sheet(screen.container, "downloads")!.querySelector<HTMLElement>(
-        `[aria-label="${m.tool_open_full()}"]`,
-      );
-      expect(full).not.toBeNull();
-      await userEvent.click(full!);
+      // The tool's own panel loads lazily inside the sheet.
+      const fullButton = () =>
+        sheet(screen.container, "downloads")?.querySelector<HTMLElement>(
+          `[aria-label="${m.tool_open_full()}"]`,
+        ) ?? null;
+      await expect.poll(fullButton, { timeout: 8000 }).not.toBeNull();
+      await userEvent.click(fullButton()!);
       await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe("downloads");
       expect(toolHost.activeTool()).toBeNull();
       await expect.poll(() => sidePanelButton(screen.container), { timeout: 8000 }).not.toBeNull();

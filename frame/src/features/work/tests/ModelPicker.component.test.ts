@@ -251,7 +251,7 @@ test("the plate covers exactly the active row at once, by pointer and by keys", 
 
   // Read straight after each change, with no waiting for a transition to finish.
   const coversExactly = (row: HTMLElement) => {
-    const bar = document.querySelector<HTMLElement>(".model-menu .plate")!;
+    const bar = document.querySelector<HTMLElement>(".model-menu .list > .plate")!;
     const plate = bar.getBoundingClientRect();
     const box = row.getBoundingClientRect();
     expect(plate.top).toBeCloseTo(box.top, 0);

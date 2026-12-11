@@ -117,17 +117,20 @@ describe("General settings: time format and first day of the week", () => {
     await vi.waitFor(() => expect(format.textContent).toContain(m.pref_time_format_option_24h()));
 
     await userEvent.click(week);
-    expect(
-      page
-        .getByRole("option")
-        .elements()
-        .map((option) => option.textContent?.trim()),
-    ).toEqual([
-      m.pref_week_start_option_system(),
-      m.pref_week_start_option_sunday(),
-      m.pref_week_start_option_monday(),
-      m.pref_week_start_option_saturday(),
-    ]);
+    // The time format's list may still be closing: wait for the week's alone.
+    await vi.waitFor(() =>
+      expect(
+        page
+          .getByRole("option")
+          .elements()
+          .map((option) => option.textContent?.trim()),
+      ).toEqual([
+        m.pref_week_start_option_system(),
+        m.pref_week_start_option_sunday(),
+        m.pref_week_start_option_monday(),
+        m.pref_week_start_option_saturday(),
+      ]),
+    );
     await page.getByRole("option", { name: m.pref_week_start_option_saturday() }).click();
     await vi.waitFor(() => expect(native.prefs.values["ui.week-start"]).toBe("saturday"));
     screen.unmount();
@@ -156,7 +159,9 @@ describe("General settings: time format and first day of the week", () => {
     await expect.poll(() => document.activeElement).toBe(week);
     expect(native.prefs.values["ui.week-start"]).toBe("monday");
 
-    // Shift+Tab reaches the time format above it.
+    // Shift+Tab reaches the date format above it (T-738), then the time format.
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(document.activeElement).toBe(trigger(m.pref_date_format()));
     await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
     expect(document.activeElement).toBe(format);
     await userEvent.keyboard("{Enter}{ArrowDown}{Enter}");

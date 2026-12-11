@@ -446,8 +446,9 @@ test("a refused save stays in the editor with its reason and shows nothing as sa
 test("rejects an end before the start without calling native", async () => {
   const screen = await setup();
   await screen.getByRole("button", { name: "New event" }).first().click();
-  await screen.getByLabelText("End time").fill("00:00");
+  // The end is set after the start: a moved start takes the end along (T-747).
   await screen.getByLabelText("Start time").fill("09:00");
+  await screen.getByLabelText("End time").fill("00:00");
   await screen.getByRole("button", { name: "Save" }).click();
   await expect.element(screen.getByText("The end must not be before the start.")).toBeVisible();
   expect(native.create).not.toHaveBeenCalled();

@@ -195,7 +195,9 @@
     currentGroup
       ? (currentGroup.activeLevel ?? levels[0] ?? null)
       : levels.length
-        ? nearestEffort(levels, intent ?? held ?? "medium")
+        ? intent
+          ? nearestEffort(levels, intent)
+          : held
         : null,
   );
 

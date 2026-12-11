@@ -235,11 +235,12 @@ test("the filter button in the search bar narrows the search and moves nothing (
   const field = page.getByLabelText("Search this folder");
   const bar = field.element().closest("form")!;
   const filter = page.getByRole("button", { name: "Filter search" });
-  // The button sits inside the bar, at its end.
+  // The button sits inside the bar, at its end: its icon as far in from the
+  // right as the magnifier is from the left (18px padding, -6px margin).
   expect(bar.contains(filter.element())).toBe(true);
   const barBox = bar.getBoundingClientRect();
   const buttonBox = filter.element().getBoundingClientRect();
-  expect(barBox.right - buttonBox.right).toBeLessThan(12);
+  expect(barBox.right - buttonBox.right).toBeLessThanOrEqual(12);
   const list = document.querySelector(".listcol")!.getBoundingClientRect();
 
   await filter.click();

@@ -99,8 +99,10 @@ test("in a 220px sidebar the title and artist keep the card's width on lines of 
     "mediaPlayerChanged",
     view({ title: longTitle, artist: "Luis Fonsi", can_previous: true, can_next: true }),
   );
-  const card = screen.getByRole("region", { name: "Now playing" }).element() as HTMLElement;
+  const region = screen.getByRole("region", { name: "Now playing" });
+  await expect.element(region).toBeInTheDocument();
   await expect.element(screen.getByText("Luis Fonsi", { exact: true })).toBeInTheDocument();
+  const card = region.element() as HTMLElement;
   const title = card.querySelector<HTMLElement>("[data-media-title]")!;
   const artist = card.querySelector<HTMLElement>(".media-artist")!;
   const controls = card.querySelector<HTMLElement>(".media-head")!;
@@ -125,8 +127,10 @@ test("the card keeps its height with or without an artist, and between tracks (T
   const screen = await render(MediaPlayer);
   screen.container.style.width = "220px";
   emitNativeEvent("mediaPlayerChanged", view());
-  const card = screen.getByRole("region", { name: "Now playing" }).element() as HTMLElement;
+  const region = screen.getByRole("region", { name: "Now playing" });
+  await expect.element(region).toBeInTheDocument();
   await expect.element(screen.getByText("Neon Coast")).toBeInTheDocument();
+  const card = region.element() as HTMLElement;
   const controls = card.querySelector<HTMLElement>(".media-head")!;
   const height = card.offsetHeight;
   const top = controls.getBoundingClientRect().top - card.getBoundingClientRect().top;

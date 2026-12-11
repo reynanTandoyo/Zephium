@@ -286,7 +286,7 @@
     font: inherit;
     font-size: var(--text-label);
     font-variant-numeric: tabular-nums;
-    line-height: 16px;
+    line-height: normal;
     transition:
       background-color var(--motion-instant) var(--ease-smooth),
       box-shadow var(--motion-instant) var(--ease-smooth);

@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { PreferenceFixture } from "$shared/testing/preferences.svelte";
 import { applyLanguage } from "$shared/lib/locale.svelte";
-import { ALL_INBOXES, type MailStore, type MailThread } from "$domain/mail";
+import { ALL_INBOXES, emptySearchFilter, type MailStore, type MailThread } from "$domain/mail";
 import { timeText } from "$domain/mail-invitation";
 import MessageList from "../components/MessageList.svelte";
 import { formatFull } from "../lib/text";
@@ -60,6 +60,7 @@ const store = (): MailStore =>
   ({
     accounts: [account],
     threads: [thread(1), thread(2)],
+    searchFilter: emptySearchFilter(),
     selection: { account: ALL_INBOXES, folder: "INBOX" },
     open: null,
     fromCache: false,
