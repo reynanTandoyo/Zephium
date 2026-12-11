@@ -13332,14 +13332,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-720 · Add Year view (12-month overview), custom N-day view, and Go-to-Date picker
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T00:48+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: calendar
 - accept: CalendarPage supports a 12-month Year view, configurable multi-day view, and a Go-to-Date jump control.
-- verify: Run Calendar views component tests.
+- verify: cd frame && ./node_modules/.bin/vitest run --project unit src/domain/calendar-agenda/tests/dates.test.ts
+- verified: 2026-12-11
+- commit: fb592be1c
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — Year view, N-day view (calendar.custom_days), Go to date card; keys y/x/g. check steps, build, calendar component tests.
 
 ### T-721 · Add configurable Working Hours and Out-of-Office / Focus Time event types
 - status: open
@@ -13358,8 +13360,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-723 · Add Duplicate Event action and Move-to-Calendar support in EventEditor/EventDetails
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T01:22+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: calendar
 - accept: Users can duplicate an existing event in one click or change an event's target calendar cleanly.
 - verify: Verify duplicate and calendar-move behavior in Calendar component tests.

@@ -3714,6 +3714,7 @@
   "calendar_agenda_empty": "앞으로 30일 동안 일정이 없습니다.",
   "calendar_all_day": "종일",
   "calendar_untitled": "(제목 없음)",
+  "calendar_duplicate": "복제",
   "calendar_view_days": "{count}일",
   "calendar_view_year": "연",
   "calendar_year_day_busy": "{day}, 일정 있음",

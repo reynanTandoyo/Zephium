@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { CalendarOccurrenceV1 } from "../../../shared/ipc/bindings";
 import { meetingLink, place } from "$domain/calendar-agenda";
 import {
+  canMoveCalendar,
   editPolicy,
   formForSlot,
   formFromEvent,
@@ -477,5 +478,23 @@ describe("meeting links", () => {
     expect(link({ location: "http://meet.google.com/abc-defg-hij" })).toBeNull();
     expect(link({ location: "https://teams.microsoft.com/" })).toBeNull();
     expect(link({})).toBeNull();
+  });
+});
+
+describe("moving to another calendar (T-723)", () => {
+  it("is allowed for a plain event of one's own, nothing else", () => {
+    expect(canMoveCalendar(occurrence())).toBe(true);
+    expect(canMoveCalendar(occurrence({ read_only: true }))).toBe(false);
+    expect(canMoveCalendar(occurrence({ recurring: true }))).toBe(false);
+    expect(
+      canMoveCalendar(
+        occurrence({ organizer: { email: "boss@example.org", name: null, partstat: "accepted" } }),
+      ),
+    ).toBe(false);
+    expect(
+      canMoveCalendar(
+        occurrence({ attendees: [{ email: "ann@example.org", name: null, partstat: "accepted" }] }),
+      ),
+    ).toBe(false);
   });
 });

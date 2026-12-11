@@ -27,6 +27,7 @@
     editing,
     scope,
     fixedTimes = false,
+    movable = false,
     calendars,
     pending,
     fault,
@@ -43,6 +44,8 @@
     scope: Scope | null;
     /** True when the series's times and repeat rule cannot be changed here. */
     fixedTimes?: boolean;
+    /** An existing event may move to another calendar (T-723). */
+    movable?: boolean;
     calendars: readonly {
       id: string;
       name: string;
@@ -180,7 +183,7 @@
       maxlength={1000}
     />
 
-    {#if !editing && calendars.length > 1}
+    {#if (!editing || movable) && calendars.length > 1}
       <Select
         label={m.calendar_field_calendar()}
         options={calendars.map((entry) => ({

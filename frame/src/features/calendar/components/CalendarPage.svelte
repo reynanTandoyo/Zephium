@@ -29,6 +29,7 @@
     calendarGroups,
     defaultCalendarId,
     editPolicy,
+    canMoveCalendar,
     eventOpen,
     newEvent,
     linkId,
@@ -288,6 +289,17 @@
     panel = { kind: "editor", editing: event, scope, form: formFromEvent(event, scope ?? "this") };
   }
 
+  /** A new event with another one's fields (T-723), in its calendar when that
+   *  takes new events, else in the usual one. Nothing is saved until Save. */
+  function duplicate(event: PlacedEvent) {
+    const own = writable.some((entry) => entry.id === event.occurrence.calendar_id);
+    const calendarId = own ? event.occurrence.calendar_id : defaultCalendar();
+    if (!calendarId) return;
+    const form = formFromEvent(event, event.occurrence.recurring ? "all" : "this");
+    panelFault = null;
+    panel = { kind: "editor", editing: null, scope: null, form: { ...form, calendarId } };
+  }
+
   function edit(event: PlacedEvent) {
     if (editPolicy(event.occurrence) !== "edit") return;
     if (repeats(event)) ask("edit", event);
@@ -307,6 +319,24 @@
     const current = panel;
     if (current?.kind !== "editor") return;
     panelFault = null;
+    const from = current.editing?.occurrence;
+    if (current.editing && from && calendarId !== from.calendar_id) {
+      // Moving to another calendar (T-723): the copy is written first, so a
+      // failure never loses the event; then the original goes.
+      if (!canMoveCalendar(from)) return;
+      const copied = await calendar.createEvent(calendarId, draft);
+      if (!copied.ok) {
+        panelFault = copied.error;
+        return;
+      }
+      const removed = await calendar.deleteEvent(from.calendar_id, from.uid);
+      if (!removed.ok) {
+        panelFault = removed.error;
+        return;
+      }
+      if (panel === current) close();
+      return;
+    }
     const result = current.editing
       ? await write(current.editing, current.scope, draft)
       : await calendar.createEvent(calendarId, draft);
@@ -607,6 +637,7 @@
             onjoin={(url) => void join(url)}
             task={taskStates[shown.id] ?? "idle"}
             ontask={() => void makeTask(shown)}
+            onduplicate={writable.length > 0 ? () => duplicate(shown) : undefined}
             onclose={close}
           />
         {:else if panel.kind === "editor"}
@@ -620,6 +651,7 @@
                 panel.scope === "all" &&
                 panel.editing.occurrence.recurring &&
                 !panel.editing.occurrence.series_start}
+              movable={panel.editing !== null && canMoveCalendar(panel.editing.occurrence)}
               calendars={editorCalendars}
               pending={calendar.busy() === "save"}
               fault={panelFault}

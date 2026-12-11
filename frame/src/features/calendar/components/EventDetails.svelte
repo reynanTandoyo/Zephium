@@ -22,6 +22,7 @@
     onjoin,
     task,
     ontask,
+    onduplicate,
     onclose,
   }: {
     event: PlacedEvent;
@@ -35,6 +36,8 @@
     /** Where a task made from this event stands. */
     task: "idle" | "pending" | "done" | "exists" | "failed";
     ontask: () => void;
+    /** Opens a new event with this one's fields; absent with no writable calendar. */
+    onduplicate?: () => void;
     onclose: () => void;
   } = $props();
 
@@ -136,6 +139,9 @@
     {:else}
       <div class="actions">
         <Button onclick={onedit}>{m.calendar_edit()}</Button>
+        {#if onduplicate}<Button variant="ghost" onclick={onduplicate}
+            >{m.calendar_duplicate()}</Button
+          >{/if}
         <!-- A repeating event asks which events instead of confirming here. -->
         <Button
           variant="ghost"
@@ -144,6 +150,10 @@
         >
       </div>
     {/if}
+  {:else if onduplicate}
+    <div class="actions">
+      <Button onclick={onduplicate}>{m.calendar_duplicate()}</Button>
+    </div>
   {/if}
 </section>
 

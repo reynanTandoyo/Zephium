@@ -3801,6 +3801,7 @@
   "calendar_agenda_empty": "There are no events in the next 30 days.",
   "calendar_all_day": "All day",
   "calendar_untitled": "(No title)",
+  "calendar_duplicate": "Duplicate",
   "calendar_view_days": "{count} days",
   "calendar_view_year": "Year",
   "calendar_year_day_busy": "{day}, has events",

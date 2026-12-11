@@ -3714,6 +3714,7 @@
   "calendar_agenda_empty": "В ближайшие 30 дней событий нет.",
   "calendar_all_day": "Весь день",
   "calendar_untitled": "(Без названия)",
+  "calendar_duplicate": "Дублировать",
   "calendar_view_days": "Дней: {count}",
   "calendar_view_year": "Год",
   "calendar_year_day_busy": "{day}, есть события",

@@ -3714,6 +3714,7 @@
   "calendar_agenda_empty": "Протягом наступних 30 днів подій немає.",
   "calendar_all_day": "Увесь день",
   "calendar_untitled": "(Без назви)",
+  "calendar_duplicate": "Дублювати",
   "calendar_view_days": "Днів: {count}",
   "calendar_view_year": "Рік",
   "calendar_year_day_busy": "{day}, є події",

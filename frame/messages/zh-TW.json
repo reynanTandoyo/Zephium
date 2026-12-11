@@ -3714,6 +3714,7 @@
   "calendar_agenda_empty": "未來 30 天內沒有行程。",
   "calendar_all_day": "全天",
   "calendar_untitled": "（無標題）",
+  "calendar_duplicate": "複製",
   "calendar_view_days": "{count} 天",
   "calendar_view_year": "年",
   "calendar_year_day_busy": "{day}，有活動",

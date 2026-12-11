@@ -3714,6 +3714,7 @@
   "calendar_agenda_empty": "In den nächsten 30 Tagen gibt es keine Termine.",
   "calendar_all_day": "Ganztägig",
   "calendar_untitled": "(Kein Titel)",
+  "calendar_duplicate": "Duplizieren",
   "calendar_view_days": "{count} Tage",
   "calendar_view_year": "Jahr",
   "calendar_year_day_busy": "{day}, mit Terminen",

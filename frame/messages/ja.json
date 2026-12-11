@@ -3714,6 +3714,7 @@
   "calendar_agenda_empty": "今後 30 日間に予定はありません。",
   "calendar_all_day": "終日",
   "calendar_untitled": "（タイトルなし）",
+  "calendar_duplicate": "複製",
   "calendar_view_days": "{count} 日",
   "calendar_view_year": "年",
   "calendar_year_day_busy": "{day}、予定あり",

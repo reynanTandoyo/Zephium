@@ -3714,6 +3714,7 @@
   "calendar_agenda_empty": "Não há eventos nos próximos 30 dias.",
   "calendar_all_day": "Dia inteiro",
   "calendar_untitled": "(Sem título)",
+  "calendar_duplicate": "Duplicar",
   "calendar_view_days": "{count} dias",
   "calendar_view_year": "Ano",
   "calendar_year_day_busy": "{day}, com eventos",

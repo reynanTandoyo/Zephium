@@ -3714,6 +3714,7 @@
   "calendar_agenda_empty": "未来 30 天内没有日程。",
   "calendar_all_day": "全天",
   "calendar_untitled": "（无标题）",
+  "calendar_duplicate": "复制",
   "calendar_view_days": "{count} 天",
   "calendar_view_year": "年",
   "calendar_year_day_busy": "{day}，有日程",

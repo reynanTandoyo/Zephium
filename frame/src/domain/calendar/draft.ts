@@ -242,6 +242,18 @@ export function editPolicy(occurrence: CalendarOccurrenceV1): EditPolicy {
   return occurrence.read_only ? "read-only" : "edit";
 }
 
+/** An event can move to another calendar (T-723) only when a copy there loses
+ *  nothing: it does not repeat (exceptions would be lost) and has no
+ *  organizer or attendees (an invitation belongs to its calendar). */
+export function canMoveCalendar(occurrence: CalendarOccurrenceV1): boolean {
+  return (
+    !occurrence.read_only &&
+    !occurrence.recurring &&
+    occurrence.organizer === null &&
+    occurrence.attendees.length === 0
+  );
+}
+
 export type FormError = "range" | "reminder" | "recurrence";
 
 const parseTime = (value: string): { hours: number; minutes: number } | null => {

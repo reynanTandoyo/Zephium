@@ -1147,3 +1147,78 @@ test("go to date moves the view to the chosen day (T-720)", async () => {
     .element(screen.getByRole("heading", { level: 1 }))
     .toHaveTextContent(/14.*2031|2031.*14/u);
 });
+
+const personal: CalendarV1 = {
+  id: "personal",
+  account_id: "acc",
+  url: "u3",
+  name: "Personal",
+  color: "#aa5522",
+  read_only: false,
+  visible: true,
+};
+
+test("Duplicate opens a new event with the same fields; Save adds a copy (T-723)", async () => {
+  const screen = await setup();
+  await eventButton(screen, /Standup/u).click();
+  await screen.getByRole("button", { name: "Duplicate" }).click();
+  await expect.element(screen.getByRole("heading", { name: "New event" })).toBeVisible();
+  await expect.element(screen.getByLabelText("Title")).toHaveValue("Standup");
+  await screen.getByRole("button", { name: "Save" }).click();
+  await vi.waitFor(() => expect(native.create).toHaveBeenCalledOnce());
+  const [calendarId, draft] = native.create.mock.calls[0] as [string, CalendarEventDraftV1];
+  expect(calendarId).toBe("work");
+  expect(draft.summary).toBe("Standup");
+  expect(native.update).not.toHaveBeenCalled();
+});
+
+test("a read-only event can be duplicated into a calendar that takes events (T-723)", async () => {
+  const screen = await setup();
+  await eventButton(screen, /Founders Day/u).click();
+  await expect.element(screen.getByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Duplicate" }).click();
+  await screen.getByRole("button", { name: "Save" }).click();
+  await vi.waitFor(() => expect(native.create).toHaveBeenCalledOnce());
+  expect(native.create.mock.calls[0]![0]).toBe("work");
+});
+
+test("editing an event can move it to another calendar: copy first, then remove (T-723)", async () => {
+  native.server.calendars = [...native.server.calendars, personal];
+  const screen = await setup();
+  await eventButton(screen, /Standup/u).click();
+  await screen.getByRole("button", { name: "Edit" }).click();
+  await screen.getByRole("button", { name: "Calendar", exact: true }).click();
+  await screen.getByRole("option", { name: "Personal" }).click();
+  await screen.getByRole("button", { name: "Save" }).click();
+  await vi.waitFor(() => expect(native.remove).toHaveBeenCalledWith("work", "standup"));
+  expect(native.create.mock.calls[0]![0]).toBe("personal");
+  expect(native.create.mock.invocationCallOrder[0]!).toBeLessThan(
+    native.remove.mock.invocationCallOrder[0]!,
+  );
+  expect(native.update).not.toHaveBeenCalled();
+});
+
+test("a failed copy keeps the event where it was (T-723)", async () => {
+  native.server.calendars = [...native.server.calendars, personal];
+  const screen = await setup();
+  await eventButton(screen, /Standup/u).click();
+  await screen.getByRole("button", { name: "Edit" }).click();
+  await screen.getByRole("button", { name: "Calendar", exact: true }).click();
+  await screen.getByRole("option", { name: "Personal" }).click();
+  native.server.fail = "conflict";
+  await screen.getByRole("button", { name: "Save" }).click();
+  await expect.element(screen.getByRole("alert").first()).toBeVisible();
+  expect(native.remove).not.toHaveBeenCalled();
+});
+
+test("a repeating event keeps its calendar: no calendar choice when editing it (T-723)", async () => {
+  native.server.calendars = [...native.server.calendars, personal];
+  const screen = await setup();
+  await eventButton(screen, /Weekly sync/u).click();
+  await screen.getByRole("button", { name: "Edit" }).click();
+  await screen.getByRole("button", { name: "All events" }).click();
+  await expect.element(screen.getByLabelText("Title")).toHaveValue("Weekly sync");
+  await expect
+    .element(screen.getByRole("button", { name: "Calendar", exact: true }))
+    .not.toBeInTheDocument();
+});
