@@ -71,6 +71,23 @@ test("plain text is drawn as text, never as markup", async () => {
   expect(document.querySelector("article script, article b")).toBeNull();
 });
 
+test("plain text uses the reading font at normal weight and keeps its line breaks", async () => {
+  const text = "Blue Lotus\nsecond line of the poem\n  indented third line";
+  await openWith({ text, html: null });
+  await expect.element(page.getByText("second line of the poem", { exact: false })).toBeVisible();
+  const el = document.querySelector<HTMLElement>("article .text");
+  expect(el).not.toBeNull();
+  // The element holds exactly the message's text: no template whitespace around it.
+  expect(el!.textContent).toBe(text);
+  const style = getComputedStyle(el!);
+  expect(style.fontFamily).not.toMatch(/mono|consolas|courier|menlo/iu);
+  expect(style.fontWeight).toBe("400");
+  expect(style.whiteSpace).toBe("pre-wrap");
+  expect(style.fontSize).toBe(
+    getComputedStyle(document.documentElement).getPropertyValue("--text-body").trim(),
+  );
+});
+
 test("html mail is sanitised into a sandboxed frame with no script and a no-network policy", async () => {
   await openWith({
     html: '<p onclick="x()">Hi</p><script>alert(1)</script><a href="javascript:alert(1)">bad</a>',
