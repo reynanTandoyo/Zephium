@@ -33,6 +33,8 @@ vi.mock("$shared/ipc/bindings", async (original) => {
     settingGet: null,
     settingSet: { accepted: true, operation_id: null },
     noteCall: { profile: "profile", response: { kind: "error", error: "unavailable" } },
+    // Tasks lists through the resource call; this file checks where it lies, not what it lists.
+    resourceCall: { profile: "profile", response: { kind: "error", error: "unavailable" } },
     workModels: models({ apps: { claude_code: "ready" }, lead: "claude-code/sonnet" }),
     calendarAccounts: { status: "ok", data: [] },
     calendarCalendars: { status: "ok", data: [] },
