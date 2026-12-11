@@ -308,6 +308,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Each step is noted as working or has a bug task with the exact message.
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 
 ### T-086 · Real account: move, flag, delete and save a draft
 - status: blocked
@@ -326,6 +327,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Each step is noted as working or has a bug task.
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 
 ### T-087 · Real account: send, reply, load images and open a mailto link
 - status: blocked
@@ -344,6 +346,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Each step is noted as working or has a bug task.
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 
 ### T-088 · Real account: add the work calendar and edit events
 - status: blocked
@@ -361,6 +364,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Each step is noted as working or has a bug task.
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 
 ### T-089 · Real account: reminder toast and Teams Join link
 - status: blocked
@@ -377,6 +381,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Each step is noted as working or has a bug task.
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 
 ### T-090 · Real account: accept a meeting invitation from Mail
 - status: blocked
@@ -394,6 +399,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Each step is noted as working or has a bug task.
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 
 ### T-091 · Real account: new-mail toast and unread badge after a restart
 - status: blocked
@@ -411,9 +417,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Each step is noted as working or has a bug task.
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 
 ### T-052 · Confirm the mail reading pane renders HTML in the native WebView2 window
-- status: blocked
+- status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: frame/src/features/mail, desktop (CSP)
 - why: HTML mail must render in the real WebView2 window without loosening the app CSP.
@@ -432,6 +439,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-17, coordinator): added
 - note (2026-12-04, reynan-claude): Hand check result 2026-12-04: reading pane blank for all messages in the batch6 installer; see the new bug task.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 
 ### T-053 · Check the licences of the batch's new dependencies with cargo-deny
 - status: done
@@ -1110,6 +1118,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: manual: follow the steps on Windows 11 with Zephium Custom installed
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 
 ### T-059 · Keep the mail 'Sign-in failed' state across restarts
 - status: done
@@ -3208,7 +3217,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): dropped — Skipped for now by the user (2026-12-01): KeePassXC needs native messaging on Windows, which is too big for now. Kept as an idea under the password manager milestone.
 
 ### T-179 · KeePass 2 users: check Kee with the KeePassRPC plugin
-- status: blocked
+- status: dropped
 - owner: —
 - priority: P3 · difficulty: 2 · type: chore · area: (user) KeePass 2
 - milestone: T-173
@@ -3225,6 +3234,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A note on this task says which of connect, fill, save, generate and reconnect work with KeePass 2 and Kee in Zephium Custom.
 - note (2026-12-01, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): dropped — reynan 2026-12-11: leave KeePass 2 / Kee for the future; do not ask again.
 
 ### T-180 · Qualify the offered password managers in Zephium Custom on Windows
 - status: blocked
@@ -3237,9 +3247,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A table per manager and function is in docs/fork-password-managers.md; every failure has its own task.
 - note (2026-12-01, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 
 ### T-650 · Fix Bitwarden chrome-extension:// tabs (Unlock account, login, passkey popout) rendering blank on Windows
-- status: blocked
+- status: open
 - owner: —
 - priority: P0 · difficulty: 3 · type: bug · area: crates/zephium-webext
 - milestone: T-173
@@ -3252,6 +3263,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): Live WebView2 Bitwarden probe confirmed popup/index.html#/default-password-manager-prompt and #/fido2 render cleanly once privacy-compat.js is present (no JS errors, hasPrivacy: true); remaining open only for live GitHub passkey sign-in QA.
 - note (2026-12-10, reynan-claude): Merged T-691 (P0, added 2026-12-10: blank Unlock account/login tab) into this task; priority raised to P0 to match. Still needs the live check in Zephium Custom on Windows.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11, installed batch14: GitHub 'Sign in with a passkey' still opens a blank chrome-extension://nngceckbapebfimnlniiiahkandclblb tab (empty grey page). Earlier probe of popup/index.html#/fido2 was not the real flow. Code bug, not hand QA.
 
 ### T-651 · Fix Bitwarden inline autofill suggestions on form fields not appearing on Windows
 - status: done
@@ -4046,6 +4058,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Live check of the combined sign-in and calendar add.
 - note (2026-12-04, claude-t234): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 
 ### T-243 · Google sign-in in the built installer fails: first try waits on the browser, second says Sign-in failed: Mail is busy (find the real cause, then fix)
 - status: done
@@ -4551,7 +4564,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, agy-main): split into T-276, T-277
 
 ### T-276 · Hand-check idle tab sleeping, memory release, and form-state wake on Windows
-- status: blocked
+- status: open
 - owner: —
 - priority: P3 · difficulty: 2 · type: chore · area: (user) tabs
 - milestone: T-255
@@ -4567,9 +4580,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: todo show T-255
 - note (2026-12-04, agy-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 
 ### T-277 · Hand-check Performance page options (dim icon, exceptions, resource limits) on Windows
-- status: blocked
+- status: open
 - owner: —
 - priority: P3 · difficulty: 2 · type: chore · area: (user) settings, tabs
 - milestone: T-255
@@ -4586,6 +4600,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: todo show T-255
 - note (2026-12-04, agy-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 
 ### T-256 · Launcher gets more results, nothing else changes: search every Settings page and setting by name, more browser commands (pin tab, mode switches, Work actions), kept sites even when not open, an ask-AI row. HARD RULE: the Launcher keeps its look, feel, speed, keys, ranking and behaviour exactly as today; only add result sources and rows behind the current sections and caps; existing launcher tests must pass unchanged and a before/after rect and behaviour test is required
 - status: done
@@ -10120,6 +10135,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: todo check
 - note (2026-12-04, claude-planner): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 
 ### T-515 · CalendarList labels overflow the 232px sidebar on long German and Russian names
 - status: done
@@ -12342,6 +12358,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: manual Windows QA on compiled Zephium Custom installer
 - note (2026-12-06, antigravity): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+- note (2026-12-11, reynan-claude): reynan: camera and microphone not checked yet.
 
 ### T-613 · Find why ReadingPanePaint's HTML iframe load times out on this PC
 - status: done
@@ -12808,46 +12826,46 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): done
 
 ### T-676 · Remove square box border on ContextMeter ring button
-- status: done
-- owner: reynan-claude
+- status: open
+- owner: —
 - priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/assist
 - why: User Windows QA (2026-12-09, batch12, media_1796848815756_f6cefea9.png): ContextMeter .ring-btn shows a square box around the circular gauge.
 - summary: Make ContextMeter .ring-btn circular (border-radius: 999px) and replace the square outline with a subtle circular focus ring.
 - files: frame/src/features/assist/components/ContextMeter.svelte
 - accept: ContextMeter ring button is circular and shows no square box border.
 - commit: d41e19239
-- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
 - note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
 - note (2026-12-09, reynan-claude): done
+- note (2026-12-11, reynan-claude): reopened — reynan 2026-12-11, installed batch14 (contains d41e19239): the context ring next to 'Always ask' still has a square box around it. Never seen fixed in the app; forced done outside files.
 
 ### T-677 · Add thinking level dropdown to Ask Zephium AI panel model picker
-- status: done
-- owner: reynan-claude
+- status: open
+- owner: —
 - priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/assist,crates/zephium-page-assist
 - why: User Windows QA (2026-12-09, batch12, media_1796848848928_f09c6453.jpg, media_1796848857619_c3572120.jpg): Ask Zephium AI panel model picker has no thinking level selector (low/med/high/xhigh/max).
 - summary: Port/wire the model + thinking-level dropdown (Low/Med/High/XHigh/Max) into the Ask Zephium AI panel Composer/model picker and page-assist backend.
 - files: frame/src/features/assist/components/Composer.svelte,frame/src/features/work/components/bar/ModelPicker.svelte,crates/zephium-page-assist
 - accept: Users can select both model and thinking/reasoning level via dropdown in the Ask Zephium AI panel.
 - commit: d41e19239
-- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
 - note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist/components/ChatTabs.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/shared/ipc/bindings.ts
 - note (2026-12-09, reynan-claude): done
+- note (2026-12-11, reynan-claude): reopened — reynan 2026-12-11, installed batch14: the Ask Zephium model picker lists only models (Claude Code: Fable/Opus/Sonnet/Haiku; Antigravity: Gemini 4 Neon/Carbon/Hydrogen, Orchestrator, Opus 5.5, Sonnet 5.5); no thinking/reasoning level can be chosen. T-656 changed the Work bar picker, not this one.
 
 ### T-678 · Surface chat/session list switcher in Zephium AI panel
-- status: done
-- owner: reynan-claude
+- status: open
+- owner: —
 - priority: P2 · difficulty: 2 · type: improvement · area: frame/src/features/assist
 - why: User Windows QA (2026-12-09, batch12, media_1796848928544_43e1bb87.jpg): chat/session list is hidden in the '...' menu and ChatTabs shows only an empty bar with '+'.
 - summary: Add a visible Sessions/History button in the Zephium AI panel header (and/or inline session selector) to list and switch between active and past chat sessions, and avoid rendering an empty ChatTabs strip when no tabs exist.
 - files: frame/src/features/assist/components/AssistPanel.svelte,frame/src/features/assist/components/ChatTabs.svelte,frame/src/features/assist/components/Empty.svelte
 - accept: Users can see and open their chat/session list directly from the Zephium AI panel header and switch between sessions.
 - commit: d41e19239
-- by: Reynan Henry Tandoyo
 - note (2026-12-09, reynan-claude): added
 - note (2026-12-09, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-mail/src/mime.rs, desktop/src/calendar.rs, desktop/src/lib.rs, frame/messages/en.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/calendar/draft.ts, frame/src/domain/calendar/tests/draft.test.ts, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/MiniMonth.svelte, frame/src/features/calendar/components/MonthGrid.svelte, frame/src/features/calendar/components/RecurrenceFields.svelte, frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/lib/holidays.svelte.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPanelColumn.component.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/FolderTree.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/tests/MessageListSelect.component.test.ts, frame/src/features/tools/components/ToolFrame.svelte, frame/src/features/tools/components/previews/DownloadsView.svelte, frame/src/features/tools/components/tools.css, frame/src/features/tools/tests/ToolMenuRows.component.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/shared/ipc/bindings.ts
 - note (2026-12-09, reynan-claude): done
+- note (2026-12-11, reynan-claude): reopened — reynan 2026-12-11, installed batch14: no chat history in Ask Zephium. The empty panel shows no recent conversations (T-655 promised up to 5) and the user has no history to switch to. Check whether conversations are saved at all, not only whether a button exists.
 
 ### T-679 · Add Back/Close button to Downloads and utility panels
 - status: done
@@ -13548,20 +13566,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Tests follow DEC-046/055/056; all Mail component tests 233 passed (Windows Chromium).
 
 ### T-733 · Hand-check previous/next in the sidebar player on live YouTube, YouTube Music and Spotify (Windows)
-- status: blocked
+- status: open
 - owner: —
 - priority: P3 · difficulty: 1 · type: chore · area: media
 - accept: On Windows, with a playlist playing in a background tab on each site, the sidebar player shows previous/next and both change the track.
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 
 ### T-734 · QA: pop out Mail compose and reading into a window on the installed app
-- status: blocked
+- status: open
 - owner: —
 - priority: P2 · difficulty: 1 · area: mail
 - accept: On Zephium Custom (Windows): Open in a new window from a draft and from an open message shows a working window; send, close and discard behave; links open in the main window.
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 
 ### T-735 · QA OpenPGP and S/MIME mail with real keys (T-712)
 - status: blocked
@@ -13570,6 +13590,69 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: On Windows with Gpg4win and with Git's GnuPG: send signed, encrypted and signed+encrypted OpenPGP and S/MIME mail between two real accounts, pinentry asks for the passphrase, Thunderbird reads them, Zephium reads Thunderbird's, the banner states match, a tampered message shows the bad-signature line, search finds decrypted words only with the switch on; macOS with GPG Suite noted as untested or done
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
+
+### T-736 · Ask Zephium model picker: hover highlight sits between two rows
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame/src/features/assist
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): reynan 2026-12-11 screenshot, installed batch14: in the Antigravity list the hover highlight covers the gap between Orchestrator (Carbon) and Orchestrator (Argon) instead of one row.
+
+### T-737 · Calendar editor: changing the start date or time does not move the end
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: frame/src/features/calendar
+- files: frame/src/features/calendar/components/EventEditor.svelte,frame/src/domain/calendar/draft.ts
+- accept: In the event editor, changing the start date or start time moves the end by the same amount at once (the duration stays); the end can never be before the start; an all-day event keeps its day count.
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): reynan 2026-12-11 screenshot, installed batch14: start 11/26/2026 06:00 PM, end still 11/12/2026 07:30 PM after the start was changed.
+
+### T-738 · Dates DD.MM.YYYY and times 24-hour by default, with a date format setting
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: feature · area: frame/src/domain/time,frame/src/features/calendar,frame/src/features/settings
+- files: frame/src/domain/time/clock-format.ts,frame/src/features/settings/lib/catalog.ts,frame/src/features/calendar/components/EventEditor.svelte,frame/src/features/calendar/components/GoToDate.svelte,frame/src/features/calendar/components/RecurrenceFields.svelte
+- accept: By default every date reads DD.MM.YYYY and every time 24-hour (00-23) in Calendar (editor, Go to date, repeat until, views) and wherever else dates and times are shown; Settings has a Date format choice next to the existing Time format, whose default becomes 24h; the date and time fields follow both settings, not the Windows/WebView2 locale.
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: nobody uses MM/DD/YYYY; default is day-month-year and 24-hour, as a setting. Cause: the editor uses native <input type=date/time>, which follow the WebView2 locale (en-US) and ignore the ui.time-format setting (default 'system'). Needs own date/time fields. Separator '.' is assumed (ASM).
+
+### T-739 · Calendar Print button does nothing: remove it
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: frame/src/features/calendar
+- files: frame/src/features/calendar/components/CalendarPage.svelte,frame/src/features/calendar/lib/print.ts
+- accept: The Calendar toolbar has no Print button and lib/print.ts plus its print CSS are gone, with no dead message keys left.
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): reynan 2026-12-11, installed batch14: the Print button (added with T-728) does nothing, and reynan does not see why Calendar has one. Taken as: remove it.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: confirmed: remove Print from Calendar. Printing elsewhere is T-740.
+
+### T-740 · Make printing work where it is needed: Mail Print message, PDF viewer Print, web page Print (Ctrl+P)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: frame/src/features/mail,frame/src/features/pdf,crates/zephium-engine
+- files: frame/src/features/mail/lib/print.ts,frame/src/features/pdf/components/PdfViewer.svelte,crates/zephium-engine/src/host/page_ops.rs
+- accept: On Windows in Zephium Custom: Mail's Print message, the PDF viewer's Print button and Print on a web page (menu and Ctrl+P) each open the system print dialog, and Save as PDF gives the right content.
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: print must work where it is really needed, but not in Calendar (T-739). The Calendar button used window.print() from the app frame and did nothing in batch14; Mail (lib/print.ts, T-709) and the PDF viewer use the same window.print(), so they are probably broken too. Web pages use the engine's native view.print(). Find why window.print() does nothing in the frame WebView2 before fixing.
+
+### T-741 · Opening a tool from the profile menu jumps from Calendar/Mail/Work back to the browser view
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: frame/src/app/browser
+- files: frame/src/app/browser/Shell.svelte
+- accept: In Calendar, Mail and Work, opening Ask Zephium, Notes, Tasks, Time, History, Downloads or Bookmarks from the profile menu or by its shortcut opens the tool beside the current view and keeps that view; the view never switches to the browser. A component test covers each tool from each non-browser mode.
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): reynan 2026-12-11, installed batch14 screenshot: in Calendar, Profile menu > Tasks opens the Tasks panel but switches the window back to the browser view. reynan: make sure Ask Zephium, Tasks, Notes, Time, Downloads and Bookmarks never jump to the browser view (History added as it is in the same menu). Settings is not part of this. Cause not checked yet.
+
+### T-742 · Full-page tools need a Side panel button that turns them back into the side panel
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/app/browser
+- files: frame/src/app/browser/Shell.svelte
+- accept: Every tool that has the Full mode button in its side panel (Downloads, History, Bookmarks, Tasks, Notes, Time, Ask Zephium and the other utility tools) shows, when opened full page, a Side panel button in its page header next to the title. It turns the page back into the side panel and returns to the view that was open before Full mode (browser, Mail, Calendar or Work), with the tool still open in the panel. The button sits where the Full mode button sits in the panel and the header does not shift (DEC-022).
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): reynan 2026-12-11, installed batch14 screenshots: Downloads side panel has Full mode and Close; the full Downloads page only has a back arrow and the title, no way back to the side panel. Related: DEC-053 (Full mode and Close on all tool panels), T-741 (opening a tool must not change the view).
 
 ## Done
 

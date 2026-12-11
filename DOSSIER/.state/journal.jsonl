@@ -577,3 +577,13 @@
 {"time":"2026-12-11T08:11:06+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-069","event":"created","detail":"approved"}
 {"time":"2026-12-11T08:11:06+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-013","event":"superseded","detail":"by DEC-069"}
 {"time":"2026-12-11T08:31:09+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-070","event":"created","detail":"approved"}
+{"time":"2026-12-11T08:42:55+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-121","event":"created","detail":"approved"}
+{"time":"2026-12-11T08:43:02+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-071","event":"created","detail":"approved"}
+{"time":"2026-12-11T08:47:06+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-072","event":"created","detail":"approved"}
+{"time":"2026-12-11T08:47:06+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-122","event":"created","detail":"approved"}
+{"time":"2026-12-11T08:47:11+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"assume","id":"ASM-007","event":"created","detail":"approved"}
+{"time":"2026-12-11T08:48:40+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-073","event":"created","detail":"approved"}
+{"time":"2026-12-11T08:48:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"retitle","id":"FND-122","event":"changed","detail":"title"}
+{"time":"2026-12-11T08:48:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-122","event":"changed","detail":"section Observation"}
+{"time":"2026-12-11T08:50:27+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-074","event":"created","detail":"approved"}
+{"time":"2026-12-11T08:51:40+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-075","event":"created","detail":"approved"}
