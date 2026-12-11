@@ -453,6 +453,20 @@ export class AssistSession {
     return { key, name: isApp(key) ? providerName(key) : model.name };
   }
 
+  /**
+   * The whole context window of a model, from the model list the frame already
+   * reads (`WorkModelEntry.context_window`); 0 when the model or its window is unknown.
+   */
+  async modelWindow(id: string | null): Promise<number> {
+    if (!id) return 0;
+    const models = await quietly(
+      Promise.resolve().then(() => commands.workModels(this.profile)),
+      null,
+    );
+    const tokens = entryOf(models, id)?.context_window ?? 0;
+    return Number.isFinite(tokens) && tokens > 0 ? tokens : 0;
+  }
+
   private async send(
     space: string,
     text: string,

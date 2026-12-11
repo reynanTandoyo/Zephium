@@ -7,12 +7,13 @@ import type {
   PageAssistCompactV1,
   PageAssistContextV1,
   PageAssistStatusV1,
+  WorkModelsV1,
 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
 import { formatCompactTokens } from "$shared/lib/tokens";
 import { faultView } from "../lib/faults";
 import { applyLanguage } from "$shared/lib/locale.svelte";
-import { PROFILE } from "$shared/testing/work-models";
+import { PROFILE, models } from "$shared/testing/work-models";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import PanelStage from "./PanelStage.svelte";
 import { setTabs, tab } from "./tabs-stub.svelte";
@@ -21,6 +22,8 @@ import { CONVERSATION, SPACE, TAB, chats, person, reply, resetSeq, status, text 
 const native = vi.hoisted(() => ({
   status: null as PageAssistStatusV1 | null,
   chats: null as PageAssistChatsV1 | null,
+  /** The model list; null gives a page model without thinking levels. */
+  view: null as WorkModelsV1 | null,
   compact: vi.fn(async (): Promise<PageAssistCompactV1> => ({ ok: true, fault: null })),
   ask: vi.fn(async () => ({ reply: 3, fault: null })),
 }));
@@ -43,6 +46,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     pageAssistHistory: async () => ({ version: 2, conversations: [] }),
     browserOpenUrl: async () => ({ accepted: true, operation_id: null }),
     workModels: async () => {
+      if (native.view) return native.view;
       const view = models({ apps: { claude_code: "ready" }, lead: "claude-code/sonnet" });
       return { ...view, effective: { ...view.effective, page: "claude-code/sonnet" } };
     },
@@ -85,6 +89,7 @@ const withContext = (patch: Partial<PageAssistContextV1>) => chats({ context: co
 beforeEach(() => {
   vi.clearAllMocks();
   resetSeq();
+  native.view = null;
   setTabs({
     tabs: [tab(TAB, "https://news.ycombinator.com/", "Hacker News")],
     active: TAB,
@@ -162,11 +167,70 @@ test("the ring and click popover show Rust's context in K/M format", async () =>
   await userEvent.click(ringButton()!);
   await vi.waitFor(() => expect(popover()).not.toBeNull());
   expect(popover()?.textContent).toContain("24%");
-  expect(popover()?.textContent).toContain("120K / 500K");
+  expect(popover()?.textContent).toContain("120K used");
+  expect(popover()?.textContent).toContain("Compacts at 500K");
+  expect(popover()?.textContent).not.toContain("120K / 500K");
   expect(popover()?.textContent).toContain("380K");
 
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => expect(popover()).toBeNull());
+});
+
+const limitLine = (kind: "compaction" | "window") =>
+  popover()?.querySelector<HTMLElement>(`[data-limit="${kind}"]`) ?? null;
+
+test("the popup names the compaction point and the model's whole window apart (T-774)", async () => {
+  // Haiku 4.5 holds 200K; Rust compacts at 85% of it, 170K.
+  const haiku = {
+    model: { id: "anthropic/claude-haiku-4-5-20251001", name: "Claude Haiku 4.5", effort: null },
+  };
+  const snapshot = withContext({ used_tokens: 15200, limit_tokens: 170000 });
+  const screen = await open(snapshot, status(TALK, haiku));
+  expect(gauge()?.getAttribute("aria-valuetext")).toBe("15.2K of 170K tokens (9%)");
+
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(limitLine("window")).not.toBeNull());
+  expect(popover()?.querySelector(".pop-of")?.textContent).toBe("15.2K used");
+  expect(limitLine("compaction")?.textContent).toBe("Compacts at 170K");
+  expect(limitLine("window")?.textContent).toBe("Model holds 200K");
+  expect(popover()?.textContent).not.toContain("/ 170K");
+  await screen.unmount();
+
+  // Other catalogs have the words too, with the meter's own number format.
+  await applyLanguage("de");
+  await open(snapshot, status(TALK, haiku));
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(limitLine("window")).not.toBeNull());
+  expect(limitLine("compaction")?.textContent).toBe(m.ask2_context_compacts_at({ limit: "170K" }));
+  expect(limitLine("window")?.textContent).toBe(m.ask2_context_model_window({ size: "200K" }));
+  expect(popover()?.querySelector(".pop-of")?.textContent).toBe(
+    m.ask2_context_pop_used({ used: "15.2K" }),
+  );
+});
+
+test("with the model's window unknown the popup shows only the compaction point", async () => {
+  // A model the list does not know: no window to name.
+  const unknown = { model: { id: "compatible/local-model", name: "Local model", effort: null } };
+  await open(withContext({ used_tokens: 15200, limit_tokens: 170000 }), status(TALK, unknown));
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(limitLine("compaction")).not.toBeNull());
+  // Give the model list time to answer: it still names no window.
+  await settle();
+  await settle();
+  expect(limitLine("compaction")?.textContent).toBe("Compacts at 170K");
+  expect(limitLine("window")).toBeNull();
+  expect(popover()?.textContent).not.toContain("Model holds");
+
+  // No limit from Rust and no window: neither line, and the headline says nothing is known.
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(popover()).toBeNull());
+  await change(withContext({ used_tokens: 0, limit_tokens: 0 }));
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(popover()).not.toBeNull());
+  await settle();
+  expect(limitLine("compaction")).toBeNull();
+  expect(limitLine("window")).toBeNull();
+  expect(popover()?.querySelector(".pop-of")?.textContent).toBe("—");
 });
 
 test("an estimate is said to be one", async () => {
@@ -277,6 +341,71 @@ test("at the 356 px panel minimum the mode toggle, meter, model picker and actio
     for (let i = 0; i < boxes.length - 1; i++) {
       expect(boxes[i]!.right).toBeLessThanOrEqual(boxes[i + 1]!.left + 1);
     }
+    await screen.unmount();
+  }
+});
+
+test("at 356 px the ring keeps its size beside the effort dropdown in English, German and Russian (T-758)", async () => {
+  // A page model without levels: the ring and meter as they should stay.
+  const plain = await open(withContext({}));
+  const ring = rect(ringButton());
+  const slot = rect(meter());
+  expect(document.querySelector("[data-assist] .bar .effort-trigger")).toBeNull();
+  await plain.unmount();
+
+  // Claude Code Sonnet takes thinking levels, so the Ask bar shows the effort dropdown.
+  native.view = models({
+    apps: { claude_code: "ready" },
+    lead: "claude-code/sonnet",
+    page: "claude-code/sonnet",
+  });
+  for (const locale of ["en", "de", "ru"]) {
+    await applyLanguage(locale);
+    const screen = await open(withContext({}));
+    const bar = document.querySelector<HTMLElement>("[data-assist] .bar")!;
+    const effort = await vi.waitFor(() => {
+      const found = bar.querySelector<HTMLElement>(".model .effort-trigger");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    const chip = bar.querySelector<HTMLElement>(".model .model-trigger:not(.effort-trigger)")!;
+    await settle();
+
+    // The ring never shrinks: same size as without the effort, and it is what shows there.
+    expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+    const now = rect(ringButton());
+    expect(now.width).toBe(ring.width);
+    expect(now.height).toBe(ring.height);
+    expect(rect(meter()).width).toBe(slot.width);
+    const hit = document.elementFromPoint(now.x + now.width / 2, now.y + now.height / 2);
+    expect(ringButton()!.contains(hit)).toBe(true);
+
+    // Mode, meter, model, effort and the round action sit in order, apart, inside the bar.
+    const barBox = bar.getBoundingClientRect();
+    const boxes = [
+      bar.querySelector<HTMLElement>(".toggle")!,
+      meter()!,
+      chip,
+      effort,
+      bar.querySelector<HTMLElement>(".action")!,
+    ].map((element) => element.getBoundingClientRect());
+    for (const box of boxes) {
+      expect(box.width).toBeGreaterThan(0);
+      expect(box.left).toBeGreaterThanOrEqual(barBox.left - 1);
+      expect(box.right).toBeLessThanOrEqual(barBox.right + 1);
+    }
+    for (let i = 0; i < boxes.length - 1; i++) {
+      expect(boxes[i]!.right).toBeLessThanOrEqual(boxes[i + 1]!.left + 1);
+    }
+
+    // The level is said once, in the dropdown; the chip names the model only.
+    expect(effort.innerText).toContain(m.model_effort_medium());
+    expect(chip.innerText).not.toContain(m.model_effort_medium());
+    // A name or level cut short keeps its whole words as a tooltip.
+    expect(chip.querySelector(".trigger-name")?.getAttribute("title")).toContain("Sonnet");
+    expect(effort.querySelector(".trigger-level")?.getAttribute("title")).toBe(
+      m.model_effort_choose({ level: m.model_effort_medium() }),
+    );
     await screen.unmount();
   }
 });

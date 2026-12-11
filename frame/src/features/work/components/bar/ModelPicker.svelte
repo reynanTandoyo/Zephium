@@ -553,7 +553,8 @@
           <span class="trigger-mark" aria-hidden="true"
             ><ProviderMark provider={current.model.provider} size={15} /></span
           >
-          <span class="trigger-name">{shortName(current)}</span>
+          <!-- A narrow bar may cut the name short: the tooltip says it whole. -->
+          <span class="trigger-name" title={triggerLabel}>{shortName(current)}</span>
           {#if effort && levels.length > 1}<span class="trigger-level"
               ><span class="trigger-dot" aria-hidden="true">·</span>{effortName(effort)}</span
             >{/if}
@@ -780,7 +781,9 @@
         onselect={(id) => void chose(id as WorkModelReasoning)}
       >
         {#snippet trigger()}
-          <span class="trigger-level">{effortName(effort!)}</span>
+          <span class="trigger-level" title={m.model_effort_choose({ level: effortName(effort!) })}
+            >{effortName(effort!)}</span
+          >
           <Icon icon={ArrowDown01Icon} size={11} strokeWidth={2.2} />
         {/snippet}
       </Menu>
