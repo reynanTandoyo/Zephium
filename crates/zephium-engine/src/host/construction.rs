@@ -1531,6 +1531,7 @@ impl EngineHost {
                     report_blocked();
                     return wry::NewWindowResponse::Deny;
                 };
+                let _ = super::page_open::take_opened_as_shell_tab();
                 let response = super::dispatch::try_open_native_tab(
                     source.get(),
                     &permit,
@@ -1539,7 +1540,11 @@ impl EngineHost {
                     features,
                     clicked,
                 );
-                if matches!(response, wry::NewWindowResponse::Deny) {
+                // Fork (T-769): an extension page opened as a Shell tab was
+                // not blocked, although WebView2's own window was denied.
+                if matches!(response, wry::NewWindowResponse::Deny)
+                    && !super::page_open::take_opened_as_shell_tab()
+                {
                     report_blocked();
                 }
                 response
