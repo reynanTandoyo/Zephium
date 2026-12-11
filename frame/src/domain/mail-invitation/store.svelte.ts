@@ -102,10 +102,15 @@ export class MailInvitation {
   /**
    * The sender check, for display only: the backend runs the same check on the
    * From addresses given to `calendarInvitationParse` and refuses the other
-   * calls when it fails. Null until the invitation is read.
+   * calls when it fails. A Google group calendar invitation that Google
+   * signed (T-749) comes back `sender_verified` although its From is not the
+   * organizer. Null until the invitation is read.
    */
   get check(): SenderCheck | null {
-    return this.invitation ? checkSender(this.invitation, this.source.from) : null;
+    if (!this.invitation) return null;
+    return this.invitation.sender_verified
+      ? { ok: true }
+      : checkSender(this.invitation, this.source.from);
   }
   get mayRespond() {
     return (
@@ -139,6 +144,7 @@ export class MailInvitation {
           bytes.value,
           [...own],
           this.source.from.map((address) => address.email),
+          { account, folder, uid, part },
         ),
       READ_TIMEOUT,
       this.lifetime.signal,

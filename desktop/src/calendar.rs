@@ -978,7 +978,10 @@ pub(crate) fn ask_decline_mode() -> DeclineMode {
 /// `calendar_invitation_*` commands (kept for the last 64 invitations).
 /// `from_addresses` are the message From address(es): the sender must be the
 /// ORGANIZER (request, cancel) or the replying attendee (reply), otherwise the
-/// other commands refuse this invitation with `forbidden`.
+/// other commands refuse this invitation with `forbidden`. Fork (T-749):
+/// `message`, the stored message the bytes came from, lets a Google group
+/// calendar invitation be believed by its `google.com` DKIM signature
+/// instead (`mail::dkim::google_vouches`).
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn calendar_invitation_parse(
@@ -987,6 +990,7 @@ pub(crate) async fn calendar_invitation_parse(
     bytes_b64: String,
     own_addresses: Vec<String>,
     from_addresses: Vec<String>,
+    message: Option<crate::mail::dkim::CalendarInvitationMessageV1>,
 ) -> Result<CalendarInvitationV1, CalendarError> {
     use base64::Engine;
     let service = service(&app, &caller, "calendar_invitation_parse")?;
@@ -1001,8 +1005,12 @@ pub(crate) async fn calendar_invitation_parse(
         .into_iter()
         .take(invite::MAX_OWN_ADDRESSES)
         .collect();
-    let sender_verified = invitation.sender_matches(&from_addresses);
+    let mut sender_verified = invitation.sender_matches(&from_addresses);
+    if let (false, Some(message)) = (sender_verified, &message) {
+        sender_verified = crate::mail::dkim::google_vouches(&invitation, &own, message).await;
+    }
     let mut described = service.describe_invitation(&invitation, &own);
+    described.sender_verified = sender_verified;
     described.id = remember_invitation(invitation, own, sender_verified);
     Ok(described)
 }

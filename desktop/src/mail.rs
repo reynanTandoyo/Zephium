@@ -34,6 +34,8 @@ use crate::oauth::{self, OAuthProviderV1};
 
 #[path = "mail_crypto.rs"]
 pub(crate) mod crypto;
+#[path = "mail_dkim.rs"]
+pub(crate) mod dkim;
 #[path = "mail_scheduled.rs"]
 pub(crate) mod scheduled;
 #[path = "mail_snooze.rs"]

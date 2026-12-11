@@ -13,6 +13,7 @@ pub mod autoconfig;
 pub mod bodystructure;
 pub mod cache_seal;
 pub mod crypto;
+pub mod dkim;
 pub mod engine;
 pub mod error;
 pub mod imap;
