@@ -7,12 +7,13 @@ import type {
   PageAssistCompactV1,
   PageAssistContextV1,
   PageAssistStatusV1,
+  WorkModelsV1,
 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
 import { formatCompactTokens } from "$shared/lib/tokens";
 import { faultView } from "../lib/faults";
 import { applyLanguage } from "$shared/lib/locale.svelte";
-import { PROFILE } from "$shared/testing/work-models";
+import { PROFILE, models } from "$shared/testing/work-models";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import PanelStage from "./PanelStage.svelte";
 import { setTabs, tab } from "./tabs-stub.svelte";
@@ -21,6 +22,8 @@ import { CONVERSATION, SPACE, TAB, chats, person, reply, resetSeq, status, text 
 const native = vi.hoisted(() => ({
   status: null as PageAssistStatusV1 | null,
   chats: null as PageAssistChatsV1 | null,
+  /** The model list; null gives a page model without thinking levels. */
+  view: null as WorkModelsV1 | null,
   compact: vi.fn(async (): Promise<PageAssistCompactV1> => ({ ok: true, fault: null })),
   ask: vi.fn(async () => ({ reply: 3, fault: null })),
 }));
@@ -43,6 +46,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     pageAssistHistory: async () => ({ version: 2, conversations: [] }),
     browserOpenUrl: async () => ({ accepted: true, operation_id: null }),
     workModels: async () => {
+      if (native.view) return native.view;
       const view = models({ apps: { claude_code: "ready" }, lead: "claude-code/sonnet" });
       return { ...view, effective: { ...view.effective, page: "claude-code/sonnet" } };
     },
@@ -85,6 +89,7 @@ const withContext = (patch: Partial<PageAssistContextV1>) => chats({ context: co
 beforeEach(() => {
   vi.clearAllMocks();
   resetSeq();
+  native.view = null;
   setTabs({
     tabs: [tab(TAB, "https://news.ycombinator.com/", "Hacker News")],
     active: TAB,
@@ -277,6 +282,71 @@ test("at the 356 px panel minimum the mode toggle, meter, model picker and actio
     for (let i = 0; i < boxes.length - 1; i++) {
       expect(boxes[i]!.right).toBeLessThanOrEqual(boxes[i + 1]!.left + 1);
     }
+    await screen.unmount();
+  }
+});
+
+test("at 356 px the ring keeps its size beside the effort dropdown in English, German and Russian (T-758)", async () => {
+  // A page model without levels: the ring and meter as they should stay.
+  const plain = await open(withContext({}));
+  const ring = rect(ringButton());
+  const slot = rect(meter());
+  expect(document.querySelector("[data-assist] .bar .effort-trigger")).toBeNull();
+  await plain.unmount();
+
+  // Claude Code Sonnet takes thinking levels, so the Ask bar shows the effort dropdown.
+  native.view = models({
+    apps: { claude_code: "ready" },
+    lead: "claude-code/sonnet",
+    page: "claude-code/sonnet",
+  });
+  for (const locale of ["en", "de", "ru"]) {
+    await applyLanguage(locale);
+    const screen = await open(withContext({}));
+    const bar = document.querySelector<HTMLElement>("[data-assist] .bar")!;
+    const effort = await vi.waitFor(() => {
+      const found = bar.querySelector<HTMLElement>(".model .effort-trigger");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    const chip = bar.querySelector<HTMLElement>(".model .model-trigger:not(.effort-trigger)")!;
+    await settle();
+
+    // The ring never shrinks: same size as without the effort, and it is what shows there.
+    expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+    const now = rect(ringButton());
+    expect(now.width).toBe(ring.width);
+    expect(now.height).toBe(ring.height);
+    expect(rect(meter()).width).toBe(slot.width);
+    const hit = document.elementFromPoint(now.x + now.width / 2, now.y + now.height / 2);
+    expect(ringButton()!.contains(hit)).toBe(true);
+
+    // Mode, meter, model, effort and the round action sit in order, apart, inside the bar.
+    const barBox = bar.getBoundingClientRect();
+    const boxes = [
+      bar.querySelector<HTMLElement>(".toggle")!,
+      meter()!,
+      chip,
+      effort,
+      bar.querySelector<HTMLElement>(".action")!,
+    ].map((element) => element.getBoundingClientRect());
+    for (const box of boxes) {
+      expect(box.width).toBeGreaterThan(0);
+      expect(box.left).toBeGreaterThanOrEqual(barBox.left - 1);
+      expect(box.right).toBeLessThanOrEqual(barBox.right + 1);
+    }
+    for (let i = 0; i < boxes.length - 1; i++) {
+      expect(boxes[i]!.right).toBeLessThanOrEqual(boxes[i + 1]!.left + 1);
+    }
+
+    // The level is said once, in the dropdown; the chip names the model only.
+    expect(effort.innerText).toContain(m.model_effort_medium());
+    expect(chip.innerText).not.toContain(m.model_effort_medium());
+    // A name or level cut short keeps its whole words as a tooltip.
+    expect(chip.querySelector(".trigger-name")?.getAttribute("title")).toContain("Sonnet");
+    expect(effort.querySelector(".trigger-level")?.getAttribute("title")).toBe(
+      m.model_effort_choose({ level: m.model_effort_medium() }),
+    );
     await screen.unmount();
   }
 });

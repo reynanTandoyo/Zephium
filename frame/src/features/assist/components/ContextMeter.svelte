@@ -162,15 +162,21 @@
 </div>
 
 <style>
+  /* A fixed slot: the ring and Compact never shrink, however long the model,
+     effort and mode words beside them are (T-758). The bar's free space sits
+     before it, so it stays beside the model chip. */
   .meter {
     position: relative;
     display: flex;
+    flex: none;
     align-items: center;
-    justify-content: flex-end;
     gap: 2px;
-    flex: 1 1 0;
-    min-inline-size: 0;
+    margin-inline-start: auto;
     block-size: 28px;
+  }
+
+  .meter > * {
+    flex: none;
   }
 
   /* The control is the circle: its corner, hover fill and focus ring all follow

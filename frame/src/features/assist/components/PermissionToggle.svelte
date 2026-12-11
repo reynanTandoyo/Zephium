@@ -42,8 +42,9 @@
 
   let box = $state<HTMLElement>();
   // The native title the composer's own buttons use; the trigger is drawn by Menu.
+  // Without the Mail notice it says the mode, which a narrow bar may cut short.
   $effect(() => {
-    const text = tainted ? m.ask2_permission_tainted() : "";
+    const text = tainted ? m.ask2_permission_tainted() : name;
     const button = box?.querySelector<HTMLElement>("button");
     if (button) button.title = text;
   });
@@ -71,9 +72,11 @@
 </span>
 
 <style>
+  /* Its width does not change with the mode, but in a narrow bar with long
+     words it gives way with an ellipsis rather than push the meter (T-758). */
   .toggle {
     display: flex;
-    flex: none;
+    flex: 0 1 auto;
     min-inline-size: 0;
   }
 
@@ -85,6 +88,8 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
     block-size: 28px;
     padding: 0 6px;
     border: 0;
@@ -109,10 +114,15 @@
 
   .words {
     display: grid;
+    grid-template-columns: minmax(0, max-content);
+    min-inline-size: 0;
   }
 
   .word {
     grid-area: 1 / 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
