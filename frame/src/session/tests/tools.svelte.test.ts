@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 const host = vi.hoisted(() => ({
   page: null as string | null,
   open: vi.fn(),
+  close: vi.fn(),
   extent: vi.fn(),
   stop: vi.fn(),
   listener: null as ((event: { payload: string }) => void) | null,
@@ -11,6 +12,7 @@ vi.mock("$domain/surface", () => ({
   surface: {
     currentPage: () => host.page,
     open: host.open,
+    close: host.close,
     isModePage: (page: string | null) => page === "work" || page === "mail" || page === "calendar",
   },
 }));
@@ -182,5 +184,73 @@ it("a page command does not close Ask lying over a mode", async () => {
   tools.open("ai");
   host.listener?.({ payload: "browser.settings" });
   expect(tools.activeTool()).toBe("ai");
+  tools.dispose();
+});
+
+// T-742 (DEC-075): a full-page tool turns back into the panel of the view it was opened over.
+it("docking returns to Browse and opens the tool in the column", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "downloads";
+  tools.dock("downloads");
+  expect(host.close).toHaveBeenCalledOnce();
+  // Nothing opens until the page has actually closed.
+  expect(tools.activeTool()).toBeNull();
+  host.page = null;
+  host.listener?.({ payload: "browser.return" });
+  expect(tools.activeTool()).toBe("downloads");
+  expect(tools.overPage()).toBe(false);
+  expect(host.extent).toHaveBeenLastCalledWith(336);
+  tools.dispose();
+});
+
+it.each(["mail", "calendar", "work"])(
+  "docking returns to %s and the tool lies over it",
+  async (mode) => {
+    const tools = await import("../tools.svelte");
+    await tools.init();
+    host.page = "history";
+    tools.dock("history");
+    // The page is not read back when the mode is announced, so a late projection does not matter.
+    host.listener?.({ payload: `browser.${mode}` });
+    expect(tools.activeTool()).toBe("history");
+    expect(tools.overPage()).toBe(true);
+    expect(host.extent).toHaveBeenLastCalledWith(0);
+    expect(host.open).not.toHaveBeenCalled();
+    tools.dispose();
+  },
+);
+
+it("Tasks docked to Work stands in Work's own panel, not as a sheet", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "tasks";
+  tools.dock("tasks");
+  host.listener?.({ payload: "browser.work" });
+  expect(tools.activeTool()).toBe("tasks");
+  expect(tools.overPage()).toBe(false);
+  tools.dispose();
+});
+
+it("a failed return does not open the tool later", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "time";
+  tools.dock("time");
+  host.listener?.({ payload: "browser.return-failed" });
+  host.listener?.({ payload: "browser.mail" });
+  host.listener?.({ payload: "browser.return" });
+  expect(tools.activeTool()).toBeNull();
+  tools.dispose();
+});
+
+it("a queued dock is dropped when another page is asked for instead", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "downloads";
+  tools.dock("downloads");
+  host.listener?.({ payload: "browser.settings" });
+  host.listener?.({ payload: "browser.calendar" });
+  expect(tools.activeTool()).toBeNull();
   tools.dispose();
 });

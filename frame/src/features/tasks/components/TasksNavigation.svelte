@@ -17,6 +17,7 @@
     Tick02Icon,
   } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
+  import ToolDockButton from "$session/ToolDockButton.svelte";
   import { pageView, setPageView } from "../lib/page-view.svelte";
 
   let { session, onclose }: { session: TaskSession; onclose: () => void } = $props();
@@ -70,11 +71,13 @@
 
 <nav class="task-navigation" aria-label={m.tool_tasks()}>
   <header class="navigation-head">
-    <span>{m.task_page_title()}</span><IconButton
-      icon={Cancel01Icon}
-      label={m.task_page_close()}
-      onclick={onclose}
-    />
+    <span>{m.task_page_title()}</span><span class="navigation-actions"
+      ><ToolDockButton tool="tasks" before={() => session.flush()} /><IconButton
+        icon={Cancel01Icon}
+        label={m.task_page_close()}
+        onclick={onclose}
+      /></span
+    >
   </header>
   <div class="navigation-group">
     {#each entries as entry (entry.id)}<button
@@ -183,6 +186,10 @@
     user-select: none;
   }
 
+  .navigation-actions {
+    display: flex;
+    align-items: center;
+  }
   .navigation-head {
     display: flex;
     align-items: center;
