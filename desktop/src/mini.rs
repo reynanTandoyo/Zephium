@@ -296,12 +296,21 @@ pub(crate) fn open(app: &tauri::AppHandle, opened: MiniOpenedView) {
         }
     };
     // Windows: the toolbar joins the launcher's browser, so that browser is
-    // made and registered first. The request runs on the main thread.
+    // made and registered first. The request runs on the main thread, on a
+    // later turn of its event loop: called from the main thread (inside a
+    // webview's IPC callback) it would run inline, where a WebView2
+    // controller never completes and the build ends in `TaskCanceled` (T-754).
     #[cfg(target_os = "windows")]
-    let scheduled = crate::overlay::request(app, move |_| build_on_main());
+    {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if !crate::overlay::request(&app, move |_| build_on_main()) {
+                unbuilt(&app, window);
+            }
+        });
+    }
     #[cfg(not(target_os = "windows"))]
-    let scheduled = app.run_on_main_thread(build_on_main).is_ok();
-    if !scheduled {
+    if app.run_on_main_thread(build_on_main).is_err() {
         unbuilt(app, window);
     }
 }

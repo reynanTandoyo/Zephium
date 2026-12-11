@@ -376,23 +376,31 @@
 
   // Pop out (T-714): Mail stays here by default; a message or a message being
   // written can move to a window of its own.
+  // The host answers once the window is made, or that it could not be
+  // (T-754); until then a second press opens no second window.
+  let poppingOut = false;
+
   async function popOutCompose() {
     const compose = store.compose;
-    if (!compose?.movable) return;
+    if (!compose?.movable || poppingOut) return;
+    poppingOut = true;
     const opened = await commands
       .mailPopOut({ kind: "compose", compose: compose.handOff() })
-      .catch(() => false);
+      .catch(() => false)
+      .finally(() => (poppingOut = false));
     if (!opened) flashNotice(m.mail_pop_out_failed());
     else if (store.compose === compose) store.releaseCompose();
   }
 
   async function popOutMessage() {
     const open = store.open;
-    if (!open) return;
+    if (!open || poppingOut) return;
     const { account, folder, message } = open.row;
+    poppingOut = true;
     const opened = await commands
       .mailPopOut({ kind: "message", account, folder, message })
-      .catch(() => false);
+      .catch(() => false)
+      .finally(() => (poppingOut = false));
     if (!opened) flashNotice(m.mail_pop_out_failed());
   }
 

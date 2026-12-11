@@ -141,6 +141,28 @@ test("a window that cannot open leaves the message where it is", async () => {
   await expect.element(page.getByLabelText("Subject", { exact: true })).toHaveValue("Stays");
 });
 
+test("a window still being made is not asked for twice, and one that fails can be tried again (T-754)", async () => {
+  let answer: (opened: boolean) => void = () => {};
+  native.popOut.mockImplementationOnce(
+    () => new Promise<boolean>((resolve) => (answer = resolve)),
+  );
+  await render(MailPage);
+  await page.getByRole("button", { name: /New message/u }).click();
+  await page.getByLabelText("Subject", { exact: true }).fill("Again");
+  const popOut = page.getByRole("button", { name: "Open in a new window" });
+  await popOut.click();
+  await popOut.click();
+  expect(native.popOut).toHaveBeenCalledTimes(1);
+  answer(false);
+  await expect.element(page.getByText("The window could not be opened.")).toBeVisible();
+  await expect.element(page.getByLabelText("Subject", { exact: true })).toHaveValue("Again");
+
+  native.popOut.mockResolvedValueOnce(true);
+  await popOut.click();
+  await vi.waitFor(() => expect(native.popOut).toHaveBeenCalledTimes(2));
+  await expect.element(page.getByLabelText("Subject", { exact: true })).not.toBeInTheDocument();
+});
+
 test("an open message can be popped out too", async () => {
   native.popOut.mockResolvedValue(true);
   const header = message(1);
