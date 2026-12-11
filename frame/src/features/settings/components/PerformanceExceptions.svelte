@@ -73,8 +73,11 @@
     padding: 14px 16px;
   }
 
+  /* The site field takes the row's width; the button keeps its own size at
+     the end. A flex row would size the field to the input's default width. */
   form {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
     gap: 8px;
   }
