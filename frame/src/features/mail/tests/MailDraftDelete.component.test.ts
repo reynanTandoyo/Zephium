@@ -45,6 +45,9 @@ const drafts: MailFolderV1 = { ...folders[1]!, path: "Drafts", name: "Drafts", r
 const draft = message(5, { message_id: "<d5@example.com>", subject: "Plan" });
 
 beforeEach(async () => {
+  // Wide enough for the list and the compose pane side by side: below 900px
+  // the open pane takes the whole page and the list's rows are hidden.
+  await page.viewport(1280, 800);
   preferences.dispose();
   native.settingGet.mockImplementation(async () => null);
   native.keymap.mockResolvedValue([]);
@@ -106,7 +109,9 @@ test("a draft opened in compose can be deleted with the toolbar's Delete (T-765)
 
 test("the Delete key on the draft's row deletes it while it is open in compose (T-765)", async () => {
   await openDraft();
-  draftRow()!.focus();
+  const row = draftRow()!;
+  row.focus();
+  expect(document.activeElement).toBe(row);
   await userEvent.keyboard("{Delete}");
   await vi.waitFor(() =>
     expect(native.del).toHaveBeenCalledExactlyOnceWith("acc-1", "Drafts", [5], false),

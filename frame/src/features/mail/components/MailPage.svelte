@@ -1381,11 +1381,13 @@
     display: none;
 
     /* Ink on white paper whatever the theme (T-767): the copy's own styles
-       read these tokens, so a dark theme's light text does not print grey. */
+       read these tokens, so a dark theme's light text does not print grey.
+       Even the faintest text (the header labels) stays near black: a mid
+       grey comes out light on paper. */
     --color-text: var(--gray-950);
     --color-label-secondary: var(--gray-800);
-    --color-muted: var(--gray-700);
-    --color-faint: var(--gray-600);
+    --color-muted: var(--gray-750);
+    --color-faint: var(--gray-700);
     --color-border: var(--gray-300);
     --color-surface: var(--gray-0);
     --color-raised: var(--gray-0);
