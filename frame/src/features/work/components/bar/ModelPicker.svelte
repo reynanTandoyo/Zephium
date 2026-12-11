@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Popover } from "bits-ui";
-  import { tick, untrack } from "svelte";
+  import { tick } from "svelte";
   import type { WorkModelEntry, WorkModelProvider, WorkModelReasoning } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
   import {
@@ -500,15 +500,17 @@
     if (item) void choose(item.entry);
   }
 
-  /** One plate glides under the row the pointer or the arrows are on, rather than each row lighting on its own. */
-  let plate = $state<{ y: number; h: number; glide: boolean } | null>(null);
+  /**
+   * One plate sits under the row the pointer or the arrows are on, rather than each row lighting on its own.
+   * It lands on that row at once: a glide would leave it straddling two rows for as long as it travels.
+   */
+  let plate = $state<{ y: number; h: number } | null>(null);
   $effect(() => {
     void items;
     const id = active;
     const host = list;
     const at = id ? host?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`) : null;
-    const before = untrack(() => plate);
-    plate = at ? { y: at.offsetTop, h: at.offsetHeight, glide: !!before } : null;
+    plate = at ? { y: at.offsetTop, h: at.offsetHeight } : null;
   });
 
   const triggerLabel = $derived(
@@ -691,7 +693,6 @@
               >
                 {#if plate}<span
                     class="plate"
-                    data-glide={plate.glide ? "" : undefined}
                     aria-hidden="true"
                     style:transform="translateY({plate.y}px)"
                     style:block-size="{plate.h}px"
@@ -1088,12 +1089,6 @@
     pointer-events: none;
   }
 
-  .plate[data-glide] {
-    transition:
-      transform var(--motion-page) var(--ease-spring),
-      block-size var(--motion-base) var(--ease-out);
-  }
-
   .section + .section {
     margin-block-start: 4px;
   }
@@ -1266,7 +1261,6 @@
       animation: ui-menu-fade var(--motion-instant) linear;
     }
 
-    .plate[data-glide],
     .find,
     .title,
     .star {
