@@ -497,6 +497,49 @@ export function formToDraft(
   };
 }
 
+/** A date and time as whole minutes on a wall clock that has no daylight-saving
+ *  changes, so a length is the same minutes in any zone. Null for fields that
+ *  cannot be read or a year too short to be meant (`0002` while typing one). */
+function wallMinutes(date: string, time: string): number | null {
+  const day = parseDayKey(date);
+  const clock = parseTime(time);
+  if (!day || !clock || day.getFullYear() < 1000) return null;
+  return (
+    Date.UTC(day.getFullYear(), day.getMonth(), day.getDate(), clock.hours, clock.minutes) / 60_000
+  );
+}
+
+/** The date and time of whole wall-clock minutes, as the form writes them. */
+function fromWallMinutes(minutes: number): { date: string; time: string } {
+  const at = new Date(minutes * 60_000);
+  const pad = (value: number, width = 2) => String(value).padStart(width, "0");
+  return {
+    date: `${pad(at.getUTCFullYear(), 4)}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())}`,
+    time: `${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}`,
+  };
+}
+
+/** `form` with its start changed to `change.date` and/or `change.time`, and the
+ *  end moved by the same amount so the length stays: the exact minutes of a
+ *  timed event (across midnight, month ends and clock changes, on the wall
+ *  clock the form is written in), the day count of an all-day one. The end is
+ *  never before the start: an end that was already before it comes out equal
+ *  to it. When the old start cannot be read there is no length to keep, so only
+ *  the start changes (and the end is raised to it if it would come before). */
+export function moveStart(form: EventForm, change: { date?: string; time?: string }): EventForm {
+  const startDate = change.date ?? form.startDate;
+  const startTime = change.time ?? form.startTime;
+  const next = { ...form, startDate, startTime };
+  const at = (date: string, clock: string) => wallMinutes(date, form.allDay ? "00:00" : clock);
+  const from = at(form.startDate, form.startTime);
+  const to = at(form.endDate, form.endTime);
+  const start = at(startDate, startTime);
+  if (start === null || to === null) return next;
+  const length = from === null ? Math.max(0, to - start) : Math.max(0, to - from);
+  const end = fromWallMinutes(start + length);
+  return { ...next, endDate: end.date, endTime: form.allDay ? form.endTime : end.time };
+}
+
 /** `form` with its start and end moved by whole days and minutes. */
 function shifted(form: EventForm, days: number, minutes: number): EventForm {
   const first = parseDayKey(form.startDate);

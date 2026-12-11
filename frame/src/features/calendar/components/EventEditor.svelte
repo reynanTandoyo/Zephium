@@ -19,6 +19,7 @@
   import {
     formForSlot,
     formToDraft,
+    moveStart,
     type EventForm,
     type EventKind,
     type Scope,
@@ -310,7 +311,8 @@
       <Field
         label={m.calendar_field_start_date()}
         type="date"
-        bind:value={form.startDate}
+        value={form.startDate}
+        oninput={(event) => (form = moveStart(form, { date: event.currentTarget.value }))}
         disabled={fixedTimes}
         required
       />
@@ -318,7 +320,8 @@
         <Field
           label={m.calendar_field_start_time()}
           type="time"
-          bind:value={form.startTime}
+          value={form.startTime}
+          oninput={(event) => (form = moveStart(form, { time: event.currentTarget.value }))}
           disabled={fixedTimes}
           required
         />
