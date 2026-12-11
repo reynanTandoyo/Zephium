@@ -10,6 +10,7 @@ import {
   formToDraft,
   inLocalTime,
   movedForm,
+  moveStart,
   noRecurrence,
   wallClock,
 } from "../draft";
@@ -569,5 +570,100 @@ describe("guests (T-718)", () => {
     expect(untouched.ok && "attendees" in untouched.draft).toBe(false);
     const changed = formToDraft({ ...form, guests: [], guestsEdited: true });
     expect(changed.ok && changed.draft.attendees).toEqual([]);
+  });
+});
+
+describe("moveStart", () => {
+  it("moves the end by the same amount when the start date moves forward or back", () => {
+    const forward = moveStart(base, { date: "2026-10-21" });
+    expect(forward).toMatchObject({
+      startDate: "2026-10-21",
+      startTime: "09:00",
+      endDate: "2026-10-21",
+      endTime: "10:30",
+    });
+    const back = moveStart(forward, { date: "2026-09-30" });
+    expect(back).toMatchObject({ endDate: "2026-09-30", endTime: "10:30" });
+  });
+
+  it("keeps a multi-day length across a month end", () => {
+    const long = { ...base, endDate: "2026-10-09", endTime: "08:00" };
+    expect(moveStart(long, { date: "2026-10-30" })).toMatchObject({
+      endDate: "2026-11-01",
+      endTime: "08:00",
+    });
+  });
+
+  it("keeps the minutes between start and end when the start time passes midnight", () => {
+    const moved = moveStart(base, { time: "23:30" });
+    expect(moved).toMatchObject({
+      startDate: "2026-10-07",
+      startTime: "23:30",
+      endDate: "2026-10-08",
+      endTime: "01:00",
+    });
+    expect(moveStart(moved, { time: "00:15" })).toMatchObject({
+      endDate: "2026-10-07",
+      endTime: "01:45",
+    });
+  });
+
+  it("keeps the length over a clock change, on the wall clock", () => {
+    const night = { ...base, startDate: "2026-10-24", endDate: "2026-10-25", endTime: "09:00" };
+    expect(moveStart(night, { date: "2026-10-25" })).toMatchObject({
+      startDate: "2026-10-25",
+      endDate: "2026-10-26",
+      endTime: "09:00",
+    });
+  });
+
+  it("keeps the day count of an all-day event", () => {
+    const allDay = { ...base, allDay: true, endDate: "2026-10-09" };
+    expect(moveStart(allDay, { date: "2026-11-26" })).toMatchObject({
+      startDate: "2026-11-26",
+      endDate: "2026-11-28",
+      endTime: "10:30",
+    });
+    expect(moveStart({ ...allDay, endDate: "2026-10-07" }, { date: "2026-12-31" })).toMatchObject({
+      endDate: "2026-12-31",
+    });
+  });
+
+  it("never leaves the end before the start", () => {
+    const wrong = { ...base, endDate: "2026-10-01" };
+    expect(moveStart(wrong, { date: "2026-10-07" })).toMatchObject({
+      endDate: "2026-10-07",
+      endTime: "09:00",
+    });
+    const unreadable = { ...base, startDate: "" };
+    expect(moveStart(unreadable, { date: "2026-12-01" })).toMatchObject({
+      startDate: "2026-12-01",
+      endDate: "2026-12-01",
+      endTime: "09:00",
+    });
+  });
+
+  it("changes only the start when a field cannot be read yet", () => {
+    expect(moveStart(base, { date: "" })).toMatchObject({
+      startDate: "",
+      endDate: "2026-10-07",
+      endTime: "10:30",
+    });
+    expect(moveStart(base, { date: "0002-10-07" })).toMatchObject({
+      endDate: "2026-10-07",
+    });
+    expect(moveStart({ ...base, endTime: "" }, { time: "10:00" })).toMatchObject({
+      startTime: "10:00",
+      endTime: "",
+    });
+  });
+
+  it("leaves a saved event's draft valid", () => {
+    const moved = moveStart(base, { date: "2026-11-26", time: "18:00" });
+    const result = formToDraft(moved, "Europe/Berlin");
+    expect(result).toMatchObject({
+      ok: true,
+      draft: { start: "2026-11-26T18:00:00", end: "2026-11-26T19:30:00" },
+    });
   });
 });
