@@ -73,7 +73,10 @@
 
   /** A whole date: three groups of digits, the year written out. */
   const whole = (typed: string) => {
-    const parts = typed.trim().split(/[^0-9]+/u).filter(Boolean);
+    const parts = typed
+      .trim()
+      .split(/[^0-9]+/u)
+      .filter(Boolean);
     return parts.length === 3 && parts.some((part) => part.length === 4);
   };
 

@@ -464,9 +464,7 @@
         ? (new DOMParser().parseFromString(body.html, "text/html").body.textContent ?? "")
         : target.message.snippet);
     const from = formatAddresses(target.message.from);
-    const sent = target.message.date
-      ? formatDateTime(new Date(target.message.date * 1000))
-      : "";
+    const sent = target.message.date ? formatDateTime(new Date(target.message.date * 1000)) : "";
     return [m.mail_event_from({ from, when: sent }), "", text.trim()].join("\n");
   }
 
@@ -1005,43 +1003,45 @@
             </p>
           {/if}
           <div class="search-box" bind:this={searchBox}>
-          <SearchField
-            label={store.searchAll ? m.mail_search_everywhere() : m.mail_search()}
-            placeholder={store.searchAll ? m.mail_search_everywhere() : m.mail_search()}
-            inputProps={{ title: m.mail_search_operators() }}
-            size="page"
-            value={store.searchText}
-            bind:ref={searchField}
-            oninput={onsearch}
-            onsubmit={(value) => {
-              clearTimeout(searchTimer);
-              void store.search(value);
-            }}
-          >
-            {#snippet trail()}
-              <button
-                type="button"
-                class="search-filter"
-                bind:this={filterButton}
-                aria-label={filterCount
-                  ? m.mail_search_filter_count({ count: filterCount })
-                  : m.mail_search_filter()}
-                title={m.mail_search_filter()}
-                aria-haspopup="dialog"
-                aria-expanded={filterOpen}
-                aria-pressed={filterCount > 0}
-                onclick={() => (filterOpen = !filterOpen)}
-              >
-                <Icon icon={FilterHorizontalIcon} size={16} />
-                <span class="filter-count" aria-hidden="true" data-shown={filterCount > 0 || undefined}
-                  >{filterCount || ""}</span
+            <SearchField
+              label={store.searchAll ? m.mail_search_everywhere() : m.mail_search()}
+              placeholder={store.searchAll ? m.mail_search_everywhere() : m.mail_search()}
+              inputProps={{ title: m.mail_search_operators() }}
+              size="page"
+              value={store.searchText}
+              bind:ref={searchField}
+              oninput={onsearch}
+              onsubmit={(value) => {
+                clearTimeout(searchTimer);
+                void store.search(value);
+              }}
+            >
+              {#snippet trail()}
+                <button
+                  type="button"
+                  class="search-filter"
+                  bind:this={filterButton}
+                  aria-label={filterCount
+                    ? m.mail_search_filter_count({ count: filterCount })
+                    : m.mail_search_filter()}
+                  title={m.mail_search_filter()}
+                  aria-haspopup="dialog"
+                  aria-expanded={filterOpen}
+                  aria-pressed={filterCount > 0}
+                  onclick={() => (filterOpen = !filterOpen)}
                 >
-              </button>
-            {/snippet}
-          </SearchField>
-          {#if filterOpen}
-            <SearchFilterPanel {store} onclose={closeFilter} />
-          {/if}
+                  <Icon icon={FilterHorizontalIcon} size={16} />
+                  <span
+                    class="filter-count"
+                    aria-hidden="true"
+                    data-shown={filterCount > 0 || undefined}>{filterCount || ""}</span
+                  >
+                </button>
+              {/snippet}
+            </SearchField>
+            {#if filterOpen}
+              <SearchFilterPanel {store} onclose={closeFilter} />
+            {/if}
           </div>
           {#if store.searchText}
             <div class="search-tools">

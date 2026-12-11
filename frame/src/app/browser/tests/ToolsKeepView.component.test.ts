@@ -124,8 +124,7 @@ const TOOLS = [
 const sheet = (container: HTMLElement, kind: string) =>
   container.querySelector(`[data-ask-sheet][data-tool="${kind}"]`);
 
-const leftForBrowse = () =>
-  native.run.mock.calls.some(([id]) => id === "browser.return");
+const leftForBrowse = () => native.run.mock.calls.some(([id]) => id === "browser.return");
 
 async function inMode(view: (typeof MODES)[number]) {
   const screen = await openShell(view.command);

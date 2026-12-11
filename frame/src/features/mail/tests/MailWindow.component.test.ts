@@ -143,9 +143,7 @@ test("a window that cannot open leaves the message where it is", async () => {
 
 test("a window still being made is not asked for twice, and one that fails can be tried again (T-754)", async () => {
   let answer: (opened: boolean) => void = () => {};
-  native.popOut.mockImplementationOnce(
-    () => new Promise<boolean>((resolve) => (answer = resolve)),
-  );
+  native.popOut.mockImplementationOnce(() => new Promise<boolean>((resolve) => (answer = resolve)));
   await render(MailPage);
   await page.getByRole("button", { name: /New message/u }).click();
   await page.getByLabelText("Subject", { exact: true }).fill("Again");

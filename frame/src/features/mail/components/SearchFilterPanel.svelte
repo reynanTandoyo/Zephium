@@ -7,7 +7,7 @@
   Search; Clear filters empties them and searches again.
 -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
   import Checkbox from "$shared/ui/Checkbox";
@@ -32,8 +32,8 @@
   } = $props();
 
   // The panel starts from what is in force and changes nothing until Search.
-  let draft = $state<MailSearchFilter>({ ...store.searchFilter });
-  let scope = $state<MailSearchScope>(store.searchScope());
+  let draft = $state<MailSearchFilter>(untrack(() => ({ ...store.searchFilter })));
+  let scope = $state<MailSearchScope>(untrack(() => store.searchScope()));
   let panel = $state<HTMLElement | undefined>();
 
   const inAccount = $derived(store.selection.account !== ALL_INBOXES);
@@ -46,9 +46,7 @@
     },
     { value: "all", label: m.mail_search_filter_scope_all() },
   ]);
-  const backwards = $derived(
-    Boolean(draft.after && draft.before && draft.after > draft.before),
-  );
+  const backwards = $derived(Boolean(draft.after && draft.before && draft.after > draft.before));
 
   $effect(() => {
     void tick().then(() => panel?.querySelector<HTMLInputElement>("input")?.focus());
@@ -77,23 +75,16 @@
 <div
   class="filter-panel"
   role="dialog"
+  tabindex="-1"
   aria-label={m.mail_search_filter()}
   bind:this={panel}
   onkeydown={keydown}
 >
   <form onsubmit={apply}>
     <div class="grid">
-      <Field
-        label={m.mail_search_filter_from()}
-        bind:value={draft.from}
-        autocomplete="off"
-      />
+      <Field label={m.mail_search_filter_from()} bind:value={draft.from} autocomplete="off" />
       <Field label={m.mail_search_filter_to()} bind:value={draft.to} autocomplete="off" />
-      <Field
-        label={m.mail_search_filter_subject()}
-        bind:value={draft.subject}
-        autocomplete="off"
-      />
+      <Field label={m.mail_search_filter_subject()} bind:value={draft.subject} autocomplete="off" />
       <Field label={m.mail_search_filter_body()} bind:value={draft.body} autocomplete="off" />
       <DateField
         label={m.mail_search_filter_after()}

@@ -164,9 +164,7 @@
     { kind: "item", id: "pick", label: m.mail_send_later_pick() },
   ]);
   const whenScheduled = $derived(
-    compose.scheduledAt === null
-      ? ""
-      : formatDateTime(new Date(compose.scheduledAt * 1000)),
+    compose.scheduledAt === null ? "" : formatDateTime(new Date(compose.scheduledAt * 1000)),
   );
 
   function chooseLater(id: string) {
@@ -513,10 +511,7 @@
             bind:value={pickedClock}
             required
           />
-          <Button
-            variant="primary"
-            disabled={!pickedDay || !pickedClock}
-            onclick={schedulePicked}
+          <Button variant="primary" disabled={!pickedDay || !pickedClock} onclick={schedulePicked}
             >{m.mail_send_later_schedule()}</Button
           >
           <Button variant="ghost" onclick={() => (picking = false)}

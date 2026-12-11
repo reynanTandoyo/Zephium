@@ -199,7 +199,15 @@ describe("date format (T-738)", () => {
   });
 
   it("refuses what is not a real day", () => {
-    for (const text of ["", "31.02.2026", "13.13.2026", "1.2", "1.2.3.4", "aa.bb.cccc", "1.1.12345"]) {
+    for (const text of [
+      "",
+      "31.02.2026",
+      "13.13.2026",
+      "1.2",
+      "1.2.3.4",
+      "aa.bb.cccc",
+      "1.1.12345",
+    ]) {
       expect(parseDateText(text, "dmy"), text).toBeNull();
     }
   });

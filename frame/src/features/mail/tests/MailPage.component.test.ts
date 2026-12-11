@@ -291,9 +291,9 @@ test("the search filter looks in the open account's folders when asked (T-746)",
   const searched = new Set(native.search.mock.calls.map((call) => call[1]));
   expect(searched).toContain("INBOX");
   expect(searched).toContain("Sent");
-  expect(native.search.mock.calls.every((call) => call[0] === "acc-1" && call[2] === "subject:Q3")).toBe(
-    true,
-  );
+  expect(
+    native.search.mock.calls.every((call) => call[0] === "acc-1" && call[2] === "subject:Q3"),
+  ).toBe(true);
 });
 
 test("typing quickly sends one search after a short pause, with the whole text", async () => {

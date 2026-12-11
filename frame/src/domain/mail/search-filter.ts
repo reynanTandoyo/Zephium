@@ -41,7 +41,10 @@ const MAX_WORD_CHARS = 64;
 
 /** `key:value`, quoted when the value has spaces; quotes in it are dropped. */
 function operator(key: string, value: string): string | null {
-  const clean = value.replace(/["\p{Cc}]/gu, "").trim().slice(0, MAX_WORD_CHARS);
+  const clean = value
+    .replace(/["\p{Cc}]/gu, "")
+    .trim()
+    .slice(0, MAX_WORD_CHARS);
   if (!clean) return null;
   return /\s/u.test(clean) ? `${key}:"${clean}"` : `${key}:${clean}`;
 }

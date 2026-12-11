@@ -87,8 +87,11 @@ export const commands = {
 	workModels: (expectedProfile: string) => __TAURI_INVOKE<WorkModelsV1_Serialize>("work_models", { expectedProfile }),
 	workModelsReady: (expectedProfile: string) => __TAURI_INVOKE<WorkModelsReadyV1>("work_models_ready", { expectedProfile }),
 	workChooseModel: (expectedProfile: string, role: WorkModelRole, id: string | null) => __TAURI_INVOKE<WorkModelsV1_Serialize>("work_choose_model", { expectedProfile, role, id }),
-	/**  The lead's reasoning effort for this profile; null returns it to each model's default. */
-	workSetModelEffort: (expectedProfile: string, effort: "low" | "medium" | "high" | "xhigh" | "max" | null) => __TAURI_INVOKE<WorkModelsV1_Serialize>("work_set_model_effort", { expectedProfile, effort }),
+	/**
+	 *  The reasoning effort of the lead (Work) or the page model (the Ask panel)
+	 *  for this profile; null returns it to each model's default.
+	 */
+	workSetModelEffort: (expectedProfile: string, role: WorkModelRole, effort: "low" | "medium" | "high" | "xhigh" | "max" | null) => __TAURI_INVOKE<WorkModelsV1_Serialize>("work_set_model_effort", { expectedProfile, role, effort }),
 	workSetProviderKey: (expectedProfile: string, provider: WorkModelProvider, key: string) => __TAURI_INVOKE<WorkModelsV1_Serialize>("work_set_provider_key", { expectedProfile, provider, key }),
 	workTestProviderKey: (expectedProfile: string, provider: WorkModelProvider) => __TAURI_INVOKE<WorkModelsV1_Serialize>("work_test_provider_key", { expectedProfile, provider }),
 	workClearProviderKey: (expectedProfile: string, provider: WorkModelProvider) => __TAURI_INVOKE<WorkModelsV1_Serialize>("work_clear_provider_key", { expectedProfile, provider }),
@@ -286,6 +289,11 @@ export const commands = {
 	 *  10 MiB. Any other kind answers `invalid_input`.
 	 */
 	mailAttachmentPreview: (account: string, folder: string, uid: number, part: number) => typedError<MailAttachmentPreviewV1, MailErrorV1>(__TAURI_INVOKE("mail_attachment_preview", { account, folder, uid, part })),
+	/**
+	 *  Fork (T-743): one attachment of a stored draft, read back so the draft can
+	 *  be written on and sent again with it. Bounded like a newly attached file.
+	 */
+	mailDraftAttachment: (account: string, folder: string, uid: number, part: number) => typedError<MailOutgoingAttachmentV1, MailErrorV1>(__TAURI_INVOKE("mail_draft_attachment", { account, folder, uid, part })),
 	/**
 	 *  Saves one message as an `.eml` file where the person chooses. The bytes
 	 *  never reach the frame.
@@ -1148,15 +1156,27 @@ export const commands = {
 	height: number | null,
 } | null) => __TAURI_INVOKE<boolean>("swipe_region", { region }),
 	/**
-	 *  Opens a mail window for a message or a message being written. False when
-	 *  Mail is off, the private window is in front, too many are open, the
-	 *  request is malformed or the window could not be made.
+	 *  Opens a mail window for a message or a message being written, and answers
+	 *  once the window is made. False when Mail is off, the private window is in
+	 *  front, too many are open, the request is malformed or the window could
+	 *  not be made (T-754).
+	 *
+	 *  The command is async, so the window is built on a later turn of the main
+	 *  event loop, never inside this IPC callback: a WebView2 controller created
+	 *  inside another webview's IPC callback never completes, and the build gave
+	 *  up with `TaskCanceled` (the first pop out only worked because the launcher
+	 *  was not made yet, which deferred it).
 	 */
 	mailPopOut: (request: MailWindowRequestV1) => __TAURI_INVOKE<boolean>("mail_pop_out", { request }),
 	/**  What this window shows, once: a reload finds nothing and closes. */
 	mailWindowRequest: () => __TAURI_INVOKE<{ kind: "message"; account: string; folder: string; message: MailMessageV1 } | { kind: "compose"; compose: MailWindowComposeV1 } | null>("mail_window_request"),
 	/**  The window's page is drawn: it is shown and brought forward. */
 	mailWindowReady: () => __TAURI_INVOKE<boolean>("mail_window_ready"),
+	/**
+	 *  Opens the system print dialog for the calling window's own page. The page
+	 *  has already put what should be printed in place behind its print styles.
+	 */
+	framePrint: () => __TAURI_INVOKE<boolean>("frame_print"),
 	/**
 	 *  The toolbar finished its first render: the window shows, and the shell
 	 *  lays its page out and lets it be verified.
@@ -7608,6 +7628,8 @@ export type WorkModelsV1_Deserialize = {
 	efforts: WorkModelEffortsV1[],
 	/**  The effort the lead runs at now; null when its model takes none. */
 	effort: WorkModelReasoning | null,
+	/**  The effort the Ask panel's page model runs at now; null when it takes none. */
+	page_effort: WorkModelReasoning | null,
 };
 
 export type WorkModelsV1_Serialize = {
@@ -7624,6 +7646,8 @@ export type WorkModelsV1_Serialize = {
 	efforts: WorkModelEffortsV1[],
 	/**  The effort the lead runs at now; null when its model takes none. */
 	effort: WorkModelReasoning | null,
+	/**  The effort the Ask panel's page model runs at now; null when it takes none. */
+	page_effort: WorkModelReasoning | null,
 };
 
 export type WorkMoreModelsV1 = WorkMoreModelsV1_Serialize | WorkMoreModelsV1_Deserialize;

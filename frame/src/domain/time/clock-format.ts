@@ -103,9 +103,7 @@ export function formatDate(date: Date, format: DateFormat = dateFormat()): strin
   if (format === "dmy") return `${day}.${month}.${year}`;
   if (format === "mdy") return `${month}/${day}/${year}`;
   if (format === "ymd") return `${year}-${month}-${day}`;
-  return formatter(getLocale(), { year: "numeric", month: "2-digit", day: "2-digit" }).format(
-    date,
-  );
+  return formatter(getLocale(), { year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 
 /** A day and month without the year: `31.12.`, `12/31` or `12-31`. */
@@ -145,7 +143,10 @@ export function formatDayKey(key: string, format: DateFormat = dateFormat()): st
  *  separator; a year-first date is read as such in every format. Two-digit
  *  years are in this century. `null` when it is not a real day. */
 export function parseDateText(text: string, format: DateFormat = dateFormat()): string | null {
-  const parts = text.trim().split(/[^0-9]+/u).filter(Boolean);
+  const parts = text
+    .trim()
+    .split(/[^0-9]+/u)
+    .filter(Boolean);
   if (parts.length !== 3 || parts.some((part) => part.length > 4)) return null;
   const order: ("day" | "month" | "year")[] =
     parts[0]!.length === 4 ? ["year", "month", "day"] : dateOrder(format);
