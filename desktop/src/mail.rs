@@ -5066,6 +5066,30 @@ pub(crate) fn route_mailto(
     });
 }
 
+/// The `mailto:` link typed into the address bar, trimmed, or `None` for any
+/// other input. A typed link is taken over like a clicked one; it never
+/// loads in the tab.
+pub(crate) fn typed_mailto(input: &str) -> Option<&str> {
+    let link = input.trim();
+    zephium_mail::mailto::is_mailto(link).then_some(link)
+}
+
+/// The event a typed `mailto:` link stands for: the same request a clicked
+/// link makes, so Mail takes it over and anything else falls back to the
+/// usual "open in another application" answer for that tab.
+pub(crate) fn typed_mailto_event(
+    tab: zephium_core::ids::ItemId,
+    link: &str,
+) -> zephium_core::ports::engine::EngineEvent {
+    zephium_core::ports::engine::EngineEvent::ExternalAppRequested {
+        id: tab,
+        url: link.to_owned(),
+        app: None,
+        user_gesture: true,
+        initiator: zephium_core::navigation::AppLinkSource::Page,
+    }
+}
+
 async fn open_mailto(app: &tauri::AppHandle, url: &str) -> bool {
     // Private windows never open Mail compose; let the shell handle the link.
     if crate::private_window::private_in_front() || shutdown_started(app) || !enabled() {
@@ -6533,6 +6557,58 @@ Bcc: x"
         assert!(!is_mailto_request(&event("mailto:a@example.com", false)));
         assert!(!is_mailto_request(&event("zoommtg://zoom.us/join", true)));
         assert!(!is_mailto_request(&EngineEvent::RuntimeRestartRequired));
+    }
+
+    #[test]
+    fn a_typed_mailto_link_becomes_the_clicked_link_request() {
+        assert_eq!(
+            typed_mailto("  mailto:a@example.com?subject=Hi%20there  "),
+            Some("mailto:a@example.com?subject=Hi%20there")
+        );
+        assert_eq!(
+            typed_mailto("MAILTO:a@example.com"),
+            Some("MAILTO:a@example.com")
+        );
+        for other in [
+            "",
+            "example.com",
+            "mailto",
+            "mail to:a@example.com",
+            "https://example.com/?u=mailto:a@example.com",
+            "zoommtg://zoom.us/join",
+        ] {
+            assert_eq!(typed_mailto(other), None, "{other}");
+        }
+
+        let tab = zephium_core::ids::ItemId::generate();
+        let link = "mailto:a@example.com?cc=b@example.com&subject=Hi%20there&body=Yo";
+        let event = typed_mailto_event(tab, link);
+        assert!(is_mailto_request(&event));
+        let zephium_core::ports::engine::EngineEvent::ExternalAppRequested { id, url, .. } = event
+        else {
+            panic!("a typed link is an external-app request");
+        };
+        assert_eq!(id, tab);
+        let wire = mailto_out(zephium_mail::mailto::parse(&url).unwrap());
+        assert_eq!(wire.to, ["a@example.com"]);
+        assert_eq!(wire.cc, ["b@example.com"]);
+        assert_eq!(wire.subject, "Hi there");
+        assert_eq!(wire.body, "Yo");
+    }
+
+    #[test]
+    fn a_malformed_typed_mailto_link_is_refused_by_the_parser() {
+        for bad in [
+            "mailto:not-an-address",
+            "mailto:a@example.com?subject=Hi%0D%0ABcc:x@example.com",
+            "mailto:a@example.com?subject=%ZZ",
+            "mailto:a@example.com,<b@example.com>",
+        ] {
+            let link = typed_mailto(bad).expect("typed as a mailto link");
+            assert!(zephium_mail::mailto::parse(link).is_err(), "{bad}");
+        }
+        let long = format!("mailto:a@example.com?body={}", "a".repeat(20_000));
+        assert!(zephium_mail::mailto::parse(&long).is_err());
     }
 
     #[test]

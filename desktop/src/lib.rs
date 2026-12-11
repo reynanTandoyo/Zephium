@@ -3558,6 +3558,27 @@ fn tabs_navigate(
     {
         return rejected_operation();
     }
+    // Fork (T-747): a typed `mailto:` link is taken over like a clicked one
+    // (Mail's compose when it can, else the usual application-link answer for
+    // this tab). It never navigates the tab, so it must not reach the shell as
+    // an address, which would refuse it.
+    if let Some(link) = mail::typed_mailto(&input) {
+        let tab = bounded(&id, MAX_ITEM_ID_BYTES)
+            .then(|| ItemId::parse(&id))
+            .flatten();
+        let Some(tab) = tab else {
+            return rejected_operation();
+        };
+        let fallback_shell = shell.inner().clone();
+        mail::route_mailto(
+            caller.app_handle().clone(),
+            mail::typed_mailto_event(tab, link),
+            move |event| {
+                fallback_shell.dispatch(Command::Engine(event));
+            },
+        );
+        return ui_admission(true);
+    }
     dispatch_with_id(caller.app_handle(), &shell, &id, |id| Command::Navigate {
         id,
         input,
