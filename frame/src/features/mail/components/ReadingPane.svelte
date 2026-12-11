@@ -855,11 +855,14 @@
     background: var(--color-surface);
   }
 
+  /* Plain text reads in the interface face at the body size, like the card text
+     above. pre-wrap keeps the message's own line breaks and spacing. */
   .text {
     margin: 0;
     padding: 16px 20px;
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
     font-size: var(--text-body);
+    font-weight: 400;
     line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
