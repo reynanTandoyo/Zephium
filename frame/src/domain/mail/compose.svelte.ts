@@ -99,7 +99,7 @@ export class ComposeSession {
   /** The last automatic save did not reach the server; a manual save still can. */
   autosaveFailed = $state(false);
   /** The Message-ID of the copy in Drafts, replaced by the next save and removed after sending. */
-  private draftId: string | null = null;
+  private draftId = $state<string | null>(null);
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly inReplyTo: string | null;
   private readonly references: string[];
@@ -137,6 +137,11 @@ export class ComposeSession {
   /** A copy of this message is stored in the Drafts folder. */
   get stored() {
     return this.draftId !== null;
+  }
+
+  /** The Message-ID of the copy in Drafts, or null: the list row it is (T-765). */
+  get draftMessageId(): string | null {
+    return this.draftId;
   }
 
   /** Any edit means the stored draft is out of date; a quiet pause stores it again. */

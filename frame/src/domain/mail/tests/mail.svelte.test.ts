@@ -1600,3 +1600,81 @@ test("saved hits with every server refusing are not offline either (T-760)", asy
   expect(store.listError).toBe("auth_failed");
   store.dispose();
 });
+
+// T-765: a draft taken up in the compose pane can still be deleted from the list.
+
+async function draftOpenInCompose() {
+  host.accounts.mockReturnValue(ok([account("a1")]));
+  host.folders.mockReturnValue(
+    ok([folder("INBOX", "inbox"), folder("Drafts", "drafts"), folder("Trash", "trash")]),
+  );
+  const stored = message(5, { message_id: "<d1@example.com>", subject: "Plan" });
+  host.messages.mockImplementation((_id: string, path: string) =>
+    page(path === "Drafts" ? [stored] : []),
+  );
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "Drafts");
+  const row = store.rows[0]!;
+  host.message.mockReturnValueOnce(
+    ok({
+      header: stored,
+      reply_to: [],
+      text: "Draft text",
+      html: null,
+      truncated: false,
+      attachments: [],
+      inline_images: [],
+      invitations: [],
+    }),
+  );
+  expect(await store.resumeDraft(row)).toBe(true);
+  return { store, row };
+}
+
+test("the draft open in compose is what the list actions act on with nothing chosen (T-765)", async () => {
+  const { store, row } = await draftOpenInCompose();
+  store.clearSelection();
+  expect(store.open).toBeNull();
+  expect(store.actionRows().map((r) => r.key)).toEqual([row.key]);
+  // With no draft being written, nothing is acted on.
+  store.releaseCompose();
+  expect(store.actionRows()).toEqual([]);
+  store.dispose();
+});
+
+test("deleting the draft open in compose removes it on the server and closes the pane unsaved (T-765)", async () => {
+  const { store, row } = await draftOpenInCompose();
+  host.del.mockReturnValueOnce(ok(null));
+  // An edit that was not stored yet: the delete wins, nothing is saved again.
+  store.compose!.text = "Draft text, edited";
+  store.compose!.edited();
+  expect(await store.remove(store.actionRows())).toBe(true);
+  expect(host.del).toHaveBeenCalledExactlyOnceWith("a1", "Drafts", [5], false);
+  expect(store.rows.some((r) => r.key === row.key)).toBe(false);
+  expect(store.compose).toBeNull();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(host.saveDraft).not.toHaveBeenCalled();
+  store.dispose();
+});
+
+test("a refused draft delete keeps the draft and its compose pane (T-765)", async () => {
+  const { store, row } = await draftOpenInCompose();
+  const compose = store.compose;
+  host.del.mockReturnValueOnce(err("server_rejected"));
+  expect(await store.remove([row])).toBe(false);
+  expect(store.notice).toEqual({ action: "delete", error: "server_rejected" });
+  expect(store.rows.some((r) => r.key === row.key)).toBe(true);
+  expect(store.compose).toBe(compose);
+  store.dispose();
+});
+
+test("deleting another message leaves the draft being written alone (T-765)", async () => {
+  const { store } = await draftOpenInCompose();
+  const compose = store.compose;
+  const other = { key: "a1/INBOX/9", account: "a1", folder: "INBOX", message: message(9) };
+  host.del.mockReturnValueOnce(ok(null));
+  expect(await store.remove([other])).toBe(true);
+  expect(store.compose).toBe(compose);
+  store.dispose();
+});

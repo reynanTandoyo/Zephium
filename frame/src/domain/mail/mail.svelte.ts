@@ -1305,7 +1305,9 @@ export class MailStore {
    * What an action applies to, in this order: (1) more than one conversation
    * chosen: all their rows; (2) a given conversation: its rows; (3) exactly one
    * conversation chosen, even when another is open: its rows; (4) otherwise the
-   * open conversation's rows, or none. A chosen key no longer in the list is ignored.
+   * open conversation's rows; (5) otherwise the stored draft open in the
+   * compose pane, when the list shows it (T-765); or none. A chosen key no
+   * longer in the list is ignored.
    */
   actionRows(fallback?: MailThread): MailRow[] {
     const chosen = this.threads.filter((thread) => this.selected.has(thread.key));
@@ -1316,7 +1318,25 @@ export class MailStore {
     const open = openKey
       ? this.threads.find((thread) => thread.rows.some((row) => row.key === openKey))
       : undefined;
-    return open ? [...open.rows] : [];
+    return open ? [...open.rows] : this.composeDraftRows();
+  }
+
+  /**
+   * The list's row of the draft being written in the compose pane: a draft
+   * opened from Drafts (T-743) is not open in the reading pane, yet Delete,
+   * Move and the other list actions still apply to it (T-765). Its saves
+   * replace it under a new number, so it is found by its Message-ID.
+   */
+  composeDraftRows(): MailRow[] {
+    const compose = this.compose;
+    const id = compose?.draftMessageId;
+    if (!compose || !id) return [];
+    return this.rows.filter(
+      (row) =>
+        row.account === compose.account &&
+        row.message.message_id === id &&
+        this.isDrafts(row.account, row.folder),
+    );
   }
 
   // Folders (T-357) -----------------------------------------------------------
@@ -1495,6 +1515,10 @@ export class MailStore {
     this.markPending(rows, true);
     let allOk = true;
     const unconfirmed: MailRow[] = [];
+    // The draft being written, when it is among the rows (T-765).
+    const draftKeys = this.composeDraftRows().map((row) => row.key);
+    const writing = this.compose;
+    let draftGone = false;
     for (const group of this.grouped(rows)) {
       const outcome = await callMail(
         () =>
@@ -1514,11 +1538,15 @@ export class MailStore {
         else this.failedAction("delete", outcome.error);
         continue;
       }
+      draftGone ||= group.rows.some((row) => draftKeys.includes(row.key));
       this.patchRows(group.rows, () => null);
     }
     this.markPending(rows, false);
     if (unconfirmed.length) this.permanentDelete = unconfirmed;
     if (allOk) this.clearSelection();
+    // The pane of a deleted draft closes without storing it again (T-765):
+    // the server already removed it, so nothing is saved or deleted twice.
+    if (draftGone && writing && this.compose === writing) this.releaseCompose();
     return allOk;
   }
 

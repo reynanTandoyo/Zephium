@@ -374,14 +374,28 @@
     }
   }
 
+  /** Shortcuts that act on the chosen rows and open nothing (T-765). */
+  const ROW_ACTIONS: readonly MailShortcut[] = [
+    "toggle_read",
+    "toggle_flag",
+    "archive",
+    "junk",
+    "delete",
+  ];
+  const inMessageList = (target: EventTarget | null) =>
+    target instanceof Element && target.closest(".listcol [role=listbox]") !== null;
+
   function onkeydown(event: KeyboardEvent) {
     // The source dialog and a folder prompt keep their own keys; the message keys wait.
-    if (store.view !== "mail" || store.compose || sourceView || folderAsk || searchAsk || snoozeAsk)
-      return;
+    if (store.view !== "mail" || sourceView || folderAsk || searchAsk || snoozeAsk) return;
     // An open menu (Move, Ask AI) keeps its own arrows, letters and Enter.
     if (event.target instanceof Element && event.target.closest("[role=menu]")) return;
     const action = shortcutFor(event);
     if (!action) return;
+    // While a message is being written the keys wait, except the actions on the
+    // chosen rows from a row of the list: a draft opened from Drafts can be
+    // deleted with the Delete key, as any other message (T-765).
+    if (store.compose && !(ROW_ACTIONS.includes(action) && inMessageList(event.target))) return;
     event.preventDefault();
     act(action);
   }
