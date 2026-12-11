@@ -11,6 +11,7 @@
     Delete02Icon,
     MoreHorizontalIcon,
     PinIcon,
+    SidebarLeftIcon,
   } from "@hugeicons/core-free-icons";
   import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
   import ArrowLeft02Icon from "@hugeicons/core-free-icons/ArrowLeft02Icon";
@@ -21,6 +22,7 @@
   import PinOffIcon from "@hugeicons/core-free-icons/PinOffIcon";
   import * as m from "$shared/i18n/messages";
   import { lagging } from "$shared/lib/lag.svelte";
+  import { dock } from "$session/tools.svelte";
   import NoteList from "./NoteList.svelte";
   import NoteView from "./NoteView.svelte";
   import NoteNotice from "./NoteNotice.svelte";
@@ -138,6 +140,11 @@
     onclose();
   }
 
+  /** Saves the open note before the page gives way to the panel. */
+  async function dockReady() {
+    return !session || (await session.close());
+  }
+
   function keydown(event: KeyboardEvent) {
     if (event.defaultPrevented) return;
     const target = event.target as HTMLElement;
@@ -193,6 +200,14 @@
               onclick={() => void session?.create()}
               ><Icon icon={PencilEdit02Icon} size={17} /></button
             >{/if}
+          <button
+            type="button"
+            class="head-button"
+            aria-label={m.tool_dock_panel()}
+            title={m.tool_dock_panel()}
+            onclick={() => void dockReady().then((saved) => saved && dock("notes"))}
+            ><Icon icon={SidebarLeftIcon} size={17} /></button
+          >
           <button
             type="button"
             class="head-button"

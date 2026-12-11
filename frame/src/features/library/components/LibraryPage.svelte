@@ -4,6 +4,7 @@
   import { tabs } from "$domain/tabs";
   import { loadDownloadsList } from "$features/downloads";
   import LazyView from "$shared/ui/LazyView";
+  import ToolDockButton from "$session/ToolDockButton.svelte";
   import IconButton from "$shared/ui/IconButton";
   import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
   let { kind }: { kind: "downloads" } = $props();
@@ -15,7 +16,7 @@
       icon={ArrowLeft02Icon}
       label={m.settings_back()}
       onclick={() => void browser.close()}
-    /><span>{m.browser_downloads_title()}</span>
+    /><span>{m.browser_downloads_title()}</span><ToolDockButton tool="downloads" />
   </header>
   <div class="library-content">
     <header class="settings-page-heading">

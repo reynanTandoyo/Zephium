@@ -34,9 +34,8 @@ export function followPage(onSheetPage: boolean) {
   over = onSheetPage;
   setPanelExtent(onSheetPage ? 0 : extentOf(tool));
 }
-export function open(kind: ToolKind) {
-  // A tool opens beside the view it is asked from; a page that cannot hold it gives way to Browse.
-  const page = browser.currentPage();
+/** Puts a tool where `page` asks for it: a sheet over a mode, else the column panel. */
+function place(kind: ToolKind, page: ReturnType<typeof browser.currentPage>) {
   if (liesOver(kind, page)) {
     queued = null;
     tool = kind;
@@ -44,15 +43,29 @@ export function open(kind: ToolKind) {
     setPanelExtent(0);
     return;
   }
-  if (page !== null && page !== "work") {
-    queued = kind;
-    void browser.open(null);
-    return;
-  }
   // The column widens at once; native slides the page aside to make room.
   tool = kind;
   over = false;
   setPanelExtent(extentOf(kind));
+}
+export function open(kind: ToolKind) {
+  // A tool opens beside the view it is asked from; a page that cannot hold it gives way to Browse.
+  const page = browser.currentPage();
+  if (!liesOver(kind, page) && page !== null && page !== "work") {
+    queued = kind;
+    void browser.open(null);
+    return;
+  }
+  place(kind, page);
+}
+/**
+ * A tool open as a full page goes back to being a panel: the page closes to the view
+ * it was opened over (Browse, Mail, Calendar or Work) and the tool opens there once
+ * that view is shown (T-742, DEC-075).
+ */
+export function dock(kind: ToolKind) {
+  queued = kind;
+  void browser.close();
 }
 export function close() {
   queued = null;
@@ -76,6 +89,13 @@ async function initialize(owner: number) {
       const next = queued;
       queued = null;
       open(next);
+    }
+    if (queued && ["browser.mail", "browser.calendar", "browser.work"].includes(payload)) {
+      // Docked from a full page opened over a mode: the tool returns there, as a sheet or
+      // as Work's own panel. The page is not read back, so this does not depend on listener order.
+      const next = queued;
+      queued = null;
+      place(next, payload.slice(8) as "mail" | "calendar" | "work");
     }
     if (payload === "browser.return-failed") queued = null;
     if (
