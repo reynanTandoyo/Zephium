@@ -36,7 +36,7 @@ export function viewTitle(view: CalendarView, days: readonly Date[], anchor: Dat
 }
 
 /** The time line of an event: all-day, a span of dates, or from–to. */
-export function eventWhen(event: PlacedEvent): string {
+export function eventWhen(event: Pick<PlacedEvent, "allDay" | "start" | "end">): string {
   if (event.allDay) {
     const last = addDays(event.end, -1);
     return dayNumber(last) > dayNumber(event.start)

@@ -39,6 +39,14 @@ const { occurrence } = vi.hoisted(() => {
   };
 });
 
+// These tests drive the full editor; quick add (T-719) has its own test.
+vi.mock("$domain/preferences", async (importOriginal) => {
+  const real = await importOriginal<typeof import("$domain/preferences")>();
+  const value: typeof real.preferences.value = (key) =>
+    key === "calendar.quick_create" ? "false" : real.preferences.value(key);
+  return { ...real, preferences: { ...real.preferences, value } };
+});
+
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
 vi.mock("$domain/resources", () => ({
   taskSession: () => ({ create: async () => "task" }),

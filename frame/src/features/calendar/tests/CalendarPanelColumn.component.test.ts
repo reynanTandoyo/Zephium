@@ -57,6 +57,14 @@ const standup: CalendarOccurrenceV1 = {
 const native = vi.hoisted(() => ({ withAccounts: true }));
 const ok = <T>(data: T) => ({ status: "ok" as const, data });
 
+// These tests drive the full editor; quick add (T-719) has its own test.
+vi.mock("$domain/preferences", async (importOriginal) => {
+  const real = await importOriginal<typeof import("$domain/preferences")>();
+  const value: typeof real.preferences.value = (key) =>
+    key === "calendar.quick_create" ? "false" : real.preferences.value(key);
+  return { ...real, preferences: { ...real.preferences, value } };
+});
+
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({

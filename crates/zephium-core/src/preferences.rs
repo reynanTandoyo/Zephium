@@ -80,6 +80,7 @@ pub const KEYS: &[&str] = &[
     "assist.sandbox_python",
     "assist.auto_send_email",
     "calendar.reminders",
+    "calendar.quick_create",
     "calendar.default_reminder",
     "calendar.custom_days",
     "notifications.enabled",
@@ -552,6 +553,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "assist.sandbox_python"
         | "assist.auto_send_email"
         | "calendar.reminders"
+        | "calendar.quick_create"
         | "notifications.enabled"
         | "focus.notifications"
         | "work.notifications"

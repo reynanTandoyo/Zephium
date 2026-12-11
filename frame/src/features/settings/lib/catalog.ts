@@ -958,6 +958,12 @@ export const fields = {
       { value: "30", label: m.calendar_default_reminder_option_30 },
     ],
   },
+  "calendar.quick_create": {
+    section: "calendar",
+    label: m.calendar_quick_create_title,
+    description: m.calendar_quick_create_on,
+    initial: true,
+  },
   "calendar.custom_days": {
     section: "calendar",
     label: m.calendar_custom_days_title,

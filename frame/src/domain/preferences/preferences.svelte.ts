@@ -88,6 +88,7 @@ const defaults = {
   "calendar.work_end": "17:00",
   "calendar.enabled": "true",
   "calendar.reminders": "true",
+  "calendar.quick_create": "true",
   "calendar.default_reminder": "none",
   "calendar.custom_days": "4",
   "calendar.invitation_decline": "keep",

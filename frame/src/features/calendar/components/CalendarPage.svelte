@@ -54,6 +54,8 @@
     type CalendarView,
     type EventForm,
     type PlacedEvent,
+    type QuickResult,
+    type QuickSlot,
     type Scope,
   } from "$domain/calendar";
   import type { CalendarEventDraftV1 } from "$shared/ipc/bindings";
@@ -262,6 +264,105 @@
     panelFault = null;
   }
 
+  // Quick add (T-719): a click on an empty slot opens a small card beside it
+  // instead of the full editor, unless switched off in Settings.
+  type Quick = { slot: QuickSlot; current: QuickResult; calendarId: string };
+  let quick = $state<Quick | null>(null);
+  let quickFault = $state<CalendarFault | null>(null);
+  let quickHeight = $state(0);
+  let quickPlace = $state({ top: 8, left: 8 });
+
+  function slotClicked(start: Date, end: Date, allDay = false) {
+    const newEditor = panel?.kind === "editor" && panel.editing === null;
+    if (newEditor || preferences.value("calendar.quick_create") === "false") {
+      draftEvent(start, end, allDay);
+      return;
+    }
+    const calendarId = quick?.calendarId ?? defaultCalendar();
+    if (!calendarId) return;
+    panel = null;
+    quickFault = null;
+    const slot = { start, end, allDay };
+    quick = { slot, current: { ...slot, title: "" }, calendarId };
+  }
+
+  function closeQuick() {
+    quick = null;
+    quickFault = null;
+  }
+
+  /** The new event as the quick card reads it, as a draft for the backend. */
+  function quickDraft(result: QuickResult, calendarId: string): CalendarEventDraftV1 | null {
+    const form = formForSlot(calendarId, result.start, result.end, result.allDay);
+    const draft = formToDraft({ ...form, summary: result.title });
+    return draft.ok ? draft.draft : null;
+  }
+
+  async function saveQuick(result: QuickResult) {
+    const current = quick;
+    if (!current) return;
+    const draft = quickDraft(result, current.calendarId);
+    if (!draft) {
+      quickFault = "invalid_input";
+      return;
+    }
+    quickFault = null;
+    const created = await calendar.createEvent(current.calendarId, draft);
+    if (quick !== current) return;
+    if (!created.ok) {
+      quickFault = created.error;
+      return;
+    }
+    closeQuick();
+  }
+
+  /** Carries the quick card into the full editor, with what it read. */
+  function moreQuick(result: QuickResult) {
+    const current = quick;
+    if (!current) return;
+    closeQuick();
+    panelFault = null;
+    const form = formForSlot(current.calendarId, result.start, result.end, result.allDay);
+    panel = {
+      kind: "editor",
+      editing: null,
+      scope: null,
+      form: { ...form, summary: result.title },
+      slot: { seq: 0, start: result.start, end: result.end, allDay: result.allDay },
+    };
+  }
+
+  // The card goes when anything else opens, or the view has no time grid.
+  $effect(() => {
+    if (panel !== null || !["day", "days", "week"].includes(view)) closeQuick();
+  });
+
+  // Beside the placeholder, kept inside the view: after it when there is
+  // room, else before it.
+  $effect(() => {
+    if (!quick || !viewElement) return;
+    void [quick.current.start, quick.current.end, quick.current.allDay, quickHeight];
+    const host = viewElement;
+    const frame = requestAnimationFrame(() => {
+      const mark = host.querySelector<HTMLElement>(".placeholder");
+      const box = host.getBoundingClientRect();
+      const width = 300;
+      const gap = 8;
+      const last = Math.max(gap, box.width - width - gap);
+      if (!mark) {
+        quickPlace = { top: gap, left: last };
+        return;
+      }
+      const at = mark.getBoundingClientRect();
+      const after = at.right - box.left + gap;
+      const before = at.left - box.left - width - gap;
+      const left = after + width <= box.width - gap ? after : before >= gap ? before : last;
+      const lowest = Math.max(gap, box.height - quickHeight - gap);
+      quickPlace = { top: Math.min(Math.max(gap, at.top - box.top), lowest), left };
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
   function show(event: PlacedEvent) {
     panelFault = null;
     panel = { kind: "details", id: event.id };
@@ -313,6 +414,12 @@
   /** The new event being drafted, drawn on the grid while its editor is open;
    *  null for an existing event or a range the editor would refuse. */
   const placeholder = $derived.by((): Placeholder | null => {
+    if (quick) {
+      const { title, start, end, allDay } = quick.current;
+      const id = quick.calendarId;
+      const color = calendar.calendars().find((entry) => entry.id === id)?.color ?? null;
+      return end.getTime() >= start.getTime() ? { title, color, start, end, allDay } : null;
+    }
     if (panel?.kind !== "editor" || panel.editing !== null) return null;
     const form = inLocalTime(panel.form);
     const first = parseDayKey(form.startDate);
@@ -712,11 +819,42 @@
           selected={selectedId}
           {placeholder}
           onselect={show}
-          oncreate={draftEvent}
+          oncreate={slotClicked}
           onmove={move}
-          onplaceholder={(start, end) => draftEvent(start, end)}
+          onplaceholder={(start, end) => {
+            if (quick) quick.slot = { start, end, allDay: false };
+            else draftEvent(start, end);
+          }}
           secondZone={preferences.value("calendar.secondary_time_zone")}
         />
+      {/if}
+      {#if quick}
+        {@const card = quick}
+        <!-- Over the grid, out of its flow: the grid never moves for it. -->
+        <div class="quick-layer">
+          <!-- The card and its reading of dates load on the first click. -->
+          <LazyView
+            loader={() => import("./QuickCreate.svelte")}
+            loadingLabel={m.calendar_loading()}
+            failureLabel={m.calendar_load_failed()}
+            retryLabel={m.calendar_retry()}
+          >
+            {#snippet children(QuickCreate)}<QuickCreate
+                from={card.slot}
+                calendarName={calendarName(card.calendarId)}
+                place={quickPlace}
+                pending={calendar.busy() === "save"}
+                fault={quickFault}
+                bind:height={quickHeight}
+                onchange={(result) => {
+                  if (quick) quick.current = result;
+                }}
+                onsave={(result) => void saveQuick(result)}
+                onmore={moreQuick}
+                oncancel={closeQuick}
+              />{/snippet}
+          </LazyView>
+        </div>
       {/if}
     </div>
   </div>
@@ -910,7 +1048,19 @@
     color: var(--color-danger);
   }
 
+  .quick-layer {
+    position: absolute;
+    z-index: 20;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .quick-layer > :global(*) {
+    pointer-events: auto;
+  }
+
   .view {
+    position: relative;
     flex: 1 1 0;
     min-block-size: 0;
     overflow: hidden;

@@ -13324,8 +13324,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-719 · Add Google Calendar-style quick-create popover with natural language date/time parsing
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T03:50+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: calendar
 - accept: Clicking a time slot can open a compact inline quick-create bubble supporting quick title + time/natural language input (e.g. tomorrow 3pm) with an option to expand into full EventEditor.
 - verify: Run quick-create and natural language parser unit/component tests.
@@ -13344,14 +13346,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — Year view, N-day view (calendar.custom_days), Go to date card; keys y/x/g. check steps, build, calendar component tests.
 
 ### T-721 · Add configurable Working Hours and Out-of-Office / Focus Time event types
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T03:32+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: calendar
 - accept: Users can configure working days and hours in Calendar settings (reflected in grid shading) and create Out-of-Office or Focus Time blocks.
-- verify: Run WorkingHoursGrid and settings unit/component tests.
+- verify: cmd /c "cargo test -p zephium-calendar --locked kind && cd frame && node_modules\.bin\vitest run --project component src/features/calendar/tests/EventKinds.component.test.ts src/features/calendar/tests/WorkingHoursGrid.component.test.ts"
+- verified: 2026-12-11
+- commit: 31ad3a006
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — Working hours existed; added Out of office / Focus time kinds (iCalendar X-ZEPHIUM-EVENT-TYPE + X-MICROSOFT-CDO-BUSYSTATUS, Google eventType on create, Microsoft showAs oof), Show as select in the editor, stripes/inner line in grids. Verified: calendar crate 214, desktop calendar 52, frame check 1967, build, calendar component 134. Not tested against live accounts.
 
 ### T-722 · Add secondary World Clock timezone column and per-event timezone picker
 - status: done

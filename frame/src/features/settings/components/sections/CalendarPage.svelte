@@ -84,10 +84,10 @@
         />
       {/each}
     </div></SettingsRow
-  ><PreferenceSelect id="calendar.work_start" preference="calendar.work_start" /><PreferenceSelect
-    id="calendar.custom_days"
-    preference="calendar.custom_days"
-  /><SettingsRow
+  ><PreferenceSelect id="calendar.work_start" preference="calendar.work_start" /><PreferenceSwitch
+    id="calendar.quick_create"
+    preference="calendar.quick_create"
+  /><PreferenceSelect id="calendar.custom_days" preference="calendar.custom_days" /><SettingsRow
     settingId="calendar.work_end"
     title={fields["calendar.work_end"].label()}
     description={fields["calendar.work_end"].description()}
