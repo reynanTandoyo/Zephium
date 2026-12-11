@@ -984,8 +984,8 @@ async fn an_answer_streams_with_cites_from_the_page_and_is_stored() {
     let request = &h.requests()[0];
     assert_eq!(
         request.reasoning,
-        Some(WorkModelReasoning::High),
-        "the sidebar holds effort at high"
+        Some(WorkModelReasoning::XHigh),
+        "the level chosen in the Ask panel reaches the request, XHigh and Max included"
     );
     assert!(
         request.max_output_tokens >= 8_000,

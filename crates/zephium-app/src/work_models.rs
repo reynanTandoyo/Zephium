@@ -489,8 +489,14 @@ fn effective(state: &State, profile: ProfileId, role: WorkModelRole) -> Option<W
         .find_map(|provider| family_entry(state, provider, role))
 }
 
-fn effort_key(profile: ProfileId) -> String {
-    format!("work.models.{profile}.lead.effort")
+/// The setting that holds one role's effort; only the lead and the page
+/// model (the Ask panel's) take one.
+fn effort_key(profile: ProfileId, role: WorkModelRole) -> String {
+    let role = match role {
+        WorkModelRole::Page => "page",
+        _ => "lead",
+    };
+    format!("work.models.{profile}.{role}.effort")
 }
 
 fn effort_name(effort: WorkModelReasoning) -> &'static str {
@@ -503,8 +509,12 @@ fn effort_name(effort: WorkModelReasoning) -> &'static str {
     }
 }
 
-fn stored_effort(state: &State, profile: ProfileId) -> Option<WorkModelReasoning> {
-    let key = effort_key(profile);
+fn stored_effort(
+    state: &State,
+    profile: ProfileId,
+    role: WorkModelRole,
+) -> Option<WorkModelReasoning> {
+    let key = effort_key(profile, role);
     let name = setting(&key).or_else(|| state.efforts.get(&key).cloned())?;
     [
         WorkModelReasoning::Low,
@@ -527,15 +537,16 @@ fn efforts(entry: &WorkModelEntry) -> Vec<WorkModelReasoning> {
     }
 }
 
-/// The effort the lead runs `entry` at for `profile`: the person's choice,
-/// nearest to what the model takes, else the model's default.
+/// The effort `role` runs `entry` at for `profile`: the person's choice for
+/// that role, nearest to what the model takes, else the model's default.
 fn effort_for(
     state: &State,
     profile: ProfileId,
+    role: WorkModelRole,
     entry: &WorkModelEntry,
 ) -> Option<WorkModelReasoning> {
     let levels = efforts(entry);
-    match stored_effort(state, profile) {
+    match stored_effort(state, profile, role) {
         Some(chosen) => models::nearest_effort(&levels, chosen),
         None => models::default_effort(entry.model.provider, &entry.model.model, &levels),
     }
@@ -544,15 +555,26 @@ fn effort_for(
 /// The lead's effort for one run in `profile` on `entry`; read once when a
 /// run starts, so a change applies to the next run.
 pub fn lead_effort(profile: ProfileId, entry: &WorkModelEntry) -> Option<WorkModelReasoning> {
-    effort_for(&state(), profile, entry)
+    effort_for(&state(), profile, WorkModelRole::Lead, entry)
 }
 
-/// Stores the lead's effort for `profile`; `None` returns it to each model's default.
+/// The effort the Ask panel's page model runs at for one reply in `profile`;
+/// its own setting, apart from the lead's.
+pub fn page_effort(profile: ProfileId, entry: &WorkModelEntry) -> Option<WorkModelReasoning> {
+    effort_for(&state(), profile, WorkModelRole::Page, entry)
+}
+
+/// Stores `role`'s effort for `profile`; `None` returns it to each model's
+/// default. Only the lead and the page model take one.
 pub fn set_effort(
     profile: ProfileId,
+    role: WorkModelRole,
     effort: Option<WorkModelReasoning>,
 ) -> Result<(), WorkModelError> {
-    let key = effort_key(profile);
+    if !matches!(role, WorkModelRole::Lead | WorkModelRole::Page) {
+        return Err(WorkModelError::BadRequest);
+    }
+    let key = effort_key(profile, role);
     let value = effort.map(effort_name).unwrap_or_default().to_owned();
     if SETTINGS.read().ok().is_some_and(|slot| slot.is_some())
         && !store_setting(key.clone(), value.clone())
@@ -787,6 +809,8 @@ pub struct WorkModelsView {
     pub efforts: Vec<(String, Vec<WorkModelReasoning>)>,
     /// The effort the lead runs at now; `None` when its model takes none.
     pub effort: Option<WorkModelReasoning>,
+    /// The effort the Ask panel's page model runs at now; `None` when it takes none.
+    pub page_effort: Option<WorkModelReasoning>,
 }
 
 /// The current view for `profile`.
@@ -795,7 +819,9 @@ pub async fn view(profile: ProfileId) -> WorkModelsView {
     let state = state();
     let chosen = ROLES.map(|role| stored_choice(&state, profile, role).map(|entry| entry.id));
     let effort = effective(&state, profile, WorkModelRole::Lead)
-        .and_then(|lead| effort_for(&state, profile, &lead));
+        .and_then(|lead| effort_for(&state, profile, WorkModelRole::Lead, &lead));
+    let page_effort = effective(&state, profile, WorkModelRole::Page)
+        .and_then(|page| effort_for(&state, profile, WorkModelRole::Page, &page));
     let effective = ROLES.map(|role| effective(&state, profile, role).map(|entry| entry.id));
     let mut entries = entries(&state);
     for role in ROLES {
@@ -827,6 +853,7 @@ pub async fn view(profile: ProfileId) -> WorkModelsView {
         providers,
         efforts,
         effort,
+        page_effort,
     }
 }
 
@@ -1882,7 +1909,7 @@ mod tests {
             .efforts
             .iter()
             .any(|(id, _)| id == "mistral/mistral-medium-3-5"));
-        set_effort(tuned, Some(WorkModelReasoning::Max)).unwrap();
+        set_effort(tuned, WorkModelRole::Lead, Some(WorkModelReasoning::Max)).unwrap();
         assert_eq!(
             super::view(tuned).await.effort,
             Some(WorkModelReasoning::Max)
@@ -1901,14 +1928,34 @@ mod tests {
         )
         .unwrap();
         assert_eq!(super::view(tuned).await.effort, None);
-        set_effort(tuned, None).unwrap();
+        set_effort(tuned, WorkModelRole::Lead, None).unwrap();
         choose(tuned, WorkModelRole::Lead, Some("openai/gpt-6-luna")).unwrap();
         assert_eq!(
             super::view(tuned).await.effort,
             Some(WorkModelReasoning::Medium)
         );
-        set_effort(tuned, None).unwrap();
+        set_effort(tuned, WorkModelRole::Lead, None).unwrap();
         choose(tuned, WorkModelRole::Lead, None).unwrap();
+
+        // The Ask panel's page model keeps its own effort, apart from the
+        // lead's, and the Ask panel's level reaches its replies unclamped.
+        choose(tuned, WorkModelRole::Page, Some("openai/gpt-6-luna")).unwrap();
+        set_effort(tuned, WorkModelRole::Page, Some(WorkModelReasoning::XHigh)).unwrap();
+        let page = effective(&state(), tuned, WorkModelRole::Page).unwrap();
+        assert_eq!(page.id, "openai/gpt-6-luna");
+        assert_eq!(
+            super::view(tuned).await.page_effort,
+            Some(WorkModelReasoning::XHigh)
+        );
+        assert_eq!(page_effort(tuned, &page), Some(WorkModelReasoning::XHigh));
+        assert_eq!(lead_effort(tuned, &page), Some(WorkModelReasoning::Medium));
+        assert_eq!(
+            set_effort(tuned, WorkModelRole::Light, Some(WorkModelReasoning::Low)),
+            Err(WorkModelError::BadRequest)
+        );
+        set_effort(tuned, WorkModelRole::Page, None).unwrap();
+        assert_eq!(page_effort(tuned, &page), Some(WorkModelReasoning::Medium));
+        choose(tuned, WorkModelRole::Page, None).unwrap();
 
         // Fork: a signed-in AI app on this computer comes first, free, with
         // its own client; one that needs sign-in is listed but not used.
