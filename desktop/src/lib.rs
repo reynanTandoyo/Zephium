@@ -108,6 +108,7 @@ mod linux_shortcut_portal;
 mod linux_x11_shortcut;
 mod login_item;
 mod mail;
+mod frame_print;
 mod mail_window;
 mod material;
 mod media;
@@ -2360,6 +2361,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail_window::mail_pop_out,
             mail_window::mail_window_request,
             mail_window::mail_window_ready,
+            frame_print::frame_print,
             mini::mini_ready,
             mini::mini_action,
             mini::mini_space_menu
