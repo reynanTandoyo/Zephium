@@ -2,9 +2,22 @@
 
 use std::io::Write;
 
+static SINK: std::sync::OnceLock<fn(std::fmt::Arguments<'_>)> = std::sync::OnceLock::new();
+
+/// Fork (T-770): where diagnostics go once the host installs its writer (the
+/// desktop's stamped `zephium.log` line and diagnostics log); until then,
+/// standard error. The writer must itself never fail into control flow.
+pub fn set_diagnostic_sink(sink: fn(std::fmt::Arguments<'_>)) {
+    let _ = SINK.set(sink);
+}
+
 /// Writes one diagnostic without allowing a closed or failing stderr stream to
 /// alter actor, shutdown, or panic-unwind control flow.
 pub(crate) fn write(arguments: std::fmt::Arguments<'_>) {
+    if let Some(sink) = SINK.get() {
+        sink(arguments);
+        return;
+    }
     let stderr = std::io::stderr();
     let mut stderr = stderr.lock();
     write_to(&mut stderr, arguments);

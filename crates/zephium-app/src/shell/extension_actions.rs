@@ -31,6 +31,9 @@ pub(super) struct ExtensionActionState {
     retry_profiles: zephium_core::extensions::ExtensionActiveProfiles,
     pending: HashMap<ExtensionActionRequestId, (ExtensionActionRequest, std::time::Instant)>,
     next_request_id: Option<u64>,
+    /// Fork (T-770): the last refusal reported per profile, bounded by the
+    /// active profiles and cleared by an applied refresh.
+    refresh_failures: HashMap<ProfileId, ExtensionActionRejection>,
 }
 
 impl Default for ExtensionActionState {
@@ -40,6 +43,7 @@ impl Default for ExtensionActionState {
             retry_profiles: zephium_core::extensions::ExtensionActiveProfiles::EMPTY,
             pending: HashMap::new(),
             next_request_id: Some(1),
+            refresh_failures: HashMap::new(),
         }
     }
 }
@@ -48,6 +52,7 @@ impl ExtensionActionState {
     pub(super) fn retire_profile(&mut self, profile: ProfileId) {
         self.snapshots.remove(&profile);
         self.retry_profiles.remove(profile);
+        self.refresh_failures.remove(&profile);
         self.pending
             .retain(|_, (request, _)| request.runtime().profile() != profile);
     }
@@ -179,12 +184,18 @@ impl ExtensionActionState {
         if !current {
             return ExtensionActionObservation::Stale;
         }
-        let ExtensionActionSnapshotSettlement::Applied(snapshot) = settlement else {
-            return if self.record_refresh(profile) {
-                ExtensionActionObservation::Retained
-            } else {
-                ExtensionActionObservation::CapacityExceeded
-            };
+        let snapshot = match settlement {
+            ExtensionActionSnapshotSettlement::Applied(snapshot) => snapshot,
+            ExtensionActionSnapshotSettlement::Rejected(reason) => {
+                return if self.record_refresh(profile) {
+                    ExtensionActionObservation::Retained {
+                        reason,
+                        report: self.note_refresh_failure(profile, reason),
+                    }
+                } else {
+                    ExtensionActionObservation::CapacityExceeded
+                };
+            }
         };
         if snapshot.profile() != profile
             || snapshot.tab() != tab
@@ -194,6 +205,7 @@ impl ExtensionActionState {
             return ExtensionActionObservation::Contradictory;
         }
         self.retry_profiles.remove(profile);
+        self.refresh_failures.remove(&profile);
         if self
             .snapshots
             .get(&profile)
@@ -209,12 +221,31 @@ impl ExtensionActionState {
         self.retry_profiles.try_insert(profile)
     }
 
+    /// Fork (T-770): whether a refused refresh is worth a log line. A refusal
+    /// repeats on every refresh until its cause changes (each title or load
+    /// change of the active tab asks again), so only a new reason for the
+    /// profile is reported; an applied refresh forgets it.
+    fn note_refresh_failure(
+        &mut self,
+        profile: ProfileId,
+        reason: ExtensionActionRejection,
+    ) -> bool {
+        self.refresh_failures.insert(profile, reason) != Some(reason)
+    }
+
+    /// Fork (T-770): no native read is owed for the profile's active tab.
+    fn forget_refresh(&mut self, profile: ProfileId) {
+        self.retry_profiles.remove(profile);
+        self.refresh_failures.remove(&profile);
+    }
+
     fn retry_profiles(&self) -> zephium_core::extensions::ExtensionActiveProfiles {
         self.retry_profiles
     }
 
     pub(super) fn clear_projection(&mut self, profile: ProfileId) -> bool {
         self.retry_profiles.remove(profile);
+        self.refresh_failures.remove(&profile);
         self.snapshots.remove(&profile).is_some()
     }
 
@@ -319,7 +350,12 @@ impl ExtensionActionState {
 pub(super) enum ExtensionActionObservation {
     Applied,
     Unchanged,
-    Retained,
+    /// The refresh was refused and the last snapshot stays. `report` is true
+    /// only the first time this reason is seen for the profile (T-770).
+    Retained {
+        reason: ExtensionActionRejection,
+        report: bool,
+    },
     Stale,
     Contradictory,
     CapacityExceeded,
@@ -360,6 +396,14 @@ impl Shell {
             }
             return NativeWork::default();
         };
+        // Fork (T-770): on Windows a browser-owned tab (Extensions, Page
+        // Source) never has a native content view, so the native read can
+        // only refuse it, and did so on every refresh. Ask nothing; the
+        // toolbar already projects no actions for it.
+        if cfg!(target_os = "windows") && self.active_tab_has_no_extension_context(tab) {
+            self.extension_actions.forget_refresh(profile);
+            return NativeWork::default();
+        }
         let mut native = NativeWork::default();
         if !self.extension_actions.record_refresh(profile) {
             native.rejected = true;
@@ -375,6 +419,17 @@ impl Shell {
             self.project_extension_actions(profile);
         }
         native
+    }
+
+    /// Fork (T-770): a browser-owned page is drawn by the browser itself and
+    /// is never an extension's tab on Windows.
+    fn active_tab_has_no_extension_context(&self, tab: ItemId) -> bool {
+        self.items.tab(tab).is_some_and(|state| {
+            matches!(
+                state.content,
+                zephium_core::item::TabContent::BrowserOwned(_)
+            )
+        })
     }
 
     /// Retries only reads that were synchronously refused, terminally

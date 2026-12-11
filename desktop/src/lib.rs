@@ -9024,6 +9024,9 @@ pub fn run() {
     #[cfg(feature = "adblock-qa")]
     blocker_bench::refuse_bad_arguments();
     install_async_runtime();
+    // Fork (T-770): application diagnostics carry the usual timestamp and
+    // session prefix and reach the diagnostics log like every other line.
+    zephium_app::set_diagnostic_sink(write_diagnostic);
     APP_STARTED.get_or_init(std::time::Instant::now);
     let context = tauri::generate_context!();
     focus_alerts::claim_identity(&context.config().identifier);
