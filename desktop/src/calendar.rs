@@ -27,6 +27,9 @@ use zephium_calendar::store::VaultSecrets;
 use zephium_calendar::{CalendarError, CalendarService};
 use zephium_core::ports::store::Store;
 
+#[path = "calendar_display.rs"]
+pub(crate) mod display;
+
 /// How often the background task looks for calendars that are due. A CalDAV
 /// calendar is due once its last refresh is 15 minutes old (see
 /// `zephium-calendar`), so each refreshes every 15 to 20 minutes.
@@ -582,7 +585,9 @@ pub(crate) async fn calendar_calendars(
     caller: WebviewWindow,
     app: tauri::AppHandle,
 ) -> Result<Vec<CalendarV1>, CalendarError> {
-    Ok(service(&app, &caller, "calendar_calendars")?.calendars())
+    let mut calendars = service(&app, &caller, "calendar_calendars")?.calendars();
+    display::apply_calendars(&mut calendars);
+    Ok(calendars)
 }
 
 /// Shows or hides a calendar.
@@ -625,7 +630,12 @@ pub(crate) async fn calendar_events(
     let svc = service(&app, &caller, "calendar_events")?;
     let from = parse_instant(&from)?;
     let to = parse_instant(&to)?;
-    let outcome = run_blocking_events(move || svc.events(from, to)).await;
+    let outcome = run_blocking_events(move || svc.events(from, to))
+        .await
+        .map(|mut events| {
+            display::apply_events(&mut events);
+            events
+        });
     write_diagnostic(format_args!(
         "calendar: command=events ok={} ms={}",
         outcome.is_ok(),
@@ -648,7 +658,12 @@ pub(crate) async fn calendar_search(
     if query.len() > 4 * zephium_calendar::service::MAX_SEARCH_CHARS {
         return Err(CalendarError::InvalidInput);
     }
-    let outcome = run_blocking_events(move || svc.search(&query, Timestamp::now())).await;
+    let outcome = run_blocking_events(move || svc.search(&query, Timestamp::now()))
+        .await
+        .map(|mut events| {
+            display::apply_events(&mut events);
+            events
+        });
     // The words searched for are never written down; only the outcome and time.
     write_diagnostic(format_args!(
         "calendar: command=search ok={} ms={}",

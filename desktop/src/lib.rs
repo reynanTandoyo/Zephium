@@ -2044,6 +2044,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             calendar::calendar_set_visible,
             calendar::calendar_events,
             calendar::calendar_search,
+            calendar::display::calendar_set_display,
             calendar::calendar_create_event,
             calendar::calendar_update_event,
             calendar::calendar_update_occurrence,

@@ -13396,8 +13396,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-727 · Add per-calendar custom color picker and rename from Calendar sidebar
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T01:39+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: calendar
 - accept: Each calendar in CalendarList has a menu/control to change its color and display name without leaving CalendarPage.
 - verify: Verify calendar color/name update in CalendarList component tests.
@@ -13420,14 +13422,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-730 · Add Google Calendar-style keyboard shortcuts (t, d/w/m/a, c, n/p, Backspace) and ? help overlay
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T01:29+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 1 · area: calendar
 - accept: Single-key Calendar shortcuts (when not typing in inputs) switch views, step dates, jump to Today, open New event, and ? displays the shortcuts overlay.
-- verify: Run Calendar keyboard navigation component tests.
+- verify: cd frame && ./node_modules/.bin/vitest run --project component src/features/calendar/tests/CalendarPage.component.test.ts -t T-730
+- verified: 2026-12-11
+- commit: a627e7a44
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — n/j p/k c Backspace/Delete ? shortcuts + CalendarKeys panel; check+build, calendar component tests 116.
 
 ### T-731 · Make links and CTA buttons (e.g. Sign in) directly clickable inside Mail HTML ReadingPane
 - status: done

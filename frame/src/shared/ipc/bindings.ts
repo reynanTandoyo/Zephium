@@ -141,6 +141,12 @@ export const commands = {
 	 *  `query`, each at its next (or latest) occurrence, at most 50 (T-717).
 	 */
 	calendarSearch: (query: string) => typedError<CalendarEventsV1, CalendarError>(__TAURI_INVOKE("calendar_search", { query })),
+	/**
+	 *  Sets or clears a calendar's own name and colour. `None` or an empty name
+	 *  goes back to the calendar's own; a bad colour or a too long name is
+	 *  refused. Entries of calendars that no longer exist are dropped.
+	 */
+	calendarSetDisplay: (calendar: string, name: string | null, color: string | null) => typedError<null, CalendarError>(__TAURI_INVOKE("calendar_set_display", { calendar, name, color })),
 	/**  Creates an event in a writable calendar. */
 	calendarCreateEvent: (calendar: string, draft: CalendarEventDraftV1) => typedError<CalendarEventRefV1, CalendarError>(__TAURI_INVOKE("calendar_create_event", { calendar, draft })),
 	/**

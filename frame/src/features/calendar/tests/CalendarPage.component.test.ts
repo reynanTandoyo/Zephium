@@ -47,6 +47,7 @@ const native = vi.hoisted(() => ({
   cancel: vi.fn(),
   takeOpen: vi.fn(),
   search: vi.fn(),
+  setDisplay: vi.fn(),
 }));
 
 const ok = <T>(data: T) => ({ status: "ok" as const, data });
@@ -77,6 +78,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     oauthCancelSignIn: native.cancel,
     calendarTakeOpenRequest: native.takeOpen,
     calendarSearch: native.search,
+    calendarSetDisplay: native.setDisplay,
     runCommand: async () => ({ accepted: true, operation_id: null }),
   });
 });
@@ -1283,4 +1285,47 @@ test("Backspace on a repeating event asks which events (T-730)", async () => {
   await userEvent.keyboard("{Delete}");
   await expect.element(screen.getByRole("button", { name: "All events" })).toBeVisible();
   expect(native.remove).not.toHaveBeenCalled();
+});
+
+test("a calendar gets its own name and colour from the sidebar (T-727)", async () => {
+  native.setDisplay.mockImplementation(
+    async (id: string, name: string | null, color: string | null) => {
+      native.server.calendars = native.server.calendars.map((entry) =>
+        entry.id === id ? { ...entry, name: name ?? "Work", color: color ?? "#3366ff" } : entry,
+      );
+      return ok(null);
+    },
+  );
+  const screen = await setup();
+  await screen.getByRole("button", { name: "Name and colour of Work" }).click();
+  const look = screen.getByRole("region", { name: "Work" });
+  await look.getByLabelText("Name", { exact: true }).fill("Office");
+  await look.getByLabelText("Colour code").fill("#22aa66");
+  await userEvent.keyboard("{Enter}");
+  await look.getByRole("button", { name: "Save" }).click();
+  await vi.waitFor(() =>
+    expect(native.setDisplay).toHaveBeenCalledWith("work", "Office", "#22aa66"),
+  );
+  await expect.element(look).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("region", { name: "Calendars" }).getByText("Office"))
+    .toBeVisible();
+
+  await screen.getByRole("button", { name: "Name and colour of Office" }).click();
+  await screen.getByRole("button", { name: "Use original" }).click();
+  await vi.waitFor(() => expect(native.setDisplay).toHaveBeenLastCalledWith("work", null, null));
+  await expect
+    .element(screen.getByRole("button", { name: "Name and colour of Work" }))
+    .toBeInTheDocument();
+});
+
+test("a refused name or colour stays in the editor with the reason (T-727)", async () => {
+  native.setDisplay.mockResolvedValue(err("invalid_input"));
+  const screen = await setup();
+  await screen.getByRole("button", { name: "Name and colour of Work" }).click();
+  const look = screen.getByRole("region", { name: "Work" });
+  await look.getByLabelText("Name", { exact: true }).fill("Office");
+  await look.getByRole("button", { name: "Save" }).click();
+  await expect.element(look.getByRole("alert")).toBeVisible();
+  await expect.element(look).toBeVisible();
 });

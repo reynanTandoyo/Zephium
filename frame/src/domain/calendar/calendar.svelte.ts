@@ -219,6 +219,18 @@ export const deleteOccurrence = (calendar: string, uid: string, recurrenceId: st
   run("delete", () => call(() => commands.calendarDeleteOccurrence(calendar, uid, recurrenceId)));
 
 /** Deletes the event; a recurring event is deleted as a whole series. */
+/** Sets a calendar's own name and colour (T-727); `null` keeps the
+ *  calendar's own. The lists and events are read again on success. */
+export async function setDisplay(
+  id: string,
+  name: string | null,
+  color: string | null,
+): Promise<CalendarResult<null>> {
+  const result = await call(() => commands.calendarSetDisplay(id, name, color));
+  if (result.ok) await refresh();
+  return result;
+}
+
 /** Events in visible calendars matching `query` by title, notes, place or
  *  people, each at its next (or latest) occurrence (T-717). Read only. */
 export const search = (query: string): Promise<CalendarResult<CalendarEventsV1>> =>

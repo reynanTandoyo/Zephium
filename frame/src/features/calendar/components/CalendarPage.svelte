@@ -61,8 +61,6 @@
   import EventDetails from "./EventDetails.svelte";
   import EventSearch from "./EventSearch.svelte";
   import GoToDate from "./GoToDate.svelte";
-  import CalendarKeys from "./CalendarKeys.svelte";
-  import YearGrid from "./YearGrid.svelte";
   import EventEditor from "./EventEditor.svelte";
   import MiniMonth from "./MiniMonth.svelte";
   import MonthGrid from "./MonthGrid.svelte";
@@ -86,7 +84,8 @@
       }
     | { kind: "scope"; action: "edit" | "move" | "delete"; event: PlacedEvent; start: Date | null }
     | { kind: "accounts" }
-    | { kind: "keys" };
+    | { kind: "keys" }
+    | { kind: "look"; id: string };
 
   // Weeks start on the day chosen in Settings > General, else where the
   // locale says; counted from Sunday as 0.
@@ -144,6 +143,10 @@
     return placed.find((event) => event.id === id) ?? null;
   });
   const selectedId = $derived(panel?.kind === "details" ? panel.id : null);
+  const lookEntry = $derived.by(() => {
+    const id = panel?.kind === "look" ? panel.id : null;
+    return id === null ? null : (calendar.calendars().find((item) => item.id === id) ?? null);
+  });
   const open = $derived(panel !== null && (panel.kind !== "details" || shown !== null));
   const empty = $derived(calendar.listState() === "ready" && calendar.accounts().length === 0);
 
@@ -522,7 +525,7 @@
 <section class="page" aria-label={m.mode_calendar()}>
   <aside class="sidebar">
     <MiniMonth {anchor} {view} {firstDay} count={dayCount} onpick={go} />
-    <CalendarList />
+    <CalendarList onlook={(id) => (panel = { kind: "look", id })} />
   </aside>
 
   <div class="main">
@@ -607,19 +610,27 @@
           }}
         />
       {:else if view === "year"}
-        <YearGrid
-          year={anchor}
-          {firstDay}
-          events={placed}
-          onpickday={(day) => {
-            go(day);
-            calendar.setView("day");
-          }}
-          onpickmonth={(month) => {
-            go(month);
-            calendar.setView("month");
-          }}
-        />
+        <!-- The year, the shortcut list and a calendar's look load when first shown. -->
+        <LazyView
+          loader={() => import("./YearGrid.svelte")}
+          loadingLabel={m.calendar_loading()}
+          failureLabel={m.calendar_load_failed()}
+          retryLabel={m.calendar_retry()}
+        >
+          {#snippet children(YearGrid)}<YearGrid
+              year={anchor}
+              {firstDay}
+              events={placed}
+              onpickday={(day: Date) => {
+                go(day);
+                calendar.setView("day");
+              }}
+              onpickmonth={(month: Date) => {
+                go(month);
+                calendar.setView("month");
+              }}
+            />{/snippet}
+        </LazyView>
       {:else if view === "agenda"}
         <AgendaList {days} events={placed} selected={selectedId} onselect={show} />
       {:else}
@@ -685,8 +696,27 @@
             onchoose={choose}
             oncancel={close}
           />
+        {:else if panel.kind === "look"}
+          {#if lookEntry}
+            {@const entry = lookEntry}
+            {#key entry.id}<LazyView
+                loader={() => import("./CalendarLook.svelte")}
+                loadingLabel={m.calendar_loading()}
+                failureLabel={m.calendar_load_failed()}
+                retryLabel={m.calendar_retry()}
+              >
+                {#snippet children(CalendarLook)}<CalendarLook {entry} onclose={close} />{/snippet}
+              </LazyView>{/key}
+          {/if}
         {:else if panel.kind === "keys"}
-          <CalendarKeys onclose={close} />
+          <LazyView
+            loader={() => import("./CalendarKeys.svelte")}
+            loadingLabel={m.calendar_loading()}
+            failureLabel={m.calendar_load_failed()}
+            retryLabel={m.calendar_retry()}
+          >
+            {#snippet children(CalendarKeys)}<CalendarKeys onclose={close} />{/snippet}
+          </LazyView>
         {:else if panel.kind === "accounts"}
           <!-- Account setup and its words load when it is opened. -->
           <LazyView

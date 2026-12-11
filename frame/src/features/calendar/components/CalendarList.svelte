@@ -3,13 +3,21 @@
   checkbox. The checkbox follows what native says: a refused change snaps back.
 -->
 <script lang="ts">
-  import { ArrowDown01Icon, ArrowRight01Icon, LockIcon } from "@hugeicons/core-free-icons";
+  import {
+    ArrowDown01Icon,
+    ArrowRight01Icon,
+    LockIcon,
+    PaintBrush01Icon,
+  } from "@hugeicons/core-free-icons";
+  import IconButton from "$shared/ui/IconButton";
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
   import { tooltip } from "$shared/ui/Tooltip";
   import { calendar, calendarFold } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
   import { faultText, safeColor } from "../lib/format";
+
+  let { onlook }: { onlook?: (id: string) => void } = $props();
 
   let fault = $state<CalendarFault | null>(null);
 
@@ -78,6 +86,17 @@
                 </span>
               {/if}
             </label>
+            {#if onlook}
+              <span class="look">
+                <IconButton
+                  icon={PaintBrush01Icon}
+                  label={m.calendar_look_open({ name: entry.name })}
+                  size={13}
+                  buttonSize={24}
+                  onclick={() => onlook(entry.id)}
+                />
+              </span>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -167,6 +186,8 @@
   }
 
   li {
+    display: flex;
+    align-items: center;
     min-inline-size: 0;
   }
 
@@ -178,6 +199,24 @@
     min-block-size: 28px;
     font-size: var(--text-label);
     cursor: pointer;
+  }
+
+  li > label {
+    flex: 1;
+  }
+
+  /* The button keeps its place, so the row never shifts; it shows on hover or focus. */
+  .look {
+    flex: none;
+    opacity: 0;
+  }
+
+  .look:focus-within {
+    opacity: 1;
+  }
+
+  li:hover .look {
+    opacity: 1;
   }
 
   input {
