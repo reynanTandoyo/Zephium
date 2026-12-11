@@ -251,12 +251,12 @@
     box-shadow: var(--shadow-field-focus);
   }
 
-  .ui-input:hover:not(:disabled, :focus) {
-    background: var(--color-field-hover);
-  }
-
   .ui-input:disabled {
     opacity: 0.5;
+  }
+
+  .ui-input:hover:not(:disabled, :focus) {
+    background: var(--color-field-hover);
   }
 
   .ui-input[aria-invalid="true"] {
@@ -291,16 +291,26 @@
     cursor: default;
   }
 
-  .pick:hover:not(:disabled),
-  .slot:hover {
+  .slot {
+    height: 28px;
+    padding-inline: 8px;
+    border-radius: var(--radius-control);
     color: var(--color-text);
-    background: var(--color-hover);
+    font-size: var(--text-label);
+    font-variant-numeric: tabular-nums;
+    text-align: start;
   }
 
   .pick:focus-visible,
   .slot:focus-visible {
     outline: none;
     box-shadow: var(--shadow-focus);
+  }
+
+  .pick:hover:not(:disabled),
+  .slot:hover {
+    color: var(--color-text);
+    background: var(--color-hover);
   }
 
   .list {
@@ -319,16 +329,6 @@
     border-radius: var(--radius-menu);
     background: var(--color-float);
     box-shadow: var(--shadow-menu);
-  }
-
-  .slot {
-    height: 28px;
-    padding-inline: 8px;
-    border-radius: var(--radius-control);
-    color: var(--color-text);
-    font-size: var(--text-label);
-    font-variant-numeric: tabular-nums;
-    text-align: start;
   }
 
   .slot[aria-selected="true"] {

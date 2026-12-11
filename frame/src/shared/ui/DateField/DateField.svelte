@@ -302,12 +302,12 @@
     box-shadow: var(--shadow-field-focus);
   }
 
-  .ui-input:hover:not(:disabled, :focus) {
-    background: var(--color-field-hover);
-  }
-
   .ui-input:disabled {
     opacity: 0.5;
+  }
+
+  .ui-input:hover:not(:disabled, :focus) {
+    background: var(--color-field-hover);
   }
 
   .ui-input[aria-invalid="true"] {
@@ -343,11 +343,18 @@
     cursor: default;
   }
 
-  .pick:hover:not(:disabled),
-  .nav:hover,
-  .day:hover {
+  .nav {
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-control);
+  }
+
+  .day {
+    height: 28px;
+    border-radius: var(--radius-control);
     color: var(--color-text);
-    background: var(--color-hover);
+    font-size: var(--text-label);
+    font-variant-numeric: tabular-nums;
   }
 
   .pick:focus-visible,
@@ -355,6 +362,13 @@
   .day:focus-visible {
     outline: none;
     box-shadow: var(--shadow-focus);
+  }
+
+  .pick:hover:not(:disabled),
+  .nav:hover,
+  .day:hover {
+    color: var(--color-text);
+    background: var(--color-hover);
   }
 
   .month {
@@ -385,12 +399,6 @@
     color: var(--color-text);
   }
 
-  .nav {
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-control);
-  }
-
   .days {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
@@ -401,14 +409,6 @@
     font-size: var(--text-caption, 11px);
     text-align: center;
     color: var(--color-faint);
-  }
-
-  .day {
-    height: 28px;
-    border-radius: var(--radius-control);
-    color: var(--color-text);
-    font-size: var(--text-label);
-    font-variant-numeric: tabular-nums;
   }
 
   .day[data-outside] {

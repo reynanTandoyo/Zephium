@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { MailChanged, MailMessageV1 } from "$shared/ipc/bindings";
 import { account, folder, message } from "./fixtures";
 
@@ -97,6 +97,12 @@ const ok = <T>(data: T) => Promise.resolve({ status: "ok" as const, data });
 const err = (error: string) => Promise.resolve({ status: "error" as const, error });
 const page = (messages: MailMessageV1[], next: number | null = null) =>
   ok({ messages, next_before: next, total: messages.length, from_cache: false });
+
+beforeEach(() => {
+  // A compose pane closed by a test stores its text first; unless a test
+  // answers it, that save is refused, as an unmocked command was before.
+  host.saveDraft.mockImplementation(() => err("internal"));
+});
 
 afterEach(() => {
   for (const mock of Object.values(host)) {

@@ -1543,7 +1543,7 @@
     height: 14px;
     padding: 0 3px;
     box-sizing: border-box;
-    border-radius: 7px;
+    border-radius: var(--radius-capsule);
     background: var(--color-accent);
     color: var(--color-on-accent);
     font-size: 10px;

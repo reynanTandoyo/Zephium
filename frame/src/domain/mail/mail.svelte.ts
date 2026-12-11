@@ -193,6 +193,8 @@ export class MailStore {
   snoozed = $state.raw<readonly MailSnoozedV1[]>([]);
   listScroll = $state(0);
   query = $state("");
+  /** The words last searched for, without the filter panel's (T-746). */
+  private typedQuery = "";
   rows = $state.raw<readonly MailRow[]>([]);
   listState = $state<Load>("idle");
   listError = $state<MailFailure | null>(null);
@@ -548,7 +550,7 @@ export class MailStore {
     if (this.searchAll === on) return;
     this.searchAll = on;
     if (!on) this.searchAccount = null;
-    if (this.searching) void this.search(this.searchText);
+    if (this.searching) void this.search(this.typedQuery);
   }
 
   /** Where a search looks (T-746): the open folder, the open account or everywhere. */
@@ -881,6 +883,7 @@ export class MailStore {
       if (!query.trim()) this.searchAll = false;
     }
     // The filter panel's words go with the typed ones (T-746).
+    this.typedQuery = query;
     this.query = combinedQuery(query, this.searchFilter);
     this.open = null;
     this.clearSelection();

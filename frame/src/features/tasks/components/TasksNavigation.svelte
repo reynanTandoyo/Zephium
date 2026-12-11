@@ -190,6 +190,7 @@
     display: flex;
     align-items: center;
   }
+
   .navigation-head {
     display: flex;
     align-items: center;
