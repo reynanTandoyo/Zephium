@@ -290,6 +290,7 @@ fn anthropic_streams_thinking_search_and_parallel_tool_use() {
         ("claude-opus-4-5-20251101", true),
         ("claude-opus-4-6", false),
         ("claude-sonnet-5-5", false),
+        ("claude-haiku-5-5", false),
     ] {
         let body =
             anthropic::body(&request(WorkModelWire::AnthropicMessages, model), &target).unwrap();
@@ -900,6 +901,20 @@ fn every_offered_effort_reaches_its_wire_request() {
             effort,
         );
         assert_eq!(body["thinking"], json!({"type": "adaptive"}));
+        assert_eq!(body["output_config"]["effort"], words[effort as usize]);
+    }
+    // T-775: Haiku 5.5 refuses a token budget; every level goes as effort.
+    let haiku = models::efforts(WorkModelProvider::Anthropic, "claude-haiku-5-5");
+    assert_eq!(haiku, all);
+    for effort in haiku {
+        let body = at(
+            WorkModelProvider::Anthropic,
+            WorkModelWire::AnthropicMessages,
+            "claude-haiku-5-5",
+            effort,
+        );
+        assert_eq!(body["thinking"], json!({"type": "adaptive"}));
+        assert!(body["thinking"].get("budget_tokens").is_none());
         assert_eq!(body["output_config"]["effort"], words[effort as usize]);
     }
     let budgets: Vec<_> =

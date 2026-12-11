@@ -317,15 +317,19 @@ fn agy_entry(id: &str, name: &str) -> WorkModelEntry {
 /// The models Settings shows before an app has been asked for its own list.
 pub fn static_models(app: CliApp) -> Vec<WorkModelEntry> {
     match app {
+        // The window each alias runs with (Claude Code 2.1.341, T-775). Fable,
+        // Opus and Sonnet run their standard 200K window; their 1M forms are
+        // separate `[1m]` spellings that `--help` does not document and an
+        // account may not be entitled to. `haiku` is Haiku 5.5, which has
+        // no `[1m]` form and runs its 1M window as it is.
         CliApp::ClaudeCode => [
-            ("fable", "Fable"),
-            ("opus", "Opus"),
-            ("sonnet", "Sonnet"),
-            ("haiku", "Haiku"),
+            ("fable", "Fable", 200_000),
+            ("opus", "Opus", 200_000),
+            ("sonnet", "Sonnet", 200_000),
+            ("haiku", "Haiku", 1_000_000),
         ]
         .into_iter()
-        // Claude Code runs every alias with a 200k window unless asked for more.
-        .map(|(id, name)| entry(app, id, name, 200_000, 32_000))
+        .map(|(id, name, context)| entry(app, id, name, context, 32_000))
         .collect(),
         CliApp::Antigravity => [
             ("gemini-4-argon-medium", "Gemini 4 Argon (Medium)"),
@@ -488,6 +492,28 @@ mod tests {
         );
         assert_eq!(CliApp::from_provider(WorkModelProvider::Anthropic), None);
         assert!(!CliApp::OpenCode.has_client());
+    }
+
+    #[test]
+    fn claude_code_aliases_carry_the_window_they_run_with() {
+        let window = |alias: &str| {
+            static_models(CliApp::ClaudeCode)
+                .into_iter()
+                .find(|entry| entry.model.model == alias)
+                .map(|entry| (entry.id, entry.context_window, entry.supports.reasoning))
+        };
+        // T-775: `haiku` is Haiku 5.5 with its 1M window and effort levels.
+        assert_eq!(
+            window("haiku"),
+            Some(("claude-code/haiku".into(), 1_000_000, true))
+        );
+        for alias in ["fable", "opus", "sonnet"] {
+            assert_eq!(
+                window(alias),
+                Some((format!("claude-code/{alias}"), 200_000, true)),
+                "{alias}"
+            );
+        }
     }
 
     #[test]

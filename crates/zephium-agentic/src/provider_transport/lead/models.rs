@@ -60,12 +60,26 @@ const SPECS: &[Spec] = &[
         search: true,
         price: (2.0, 0.2, 10.0),
     },
+    // Fork (T-775): adaptive thinking only, effort low to max (default
+    // medium); the price is for prompts up to 100K tokens.
+    Spec {
+        provider: P::Anthropic,
+        model: "claude-haiku-5-5",
+        name: "Claude Haiku 5.5",
+        roles: &[R::Page, R::Light],
+        recommended: true,
+        context: 1_000_000,
+        output: 128_000,
+        vision: true,
+        search: true,
+        price: (0.1, 0.01, 0.5),
+    },
     Spec {
         provider: P::Anthropic,
         model: "claude-haiku-4-5-20251001",
         name: "Claude Haiku 4.5",
         roles: &[R::Page, R::Light],
-        recommended: true,
+        recommended: false,
         context: 200_000,
         output: 64_000,
         vision: true,
@@ -505,7 +519,7 @@ pub fn builtin_price(provider: WorkModelProvider, model: &str) -> Option<WorkMod
 pub fn family_default(provider: WorkModelProvider, role: WorkModelRole) -> Option<&'static str> {
     Some(match (provider, role) {
         (P::Anthropic, R::Lead) => "claude-opus-5-5",
-        (P::Anthropic, R::Page | R::Light) => "claude-haiku-4-5-20251001",
+        (P::Anthropic, R::Page | R::Light) => "claude-haiku-5-5",
         (P::OpenAi, R::Lead | R::Page | R::Light) => "gpt-6-luna",
         (P::Google, R::Lead) => "gemini-3.1-pro-preview",
         (P::Google, R::Page) => "gemini-3.8-flash",
@@ -559,8 +573,9 @@ pub fn efforts(upstream: WorkModelProvider, model: &str) -> Vec<WorkModelReasoni
             vec![Low, Medium, High]
         }
         P::OpenRouter => vec![Low, Medium, High],
-        // Fork: Claude Code's `--effort`; its Haiku takes none.
-        P::ClaudeCode if model != "haiku" => vec![Low, Medium, High, XHigh, Max],
+        // Fork: Claude Code's `--effort`. Its `haiku` alias runs Haiku 5.5
+        // (Claude Code 2.1.341), which takes every level too (T-775).
+        P::ClaudeCode => vec![Low, Medium, High, XHigh, Max],
         _ => Vec::new(),
     }
 }
@@ -650,6 +665,44 @@ mod tests {
     }
 
     #[test]
+    fn haiku_5_5_is_the_recommended_anthropic_haiku_and_4_5_stays_listed() {
+        let entries = builtin();
+        let find = |model: &str| {
+            entries
+                .iter()
+                .find(|e| e.model.provider == P::Anthropic && e.model.model == model)
+                .unwrap()
+        };
+        let haiku = find("claude-haiku-5-5");
+        assert_eq!(haiku.display_name, "Claude Haiku 5.5");
+        assert_eq!(haiku.context_window, 1_000_000);
+        assert_eq!(haiku.max_output, 128_000);
+        assert!(haiku.recommended && haiku.supports.vision && haiku.supports.reasoning);
+        assert_eq!(haiku.roles, [R::Page, R::Light]);
+        assert_eq!(
+            haiku.price,
+            Some(WorkModelPrice {
+                input: 100_000,
+                cached_input: 10_000,
+                output: 500_000,
+            })
+        );
+        let old = find("claude-haiku-4-5-20251001");
+        assert!(!old.recommended);
+        assert_eq!(old.context_window, 200_000);
+        for role in [R::Page, R::Light] {
+            assert_eq!(family_default(P::Anthropic, role), Some("claude-haiku-5-5"));
+        }
+        // Adaptive thinking only: never a token budget.
+        assert!(!super::super::anthropic::budget_thinking(
+            "claude-haiku-5-5"
+        ));
+        assert!(super::super::anthropic::budget_thinking(
+            "claude-haiku-4-5-20251001"
+        ));
+    }
+
+    #[test]
     fn efforts_offer_only_levels_each_wire_sends_and_defaults_keep_todays_request() {
         use WorkModelReasoning::*;
         let all = vec![Low, Medium, High, XHigh, Max];
@@ -660,6 +713,17 @@ mod tests {
             efforts(P::Anthropic, "claude-haiku-4-5-20251001"),
             vec![Low, Medium, High]
         );
+        // T-775: Haiku 5.5 takes every level and defaults to medium, through
+        // the API and through Claude Code's `haiku` alias alike.
+        assert_eq!(efforts(P::Anthropic, "claude-haiku-5-5"), all);
+        assert_eq!(
+            default_effort(P::Anthropic, "claude-haiku-5-5", &all),
+            Some(Medium)
+        );
+        for alias in ["haiku", "sonnet", "opus", "fable"] {
+            assert_eq!(efforts(P::ClaudeCode, alias), all, "{alias}");
+        }
+        assert!(efforts(P::Antigravity, "gemini-3.8-flash-low").is_empty());
         assert_eq!(efforts(P::XAi, "grok-4.7"), vec![Low, Medium, High, XHigh]);
         assert!(efforts(P::XAi, "grok-4.3").is_empty());
         assert_eq!(efforts(P::DeepSeek, "deepseek-v4-pro"), vec![Low, High]);
