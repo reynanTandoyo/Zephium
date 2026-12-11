@@ -77,12 +77,22 @@ const settle = async (ms = 300) => {
   await new Promise((resolve) => setTimeout(resolve, ms));
 };
 
-async function openShell(command: string | null) {
+/**
+ * "app" starts the tools before the surface, as BrowserApp does, so the tools hear a page
+ * announcement first (T-762); "surface" is the opposite order.
+ */
+type Order = "app" | "surface";
+async function openShell(command: string | null, order: Order = "app") {
   await page.viewport(1400, 900);
-  await surface.init();
+  if (order === "app") {
+    await toolHost.init();
+    await surface.init();
+  } else {
+    await surface.init();
+    await toolHost.init();
+  }
   await uiCommands.init();
   await tabs.init();
-  await toolHost.init();
   const tab = tabFixture();
   emitNativeEvent("itemsChanged", {
     projection_revision: revision(70),
@@ -130,37 +140,65 @@ const MODES = [
   { name: "Work", command: "browser.work", page: "work" },
 ] as const;
 
+// T-762: BrowserApp starts the tools before the surface, so the tools hear a page
+// announcement first, and the surface's flushSync runs pending effects before it records
+// the page. Both orders must bring the tool back over the mode.
+async function fullPageAndBack(view: (typeof MODES)[number], order: Order) {
+  const screen = await openShell(view.command, order);
+  await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe(view.page);
+  await settle(400);
+  emitNativeEvent("uiCommand", "tool.downloads");
+  await expect.poll(() => sheet(screen.container, "downloads"), { timeout: 8000 }).not.toBeNull();
+  // Full mode gives the window to the page, remembering the mode it was opened over.
+  // The tool's own panel loads lazily inside the sheet.
+  const fullButton = () =>
+    sheet(screen.container, "downloads")?.querySelector<HTMLElement>(
+      `[aria-label="${m.tool_open_full()}"]`,
+    ) ?? null;
+  await expect.poll(fullButton, { timeout: 8000 }).not.toBeNull();
+  await userEvent.click(fullButton()!);
+  await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe("downloads");
+  expect(toolHost.activeTool()).toBeNull();
+  await expect.poll(() => sidePanelButton(screen.container), { timeout: 8000 }).not.toBeNull();
+  await userEvent.click(sidePanelButton(screen.container)!);
+  await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe(view.page);
+  await expect.poll(() => sheet(screen.container, "downloads"), { timeout: 8000 }).not.toBeNull();
+  // It stays once the sidebar has seen the page settle.
+  await settle(400);
+  expect(sheet(screen.container, "downloads")).not.toBeNull();
+  expect(toolHost.activeTool()).toBe("downloads");
+  expect(toolHost.overPage()).toBe(true);
+}
+
 for (const view of MODES) {
   describe(view.name, () => {
-    test(`a tool taken to full page and back lies over ${view.name} again`, async () => {
-      const screen = await openShell(view.command);
-      await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe(view.page);
-      await settle(400);
-      emitNativeEvent("uiCommand", "tool.downloads");
-      await expect
-        .poll(() => sheet(screen.container, "downloads"), { timeout: 8000 })
-        .not.toBeNull();
-      // Full mode gives the window to the page, remembering the mode it was opened over.
-      // The tool's own panel loads lazily inside the sheet.
-      const fullButton = () =>
-        sheet(screen.container, "downloads")?.querySelector<HTMLElement>(
-          `[aria-label="${m.tool_open_full()}"]`,
-        ) ?? null;
-      await expect.poll(fullButton, { timeout: 8000 }).not.toBeNull();
-      await userEvent.click(fullButton()!);
-      await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe("downloads");
-      expect(toolHost.activeTool()).toBeNull();
-      await expect.poll(() => sidePanelButton(screen.container), { timeout: 8000 }).not.toBeNull();
-      await userEvent.click(sidePanelButton(screen.container)!);
-      await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe(view.page);
-      await expect
-        .poll(() => sheet(screen.container, "downloads"), { timeout: 8000 })
-        .not.toBeNull();
-      expect(toolHost.activeTool()).toBe("downloads");
-      expect(toolHost.overPage()).toBe(true);
-    });
+    for (const order of ["app", "surface"] as const)
+      test(`a tool taken to full page and back lies over ${view.name} again (${order} order)`, async () => {
+        await fullPageAndBack(view, order);
+      });
   });
 }
+
+// The case found in QA: Tasks from Calendar, in the order the app starts its listeners.
+test("Tasks taken to full page from Calendar and back lies over Calendar again", async () => {
+  const screen = await openShell("browser.calendar");
+  await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe("calendar");
+  await settle(400);
+  emitNativeEvent("uiCommand", "tool.tasks");
+  await expect.poll(() => sheet(screen.container, "tasks"), { timeout: 8000 }).not.toBeNull();
+  // Full mode's page, as native announces it, then the Side panel button in its header.
+  toolHost.close();
+  emitNativeEvent("uiCommand", "browser.tasks");
+  await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe("tasks");
+  await expect.poll(() => sidePanelButton(screen.container), { timeout: 8000 }).not.toBeNull();
+  await userEvent.click(sidePanelButton(screen.container)!);
+  await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe("calendar");
+  await expect.poll(() => sheet(screen.container, "tasks"), { timeout: 8000 }).not.toBeNull();
+  await settle(400);
+  expect(sheet(screen.container, "tasks")).not.toBeNull();
+  expect(toolHost.activeTool()).toBe("tasks");
+  expect(toolHost.overPage()).toBe(true);
+});
 
 test("a full page reached with no recorded view falls back to Browse", async () => {
   const screen = await openShell("browser.history");

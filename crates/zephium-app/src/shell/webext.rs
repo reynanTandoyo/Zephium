@@ -286,6 +286,26 @@ impl Shell {
         let _ = self.refresh_extension_actions(profile);
     }
 
+    /// The name of a running extension of `profile`, by its Chrome id (fork, T-763).
+    pub(super) fn web_extension_name(
+        &self,
+        profile: ProfileId,
+        extension_id: &str,
+    ) -> Option<&str> {
+        let install = self
+            .web_extensions
+            .loaded
+            .get(&profile)?
+            .values()
+            .find(|load| load.extension_id == extension_id)?;
+        match self.web_extensions.status.get(&install.install)? {
+            WebExtensionStatus::Running(loaded) => {
+                Some(loaded.name.trim()).filter(|name| !name.is_empty() && *name != extension_id)
+            }
+            WebExtensionStatus::Loading | WebExtensionStatus::Failed(_) => None,
+        }
+    }
+
     #[cfg(target_os = "windows")]
     pub(super) fn open_web_extension_options(&mut self, profile: ProfileId, extension_id: String) {
         if !self.web_extension_profile_admitted(profile)

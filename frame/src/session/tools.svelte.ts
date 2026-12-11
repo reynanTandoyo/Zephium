@@ -8,6 +8,8 @@ const extentOf = (kind: ToolKind) => (kind === "ai" ? 372 : 336);
 /** A tool drawn as a sheet over a mode page (Ask also over Settings), not in the tool column (T-298, T-741). */
 let over = $state(false);
 let queued: ToolKind | null = null;
+/** Bumped by anything that decides the tool anew, so a landing still in flight is dropped. */
+let landing = 0;
 let stop: (() => void) | null = null;
 let generation = 0;
 let initialized = false;
@@ -49,6 +51,7 @@ function place(kind: ToolKind, page: ReturnType<typeof browser.currentPage>) {
   setPanelExtent(extentOf(kind));
 }
 export function open(kind: ToolKind) {
+  landing++;
   // A tool opens beside the view it is asked from; a page that cannot hold it gives way to Browse.
   const page = browser.currentPage();
   if (!liesOver(kind, page) && page !== null && page !== "work") {
@@ -64,10 +67,12 @@ export function open(kind: ToolKind) {
  * that view is shown (T-742, DEC-075).
  */
 export function dock(kind: ToolKind) {
+  landing++;
   queued = kind;
   void browser.close();
 }
 export function close() {
+  landing++;
   queued = null;
   tool = null;
   over = false;
@@ -85,19 +90,31 @@ async function initialize(owner: number) {
       if (tool === kind && (browser.currentPage() === null || over)) close();
       else open(kind as ToolKind);
     }
-    if (payload === "browser.return" && queued) {
+    if (
+      queued &&
+      ["browser.return", "browser.mail", "browser.calendar", "browser.work"].includes(payload)
+    ) {
+      // Docked from a full page (or asked for from a page that gave way to Browse): the tool
+      // returns to the view now shown, as a sheet over a mode, as Work's own panel or as the
+      // column panel in Browse. It lands only once this announcement has reached every
+      // listener: this one runs before the surface's (BrowserApp starts it first), and the
+      // surface's flushSync runs pending effects before it records the page, so a tool placed
+      // here at once is seen by the sidebar on the page being left, turned into a column panel
+      // and then closed as a panel left in a mode (T-762).
       const next = queued;
+      const page =
+        payload === "browser.return" ? null : (payload.slice(8) as "mail" | "calendar" | "work");
       queued = null;
-      open(next);
+      const attempt = ++landing;
+      queueMicrotask(() => {
+        if (owner !== generation || attempt !== landing) return;
+        place(next, page);
+      });
     }
-    if (queued && ["browser.mail", "browser.calendar", "browser.work"].includes(payload)) {
-      // Docked from a full page opened over a mode: the tool returns there, as a sheet or
-      // as Work's own panel. The page is not read back, so this does not depend on listener order.
-      const next = queued;
+    if (payload === "browser.return-failed") {
+      landing++;
       queued = null;
-      place(next, payload.slice(8) as "mail" | "calendar" | "work");
     }
-    if (payload === "browser.return-failed") queued = null;
     if (
       [
         "browser.settings",
@@ -114,6 +131,7 @@ async function initialize(owner: number) {
         tool = null;
         setPanelExtent(0);
       }
+      landing++;
       queued = null;
     }
   });
@@ -141,6 +159,7 @@ export function init(): Promise<void> {
 }
 export function dispose() {
   generation++;
+  landing++;
   initialized = false;
   initializing = null;
   queued = null;

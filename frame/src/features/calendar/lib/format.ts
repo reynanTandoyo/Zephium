@@ -28,12 +28,36 @@ export const hourLabel = (hour: number) => formatHour(hour);
 
 /** The title above a view: the month, the day, or the span of days. */
 export function viewTitle(view: CalendarView, days: readonly Date[], anchor: Date): string {
-  if (view === "month") return monthTitle(anchor);
-  if (view === "year") return formatter({ year: "numeric" }).format(anchor);
-  if (view === "day") return dayTitle(days[0]!);
-  const first = days[0]!;
-  const last = days[days.length - 1]!;
-  return formatter({ day: "numeric", month: "short", year: "numeric" }).formatRange(first, last);
+  return viewTitles(view, days, anchor)[0]!;
+}
+
+/**
+ * The same title from its full form down to its shortest (T-761): the toolbar shows the
+ * longest that fits, so a narrow toolbar reads `7 – 13 Dec` instead of `7 – 13 Dec 2…`.
+ * Each form is whole; none is cut.
+ */
+export function viewTitles(view: CalendarView, days: readonly Date[], anchor: Date): string[] {
+  const forms = (() => {
+    if (view === "month")
+      return [monthTitle(anchor), formatter({ month: "short", year: "numeric" }).format(anchor)];
+    if (view === "year") return [formatter({ year: "numeric" }).format(anchor)];
+    if (view === "day") {
+      const day = days[0]!;
+      return [
+        dayTitle(day),
+        formatter({ weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(day),
+        formatter({ day: "numeric", month: "short", year: "numeric" }).format(day),
+        formatter({ day: "numeric", month: "short" }).format(day),
+      ];
+    }
+    const first = days[0]!;
+    const last = days[days.length - 1]!;
+    return [
+      formatter({ day: "numeric", month: "short", year: "numeric" }).formatRange(first, last),
+      formatter({ day: "numeric", month: "short" }).formatRange(first, last),
+    ];
+  })();
+  return [...new Set(forms)];
 }
 
 /** The time line of an event: all-day, a span of dates, or from–to. */

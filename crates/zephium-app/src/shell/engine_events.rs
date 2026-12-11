@@ -693,6 +693,7 @@ impl Shell {
             | EngineEvent::ExtensionActionMenuSelected { .. } => {}
             EngineEvent::TitleChanged { id, title } => {
                 self.crash.presentations.remove(&id);
+                let title = self.extension_page_title(id, title);
                 // Pages re-publish the title they already have (counters,
                 // tickers, frameworks on every route); each would cost chrome a
                 // projection, history a write and extensions a new surface.
@@ -781,8 +782,11 @@ impl Shell {
                     // publishes a title. Never carry a prior origin's trusted
                     // label across the exact URL acknowledgement that unlocks
                     // presentation; use a neutral URL-derived label meanwhile.
-                    self.items
-                        .set_title(id, neutral_title_for_url(&committed_url));
+                    // An extension's page is named by its extension, not its id (T-763).
+                    let neutral = self
+                        .extension_page_name(id, &committed_url)
+                        .unwrap_or_else(|| neutral_title_for_url(&committed_url));
+                    self.items.set_title(id, neutral);
                 }
                 self.reconcile_zoom(id);
                 self.maybe_discover_favicon(id);
