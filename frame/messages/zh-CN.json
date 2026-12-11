@@ -811,6 +811,8 @@
   "tool_time_help": "你浏览网页时，停留时间会显示在这里。仅在此设备上统计。",
   "tool_time_week": "本周",
   "tool_close": "关闭工具",
+  "tool_open_full": "完整模式",
+  "tool_dock_panel": "侧边栏",
   "tool_add_note": "新建备忘录",
   "tool_add_task": "新建任务",
   "ntp_greeting_named": "{greeting}，{name}",

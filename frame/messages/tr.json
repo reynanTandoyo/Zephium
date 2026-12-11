@@ -811,6 +811,8 @@
   "tool_time_help": "Web'de gezindikçe geçirdiğiniz süre burada görünür. Yalnızca bu aygıtta sayılır.",
   "tool_time_week": "Bu hafta",
   "tool_close": "Aracı kapat",
+  "tool_open_full": "Tam mod",
+  "tool_dock_panel": "Yan panel",
   "tool_add_note": "Yeni not",
   "tool_add_task": "Yeni görev",
   "ntp_greeting_named": "{greeting}, {name}",

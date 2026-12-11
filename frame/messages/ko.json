@@ -811,6 +811,8 @@
   "tool_time_help": "웹을 둘러보면 웹에서 보낸 시간이 여기에 나타나요. 이 기기에서만 기록돼요.",
   "tool_time_week": "이번 주",
   "tool_close": "도구 닫기",
+  "tool_open_full": "전체 모드",
+  "tool_dock_panel": "사이드 패널",
   "tool_add_note": "새 메모",
   "tool_add_task": "새 할 일",
   "ntp_greeting_named": "{greeting}, {name}님",

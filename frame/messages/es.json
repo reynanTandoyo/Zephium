@@ -811,6 +811,8 @@
   "tool_time_help": "El tiempo en la web aparece aquí mientras navegas. Solo se cuenta en este dispositivo.",
   "tool_time_week": "Esta semana",
   "tool_close": "Cerrar herramienta",
+  "tool_open_full": "Modo completo",
+  "tool_dock_panel": "Panel lateral",
   "tool_add_note": "Nueva nota",
   "tool_add_task": "Nueva tarea",
   "ntp_greeting_named": "{greeting}, {name}",

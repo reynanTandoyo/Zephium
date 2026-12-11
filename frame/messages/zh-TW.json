@@ -811,6 +811,8 @@
   "tool_time_help": "你瀏覽網頁時，使用時間會顯示在這裡。這些時間只會在這台裝置上計算。",
   "tool_time_week": "本週",
   "tool_close": "關閉工具",
+  "tool_open_full": "完整模式",
+  "tool_dock_panel": "側邊欄",
   "tool_add_note": "新增備忘錄",
   "tool_add_task": "新增待辦事項",
   "ntp_greeting_named": "{greeting}，{name}",

@@ -811,6 +811,8 @@
   "tool_time_help": "Час у мережі з’являтиметься тут, поки ви переглядаєте сторінки. Він рахується лише на цьому пристрої.",
   "tool_time_week": "Цього тижня",
   "tool_close": "Закрити інструмент",
+  "tool_open_full": "Повний режим",
+  "tool_dock_panel": "Бічна панель",
   "tool_add_note": "Нова нотатка",
   "tool_add_task": "Нове завдання",
   "ntp_greeting_named": "{greeting}, {name}",

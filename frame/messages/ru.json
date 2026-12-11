@@ -811,6 +811,8 @@
   "tool_time_help": "Время в интернете появляется здесь по мере просмотра. Учитывается только на этом устройстве.",
   "tool_time_week": "За эту неделю",
   "tool_close": "Закрыть инструмент",
+  "tool_open_full": "Полный режим",
+  "tool_dock_panel": "Боковая панель",
   "tool_add_note": "Новая заметка",
   "tool_add_task": "Новая задача",
   "ntp_greeting_named": "{greeting}, {name}",
