@@ -117,14 +117,62 @@ it("Ask follows the page between a mode and Browse and keeps open between modes"
   expect(tools.activeTool()).toBe("ai");
   tools.dispose();
 });
-it("other tools from Mail still queue Browse", async () => {
+it.each([
+  ["mail", "notes"],
+  ["mail", "tasks"],
+  ["mail", "time"],
+  ["mail", "history"],
+  ["mail", "downloads"],
+  ["mail", "bookmarks"],
+  ["calendar", "tasks"],
+  ["calendar", "downloads"],
+  ["work", "notes"],
+  ["work", "bookmarks"],
+] as const)("%s keeps its view when %s opens and lies the tool over it", async (page, kind) => {
   const tools = await import("../tools.svelte");
   await tools.init();
-  host.page = "mail";
+  host.page = page;
+  tools.open(kind);
+  expect(host.open).not.toHaveBeenCalled();
+  expect(tools.activeTool()).toBe(kind);
+  expect(tools.overPage()).toBe(true);
+  expect(host.extent).toHaveBeenLastCalledWith(0);
+  // Its own command closes it again without leaving the page.
+  host.listener?.({ payload: `tool.${kind}` });
+  expect(tools.activeTool()).toBeNull();
+  expect(host.open).not.toHaveBeenCalled();
+  tools.dispose();
+});
+it("Tasks in Work stays the canvas's own panel and never leaves Work", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "work";
+  tools.open("tasks");
+  expect(host.open).not.toHaveBeenCalled();
+  expect(tools.overPage()).toBe(false);
+  tools.dispose();
+});
+it("a tool from Settings still queues Browse", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "settings";
   tools.open("notes");
   expect(host.open).toHaveBeenCalledWith(null);
   expect(tools.activeTool()).toBeNull();
   expect(tools.overPage()).toBe(false);
+  tools.dispose();
+});
+it("a tool over a mode follows the page back to the column and is replaced by a full page", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "calendar";
+  tools.open("tasks");
+  tools.followPage(false);
+  expect(tools.overPage()).toBe(false);
+  expect(host.extent).toHaveBeenLastCalledWith(336);
+  tools.followPage(true);
+  host.listener?.({ payload: "browser.tasks" });
+  expect(tools.activeTool()).toBeNull();
   tools.dispose();
 });
 it("a page command does not close Ask lying over a mode", async () => {
