@@ -3961,6 +3961,7 @@
   "mail_load_more": "Загрузить ещё",
   "mail_offline_cache": "Нет связи: показаны сохранённые сообщения",
   "mail_list_failed": "Не удалось загрузить сообщения: {reason}",
+  "mail_list_partial": "Не удалось прочитать некоторые папки: {reason}",
   "mail_search": "Поиск в этой папке",
   "mail_search_clear": "Сбросить поиск",
   "mail_search_everywhere": "Искать во всей почте",

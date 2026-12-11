@@ -4047,6 +4047,7 @@
   "mail_load_more": "Load more",
   "mail_offline_cache": "Offline: showing saved messages",
   "mail_list_failed": "Messages could not be loaded: {reason}",
+  "mail_list_partial": "Some folders could not be read: {reason}",
   "mail_search": "Search this folder",
   "mail_search_clear": "Clear search",
   "mail_search_everywhere": "Search all mail",

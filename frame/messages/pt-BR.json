@@ -3961,6 +3961,7 @@
   "mail_load_more": "Carregar mais",
   "mail_offline_cache": "Offline: mostrando mensagens salvas",
   "mail_list_failed": "Não foi possível carregar as mensagens: {reason}",
+  "mail_list_partial": "Não foi possível ler algumas pastas: {reason}",
   "mail_search": "Pesquisar nesta pasta",
   "mail_search_clear": "Limpar pesquisa",
   "mail_search_everywhere": "Pesquisar em todos os e-mails",

@@ -3961,6 +3961,7 @@
   "mail_load_more": "더 불러오기",
   "mail_offline_cache": "오프라인: 저장된 메시지를 표시 중",
   "mail_list_failed": "메시지를 불러오지 못했습니다: {reason}",
+  "mail_list_partial": "일부 폴더를 읽지 못했습니다: {reason}",
   "mail_search": "이 폴더에서 검색",
   "mail_search_clear": "검색 지우기",
   "mail_search_everywhere": "모든 메일 검색",

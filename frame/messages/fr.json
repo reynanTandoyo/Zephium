@@ -3961,6 +3961,7 @@
   "mail_load_more": "Charger plus",
   "mail_offline_cache": "Hors ligne : messages enregistrés affichés",
   "mail_list_failed": "Impossible de charger les messages : {reason}",
+  "mail_list_partial": "Certains dossiers n'ont pas pu être lus : {reason}",
   "mail_search": "Rechercher dans ce dossier",
   "mail_search_clear": "Effacer la recherche",
   "mail_search_everywhere": "Rechercher dans tous les messages",

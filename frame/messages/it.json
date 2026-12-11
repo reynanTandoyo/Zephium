@@ -3961,6 +3961,7 @@
   "mail_load_more": "Carica altri",
   "mail_offline_cache": "Offline: messaggi salvati mostrati",
   "mail_list_failed": "Impossibile caricare i messaggi: {reason}",
+  "mail_list_partial": "Impossibile leggere alcune cartelle: {reason}",
   "mail_search": "Cerca in questa cartella",
   "mail_search_clear": "Cancella ricerca",
   "mail_search_everywhere": "Cerca in tutta la posta",

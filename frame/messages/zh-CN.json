@@ -3961,6 +3961,7 @@
   "mail_load_more": "加载更多",
   "mail_offline_cache": "离线：显示已保存的邮件",
   "mail_list_failed": "无法加载邮件：{reason}",
+  "mail_list_partial": "部分文件夹无法读取：{reason}",
   "mail_search": "在此文件夹中搜索",
   "mail_search_clear": "清除搜索",
   "mail_search_everywhere": "搜索所有邮件",

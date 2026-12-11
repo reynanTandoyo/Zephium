@@ -22,12 +22,24 @@ const SKIPPED = `button, [${PRINT_SKIP}]`;
  */
 const nativePrint = (): Promise<boolean> => commands.framePrint();
 
+/**
+ * The page box while a message prints (T-767). WebView2 draws its own header
+ * and footer (a date in the browser's US format, the title and the app URL)
+ * in the page margin; with no margin it has no room and draws none. The
+ * copy's own padding, repeated on every page, is the margin instead (see the
+ * print styles in MailPage), and the message's date in it follows the date
+ * format in Settings.
+ */
+const PAGE_RULE = "@page { margin: 0; }";
+const PAGE_STYLE = "data-mail-print-page";
+
 export function printMessage(
   source: HTMLElement,
   print: () => boolean | void | Promise<boolean | void> = nativePrint,
 ) {
   const doc = source.ownerDocument;
   doc.querySelector("[data-mail-print]")?.remove();
+  doc.querySelector(`[${PAGE_STYLE}]`)?.remove();
   const copy = source.cloneNode(true) as HTMLElement;
   const from = [source, ...source.querySelectorAll<HTMLElement>("*")];
   const to = [copy, ...copy.querySelectorAll<HTMLElement>("*")];
@@ -45,12 +57,17 @@ export function printMessage(
   holder.setAttribute("aria-hidden", "true");
   holder.append(copy);
   doc.body.append(holder);
+  const page = doc.createElement("style");
+  page.setAttribute(PAGE_STYLE, "");
+  page.textContent = PAGE_RULE;
+  doc.head.append(page);
   doc.documentElement.dataset.mailPrinting = "";
 
   const view = doc.defaultView;
   const done = () => {
     view?.removeEventListener("afterprint", done);
     holder.remove();
+    page.remove();
     delete doc.documentElement.dataset.mailPrinting;
   };
   view?.addEventListener("afterprint", done);

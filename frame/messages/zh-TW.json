@@ -3961,6 +3961,7 @@
   "mail_load_more": "載入更多",
   "mail_offline_cache": "離線：顯示已儲存的郵件",
   "mail_list_failed": "無法載入郵件：{reason}",
+  "mail_list_partial": "部分資料夾無法讀取：{reason}",
   "mail_search": "在此資料夾中搜尋",
   "mail_search_clear": "清除搜尋",
   "mail_search_everywhere": "搜尋所有郵件",
