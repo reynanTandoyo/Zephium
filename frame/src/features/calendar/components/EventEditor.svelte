@@ -162,6 +162,26 @@
     })),
   ]);
 
+  /** Google keeps at most five reminders; Microsoft one (T-725). */
+  const MAX_REMINDERS = 5;
+  const oneReminder = $derived(
+    calendars.find((entry) => entry.id === form.calendarId)?.oneReminder === true,
+  );
+
+  /** The choices of a further reminder: the usual times, and its own when it is another. */
+  function choicesFor(minutes: number) {
+    const usual = [0, 5, 10, 15, 30, 60, 1440];
+    const all = usual.includes(minutes) ? usual : [...usual, minutes].sort((a, b) => a - b);
+    return all.map((value) => ({ value: String(value), label: reminderLabel(value) }));
+  }
+
+  /** Adds the first usual time not taken yet. */
+  function addReminder() {
+    const taken = new Set([Number(form.reminder), ...form.moreReminders]);
+    const next = [10, 30, 60, 1440, 5, 15, 0].find((minutes) => !taken.has(minutes));
+    if (next !== undefined) form.moreReminders.push(next);
+  }
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
     if (pending) return;
@@ -342,7 +362,32 @@
       options={reminderOptions}
       bind:value={form.reminder}
     />
-    {#if calendars.find((entry) => entry.id === form.calendarId)?.oneReminder}
+    {#each form.moreReminders as minutes, index (index)}
+      <div class="reminder">
+        <Select
+          label={`${m.calendar_field_reminder()} ${index + 2}`}
+          labelHidden
+          options={choicesFor(minutes)}
+          value={String(minutes)}
+          onchange={(value) => (form.moreReminders[index] = Number(value))}
+        />
+        <IconButton
+          icon={Cancel01Icon}
+          label={m.calendar_reminder_remove()}
+          size={14}
+          buttonSize={28}
+          onclick={() => form.moreReminders.splice(index, 1)}
+        />
+      </div>
+    {/each}
+    {#if form.reminder !== "" && !oneReminder && form.moreReminders.length < MAX_REMINDERS - 1}
+      <div class="add-reminder">
+        <Button size="compact" variant="ghost" onclick={addReminder}
+          >{m.calendar_reminder_add()}</Button
+        >
+      </div>
+    {/if}
+    {#if oneReminder}
       <p class="hint">{m.calendar_microsoft_one_reminder()}</p>
     {/if}
   </section>
@@ -453,6 +498,17 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 8px;
+  }
+
+  .reminder {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .add-reminder {
+    display: flex;
   }
 
   .call {

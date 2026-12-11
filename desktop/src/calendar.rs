@@ -60,6 +60,52 @@ const REMINDER_START_DELAY: std::time::Duration = std::time::Duration::from_secs
 /// plans again instead of sleeping on an older plan.
 static REPLAN: AtomicU64 = AtomicU64::new(0);
 
+/// Minutes a reminder toast may be snoozed for (T-725), the second the default.
+const SNOOZE_CHOICES: [u32; 3] = [5, 15, 60];
+/// Most reminders kept snoozed at once; the latest ones go first.
+const MAX_SNOOZED: usize = 32;
+/// Snoozed reminders with the time each shows again. Kept in memory only: a
+/// snooze lasts while Zephium runs, like the toast it came from.
+static SNOOZED: std::sync::Mutex<Vec<(Timestamp, Reminder)>> = std::sync::Mutex::new(Vec::new());
+
+/// Shows `reminder` again `minutes` after `now`, replacing an earlier snooze
+/// of the same reminder; minutes that were not offered are refused.
+fn snooze_reminder(reminder: Reminder, minutes: u32, now: Timestamp) -> bool {
+    if !SNOOZE_CHOICES.contains(&minutes) {
+        return false;
+    }
+    let Ok(due) = now.checked_add(zephium_calendar::jiff::SignedDuration::from_mins(
+        i64::from(minutes),
+    )) else {
+        return false;
+    };
+    let Ok(mut snoozed) = SNOOZED.lock() else {
+        return false;
+    };
+    snoozed.retain(|(_, kept)| kept.key != reminder.key);
+    snoozed.push((due, reminder));
+    snoozed.sort_by_key(|(due, _)| *due);
+    snoozed.truncate(MAX_SNOOZED);
+    drop(snoozed);
+    REPLAN.fetch_add(1, Ordering::AcqRel);
+    true
+}
+
+/// Takes the snoozed reminders due at `now`.
+fn take_snoozed(now: Timestamp) -> Vec<Reminder> {
+    let Ok(mut snoozed) = SNOOZED.lock() else {
+        return Vec::new();
+    };
+    let (due, later): (Vec<_>, Vec<_>) = snoozed.drain(..).partition(|(at, _)| *at <= now);
+    *snoozed = later;
+    due.into_iter().map(|(_, reminder)| reminder).collect()
+}
+
+/// When the next snoozed reminder is due.
+fn next_snoozed() -> Option<Timestamp> {
+    SNOOZED.lock().ok()?.first().map(|(at, _)| *at)
+}
+
 /// Calendars, accounts or events changed; read them again.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "zephium:calendar-changed")]
@@ -252,7 +298,11 @@ fn spawn_reminders(app: tauri::AppHandle, service: Arc<CalendarService>) {
             if shutdown_started(&app) {
                 return;
             }
-            let wait = Ledger::wait_after(&plan, now);
+            let snoozed = next_snoozed()
+                .and_then(|at| std::time::Duration::try_from(at.duration_since(now)).ok());
+            let wait = snoozed.map_or(Ledger::wait_after(&plan, now), |until| {
+                Ledger::wait_after(&plan, now).min(until.max(std::time::Duration::from_secs(1)))
+            });
             if wait_for_replan(&app, wait, seen).await {
                 return;
             }
@@ -285,6 +335,14 @@ fn reminder_pass(
             store.set_app_setting(LEDGER_SETTING.into(), saved);
         }
     }
+    // A snoozed reminder is dropped while reminders are off.
+    let snoozed = take_snoozed(now);
+    if enabled && !snoozed.is_empty() {
+        let format = reminder_time_format(app);
+        for reminder in &snoozed {
+            show_reminder(reminder, now, format);
+        }
+    }
     if enabled && !plan.due.is_empty() {
         let format = reminder_time_format(app);
         for reminder in &plan.due {
@@ -302,6 +360,8 @@ fn reminder_pass(
                 &title,
                 &body,
                 Arc::new(|app: &tauri::AppHandle| open_from_toast(app, None)),
+                None,
+                None,
                 None,
             );
         }
@@ -355,13 +415,39 @@ fn show_reminder(reminder: &Reminder, now: Timestamp, format: TimeFormat) {
             quiet: false,
         }
     });
+    let again = reminder.clone();
+    let snooze = crate::focus_alerts::ToastSnooze {
+        label: crate::menu_text::message("calendar_snooze", "Snooze"),
+        choices: SNOOZE_CHOICES
+            .iter()
+            .map(|&minutes| (minutes, snooze_label(minutes)))
+            .collect(),
+        default: SNOOZE_CHOICES[1],
+        on_snooze: Arc::new(move |app: &tauri::AppHandle, minutes| {
+            if !shutdown_started(app) && enabled() {
+                snooze_reminder(again.clone(), minutes, Timestamp::now());
+            }
+        }),
+    };
     crate::focus_alerts::calendar_reminder(
         &reminder.key,
         &title,
         &body,
         Arc::new(move |app: &tauri::AppHandle| open_from_toast(app, Some(request.clone()))),
         join,
+        Some(crate::menu_text::message("calendar_toast_open", "Open")),
+        Some(snooze),
     );
+}
+
+/// The label of one snooze choice in the interface language.
+fn snooze_label(minutes: u32) -> String {
+    if minutes == 60 {
+        crate::menu_text::message("calendar_snooze_hour", "1 hour")
+    } else {
+        crate::menu_text::message("calendar_snooze_minutes", "{count} minutes")
+            .replace("{count}", &minutes.to_string())
+    }
 }
 
 /// The meeting address a reminder's Join button opens: the reminder's own
@@ -1286,6 +1372,50 @@ mod invitation_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn reminder(key: &str) -> Reminder {
+        Reminder {
+            key: key.to_owned(),
+            calendar_id: "c".into(),
+            uid: "u".into(),
+            at: "2026-01-13T10:00:00".into(),
+            title: "Standup".into(),
+            start: Timestamp::UNIX_EPOCH,
+            all_day: false,
+            location: String::new(),
+            trigger: Timestamp::UNIX_EPOCH,
+            meeting_url: None,
+        }
+    }
+
+    /// One test, because the snoozed list is shared by the whole process.
+    #[test]
+    fn a_snoozed_reminder_comes_back_once_at_its_time_and_the_list_is_bounded() {
+        let now = Timestamp::from_second(1_800_000_000).expect("time");
+        let later = |minutes: i64| {
+            now.checked_add(zephium_calendar::jiff::SignedDuration::from_mins(minutes))
+                .expect("time")
+        };
+        assert!(!snooze_reminder(reminder("a"), 7, now));
+        assert!(snooze_reminder(reminder("a"), 5, now));
+        assert!(snooze_reminder(reminder("b"), 60, now));
+        // Snoozing again replaces the earlier time.
+        assert!(snooze_reminder(reminder("a"), 15, now));
+        let keys = |list: Vec<Reminder>| -> Vec<String> {
+            list.into_iter().map(|reminder| reminder.key).collect()
+        };
+        assert!(keys(take_snoozed(later(5))).is_empty());
+        assert_eq!(next_snoozed(), Some(later(15)));
+        assert_eq!(keys(take_snoozed(later(15))), ["a"]);
+        assert!(keys(take_snoozed(later(15))).is_empty());
+        assert_eq!(keys(take_snoozed(later(60))), ["b"]);
+        assert_eq!(next_snoozed(), None);
+
+        for index in 0..(MAX_SNOOZED + 8) {
+            assert!(snooze_reminder(reminder(&format!("bound-{index}")), 5, now));
+        }
+        assert_eq!(take_snoozed(later(5)).len(), MAX_SNOOZED);
+    }
 
     #[tokio::test]
     async fn a_wait_runs_its_full_time_unless_it_is_stopped() {

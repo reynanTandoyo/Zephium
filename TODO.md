@@ -13380,16 +13380,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-725 · Add multiple reminders per event and custom reminder snooze presets (5m, 15m, 1h)
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T02:27+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: calendar
 - accept: EventEditor supports adding/removing multiple reminders on CalDAV/Google events, and firing reminders offer 5m, 15m, and 1h snooze options.
 - verify: Run zephium-calendar reminders tests and EventEditor component tests.
 - note (2026-12-10, reynan-claude): added
 
 ### T-726 · Add native OS notification quick actions for Calendar reminders (Join, Snooze, Open)
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T02:27+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · area: calendar
 - accept: Native Windows/macOS reminder notifications surface Join meeting, Snooze, and Open event actions.
 - verify: Verify reminder notification payload and action dispatch in desktop/calendar tests.
@@ -13416,14 +13420,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): added
 
 ### T-729 · Add one-click Video Call link (Meet/Zoom/Teams/personal room) toggle in EventEditor
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T02:03+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · area: calendar
 - accept: EventEditor offers a quick Add video call action that attaches a Google Meet/Teams link (where supported) or user-configured personal meeting URL.
-- verify: Verify video call link attachment in EventEditor component tests.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/EventEditorCall.component.test.ts
+- verified: 2026-12-11
+- commit: 942f97452
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — online_meeting on drafts: Google conferenceData createRequest (conferenceDataVersion=1), Graph isOnlineMeeting; CalDAV and changes refuse it. Preference calendar.meeting_url + Settings row; editor switch per account kind and Add my meeting room into notes. calendar crate 209 passed, frame check 1961 + build, calendar/settings component 432 passed.
 
 ### T-730 · Add Google Calendar-style keyboard shortcuts (t, d/w/m/a, c, n/p, Backspace) and ? help overlay
 - status: done

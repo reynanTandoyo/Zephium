@@ -70,28 +70,88 @@ pub(crate) struct ToastAction {
     pub(crate) quiet: bool,
 }
 
-/// What the toast's button reports as its argument; a click on the body
-/// reports none.
+/// What the toast's first button reports as its argument; later buttons add
+/// their place (`action1`, `action2`), and a click on the body reports none.
 #[cfg(any(test, target_os = "windows"))]
 const ACTION_ARGUMENT: &str = "action";
 
 /// Longest button label kept.
 const ACTION_LABEL_MAX: usize = 40;
 
-/// Which handler a toast activation runs: the button's for its own argument,
-/// the body's for anything else. A button that was never added runs nothing,
-/// so a stray argument cannot fall through to the body.
+/// Windows shows at most five buttons on a toast, the snooze one included.
+const MAX_ACTIONS: usize = 5;
+
+/// T-725/T-726: a Snooze button with a choice of minutes beside it. The
+/// choice is read back from the toast and must be one that was offered.
+#[derive(Clone)]
+pub(crate) struct ToastSnooze {
+    pub(crate) label: String,
+    /// Minutes with their label, in the order shown.
+    pub(crate) choices: Vec<(u32, String)>,
+    /// The minutes picked when the person does not choose.
+    pub(crate) default: u32,
+    pub(crate) on_snooze: OnSnooze,
+}
+
+pub(crate) type OnSnooze = std::sync::Arc<dyn Fn(&tauri::AppHandle, u32) + Send + Sync>;
+
+/// What the Snooze button reports, and the id of its choice of minutes.
+#[cfg(any(test, target_os = "windows"))]
+const SNOOZE_ARGUMENT: &str = "snooze";
+#[cfg(any(test, target_os = "windows"))]
+const SNOOZE_INPUT: &str = "snoozeTime";
+
+/// The argument of the button at `index`.
+#[cfg(any(test, target_os = "windows"))]
+fn action_argument(index: usize) -> String {
+    if index == 0 {
+        ACTION_ARGUMENT.to_owned()
+    } else {
+        format!("{ACTION_ARGUMENT}{index}")
+    }
+}
+
+/// The button an argument names, if it names one a toast can carry.
+#[cfg(any(test, target_os = "windows"))]
+fn action_index(arguments: &str) -> Option<usize> {
+    if arguments == ACTION_ARGUMENT {
+        return Some(0);
+    }
+    let rest = arguments.strip_prefix(ACTION_ARGUMENT)?;
+    let index = rest.parse::<usize>().ok()?;
+    (rest == index.to_string() && (1..MAX_ACTIONS).contains(&index)).then_some(index)
+}
+
+/// Which handler a toast activation runs: a button's for its own argument,
+/// the body's for an empty one. A button that was never added, the Snooze
+/// argument and anything unknown run nothing, so a stray argument cannot fall
+/// through to the body.
 #[cfg(any(test, target_os = "windows"))]
 fn pick_click<'a>(
     arguments: &str,
     body: Option<&'a OnClick>,
-    action: Option<&'a OnClick>,
+    actions: &'a [ToastAction],
 ) -> Option<&'a OnClick> {
-    if arguments == ACTION_ARGUMENT {
-        action
-    } else {
-        body
+    match action_index(arguments) {
+        Some(index) => actions.get(index).map(|action| &action.on_click),
+        None if arguments.is_empty() => body,
+        None => None,
     }
+}
+
+/// The minutes a snooze activation chose: only one of those offered.
+#[cfg(any(test, target_os = "windows"))]
+fn snooze_minutes(snooze: &ToastSnooze, picked: Option<&str>) -> Option<u32> {
+    let Some(picked) = picked else {
+        return Some(snooze.default);
+    };
+    let minutes = picked.parse::<u32>().ok()?;
+    (picked == minutes.to_string()
+        && snooze
+            .choices
+            .iter()
+            .any(|(offered, _)| *offered == minutes))
+    .then_some(minutes)
 }
 
 /// Keeps the notification click runtime alive on Windows.
@@ -127,15 +187,37 @@ pub(crate) fn notify_with_action(
     on_click: Option<OnClick>,
     action: Option<ToastAction>,
 ) {
+    notify_with_actions(
+        identifier,
+        title,
+        body,
+        on_click,
+        action.into_iter().collect(),
+        None,
+    );
+}
+
+/// [`notify`] with buttons and an optional Snooze choice; at most
+/// [`MAX_ACTIONS`] buttons in all are kept. Windows shows them; macOS ignores
+/// clicks and so the buttons too.
+pub(crate) fn notify_with_actions(
+    identifier: &str,
+    title: &str,
+    body: &str,
+    on_click: Option<OnClick>,
+    mut actions: Vec<ToastAction>,
+    snooze: Option<ToastSnooze>,
+) {
+    actions.truncate(MAX_ACTIONS - usize::from(snooze.is_some()));
     #[cfg(target_os = "macos")]
     {
-        let _ = (on_click, action);
+        let _ = (on_click, actions, snooze);
         macos::post(identifier, title, body);
     }
     #[cfg(target_os = "windows")]
-    windows::post(identifier, title, body, on_click, action);
+    windows::post(identifier, title, body, on_click, actions, snooze);
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let _ = (identifier, title, body, on_click, action);
+    let _ = (identifier, title, body, on_click, actions, snooze);
 }
 
 #[cfg(target_os = "windows")]
@@ -165,7 +247,7 @@ mod windows {
 
     use windows::core::{IInspectable, Interface, HSTRING};
     use windows::Data::Xml::Dom::XmlDocument;
-    use windows::Foundation::TypedEventHandler;
+    use windows::Foundation::{IPropertyValue, TypedEventHandler};
     use windows::Win32::System::Com::{
         CoIncrementMTAUsage, CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED,
     };
@@ -228,23 +310,29 @@ mod windows {
             .unwrap_or_default()
     }
 
+    /// The value the person picked in the toast's input `id`, if any.
+    fn user_input(args: Option<&IInspectable>, id: &str) -> Option<String> {
+        let args = args?.cast::<ToastActivatedEventArgs>().ok()?;
+        let value = args.UserInput().ok()?.Lookup(&HSTRING::from(id)).ok()?;
+        let text = value.cast::<IPropertyValue>().ok()?.GetString().ok()?;
+        Some(text.to_string())
+    }
+
     pub fn post(
         identifier: &str,
         title: &str,
         body: &str,
         on_click: Option<super::OnClick>,
-        action: Option<super::ToastAction>,
+        actions: Vec<super::ToastAction>,
+        snooze: Option<super::ToastSnooze>,
     ) {
         let Some(app) = APP_ID.get() else {
             return;
         };
+        let labels: Vec<&str> = actions.iter().map(|action| action.label.as_str()).collect();
         let (tag, xml) = (
             super::toast_tag(identifier),
-            super::toast_xml_with_action(
-                title,
-                body,
-                action.as_ref().map(|action| action.label.as_str()),
-            ),
+            super::toast_xml_with_actions(title, body, &labels, snooze.as_ref()),
         );
         let show = move || -> windows::core::Result<()> {
             if !installed(app) {
@@ -257,13 +345,24 @@ mod windows {
             toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
                 move |_, args| {
                     let arguments = launch_arguments(args.as_ref());
-                    let click = super::pick_click(
-                        &arguments,
-                        on_click.as_ref(),
-                        action.as_ref().map(|action| &action.on_click),
-                    );
-                    let quiet = arguments == super::ACTION_ARGUMENT
-                        && action.as_ref().is_some_and(|action| action.quiet);
+                    if arguments == super::SNOOZE_ARGUMENT {
+                        // Snoozing stays in the background.
+                        let picked = user_input(args.as_ref(), super::SNOOZE_INPUT);
+                        let minutes = snooze.as_ref().and_then(|snooze| {
+                            super::snooze_minutes(snooze, picked.as_deref())
+                                .map(|minutes| (snooze.on_snooze.clone(), minutes))
+                        });
+                        if let Some((on_snooze, minutes)) = minutes {
+                            let click: super::OnClick =
+                                std::sync::Arc::new(move |app| on_snooze(app, minutes));
+                            clicked(Some(click), false);
+                        }
+                        return Ok(());
+                    }
+                    let click = super::pick_click(&arguments, on_click.as_ref(), &actions);
+                    let quiet = super::action_index(&arguments)
+                        .and_then(|index| actions.get(index))
+                        .is_some_and(|action| action.quiet);
                     clicked(click.cloned(), !quiet);
                     Ok(())
                 },
@@ -320,14 +419,54 @@ fn toast_xml(title: &str, body: &str) -> String {
 /// [`toast_xml`] with, when `action` names a label, one foreground button that
 /// reports [`ACTION_ARGUMENT`]. The label is escaped text; nothing else a toast
 /// could fetch or launch is added.
-#[cfg(any(test, target_os = "windows"))]
+#[cfg(test)]
 fn toast_xml_with_action(title: &str, body: &str, action: Option<&str>) -> String {
-    let actions = action.map_or_else(String::new, |label| {
-        format!(
-            "<actions><action content=\"{}\" arguments=\"{ACTION_ARGUMENT}\" activationType=\"foreground\"/></actions>",
-            xml_text(label)
-        )
-    });
+    toast_xml_with_actions(title, body, &action.into_iter().collect::<Vec<_>>(), None)
+}
+
+/// [`toast_xml`] with one foreground button per label (arguments from
+/// [`action_argument`]) and, with `snooze`, a choice of minutes and a Snooze
+/// button after them. Labels are escaped text; nothing else a toast could
+/// fetch or launch is added.
+#[cfg(any(test, target_os = "windows"))]
+fn toast_xml_with_actions(
+    title: &str,
+    body: &str,
+    labels: &[&str],
+    snooze: Option<&ToastSnooze>,
+) -> String {
+    let mut inner = String::new();
+    if let Some(snooze) = snooze {
+        inner.push_str(&format!(
+            "<input id=\"{SNOOZE_INPUT}\" type=\"selection\" defaultInput=\"{}\">",
+            snooze.default
+        ));
+        for (minutes, label) in &snooze.choices {
+            inner.push_str(&format!(
+                "<selection id=\"{minutes}\" content=\"{}\"/>",
+                xml_text(label)
+            ));
+        }
+        inner.push_str("</input>");
+    }
+    for (index, label) in labels.iter().enumerate() {
+        inner.push_str(&format!(
+            "<action content=\"{}\" arguments=\"{}\" activationType=\"foreground\"/>",
+            xml_text(label),
+            action_argument(index)
+        ));
+    }
+    if let Some(snooze) = snooze {
+        inner.push_str(&format!(
+            "<action content=\"{}\" arguments=\"{SNOOZE_ARGUMENT}\" hint-inputId=\"{SNOOZE_INPUT}\" activationType=\"foreground\"/>",
+            xml_text(&snooze.label)
+        ));
+    }
+    let actions = if inner.is_empty() {
+        String::new()
+    } else {
+        format!("<actions>{inner}</actions>")
+    };
     format!(
         "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual>{actions}</toast>",
         xml_text(title),
@@ -498,32 +637,67 @@ const CALENDAR_TEXT_MAX: usize = 120;
 /// names it, so each reminder keeps its own toast. The title and body are the
 /// event's text, already in the interface language; they are shown as one
 /// line each. No description or attendee ever reaches this function.
+///
+/// A reminder of one event (T-726) also gets an Open button, which does what a
+/// click on the toast does, and a Snooze choice; buttons without a readable
+/// label are left out.
 pub(crate) fn calendar_reminder(
     key: &str,
     title: &str,
     body: &str,
     on_click: OnClick,
     join: Option<ToastAction>,
+    open: Option<String>,
+    snooze: Option<ToastSnooze>,
 ) {
     let (Some(title), Some(body)) = (calendar_line(title), calendar_line(body)) else {
         return;
     };
-    // A Join button needs a readable label; without one the toast is plain.
-    let join = join.and_then(|join| {
-        let label = calendar_line(&join.label)?;
-        Some(ToastAction {
-            label: label.chars().take(ACTION_LABEL_MAX).collect(),
-            on_click: join.on_click,
+    let button = |label: &str| {
+        calendar_line(label).map(|label| label.chars().take(ACTION_LABEL_MAX).collect::<String>())
+    };
+    let mut actions = Vec::new();
+    if let Some(join) = join {
+        if let Some(label) = button(&join.label) {
+            actions.push(ToastAction {
+                label,
+                on_click: join.on_click,
+                quiet: false,
+            });
+        }
+    }
+    if let Some(label) = open.as_deref().and_then(button) {
+        actions.push(ToastAction {
+            label,
+            on_click: on_click.clone(),
             quiet: false,
-        })
+        });
+    }
+    let snooze = snooze.and_then(|snooze| {
+        let label = button(&snooze.label)?;
+        let choices: Vec<(u32, String)> = snooze
+            .choices
+            .into_iter()
+            .filter_map(|(minutes, label)| Some((minutes, button(&label)?)))
+            .collect();
+        choices
+            .iter()
+            .any(|(minutes, _)| *minutes == snooze.default)
+            .then_some(ToastSnooze {
+                label,
+                choices,
+                default: snooze.default,
+                on_snooze: snooze.on_snooze,
+            })
     });
     ask_to_notify();
-    notify_with_action(
+    notify_with_actions(
         &format!("app.zephium.calendar.{key}"),
         &title,
         &body,
         Some(on_click),
-        join,
+        actions,
+        snooze,
     );
 }
 
@@ -647,19 +821,78 @@ mod tests {
     #[test]
     fn the_button_and_the_body_run_their_own_handlers_only() {
         let body: OnClick = std::sync::Arc::new(|_| {});
+        let button = |on_click: &OnClick| ToastAction {
+            label: "B".into(),
+            on_click: on_click.clone(),
+            quiet: false,
+        };
         let join: OnClick = std::sync::Arc::new(|_| {});
+        let open: OnClick = std::sync::Arc::new(|_| {});
+        let actions = [button(&join), button(&open)];
         let same = |picked: Option<&OnClick>, expected: &OnClick| {
             picked.is_some_and(|picked| std::sync::Arc::ptr_eq(picked, expected))
         };
-        assert!(same(pick_click("", Some(&body), Some(&join)), &body));
-        assert!(same(pick_click("other", Some(&body), Some(&join)), &body));
+        assert!(same(pick_click("", Some(&body), &actions), &body));
         assert!(same(
-            pick_click(ACTION_ARGUMENT, Some(&body), Some(&join)),
+            pick_click(ACTION_ARGUMENT, Some(&body), &actions),
             &join
         ));
-        // A button argument with no button added never runs the body's handler.
-        assert!(pick_click(ACTION_ARGUMENT, Some(&body), None).is_none());
-        assert!(pick_click("", None, Some(&join)).is_none());
+        assert!(same(pick_click("action1", Some(&body), &actions), &open));
+        // Unknown arguments, Snooze and buttons never added run nothing, the
+        // body's handler included.
+        for stray in ["other", "action2", "action01", "action9", SNOOZE_ARGUMENT] {
+            assert!(
+                pick_click(stray, Some(&body), &actions).is_none(),
+                "{stray}"
+            );
+        }
+        assert!(pick_click(ACTION_ARGUMENT, Some(&body), &[]).is_none());
+        assert!(pick_click("", None, &actions).is_none());
+    }
+
+    fn snooze() -> ToastSnooze {
+        ToastSnooze {
+            label: "Snooze".into(),
+            choices: vec![
+                (5, "5 minutes".into()),
+                (15, "15 minutes".into()),
+                (60, "1 hour".into()),
+            ],
+            default: 15,
+            on_snooze: std::sync::Arc::new(|_, _| {}),
+        }
+    }
+
+    #[test]
+    fn a_reminder_toast_has_its_buttons_then_a_snooze_choice() {
+        assert_eq!(
+            toast_xml_with_actions("Standup", "10:00", &["Join", "Open"], Some(&snooze())),
+            concat!(
+                "<toast><visual><binding template=\"ToastGeneric\">",
+                "<text>Standup</text><text>10:00</text>",
+                "</binding></visual><actions>",
+                "<input id=\"snoozeTime\" type=\"selection\" defaultInput=\"15\">",
+                "<selection id=\"5\" content=\"5 minutes\"/>",
+                "<selection id=\"15\" content=\"15 minutes\"/>",
+                "<selection id=\"60\" content=\"1 hour\"/></input>",
+                "<action content=\"Join\" arguments=\"action\" activationType=\"foreground\"/>",
+                "<action content=\"Open\" arguments=\"action1\" activationType=\"foreground\"/>",
+                "<action content=\"Snooze\" arguments=\"snooze\" hint-inputId=\"snoozeTime\" ",
+                "activationType=\"foreground\"/></actions></toast>"
+            )
+        );
+    }
+
+    #[test]
+    fn only_an_offered_snooze_time_is_taken() {
+        let snooze = snooze();
+        assert_eq!(snooze_minutes(&snooze, Some("5")), Some(5));
+        assert_eq!(snooze_minutes(&snooze, Some("60")), Some(60));
+        // Nothing picked: the default.
+        assert_eq!(snooze_minutes(&snooze, None), Some(15));
+        for refused in ["", "7", "05", "-5", "15 ", "99999999999"] {
+            assert_eq!(snooze_minutes(&snooze, Some(refused)), None, "{refused:?}");
+        }
     }
 
     #[test]
