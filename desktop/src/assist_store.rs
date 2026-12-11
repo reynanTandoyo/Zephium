@@ -312,6 +312,29 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_chat_is_listed_in_the_history_and_the_list_is_bounded() {
+        let (_dir, sessions) = store();
+        let profile = ProfileId::from(7);
+        for index in 0..8 {
+            let id = format!("chat-{index}");
+            assert_eq!(
+                sessions.save(&profile, &id, "space", &format!("Chat {index}"), 0, &bodies(2)),
+                SaveResult::Saved
+            );
+        }
+        // Saved chats are history entries whether or not they are open tabs.
+        let all = sessions.list_history(&profile, 1000);
+        assert_eq!(all.len(), 8);
+        assert!(all.iter().all(|row| row.tab_pos.is_none()));
+        assert!(all.iter().all(|row| row.message_count == 2));
+        // The caller's limit bounds the list; the store's own cap bounds the caller.
+        assert_eq!(sessions.list_history(&profile, 5).len(), 5);
+        assert_eq!(sessions.list_history(&profile, 0).len(), 0);
+        // A profile that saved nothing has no history.
+        assert!(sessions.list_history(&ProfileId::from(8), 1000).is_empty());
+    }
+
+    #[test]
     fn two_profiles_stay_separate() {
         let (_dir, sessions) = store();
         let (one, two) = (ProfileId::from(4), ProfileId::from(5));

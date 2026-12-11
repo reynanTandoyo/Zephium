@@ -643,10 +643,18 @@ export class AssistSession {
     return answer;
   }
 
+  /**
+   * Reads the profile's saved conversations. A read that fails keeps the last
+   * list (only the very first one falls back to empty), and an answer for a
+   * Space that is no longer the one in front is dropped.
+   */
   async history() {
-    if (!this.space) return;
-    const view = await quietly(commands.pageAssistHistory(this.space), null);
-    this.past = view?.conversations ?? [];
+    const space = this.space;
+    if (!space) return;
+    const view = await quietly(commands.pageAssistHistory(space), null);
+    if (space !== this.space) return;
+    if (view) this.past = view.conversations;
+    else this.past ??= [];
   }
 
   async openPast(id: string) {

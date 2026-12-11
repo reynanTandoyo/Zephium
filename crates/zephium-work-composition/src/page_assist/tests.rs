@@ -2889,6 +2889,8 @@ struct Recording {
     inner: MemorySessions,
     saves: Mutex<Vec<(u32, usize)>>,
     full: AtomicBool,
+    /// How many saves are taken before every later one is refused.
+    allowed: std::sync::atomic::AtomicUsize,
 }
 
 impl Recording {
@@ -2897,6 +2899,7 @@ impl Recording {
             inner: MemorySessions::default(),
             saves: Mutex::new(Vec::new()),
             full: AtomicBool::new(false),
+            allowed: std::sync::atomic::AtomicUsize::new(usize::MAX),
         }
     }
 }
@@ -2926,6 +2929,9 @@ impl SessionStore for Recording {
     ) -> SaveResult {
         if self.full.load(Ordering::Acquire) {
             return SaveResult::Full;
+        }
+        if self.saves.lock().unwrap().len() >= self.allowed.load(Ordering::Acquire) {
+            return SaveResult::Refused;
         }
         self.saves.lock().unwrap().push((from_idx, messages.len()));
         self.inner
@@ -3141,6 +3147,63 @@ async fn a_full_store_leaves_the_chat_usable_and_notes_without_text() {
     h.ask("Again", false).await.unwrap();
     h.settle().await;
     assert_eq!(store.load(&profile(), &id).unwrap().row.message_count, 4);
+}
+
+#[tokio::test]
+async fn a_refused_chat_stays_in_the_history_and_is_saved_when_it_is_read() {
+    let (h, store) = recording_harness(vec![say("First.")]);
+    store.full.store(true, Ordering::Release);
+    h.ask("Remember me", false).await.unwrap();
+    h.settle().await;
+    let id = h.conversation().await;
+    assert!(store.load(&profile(), &id).is_none());
+    // The store still refuses: the chat is listed from memory and can be deleted.
+    let past = h.service.history(SPACE).conversations;
+    assert_eq!(past.len(), 1);
+    assert_eq!(past[0].id, id);
+    assert_eq!(past[0].title, "Remember me");
+    assert!(store.load(&profile(), &id).is_none());
+    // Once the store has room, reading the history saves it, and it is listed once.
+    store.full.store(false, Ordering::Release);
+    let past = h.service.history(SPACE).conversations;
+    assert_eq!(past.len(), 1);
+    assert_eq!(store.load(&profile(), &id).unwrap().row.message_count, 2);
+    assert!(h.service.delete(SPACE, &id));
+    assert!(h.service.history(SPACE).conversations.is_empty());
+}
+
+#[tokio::test]
+async fn a_reply_the_store_missed_is_saved_when_the_history_is_read() {
+    let (h, store) = recording_harness(vec![say("First.")]);
+    // The message is saved when it is sent; the finished reply is refused.
+    store.allowed.store(1, Ordering::Release);
+    h.ask("Remember me", false).await.unwrap();
+    h.settle().await;
+    let id = h.conversation().await;
+    let stored = store.load(&profile(), &id).unwrap();
+    assert_eq!(stored.row.message_count, 2);
+    assert!(!stored.messages.join("\n").contains("First."));
+    store.allowed.store(usize::MAX, Ordering::Release);
+    assert_eq!(h.service.history(SPACE).conversations.len(), 1);
+    let stored = store.load(&profile(), &id).unwrap();
+    assert!(stored.messages.join("\n").contains("First."));
+}
+
+#[tokio::test]
+async fn history_lists_each_saved_chat_once_and_not_an_empty_one() {
+    let h = harness(vec![say("First."), say("Second.")]);
+    h.ask("One", false).await.unwrap();
+    h.settle().await;
+    assert!(h.service.new_conversation(SPACE));
+    h.ask("Two", false).await.unwrap();
+    h.settle().await;
+    let past = h.service.history(SPACE).conversations;
+    assert_eq!(past.len(), 2);
+    assert_ne!(past[0].id, past[1].id);
+    // The fresh empty chat the panel now shows is not a history entry.
+    assert!(h.service.new_conversation(SPACE));
+    assert!(!h.conversation().await.is_empty());
+    assert_eq!(h.service.history(SPACE).conversations.len(), 2);
 }
 
 #[tokio::test]
