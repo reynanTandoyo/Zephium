@@ -32,6 +32,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::oauth::{self, OAuthProviderV1};
 
+#[path = "mail_crypto.rs"]
+pub(crate) mod crypto;
 #[path = "mail_scheduled.rs"]
 pub(crate) mod scheduled;
 #[path = "mail_snooze.rs"]
@@ -96,6 +98,12 @@ pub(crate) enum MailErrorV1 {
     Disabled,
     /// The private window is in front: Mail is not available there.
     Private,
+    /// Signing or encrypting needs a key that is missing (T-712).
+    MissingKey,
+    /// GnuPG is not installed (T-712).
+    CryptoUnavailable,
+    /// GnuPG refused, failed or was cancelled (T-712).
+    CryptoFailed,
 }
 
 impl From<MailError> for MailErrorV1 {
@@ -116,6 +124,9 @@ impl From<MailError> for MailErrorV1 {
             MailError::Internal => Self::Internal,
             MailError::AddressRejected => Self::AddressRejected,
             MailError::NoTrash => Self::NoTrash,
+            MailError::MissingKey => Self::MissingKey,
+            MailError::CryptoUnavailable => Self::CryptoUnavailable,
+            MailError::CryptoFailed => Self::CryptoFailed,
         }
     }
 }
@@ -387,6 +398,11 @@ pub(crate) struct MailBodyV1 {
     /// Calendar invitations in the message (`text/calendar` parts and `.ics`
     /// files), at most four. Read one with `mail_invitation_bytes`.
     pub(crate) invitations: Vec<MailInvitationPartV1>,
+    /// How the message was signed or encrypted (T-712); absent for an
+    /// ordinary message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub(crate) security: Option<crypto::MailMessageSecurityV1>,
 }
 
 /// A calendar part of a message.
@@ -449,6 +465,10 @@ pub(crate) struct MailDraftV1 {
     #[serde(default)]
     #[specta(optional)]
     pub(crate) calendar: Option<MailCalendarBodyV1>,
+    /// Sign or encrypt it when it is sent (T-712).
+    #[serde(default)]
+    #[specta(optional)]
+    pub(crate) protection: Option<crypto::MailProtectionV1>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, specta::Type, Eq, PartialEq)]
@@ -1152,6 +1172,7 @@ fn body_out(body: &MessageBody) -> MailBodyV1 {
                 size: part.size,
             })
             .collect(),
+        security: body.security.as_ref().map(crypto::security_out),
     }
 }
 
@@ -1203,6 +1224,7 @@ fn open_body(
         truncated: cached.truncated,
         attachments: cached.extras.attachments,
         inline_images: Vec::new(),
+        security: None,
     })
 }
 
@@ -1244,6 +1266,7 @@ fn draft_in(draft: &MailDraftV1) -> Reply<Draft> {
                 method: calendar.method.clone(),
                 ics: calendar.ics.clone(),
             }),
+        protection: draft.protection.map(Into::into),
     })
 }
 
@@ -1485,13 +1508,16 @@ fn runtime() -> std::sync::Arc<Runtime> {
     static RUNTIME: OnceLock<std::sync::Arc<Runtime>> = OnceLock::new();
     RUNTIME
         .get_or_init(|| {
+            let engine = MailEngine::new(
+                std::sync::Arc::new(TlsConnectorImpl),
+                std::sync::Arc::new(OsVault),
+                std::sync::Arc::new(LettreSender),
+            )
+            .with_tokens(oauth::token_manager())
+            .with_crypto(crypto::backend());
+            engine.set_accepted_keys(crypto::accepted());
             std::sync::Arc::new(Runtime {
-                engine: MailEngine::new(
-                    std::sync::Arc::new(TlsConnectorImpl),
-                    std::sync::Arc::new(OsVault),
-                    std::sync::Arc::new(LettreSender),
-                )
-                .with_tokens(oauth::token_manager()),
+                engine,
                 watchers: Mutex::new(HashMap::new()),
                 sign_in_failed: Mutex::new(load_sign_in_failed()),
                 pending_counts: PendingCounts::default(),
@@ -3238,11 +3264,20 @@ async fn read_body(account: &Account, folder: &str, uid: u32) -> Result<MessageB
                 &header_from_record(&header),
                 &sealed,
             ) {
-                return Ok(body);
+                // A protected message cached before T-712 is opened afresh.
+                if !zephium_mail::crypto::mime::looks_protected(&body) {
+                    return Ok(body);
+                }
             }
         }
     }
     let body = runtime().engine.message(account, folder, uid).await?;
+    if body.security.is_some() {
+        // Signed or encrypted mail (T-712) is never kept in the body cache:
+        // it is checked, or decrypted, on every read.
+        crypto::index_if_on(&account.id, folder, uid, &body).await;
+        return Ok(body);
+    }
     if let Some(ref key) = key {
         if let Some(sealed) = seal_body(key, &account.id, folder, uid, &body) {
             let (id, path) = (account.id.clone(), folder.to_owned());
@@ -3341,8 +3376,15 @@ mod ask {
             if index == 0 && scope != zephium_mail::ask_text::AskScope::Selection {
                 let body = read_body(account, folder, *uid).await?;
                 let mut message = ask_header(&body.header);
-                message.text = body.text;
-                message.html = body.html;
+                // Decrypted mail (T-712) never reaches an AI: headers only.
+                if !body
+                    .security
+                    .as_ref()
+                    .is_some_and(|security| security.encrypted)
+                {
+                    message.text = body.text;
+                    message.html = body.html;
+                }
                 out.push(message);
             } else {
                 out.push(ask_header(
@@ -3726,6 +3768,7 @@ pub(crate) mod ask_tools {
                 in_reply_to: None,
                 references: Vec::new(),
                 calendar: None,
+                protection: None,
             };
             runtime().engine.send(&account, &draft).await?;
             Ok::<_, MailError>(())
@@ -3774,6 +3817,7 @@ pub(crate) mod ask_tools {
                     method: "REPLY".to_owned(),
                     ics: ics.to_owned(),
                 }),
+                protection: None,
             };
             runtime().engine.send(&account, &draft).await?;
             Ok::<_, MailError>(())
@@ -3832,6 +3876,15 @@ pub(crate) async fn mail_fetch_remote_images(
     let outcome = async {
         let account = load_account(&account).await?;
         let body = read_body(&account, &folder, uid).await?;
+        // An encrypted message never loads remote images: an address in its
+        // decrypted text could carry that text out (EFAIL).
+        if body
+            .security
+            .as_ref()
+            .is_some_and(|security| security.encrypted)
+        {
+            return Err(MailError::InvalidInput);
+        }
         let html = body.html.as_deref().ok_or(MailError::InvalidInput)?;
         let fetcher = ReqwestImages::new();
         remote_images::fetch_remote_images(html, &urls, &fetcher).await
@@ -6248,6 +6301,7 @@ mod tests {
             in_reply_to: None,
             references: Vec::new(),
             calendar: None,
+            protection: None,
         };
         let ok = draft_in(&draft(
             base64::engine::general_purpose::STANDARD.encode(b"hi"),
@@ -6543,6 +6597,7 @@ Bcc: x"
                 method: "REPLY".into(),
                 ics: "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n".into(),
             }),
+            protection: None,
         };
         let converted = draft_in(&draft).expect("converts");
         assert_eq!(

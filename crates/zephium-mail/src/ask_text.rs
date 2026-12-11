@@ -164,7 +164,7 @@ fn cut(text: &str, limit: usize) -> String {
 /// dropped (so no image address or `cid:` reference survives), a few tags
 /// become line breaks, entities decoded. Not a sanitiser: the result is only
 /// ever plain text.
-fn html_to_text(html: &str) -> String {
+pub fn html_to_text(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let bytes = html.as_bytes();
     let mut out = String::with_capacity(html.len().min(2 * MAX_BODY_BYTES));

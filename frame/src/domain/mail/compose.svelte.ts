@@ -1,7 +1,10 @@
 import { commands } from "$shared/ipc/bindings";
 import type {
   MailAccountV1,
+  MailDraftV1,
+  MailKeyStatusV1,
   MailOutgoingAttachmentV1,
+  MailProtectionV1,
   MailWindowComposeV1,
 } from "$shared/ipc/bindings";
 import { callMail, READ_TIMEOUT, SLOW_TIMEOUT, WRITE_TIMEOUT, type MailFailure } from "./call";
@@ -85,6 +88,14 @@ export class ComposeSession {
   /** When a scheduled message goes out, Unix seconds (T-706). */
   scheduledAt = $state<number | null>(null);
   private waitTimer: ReturnType<typeof setInterval> | null = null;
+  /**
+   * How the message is signed or encrypted when it goes out (T-712); null
+   * sends it as it is. Drafts are stored without it.
+   */
+  protection = $state<MailProtectionV1 | null>(null);
+  /** Which keys the chosen protection lacks, from the last {@link checkKeys}. */
+  keyStatus = $state<MailKeyStatusV1 | null>(null);
+  private keyCheck = 0;
   /** The last automatic save did not reach the server; a manual save still can. */
   autosaveFailed = $state(false);
   /** The Message-ID of the copy in Drafts, replaced by the next save and removed after sending. */
@@ -379,7 +390,7 @@ export class ComposeSession {
     const generation = this.generation;
     const sendAt = Math.floor(at.getTime() / 1000);
     const outcome = await callMail(
-      () => commands.mailScheduleSend(this.account, checked.draft, sendAt),
+      () => commands.mailScheduleSend(this.account, this.outgoing(checked.draft), sendAt),
       WRITE_TIMEOUT,
       this.lifetime.signal,
     );
@@ -417,7 +428,7 @@ export class ComposeSession {
     this.unknownOutcome = false;
     const generation = this.generation;
     const outcome = await callMail(
-      () => commands.mailSend(this.account, checked.draft),
+      () => commands.mailSend(this.account, this.outgoing(checked.draft)),
       SLOW_TIMEOUT,
       this.lifetime.signal,
     );
@@ -435,6 +446,46 @@ export class ComposeSession {
     return true;
   }
 
+  /** The draft as it goes out: with the chosen protection, except on an
+   *  invitation answer, which stays readable to the organizer's calendar. */
+  private outgoing(draft: MailDraftV1): MailDraftV1 {
+    const protection = this.protection;
+    if (protection === null || draft.calendar || (!protection.sign && !protection.encrypt)) {
+      return draft;
+    }
+    return { ...draft, protection };
+  }
+
+  /** Chooses how the message is protected (T-712) and checks the keys for it. */
+  protect(protection: MailProtectionV1 | null) {
+    this.protection =
+      protection !== null && (protection.sign || protection.encrypt) ? protection : null;
+    void this.checkKeys();
+  }
+
+  /**
+   * Asks which keys the chosen protection still lacks for the current
+   * recipients. Only the newest answer is kept.
+   */
+  async checkKeys(): Promise<void> {
+    const ticket = ++this.keyCheck;
+    const protection = this.protection;
+    if (protection === null) {
+      this.keyStatus = null;
+      return;
+    }
+    const checked = this.check(false);
+    if (!checked.ok) return;
+    const { to, cc, bcc } = checked.draft;
+    const outcome = await callMail(
+      () => commands.mailCryptoKeyStatus(this.account, to, cc, bcc, protection),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (ticket !== this.keyCheck || outcome.ok === "aborted") return;
+    this.keyStatus = outcome.ok ? outcome.value : null;
+  }
+
   private refuse(checked: Extract<DraftCheck, { ok: false }>) {
     this.problem = checked.problem;
     this.invalid = checked.invalid;
@@ -443,9 +494,13 @@ export class ComposeSession {
   }
 
   /** The message can move to a window of its own (T-714): being written, with
-   *  no attachment to carry. */
+   *  no attachment or protection (T-712) to carry. */
   get movable() {
-    return (this.state === "editing" || this.state === "failed") && this.attachments.length === 0;
+    return (
+      (this.state === "editing" || this.state === "failed") &&
+      this.attachments.length === 0 &&
+      this.protection === null
+    );
   }
 
   /** What a mail window needs to go on with this message (T-714). */

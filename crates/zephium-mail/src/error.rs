@@ -53,6 +53,16 @@ pub enum MailError {
     /// A local failure that is none of the above.
     #[error("internal")]
     Internal,
+    /// Signing or encrypting needs a key or certificate that is missing:
+    /// the person's own, or one of a recipient's (T-712).
+    #[error("missing key")]
+    MissingKey,
+    /// No GnuPG (`gpg` or `gpgsm`) was found on this computer (T-712).
+    #[error("crypto unavailable")]
+    CryptoUnavailable,
+    /// GnuPG refused, failed or was cancelled while signing or encrypting.
+    #[error("crypto failed")]
+    CryptoFailed,
 }
 
 impl From<&async_imap::error::Error> for MailError {

@@ -453,6 +453,10 @@ pub struct MessageBody {
     pub attachments: Vec<AttachmentInfo>,
     /// Inline images with a Content-ID.
     pub inline_images: Vec<InlineImage>,
+    /// How the message was signed or encrypted (T-712); `None` for an
+    /// ordinary message.
+    #[serde(default)]
+    pub security: Option<crate::crypto::Security>,
 }
 
 /// An attachment on an outgoing message.
@@ -490,6 +494,10 @@ pub struct Draft {
     /// An iMIP reply: the text body plus a `text/calendar; method=...` alternative.
     #[serde(default)]
     pub calendar: Option<CalendarBody>,
+    /// Sign or encrypt the message when it is sent (T-712). Drafts kept on
+    /// the server are stored as written.
+    #[serde(default)]
+    pub protection: Option<crate::crypto::Protection>,
 }
 
 /// The `text/calendar` alternative of an outgoing iMIP message.

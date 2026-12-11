@@ -380,6 +380,7 @@ mod tests {
             in_reply_to: Some("m0@example.com".into()),
             references: vec!["m-1@example.com".into(), "m0@example.com".into()],
             calendar: None,
+            protection: None,
         }
     }
 

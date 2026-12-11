@@ -748,6 +748,7 @@ pub fn parse_message(raw: &[u8]) -> Result<MessageBody> {
         truncated,
         attachments,
         inline_images,
+        security: None,
     })
 }
 

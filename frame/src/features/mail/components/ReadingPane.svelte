@@ -270,12 +270,15 @@
   }
 
   const imagePolicy = $derived(preferences.value("mail.remote_images"));
+  /** Encrypted mail never fetches remote images: a fetch tells the sender it was read (T-712). */
+  const encrypted = $derived(body?.security?.encrypted ?? false);
 
   // "Always": ask the backend once per opened message. A refusal (a private
   // window is in front, offline) leaves the state "failed" and is not retried
   // here; the banner and its button stay for a manual try.
   $effect(() => {
     if (imagePolicy !== "always" || !rendered || rendered.remoteUrls.length === 0) return;
+    if (encrypted) return;
     if (remote?.state !== "idle") return;
     loadImages();
   });
@@ -389,6 +392,13 @@
       </dl>
     </header>
 
+    {#if body.security}
+      <!-- Loaded only for signed or encrypted mail (T-712). -->
+      {#await import("./SecurityBanner.svelte") then { default: SecurityBanner }}
+        {#if body.security}<SecurityBanner security={body.security} />{/if}
+      {/await}
+    {/if}
+
     {#if snoozedUntil !== null && open}
       <div class="banner" data-print-skip role="status">
         <span>{m.mail_snooze_until({ when: whenText(snoozedUntil) })}</span>
@@ -451,7 +461,7 @@
         {:else}
           <span>{m.mail_images_blocked()}</span>
         {/if}
-        {#if remote?.state !== "ready" && rendered.remoteUrls.length > 0 && imagePolicy !== "never"}
+        {#if remote?.state !== "ready" && rendered.remoteUrls.length > 0 && imagePolicy !== "never" && !encrypted}
           <Button size="compact" pending={remote?.state === "loading"} onclick={loadImages}>
             {m.mail_load_images()}
           </Button>

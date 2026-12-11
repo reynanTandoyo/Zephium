@@ -1368,6 +1368,7 @@ impl ImapSession {
             truncated,
             attachments,
             inline_images: Vec::new(),
+            security: None,
         }))
     }
 

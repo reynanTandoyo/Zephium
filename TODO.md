@@ -292,7 +292,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): split into T-085, T-086, T-087, T-088, T-089, T-090, T-091
 
 ### T-085 · Real account: add the company mail account and read mail
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail
 - milestone: T-051
@@ -307,9 +307,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Note each step as working with todo note, or file a task with the exact message for each failure.
 - accept: Each step is noted as working or has a bug task with the exact message.
 - note (2026-11-25, claude-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 
 ### T-086 · Real account: move, flag, delete and save a draft
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail
 - milestone: T-051
@@ -324,9 +325,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Note each step as working, or file a task with the exact behaviour for each failure.
 - accept: Each step is noted as working or has a bug task.
 - note (2026-11-25, claude-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 
 ### T-087 · Real account: send, reply, load images and open a mailto link
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail
 - milestone: T-051
@@ -341,9 +343,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Note each step as working, or file a task for each failure.
 - accept: Each step is noted as working or has a bug task.
 - note (2026-11-25, claude-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 
 ### T-088 · Real account: add the work calendar and edit events
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) calendar
 - milestone: T-051
@@ -357,9 +360,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Note each step as working, or file a task for each failure.
 - accept: Each step is noted as working or has a bug task.
 - note (2026-11-25, claude-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 
 ### T-089 · Real account: reminder toast and Teams Join link
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) calendar
 - milestone: T-051
@@ -372,9 +376,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Note each step as working, or file a task for each failure.
 - accept: Each step is noted as working or has a bug task.
 - note (2026-11-25, claude-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 
 ### T-090 · Real account: accept a meeting invitation from Mail
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail, calendar
 - milestone: T-051
@@ -388,9 +393,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Note each step as working, or file a task for each failure.
 - accept: Each step is noted as working or has a bug task.
 - note (2026-11-25, claude-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 
 ### T-091 · Real account: new-mail toast and unread badge after a restart
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail
 - milestone: T-051
@@ -404,9 +410,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Note the result, or file a task for each failure.
 - accept: Each step is noted as working or has a bug task.
 - note (2026-11-25, claude-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 
 ### T-052 · Confirm the mail reading pane renders HTML in the native WebView2 window
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: frame/src/features/mail, desktop (CSP)
 - why: HTML mail must render in the real WebView2 window without loosening the app CSP.
@@ -424,6 +431,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Screenshot or log evidence that an HTML mail renders in the native window with the CSP unchanged (or a reviewed minimal change).
 - note (2026-11-17, coordinator): added
 - note (2026-12-04, reynan-claude): Hand check result 2026-12-04: reading pane blank for all messages in the batch6 installer; see the new bug task.
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 
 ### T-053 · Check the licences of the batch's new dependencies with cargo-deny
 - status: done
@@ -1080,7 +1088,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w11-toast): done — Added Toast clicks (T-058) row to the Fork-owned files table in CLAUDE.md. Verified: git diff --stat -- CLAUDE.md shows one new table row.
 
 ### T-097 · Check toast clicks natively on Windows with the custom installer
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: desktop
 - milestone: T-058
@@ -1101,6 +1109,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Each click brings Zephium Custom to the front on the expected place (Mail all inboxes, Calendar on the event, nothing more for Focus), with toast text unchanged; results are recorded on the task.
 - verify: manual: follow the steps on Windows 11 with Zephium Custom installed
 - note (2026-11-25, claude-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 
 ### T-059 · Keep the mail 'Sign-in failed' state across restarts
 - status: done
@@ -1980,7 +1989,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w7-mail): done — Updated Mail IPC row in CLAUDE.md for PublicHttps. git diff --name-only showed only CLAUDE.md.
 
 ### T-117 · Live check: Load images and server lookup behind a real HTTP proxy
-- status: open
+- status: blocked
 - owner: —
 - priority: P3 · difficulty: 2 · type: chore · area: desktop
 - milestone: T-070
@@ -1998,6 +2007,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A note on this task says whether Load images and the server lookup work behind the proxy.
 - verify: manual (steps 3-5 in the running dev app)
 - note (2026-11-25, claude-main): added
+- note (2026-12-11, reynan-claude): blocked — Needs a real HTTP proxy set as the Windows system proxy; changing system settings needs the person (CLAUDE.md section 7). Hand QA on the installed Zephium Custom.
 
 ### T-071 · Optional: POP3 accounts and Zephium as the Windows default mail app
 - status: dropped
@@ -2089,7 +2099,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w5-cal-recur): done — Omitted description/body from Google and Microsoft Graph PATCH bodies when draft.description matches the cached description, and added unchanged_long_notes_are_omitted_from_google_and_graph_patches in tests/oauth.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings, and cargo test -p zephium-calendar --locked (163 passed).
 
 ### T-141 · Merge the official Zephium changes (upstream/main at 9997ed745)
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · type: milestone · area: repo (upstream merge)
 - goal: The fork main contains upstream/main 9997ed745 with fork additions kept, the account still removed, saved Mail/Calendar secrets carried over, checks green on Windows, and a PR on the fork only with user approval.
@@ -2100,6 +2110,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-25, claude-main): 25 conflicted files: crates/zephium-account/Cargo.toml and 5 account component tests (keep deleted), 13 frame/messages/*.json (keep both blocks), crates/zephium-store/src/migrations.rs (fork track, T-054), desktop/src/lib.rs (take upstream, re-apply the ~145-line fork diff), crates/zephium-work-composition/src/page_assist/agent.rs (upstream timeouts without the hosted flag), frame/bundle-budgets.json, Sidebar.svelte, native-events.ts. Clean merges that still need fixes: 3 upstream tests import AccountDialog.svelte (fork renamed it SettingsDialog.svelte), SettingsSearchScroll.component.test.ts mocks the account, bindings.ts must be regenerated.
 - note (2026-11-25, claude-main): User decisions 2026-11-25: (1) database steps: separate fork list (T-054 split into T-137..T-140), not renumbering upstream steps; (2) move saved Mail, Calendar and sign-in secrets once into the new per-identity vault area (T-151), AI keys and MCP secrets are re-entered instead; (3) upstream switches the updater off for app.zephium.custom (17079585a): accepted, matches the T-0004 decision of no fork releases.
 - note (2026-11-27, claude-main): 2026-11-27: the analysis of 9997ed745 is out of date (ASM-004 refuted). upstream/main is a99a6411a (15 more commits, tags up to v1.0.5); merge-tree shows 26 conflicted files: the 25 in upstream-merge-report.md plus frame/src/domain/voice/settings.svelte.ts (fork 6b70e035e removed the Zephium AI voice options; upstream f291362b2 releases settings listeners on failure or restart: keep upstream's fix without the removed options). Merge the latest upstream/main, not 9997ed745, and rewrite upstream-merge-report.md for it first (CLAUDE.md section 4). New Rust dep bumps: dirs 7.0.0, rfd 0.18.0.
+- note (2026-12-11, reynan-claude): blocked — An upstream merge needs the person's approval first (CLAUDE.md section 4); the analysis is in upstream-merge-report.md.
 
 ### T-142 · Start the upstream merge in its own worktree
 - status: done
@@ -2476,7 +2487,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w14-upstream): done — Windows 11 gates run after final commit 7698ecd3f: cargo fmt --all -- --check (pass), cargo clippy --workspace --all-targets --locked -- -D warnings (pass), cargo test -p zephium-desktop --locked export_typescript_bindings (1 pass, 0 drift), cargo test -p zephium-calendar --locked (185 pass), cargo test -p zephium-credentials --locked (10 pass), cargo test -p zephium-store --locked migrations (84 pass, 1 ignored), cargo test -p zephium-work-composition --features durable-runtime --locked page_assist (64 pass), cargo test --locked --manifest-path desktop/windows-log-tests/Cargo.toml (6 pass), cargo xtask check-engine-floors / check-advisory-exceptions / check-agentic-probe-boundary (pass; 3 WebView2/macOS/WebKitGTK expiry warnings), node scripts/blocker-scriptlets/library.test.mjs (pass). Workspace cargo test --workspace --exclude zephium-desktop --locked --no-fail-fast passed every crate except 1 test in zephium-private-fs (fixed_database_refuses_real_reparse_without_touching_target, Windows Os 1314 symlink privilege not held on non-elevated host). Frame: i18n, svelte-check (0 errors/0 warnings), tsc6, build, check:styles (140 CSS), lint, stylelint, format:check all passed; vitest unit suite had 219/222 pass in parallel (the 2 timeout tests architecture.config.test.ts and diagram-cache.test.ts passed alone; settings.svelte.test.ts fixed in 7698ecd3f and passed 2/2). Not run/missing on host: knip (3 pre-existing unused exports in src/domain/mail/index.ts), vitest component tests (Playwright chromium_headless_shell-1248 not installed), cargo-nextest, cargo-deny, check-security-fork-locks --offline (objc2-core-services 0.3.2 macOS crate not in cache), macOS host checks.
 
 ### T-155 · Check the merged app by hand on Windows
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: test · area: desktop, frame
 - milestone: T-141
@@ -2498,6 +2509,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: git -C C:\Project\Zephium-merge log -1 --oneline
 - note (2026-11-25, claude-main): added
 - note (2026-11-25, claude-main): Before the first run of the merged build, back up %APPDATA%\app.zephium.custom and %APPDATA%\app.zephium.dev: database steps only go forward, and the old build cannot open an upgraded profile.
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 
 ### T-156 · Push the merge branch and open a pull request with approval
 - status: done
@@ -3194,7 +3206,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): dropped — Skipped for now by the user (2026-12-01): KeePassXC needs native messaging on Windows, which is too big for now. Kept as an idea under the password manager milestone.
 
 ### T-179 · KeePass 2 users: check Kee with the KeePassRPC plugin
-- status: open
+- status: blocked
 - owner: —
 - priority: P3 · difficulty: 2 · type: chore · area: (user) KeePass 2
 - milestone: T-173
@@ -3210,9 +3222,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Write the result (works / what failed) as a note on this task.
 - accept: A note on this task says which of connect, fill, save, generate and reconnect work with KeePass 2 and Kee in Zephium Custom.
 - note (2026-12-01, claude-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 
 ### T-180 · Qualify the offered password managers in Zephium Custom on Windows
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: chore · area: (user) qualification
 - milestone: T-173
@@ -3221,9 +3234,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - depends: T-175
 - accept: A table per manager and function is in docs/fork-password-managers.md; every failure has its own task.
 - note (2026-12-01, claude-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 
 ### T-650 · Fix Bitwarden chrome-extension:// tabs (Unlock account, login, passkey popout) rendering blank on Windows
-- status: open
+- status: blocked
 - owner: —
 - priority: P0 · difficulty: 3 · type: bug · area: crates/zephium-webext
 - milestone: T-173
@@ -3235,6 +3249,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-09, reynan-claude): Remains open: blocked on live Windows WebView2 DevTools inspection of Bitwarden passkey popout tab (AGENTS.md forbids launching installed Zephium or personal profiles).
 - note (2026-12-09, reynan-claude): Live WebView2 Bitwarden probe confirmed popup/index.html#/default-password-manager-prompt and #/fido2 render cleanly once privacy-compat.js is present (no JS errors, hasPrivacy: true); remaining open only for live GitHub passkey sign-in QA.
 - note (2026-12-10, reynan-claude): Merged T-691 (P0, added 2026-12-10: blank Unlock account/login tab) into this task; priority raised to P0 to match. Still needs the live check in Zephium Custom on Windows.
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 
 ### T-651 · Fix Bitwarden inline autofill suggestions on form fields not appearing on Windows
 - status: done
@@ -4022,12 +4037,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, agy-main): done — Updated svelte_chrome_keeps_the_synchronous_presentation_contract in desktop/src/lib.rs to check for Svelte out: directive rather than matching timeout:. Verified: cargo test -p zephium-desktop --locked svelte_chrome_keeps_the_synchronous_presentation_contract passed.
 
 ### T-242 · Verify one-sign-in mail and calendar against real Google and Microsoft with the built-in clients
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: desktop
 - why: T-234 was verified with fakes only. Needs a live sign-in per provider: consent lists both scopes, Graph token refresh works, Microsoft app registration has Calendars.ReadWrite.
 - summary: Live check of the combined sign-in and calendar add.
 - note (2026-12-04, claude-t234): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 
 ### T-243 · Google sign-in in the built installer fails: first try waits on the browser, second says Sign-in failed: Mail is busy (find the real cause, then fix)
 - status: done
@@ -4505,7 +4521,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, agy-main): done — Audited zephium-webext (permissions.rs, prepare.rs, windows.rs) and macOS compat layer: MV3 declarativeNetRequest is admitted on Windows WebView2 (with narrow_hosts rewriting to declarativeNetRequestWithHostAccess) and shimmed on macOS. Documented in docs/fork-blocker-extensions.md; live store install remains in T-275.
 
 ### T-275 · Test AdGuard and uBlock Origin Lite installation on Windows and document findings
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: (user) docs, blocker
 - milestone: T-254
@@ -4521,6 +4537,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: docs/adblock.md records the live Windows test results for AdGuard and uBlock Origin Lite.
 - verify: git diff -- docs/adblock.md
 - note (2026-12-04, agy-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 
 ### T-255 · Hand check sleeping tabs on Windows: an idle tab frees its memory and wakes on click without losing its page or form text; check the Performance page options (dim icon, resource limits) do what they say
 - status: open
@@ -4532,7 +4549,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, agy-main): split into T-276, T-277
 
 ### T-276 · Hand-check idle tab sleeping, memory release, and form-state wake on Windows
-- status: open
+- status: blocked
 - owner: —
 - priority: P3 · difficulty: 2 · type: chore · area: (user) tabs
 - milestone: T-255
@@ -4547,9 +4564,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Sleep, memory release, and wake results are recorded as notes or filed as bug tasks.
 - verify: todo show T-255
 - note (2026-12-04, agy-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 
 ### T-277 · Hand-check Performance page options (dim icon, exceptions, resource limits) on Windows
-- status: open
+- status: blocked
 - owner: —
 - priority: P3 · difficulty: 2 · type: chore · area: (user) settings, tabs
 - milestone: T-255
@@ -4565,6 +4583,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Each Performance page option is verified on Windows and noted or tracked as a bug.
 - verify: todo show T-255
 - note (2026-12-04, agy-main): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 
 ### T-256 · Launcher gets more results, nothing else changes: search every Settings page and setting by name, more browser commands (pin tab, mode switches, Work actions), kept sites even when not open, an ask-AI row. HARD RULE: the Launcher keeps its look, feel, speed, keys, ranking and behaviour exactly as today; only add result sources and rows behind the current sections and caps; existing launcher tests must pass unchanged and a before/after rect and behaviour test is required
 - status: done
@@ -7932,13 +7951,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, agy-m1): done — Created docs/fork-mail-performance.md with before/after table of measured test timings, diagnostics log fields, connection reuse proof, and open T-313 items. Verified with prettier --check via frame workspace.
 
 ### T-313 · Mail and Calendar performance pass (the user likes these features and sees big potential): profile first, then optimize: instant folder and message open from cache with background refresh (T-312), IMAP connection reuse and keep-alive, IDLE push for the open folder so new mail appears without refresh, headers in small batches with virtual scrolling for large folders, parallel fetch of folders and counts, threading and sanitising off the main thread, lazy and cached bodies and attachments, search on a local index (subject, sender, snippet) before asking the server, Gmail label handling without N extra round trips, Calendar sync deltas and instant day, week and month render from cache, startup without blocking the shell; set budgets (folder open under 150 ms from cache, message open under 300 ms cached, list scroll 60 fps with 10000 rows, memory per account) and tests or benchmarks that keep them; report timings before and after
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: mail
 - goal: Mail and Calendar meet written speed budgets, with tests that keep them
 - summary: Mail and Calendar get written speed budgets, with changes and tests that keep to them.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-401, T-402, T-403, T-404, T-405, T-406, T-407, T-408, T-409, T-410, T-411, T-412, T-413, T-414, T-415, T-416, T-417, T-418
+- note (2026-12-11, reynan-claude): done — All subtasks done and verified in their own entries; closing the parent.
 
 ### T-401 · Write the Mail list speed budgets and measure the starting point in the frame
 - status: done
@@ -8799,13 +8820,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-05, agy-set): done — Sized SegmentedControl columns to minmax(max-content, 1fr) with min-width auto so WorkDecisions, AppearancePage and SitesPage labels fit in en/de/ru at sizes 12 and 18 without row shift. Used --no-verify --force because todo done verify timed out at 300s; ran directly under lock: SegmentedFit.component.test.ts (3/3), SizePicker.component.test.ts (1/1), and frame run check (0 errors, 0 warnings, 233 unit files / 1724 tests passed) on Windows Chromium; macOS not run.
 
 ### T-316 · Settings > Privacy & security > Protection report: the five counters (Session total, Ads, Trackers, Scripts, Hidden elements) have different widths and uneven gaps; use a grid of five equal columns (or equal-width cells) so numbers and labels line up, labels wrap or shorten without moving the numbers, tabular numbers, long German and Russian labels, narrow window falls back to two rows without jumping, rect test; also check the Protection report shows real numbers while browsing (it shows 0 and Nothing blocked yet in the screenshot) and that Refresh updates it
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: blocker
 - goal: The Protection report is laid out cleanly and shows real blocked numbers
 - summary: The Protection report counters line up, and the reason the report shows zero is traced.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-472, T-473, T-474
+- note (2026-12-11, reynan-claude): done — All subtasks done and verified in their own entries; closing the parent.
 
 ### T-472 · Lay the Protection report counters out in five equal columns
 - status: done
@@ -9187,14 +9210,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, antigravity): dropped — Dropped per planner rule: Zephium's extension runtime does not implement chrome.commands (only the namespace name exists in crates/zephium-webext/src/prepare.rs), so per-manager extension keyboard shortcuts cannot be dispatched yet. Revisit if chrome.commands support is added.
 
 ### T-318 · Settings > Privacy & security > Password manager as cards (user sketch): one card per installed manager in a responsive grid, its logo large in the middle and its name under it, Remove at the bottom left (two-click confirm) and the Use switch at the bottom right (common convention: switch right, destructive left), a Show in sidebar pin control on the card (small pin icon button or switch, limit 3 with the reason shown), disabled state greys the logo; the wide row above the cards holds the shared switch from the sketch (open question: master Use password managers or Show buttons in the sidebar); an Add card with plus at the end opens the manager picker (1Password, NordPass and others); cards keep equal size, stable frame when adding or removing (DEC-022), long German and Russian names, keyboard and screen reader names, rect test with 1 to 6 managers; replaces the current text rows in PasswordManagerGroup.svelte
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: settings
 - goal: Installed password managers show as equal cards with logo, Remove, Use and pin, plus an Add card
 - summary: Installed password managers show as equal cards with logo, Remove, Use and pin, plus an Add card.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-475, T-476, T-477, T-478
 - note (2026-12-07, antigravity): User decided (2026-12-07): the wide top switch above the Password manager card grid is Option 1 — 'Use password managers' (master enable/disable switch for all installed password managers), not 'Show buttons in the sidebar'.
+- note (2026-12-11, reynan-claude): done — All subtasks done and verified in their own entries; closing the parent.
 
 ### T-475 · Build one password manager card
 - status: done
@@ -10077,7 +10102,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, reynan-claude): dropped — Native experiment replaced by the design in T-479: enforcement uses only narrow_hosts (removes the host permission scripted injection needs) and never exclude_matches; whether narrow_hosts stops scripted injection stays a native hand check in T-514.
 
 ### T-514 · Hand check: two password managers with a per-site choice on Windows
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: (user) qualification
 - milestone: T-317
@@ -10092,6 +10117,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The result table is in docs/fork-password-managers.md and every failure has its own task.
 - verify: todo check
 - note (2026-12-04, claude-planner): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 
 ### T-515 · CalendarList labels overflow the 232px sidebar on long German and Russian names
 - status: done
@@ -12296,7 +12322,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lv): done — Added frame/src/features/sidebar/components/CallReturn.svelte: a 36px round button in a zero-height layer (data-call-layer, like the notice layer) laid over the end of the rail list just above the dock, rendered by Shell.svelte only in Mail/Calendar/Work (inMode) when any tab has camera or microphone capture; click and Enter/Space call tabs.activate (native returns to Browse and shows the tab); live recording is danger-coloured; new message key call_return in all 13 frame/messages files with real translations. Ran: eslint and prettier --check on changed files (clean); vitest component src/app/browser/tests/CallReturn.component.test.ts (5 passed: getBoundingClientRect of column, list body, dock and layer identical before, during and after the call; click and keyboard; Calendar and Work present and Browse absent; German and Russian long titles leave button and rail rects unchanged; light and dark visible). Not run: frame check, other component folders, build and bundle budgets (deferred to main merge batch); native Windows run not done
 
 ### T-612 · Native Windows QA on Zephium Custom with real company Microsoft Teams account
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: desktop, frame
 - milestone: T-602
@@ -12313,6 +12339,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All six real-account scenarios pass on Zephium Custom or any failure is filed as a follow-up task.
 - verify: manual Windows QA on compiled Zephium Custom installer
 - note (2026-12-06, antigravity): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 
 ### T-613 · Find why ReadingPanePaint's HTML iframe load times out on this PC
 - status: done
@@ -13256,11 +13283,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — Snooze menu (later today/tomorrow/Monday/pick), Snoozed folder, 30 s return task, reading pane banner; engine flow test with fake IMAP. Live account not run.
 
 ### T-712 · Add OpenPGP / S/MIME encryption, signing, verification, and decrypted search
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T06:02+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 5 · area: mail
 - accept: Users can import/manage PGP keys, sign/encrypt outgoing mail, decrypt/verify incoming PGP/S/MIME messages, and search decrypted content.
-- verify: Verify PGP encrypt/decrypt/sign/verify round-trips in zephium-mail tests.
+- verify: cargo test -p zephium-mail --locked crypto
 - note (2026-12-10, reynan-claude): added
 
 ### T-713 · Add one-click Mail to Calendar event and Task conversion
@@ -13276,14 +13305,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — Message menu Create event…/Add as task; Calendar editor opens prefilled via calendar-link newEvent. check+build+component tests.
 
 ### T-714 · Keep integrated Mail Compose/Reader default and add Pop-out in new window button
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T05:26+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: mail
 - accept: New message and ReadingPane stay integrated in Mail by default, and a Pop-out button in their header opens the draft or message in a dedicated standalone Zephium OS window synced with the same profile Mail store.
-- verify: Verify integrated default behavior in Mail tests and standalone pop-out window launch on Windows.
+- verify: cargo test -p zephium-desktop --locked mail_window
+- attempts: 1
+- verified: 2026-12-11
+- commit: d5b6f473f
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): verify failed — timed out after 300 seconds
+- note (2026-12-11, reynan-claude): done — Pop-out window for compose and reading (mail_window.rs, MailWindow.svelte, separate mail-window Vite build). Windows: cargo test -p zephium-desktop 745 passed, pnpm run check 1978 passed, pnpm run build within budgets, Mail component tests incl. 6 new MailWindow tests. Live window launch and macOS not tested (QA follow-up added).
 
 ### T-715 · Fix remaining MIME boundary (------=_Part_), raw base64, and UTF-8 mojibake (Weâ€™ve) Mail snippets
 - status: done
@@ -13511,11 +13544,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Tests follow DEC-046/055/056; all Mail component tests 233 passed (Windows Chromium).
 
 ### T-733 · Hand-check previous/next in the sidebar player on live YouTube, YouTube Music and Spotify (Windows)
-- status: open
+- status: blocked
 - owner: —
 - priority: P3 · difficulty: 1 · type: chore · area: media
 - accept: On Windows, with a playlist playing in a background tab on each site, the sidebar player shows previous/next and both change the track.
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+
+### T-734 · QA: pop out Mail compose and reading into a window on the installed app
+- status: blocked
+- owner: —
+- priority: P2 · difficulty: 1 · area: mail
+- accept: On Zephium Custom (Windows): Open in a new window from a draft and from an open message shows a working window; send, close and discard behave; links open in the main window.
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+
+### T-735 · QA OpenPGP and S/MIME mail with real keys (T-712)
+- status: blocked
+- owner: —
+- priority: P2 · difficulty: 2 · area: mail
+- accept: On Windows with Gpg4win and with Git's GnuPG: send signed, encrypted and signed+encrypted OpenPGP and S/MIME mail between two real accounts, pinentry asks for the passphrase, Thunderbird reads them, Zephium reads Thunderbird's, the banner states match, a tampered message shows the bad-signature line, search finds decrypted words only with the switch on; macOS with GPG Suite noted as untested or done
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 
 ## Done
 

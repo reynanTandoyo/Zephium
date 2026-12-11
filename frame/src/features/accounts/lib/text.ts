@@ -43,6 +43,12 @@ export function reasonText(error: MailFailure | "no_folder" | "cross_account"): 
       return m.mail_error_no_folder();
     case "unavailable":
       return m.mail_error_unavailable();
+    case "missing_key":
+      return m.mail_error_missing_key();
+    case "crypto_unavailable":
+      return m.mail_error_crypto_unavailable();
+    case "crypto_failed":
+      return m.mail_error_crypto_failed();
     default:
       return m.mail_error_internal();
   }

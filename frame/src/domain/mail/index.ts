@@ -30,6 +30,13 @@ export {
 } from "./sanitize";
 export { sanitizeAsync } from "./sanitize-client";
 export {
+  loadCryptoTools,
+  MailCrypto,
+  MAX_PASTED_KEY,
+  protectionChoice,
+  protectionOf,
+} from "./crypto.svelte";
+export {
   contactProblem,
   MailAddressBook,
   MAX_CONTACT_NAME,

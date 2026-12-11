@@ -5,7 +5,9 @@
   image, or files dropped on the pane (T-704), listed above the text. Sent is
   shown only after the server accepted the message. Send waits the undo window
   (setting mail.undo_send) with Undo and Send now; Send later stores the
-  message to go out at a chosen time (T-706).
+  message to go out at a chosen time (T-706). The lock menu signs or
+  encrypts the message with OpenPGP or S/MIME when GnuPG is installed (T-712),
+  and says which keys are missing before Send.
 -->
 <script lang="ts">
   import { tick } from "svelte";
@@ -14,7 +16,8 @@
   import SquareArrowUpRightIcon from "@hugeicons/core-free-icons/SquareArrowUpRightIcon";
   import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
   import { preferences } from "$domain/preferences";
-  import { signatureText } from "$domain/mail";
+  import { loadCryptoTools, signatureText } from "$domain/mail";
+  import type { MailCryptoToolsV1 } from "$shared/ipc/bindings";
   import type { ComposeFormat, ComposeSession, MailStore } from "$domain/mail";
   import * as m from "$shared/i18n/messages";
   import { isComposing } from "$shared/lib/keyboard";
@@ -237,6 +240,36 @@
     return () => window.removeEventListener("zephium:work-paths-dropped", dropped);
   });
 
+  // Signing and encrypting (T-712): offered only for the tools GnuPG has here.
+  let tools = $state<MailCryptoToolsV1 | null>(null);
+  $effect(() => {
+    let live = true;
+    void loadCryptoTools().then((found) => {
+      if (live) tools = found;
+    });
+    return () => {
+      live = false;
+    };
+  });
+  // The key check follows the recipients and the From account, a moment after typing stops.
+  $effect(() => {
+    void [compose.protection, compose.account, compose.to, compose.cc, compose.bcc];
+    if (compose.protection === null) return;
+    const timer = setTimeout(() => void compose.checkKeys(), 400);
+    return () => clearTimeout(timer);
+  });
+  const keyText = $derived.by(() => {
+    const status = compose.keyStatus;
+    if (compose.protection === null || status === null) return null;
+    if (!status.available) return m.mail_crypto_no_tool();
+    const lines: string[] = [];
+    if (!status.own) lines.push(m.mail_crypto_own_missing());
+    if (status.missing.length) {
+      lines.push(m.mail_crypto_missing({ list: status.missing.slice(0, 10).join(", ") }));
+    }
+    return lines.length ? lines.join(" ") : null;
+  });
+
   const problemText = $derived.by(() => {
     switch (compose.problem) {
       case "no_recipient":
@@ -397,6 +430,14 @@
           disabled={compose.busy}
           onchange={(value) => void setFormat(value as ComposeFormat)}
         />
+        <span class="lock-slot">
+          {#if tools?.openpgp || tools?.smime}
+            <!-- Loaded only where GnuPG is installed (T-712). -->
+            {#await import("./ComposeLock.svelte") then { default: ComposeLock }}
+              {#if tools}<ComposeLock {compose} {tools} />{/if}
+            {/await}
+          {/if}
+        </span>
       </div>
       <div class="editor">
         {#if compose.format === "rich"}
@@ -425,6 +466,7 @@
 
       <div class="status" aria-live="polite">
         {#if problemText}<p class="bad" role="alert">{problemText}</p>{/if}
+        {#if keyText}<p class="bad" data-testid="mail-key-status">{keyText}</p>{/if}
         {#if compose.state === "failed" && compose.failure}
           <p class="bad" role="alert">
             {compose.unknownOutcome
@@ -587,7 +629,17 @@
 
   .format {
     display: flex;
-    justify-content: flex-start;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* The lock keeps its place whether or not GnuPG is found. */
+  .lock-slot {
+    display: inline-flex;
+    flex: none;
+    justify-content: flex-end;
+    min-inline-size: 28px;
   }
 
   .editor {

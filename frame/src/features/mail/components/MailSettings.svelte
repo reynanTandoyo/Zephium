@@ -1,7 +1,7 @@
 <!--
   Mail settings: the accounts with their display name, colour and signature,
-  their order, removing one after a confirmation, and clearing stored mail on
-  this device. The server and password are not edited here; removing and adding
+  their order, removing one after a confirmation, clearing stored mail on
+  this device, and the keys for signing and encrypting (T-712). The server and password are not edited here; removing and adding
   the account again changes them.
 -->
 <script lang="ts">
@@ -127,6 +127,9 @@
   {/if}
   {#await import("./ContactsEditor.svelte") then { default: ContactsEditor }}
     <ContactsEditor />
+  {/await}
+  {#await import("./EncryptionSettings.svelte") then { default: EncryptionSettings }}
+    <EncryptionSettings />
   {/await}
 </section>
 

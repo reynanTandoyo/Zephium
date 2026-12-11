@@ -51,6 +51,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailSavedContacts: async () => ok([]),
     mailScheduled: async () => ok([]),
     mailSnoozed: async () => ok([]),
+    mailCryptoTools: async () => ok({ openpgp: false, smime: false, search: false }),
     calendarAccounts: async () => ok([]),
     calendarCalendars: async () => ok([]),
     calendarEvents: async () => ok({ occurrences: [], truncated: false }),

@@ -260,7 +260,7 @@ export const commands = {
 	 */
 	mailCachedMessages: (account: string, folder: string, page: MailPageRequestV1) => typedError<MailPageV1, MailErrorV1>(__TAURI_INVOKE("mail_cached_messages", { account, folder, page })),
 	/**  One message with its body. Bodies are cached sealed after the first read. */
-	mailMessage: (account: string, folder: string, uid: number) => typedError<MailBodyV1, MailErrorV1>(__TAURI_INVOKE("mail_message", { account, folder, uid })),
+	mailMessage: (account: string, folder: string, uid: number) => typedError<MailBodyV1_Serialize, MailErrorV1>(__TAURI_INVOKE("mail_message", { account, folder, uid })),
 	/**
 	 *  Fetches the remote images ("Load images") of one message as `data:` URLs.
 	 *  Only `https:` images that the message's own HTML references are fetched,
@@ -432,6 +432,48 @@ export const commands = {
 	mailSnoozed: () => typedError<MailSnoozedV1[], MailErrorV1>(__TAURI_INVOKE("mail_snoozed")),
 	/**  Brings a snoozed message back to the Inbox now. */
 	mailUnsnooze: (account: string, messageId: string) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_unsnooze", { account, messageId })),
+	/**  Which of GnuPG's tools are installed. */
+	mailCryptoTools: () => typedError<MailCryptoToolsV1, MailErrorV1>(__TAURI_INVOKE("mail_crypto_tools")),
+	/**  The keys (OpenPGP) or certificates (S/MIME) in the keyring. */
+	mailCryptoKeys: (protocol: MailCryptoProtocolV1) => typedError<MailCryptoKeyV1[], MailErrorV1>(__TAURI_INVOKE("mail_crypto_keys", { protocol })),
+	/**
+	 *  Imports keys or certificates from a file the person picks. `None` when
+	 *  they cancelled. A secret key or a PKCS #12 file asks for its passphrase
+	 *  in GnuPG's own prompt.
+	 */
+	mailCryptoImportFile: (protocol: MailCryptoProtocolV1) => typedError<{
+	considered: number,
+	imported: number,
+	unchanged: number,
+	secret: number,
+} | null, MailErrorV1>(__TAURI_INVOKE("mail_crypto_import_file", { protocol })),
+	/**  Imports a pasted key or certificate (ASCII armor or PEM). */
+	mailCryptoImportText: (protocol: MailCryptoProtocolV1, text: string) => typedError<MailCryptoImportV1, MailErrorV1>(__TAURI_INVOKE("mail_crypto_import_text", { protocol, text })),
+	/**
+	 *  Saves one public key or certificate where the person picks. `cancelled`
+	 *  when they did not pick a place.
+	 */
+	mailCryptoExport: (protocol: MailCryptoProtocolV1, fingerprint: string) => typedError<MailSaveOutcomeV1, MailErrorV1>(__TAURI_INVOKE("mail_crypto_export", { protocol, fingerprint })),
+	/**
+	 *  Removes one public key or certificate from the keyring. The person's own
+	 *  keys (with a secret part) are refused.
+	 */
+	mailCryptoDelete: (protocol: MailCryptoProtocolV1, fingerprint: string) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_crypto_delete", { protocol, fingerprint })),
+	/**
+	 *  Accepts (or stops accepting) an OpenPGP key for encrypting to its
+	 *  addresses, after the person compared its fingerprint.
+	 */
+	mailCryptoAccept: (fingerprint: string, acceptedKey: boolean) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_crypto_accept", { fingerprint, acceptedKey })),
+	/**
+	 *  Whether a message from `account` to these recipients can be protected as
+	 *  asked: GnuPG present, the sender's key, and a key per recipient.
+	 */
+	mailCryptoKeyStatus: (account: string, to: MailAddressV1[], cc: MailAddressV1[], bcc: MailAddressV1[], protection: MailProtectionV1) => typedError<MailKeyStatusV1, MailErrorV1>(__TAURI_INVOKE("mail_crypto_key_status", { account, to, cc, bcc, protection })),
+	/**
+	 *  Switches local search of decrypted mail on or off. Switching it off
+	 *  forgets every word indexed so far.
+	 */
+	mailCryptoSetSearch: (on: boolean) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_crypto_set_search", { on })),
 	/**
 	 *  Forgets the mail cache encryption key and deletes every cached message
 	 *  across all accounts. Accounts, folders and passwords stay.
@@ -2577,7 +2619,13 @@ export type MailAutoconfigV1 = {
  *  A message with its body. `html` is raw and unsanitised: the frame must
  *  sanitise it before display.
  */
-export type MailBodyV1 = {
+export type MailBodyV1 = MailBodyV1_Serialize | MailBodyV1_Deserialize;
+
+/**
+ *  A message with its body. `html` is raw and unsanitised: the frame must
+ *  sanitise it before display.
+ */
+export type MailBodyV1_Deserialize = {
 	header: MailMessageV1,
 	reply_to: MailAddressV1[],
 	text: string | null,
@@ -2590,6 +2638,35 @@ export type MailBodyV1 = {
 	 *  files), at most four. Read one with `mail_invitation_bytes`.
 	 */
 	invitations: MailInvitationPartV1[],
+	/**
+	 *  How the message was signed or encrypted (T-712); absent for an
+	 *  ordinary message.
+	 */
+	security?: MailMessageSecurityV1 | null,
+};
+
+/**
+ *  A message with its body. `html` is raw and unsanitised: the frame must
+ *  sanitise it before display.
+ */
+export type MailBodyV1_Serialize = {
+	header: MailMessageV1,
+	reply_to: MailAddressV1[],
+	text: string | null,
+	html: string | null,
+	truncated: boolean,
+	attachments: MailAttachmentV1[],
+	inline_images: MailInlineImageV1[],
+	/**
+	 *  Calendar invitations in the message (`text/calendar` parts and `.ics`
+	 *  files), at most four. Read one with `mail_invitation_bytes`.
+	 */
+	invitations: MailInvitationPartV1[],
+	/**
+	 *  How the message was signed or encrypted (T-712); absent for an
+	 *  ordinary message.
+	 */
+	security?: MailMessageSecurityV1 | null,
 };
 
 /**  The `text/calendar` alternative of a reply. Only `REPLY` is accepted. */
@@ -2635,6 +2712,47 @@ export type MailContactV1 = {
 	email: string,
 };
 
+/**  What a key import changed. */
+export type MailCryptoImportV1 = {
+	considered: number,
+	imported: number,
+	unchanged: number,
+	secret: number,
+};
+
+/**  One key or certificate in the keyring. */
+export type MailCryptoKeyV1 = {
+	protocol: MailCryptoProtocolV1,
+	fingerprint: string,
+	user_ids: string[],
+	emails: string[],
+	/**  Its secret part is in the keyring (the person's own key). */
+	secret: boolean,
+	can_encrypt: boolean,
+	can_sign: boolean,
+	/**  `valid`, `expired`, `revoked`, `disabled` or `invalid`. */
+	state: string,
+	/**  `unknown`, `never`, `marginal`, `full` or `ultimate`. */
+	validity: string,
+	/**  The person accepted it for encryption in Zephium (OpenPGP). */
+	accepted: boolean,
+	/**  Usable for encrypting to its addresses right now. */
+	usable: boolean,
+	created: number | null,
+	expires: number | null,
+};
+
+export type MailCryptoProblemV1 = "no_tool" | "no_secret_key" | "decrypt_failed" | "malformed" | "cancelled" | "timeout" | "too_large" | "not_found" | "refused";
+
+export type MailCryptoProtocolV1 = "openpgp" | "smime";
+
+/**  Which tools are installed, and whether decrypted mail is searchable. */
+export type MailCryptoToolsV1 = {
+	openpgp: boolean,
+	smime: boolean,
+	search: boolean,
+};
+
 /**  What deleting a folder takes with it, for the confirmation (T-353). */
 export type MailDeleteImpactV1 = {
 	/**  Messages in the folder and in every folder below it. */
@@ -2658,6 +2776,8 @@ export type MailDraftV1 = {
 	 *  sent as alternatives. Not allowed together with `html` or attachments.
 	 */
 	calendar?: MailCalendarBodyV1 | null,
+	/**  Sign or encrypt it when it is sent (T-712). */
+	protection?: MailProtectionV1 | null,
 };
 
 export type MailEndpointV1 = {
@@ -2675,7 +2795,13 @@ export type MailErrorV1 = "invalid_input" | "not_found" | "offline" | "timeout" 
 /**  Mail is switched off in Settings. */
 "disabled" |
 /**  The private window is in front: Mail is not available there. */
-"private";
+"private" |
+/**  Signing or encrypting needs a key that is missing (T-712). */
+"missing_key" |
+/**  GnuPG is not installed (T-712). */
+"crypto_unavailable" |
+/**  GnuPG refused, failed or was cancelled (T-712). */
+"crypto_failed";
 
 export type MailFlagV1 = "seen" | "flagged" | "deleted";
 
@@ -2722,6 +2848,26 @@ export type MailInvitationPartV1 = {
 	method: string | null,
 	filename: string,
 	size: number,
+};
+
+/**  Whether a message to these recipients can be protected as asked. */
+export type MailKeyStatusV1 = {
+	/**  GnuPG for the protocol is installed. */
+	available: boolean,
+	/**  The sender's own key (to sign, and to read the Sent copy) is there. */
+	own: boolean,
+	/**  Recipients without a usable key, lower-case. */
+	missing: string[],
+};
+
+/**  How a received message was protected. */
+export type MailMessageSecurityV1 = {
+	protocol: MailCryptoProtocolV1,
+	/**  It was encrypted, whether or not it opened. */
+	encrypted: boolean,
+	signature: MailSignatureV1 | null,
+	/**  Why it could not be opened or checked. */
+	problem: MailCryptoProblemV1 | null,
 };
 
 /**  One row of the message list. */
@@ -2791,6 +2937,13 @@ export type MailPageV1 = {
 	total: number,
 	/**  True when the server was unreachable and this is the local cache. */
 	from_cache: boolean,
+};
+
+/**  Sign or encrypt an outgoing message. */
+export type MailProtectionV1 = {
+	protocol: MailCryptoProtocolV1,
+	sign: boolean,
+	encrypt: boolean,
 };
 
 /**  One message, named by ids. There is no text field: Rust reads the mail. */
@@ -2902,6 +3055,26 @@ export type MailShowInbox = {
  *  The frame renders and cleans Markdown and HTML signatures.
  */
 export type MailSignatureFormatV1 = "plain" | "markdown" | "html";
+
+export type MailSignatureStateV1 = "good" | "bad" | "expired" | "expired_key" | "revoked" | "unknown_key" | "error";
+
+/**  A checked signature on a received message. */
+export type MailSignatureV1 = {
+	state: MailSignatureStateV1,
+	fingerprint: string | null,
+	/**  The signer as their key names them; untrusted text. */
+	signer: string | null,
+	signer_emails: string[],
+	/**
+	 *  GnuPG trusts the key (web of trust, a trusted certificate chain, or
+	 *  the person's own key).
+	 */
+	trusted: boolean,
+	/**  One of the signer's addresses is the From address. */
+	matches_sender: boolean,
+	/**  When it was made, seconds since the epoch. */
+	created: number | null,
+};
 
 /**  One message to snooze: its UID in the open folder and its Message-ID. */
 export type MailSnoozeItemV1 = {

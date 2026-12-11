@@ -151,6 +151,8 @@ const MAX_SEARCH_TERMS: usize = 8;
 const MAX_SEARCH_TERM_CHARS: usize = 64;
 /// Maximum number of hits returned by [`MailCache::search_cached`].
 pub const MAX_SEARCH_RESULTS: usize = 200;
+/// Most text of one decrypted message kept in the word index (T-712), in bytes.
+pub const MAX_DECRYPTED_INDEX_BYTES: usize = 256 * 1024;
 
 #[derive(serde::Deserialize)]
 struct StoredAddress {
@@ -264,6 +266,22 @@ fn filter_fts_query(filter: &MailSearchFilter) -> Option<String> {
             }
         }
     }
+    (!terms.is_empty()).then(|| terms.join(" "))
+}
+
+/// The free words of a filter as an FTS query for the decrypted-mail word
+/// index (T-712), which has one column. Only a filter of free words reaches
+/// it: `from:`, `to:` and `subject:` name header columns it does not hold.
+fn body_fts_query(filter: &MailSearchFilter) -> Option<String> {
+    if !filter.from.is_empty() || !filter.to.is_empty() || !filter.subject.is_empty() {
+        return None;
+    }
+    let terms: Vec<String> = filter
+        .text
+        .iter()
+        .take(MAX_SEARCH_TERMS)
+        .filter_map(|word| fts_term(word))
+        .collect();
     (!terms.is_empty()).then(|| terms.join(" "))
 }
 
@@ -953,6 +971,61 @@ impl<'a> MailCache<'a> {
         Ok(true)
     }
 
+    /// Indexes the words of a decrypted message for local search (T-712),
+    /// replacing what was indexed for it before. The caller indexes only
+    /// while the person has switched this on. Returns `false` when the
+    /// message's header row is not cached (nothing to find it by).
+    pub fn index_decrypted_body(
+        &mut self,
+        account_id: &str,
+        folder: &str,
+        uid: u32,
+        text: &str,
+    ) -> rusqlite::Result<bool> {
+        let mut end = text.len().min(MAX_DECRYPTED_INDEX_BYTES);
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let tx = self.conn.transaction()?;
+        let rowid: Option<i64> = tx
+            .query_row(
+                "SELECT map.rowid FROM mail_search_map map
+                 JOIN mail_messages m
+                   ON m.account_id = map.account_id AND m.folder = map.folder AND m.uid = map.uid
+                 WHERE map.account_id = ?1 AND map.folder = ?2 AND map.uid = ?3",
+                params![account_id, folder, uid],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(rowid) = rowid else {
+            return Ok(false);
+        };
+        tx.execute("DELETE FROM mail_body_search WHERE rowid = ?1", [rowid])?;
+        tx.execute(
+            "INSERT INTO mail_body_search(rowid, body) VALUES (?1, ?2)",
+            params![rowid, &text[..end]],
+        )?;
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// Forgets every decrypted message's words (T-712), when the person
+    /// switches decrypted search off or clears stored mail.
+    pub fn clear_decrypted_index(&mut self) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO mail_body_search(mail_body_search) VALUES('delete-all')",
+            [],
+        )?;
+        let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        Ok(())
+    }
+
+    /// How many messages have decrypted words indexed.
+    pub fn decrypted_index_count(&self) -> rusqlite::Result<i64> {
+        self.conn
+            .query_row("SELECT count(*) FROM mail_body_search", [], |r| r.get(0))
+    }
+
     /// The cached sealed body of a message, if any.
     pub fn cached_sealed_body(
         &self,
@@ -1058,6 +1131,7 @@ impl<'a> MailCache<'a> {
         let no_row_filters =
             !filter.has_attachment && filter.before.is_none() && filter.after.is_none();
         let fts = filter_fts_query(filter);
+        let body_fts = body_fts_query(filter);
         if capped == 0 || (fts.is_none() && no_row_filters) {
             return Ok(Vec::new());
         }
@@ -1067,15 +1141,19 @@ impl<'a> MailCache<'a> {
                AND (?6 IS NULL OR m.date < ?6)
                AND (?7 IS NULL OR m.date >= ?7)";
         let sql = if fts.is_some() {
+            // Words match the headers, or the words of decrypted mail that
+            // were indexed (T-712; empty unless the person switched it on).
             format!(
                 "SELECT m.account_id, m.folder, {MESSAGE_COLUMNS_ALIASED}
-                 FROM mail_search s
-                 JOIN mail_search_map map ON map.rowid = s.rowid
+                 FROM mail_search_map map
                  JOIN mail_messages m
                    ON m.account_id = map.account_id
                   AND m.folder = map.folder
                   AND m.uid = map.uid
-                 WHERE mail_search MATCH ?1 AND {checks}
+                 WHERE (map.rowid IN (SELECT rowid FROM mail_search WHERE mail_search MATCH ?1)
+                        OR (?8 IS NOT NULL AND map.rowid IN
+                            (SELECT rowid FROM mail_body_search WHERE mail_body_search MATCH ?8)))
+                   AND {checks}
                  ORDER BY m.date DESC, m.uid DESC
                  LIMIT ?4"
             )
@@ -1083,7 +1161,7 @@ impl<'a> MailCache<'a> {
             format!(
                 "SELECT m.account_id, m.folder, {MESSAGE_COLUMNS_ALIASED}
                  FROM mail_messages m
-                 WHERE ?1 IS NULL AND {checks}
+                 WHERE ?1 IS NULL AND (?8 IS NULL OR 1) AND {checks}
                  ORDER BY m.date DESC, m.uid DESC
                  LIMIT ?4"
             )
@@ -1098,7 +1176,8 @@ impl<'a> MailCache<'a> {
                     capped as i64,
                     i64::from(filter.has_attachment),
                     filter.before,
-                    filter.after
+                    filter.after,
+                    body_fts
                 ],
                 |row| {
                     Ok(MailSearchHit {
@@ -1765,6 +1844,68 @@ mod tests {
             .search_cached(Some("a1"), Some("Sent"), "cafe", 10)
             .unwrap();
         assert!(wrong_folder.is_empty());
+    }
+
+    #[test]
+    fn decrypted_words_are_found_only_while_indexed_and_go_with_their_message() {
+        let mut conn = meta();
+        let mut cache = MailCache::new(&mut conn);
+        cache.save_account(&account("a1")).unwrap();
+        cache.replace_folders("a1", &[folder("INBOX", 9)]).unwrap();
+        let mut secret = message(1);
+        secret.subject = "Encrypted message".into();
+        cache
+            .store_headers("a1", "INBOX", Some(9), &[secret, message(2)])
+            .unwrap();
+        let find = |cache: &MailCache<'_>, words: &[&str]| -> Vec<u32> {
+            let filter = MailSearchFilter {
+                text: words.iter().map(|w| (*w).to_owned()).collect(),
+                ..Default::default()
+            };
+            cache
+                .search_cached_filtered(Some("a1"), None, &filter, 10)
+                .unwrap()
+                .into_iter()
+                .map(|hit| hit.message.uid)
+                .collect()
+        };
+        assert!(find(&cache, &["doorcode"]).is_empty());
+        assert!(cache
+            .index_decrypted_body("a1", "INBOX", 1, "The doorcode is 4711")
+            .unwrap());
+        assert!(
+            !cache
+                .index_decrypted_body("a1", "INBOX", 99, "no such message")
+                .unwrap(),
+            "a message without a cached header is not indexed"
+        );
+        assert_eq!(find(&cache, &["doorcode"]), [1]);
+        assert_eq!(find(&cache, &["doorcode", "4711"]), [1]);
+        // Header words still match as before.
+        assert_eq!(find(&cache, &["encrypted"]), [1]);
+        // Column operators never reach the body index.
+        let by_subject = MailSearchFilter {
+            subject: vec!["doorcode".into()],
+            ..Default::default()
+        };
+        assert!(cache
+            .search_cached_filtered(None, None, &by_subject, 10)
+            .unwrap()
+            .is_empty());
+        // Indexing again replaces the words.
+        cache
+            .index_decrypted_body("a1", "INBOX", 1, "nothing left")
+            .unwrap();
+        assert!(find(&cache, &["doorcode"]).is_empty());
+        assert_eq!(cache.decrypted_index_count().unwrap(), 1);
+        // The words leave with the message.
+        cache.remove_messages("a1", "INBOX", &[1]).unwrap();
+        assert_eq!(cache.decrypted_index_count().unwrap(), 0);
+        cache
+            .index_decrypted_body("a1", "INBOX", 2, "again words")
+            .unwrap();
+        cache.clear_decrypted_index().unwrap();
+        assert!(find(&cache, &["again"]).is_empty());
     }
 
     #[test]

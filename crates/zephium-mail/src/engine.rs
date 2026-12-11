@@ -2,7 +2,7 @@
 //! timeouts and a single reconnect, SMTP submission with an optional copy
 //! into Sent, and a separate IDLE connection for `watch_inbox`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -12,6 +12,8 @@ use zephium_oauth::manager::AccessTokenSource;
 use zephium_oauth::provider::Purpose;
 
 use crate::auth::{AuthKind, Credential};
+use crate::crypto::keys::{self as crypto_keys, KeyPlan};
+use crate::crypto::{self, Crypto, CryptoProblem, Protection};
 use crate::error::{MailError, Result};
 use crate::imap::ImapSession;
 use crate::limits::{MAX_ACCOUNTS, MAX_FOLDERS};
@@ -81,6 +83,29 @@ pub struct MailEngine {
     /// Dedicated interactive connection for `message()` so body loads never
     /// queue behind folder syncs or background label counting.
     read_slots: Mutex<HashMap<String, Slot>>,
+    /// OpenPGP and S/MIME (T-712); without tools every protected message
+    /// reads as it came, marked as such.
+    crypto: Arc<dyn Crypto>,
+    /// OpenPGP keys the person accepted for encryption in Zephium.
+    accepted_keys: Mutex<HashSet<String>>,
+    /// Recently opened protected messages, newest last: their attachments
+    /// are read from the opened content, not the server's structure.
+    protected: Mutex<VecDeque<(String, String, u32)>>,
+}
+
+/// Most protected messages remembered for attachment reads.
+const MAX_PROTECTED_REMEMBERED: usize = 256;
+
+impl From<CryptoProblem> for MailError {
+    fn from(problem: CryptoProblem) -> Self {
+        match problem {
+            CryptoProblem::NoTool => Self::CryptoUnavailable,
+            CryptoProblem::NotFound | CryptoProblem::NoSecretKey => Self::MissingKey,
+            CryptoProblem::TooLarge => Self::TooLarge,
+            CryptoProblem::Timeout => Self::Timeout,
+            _ => Self::CryptoFailed,
+        }
+    }
 }
 
 impl std::fmt::Debug for MailEngine {
@@ -215,6 +240,9 @@ impl MailEngine {
             tokens: None,
             slots: Mutex::new(HashMap::new()),
             read_slots: Mutex::new(HashMap::new()),
+            crypto: Arc::new(crypto::gnupg::GnuPg::default()),
+            accepted_keys: Mutex::new(HashSet::new()),
+            protected: Mutex::new(VecDeque::new()),
         }
     }
 
@@ -224,6 +252,124 @@ impl MailEngine {
     pub fn with_tokens(mut self, tokens: Arc<dyn AccessTokenSource>) -> Self {
         self.tokens = Some(tokens);
         self
+    }
+
+    /// Uses this OpenPGP/S/MIME backend (T-712).
+    #[must_use]
+    pub fn with_crypto(mut self, crypto: Arc<dyn Crypto>) -> Self {
+        self.crypto = crypto;
+        self
+    }
+
+    /// The OpenPGP/S/MIME backend.
+    #[must_use]
+    pub fn crypto(&self) -> Arc<dyn Crypto> {
+        Arc::clone(&self.crypto)
+    }
+
+    /// Replaces the OpenPGP keys the person accepted for encryption.
+    pub fn set_accepted_keys(&self, fingerprints: HashSet<String>) {
+        *self
+            .accepted_keys
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = fingerprints;
+    }
+
+    fn remember_protected(&self, account: &str, folder: &str, uid: u32) {
+        let mut seen = self
+            .protected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let key = (account.to_owned(), folder.to_owned(), uid);
+        seen.retain(|entry| entry != &key);
+        seen.push_back(key);
+        while seen.len() > MAX_PROTECTED_REMEMBERED {
+            seen.pop_front();
+        }
+    }
+
+    fn is_protected(&self, account: &str, folder: &str, uid: u32) -> bool {
+        self.protected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .any(|(a, f, u)| a == account && f == folder && *u == uid)
+    }
+
+    /// Opens a protected raw message on a blocking thread: decrypted or
+    /// checked, or as it came with the reason. `None` when not protected.
+    async fn open_protected(&self, raw: Vec<u8>) -> Result<Option<crypto::mime::Opened>> {
+        let crypto = Arc::clone(&self.crypto);
+        tokio::task::spawn_blocking(move || crypto::mime::open(crypto.as_ref(), &raw))
+            .await
+            .map_err(|_| MailError::Internal)
+    }
+
+    /// Which keys sending `draft` with `protection` would use, and which are
+    /// missing. Lists the keyring on a blocking thread.
+    pub async fn key_plan(
+        &self,
+        account: &Account,
+        draft: &Draft,
+        protection: Protection,
+    ) -> Result<KeyPlan> {
+        let crypto = Arc::clone(&self.crypto);
+        if !crypto.available(protection.protocol) {
+            return Err(MailError::CryptoUnavailable);
+        }
+        let accepted = self
+            .accepted_keys
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let lower = |list: &[crate::model::Address]| -> Vec<String> {
+            list.iter()
+                .map(|address| address.email.trim().to_lowercase())
+                .collect()
+        };
+        let own = vec![account.email.trim().to_lowercase()];
+        let visible: Vec<String> = lower(&draft.to)
+            .into_iter()
+            .chain(lower(&draft.cc))
+            .collect();
+        let hidden = lower(&draft.bcc);
+        tokio::task::spawn_blocking(move || {
+            let public = if protection.encrypt {
+                crypto.keys(protection.protocol, false)?
+            } else {
+                Vec::new()
+            };
+            let secret = crypto.keys(protection.protocol, true)?;
+            Ok::<_, CryptoProblem>(crypto_keys::plan(
+                protection, &public, &secret, &own, &visible, &hidden, &accepted,
+            ))
+        })
+        .await
+        .map_err(|_| MailError::Internal)?
+        .map_err(MailError::from)
+    }
+
+    /// The composed message, signed or encrypted as the draft asks.
+    async fn protected_raw(
+        &self,
+        account: &Account,
+        draft: &Draft,
+        raw: Vec<u8>,
+    ) -> Result<Vec<u8>> {
+        let Some(protection) = draft.protection.filter(|protection| !protection.is_none()) else {
+            return Ok(raw);
+        };
+        let plan = self.key_plan(account, draft, protection).await?;
+        if !plan.complete() {
+            return Err(MailError::MissingKey);
+        }
+        let crypto = Arc::clone(&self.crypto);
+        tokio::task::spawn_blocking(move || {
+            crypto::mime::protect(crypto.as_ref(), &raw, protection, &plan)
+        })
+        .await
+        .map_err(|_| MailError::Internal)?
+        .map_err(MailError::from)
     }
 
     /// What to present to the account's servers right now: its password, or
@@ -420,8 +566,25 @@ impl MailEngine {
 
     /// One message with its body.
     pub async fn message(&self, account: &Account, folder: &str, uid: u32) -> Result<MessageBody> {
-        with_slot!(&self.read_slots, self, account, |session| session
-            .fetch_message(folder, uid))
+        let body = with_slot!(&self.read_slots, self, account, |session| session
+            .fetch_message(folder, uid))?;
+        if !crypto::mime::looks_protected(&body) {
+            return Ok(body);
+        }
+        // Signed or encrypted (T-712): read it whole and open it.
+        let raw = with_slot!(&self.read_slots, self, account, |session| session
+            .fetch_raw(folder, uid))?;
+        let Some(opened) = self.open_protected(raw).await? else {
+            return Ok(body);
+        };
+        self.remember_protected(&account.id, folder, uid);
+        let mut shown = opened.body;
+        // The list row's facts (UID, flags) stay those the server gave.
+        shown.header = MessageHeader {
+            has_attachments: shown.attachments.iter().any(|a| !a.inline),
+            ..body.header
+        };
+        Ok(shown)
     }
 
     /// One attachment's bytes.
@@ -432,6 +595,13 @@ impl MailEngine {
         uid: u32,
         part: u32,
     ) -> Result<(AttachmentInfo, Vec<u8>)> {
+        if self.is_protected(&account.id, folder, uid) {
+            // Part numbers of an opened message count inside its content.
+            let raw = with_session!(self, account, |session| session.fetch_raw(folder, uid))?;
+            let opened = self.open_protected(raw.clone()).await?;
+            let source = opened.and_then(|opened| opened.raw).unwrap_or(raw);
+            return mime::attachment_bytes(&source, part);
+        }
         if let Some(found) = with_session!(self, account, |session| session
             .fetch_attachment(folder, uid, part))?
         {
@@ -732,10 +902,13 @@ impl MailEngine {
     /// Sends a message, then appends a copy to Sent when the account asks
     /// for it. A failed copy never fails a message that went out.
     pub async fn send(&self, account: &Account, draft: &Draft) -> Result<SendOutcome> {
-        let composed = compose(account, draft, false, now())?;
+        let mut composed = compose(account, draft, false, now())?;
         if composed.recipients.is_empty() {
             return Err(MailError::InvalidInput);
         }
+        composed.raw = self
+            .protected_raw(account, draft, std::mem::take(&mut composed.raw))
+            .await?;
         let credential = self.credential(account).await?;
         self.smtp
             .send(&account.smtp, &account.username, &credential, &composed)
