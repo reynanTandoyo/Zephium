@@ -7,6 +7,7 @@ import type {
   MailWindowComposeV1,
 } from "$shared/ipc/bindings";
 import { formatAddress, formatAddresses, parseAddresses } from "./address";
+import { formatDateTime } from "$domain/time";
 import { baseSubject } from "./thread";
 
 export type ComposeMode = "new" | "reply" | "reply_all" | "forward";
@@ -87,8 +88,10 @@ export function swapSignature(text: string, from: string, to: string): string {
   return next ? withSignature(text, to) : text;
 }
 
+/** The original's date in the chosen date and time formats (T-738), such as
+ *  `09.12.2026 21:36`, not the WebView locale's `12/9/2026, 9:36:31 PM`. */
 const dateLine = (seconds: number | null) =>
-  seconds === null ? "" : new Date(seconds * 1000).toLocaleString();
+  seconds === null ? "" : formatDateTime(new Date(seconds * 1000));
 
 /** Quotes the original with `> ` and an attribution line, as a reply does. */
 function quoteText(body: MailBodyV1): string {

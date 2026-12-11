@@ -28,6 +28,7 @@
   import { lagging } from "$shared/lib/lag.svelte";
   import { fitTextarea, scrollParent } from "$shared/lib/fit";
   import type { TaskRow, TaskStatus, TaskList, TaskPriority, TaskStep } from "$domain/resources";
+  import { dateLocale } from "$domain/time";
   import { dueLabel, dueTone, durationLabel, hostOf } from "../lib/task-sections";
   import { PRIORITY_ICON } from "../lib/priority";
   import TaskSubtasks from "./TaskSubtasks.svelte";
@@ -97,7 +98,8 @@
     { id: "none", label: m.task_priority_none },
   ];
   const ESTIMATES = [15, 30, 45, 60, 90, 120, 180, 240, 480];
-  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+  // The day first or the month first, as the date format says (T-738).
+  const dateFormat = $derived(new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium" }));
 
   const slow = lagging(() => saving);
   // Each property is read out of the task on its own, so typing a title

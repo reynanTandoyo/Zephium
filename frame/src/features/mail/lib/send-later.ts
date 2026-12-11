@@ -4,21 +4,17 @@
  * within the next ten minutes is left out.
  */
 import * as m from "$shared/i18n/messages";
+import { dateLocale, formatClock, formatDayMonth } from "$domain/time";
 
 /** Morning, the hour the "morning" choices send at. */
 const MORNING = 8;
 
 export type LaterChoice = { id: string; label: string; when: string; at: Date };
 
-const timeOnly = (at: Date) => at.toLocaleTimeString(undefined, { timeStyle: "short" });
+// In the chosen date and time formats (T-738), such as `Mon 14.12. 08:00`.
+const timeOnly = (at: Date) => formatClock(at);
 const dayAndTime = (at: Date) =>
-  at.toLocaleString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  `${new Intl.DateTimeFormat(dateLocale(), { weekday: "short" }).format(at)} ${formatDayMonth(at)} ${formatClock(at)}`;
 
 function morningAfter(now: Date, days: number): Date {
   const at = new Date(now);

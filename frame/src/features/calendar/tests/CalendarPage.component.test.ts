@@ -1156,7 +1156,8 @@ test("go to date moves the view to the chosen day (T-720)", async () => {
   await userEvent.keyboard("g");
   const dialog = screen.getByRole("dialog", { name: "Go to date" });
   await expect.element(dialog).toBeVisible();
-  await dialog.getByLabelText("Date").fill("2031-03-14");
+  // The own date field (T-738) reads a year-first date in every format.
+  await dialog.getByLabelText("Date", { exact: true }).fill("2031-03-14");
   await dialog.getByRole("button", { name: "Go" }).click();
   await expect.element(dialog).not.toBeInTheDocument();
   await expect

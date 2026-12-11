@@ -178,18 +178,30 @@ export const fields = {
     section: "general",
     label: m.pref_time_format,
     description: m.pref_time_format_help,
-    initial: "system",
+    initial: "24h",
     options: [
       { value: "system", label: m.pref_time_format_option_system },
       { value: "12h", label: m.pref_time_format_option_12h },
       { value: "24h", label: m.pref_time_format_option_24h },
     ],
   },
+  "general.date-format": {
+    section: "general",
+    label: m.pref_date_format,
+    description: m.pref_date_format_help,
+    initial: "dmy",
+    options: [
+      { value: "system", label: m.pref_date_format_option_system },
+      { value: "dmy", label: () => "DD.MM.YYYY" },
+      { value: "mdy", label: () => "MM/DD/YYYY" },
+      { value: "ymd", label: () => "YYYY-MM-DD" },
+    ],
+  },
   "general.week-start": {
     section: "general",
     label: m.pref_week_start,
     description: m.pref_week_start_help,
-    initial: "system",
+    initial: "monday",
     options: [
       { value: "system", label: m.pref_week_start_option_system },
       { value: "sunday", label: m.pref_week_start_option_sunday },

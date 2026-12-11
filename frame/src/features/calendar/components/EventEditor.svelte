@@ -9,7 +9,10 @@
   import { Cancel01Icon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
+  import DateField from "$shared/ui/DateField";
   import Field from "$shared/ui/Field";
+  import TimeField from "$shared/ui/TimeField";
+  import { dateFieldProps, timeFieldProps } from "$domain/time";
   import IconButton from "$shared/ui/IconButton";
   import Select from "$shared/ui/Select";
   import LazyView from "$shared/ui/LazyView";
@@ -308,38 +311,38 @@
     />
 
     <div class="pair">
-      <Field
+      <DateField
         label={m.calendar_field_start_date()}
-        type="date"
+        {...dateFieldProps()}
         value={form.startDate}
-        oninput={(event) => (form = moveStart(form, { date: event.currentTarget.value }))}
+        onchange={(date) => (form = moveStart(form, { date }))}
         disabled={fixedTimes}
         required
       />
       {#if !form.allDay}
-        <Field
+        <TimeField
           label={m.calendar_field_start_time()}
-          type="time"
+          {...timeFieldProps()}
           value={form.startTime}
-          oninput={(event) => (form = moveStart(form, { time: event.currentTarget.value }))}
+          onchange={(time) => (form = moveStart(form, { time }))}
           disabled={fixedTimes}
           required
         />
       {/if}
     </div>
     <div class="pair">
-      <Field
+      <DateField
         label={m.calendar_field_end_date()}
-        type="date"
+        {...dateFieldProps()}
         bind:value={form.endDate}
         disabled={fixedTimes}
         required
         error={invalid === "range" ? m.calendar_error_range() : undefined}
       />
       {#if !form.allDay}
-        <Field
+        <TimeField
           label={m.calendar_field_end_time()}
-          type="time"
+          {...timeFieldProps()}
           bind:value={form.endTime}
           disabled={fixedTimes}
           required

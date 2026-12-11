@@ -8,8 +8,10 @@
   import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
+  import DateField from "$shared/ui/DateField";
   import IconButton from "$shared/ui/IconButton";
   import { dayKey, parseDayKey } from "$domain/calendar";
+  import { dateFieldProps } from "$domain/time";
 
   let {
     anchor,
@@ -23,7 +25,6 @@
 
   let value = $state("");
   let field = $state<HTMLInputElement | undefined>();
-  const uid = $props.id();
 
   $effect(() => {
     if (!open) return;
@@ -67,13 +68,12 @@
   {#if open}
     <div class="card" role="dialog" aria-label={m.calendar_go_to_date()}>
       <form class="row" onsubmit={go}>
-        <label for={`${uid}-day`}>{m.calendar_go_to_date_label()}</label>
-        <input
-          bind:this={field}
+        <DateField
+          label={m.calendar_go_to_date_label()}
+          labelHidden
+          {...dateFieldProps()}
+          bind:inputRef={field}
           bind:value
-          id={`${uid}-day`}
-          class="ui-input"
-          type="date"
           required
           onkeydown={keydown}
         />
@@ -110,12 +110,7 @@
     box-shadow: var(--shadow-menu);
   }
 
-  label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  .row :global(.date-field) {
+    inline-size: 148px;
   }
 </style>

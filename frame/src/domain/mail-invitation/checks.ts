@@ -1,5 +1,5 @@
 import type { CalendarInvitationV1, MailAddressV1 } from "$shared/ipc/bindings";
-import { timeOptions } from "$domain/time";
+import { dateLocale, timeOptions } from "$domain/time";
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -90,7 +90,7 @@ export function parseWhen(value: string): { date: Date; dateOnly: boolean } | nu
 /** The event's time in the viewer's zone, as one line. */
 export function timeText(
   invitation: Pick<CalendarInvitationV1, "start" | "end" | "all_day">,
-  locale?: string,
+  locale: string = dateLocale(),
 ): string {
   const start = parseWhen(invitation.start);
   if (!start) return "";

@@ -55,6 +55,7 @@
   import { AiApps, askRequest, type AskRequest } from "$domain/ai";
   import { preferences } from "$domain/preferences";
   import { tabs } from "$domain/tabs";
+  import { formatDateTime } from "$domain/time";
   import * as tools from "$session/tools.svelte";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
@@ -440,10 +441,7 @@
         : target.message.snippet);
     const from = formatAddresses(target.message.from);
     const sent = target.message.date
-      ? new Date(target.message.date * 1000).toLocaleString(undefined, {
-          dateStyle: "medium",
-          timeStyle: "short",
-        })
+      ? formatDateTime(new Date(target.message.date * 1000))
       : "";
     return [m.mail_event_from({ from, when: sent }), "", text.trim()].join("\n");
   }

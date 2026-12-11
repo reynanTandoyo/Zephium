@@ -75,6 +75,15 @@ test("reply addresses the sender, quotes the text and threads the headers", () =
   expect(f.text.indexOf("-- \nMe")).toBeLessThan(f.text.indexOf("> Line one"));
 });
 
+test("the reply's quote line writes the date day.month.year and the time 24-hour (T-738)", () => {
+  const sent = new Date(2026, 11, 9, 21, 36, 31).getTime() / 1000;
+  const f = composeFor("reply", account("a1", { email: "me@example.com" }), {
+    ...original,
+    header: { ...original.header, date: sent },
+  });
+  expect(f.text).toContain("09.12.2026 21:36, Ann <ann@x.org> wrote:\n> Line one");
+});
+
 test("reply all adds the others once and never the account itself", () => {
   const f = composeFor("reply_all", account("a1", { email: "ME@example.com" }), original);
   expect(f.to).toBe("Ann <ann@x.org>");

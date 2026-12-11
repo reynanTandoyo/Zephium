@@ -22,7 +22,10 @@
   import * as m from "$shared/i18n/messages";
   import { isComposing } from "$shared/lib/keyboard";
   import Button from "$shared/ui/Button";
+  import DateField from "$shared/ui/DateField";
   import Field from "$shared/ui/Field";
+  import TimeField from "$shared/ui/TimeField";
+  import { dateFieldProps, formatDateTime, timeFieldProps } from "$domain/time";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
   import Menu, { type MenuEntry } from "$shared/ui/Menu";
@@ -147,7 +150,8 @@
 
   // Send later (T-706): a few usual times, or one the person picks.
   let picking = $state(false);
-  let pickedTime = $state("");
+  let pickedDay = $state("");
+  let pickedClock = $state("");
   const later = $derived(laterChoices(new Date()));
   const laterEntries = $derived<MenuEntry[]>([
     ...later.map((choice): MenuEntry => ({
@@ -162,16 +166,15 @@
   const whenScheduled = $derived(
     compose.scheduledAt === null
       ? ""
-      : new Date(compose.scheduledAt * 1000).toLocaleString(undefined, {
-          dateStyle: "medium",
-          timeStyle: "short",
-        }),
+      : formatDateTime(new Date(compose.scheduledAt * 1000)),
   );
 
   function chooseLater(id: string) {
     if (id === "pick") {
       const soon = new Date(Date.now() + 60 * 60 * 1000);
-      pickedTime = localInputValue(soon);
+      const picked = localInputValue(soon);
+      pickedDay = picked.slice(0, 10);
+      pickedClock = picked.slice(11, 16);
       picking = true;
       return;
     }
@@ -180,7 +183,7 @@
   }
 
   function schedulePicked() {
-    const at = new Date(pickedTime);
+    const at = new Date(`${pickedDay}T${pickedClock}`);
     if (Number.isNaN(at.getTime()) || at.getTime() < Date.now()) {
       compose.problem = "send_later_past";
       return;
@@ -495,14 +498,25 @@
       {/if}
       {#if picking}
         <div class="pick">
-          <label for="mail-send-later-time">{m.mail_send_later_when()}</label>
-          <input
-            id="mail-send-later-time"
-            class="ui-input"
-            type="datetime-local"
-            bind:value={pickedTime}
+          <span class="when">{m.mail_send_later_when()}</span>
+          <DateField
+            label={m.mail_send_later_day()}
+            labelHidden
+            {...dateFieldProps()}
+            bind:value={pickedDay}
+            required
           />
-          <Button variant="primary" disabled={!pickedTime} onclick={schedulePicked}
+          <TimeField
+            label={m.mail_send_later_time()}
+            labelHidden
+            {...timeFieldProps()}
+            bind:value={pickedClock}
+            required
+          />
+          <Button
+            variant="primary"
+            disabled={!pickedDay || !pickedClock}
+            onclick={schedulePicked}
             >{m.mail_send_later_schedule()}</Button
           >
           <Button variant="ghost" onclick={() => (picking = false)}
@@ -729,20 +743,17 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .pick label {
+  .pick .when {
     color: var(--color-muted);
     font-size: var(--text-label);
   }
 
-  .pick input {
-    inline-size: auto;
-    min-block-size: 32px;
-    padding: 4px 10px;
-    border: 0;
-    border-radius: var(--radius-control);
-    background: var(--color-surface);
-    color: var(--color-text);
-    font: inherit;
+  .pick :global(.date-field) {
+    inline-size: 140px;
+  }
+
+  .pick :global(.time-field) {
+    inline-size: 112px;
   }
 
   .picker {

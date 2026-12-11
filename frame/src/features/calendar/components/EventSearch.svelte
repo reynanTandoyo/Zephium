@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import { calendar, eventOpen, linkOf, parseCalendarTime } from "$domain/calendar";
+  import { formatDate, formatDateTime } from "$domain/time";
   import type { CalendarOccurrenceV1 } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import SearchField from "$shared/ui/SearchField";
@@ -29,9 +30,7 @@
   function whenText(occurrence: CalendarOccurrenceV1) {
     const at = parseCalendarTime(occurrence.start);
     if (!at) return "";
-    return occurrence.all_day
-      ? at.toLocaleDateString(undefined, { dateStyle: "medium" })
-      : at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    return occurrence.all_day ? formatDate(at) : formatDateTime(at);
   }
 
   async function run(text: string) {

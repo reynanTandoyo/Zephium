@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import { formatAddresses, type MailStore } from "$domain/mail";
+  import { formatDateTime } from "$domain/time";
   import type { MailScheduledV1 } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
@@ -15,11 +16,7 @@
 
   let confirming = $state<string | null>(null);
 
-  const when = (item: MailScheduledV1) =>
-    new Date(item.send_at * 1000).toLocaleString(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
+  const when = (item: MailScheduledV1) => formatDateTime(new Date(item.send_at * 1000));
 </script>
 
 <div class="scheduled" role="region" aria-label={m.mail_scheduled()}>

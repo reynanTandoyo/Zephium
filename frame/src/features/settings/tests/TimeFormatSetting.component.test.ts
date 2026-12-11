@@ -64,6 +64,30 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
+describe("General settings: date format (T-738)", () => {
+  it("sits between the time format and the week start and writes the one chosen", async () => {
+    const { screen, trigger } = await mount();
+    const time = trigger(m.pref_time_format());
+    const date = trigger(m.pref_date_format());
+    const week = trigger(m.pref_week_start());
+    expect(rowOf(date).dataset.setting).toBe("general.date-format");
+    expect(rect(rowOf(time)).y).toBeLessThan(rect(rowOf(date)).y);
+    expect(rect(rowOf(date)).y).toBeLessThan(rect(rowOf(week)).y);
+    await expect.element(screen.getByText(m.pref_date_format_help())).toBeVisible();
+
+    await userEvent.click(date);
+    expect(
+      page
+        .getByRole("option")
+        .elements()
+        .map((option) => option.textContent?.trim()),
+    ).toEqual([m.pref_date_format_option_system(), "DD.MM.YYYY", "MM/DD/YYYY", "YYYY-MM-DD"]);
+    await page.getByRole("option", { name: "YYYY-MM-DD" }).click();
+    await vi.waitFor(() => expect(native.prefs.values["ui.date-format"]).toBe("ymd"));
+    screen.unmount();
+  });
+});
+
 describe("General settings: time format and first day of the week", () => {
   it("shows both choices with their options and writes the one chosen", async () => {
     native.prefs.values["ui.time-format"] = "system";

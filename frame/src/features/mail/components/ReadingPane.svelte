@@ -18,6 +18,7 @@
   import SquareArrowUpRightIcon from "@hugeicons/core-free-icons/SquareArrowUpRightIcon";
   import { commands } from "$shared/ipc/bindings";
   import { preferences } from "$domain/preferences";
+  import { formatDateTime } from "$domain/time";
   import * as m from "$shared/i18n/messages";
   import {
     displayName,
@@ -55,8 +56,7 @@
   const header = $derived(body?.header ?? open?.row.message ?? null);
   /** The open message waits in Snoozed until then (T-711). */
   const snoozedUntil = $derived(open ? store.snoozedUntil(open.row) : null);
-  const whenText = (seconds: number) =>
-    new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const whenText = (seconds: number) => formatDateTime(new Date(seconds * 1000));
 
   /** A link the person clicked, waiting to be opened or dismissed. */
   let target = $state<string | null>(null);
