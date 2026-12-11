@@ -1400,21 +1400,13 @@ test(".ics files dropped on the page are imported, other files are left alone (T
     .toHaveTextContent("Imported: 2 · Skipped: 0");
 });
 
-test("Print puts a copy of the view on the page only while printing (T-728)", async () => {
-  const print = vi.spyOn(window, "print").mockImplementation(() => {
-    const copy = document.querySelector("[data-calendar-print]");
-    expect(copy).not.toBeNull();
-    expect(copy?.getAttribute("aria-hidden")).toBe("true");
-    expect(copy?.querySelector("h1")?.textContent).toBeTruthy();
-    expect(copy?.textContent).toContain("Standup");
-    expect(document.documentElement.dataset.calendarPrinting).toBe("");
-  });
+test("the Calendar toolbar has no Print button; printing is not offered here (DEC-073)", async () => {
   const screen = await setup();
   await expect.element(eventButton(screen, /Standup/u)).toBeVisible();
-  await screen.getByRole("button", { name: "Print" }).click();
-  expect(print).toHaveBeenCalledTimes(1);
-  window.dispatchEvent(new Event("afterprint"));
-  expect(document.querySelector("[data-calendar-print]")).toBeNull();
-  expect(document.documentElement.dataset.calendarPrinting).toBeUndefined();
-  print.mockRestore();
+  await expect.element(screen.getByRole("button", { name: "New event" }).first()).toBeVisible();
+  const names = [...screen.container.querySelectorAll<HTMLElement>(".toolbar button")].map(
+    (button) => button.getAttribute("aria-label") ?? button.textContent?.trim(),
+  );
+  expect(names).toContain("New event");
+  expect(names).not.toContain("Print");
 });

@@ -12,11 +12,9 @@
     ArrowLeft01Icon,
     ArrowRight01Icon,
     Calendar01Icon,
-    PrinterIcon,
     RefreshIcon,
     TaskDone01Icon,
   } from "@hugeicons/core-free-icons";
-  import { printView } from "../lib/print";
   import { preferences } from "$domain/preferences";
   import * as m from "$shared/i18n/messages";
   import { isComposing } from "$shared/lib/keyboard";
@@ -741,12 +739,6 @@
         />
       {/if}
       <IconButton
-        icon={PrinterIcon}
-        label={m.calendar_print()}
-        disabled={empty}
-        onclick={() => viewElement && printView(title, viewElement)}
-      />
-      <IconButton
         icon={RefreshIcon}
         label={m.calendar_sync()}
         pending={calendar.busy() === "sync"}
@@ -992,42 +984,6 @@
 </section>
 
 <style>
-  /* Printing the view (T-728, lib/print.ts): only its copy reaches paper, its
-     scroll areas grown so nothing is cut off. */
-  :global([data-calendar-print]) {
-    display: none;
-  }
-
-  @media print {
-    :global(html[data-calendar-printing] body > :not([data-calendar-print])) {
-      display: none;
-    }
-
-    :global(html[data-calendar-printing]),
-    :global(html[data-calendar-printing] body) {
-      overflow: visible;
-      block-size: auto;
-      color-scheme: light;
-      background: Canvas;
-    }
-
-    :global(html[data-calendar-printing] [data-calendar-print]) {
-      display: block;
-      color: CanvasText;
-      background: Canvas;
-    }
-
-    :global([data-calendar-print] > h1) {
-      margin: 0 0 12px;
-      font-size: 18px;
-    }
-
-    :global([data-calendar-print] *) {
-      overflow: visible;
-      max-block-size: none;
-    }
-  }
-
   .page {
     display: flex;
     block-size: 100%;
