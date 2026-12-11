@@ -36,8 +36,10 @@
     dayOfMonth,
     eventWhen,
     hourLabel,
+    kindText,
     safeColor,
     timeLabel,
+    titleWithKind,
     weekdayShort,
     dayTitle,
   } from "../lib/format";
@@ -406,7 +408,7 @@
   };
 
   const label = (event: PlacedEvent) =>
-    `${event.occurrence.summary || m.calendar_untitled()}, ${eventWhen(event)}`;
+    `${titleWithKind(event.occurrence.summary || m.calendar_untitled(), event.occurrence.kind)}, ${eventWhen(event)}`;
 </script>
 
 <div class="grid" style:--days={days.length} style:--gutter={secondHours ? "104px" : undefined}>
@@ -610,6 +612,7 @@
               <button
                 type="button"
                 class="event"
+                data-kind={event.occurrence.kind ?? undefined}
                 data-selected={selected === event.id || undefined}
                 data-dragging={dragged || undefined}
                 data-movable={canMove(event) || undefined}
@@ -634,6 +637,8 @@
                 <span class="title">{event.occurrence.summary || m.calendar_untitled()}</span>
                 {#if segment.bottom - segment.top >= 45}
                   <span class="time">{timeLabel(event.start)}</span>
+                  {@const kind = kindText(event.occurrence.kind)}
+                  {#if kind}<span class="time">{kind}</span>{/if}
                 {/if}
               </button>
             {/each}
@@ -885,6 +890,20 @@
     pointer-events: none;
     box-shadow: var(--shadow-card);
     cursor: grabbing;
+  }
+
+  /* Away: stripes; focus time: an inner line in the calendar's colour (T-721). */
+  .event[data-kind="out_of_office"] {
+    background: repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--event-color) 24%, var(--color-surface)) 0 6px,
+      color-mix(in srgb, var(--event-color) 10%, var(--color-surface)) 6px 12px
+    );
+  }
+
+  .event[data-kind="focus_time"] {
+    background: color-mix(in srgb, var(--event-color) 12%, var(--color-surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--event-color) 55%, transparent);
   }
 
   .event[data-continues-before] {

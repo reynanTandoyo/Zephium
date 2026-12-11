@@ -10,7 +10,7 @@
   import IconButton from "$shared/ui/IconButton";
   import { editPolicy, meetingLink, type PlacedEvent } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
-  import { eventWhen, faultText, reminderLabel, safeColor } from "../lib/format";
+  import { eventWhen, faultText, kindText, reminderLabel, safeColor } from "../lib/format";
 
   let {
     event,
@@ -67,6 +67,9 @@
       onclick={onclose}
     />
   </header>
+  {#if kindText(occurrence.kind)}
+    <p class="kind">{kindText(occurrence.kind)}</p>
+  {/if}
 
   <p class="when">{eventWhen(event)}</p>
   <p class="calendar">{calendarName}{occurrence.recurring ? ` · ${m.calendar_repeats()}` : ""}</p>
@@ -172,6 +175,12 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+
+  .kind {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--text-label);
   }
 
   h2 {

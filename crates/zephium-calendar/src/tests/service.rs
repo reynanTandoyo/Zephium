@@ -69,6 +69,7 @@ pub(super) fn draft(summary: &str) -> CalendarEventDraftV1 {
         reminders: vec![10],
         url: None,
         online_meeting: None,
+        kind: None,
         recurrence: None,
     }
 }
@@ -702,6 +703,7 @@ fn series_draft(summary: &str, start_hour: u32) -> CalendarEventDraftV1 {
         reminders: Vec::new(),
         url: None,
         online_meeting: None,
+        kind: None,
         recurrence: None,
     }
 }

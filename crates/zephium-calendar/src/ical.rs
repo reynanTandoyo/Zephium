@@ -2,7 +2,7 @@
 //! malformed events are skipped rather than failing the whole calendar.
 
 use crate::error::{CalendarError, Result};
-use crate::model::{Alarm, Event, EventStatus, EventTime, PartStat, Person, TimeKind};
+use crate::model::{Alarm, Event, EventKind, EventStatus, EventTime, PartStat, Person, TimeKind};
 use crate::tz;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
@@ -311,6 +311,37 @@ pub(crate) struct RawEvent {
     alarms: Vec<Vec<Line>>,
 }
 
+/// Zephium's own type property and the busy status Outlook writes. Both are
+/// written for an away or focus event, so other apps see it as away or busy.
+pub(crate) const KIND_PROPERTY: &str = "X-ZEPHIUM-EVENT-TYPE";
+pub(crate) const BUSY_PROPERTY: &str = "X-MICROSOFT-CDO-BUSYSTATUS";
+
+/// The event's kind from its own type property, else Outlook's busy status.
+pub(crate) fn event_kind<'a>(value: impl Fn(&str) -> Option<&'a str>) -> EventKind {
+    let upper = |name: &str| value(name).map(|text| text.trim().to_ascii_uppercase());
+    match upper(KIND_PROPERTY).as_deref() {
+        Some("OUT-OF-OFFICE") => EventKind::OutOfOffice,
+        Some("FOCUS-TIME") => EventKind::FocusTime,
+        _ if upper(BUSY_PROPERTY).as_deref() == Some("OOF") => EventKind::OutOfOffice,
+        _ => EventKind::Default,
+    }
+}
+
+/// The lines that mark `kind`; none for an ordinary event.
+pub(crate) fn kind_lines(kind: EventKind) -> Vec<String> {
+    match kind {
+        EventKind::Default => Vec::new(),
+        EventKind::OutOfOffice => vec![
+            format!("{KIND_PROPERTY}:OUT-OF-OFFICE"),
+            format!("{BUSY_PROPERTY}:OOF"),
+        ],
+        EventKind::FocusTime => vec![
+            format!("{KIND_PROPERTY}:FOCUS-TIME"),
+            format!("{BUSY_PROPERTY}:BUSY"),
+        ],
+    }
+}
+
 fn build_event(raw: &RawEvent) -> Option<Event> {
     let first = |name: &str| raw.lines.iter().find(|line| line.name == name);
     let uid = first("UID")?.value.trim().to_owned();
@@ -347,6 +378,7 @@ fn build_event(raw: &RawEvent) -> Option<Event> {
         Some("CANCELLED") => EventStatus::Cancelled,
         _ => EventStatus::None,
     };
+    let kind = event_kind(|name| first(name).map(|line| line.value.as_str()));
     let rrule = first("RRULE")
         .map(|line| line.value.trim().to_owned())
         .filter(|rule| !rule.is_empty() && rule.len() <= MAX_RRULE);
@@ -370,6 +402,7 @@ fn build_event(raw: &RawEvent) -> Option<Event> {
         description: text("DESCRIPTION", MAX_TEXT),
         location: text("LOCATION", MAX_SHORT),
         status,
+        kind,
         organizer: first("ORGANIZER").and_then(parse_person),
         attendees: raw
             .lines
@@ -659,6 +692,9 @@ fn write_event(event: &Event, stamp: Timestamp, out: &mut String) {
         );
     }
     fold(&format!("SEQUENCE:{}", event.sequence), out);
+    for line in kind_lines(event.kind) {
+        fold(&line, out);
+    }
     if let Some(rule) = &event.rrule {
         fold(&format!("RRULE:{}", rule.replace(['\r', '\n'], "")), out);
     }

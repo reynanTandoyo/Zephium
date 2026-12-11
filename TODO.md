@@ -13344,22 +13344,26 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — Year view, N-day view (calendar.custom_days), Go to date card; keys y/x/g. check steps, build, calendar component tests.
 
 ### T-721 · Add configurable Working Hours and Out-of-Office / Focus Time event types
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T03:32+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: calendar
 - accept: Users can configure working days and hours in Calendar settings (reflected in grid shading) and create Out-of-Office or Focus Time blocks.
 - verify: Run WorkingHoursGrid and settings unit/component tests.
 - note (2026-12-10, reynan-claude): added
 
 ### T-722 · Add secondary World Clock timezone column and per-event timezone picker
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T03:06+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · area: calendar
 - accept: TimeGrid optionally shows a secondary timezone column next to the hour gutter, and EventEditor lets users choose an explicit IANA timezone per event.
-- verify: Run timezone formatting and CalendarTimeFormat component tests.
+- verify: cmd /c "cd frame && node_modules\.bin\vitest run --project component src/features/calendar/tests/CalendarTimeZones.component.test.ts && node_modules\.bin\vitest run --project unit src/domain/time/tests/clock-format.test.ts src/domain/calendar/tests/draft.test.ts"
+- verified: 2026-12-11
+- commit: 6429acaae
+- by: Reynan Henry Tandoyo
 - note (2026-12-10, reynan-claude): added
+- note (2026-12-11, reynan-claude): done — Second zone column in TimeGrid (calendar.secondary_time_zone, Settings > Calendar) and a per-event Time zone select in EventEditor that writes the typed times with that tzid; zone list moved to shared/lib. Verified: fmt, core prefs tests, clippy, frame check 1965, build, calendar+settings component 437, CalendarTimeZones 2. Not native-tested.
 
 ### T-723 · Add Duplicate Event action and Move-to-Calendar support in EventEditor/EventDetails
 - status: done

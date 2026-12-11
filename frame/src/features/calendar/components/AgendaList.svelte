@@ -6,7 +6,7 @@
   import * as m from "$shared/i18n/messages";
   import EmptyState from "$shared/ui/EmptyState";
   import { agendaDays, dayKey, sameDay, type PlacedEvent } from "$domain/calendar";
-  import { dayHeading, safeColor, timeLabel } from "../lib/format";
+  import { dayHeading, kindText, safeColor, timeLabel } from "../lib/format";
 
   let {
     days,
@@ -52,6 +52,9 @@
                 </span>
                 <span class="swatch" aria-hidden="true"></span>
                 <span class="title">{event.occurrence.summary || m.calendar_untitled()}</span>
+                {#if kindText(event.occurrence.kind)}
+                  <span class="place">{kindText(event.occurrence.kind)}</span>
+                {/if}
                 {#if event.occurrence.location}
                   <span class="place">{event.occurrence.location}</span>
                 {/if}

@@ -240,6 +240,7 @@ fn draft(summary: &str, rrule: Option<&str>) -> CalendarEventDraftV1 {
         recurrence: None,
         url: None,
         online_meeting: None,
+        kind: None,
     }
 }
 
@@ -1868,4 +1869,101 @@ async fn accepting_an_invitation_into_microsoft_answers_the_stored_copy_or_creat
         .unwrap_err();
     assert_eq!(err, CalendarError::Unsupported);
     assert_eq!(rig.http.requests().len(), before);
+}
+
+#[test]
+fn away_and_focus_events_map_to_google_types_and_microsoft_show_as() {
+    use crate::model::EventKind;
+    let typed = |kind: &str| {
+        let Some(Item::Event { event, .. }) = google::parse_event(&json!({
+            "id": "t", "eventType": kind,
+            "start": {"dateTime": "2026-01-13T09:00:00Z"},
+            "end": {"dateTime": "2026-01-13T10:00:00Z"}}))
+        else {
+            panic!("event");
+        };
+        event
+    };
+    assert_eq!(typed("outOfOffice").kind, EventKind::OutOfOffice);
+    assert_eq!(typed("focusTime").kind, EventKind::FocusTime);
+    assert_eq!(typed("workingLocation").kind, EventKind::Default);
+
+    // Only a new Google event carries its type; a patch never does.
+    let mut away = typed("default");
+    let mut body = google::event_body(&away, true);
+    google::kind_fields(&mut body, away.kind);
+    assert!(body.get("eventType").is_none());
+    away.kind = EventKind::OutOfOffice;
+    google::kind_fields(&mut body, away.kind);
+    assert_eq!(body["eventType"], "outOfOffice");
+    assert_eq!(
+        body["outOfOfficeProperties"],
+        json!({"autoDeclineMode": "declineNone"})
+    );
+    let mut focus = google::event_body(&away, true);
+    google::kind_fields(&mut focus, EventKind::FocusTime);
+    assert_eq!(focus["eventType"], "focusTime");
+    assert!(focus.get("focusTimeProperties").is_some());
+
+    let mut oof = graph_event("o", "Leave", "2026-01-13T09:00:00", "2026-01-13T17:00:00");
+    oof["showAs"] = json!("oof");
+    let Some(Item::Event { event, .. }) = graph::parse_event(&oof) else {
+        panic!("event");
+    };
+    assert_eq!(event.kind, EventKind::OutOfOffice);
+    assert_eq!(
+        graph::event_body(&event, false).expect("body")["showAs"],
+        "oof"
+    );
+    let mut plain = event.clone();
+    plain.kind = EventKind::Default;
+    assert!(graph::event_body(&plain, false)
+        .expect("body")
+        .get("showAs")
+        .is_none());
+    plain.kind = EventKind::FocusTime;
+    assert_eq!(
+        graph::event_body(&plain, false).err(),
+        Some(CalendarError::Unsupported)
+    );
+}
+
+#[tokio::test]
+async fn a_google_away_event_is_created_with_its_type_and_the_type_stays() {
+    let rig = google_rig().await;
+    let (page1, page2) = google_first_sync();
+    rig.http.push(200, &page1);
+    rig.http.push(200, &page2);
+    rig.http.push(200, &json!({"items": []}));
+    rig.service.sync_all().await;
+    let calendar = rig.service.calendars()[0].id.clone();
+
+    rig.http.push(
+        200,
+        &json!({"id": "away1", "etag": "\"a1\"", "summary": "Leave",
+                "eventType": "outOfOffice",
+                "start": berlin("2026-01-13T10:00:00+01:00"),
+                "end": berlin("2026-01-13T11:00:00+01:00")}),
+    );
+    let mut away = draft("Leave", None);
+    away.kind = Some("out_of_office".to_owned());
+    rig.service
+        .create_event(&calendar, &away)
+        .await
+        .expect("create");
+    let at = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.body(at)["eventType"], "outOfOffice");
+
+    // Google keeps the type: changing it is refused before any request.
+    let sent = rig.http.requests().len();
+    let mut focus = draft("Leave", None);
+    focus.kind = Some("focus_time".to_owned());
+    assert_eq!(
+        rig.service
+            .update_event(&calendar, "away1", &focus)
+            .await
+            .unwrap_err(),
+        CalendarError::Unsupported
+    );
+    assert_eq!(rig.http.requests().len(), sent);
 }

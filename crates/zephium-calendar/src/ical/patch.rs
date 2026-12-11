@@ -344,6 +344,12 @@ fn patch_comp(
             },
         );
     }
+    if new.kind != old.kind {
+        change(
+            &[super::KIND_PROPERTY, super::BUSY_PROPERTY],
+            super::kind_lines(new.kind),
+        );
+    }
     if new.sequence != old.sequence {
         change(&["SEQUENCE"], vec![format!("SEQUENCE:{}", new.sequence)]);
     }

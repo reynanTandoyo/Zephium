@@ -214,6 +214,7 @@ fn restate(text: &str, summary: &str) -> CalendarEventDraftV1 {
             .collect(),
         url: event.url.clone(),
         online_meeting: None,
+        kind: None,
         recurrence: None,
     }
 }
@@ -937,4 +938,68 @@ async fn deleting_an_override_removes_its_component_and_adds_exdate() {
     assert!(put_lines.contains(&"EXDATE;TZID=Europe/Berlin:20260114T090000".to_owned()));
     assert!(put_lines.contains(&"X-MOZ-GENERATION:3".to_owned()));
     assert!(put_lines.contains(&"CATEGORIES:Work".to_owned()));
+}
+
+#[test]
+fn an_away_or_focus_event_is_read_written_and_patched_with_its_marks() {
+    use crate::model::EventKind;
+    // Outlook marks an away event with its busy status alone.
+    let away = OUTLOOK.replace(
+        "X-MICROSOFT-CDO-BUSYSTATUS:FREE",
+        "X-MICROSOFT-CDO-BUSYSTATUS:OOF",
+    );
+    assert_eq!(
+        parse_calendar(&away).expect("parses")[0].kind,
+        EventKind::OutOfOffice
+    );
+    assert_eq!(
+        parse_calendar(OUTLOOK).expect("parses")[0].kind,
+        EventKind::Default
+    );
+
+    // Making it focus time replaces only the two marks.
+    let base = &parse_calendar(OUTLOOK).expect("parses")[0];
+    let mut draft = restate(OUTLOOK, "Planning");
+    draft.kind = Some("focus_time".to_owned());
+    let focused = crate::api::apply_draft(&base.uid, &draft, Some(base)).expect("applies");
+    let out = serialize_event_over(&focused, stamp(), Some(OUTLOOK));
+    assert_kept(
+        OUTLOOK,
+        &out,
+        &["DTSTAMP", "SEQUENCE", "X-MICROSOFT-CDO-BUSYSTATUS"],
+    );
+    let written = lines(&out);
+    assert!(written.contains(&"X-ZEPHIUM-EVENT-TYPE:FOCUS-TIME".to_owned()));
+    assert!(written.contains(&"X-MICROSOFT-CDO-BUSYSTATUS:BUSY".to_owned()));
+    assert!(!written.contains(&"X-MICROSOFT-CDO-BUSYSTATUS:FREE".to_owned()));
+    assert_eq!(
+        parse_calendar(&out).expect("reads back")[0].kind,
+        EventKind::FocusTime
+    );
+
+    // Back to an ordinary event drops both marks; leaving the kind out keeps it.
+    draft.kind = Some("default".to_owned());
+    let plain = crate::api::apply_draft(&base.uid, &draft, Some(&focused)).expect("applies");
+    let back = serialize_event_over(&plain, stamp(), Some(&out));
+    assert!(!back.contains("X-ZEPHIUM-EVENT-TYPE"), "{back}");
+    assert!(!back.contains("X-MICROSOFT-CDO-BUSYSTATUS"), "{back}");
+    draft.kind = None;
+    let kept = crate::api::apply_draft(&base.uid, &draft, Some(&focused)).expect("applies");
+    assert_eq!(kept.kind, EventKind::FocusTime);
+    draft.kind = Some("vacation".to_owned());
+    assert!(crate::api::apply_draft(&base.uid, &draft, Some(base)).is_err());
+
+    // A new event writes them whole.
+    let mut fresh = focused.clone();
+    fresh.kind = EventKind::OutOfOffice;
+    let text = crate::ical::serialize_event(&fresh, stamp());
+    assert!(
+        text.contains("X-ZEPHIUM-EVENT-TYPE:OUT-OF-OFFICE"),
+        "{text}"
+    );
+    assert!(text.contains("X-MICROSOFT-CDO-BUSYSTATUS:OOF"), "{text}");
+    assert_eq!(
+        parse_calendar(&text).expect("reads back")[0].kind,
+        EventKind::OutOfOffice
+    );
 }

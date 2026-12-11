@@ -15,7 +15,13 @@
   import RecurrenceFields from "./RecurrenceFields.svelte";
   import Switch from "$shared/ui/Switch";
   import TextArea from "$shared/ui/TextArea";
-  import { formForSlot, formToDraft, type EventForm, type Scope } from "$domain/calendar";
+  import {
+    formForSlot,
+    formToDraft,
+    type EventForm,
+    type EventKind,
+    type Scope,
+  } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
   import type { CalendarEventDraftV1, CalendarLocationSuggestionV1 } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
@@ -176,6 +182,30 @@
     ].map((zone) => ({ value: zone, label: zoneLabel(zone) })),
   ]);
 
+  // Away and focus events (T-721). Microsoft has no focus time, and Google
+  // keeps the type an event was made with.
+  const account = $derived(calendars.find((entry) => entry.id === form.calendarId)?.call ?? null);
+  const kindFixed = $derived(editing && account === "meet");
+  const kindOptions = $derived(
+    (["default", "out_of_office", "focus_time"] as const)
+      .filter((kind) => kind !== "focus_time" || account !== "teams")
+      .map((kind) => ({
+        value: kind,
+        label:
+          kind === "default"
+            ? m.calendar_kind_default()
+            : kind === "out_of_office"
+              ? m.calendar_kind_out_of_office()
+              : m.calendar_kind_focus_time(),
+      })),
+  );
+  // A kind the chosen calendar cannot keep goes back to an ordinary event.
+  const kindShown = $derived(
+    kindOptions.some((option) => option.value === (form.kind ?? "default"))
+      ? (form.kind ?? "default")
+      : "default",
+  );
+
   /** Google keeps at most five reminders; Microsoft one (T-725). */
   const MAX_REMINDERS = 5;
   const oneReminder = $derived(
@@ -199,7 +229,9 @@
   function submit(event: SubmitEvent) {
     event.preventDefault();
     if (pending) return;
-    const result = formToDraft(form);
+    const result = formToDraft(
+      form.kind === undefined ? form : { ...form, kind: kindShown as EventKind },
+    );
     if (!result.ok) {
       invalid = result.error;
       return;
@@ -382,6 +414,14 @@
         <p class="hint">{m.calendar_apply_all()}</p>
       {/if}
     {/if}
+    <Select
+      label={m.calendar_field_kind()}
+      options={kindOptions}
+      value={kindShown}
+      disabled={kindFixed}
+      onchange={(value) => (form.kind = value as EventKind)}
+    />
+    {#if kindFixed}<p class="hint">{m.calendar_kind_fixed()}</p>{/if}
     <Select
       label={m.calendar_field_reminder()}
       options={reminderOptions}

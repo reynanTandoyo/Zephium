@@ -21,7 +21,7 @@ use crate::api::CalendarRecurrenceV1;
 use crate::error::{CalendarError, Result};
 use crate::http::{check_status, HttpRequest, HttpResponse, Method};
 use crate::ical;
-use crate::model::{Alarm, Event, EventStatus, EventTime, PartStat, Person, TimeKind};
+use crate::model::{Alarm, Event, EventKind, EventStatus, EventTime, PartStat, Person, TimeKind};
 use crate::recurrence;
 use crate::tz;
 use jiff::civil::{Date, DateTime};
@@ -455,6 +455,11 @@ fn convert(g: &GEvent) -> Option<Event> {
             Some("tentative") => EventStatus::Tentative,
             _ => EventStatus::Confirmed,
         },
+        kind: if g.show_as.as_deref() == Some("oof") {
+            EventKind::OutOfOffice
+        } else {
+            EventKind::Default
+        },
         organizer,
         attendees: g
             .attendees
@@ -793,10 +798,27 @@ fn time_json(time: &EventTime) -> Value {
 /// The JSON body that writes `event`. `series` adds the repeat rule (only
 /// possible when creating; an existing occurrence keeps its series).
 pub fn event_body(event: &Event, series: bool) -> Result<Value> {
-    patch_body(event, series, true)
+    patch_body(event, series, true, false)
 }
 
-fn patch_body(event: &Event, series: bool, include_description: bool) -> Result<Value> {
+/// `showAs` for `event`: `oof` while away, `busy` when it stops being away
+/// (`was_away`), else left as the server has it. Microsoft has no focus time.
+fn show_as(body: &mut Value, event: &Event, was_away: bool) -> Result<()> {
+    match event.kind {
+        EventKind::OutOfOffice => body["showAs"] = json!("oof"),
+        EventKind::FocusTime => return Err(CalendarError::Unsupported),
+        EventKind::Default if was_away => body["showAs"] = json!("busy"),
+        EventKind::Default => {}
+    }
+    Ok(())
+}
+
+fn patch_body(
+    event: &Event,
+    series: bool,
+    include_description: bool,
+    was_away: bool,
+) -> Result<Value> {
     let reminder = event
         .alarms
         .iter()
@@ -815,6 +837,7 @@ fn patch_body(event: &Event, series: bool, include_description: bool) -> Result<
     if let Some(alarm) = reminder {
         body["reminderMinutesBeforeStart"] = json!(alarm.minutes_before);
     }
+    show_as(&mut body, event, was_away)?;
     if series {
         if let Some(rule) = &event.rrule {
             body["recurrence"] = recurrence_json(rule, &event.start)?;
@@ -846,11 +869,11 @@ fn event_url(id: &str) -> Result<Url> {
 
 /// The JSON body that updates the shared fields of a series master
 /// (`subject`, `body`, `location`, `isReminderOn`, `reminderMinutesBeforeStart`).
-pub fn series_body(event: &Event) -> Value {
-    series_patch_body(event, true)
+pub fn series_body(event: &Event) -> Result<Value> {
+    series_patch_body(event, true, false)
 }
 
-fn series_patch_body(event: &Event, include_description: bool) -> Value {
+fn series_patch_body(event: &Event, include_description: bool, was_away: bool) -> Result<Value> {
     let reminder = event
         .alarms
         .iter()
@@ -866,7 +889,8 @@ fn series_patch_body(event: &Event, include_description: bool) -> Value {
     if let Some(alarm) = reminder {
         body["reminderMinutesBeforeStart"] = json!(alarm.minutes_before);
     }
-    body
+    show_as(&mut body, event, was_away)?;
+    Ok(body)
 }
 
 /// Creates an event. A series comes back as its master, which the caller must
@@ -893,16 +917,18 @@ pub async fn create(
 /// Changes one event or occurrence (`id` is the cached Graph event id).
 /// `include_description` is `false` when the notes did not change, so long
 /// descriptions are not overwritten with a clipped copy.
+/// `was_away` is `true` when the stored event is out of office.
 pub async fn update(
     api: &Api<'_>,
     id: &str,
     event: &Event,
     include_description: bool,
+    was_away: bool,
 ) -> Result<Item> {
     let request = json_request(
         Method::Patch,
         event_url(id)?,
-        &patch_body(event, false, include_description)?,
+        &patch_body(event, false, include_description, was_away)?,
     )?;
     item_of(&api.call(request).await?)
 }
@@ -913,11 +939,12 @@ pub async fn update_series(
     series_id: &str,
     event: &Event,
     include_description: bool,
+    was_away: bool,
 ) -> Result<()> {
     let request = json_request(
         Method::Patch,
         event_url(series_id)?,
-        &series_patch_body(event, include_description),
+        &series_patch_body(event, include_description, was_away)?,
     )?;
     check_status(api.call(request).await?.status)
 }

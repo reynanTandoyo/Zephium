@@ -15,7 +15,7 @@ use super::{
 use crate::error::{CalendarError, Result};
 use crate::http::{check_status, HttpRequest, HttpResponse, Method};
 use crate::ical;
-use crate::model::{Alarm, Event, EventStatus, EventTime, PartStat, Person, TimeKind};
+use crate::model::{Alarm, Event, EventKind, EventStatus, EventTime, PartStat, Person, TimeKind};
 use crate::recur;
 use crate::tz;
 use jiff::civil::{Date, DateTime};
@@ -83,6 +83,8 @@ struct GEvent {
     attendees: Vec<GPerson>,
     reminders: Option<GReminders>,
     sequence: Option<u32>,
+    #[serde(rename = "eventType")]
+    event_type: Option<String>,
 }
 
 // -- reading ------------------------------------------------------------------
@@ -222,6 +224,11 @@ fn convert(g: &GEvent, uid: &str, recurrence_id: Option<EventTime>) -> Option<Ev
             Some("confirmed") => EventStatus::Confirmed,
             Some("tentative") => EventStatus::Tentative,
             _ => EventStatus::None,
+        },
+        kind: match g.event_type.as_deref() {
+            Some("outOfOffice") => EventKind::OutOfOffice,
+            Some("focusTime") => EventKind::FocusTime,
+            _ => EventKind::Default,
         },
         organizer: g.organizer.as_ref().and_then(person),
         attendees: g
@@ -615,6 +622,7 @@ pub async fn create(
 ) -> Result<Vec<Item>> {
     let mut url = calendar_events_url(calendar_url)?;
     let mut body = event_body(event, true);
+    kind_fields(&mut body, event.kind);
     if let Some(request_id) = meeting {
         url.query_pairs_mut()
             .append_pair("conferenceDataVersion", "1");
@@ -622,6 +630,18 @@ pub async fn create(
     }
     let request = json_request(Method::Post, url, &body, None)?;
     single_item(&api.call(request).await?)
+}
+
+/// Marks a new event as out of office or focus time. Google does not change
+/// the type of an existing event, so only creation sends it.
+pub fn kind_fields(body: &mut Value, kind: EventKind) {
+    let (name, properties) = match kind {
+        EventKind::Default => return,
+        EventKind::OutOfOffice => ("outOfOffice", "outOfOfficeProperties"),
+        EventKind::FocusTime => ("focusTime", "focusTimeProperties"),
+    };
+    body["eventType"] = json!(name);
+    body[properties] = json!({"autoDeclineMode": "declineNone"});
 }
 
 /// The `conferenceData` that asks Google to make a Meet call for an event.

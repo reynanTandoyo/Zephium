@@ -59,6 +59,19 @@ export function eventWhen(event: PlacedEvent): string {
   }).formatRange(event.start, event.end);
 }
 
+/** The words for an away or focus event; `null` for an ordinary one (T-721). */
+export function kindText(kind: string | null | undefined): string | null {
+  if (kind === "out_of_office") return m.calendar_kind_out_of_office();
+  if (kind === "focus_time") return m.calendar_kind_focus_time();
+  return null;
+}
+
+/** `title`, led by its kind for an away or focus event (T-721). */
+export function titleWithKind(title: string, kind: string | null | undefined): string {
+  const text = kindText(kind);
+  return text ? m.calendar_kind_labelled({ kind: text, title }) : title;
+}
+
 /** Reminder offsets in the words the editor offers. */
 export function reminderLabel(minutes: number): string {
   if (minutes === 0) return m.calendar_reminder_at_start();

@@ -2,7 +2,7 @@
 //! conversions between them and the iCalendar model.
 
 use crate::error::{CalendarError, Result};
-use crate::model::{Alarm, Event, EventStatus, EventTime, TimeKind};
+use crate::model::{Alarm, Event, EventKind, EventStatus, EventTime, TimeKind};
 use crate::recur::{self, Occurrence};
 use crate::tz;
 use jiff::civil::{Date, DateTime};
@@ -138,6 +138,10 @@ pub struct CalendarOccurrenceV1 {
     pub color: Option<String>,
     /// `none`, `confirmed`, `tentative` or `cancelled`.
     pub status: String,
+    /// `out_of_office` or `focus_time`; absent for an ordinary event (T-721).
+    #[serde(default)]
+    #[cfg_attr(feature = "ipc-types", specta(optional))]
+    pub kind: Option<String>,
     /// The event repeats.
     pub recurring: bool,
     /// The calendar is read-only.
@@ -255,6 +259,12 @@ pub struct CalendarEventDraftV1 {
     #[serde(default)]
     #[cfg_attr(feature = "ipc-types", specta(optional))]
     pub online_meeting: Option<bool>,
+    /// `default`, `out_of_office` or `focus_time` (T-721); absent keeps the
+    /// event's kind. Google sets it only when the event is created, and
+    /// Microsoft has no focus time: both are refused there.
+    #[serde(default)]
+    #[cfg_attr(feature = "ipc-types", specta(optional))]
+    pub kind: Option<String>,
 }
 
 /// What an `.ics` import did (T-728).
@@ -352,6 +362,7 @@ pub fn occurrence_wire(
         },
         color: color.map(str::to_owned),
         status: event.status.as_str().to_owned(),
+        kind: (event.kind != EventKind::Default).then(|| event.kind.as_str().to_owned()),
         recurring,
         read_only,
         url: event.url.clone(),
@@ -430,6 +441,11 @@ pub fn apply_draft(uid: &str, draft: &CalendarEventDraftV1, base: Option<&Event>
     {
         return Err(CalendarError::InvalidInput);
     }
+    let kind = draft
+        .kind
+        .as_deref()
+        .map(|name| EventKind::parse(name).ok_or(CalendarError::InvalidInput))
+        .transpose()?;
     let start = parse_draft_time(&draft.start, draft.all_day, draft.tzid.as_deref())?;
     let end = parse_draft_time(&draft.end, draft.all_day, draft.tzid.as_deref())?;
     if end.to_utc() < start.to_utc() || (draft.all_day && end.local <= start.local) {
@@ -458,6 +474,7 @@ pub fn apply_draft(uid: &str, draft: &CalendarEventDraftV1, base: Option<&Event>
         start: start.clone(),
         end: end.clone(),
         status: EventStatus::None,
+        kind: EventKind::Default,
         organizer: None,
         attendees: Vec::new(),
         alarms: Vec::new(),
@@ -473,6 +490,9 @@ pub fn apply_draft(uid: &str, draft: &CalendarEventDraftV1, base: Option<&Event>
         event.exdates.clear();
         event.overrides.clear();
         event.rdates.clear();
+    }
+    if let Some(kind) = kind {
+        event.kind = kind;
     }
     event.summary = draft.summary.trim().to_owned();
     event.description = draft.description.clone();

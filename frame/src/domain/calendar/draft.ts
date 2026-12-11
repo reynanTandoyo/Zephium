@@ -74,6 +74,17 @@ export const noRecurrence = (): RecurrenceForm => ({
 /** Which events an edit, move or delete of a repeating event applies to. */
 export type Scope = "this" | "all";
 
+/** What time an event blocks (T-721): an ordinary event, away, or kept for
+ *  focused work. */
+export type EventKind = "default" | "out_of_office" | "focus_time";
+
+/** The kind of an occurrence; an unknown name reads as an ordinary event. */
+export function eventKindOf(occurrence: Pick<CalendarOccurrenceV1, "kind">): EventKind {
+  return occurrence.kind === "out_of_office" || occurrence.kind === "focus_time"
+    ? occurrence.kind
+    : "default";
+}
+
 /** What the person edits. Dates are `YYYY-MM-DD` and times `HH:MM`, both local.
  *  An all-day event's end date is the last day it covers (inclusive), unlike
  *  the wire, whose end is exclusive. */
@@ -99,6 +110,8 @@ export type EventForm = {
   /** Set when the person picked a time zone (T-722): the dates and times
    *  above are then that zone's wall clock, not this computer's. */
   wallZone?: string | null;
+  /** Out of office or focus time; absent keeps the event's kind. */
+  kind?: EventKind;
 };
 
 const localZone = (): string => {
@@ -234,6 +247,7 @@ export function formFromEvent(event: PlacedEvent, scope: Scope = "this"): EventF
     url: occurrence.url,
     moreReminders: occurrence.reminders.slice(1),
     zone: (series ? occurrence.series_tzid : occurrence.tzid) ?? occurrence.tzid,
+    kind: eventKindOf(occurrence),
   };
 }
 
@@ -436,6 +450,7 @@ export function formToDraft(
     recurrence: repeat.recurrence,
     reminders,
     url: form.url,
+    ...(form.kind ? { kind: form.kind } : {}),
   };
   if (form.allDay) {
     const first = parseDayKey(form.startDate);

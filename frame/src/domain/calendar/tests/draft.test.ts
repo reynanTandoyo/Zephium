@@ -4,6 +4,7 @@ import { meetingLink, place } from "$domain/calendar-agenda";
 import {
   canMoveCalendar,
   editPolicy,
+  eventKindOf,
   formForSlot,
   formFromEvent,
   formToDraft,
@@ -532,5 +533,27 @@ describe("moving to another calendar (T-723)", () => {
         occurrence({ attendees: [{ email: "ann@example.org", name: null, partstat: "accepted" }] }),
       ),
     ).toBe(false);
+  });
+});
+
+describe("away and focus events (T-721)", () => {
+  it("reads the kind from an occurrence and sends it back", () => {
+    expect(eventKindOf(occurrence())).toBe("default");
+    expect(eventKindOf(occurrence({ kind: "out_of_office" }))).toBe("out_of_office");
+    expect(eventKindOf(occurrence({ kind: "focus_time" }))).toBe("focus_time");
+    expect(eventKindOf(occurrence({ kind: "workingLocation" }))).toBe("default");
+    const placed = place(occurrence({ kind: "focus_time" }))!;
+    const form = formFromEvent(placed);
+    expect(form.kind).toBe("focus_time");
+    const result = formToDraft(form);
+    expect(result.ok && result.draft.kind).toBe("focus_time");
+  });
+
+  it("leaves the kind out of a new event's draft until one is picked", () => {
+    const form = formForSlot("cal", new Date(2026, 0, 13, 9), new Date(2026, 0, 13, 10));
+    const result = formToDraft(form);
+    expect(result.ok && "kind" in result.draft).toBe(false);
+    const away = formToDraft({ ...form, kind: "out_of_office" });
+    expect(away.ok && away.draft.kind).toBe("out_of_office");
   });
 });

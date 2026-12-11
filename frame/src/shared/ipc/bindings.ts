@@ -1595,6 +1595,12 @@ export type CalendarEventDraftV1 = {
 	 *  event is created. Refused for CalDAV and when changing an event.
 	 */
 	online_meeting?: boolean | null,
+	/**
+	 *  `default`, `out_of_office` or `focus_time` (T-721); absent keeps the
+	 *  event's kind. Google sets it only when the event is created, and
+	 *  Microsoft has no focus time: both are refused there.
+	 */
+	kind?: string | null,
 };
 
 /**  An event on a calendar. */
@@ -1790,6 +1796,8 @@ export type CalendarOccurrenceV1 = {
 	color: string | null,
 	/**  `none`, `confirmed`, `tentative` or `cancelled`. */
 	status: string,
+	/**  `out_of_office` or `focus_time`; absent for an ordinary event (T-721). */
+	kind?: string | null,
 	/**  The event repeats. */
 	recurring: boolean,
 	/**  The calendar is read-only. */

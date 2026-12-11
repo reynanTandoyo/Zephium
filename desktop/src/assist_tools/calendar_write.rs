@@ -235,6 +235,7 @@ fn create_draft(args: &CreateArgs, zone_name: Option<&str>) -> CalendarEventDraf
         recurrence: None,
         url: None,
         online_meeting: None,
+        kind: None,
     }
 }
 
@@ -403,6 +404,7 @@ fn draft_of_event(event: &Event) -> Result<CalendarEventDraftV1, ToolRefusal> {
         recurrence: None,
         url: event.url.clone(),
         online_meeting: None,
+        kind: None,
     })
 }
 
@@ -863,6 +865,7 @@ mod tests {
             start,
             end,
             status: EventStatus::Confirmed,
+            kind: Default::default(),
             organizer: None,
             attendees: Vec::new(),
             alarms: vec![Alarm {

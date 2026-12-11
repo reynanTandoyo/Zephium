@@ -854,6 +854,7 @@ mod tests {
             tzid: None,
             color: None,
             status: "confirmed".to_owned(),
+            kind: None,
             recurring: false,
             read_only: false,
             url: None,

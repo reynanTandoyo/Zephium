@@ -154,6 +154,40 @@ impl EventStatus {
     }
 }
 
+/// What kind of time an event blocks (T-721).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum EventKind {
+    /// An ordinary event.
+    #[default]
+    Default,
+    /// Away: Google `outOfOffice`, Microsoft `showAs: oof`,
+    /// `X-MICROSOFT-CDO-BUSYSTATUS:OOF` in iCalendar.
+    OutOfOffice,
+    /// Time kept for focused work: Google `focusTime`.
+    FocusTime,
+}
+
+impl EventKind {
+    /// Wire name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::OutOfOffice => "out_of_office",
+            Self::FocusTime => "focus_time",
+        }
+    }
+
+    /// The kind for a wire name; `None` for an unknown one.
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "default" => Some(Self::Default),
+            "out_of_office" => Some(Self::OutOfOffice),
+            "focus_time" => Some(Self::FocusTime),
+            _ => None,
+        }
+    }
+}
+
 /// PARTSTAT of an attendee.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PartStat {
@@ -221,6 +255,8 @@ pub struct Event {
     pub end: EventTime,
     /// STATUS.
     pub status: EventStatus,
+    /// Out of office or focus time (T-721).
+    pub kind: EventKind,
     /// ORGANIZER.
     pub organizer: Option<Person>,
     /// ATTENDEE list.

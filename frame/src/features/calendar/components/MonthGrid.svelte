@@ -22,6 +22,7 @@
     eventWhen,
     safeColor,
     timeLabel,
+    titleWithKind,
     weekdayShort,
   } from "../lib/format";
   import { holidayName, isRedDay } from "../lib/holidays.svelte";
@@ -176,6 +177,7 @@
           <button
             type="button"
             class="bar"
+            data-kind={event.occurrence.kind ?? undefined}
             data-selected={selected === event.id || undefined}
             data-timed={!event.allDay || undefined}
             data-dragging={dragged || undefined}
@@ -185,7 +187,10 @@
             style:grid-row={segment.lane + 2}
             style:--event-color={safeColor(event.occurrence.color)}
             style:transform={dragged ? `translate(${moving!.x}px, ${moving!.y}px)` : undefined}
-            aria-label="{event.occurrence.summary || m.calendar_untitled()}, {eventWhen(event)}"
+            aria-label="{titleWithKind(
+              event.occurrence.summary || m.calendar_untitled(),
+              event.occurrence.kind,
+            )}, {eventWhen(event)}"
             onpointerdown={(pointer) => down(pointer, event, week.row)}
             onpointermove={drag}
             onpointerup={up}
@@ -363,6 +368,20 @@
     pointer-events: none;
     background: var(--color-card);
     box-shadow: var(--shadow-card);
+  }
+
+  /* Away: stripes; focus time: an inner line in the calendar's colour (T-721). */
+  .bar[data-kind="out_of_office"] {
+    background: repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--event-color) 24%, var(--color-surface)) 0 6px,
+      color-mix(in srgb, var(--event-color) 10%, var(--color-surface)) 6px 12px
+    );
+  }
+
+  .bar[data-kind="focus_time"] {
+    background: color-mix(in srgb, var(--event-color) 12%, var(--color-surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--event-color) 55%, transparent);
   }
 
   .bar[data-selected] {

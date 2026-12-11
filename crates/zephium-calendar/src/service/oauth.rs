@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::api::CalendarOAuthV1;
+use crate::model::EventKind;
 use crate::provider::{self, google, graph, Api, Item};
 use zephium_oauth::flow::Grant;
 use zephium_oauth::provider::{ClientConfig, Provider, Purpose};
@@ -473,6 +474,10 @@ impl CalendarService {
                 let (_, resource, base) = self.master_of(&calendar.id, uid)?;
                 let description_changed = draft.description != base.description;
                 let updated = apply_draft(uid, draft, Some(&base))?;
+                // Google keeps an event's type for life.
+                if updated.kind != base.kind {
+                    return Err(CalendarError::Unsupported);
+                }
                 let item = google::update(
                     &api,
                     &calendar.url,
@@ -490,7 +495,9 @@ impl CalendarService {
                     }
                     let description_changed = draft.description != base.description;
                     let updated = apply_draft(uid, draft, Some(&base))?;
-                    let item = graph::update(&api, &href, &updated, description_changed).await?;
+                    let was_away = base.kind == EventKind::OutOfOffice;
+                    let item =
+                        graph::update(&api, &href, &updated, description_changed, was_away).await?;
                     self.apply_written(&calendar.id, vec![item])?;
                 } else {
                     let instances = self.graph_series_instances(&calendar.id, uid);
@@ -521,7 +528,11 @@ impl CalendarService {
                         .iter()
                         .all(|(_, event)| draft.description != event.description);
                     let updated = apply_draft(uid, draft, None)?;
-                    graph::update_series(&api, uid, &updated, description_changed).await?;
+                    let was_away = instances
+                        .iter()
+                        .any(|(_, event)| event.kind == EventKind::OutOfOffice);
+                    graph::update_series(&api, uid, &updated, description_changed, was_away)
+                        .await?;
                     self.refresh_after_write(&calendar.id).await;
                 }
             }
@@ -563,6 +574,9 @@ impl CalendarService {
                     .map_or(master.description.as_str(), |o| o.description.as_str());
                 let description_changed = draft.description != base_description;
                 let item = Self::occurrence_override(&master, &instance, draft)?;
+                if item.kind != master.kind {
+                    return Err(CalendarError::Unsupported);
+                }
                 let items = google::update_occurrence(
                     &api,
                     &calendar.url,
@@ -584,7 +598,9 @@ impl CalendarService {
                 clean.rrule = None;
                 clean.recurrence = None;
                 let updated = apply_draft(uid, &clean, Some(&instance))?;
-                let item = graph::update(&api, &href, &updated, description_changed).await?;
+                let was_away = instance.kind == EventKind::OutOfOffice;
+                let item =
+                    graph::update(&api, &href, &updated, description_changed, was_away).await?;
                 self.apply_written(&calendar.id, vec![item])?;
             }
         }
