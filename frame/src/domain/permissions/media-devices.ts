@@ -29,3 +29,22 @@ export async function set(
     return false;
   }
 }
+
+/** The USB vendor and product id Windows appends to a device's name. */
+const USB_ID = /\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/iu;
+
+/**
+ * Fork (T-795): how each device label reads in the site panel, by label.
+ * The trailing USB id ("HP True Vision FHD Camera (30c9:00c9)") is dropped,
+ * except where two of `labels` would then read the same: those keep it, so
+ * they can still be told apart. The label itself stays the device's key.
+ */
+export function deviceNames(labels: Iterable<string>): Map<string, string> {
+  const unique = [...new Set(labels)];
+  const bare = (label: string) => label.replace(USB_ID, "") || label;
+  const readers = new Map<string, number>();
+  for (const label of unique) readers.set(bare(label), (readers.get(bare(label)) ?? 0) + 1);
+  return new Map(
+    unique.map((label) => [label, (readers.get(bare(label)) ?? 0) > 1 ? label : bare(label)]),
+  );
+}

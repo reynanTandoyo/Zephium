@@ -185,6 +185,9 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
     below: at >= 0 && at < open.length - 1,
     muted: tab?.audio?.muted ?? false,
     capture: tab?.capture?.navigation_id ?? null,
+    // Fork (T-795): which of them are in use, so the menu names only those.
+    capture_camera: (tab?.capture?.camera ?? "none") !== "none",
+    capture_microphone: (tab?.capture?.microphone ?? "none") !== "none",
     media_only: mediaOnly,
   };
 }
