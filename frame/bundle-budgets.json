@@ -70,6 +70,10 @@
       "js": 128097,
       "css": 7470
     },
+    "lazy:features/assist/components/AssistPage.svelte": {
+      "js": 505101,
+      "css": 68229
+    },
     "lazy:features/assist/components/AssistPanel.svelte": {
       "js": 489199,
       "css": 64058
