@@ -3,6 +3,7 @@ import { getLocale } from "$shared/i18n/runtime";
 import { formatCompactTokens } from "$shared/lib/tokens";
 import { timeOptions } from "$domain/time";
 import { TIME_ZONES, zoneLabel } from "$shared/lib/time-zones";
+import { sleepAfterHelp, sleepHelp } from "./sleep-help";
 
 /** Half-hour steps from 00:00 to 23:30 for the Calendar working hours, labelled
  *  in the chosen time format. The end list is narrowed to later times by the page. */
@@ -577,13 +578,13 @@ export const fields = {
   "performance.sleep": {
     section: "performance",
     label: m.pref_performance_sleep,
-    description: m.pref_performance_sleep_help,
+    description: sleepHelp,
     initial: true,
   },
   "performance.after": {
     section: "performance",
     label: m.pref_performance_after,
-    description: m.pref_performance_after_help,
+    description: sleepAfterHelp,
     initial: "15",
     options: [
       { value: "5", label: m.pref_performance_after_option_0 },
