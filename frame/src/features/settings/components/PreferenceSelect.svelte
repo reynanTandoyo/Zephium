@@ -63,6 +63,7 @@
     {options}
     {placement}
     describedby={details.length > 0 ? detailId(shown) : undefined}
+    steady={details.length > 0}
     onchange={(next) => void preferences.set(preference, next)}
   /></SettingsRow
 >

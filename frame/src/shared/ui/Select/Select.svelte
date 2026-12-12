@@ -17,6 +17,7 @@
     onchange,
     lead,
     describedby,
+    steady = false,
   }: {
     /** Drawn before an option's label, in the list and on the trigger. */
     lead?: Snippet<[string]>;
@@ -32,6 +33,9 @@
     onchange?: (value: string) => void;
     /** The id of the text that describes the current choice, for screen readers. */
     describedby?: string;
+    /** Fork (T-800): the trigger keeps the width of its widest choice, so
+     *  picking a longer one moves nothing beside it (DEC-022). */
+    steady?: boolean;
   } = $props();
   const uid = $props.id();
   let triggerElement = $state<HTMLButtonElement | null>(null);
@@ -108,7 +112,16 @@
       onpointerdown={(event) => (pressed = { x: event.clientX, y: event.clientY })}
     >
       {#if lead && current}<span class="lead" aria-hidden="true">{@render lead(value)}</span>{/if}
-      <span class="value">{current}</span>
+      {#if steady}
+        <span class="value steady"
+          ><span class="steady-shown">{current}</span>{#each options as option (option.value)}<span
+              class="steady-room"
+              aria-hidden="true">{option.label}</span
+            >{/each}</span
+        >
+      {:else}
+        <span class="value">{current}</span>
+      {/if}
       <svg
         class="chevron"
         aria-hidden="true"
@@ -203,6 +216,22 @@
     text-align: start;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* Every choice's label shares one cell; only the picked one shows. */
+  .steady {
+    display: inline-grid;
+  }
+
+  .steady-shown,
+  .steady-room {
+    grid-area: 1 / 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .steady-room {
+    visibility: hidden;
   }
 
   /* Two chevrons, because this one picks from a set rather than opening a
