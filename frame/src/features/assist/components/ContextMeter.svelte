@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
+  import { isComposing } from "$shared/lib/keyboard";
   import { formatCompactTokens } from "$shared/lib/tokens";
   import IconButton from "$shared/ui/IconButton";
   import ArrowShrink02Icon from "@hugeicons/core-free-icons/ArrowShrink02Icon";
@@ -88,8 +89,13 @@
         open = false;
       }
     };
+    // Escape closes the popup and goes no further: the panel's own Escape
+    // (AssistPanel) closes the panel only on a second press (T-783).
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") open = false;
+      if (event.key !== "Escape" || isComposing(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      open = false;
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown, true);

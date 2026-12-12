@@ -522,6 +522,14 @@
         : m.work_model_trigger({ model: entryLabel(current) })
       : m.work_model_label(),
   );
+  /** A level variant's name without its "(High)": the effort beside it says the level. */
+  const chipName = $derived(
+    current
+      ? currentGroup && levels.length > 1
+        ? shortName(current).replace(/\s+\((?:low|medium|med|high|xhigh|max)\)$/iu, "")
+        : shortName(current)
+      : "",
+  );
   const title = $derived(
     shown === "favourites" ? m.model_favourites() : shown ? nameOf(shown) : m.work_model_label(),
   );
@@ -554,7 +562,7 @@
             ><ProviderMark provider={current.model.provider} size={15} /></span
           >
           <!-- A narrow bar may cut the name short: the tooltip says it whole. -->
-          <span class="trigger-name" title={triggerLabel}>{shortName(current)}</span>
+          <span class="trigger-name" title={triggerLabel}>{chipName}</span>
           {#if effort && levels.length > 1}<span class="trigger-level"
               ><span class="trigger-dot" aria-hidden="true">·</span>{effortName(effort)}</span
             >{/if}
@@ -781,8 +789,16 @@
         onselect={(id) => void chose(id as WorkModelReasoning)}
       >
         {#snippet trigger()}
-          <span class="trigger-level" title={m.model_effort_choose({ level: effortName(effort!) })}
-            >{effortName(effort!)}</span
+          <!-- Every level in one cell, the others hidden: the trigger is as wide as
+               the longest, so choosing a level never moves its neighbours. -->
+          <span
+            class="trigger-level levels"
+            title={m.model_effort_choose({ level: effortName(effort!) })}
+            >{#each levels as level (level)}<span
+                class="level-word"
+                class:unused={level !== effort}
+                aria-hidden={level !== effort || undefined}>{effortName(level)}</span
+              >{/each}</span
           >
           <Icon icon={ArrowDown01Icon} size={11} strokeWidth={2.2} />
         {/snippet}
@@ -867,6 +883,18 @@
     font-weight: 450;
     white-space: nowrap;
     transition: color var(--motion-fast) var(--ease-out);
+  }
+
+  .trigger-level.levels {
+    display: inline-grid;
+  }
+
+  .level-word {
+    grid-area: 1 / 1;
+  }
+
+  .level-word.unused {
+    visibility: hidden;
   }
 
   .trigger-dot {

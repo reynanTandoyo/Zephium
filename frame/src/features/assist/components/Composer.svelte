@@ -490,8 +490,10 @@
   }
 
   /* The model reads as words, the effort a step quieter; it is a control
-     only under the pointer. In the narrow bar the model and effort words give
-     way with an ellipsis (each has a tooltip), never the meter (T-758). */
+     only under the pointer. The effort keeps the width of its longest level
+     and never gives way; in a bar too narrow for all (long model names, long
+     locales) the mode words go first, then the model's name, each with an
+     ellipsis and a tooltip, never the meter (T-758, T-783). */
   .model {
     display: flex;
     flex: 0 1 auto;
@@ -549,14 +551,9 @@
   }
 
   .bar .model :global(.effort-trigger) {
+    flex: none;
+    max-inline-size: none;
     padding-inline: 6px 5px;
-  }
-
-  .bar .model :global(.effort-trigger .trigger-level) {
-    flex: 0 1 auto;
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .bar .model :global(.effort-trigger svg) {
