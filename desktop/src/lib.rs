@@ -4702,6 +4702,7 @@ fn execute_command_or(
             "tasks" => Some(zephium_app::BrowserPage::Tasks),
             "notes" => Some(zephium_app::BrowserPage::Notes),
             "time" => Some(zephium_app::BrowserPage::Time),
+            "ask" => Some(zephium_app::BrowserPage::Ask),
             "return" => None,
             _ => return rejected_operation(),
         };

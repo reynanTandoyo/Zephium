@@ -310,7 +310,7 @@
     display: flex;
     flex: none;
     flex-direction: column;
-    margin: 4px 10px 10px;
+    margin: 4px calc(10px + var(--assist-inset, 0px)) 10px;
     padding: 4px;
     border-radius: var(--radius-card);
     background: var(--row-active);

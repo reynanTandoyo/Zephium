@@ -7,7 +7,7 @@ let tool = $state<ToolKind | null>(null);
 const extentOf = (kind: ToolKind) => (kind === "ai" ? 372 : 336);
 /** A tool drawn as a sheet over a mode page (Ask also over Settings), not in the tool column (T-298, T-741). */
 let over = $state(false);
-let queued: ToolKind | null = null;
+let queued = $state<ToolKind | null>(null);
 /** Bumped by anything that decides the tool anew, so a landing still in flight is dropped. */
 let landing = 0;
 let stop: (() => void) | null = null;
@@ -16,6 +16,12 @@ let initialized = false;
 let initializing: Promise<void> | null = null;
 export const activeTool = () => tool;
 export const overPage = () => over;
+/**
+ * The tool waiting for the page to close before it opens (docked from its full
+ * page, or asked for from a page that gives way to Browse). Ask's full page
+ * reads it to hand its chat over to the panel instead of closing it (T-793).
+ */
+export const queuedTool = () => queued;
 // Mail, Calendar, Work and Settings have no tool column: Ask lies over them.
 const asksOver = (page: ReturnType<typeof browser.currentPage>) =>
   page === "settings" || browser.isModePage(page);
@@ -123,11 +129,13 @@ async function initialize(owner: number) {
         "browser.tasks",
         "browser.notes",
         "browser.time",
+        "browser.ask",
       ].includes(payload)
     ) {
-      // Ask over a mode stays when another page is asked for from there; any other
-      // tool gives way to the page it was opened in full for.
-      if (!over || tool !== "ai") {
+      // Ask over a mode stays when another page is asked for from there, unless
+      // that page is Ask itself in full (T-793); any other tool gives way to the
+      // page it was opened in full for.
+      if (!over || tool !== "ai" || payload === "browser.ask") {
         tool = null;
         setPanelExtent(0);
       }

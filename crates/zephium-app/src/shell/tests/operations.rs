@@ -802,6 +802,21 @@ fn mail_and_calendar_are_modes_that_hand_an_address_back_to_browse() {
 }
 
 #[test]
+fn ask_in_full_is_a_page_of_its_own_announced_by_name() {
+    // T-793: Ask Zephium's full page is a browser page, not a mode, behind the AI switch.
+    let page = crate::BrowserPage::Ask;
+    assert!(!page.is_mode());
+    assert_eq!(page.command_id(), "browser.ask");
+    assert_eq!(page.feature(), Some("ai"));
+    let (mut shell, _engine, _screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let shown = shell.handle_operation(Command::ShowBrowserPage(Some(page)));
+    assert_eq!(shown.outcome, OperationOutcome::Deferred);
+    assert_eq!(shell.active_browser_page(), Some(page));
+    shell.handle_operation(Command::ShowBrowserPage(None));
+}
+
+#[test]
 fn a_tool_switched_off_leaves_its_page_and_refuses_it_until_on() {
     let (mut shell, _engine, _screen) = setup();
     shell.handle(Command::Bootstrap);
@@ -811,6 +826,7 @@ fn a_tool_switched_off_leaves_its_page_and_refuses_it_until_on() {
         ("notes.enabled", crate::BrowserPage::Notes),
         ("tasks.enabled", crate::BrowserPage::Tasks),
         ("time.enabled", crate::BrowserPage::Time),
+        ("ai.enabled", crate::BrowserPage::Ask),
     ] {
         shell.handle_operation(Command::ShowBrowserPage(Some(page)));
         assert_eq!(shell.active_browser_page(), Some(page));

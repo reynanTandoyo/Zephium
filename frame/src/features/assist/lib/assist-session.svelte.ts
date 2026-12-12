@@ -77,6 +77,8 @@ export type Pick = PageAssistPickV1 & { url: string | null };
 
 /** The chat archived last, for its Undo notice (T-792). Memory only. */
 export type Archived = { id: string; title: string; serial: number };
+/** A message the reader had scrolled to, and how far below the thread's top it stood. */
+export type ThreadPlace = { conversation: string; message: string; offset: number };
 
 const quietly = <T>(promise: Promise<T>, fallback: T) => promise.catch(() => fallback);
 
@@ -144,6 +146,12 @@ export class AssistSession {
   queuedMessages = $state.raw<string[]>([]);
   /** The chat archived last, until its notice goes (T-792). */
   archived = $state.raw<Archived | null>(null);
+  /**
+   * Where the reader left the thread, so the side panel and Ask in full open
+   * it at the same message (T-793); null at its end. Not reactive: a thread
+   * reads it once, when it is drawn.
+   */
+  place: ThreadPlace | null = null;
 
   /** Why Rust refused the last message, including what the panel answers itself. */
   private refusal: PageAssistFaultV1 | null = null;
@@ -799,5 +807,6 @@ export class AssistSession {
     this.permission = "always_ask";
     this.context = NO_CONTEXT;
     this.archived = null;
+    this.place = null;
   }
 }

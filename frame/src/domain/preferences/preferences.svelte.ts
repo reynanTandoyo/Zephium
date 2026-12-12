@@ -156,7 +156,7 @@ export type Feature = "work" | "mail" | "calendar" | "notes" | "tasks" | "time";
 export const enabled = (feature: Feature) => values[`${feature}.enabled`] !== "false";
 /** The feature a command belongs to. Mirrors `zephium_core::commands::feature_of`. */
 function featureOf(command: string): Feature | "ai" | null {
-  if (["work.dictate", "tool.ai", "mode.choose"].includes(command)) return "ai";
+  if (["work.dictate", "tool.ai", "browser.ask", "mode.choose"].includes(command)) return "ai";
   if (command === "browser.work" || command === "mode.work" || command.startsWith("work."))
     return "work";
   if (command === "browser.mail" || command === "mode.mail") return "mail";

@@ -18,6 +18,7 @@ export type BrowserPage =
   | "tasks"
   | "notes"
   | "time"
+  | "ask"
   | "source";
 let page = $state<BrowserPage | null>(null);
 // The page a browser page was opened over, so closing it returns there: Settings
@@ -37,7 +38,8 @@ export const toolPage = () =>
   page === "notes" ||
   page === "time" ||
   page === "history" ||
-  page === "downloads";
+  page === "downloads" ||
+  page === "ask";
 export const navigationFailed = () => error;
 async function initialize(epoch: number) {
   const listeners = await listenAll([
@@ -69,6 +71,7 @@ async function initialize(epoch: number) {
               destination === "tasks" ||
               destination === "notes" ||
               destination === "time" ||
+              destination === "ask" ||
               destination === "source"
             ? destination
             : undefined;

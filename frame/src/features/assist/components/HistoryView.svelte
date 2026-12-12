@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
   import { commands, type PageAssistPastV1, type WorkModelProvider } from "$shared/ipc/bindings";
   import Icon from "$shared/ui/Icon";
@@ -24,13 +24,33 @@
   import PinOffIcon from "@hugeicons/core-free-icons/PinOffIcon";
   import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 
-  let { session, onback }: { session: AssistSession; onback: () => void } = $props();
+  let {
+    session,
+    onback,
+    docked = false,
+  }: {
+    session: AssistSession;
+    onback: () => void;
+    /** Shown beside the chat (Ask in full, T-793): a column, not a sheet to go back from. */
+    docked?: boolean;
+  } = $props();
 
   /** The longest own title Rust keeps, in characters. */
   const MAX_TITLE = 60;
 
+  // Read when shown, and again for another Space. Docked beside the chat it
+  // stays open, so it also reads again when the chat changes, a chat tab comes
+  // or goes, and an answer is done (a new chat gets its title then).
+  const chat = $derived(session.conversation.id);
+  const settled = $derived(!session.busy);
   $effect(() => {
-    void session.history();
+    void session.space;
+    if (docked) {
+      void chat;
+      void settled;
+      void session.tabs;
+    }
+    untrack(() => void session.history());
   });
 
   // The ages move on while the sheet is open.
@@ -85,12 +105,12 @@
   });
 
   async function open(id: string) {
-    if (await session.openPast(id)) onback();
+    if ((await session.openPast(id)) && !docked) onback();
   }
 
   async function fresh() {
     await session.newConversation();
-    onback();
+    if (!docked) onback();
   }
 
   async function pin(entry: PageAssistPastV1) {
@@ -158,11 +178,14 @@
   }
 </script>
 
-<section class="sheet" aria-label={m.assist_history()}>
+<section class="sheet" aria-label={m.assist_history()} data-docked={docked || undefined}>
   <header>
-    <button type="button" class="back" onclick={onback}
-      ><Icon icon={ArrowLeft01Icon} size={15} strokeWidth={1.9} />{m.assist_history()}</button
-    >
+    {#if docked}<h2 class="heading">{m.assist_history()}</h2>{:else}<button
+        type="button"
+        class="back"
+        onclick={onback}
+        ><Icon icon={ArrowLeft01Icon} size={15} strokeWidth={1.9} />{m.assist_history()}</button
+      >{/if}
     <IconButton
       icon={PencilEdit02Icon}
       size={15}
@@ -303,7 +326,7 @@
     flex-direction: column;
     min-block-size: 0;
     overflow: auto;
-    padding: 0 10px 12px;
+    padding: 0 calc(10px + var(--assist-inset, 0px)) 12px;
   }
 
   header {
@@ -331,6 +354,18 @@
 
   .back:hover {
     background: var(--color-fill-hover);
+  }
+
+  /* The column's title stands where the sheet's back button does, in the same box. */
+  .heading {
+    display: flex;
+    align-items: center;
+    block-size: 28px;
+    margin: 0;
+    padding: 0 10px 0 6px;
+    color: var(--color-text);
+    font-size: 13px;
+    font-weight: 550;
   }
 
   .back:focus-visible {

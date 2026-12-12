@@ -93,6 +93,47 @@ describe("closing a page", () => {
     page.dispose();
   });
 });
+describe("Ask in full (T-793)", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    harness.listener = null;
+    harness.run.mockReset();
+    harness.run.mockResolvedValue({ accepted: true, operation_id: null });
+  });
+  it("is asked for by name, shown once native confirms, and is a tool page", async () => {
+    const page = await import("../surface.svelte");
+    await page.init();
+    await page.open("ask");
+    expect(harness.run).toHaveBeenLastCalledWith("browser.ask");
+    expect(page.currentPage()).toBeNull();
+    expect(page.toolPage()).toBe(false);
+    harness.listener?.({ payload: "browser.ask" });
+    expect(page.currentPage()).toBe("ask");
+    expect(page.toolPage()).toBe(true);
+    page.dispose();
+  });
+  it("closes back to the mode it was opened over, or to Browse", async () => {
+    const page = await import("../surface.svelte");
+    await page.init();
+    harness.listener?.({ payload: "browser.mail" });
+    harness.listener?.({ payload: "browser.ask" });
+    await page.close();
+    expect(harness.run).toHaveBeenLastCalledWith("browser.mail");
+    harness.listener?.({ payload: "browser.return" });
+    harness.listener?.({ payload: "browser.ask" });
+    await page.close();
+    expect(harness.run).toHaveBeenLastCalledWith("browser.return");
+    page.dispose();
+  });
+  it("ignores a look-alike announcement", async () => {
+    const page = await import("../surface.svelte");
+    await page.init();
+    for (const payload of ["browser.asks", "browser.Ask", "browser.ask ", "tool.ask"])
+      harness.listener?.({ payload });
+    expect(page.currentPage()).toBeNull();
+    page.dispose();
+  });
+});
 describe("full-window modes", () => {
   beforeEach(() => {
     vi.resetModules();

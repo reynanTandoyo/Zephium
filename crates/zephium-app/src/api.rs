@@ -177,6 +177,9 @@ pub enum BrowserPage {
     Tasks,
     Notes,
     Time,
+    /// Ask Zephium in full: the same chat as its side panel, on a page of its
+    /// own (T-793).
+    Ask,
     /// The source of the tab in front. Chrome never asks for it by name: a
     /// source tab being in front is what shows it.
     Source,
@@ -195,6 +198,7 @@ impl BrowserPage {
             Self::Tasks => "browser.tasks",
             Self::Notes => "browser.notes",
             Self::Time => "browser.time",
+            Self::Ask => "browser.ask",
             Self::Source => "browser.source",
         }
     }
@@ -208,6 +212,7 @@ impl BrowserPage {
             Self::Tasks => Some("tasks"),
             Self::Notes => Some("notes"),
             Self::Time => Some("time"),
+            Self::Ask => Some("ai"),
             _ => None,
         }
     }

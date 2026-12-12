@@ -202,6 +202,64 @@ test("Tasks taken to full page from Calendar and back lies over Calendar again",
   expect(toolHost.overPage()).toBe(true);
 });
 
+// T-793 (DEC-088): Ask Zephium has a Full mode too, and its page a Side panel button.
+const askPage = (container: HTMLElement) => container.querySelector("[data-assist-page]");
+const askFull = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>(`[data-assist] [aria-label="${m.tool_open_full()}"]`);
+
+test("Ask: Full mode opens it as a page, and Side panel brings the panel back in Browse", async () => {
+  const screen = await openShell(null);
+  emitNativeEvent("uiCommand", "tool.ai");
+  await expect.poll(() => toolHost.activeTool(), { timeout: 8000 }).toBe("ai");
+  await expect.poll(() => askFull(screen.container), { timeout: 8000 }).not.toBeNull();
+  await userEvent.click(askFull(screen.container)!);
+  await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe("ask");
+  expect(toolHost.activeTool()).toBeNull();
+  await expect.poll(() => askPage(screen.container), { timeout: 8000 }).not.toBeNull();
+  // The page has no Full mode of its own.
+  expect(askFull(screen.container)).toBeNull();
+  await expect.poll(() => sidePanelButton(screen.container), { timeout: 8000 }).not.toBeNull();
+  native.run.mockClear();
+  await userEvent.click(sidePanelButton(screen.container)!);
+  await expect.poll(() => toolHost.activeTool(), { timeout: 8000 }).toBe("ai");
+  expect(surface.currentPage()).toBeNull();
+  expect(toolHost.overPage()).toBe(false);
+  expect(native.run.mock.calls.map(([id]) => id)).toContain("browser.return");
+  await expect.poll(() => askPage(screen.container), { timeout: 8000 }).toBeNull();
+});
+
+test("Ask over Mail: Full mode opens its page, and Side panel lies it over Mail again", async () => {
+  const screen = await openShell("browser.mail");
+  await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe("mail");
+  await settle(400);
+  emitNativeEvent("uiCommand", "tool.ai");
+  await expect.poll(() => sheet(screen.container, "ai"), { timeout: 8000 }).not.toBeNull();
+  const full = () =>
+    sheet(screen.container, "ai")?.querySelector<HTMLElement>(
+      `[aria-label="${m.tool_open_full()}"]`,
+    ) ?? null;
+  await expect.poll(full, { timeout: 8000 }).not.toBeNull();
+  await userEvent.click(full()!);
+  await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe("ask");
+  expect(toolHost.activeTool()).toBeNull();
+  expect(sheet(screen.container, "ai")).toBeNull();
+  await expect.poll(() => sidePanelButton(screen.container), { timeout: 8000 }).not.toBeNull();
+  await userEvent.click(sidePanelButton(screen.container)!);
+  await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe("mail");
+  await expect.poll(() => sheet(screen.container, "ai"), { timeout: 8000 }).not.toBeNull();
+  await settle(400);
+  expect(toolHost.activeTool()).toBe("ai");
+  expect(toolHost.overPage()).toBe(true);
+});
+
+test("Ask's own shortcut on its full page brings the panel back in Browse", async () => {
+  const screen = await openShell("browser.ask");
+  await expect.poll(() => askPage(screen.container), { timeout: 8000 }).not.toBeNull();
+  emitNativeEvent("uiCommand", "tool.ai");
+  await expect.poll(() => toolHost.activeTool(), { timeout: 8000 }).toBe("ai");
+  expect(surface.currentPage()).toBeNull();
+});
+
 test("a full page reached with no recorded view falls back to Browse", async () => {
   const screen = await openShell("browser.history");
   await expect.poll(() => sidePanelButton(screen.container), { timeout: 8000 }).not.toBeNull();
