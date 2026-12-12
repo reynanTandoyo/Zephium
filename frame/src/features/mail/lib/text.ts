@@ -57,6 +57,17 @@ export const formatFull = (seconds: number | null) =>
         ...timeOptions(),
       }).format(new Date(seconds * 1000));
 
+/** A message's date and time in its conversation card (T-799): short enough
+ *  for one line beside the sender, in the date and time format of Settings. */
+export const formatStamp = (seconds: number | null) =>
+  seconds === null
+    ? ""
+    : new Intl.DateTimeFormat(dateLocale(), {
+        dateStyle: "medium",
+        timeStyle: "short",
+        ...timeOptions(),
+      }).format(new Date(seconds * 1000));
+
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ["KB", "MB", "GB"];

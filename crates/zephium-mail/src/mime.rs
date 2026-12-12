@@ -751,7 +751,8 @@ pub fn sanitize_filename(raw: &str) -> String {
     name
 }
 
-fn is_safe_inline_image(ctype: &str) -> bool {
+/// A picture type the reader may show in the body for a `cid:` reference.
+pub(crate) fn is_safe_inline_image(ctype: &str) -> bool {
     matches!(
         ctype,
         "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/bmp"

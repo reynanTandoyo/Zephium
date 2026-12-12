@@ -7,8 +7,12 @@
 > into the sanitiser's list. A click or Enter on one opens the real target as a
 > browser tab; when the visible text names another web address
 > (`frame/src/features/mail/lib/link-check.ts`) the pane shows the real target and a
-> warning and waits for Open (DEC-067, T-731). The sections below describe the
-> iframe as it was when this finding was written.
+> warning and waits for Open (DEC-067, T-731). Since T-799 (DEC-091) the
+> pane shows a conversation as one card per message in date order; the open
+> message's `div.html` sits in its card under its own header and is as tall as
+> its content (no minimum height, no vertical scroll of its own; the pane
+> scrolls). The sections below describe the iframe as it was when this
+> finding was written.
 
 ## 1. How a message body reaches the screen
 
