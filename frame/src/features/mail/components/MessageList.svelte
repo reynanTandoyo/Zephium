@@ -330,6 +330,16 @@
         {opt.label()}
       </button>
     {/each}
+    <!-- Always there and one line, so the row never moves (DEC-022): says a
+         server search is still reading folders until the last one answered (T-777). -->
+    <span class="search-progress" role="status">
+      {#if store.searchProgress}
+        {m.mail_search_progress({
+          done: store.searchProgress.done,
+          total: store.searchProgress.total,
+        })}
+      {/if}
+    </span>
     {#if onsavesearch}
       <!-- Always there, so the row never moves; usable once something is chosen (DEC-022). -->
       <span class="save-search">
@@ -485,6 +495,19 @@
 
   .save-search {
     margin-inline-start: auto;
+  }
+
+  /* Takes the free space of the row and never wraps, so it moves nothing. */
+  .search-progress {
+    flex: 1 1 0;
+    align-self: center;
+    min-inline-size: 0;
+    overflow: hidden;
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    text-align: end;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .filter-chip {

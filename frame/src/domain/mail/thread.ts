@@ -50,6 +50,13 @@ const pushTo = (map: Map<string, number[]>, key: string, value: number) => {
 type Entry = { thread: MailThread; first: number };
 
 /**
+ * How threads are ordered: newest first, or by their first row as the rows
+ * arrived. A search shown folder by folder (T-777) uses arrival, so hits that
+ * come later go below the ones already shown and nothing moves (DEC-022).
+ */
+export type ThreadOrder = "newest" | "arrival";
+
+/**
  * Threads built a page at a time (T-411). Rows are joined by `References`,
  * `In-Reply-To` and a shared Message-ID inside one account, the same rules as
  * a full build. Adding rows unions them with the groups they touch, so only
@@ -70,6 +77,7 @@ export class ThreadIndex {
   /** Roots whose thread must be rebuilt before the next read. */
   private dirty = new Set<number>();
   private sorted: MailThread[] | null = null;
+  private order: ThreadOrder = "newest";
 
   /** Forgets every row. */
   reset() {
@@ -114,7 +122,7 @@ export class ThreadIndex {
     this.sorted = null;
   }
 
-  /** Threads of every row added, newest first. */
+  /** Threads of every row added, newest first or as they arrived (see {@link ThreadOrder}). */
   threads(): MailThread[] {
     if (this.dirty.size) {
       for (const root of this.dirty) {
@@ -126,12 +134,16 @@ export class ThreadIndex {
     }
     if (!this.sorted) {
       const entries = [...this.entries.values()];
-      entries.sort(
-        (a, b) =>
-          dateOf(b.thread.latest) - dateOf(a.thread.latest) ||
-          b.thread.latest.message.uid - a.thread.latest.message.uid ||
-          a.first - b.first,
-      );
+      if (this.order === "arrival") {
+        entries.sort((a, b) => a.first - b.first);
+      } else {
+        entries.sort(
+          (a, b) =>
+            dateOf(b.thread.latest) - dateOf(a.thread.latest) ||
+            b.thread.latest.message.uid - a.thread.latest.message.uid ||
+            a.first - b.first,
+        );
+      }
       this.sorted = entries.map((entry) => entry.thread);
     }
     return [...this.sorted];
@@ -141,7 +153,11 @@ export class ThreadIndex {
    * Brings the index to exactly `rows`: rows it has not seen are added, and
    * when a row it holds is gone it starts again from `rows`.
    */
-  sync(rows: readonly MailRow[]): MailThread[] {
+  sync(rows: readonly MailRow[], order: ThreadOrder = "newest"): MailThread[] {
+    if (order !== this.order) {
+      this.order = order;
+      this.sorted = null;
+    }
     const present = new Set(rows);
     for (const row of this.known) {
       if (!present.has(row)) {

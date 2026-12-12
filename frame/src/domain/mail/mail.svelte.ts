@@ -46,6 +46,7 @@ import {
   retryBusy,
   SEARCH_TIMEOUT,
 } from "./fan-out";
+import { mergeHits, type SearchProgress } from "./search-hits";
 import { rowKey, ThreadIndex, type MailRow, type MailThread } from "./thread";
 import { formatAddresses } from "./address";
 import {
@@ -223,6 +224,11 @@ export class MailStore {
   offline = $derived(this.fromCache || this.cut);
   loadingMore = $state(false);
   refreshing = $state(false);
+  /**
+   * The server search still running (T-777): folders answered of all it
+   * reads. Null once the last folder answered or the search was left.
+   */
+  searchProgress = $state.raw<SearchProgress | null>(null);
   syncing = $state(false);
   open = $state<OpenMessage | null>(null);
   compose = $state<ComposeSession | null>(null);
@@ -250,7 +256,11 @@ export class MailStore {
 
   /** Threads of the rows, grown a page at a time rather than rebuilt (T-411). */
   private threadIndex = new ThreadIndex();
-  threads = $derived(this.threadIndex.sync(this.rows));
+  /**
+   * A search keeps its conversations in the order they arrived, so the hits
+   * of each folder go below those shown and nothing moves (T-777, DEC-022).
+   */
+  threads = $derived(this.threadIndex.sync(this.rows, this.searching ? "arrival" : "newest"));
   /** Unread in every inbox: the figure for a badge. */
   unread = $derived(
     Object.values(this.folders)
@@ -649,6 +659,7 @@ export class MailStore {
   private stopServerSearch() {
     const accounts = this.serverSearch;
     this.serverSearch = null;
+    this.searchProgress = null;
     if (!accounts) return;
     for (const account of accounts) {
       void callMail(() => commands.mailSearchStop(account), READ_TIMEOUT);
@@ -784,26 +795,44 @@ export class MailStore {
       page: true | null;
     };
     let results: Read[];
+    // A search the person started shows each folder's hits as they arrive
+    // (T-777); a quiet rerun swaps the whole list once, as before.
+    const folderByFolder = query.length > 0 && !quiet;
     if (query) {
       // A server search reads one folder at a time per account, on that
       // account's own search connection, and waits for a slow server
       // (T-777). Until it ends, a newer list stops it.
       const searching: ReadonlySet<string> = new SvelteSet(sources.map((s) => s.account));
       this.serverSearch = searching;
+      if (folderByFolder) {
+        this.searchProgress = { done: 0, total: sources.length };
+        // The rows of the list before the search never mix with its hits.
+        if (!hasCachedRows) {
+          this.rows = [];
+          this.listState = "loading";
+        }
+      }
+      const current = () => !stale() && this.serverSearch === searching;
       results = await mapBoundedByKey(
         sources,
         LIST_CONCURRENCY,
         (source) => source.account,
-        async (source): Promise<Read> => ({
-          source,
-          outcome: await read(
+        async (source): Promise<Read> => {
+          const outcome = await read(
             () => commands.mailSearch(source.account, source.folder, query),
             SEARCH_TIMEOUT,
-          ),
-          page: null,
-        }),
+          );
+          // A search that was left or replaced adds nothing more.
+          if (folderByFolder && current() && outcome.ok !== "aborted") {
+            this.showFolderHits(source, outcome);
+          }
+          return { source, outcome, page: null };
+        },
       );
-      if (this.serverSearch === searching) this.serverSearch = null;
+      if (this.serverSearch === searching) {
+        this.serverSearch = null;
+        this.searchProgress = null;
+      }
     } else {
       results = await mapBounded(sources, LIST_CONCURRENCY, async (source): Promise<Read> => ({
         source,
@@ -866,13 +895,40 @@ export class MailStore {
     this.fromCache = cached;
     if (live) this.cut = false;
     else if (offlineBy(failure)) this.cut = true;
-    this.rows = rows.toSorted(byNewest);
+    // Shown folder by folder, the rows are already in place: sorting them
+    // now would move them under the reader (DEC-022).
+    if (!folderByFolder) this.rows = rows.toSorted(byNewest);
     if (succeeded === 0) {
       this.listState = "failed";
       this.listError = failure;
     } else {
       this.listState = "ready";
       this.listError = failure;
+    }
+  }
+
+  /**
+   * One folder of the running server search answered (T-777): its hits show
+   * at once, after the rows already shown, and the progress counts it. A
+   * folder that failed keeps its saved hits; the end of the search says why.
+   */
+  private showFolderHits(
+    source: { account: string; folder: string },
+    outcome: MailOutcome<MailMessageV1[]>,
+  ) {
+    const progress = this.searchProgress;
+    if (progress) {
+      this.searchProgress = {
+        done: Math.min(progress.total, progress.done + 1),
+        total: progress.total,
+      };
+    }
+    if (!outcome.ok || !outcome.value.length) return;
+    const hits = outcome.value.map((message) => this.rowOf(source, message));
+    this.rows = mergeHits(this.rows, hits);
+    if (this.listState !== "ready") {
+      this.listState = "ready";
+      this.listError = null;
     }
   }
 
