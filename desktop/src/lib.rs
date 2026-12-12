@@ -2091,6 +2091,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail::mail_delete_draft,
             mail::mail_search,
             mail::mail_search_cached,
+            mail::mail_search_stop,
             mail::mail_watch,
             mail::mail_watch_folder,
             mail::mail_contacts,

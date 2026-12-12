@@ -14,6 +14,7 @@ const host = vi.hoisted(() => ({
   move: vi.fn(),
   del: vi.fn(),
   search: vi.fn(),
+  searchStop: vi.fn((_account?: string) => Promise.resolve({ status: "ok" as const, data: null })),
   searchCached: vi.fn((_account?: string | null, _folder?: string | null, _query?: string) =>
     Promise.resolve({
       status: "ok" as const,
@@ -50,6 +51,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailMove: host.move,
     mailDelete: host.del,
     mailSearch: host.search,
+    mailSearchStop: host.searchStop,
     mailSearchCached: host.searchCached,
     mailRemoveAccount: host.removeAccount,
     mailWatch: host.watch,
@@ -1677,4 +1679,147 @@ test("deleting another message leaves the draft being written alone (T-765)", as
   expect(await store.remove([other])).toBe(true);
   expect(store.compose).toBe(compose);
   store.dispose();
+});
+
+// T-777: a server search runs one folder at a time per account, is never
+// "offline" for being slow, and stops on the desktop when it is left.
+
+function oneAccountFourFolders() {
+  host.accounts.mockReturnValue(ok([account("a1")]));
+  host.folders.mockReturnValue(
+    ok([
+      folder("INBOX", "inbox"),
+      folder("Sent", "sent"),
+      folder("Archive", "archive"),
+      folder("Work"),
+    ]),
+  );
+  host.messages.mockImplementation(() => page([]));
+}
+
+test("a search of every folder reads one folder at a time per account (T-777)", async () => {
+  oneAccountFourFolders();
+  const store = new MailStore();
+  await store.start();
+  let inFlight = 0;
+  let most = 0;
+  host.search.mockImplementation(async () => {
+    inFlight += 1;
+    most = Math.max(most, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    inFlight -= 1;
+    return { status: "ok" as const, data: [] as MailMessageV1[] };
+  });
+  store.searchAll = true;
+  await store.search("QA");
+  expect(host.search).toHaveBeenCalledTimes(4);
+  expect(most).toBe(1);
+  // A search that finished has nothing left to stop.
+  await store.select("a1", "INBOX");
+  store.dispose();
+  expect(host.searchStop).not.toHaveBeenCalled();
+});
+
+test("leaving a running search stops it on the desktop and sends no other folder (T-777)", async () => {
+  oneAccountFourFolders();
+  const store = new MailStore();
+  await store.start();
+  const pending: { answer?: () => void } = {};
+  host.search.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        pending.answer = () => resolve({ status: "error" as const, error: "busy" });
+      }),
+  );
+  store.searchAll = true;
+  const searching = store.search("QA");
+  await vi.waitFor(() => expect(host.search).toHaveBeenCalledTimes(1));
+  expect(host.searchStop).not.toHaveBeenCalled();
+  await store.select("a1", "INBOX");
+  expect(host.searchStop).toHaveBeenCalledTimes(1);
+  expect(host.searchStop).toHaveBeenCalledWith("a1");
+  // The desktop ends the stopped search busy; no further folder is sent.
+  pending.answer?.();
+  await searching;
+  expect(host.search).toHaveBeenCalledTimes(1);
+  expect(store.searching).toBe(false);
+  expect(store.offline).toBe(false);
+  store.dispose();
+  expect(host.searchStop).toHaveBeenCalledTimes(1);
+});
+
+test("a new query stops the running search before its own server search (T-777)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "INBOX");
+  const order: string[] = [];
+  host.searchStop.mockImplementation((account?: string) => {
+    order.push(`stop:${account}`);
+    return Promise.resolve({ status: "ok" as const, data: null });
+  });
+  host.search.mockImplementation((_id: string, _path: string, query: string) => {
+    order.push(`search:${query}`);
+    return query === "first" ? new Promise(() => {}) : ok([message(4)]);
+  });
+  const first = store.search("first");
+  await vi.waitFor(() => expect(order).toContain("search:first"));
+  await store.search("second");
+  expect(order).toEqual(["search:first", "stop:a1", "search:second"]);
+  expect(uids(store)).toEqual([4]);
+  store.dispose();
+  await first;
+  expect(order).toEqual(["search:first", "stop:a1", "search:second"]);
+});
+
+test("disposing the store during a search stops it on the desktop (T-777)", async () => {
+  oneAccountFourFolders();
+  const store = new MailStore();
+  await store.start();
+  host.search.mockImplementation(() => new Promise(() => {}));
+  store.searchAll = true;
+  const searching = store.search("QA");
+  await vi.waitFor(() => expect(host.search).toHaveBeenCalledTimes(1));
+  store.dispose();
+  await searching;
+  expect(host.searchStop).toHaveBeenCalledWith("a1");
+  expect(host.search).toHaveBeenCalledTimes(1);
+});
+
+test("a server search that times out keeps the saved hits and is not offline (T-777)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "INBOX");
+  host.searchCached.mockReturnValue(saved(5));
+  host.search.mockReturnValue(err("timeout"));
+  await store.search("invoice");
+  expect(uids(store)).toEqual([5]);
+  expect(store.listState).toBe("ready");
+  expect(store.fromCache).toBe(false);
+  expect(store.offline).toBe(false);
+  expect(store.listError).toBe("timeout");
+  store.dispose();
+});
+
+test("a slow server search is waited for longer than a list read (T-777)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "INBOX");
+  vi.useFakeTimers();
+  host.search.mockImplementation(
+    () =>
+      new Promise((resolve) =>
+        setTimeout(() => resolve({ status: "ok" as const, data: [message(8)] }), 60_000),
+      ),
+  );
+  const searching = store.search("slow");
+  await vi.advanceTimersByTimeAsync(61_000);
+  await searching;
+  expect(uids(store)).toEqual([8]);
+  expect(store.listError).toBeNull();
+  expect(store.offline).toBe(false);
+  store.dispose();
+  vi.useRealTimers();
 });
