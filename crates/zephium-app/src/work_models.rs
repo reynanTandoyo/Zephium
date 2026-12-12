@@ -1336,8 +1336,37 @@ mod tests {
         }
     }
 
+    /// One walk-through over the process-wide model state, in order. Each
+    /// stage is its own `async fn`, built and boxed in `staged`, so this poll
+    /// frame holds only pointers. In a debug build every `.await` of a call
+    /// keeps its own stack slot for the callee's future (no slot reuse at
+    /// -O0), and the futures of `ready`, `view`, `search_readiness`,
+    /// `set_key` and `more_models` carry the AI-app scan and HTTP calls. In
+    /// one body they summed to a poll frame over the 2 MiB test-thread stack
+    /// (T-755); split, only one stage's frame is on the stack at a time.
     #[tokio::test]
     async fn defaults_choices_failures_and_stale_results_stay_truthful() {
+        let other = ProfileId::from(42_u128);
+        staged(retained_credentials_never_see_a_replacement_key).await;
+        staged(move || defaults_choices_and_failures_stay_truthful(other)).await;
+        staged(move || prices_follow_the_endpoint_that_listed_them(other)).await;
+        staged(move || search_and_the_removed_hosted_provider(other)).await;
+        staged(efforts_stay_per_role).await;
+        staged(signed_in_ai_apps_come_first).await;
+    }
+
+    /// Builds a stage's future in this frame and boxes it, so the caller
+    /// holds only the box.
+    fn staged<F>(
+        stage: impl FnOnce() -> F,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>>
+    where
+        F: std::future::Future<Output = ()> + 'static,
+    {
+        Box::pin(stage())
+    }
+
+    async fn retained_credentials_never_see_a_replacement_key() {
         install_settings(Arc::new(Memory(Mutex::new(HashMap::new()))));
         set_compatible_base(Some("https://old-provider.example/v1"))
             .await
@@ -1394,6 +1423,9 @@ mod tests {
             Some(WorkModelError::Unauthorized)
         );
         set_compatible_base(None).await.unwrap();
+    }
+
+    async fn defaults_choices_and_failures_stay_truthful(other: ProfileId) {
         let profile = ProfileId::from(41_u128);
         with_keys(&[P::OpenAi]);
         apply_check(
@@ -1466,7 +1498,6 @@ mod tests {
         assert!(ready(profile).await);
         assert_eq!(provider_failure(P::Anthropic), None);
         assert!(choose(profile, WorkModelRole::Decision, Some("openai/gpt-6-luna")).is_err());
-        let other = ProfileId::from(42_u128);
         with_keys(&[P::DeepSeek]);
         assert_eq!(
             effective(&state(), other, WorkModelRole::Page)
@@ -1480,6 +1511,9 @@ mod tests {
         assert!(ready(other).await);
         with_keys(&[]);
         assert!(!ready(other).await);
+    }
+
+    async fn prices_follow_the_endpoint_that_listed_them(other: ProfileId) {
         // Automatic must use the same local pricing as an explicit choice.
         let local = models::builtin().into_iter().next().unwrap();
         let local = WorkModelEntry {
@@ -1832,7 +1866,9 @@ mod tests {
         assert!(vault().present(P::OpenAi).unwrap());
         vault().clear(P::OpenAi).unwrap();
         assert!(!vault().present(P::OpenAi).unwrap());
+    }
 
+    async fn search_and_the_removed_hosted_provider(other: ProfileId) {
         // Search follows the chosen models, then an OpenAI key, else none.
         with_keys(&[P::DeepSeek]);
         assert_eq!(
@@ -1893,7 +1929,9 @@ mod tests {
         );
         assert!(!key_usable(P::Cloud).await);
         state().choices.clear();
+    }
 
+    async fn efforts_stay_per_role() {
         // The lead's effort is the profile's, held to what each model takes.
         let tuned = profile_id(44);
         with_keys(&[P::OpenAi, P::DeepSeek, P::Mistral]);
@@ -1956,7 +1994,9 @@ mod tests {
         set_effort(tuned, WorkModelRole::Page, None).unwrap();
         assert_eq!(page_effort(tuned, &page), Some(WorkModelReasoning::Medium));
         choose(tuned, WorkModelRole::Page, None).unwrap();
+    }
 
+    async fn signed_in_ai_apps_come_first() {
         // Fork: a signed-in AI app on this computer comes first, free, with
         // its own client; one that needs sign-in is listed but not used.
         let apps = profile_id(45);
