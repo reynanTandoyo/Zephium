@@ -1456,12 +1456,12 @@ async fn a_refused_sign_in_marks_the_account_until_a_request_succeeds() {
     // The refresh token is dead: every calendar of the account is refused.
     *rig.tokens.fail.lock().unwrap() = Some(OAuthError::SignInRequired);
     rig.service.sync_all().await;
-    assert_eq!(rig.service.sign_in_failed(), [id.clone()]);
+    assert_eq!(rig.service.sign_in_failed(), std::slice::from_ref(&id));
 
     // Offline says nothing about the sign-in: the mark stays.
     *rig.tokens.fail.lock().unwrap() = Some(OAuthError::Offline);
     rig.service.sync_all().await;
-    assert_eq!(rig.service.sign_in_failed(), [id.clone()]);
+    assert_eq!(rig.service.sign_in_failed(), std::slice::from_ref(&id));
 
     // A refresh the server accepts clears it.
     *rig.tokens.fail.lock().unwrap() = None;
@@ -1488,7 +1488,7 @@ async fn a_refused_change_marks_the_account_and_removing_it_clears_the_mark() {
         .create_event(&calendar, &draft("Lunch", None))
         .await;
     assert_eq!(saved.unwrap_err(), CalendarError::Unauthorized);
-    assert_eq!(rig.service.sign_in_failed(), [id.clone()]);
+    assert_eq!(rig.service.sign_in_failed(), std::slice::from_ref(&id));
     rig.service
         .remove_account_and_session(&id)
         .await
@@ -1502,7 +1502,7 @@ async fn signing_in_again_replaces_the_token_and_clears_the_mark() {
     let id = rig.service.accounts()[0].id.clone();
     *rig.tokens.fail.lock().unwrap() = Some(OAuthError::SignInRequired);
     rig.service.sync_all().await;
-    assert_eq!(rig.service.sign_in_failed(), [id.clone()]);
+    assert_eq!(rig.service.sign_in_failed(), std::slice::from_ref(&id));
     *rig.tokens.fail.lock().unwrap() = None;
 
     let mut fresh = grant(Provider::Google, vec![Purpose::Calendar]);
