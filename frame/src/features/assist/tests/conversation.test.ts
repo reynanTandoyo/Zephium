@@ -160,3 +160,23 @@ test("a single newline in an answer is a line break; lists, code and tables keep
     ],
   });
 });
+
+test("a link definition names a link without becoming words of its own", () => {
+  const delta = "[docs]: https://example.com";
+  expect(parse(`Hello.\n\n${delta}`, [{ at: 1, length: delta.length }])).toEqual(parse("Hello."));
+  const tree = parse('See [docs].\n\n[docs]: https://example.com/guide "Guide"');
+  expect(tree).toEqual([
+    {
+      kind: "paragraph",
+      children: [
+        { kind: "text", text: "See " },
+        {
+          kind: "link",
+          href: "https://example.com/guide",
+          children: [{ kind: "text", text: "docs" }],
+        },
+        { kind: "text", text: "." },
+      ],
+    },
+  ]);
+});
