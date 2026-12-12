@@ -20,6 +20,7 @@ const host = vi.hoisted(() => ({
   open: vi.fn(),
   takeOpen: vi.fn(),
   signInFailed: vi.fn(),
+  updatePassword: vi.fn(),
 }));
 
 vi.mock("$shared/ipc/bindings", async () => {
@@ -36,6 +37,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     browserOpenMeetingUrl: host.open,
     calendarTakeOpenRequest: host.takeOpen,
     calendarSignInFailed: host.signInFailed,
+    calendarUpdateCaldavPassword: host.updatePassword,
   });
 });
 vi.mock("$domain/surface", () => ({
@@ -268,6 +270,29 @@ test("a change refused for the sign-in reads the marks again, nothing is shown a
   expect(result).toEqual({ ok: false, error: "unauthorized" });
   expect(store.signInFailed()).toEqual(["a"]);
   expect(host.events.mock.calls.length).toBe(eventsBefore);
+});
+
+test("a new CalDAV password is passed through and the lists are read back only once accepted", async () => {
+  await init();
+  host.signInFailed.mockResolvedValue(ok(["a"]));
+  await refresh();
+  const listReads = host.accounts.mock.calls.length;
+
+  host.updatePassword.mockResolvedValueOnce(err("unauthorized"));
+  expect(await store.updateCaldavPassword("a", "wrong")).toEqual({
+    ok: false,
+    error: "unauthorized",
+  });
+  expect(host.updatePassword).toHaveBeenLastCalledWith("a", "wrong");
+  expect(store.signInFailed()).toEqual(["a"]);
+
+  host.updatePassword.mockResolvedValueOnce(ok(account));
+  host.signInFailed.mockResolvedValue(ok([]));
+  expect(await store.updateCaldavPassword("a", "right")).toEqual({ ok: true, value: account });
+  expect(host.updatePassword).toHaveBeenLastCalledWith("a", "right");
+  expect(host.accounts.mock.calls.length).toBeGreaterThan(listReads);
+  expect(store.signInFailed()).toEqual([]);
+  expect(store.busy()).toBeNull();
 });
 
 test("opening a link reports whether native accepted it", async () => {

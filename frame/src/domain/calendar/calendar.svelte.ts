@@ -184,6 +184,14 @@ export const addAccount = (
     call(() => commands.calendarAddAccount(serverUrl.trim(), username.trim(), password, name)),
   );
 
+/**
+ * Replaces a CalDAV account's password (T-779). The server must accept it
+ * first; the account, its calendars and their events stay. The password is
+ * passed through and kept nowhere.
+ */
+export const updateCaldavPassword = (account: string, password: string) =>
+  run("account", () => call(() => commands.calendarUpdateCaldavPassword(account, password)));
+
 export const addSubscription = (url: string, name: string) =>
   run("account", () => call(() => commands.calendarAddSubscription(url.trim(), name.trim())));
 

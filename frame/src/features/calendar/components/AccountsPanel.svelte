@@ -4,14 +4,17 @@
   shared account form (the same one Mail and Settings use), which can add the
   mailbox from the same sign-in. A password lives in the CalDAV form only while
   it is typed: it is cleared the moment it is submitted, and never shown or kept.
+  A CalDAV account's password can be replaced in place (T-779); the calendar
+  list's "Sign in again" opens this panel with that field focused.
 -->
 <script lang="ts">
+  import { tick, untrack } from "svelte";
   import { Cancel01Icon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
   import Field from "$shared/ui/Field";
   import IconButton from "$shared/ui/IconButton";
-  import { calendar } from "$domain/calendar";
+  import { calendar, calendarPasswordRequest } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
   import { AddAccountForm } from "$features/accounts";
   import { faultText } from "../lib/format";
@@ -92,6 +95,61 @@
     go("list");
   }
 
+  // Replacing a CalDAV password (T-779): one account's field at a time. The
+  // password leaves the field before the call, win or lose; "saved" shows
+  // only after native code says the server accepted it.
+  let changing = $state<string | null>(null);
+  let newPassword = $state("");
+  let savingPassword = $state(false);
+  let saved = $state<string | null>(null);
+  let passwordFault = $state<CalendarFault | null>(null);
+  const passwordFormId = (id: string) => `calendar-password-${id}`;
+
+  function openPassword(id: string) {
+    step = "list";
+    removing = null;
+    changing = id;
+    newPassword = "";
+    saved = null;
+    passwordFault = null;
+    void tick().then(() => {
+      const form = document.getElementById(passwordFormId(id));
+      form?.scrollIntoView({ block: "nearest" });
+      form?.querySelector<HTMLInputElement>("input")?.focus();
+    });
+  }
+
+  function closePassword() {
+    changing = null;
+    newPassword = "";
+    passwordFault = null;
+  }
+
+  // The calendar list's "Sign in again" asked for this account's field.
+  $effect(() => {
+    const id = calendarPasswordRequest.current();
+    if (id === null) return;
+    const known = calendar.accounts().some((account) => account.id === id);
+    if (known && calendarPasswordRequest.take(id)) untrack(() => openPassword(id));
+  });
+
+  async function savePassword(event: SubmitEvent, id: string) {
+    event.preventDefault();
+    const secret = newPassword;
+    newPassword = "";
+    if (savingPassword || secret === "") return;
+    savingPassword = true;
+    passwordFault = null;
+    const result = await calendar.updateCaldavPassword(id, secret);
+    savingPassword = false;
+    if (!result.ok) {
+      passwordFault = result.error;
+      return;
+    }
+    changing = null;
+    saved = id;
+  }
+
   async function remove(id: string) {
     fault = null;
     const result = await calendar.removeAccount(id);
@@ -139,9 +197,52 @@
                 >
               </div>
             {:else}
+              {#if account.kind === "caldav" && changing !== account.id}
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  aria-label={m.calendar_password_change_for({ name: account.name })}
+                  onclick={() => openPassword(account.id)}>{m.calendar_password_change()}</Button
+                >
+              {/if}
               <Button variant="ghost" size="compact" onclick={() => (removing = account.id)}>
                 {m.calendar_remove()}
               </Button>
+            {/if}
+            {#if changing === account.id}
+              <form
+                class="password"
+                id={passwordFormId(account.id)}
+                aria-label={m.calendar_password_change_for({ name: account.name })}
+                onsubmit={(event) => void savePassword(event, account.id)}
+              >
+                <Field
+                  label={m.calendar_password_new()}
+                  type="password"
+                  autocomplete="current-password"
+                  disabled={savingPassword}
+                  bind:value={newPassword}
+                  onkeydown={(event) => {
+                    if (event.key === "Escape") closePassword();
+                  }}
+                />
+                {#if passwordFault}
+                  <p class="error" role="alert">{faultText(passwordFault)}</p>
+                {/if}
+                <div class="actions">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    pending={savingPassword}
+                    disabled={newPassword === ""}>{m.calendar_password_save()}</Button
+                  >
+                  <Button disabled={savingPassword} onclick={closePassword}
+                    >{m.calendar_cancel()}</Button
+                  >
+                </div>
+              </form>
+            {:else if saved === account.id}
+              <p class="note saved" role="status">{m.calendar_password_saved()}</p>
             {/if}
           </li>
         {/each}
@@ -273,6 +374,12 @@
     padding: 8px 12px;
     border-radius: var(--radius-row);
     background: var(--color-fill);
+  }
+
+  /* The password field and its answer take the row's full width. */
+  .password,
+  .saved {
+    flex-basis: 100%;
   }
 
   .who {

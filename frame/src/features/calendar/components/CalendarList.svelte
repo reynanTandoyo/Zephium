@@ -15,10 +15,18 @@
   import { tooltip } from "$shared/ui/Tooltip";
   import { calendar, calendarFold } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
+  import type { CalendarAccountV1 } from "$shared/ipc/bindings";
   import { SignInAgain, type RetryResult } from "$features/accounts";
   import { faultText, safeColor } from "../lib/format";
 
-  let { onlook }: { onlook?: (id: string) => void } = $props();
+  let {
+    onlook,
+    onpassword,
+  }: {
+    onlook?: (id: string) => void;
+    /** "Sign in again" on a CalDAV account: open where its password is typed (T-779). */
+    onpassword?: (account: CalendarAccountV1) => void;
+  } = $props();
 
   let fault = $state<CalendarFault | null>(null);
 
@@ -89,6 +97,9 @@
             name={group.account.name}
             message={m.calendar_sign_in_failed()}
             onretry={() => retrySignIn(group.account.id)}
+            onpassword={group.account.kind === "caldav" && onpassword
+              ? () => onpassword(group.account)
+              : undefined}
             onsignedin={() => void calendar.refresh()}
           />
         </div>
