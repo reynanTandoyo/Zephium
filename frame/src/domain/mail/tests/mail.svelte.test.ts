@@ -428,7 +428,9 @@ test("server hits replace saved hits of the same message without duplicates", as
   host.searchCached.mockReturnValue(saved(5, 4));
   host.search.mockReturnValue(ok([message(5), message(9)]));
   await store.search("invoice");
-  expect(uids(store)).toEqual([5, 9]);
+  // The server's 5 takes the saved row's place and 9 comes after; the saved 4
+  // the server did not name stays, so no row moves under the reader (T-777).
+  expect(store.rows.map((row) => row.message.uid)).toEqual([5, 4, 9]);
   expect(new Set(store.rows.map((row) => row.key)).size).toBe(store.rows.length);
   store.dispose();
 });
@@ -1346,11 +1348,15 @@ test("a search everywhere reads every folder of every account, role folders firs
   host.search.mockClear();
   store.setSearchAll(true);
   await vi.waitFor(() => expect(host.search).toHaveBeenCalledTimes(8));
-  expect(host.search.mock.calls.map((call) => `${call[0]}/${call[1]}`)).toEqual([
+  // The accounts are searched side by side, each one folder at a time (T-777).
+  const called = host.search.mock.calls.map((call) => `${call[0]}/${call[1]}`);
+  expect(called.filter((source) => source.startsWith("a1/"))).toEqual([
     "a1/INBOX",
     "a1/Sent",
     "a1/Work",
     "a1/Trash",
+  ]);
+  expect(called.filter((source) => source.startsWith("a2/"))).toEqual([
     "a2/INBOX",
     "a2/Sent",
     "a2/Work",
@@ -1822,4 +1828,95 @@ test("a slow server search is waited for longer than a list read (T-777)", async
   expect(store.offline).toBe(false);
   store.dispose();
   vi.useRealTimers();
+});
+
+// T-777: each folder's hits show as they arrive, below the rows already shown.
+
+/** Holds every folder's search open until the test answers it, by folder path. */
+function heldSearches() {
+  const answers = new Map<string, (hits: MailMessageV1[]) => void>();
+  host.search.mockImplementation(
+    (_id: string, path: string) =>
+      new Promise((resolve) => {
+        answers.set(path, (hits) => resolve({ status: "ok" as const, data: hits }));
+      }),
+  );
+  return answers;
+}
+
+test("each folder's hits show as they arrive, below the rows shown, while it says so (T-777)", async () => {
+  oneAccountFourFolders();
+  const store = new MailStore();
+  await store.start();
+  const answers = heldSearches();
+  store.searchAll = true;
+  const searching = store.search("QA");
+  await vi.waitFor(() => expect(answers.has("INBOX")).toBe(true));
+  expect(store.searchProgress).toEqual({ done: 0, total: 4 });
+  expect(store.listState).toBe("loading");
+
+  answers.get("INBOX")?.([message(3, { date: 30 })]);
+  await vi.waitFor(() => expect(answers.has("Sent")).toBe(true));
+  expect(store.threads.map((thread) => thread.key)).toEqual(["a1/INBOX/3"]);
+  expect(store.listState).toBe("ready");
+  expect(store.searchProgress).toEqual({ done: 1, total: 4 });
+
+  // A newer hit from the next folder goes below: the row shown stays put.
+  answers.get("Sent")?.([message(8, { date: 80 })]);
+  await vi.waitFor(() => expect(answers.has("Archive")).toBe(true));
+  expect(store.threads.map((thread) => thread.key)).toEqual(["a1/INBOX/3", "a1/Sent/8"]);
+
+  answers.get("Archive")?.([]);
+  await vi.waitFor(() => expect(answers.has("Work")).toBe(true));
+  expect(store.searchProgress).toEqual({ done: 3, total: 4 });
+  answers.get("Work")?.([message(1, { date: 10 })]);
+  await searching;
+  // The end sorts nothing again, and says it is done.
+  expect(store.threads.map((thread) => thread.key)).toEqual([
+    "a1/INBOX/3",
+    "a1/Sent/8",
+    "a1/Work/1",
+  ]);
+  expect(store.searchProgress).toBeNull();
+  expect(store.listError).toBeNull();
+  expect(store.offline).toBe(false);
+  store.dispose();
+});
+
+test("a search left while a folder is out adds nothing when it answers (T-777)", async () => {
+  oneAccountFourFolders();
+  const store = new MailStore();
+  await store.start();
+  const answers = heldSearches();
+  store.searchAll = true;
+  const searching = store.search("QA");
+  await vi.waitFor(() => expect(answers.has("INBOX")).toBe(true));
+  await store.select("a1", "INBOX");
+  expect(store.searchProgress).toBeNull();
+  answers.get("INBOX")?.([message(42)]);
+  await searching;
+  expect(store.rows.some((row) => row.message.uid === 42)).toBe(false);
+  expect(host.search).toHaveBeenCalledTimes(1);
+  expect(store.searchProgress).toBeNull();
+  store.dispose();
+});
+
+test("a folder that fails keeps its saved hits in place while the others add theirs (T-777)", async () => {
+  oneAccountFourFolders();
+  const store = new MailStore();
+  await store.start();
+  host.searchCached.mockImplementation((_id?: string | null, path?: string | null) =>
+    path === "INBOX" ? saved(5) : saved(),
+  );
+  host.search.mockImplementation((_id: string, path: string) =>
+    path === "INBOX" ? err("timeout") : ok(path === "Work" ? [message(9)] : []),
+  );
+  store.searchAll = true;
+  await store.search("QA");
+  expect(store.threads.map((thread) => thread.key)).toEqual(["a1/INBOX/5", "a1/Work/9"]);
+  expect(store.listState).toBe("ready");
+  expect(store.listError).toBe("timeout");
+  expect(store.offline).toBe(false);
+  expect(store.searchProgress).toBeNull();
+  store.dispose();
 });

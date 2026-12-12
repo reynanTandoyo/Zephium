@@ -173,3 +173,21 @@ test("reply prefixes are removed in several languages", () => {
   expect(baseSubject("WG: RE[2]: x")).toBe("x");
   expect(baseSubject("Reply to all")).toBe("Reply to all");
 });
+
+test("arrival order keeps threads as their rows came; newest first sorts them again (T-777)", () => {
+  const index = new ThreadIndex();
+  const inbox = [row(5, { date: 50 }), row(4, { date: 40 })];
+  const keys = (order: "arrival" | "newest", rows: MailRow[]) =>
+    index.sync(rows, order).map((thread) => thread.key);
+  expect(keys("arrival", inbox)).toEqual(["a1/INBOX/5", "a1/INBOX/4"]);
+  // A later folder's hits, newer than those shown, go below them.
+  const sent = [...inbox, row(9, { date: 90 }, "a1", "Sent")];
+  expect(keys("arrival", sent)).toEqual(["a1/INBOX/5", "a1/INBOX/4", "a1/Sent/9"]);
+  // A reply that arrives later joins its thread, which keeps its place.
+  const reply = row(10, { date: 100, in_reply_to: "<m4@x>" }, "a1", "Sent");
+  const joined = index.sync([...sent, reply], "arrival");
+  expect(joined.map((thread) => thread.rows.length)).toEqual([1, 2, 1]);
+  expect(joined[1]!.latest.key).toBe("a1/Sent/10");
+  // Without a search the same rows read newest first.
+  expect(keys("newest", [...sent, reply])).toEqual(["a1/Sent/10", "a1/Sent/9", "a1/INBOX/5"]);
+});
