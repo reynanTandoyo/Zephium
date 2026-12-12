@@ -1075,16 +1075,34 @@
     overflow: hidden;
   }
 
-  /* The column keeps its size and background; the panel or the hint swaps
-     inside it. */
+  /* The column keeps its size, place and background; the details, the editor
+     or another panel swaps inside it (DEC-022). It floats like the app's other
+     side panels (the Ask sheet, a tool panel): held off the page's edges by the
+     stage's own 8px gutter, with the page's corner radius, the raised surface
+     and a hairline edge. The panel scrolls inside it, clipped to the corners. */
   .panel-column {
+    --panel-gap: 8px;
+
     display: flex;
     flex: none;
     flex-direction: column;
+    box-sizing: border-box;
     inline-size: 320px;
     min-block-size: 0;
-    border-inline-start: 1px solid var(--color-border);
+    margin: var(--panel-gap);
+    overflow: clip;
+    border-radius: var(--content-radius);
     background: var(--color-surface);
+    box-shadow:
+      var(--shine-top),
+      inset 0 0 0 0.5px var(--color-border),
+      var(--shadow-raised);
+  }
+
+  @media (forced-colors: active) {
+    .panel-column {
+      border: 1px solid CanvasText;
+    }
   }
 
   .panel {

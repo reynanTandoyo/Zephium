@@ -310,12 +310,14 @@
   </section>
 
   <section class="group">
-    <Switch
-      label={m.calendar_all_day()}
-      checked={form.allDay}
-      disabled={fixedTimes}
-      onchange={(checked) => (form.allDay = checked)}
-    />
+    <div class="option">
+      <Switch
+        label={m.calendar_all_day()}
+        checked={form.allDay}
+        disabled={fixedTimes}
+        onchange={(checked) => (form.allDay = checked)}
+      />
+    </div>
 
     <div class="pair">
       <DateField
@@ -412,11 +414,13 @@
     {#if callKind || (room && !roomAdded)}
       <div class="call" role="group" aria-label={m.calendar_call_link()}>
         {#if callKind}
-          <Switch
-            label={callKind === "meet" ? m.calendar_call_meet() : m.calendar_call_teams()}
-            checked={addCall}
-            onchange={(checked) => (addCall = checked)}
-          />
+          <div class="option">
+            <Switch
+              label={callKind === "meet" ? m.calendar_call_meet() : m.calendar_call_teams()}
+              checked={addCall}
+              onchange={(checked) => (addCall = checked)}
+            />
+          </div>
         {/if}
         {#if room && !roomAdded && !(addCall && callKind)}
           <Button size="compact" onclick={addRoom}>{m.calendar_call_room()}</Button>
@@ -523,19 +527,30 @@
 </form>
 
 <style>
+  /* The same frame as the event's details (EventDetails): 16px from the
+     panel's edges on every side, and a title row as wide as the cards, so the
+     title starts on the cards' edge and the close button ends on it. */
   .editor {
     display: grid;
     align-content: start;
     gap: 10px;
-    padding: 14px 16px 16px;
+    padding: 16px;
     color: var(--color-text);
   }
 
   header {
     display: flex;
     align-items: center;
-    padding-block-end: 6px;
-    border-block-end: 1px solid var(--color-border);
+    gap: 8px;
+    min-block-size: 28px;
+  }
+
+  /* A switch is labelled at the size and weight of every field label here,
+     not at body size. (`.copy` is the Switch's own label box; naming it keeps
+     this rule above the Switch's body-size one.) */
+  .option :global(.copy > label) {
+    font-size: var(--text-label);
+    font-weight: 500;
   }
 
   .group {

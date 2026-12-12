@@ -23,6 +23,7 @@
     people: readonly CalendarPersonV1[];
   } = $props();
 
+  const uid = $props.id();
   let entry = $state("");
   let invalid = $state(false);
 
@@ -57,8 +58,24 @@
   }
 </script>
 
-<fieldset class="guests">
-  <legend>{m.calendar_guests()}</legend>
+<!-- One label for the whole block; the field and its Add button share one row,
+     and the guests already added are listed under it. -->
+<div class="guests" role="group" aria-labelledby={`${uid}-label`}>
+  <span class="label" id={`${uid}-label`}>{m.calendar_guests()}</span>
+  <div class="add">
+    <Field
+      label={m.calendar_guests()}
+      labelHidden
+      type="email"
+      bind:value={entry}
+      autocomplete="off"
+      maxlength={2000}
+      error={invalid ? m.calendar_guest_invalid() : undefined}
+      onkeydown={keydown}
+      oninput={() => (invalid = false)}
+    />
+    <Button disabled={entry.trim() === ""} onclick={add}>{m.calendar_guest_add()}</Button>
+  </div>
   {#if guests.length > 0}
     <ul>
       {#each guests as email (email)}
@@ -80,46 +97,35 @@
         </li>
       {/each}
     </ul>
+    <p class="hint">{m.calendar_guests_hint()}</p>
   {/if}
-  <div class="add">
-    <Field
-      label={m.calendar_guest_add()}
-      type="email"
-      bind:value={entry}
-      autocomplete="off"
-      maxlength={2000}
-      error={invalid ? m.calendar_guest_invalid() : undefined}
-      onkeydown={keydown}
-      oninput={() => (invalid = false)}
-    />
-    <Button size="compact" disabled={entry.trim() === ""} onclick={add}
-      >{m.calendar_guest_add()}</Button
-    >
-  </div>
-  {#if guests.length > 0}<p class="hint">{m.calendar_guests_hint()}</p>{/if}
-</fieldset>
+</div>
 
 <style>
   .guests {
-    display: flex;
-    flex-direction: column;
+    display: grid;
     gap: 6px;
     min-inline-size: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
   }
 
-  legend {
-    padding: 0;
-    margin-block-end: 2px;
+  /* The same label as every field in the editor (shared/ui Field). */
+  .label {
     color: var(--color-muted);
     font-size: var(--text-label);
+    font-weight: 500;
+  }
+
+  /* The field and its button are the one control height, so their tops line
+     up; an error under the field grows the row downwards only. */
+  .add {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px;
   }
 
   ul {
-    display: flex;
-    flex-direction: column;
+    display: grid;
     gap: 2px;
     margin: 0;
     padding: 0;
@@ -142,6 +148,7 @@
 
   .name {
     overflow: hidden;
+    font-size: var(--text-label);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -149,17 +156,6 @@
   .reply {
     color: var(--color-muted);
     font-size: var(--text-label);
-  }
-
-  .add {
-    display: flex;
-    align-items: end;
-    gap: 8px;
-  }
-
-  .add > :global(:first-child) {
-    flex: 1;
-    min-inline-size: 0;
   }
 
   .hint {
