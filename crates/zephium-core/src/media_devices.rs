@@ -134,7 +134,7 @@ pub fn parse_device_list(answer: &str) -> Option<MediaDeviceList> {
     let cameras = labels(&raw.c);
     let microphones = labels(&raw.m);
     let labelled = raw.l == 1;
-    if !labelled && !(cameras.is_empty() && microphones.is_empty()) {
+    if !labelled && (!cameras.is_empty() || !microphones.is_empty()) {
         // Unnamed devices have no label to list.
         return None;
     }

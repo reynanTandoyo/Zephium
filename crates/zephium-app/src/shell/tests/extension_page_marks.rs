@@ -27,6 +27,15 @@ fn load() -> WebExtensionLoad {
     }
 }
 
+/// The engine shows the committed page: the address the tab projects is the one presented.
+fn present(shell: &mut Shell, tab: ItemId, url: &str) {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(20_000);
+    let navigation =
+        NavigationPresentationId::from_raw(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    shell.handle(Command::Engine(presentation_pending(tab, navigation, url)));
+    shell.handle(Command::Engine(presentation_ready(tab, navigation, url)));
+}
+
 /// A shell whose active tab's profile runs the extension under `name`, if any, with the tab
 /// showing `url`.
 fn shell_showing(name: Option<&str>, url: &str) -> (Shell, Screen, ItemId, ProfileId) {
@@ -46,8 +55,12 @@ fn shell_showing(name: Option<&str>, url: &str) -> (Shell, Screen, ItemId, Profi
             }),
         );
     }
+    shell.handle(Command::Navigate {
+        id: tab,
+        input: url.into(),
+    });
     commit_url(&mut shell, tab, url);
-    present_committed(&mut shell, tab, url);
+    present(&mut shell, tab, url);
     (shell, screen, tab, profile)
 }
 
@@ -137,8 +150,12 @@ fn the_extension_icon_is_kept_for_the_session_only() {
             options: None,
         }),
     );
+    shell.handle(Command::Navigate {
+        id: tab,
+        input: POPOUT.into(),
+    });
     commit_url(&mut shell, tab, POPOUT);
-    present_committed(&mut shell, tab, POPOUT);
+    present(&mut shell, tab, POPOUT);
     settle_toolbar(&mut shell, profile, tab, Some(7));
     assert!(projected(&screen, tab).icon.is_some());
     assert!(

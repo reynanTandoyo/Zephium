@@ -10,7 +10,7 @@
 // changes (gathered for 250 ms). Each character is 0 (no live track),
 // 1 (a live track that is enabled and delivering) or 2 (live tracks, all
 // disabled or muted); camera first, then microphone. `.stop()` stops every
-// live track it knows. Screen sharing (getDisplayMedia) is not a camera or
+// live track it knows. Screen sharing (display capture) is not a camera or
 // microphone and is not counted. Every intrinsic it uses is captured before
 // the page runs, and its own lists have no prototype, so later page script
 // cannot intercept or alter what it records.

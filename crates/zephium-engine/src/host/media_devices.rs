@@ -347,8 +347,8 @@ const label = stream => stream.getTracks().map(track => track._id).join(',');
   assert.equal(label(stream), 'phone');
   // Sites that take the first camera get the built-in one.
   const listed = await f.devices.enumerateDevices();
-  assert.deepEqual(listed.filter(d => d.kind === 'videoinput').map(d => d.deviceId), ['laptop', 'usb', 'phone']);
-  assert.deepEqual(listed.filter(d => d.kind === 'audioinput').map(d => d.deviceId), ['default', 'array', 'headset']);
+  assert.deepEqual(Array.from(listed).filter(d => d.kind === 'videoinput').map(d => d.deviceId), ['laptop', 'usb', 'phone']);
+  assert.deepEqual(Array.from(listed).filter(d => d.kind === 'audioinput').map(d => d.deviceId), ['default', 'array', 'headset']);
 
   // The person's choice wins, even over a site's exact device, and later
   // deliveries need the token of the first.

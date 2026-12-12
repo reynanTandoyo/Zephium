@@ -7,7 +7,7 @@
 //! page the site may use the camera in can name its devices.
 
 use zephium_core::media_devices::{
-    DeviceLabel, MediaDeviceKind, MediaDeviceList, SiteMediaDevices, MAX_MEDIA_DEVICE_SITES,
+    DeviceLabel, MediaDeviceKind, MediaDeviceList, MAX_MEDIA_DEVICE_SITES,
 };
 use zephium_core::permissions::PageOrigin;
 use zephium_ipc::{MediaDeviceListView, SiteMediaDevicesView};

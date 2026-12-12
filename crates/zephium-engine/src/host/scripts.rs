@@ -701,8 +701,8 @@ const PROTECTED_SCRIPT_SPECS: [ProtectedScriptSpec;
     // discard bootstrap, whose getUserMedia hook must stay the outermost one.
     #[cfg(target_os = "windows")]
     ProtectedScriptSpec {
-        // Builtin ID 8 is the T-780 passkey guard.
-        id: 10,
+        // Builtin ID 8 is the T-780 passkey guard; 10 to 12 are test scripts.
+        id: 13,
         source: super::capture_watch::CAPTURE_TRACKER_JS,
         all_frames: false,
     },
