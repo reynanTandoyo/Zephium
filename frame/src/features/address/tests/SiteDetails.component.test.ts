@@ -3,7 +3,11 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import "$shared/ui/Menu/surface.css";
-import type { SitePermissionKindView, SitePermissionsView } from "$shared/ipc/bindings";
+import type {
+  SiteMediaDevicesView,
+  SitePermissionKindView,
+  SitePermissionsView,
+} from "$shared/ipc/bindings";
 import { clearRequest } from "$domain/site-data";
 import SiteDetails from "../components/SiteDetails.svelte";
 import type { SitePage } from "../lib/address-model";
@@ -11,10 +15,13 @@ import type { SitePage } from "../lib/address-model";
 const native = vi.hoisted(() => ({
   list: vi.fn<(origin?: string) => Promise<SitePermissionsView | null>>(),
   set: vi.fn(async (..._args: unknown[]) => true),
+  devices: vi.fn<(origin: string) => Promise<SiteMediaDevicesView | null>>(async () => null),
+  setDevice: vi.fn(async (..._args: unknown[]) => true),
   commands: [] as string[],
 }));
 vi.mock("$domain/permissions", () => ({
   sitePermissions: { list: native.list, set: native.set },
+  mediaDevices: { get: native.devices, set: native.setDevice },
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");

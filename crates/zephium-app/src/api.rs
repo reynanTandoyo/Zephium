@@ -833,6 +833,20 @@ pub enum Command {
         /// The application link scheme, for app link grants.
         scheme: Option<String>,
     },
+    /// Fork (T-787): one site's chosen camera and microphone in the
+    /// focused profile, with the devices its page in front can name.
+    SiteMediaDevices {
+        origin: zephium_core::permissions::PageOrigin,
+        reply: SyncSender<Option<zephium_ipc::SiteMediaDevicesView>>,
+    },
+    /// Fork (T-787): chooses, or with None stops choosing, the camera or
+    /// microphone a site of the focused profile uses.
+    SetSiteMediaDevice {
+        origin: zephium_core::permissions::PageOrigin,
+        kind: zephium_core::media_devices::MediaDeviceKind,
+        label: Option<zephium_core::media_devices::DeviceLabel>,
+        reply: SyncSender<bool>,
+    },
     SitePermissionCatalogLoaded {
         operation_id: String,
         profile: ProfileId,

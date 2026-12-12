@@ -5,11 +5,13 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+mod media_devices;
 pub mod page_assist;
 mod time;
 pub mod work;
 mod zoom;
 
+pub use media_devices::*;
 pub use time::*;
 pub use zoom::*;
 

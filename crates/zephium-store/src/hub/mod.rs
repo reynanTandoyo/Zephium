@@ -28,6 +28,8 @@ pub mod profile_avatars;
 mod resources;
 mod session;
 mod settings;
+// Fork (T-787): device choices per site.
+mod site_media_devices;
 mod time;
 pub(crate) use time::{TimeBatchId, MAX_TIME_BATCH_RECEIPTS};
 mod userscripts;

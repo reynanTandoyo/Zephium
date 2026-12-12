@@ -25,7 +25,10 @@ pub enum MemoryPressure {
     Critical,
 }
 
-/// Native capture observations; page JavaScript cannot establish these facts.
+/// Native capture observations on macOS; page JavaScript cannot establish
+/// these facts there. Fork (T-781): WebView2 has no capture-state API, so on
+/// Windows they come from Zephium's own document-start tracker of the page's
+/// camera and microphone tracks (zephium-engine `host/capture_watch.rs`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CaptureDeviceState {
     #[default]
@@ -833,6 +836,24 @@ pub trait Engine {
         _sites: Vec<(crate::permissions::PageOrigin, bool)>,
     ) {
     }
+    /// Fork (T-787): replaces the camera and microphone `profile` chose per
+    /// site. Engines that cannot choose a device keep nothing.
+    fn set_media_device_sites(
+        &self,
+        _profile: ProfileId,
+        _sites: crate::media_devices::MediaDeviceSites,
+    ) {
+    }
+    /// Fork (T-787): the cameras and microphones the committed page of `item`
+    /// can use, when that page is of `origin`. None where it cannot be asked.
+    fn media_devices(
+        &self,
+        _item: ItemId,
+        _origin: crate::permissions::PageOrigin,
+        done: crate::media_devices::MediaDevicesDone,
+    ) {
+        done(None);
+    }
     /// The decisions the engine itself saved in `profile`. None when it keeps
     /// none of its own, as on macOS, or cannot read them now.
     fn site_permissions(&self, _profile: ProfileId, done: crate::permissions::SitePermissionsDone) {
@@ -1294,6 +1315,8 @@ pub trait Engine {
     }
     /// Stop capture in the exact committed document. Unsupported engines
     /// expose no live indicator or pretend to stop through page JavaScript.
+    /// Fork (T-781): Windows stops the very tracks its tracker reports, and
+    /// the indicator changes only once the tracker sees them end.
     fn stop_media_capture(
         &self,
         _item: ItemId,

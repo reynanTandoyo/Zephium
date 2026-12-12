@@ -342,6 +342,11 @@ pub(crate) struct FakeEngine {
     >,
     pub(crate) popup_sites: Mutex<Vec<(ProfileId, Vec<String>)>>,
     pub(crate) download_sites: Mutex<Vec<DownloadSitesPushed>>,
+    /// Fork (T-787): every device choice list handed over, and the list a
+    /// page names when asked.
+    pub(crate) media_device_sites:
+        Mutex<Vec<(ProfileId, zephium_core::media_devices::MediaDeviceSites)>>,
+    pub(crate) media_device_list: Mutex<Option<zephium_core::media_devices::MediaDeviceList>>,
     warm_spare_calls: std::sync::atomic::AtomicUsize,
     release_spare_calls: std::sync::atomic::AtomicUsize,
     media_capture_stops: Mutex<Vec<(ItemId, NavigationPresentationId)>>,
@@ -597,6 +602,28 @@ impl Engine for FakeEngine {
         self.download_calls.lock().unwrap().push((partition, call));
         done.finish(zephium_core::downloads::DownloadResponse::Applied);
         true
+    }
+    fn set_media_device_sites(
+        &self,
+        profile: ProfileId,
+        sites: zephium_core::media_devices::MediaDeviceSites,
+    ) {
+        self.media_device_sites
+            .lock()
+            .unwrap()
+            .push((profile, sites));
+    }
+    fn media_devices(
+        &self,
+        item: ItemId,
+        _origin: zephium_core::permissions::PageOrigin,
+        done: zephium_core::media_devices::MediaDevicesDone,
+    ) {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("media devices {item}"));
+        done(self.media_device_list.lock().unwrap().clone());
     }
     fn set_popup_sites(
         &self,
@@ -1304,6 +1331,10 @@ pub(crate) struct FakeStore {
     pub(crate) site_list_reads: Mutex<Vec<(&'static str, ProfileId)>>,
     /// Application link writes report failure, as a store that timed out.
     pub(crate) app_link_writes_fail: std::sync::atomic::AtomicBool,
+    /// Fork (T-787): saved device choices, and whether writing them fails.
+    pub(crate) media_device_sites:
+        Mutex<std::collections::HashMap<ProfileId, zephium_core::media_devices::MediaDeviceSites>>,
+    pub(crate) media_device_writes_fail: std::sync::atomic::AtomicBool,
     page_permission_load_outcomes: Mutex<VecDeque<PagePermissionCatalogLoadOutcome>>,
     page_permission_mutation_outcomes: Mutex<VecDeque<PagePermissionCatalogMutationOutcome>>,
     page_permission_load_calls: Mutex<Vec<ProfileId>>,
@@ -1368,6 +1399,43 @@ impl FakeStore {
 }
 
 impl Store for FakeStore {
+    fn media_device_sites(
+        &self,
+        profile: ProfileId,
+    ) -> Option<zephium_core::media_devices::MediaDeviceSites> {
+        self.site_list_reads
+            .lock()
+            .unwrap()
+            .push(("media_device_sites", profile));
+        Some(
+            self.media_device_sites
+                .lock()
+                .unwrap()
+                .get(&profile)
+                .cloned()
+                .unwrap_or_default(),
+        )
+    }
+    fn set_media_device_site(
+        &self,
+        profile: ProfileId,
+        origin: zephium_core::permissions::PageOrigin,
+        devices: zephium_core::media_devices::SiteMediaDevices,
+    ) -> bool {
+        if self
+            .media_device_writes_fail
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return false;
+        }
+        let mut sites = self.media_device_sites.lock().unwrap();
+        let list = sites.entry(profile).or_default();
+        list.retain(|(site, _)| *site != origin);
+        if !devices.is_empty() {
+            list.push((origin, devices));
+        }
+        true
+    }
     fn popup_sites(
         &self,
         profile: ProfileId,
@@ -2747,6 +2815,7 @@ mod projections;
 mod search;
 mod shutdown;
 mod sidebar_card;
+mod site_media_devices;
 mod site_permissions;
 mod spaces;
 mod tab_preview_tests;

@@ -45,6 +45,7 @@ mod projections;
 mod recent_tabs;
 mod scope;
 mod search;
+mod site_media_devices;
 mod site_permissions;
 mod tab_previews;
 mod tabs;
@@ -303,6 +304,16 @@ pub struct Shell {
     download_sites: std::collections::HashMap<
         ProfileId,
         std::collections::BTreeMap<zephium_core::permissions::PageOrigin, bool>,
+    >,
+    /// Fork (T-787): the camera and microphone each site uses, per profile.
+    /// Saved profiles read theirs from the store; a private profile keeps
+    /// its choices only until the session ends.
+    media_device_sites: std::collections::HashMap<
+        ProfileId,
+        std::collections::HashMap<
+            zephium_core::permissions::PageOrigin,
+            zephium_core::media_devices::SiteMediaDevices,
+        >,
     >,
     /// Local https origins whose refused certificate the person continued
     /// past, for this run only; their pages never look secure.
@@ -577,6 +588,7 @@ impl Shell {
             app_link_sites: std::collections::HashMap::new(),
             popup_sites: std::collections::HashMap::new(),
             download_sites: std::collections::HashMap::new(),
+            media_device_sites: std::collections::HashMap::new(),
             continued_certificates: std::collections::HashSet::new(),
             https_first: https_first::HttpsFirst::default(),
             residency: ResidencyState::load(&*store),
@@ -1365,6 +1377,17 @@ impl Shell {
             Command::SetSitePermission { .. } => {}
             Command::SitePermissions { origin, reply } => {
                 self.query_site_permissions(origin, reply)
+            }
+            Command::SiteMediaDevices { origin, reply } => {
+                self.query_site_media_devices(origin, reply)
+            }
+            Command::SetSiteMediaDevice {
+                origin,
+                kind,
+                label,
+                reply,
+            } => {
+                let _ = reply.try_send(self.set_site_media_device(origin, kind, label));
             }
             Command::SitePermissionCatalogLoaded {
                 operation_id,

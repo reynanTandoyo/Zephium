@@ -8,6 +8,7 @@
   import IconButton from "$shared/ui/IconButton";
   import type { Component } from "svelte";
   import type { SitePage } from "../lib/address-model";
+  import SiteMediaDevices from "./SiteMediaDevices.svelte";
   import SitePermissions from "./SitePermissions.svelte";
 
   /** The decisions the site has, how far the page is zoomed, and its data:
@@ -41,6 +42,10 @@
 <div class="details">
   {#if site && !page.privateWindow}
     <SitePermissions origin={site.origin} {open} capture={page.capture} />
+  {/if}
+
+  {#if site}
+    <SiteMediaDevices origin={site.origin} {open} />
   {/if}
 
   {#if zoomed || stayed}

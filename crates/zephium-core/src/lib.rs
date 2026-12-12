@@ -23,6 +23,8 @@ pub mod layout;
 pub mod macos;
 /// What a tab's media is doing, and which tab the sidebar's player follows.
 pub mod media;
+/// Fork (T-787): the camera and microphone a person chose for a site.
+pub mod media_devices;
 pub mod navigation;
 /// Markdown notes the person owns, described by an index built from the files.
 pub mod notes;
