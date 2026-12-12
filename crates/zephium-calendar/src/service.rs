@@ -113,6 +113,11 @@ pub struct CalendarService {
     tokens: Option<Arc<dyn TokenSessions>>,
     inner: Mutex<Inner>,
     sync_gate: tokio::sync::Mutex<()>,
+    /// Accounts whose server refused the sign-in on the last refresh or
+    /// change (T-779). Kept in memory: the next refresh after a restart finds
+    /// out again. Cleared by a request that succeeds, a new sign-in or
+    /// removing the account.
+    refused: Mutex<HashSet<String>>,
 }
 
 fn new_id() -> String {
@@ -186,7 +191,76 @@ impl CalendarService {
                 hydrated: false,
             }),
             sync_gate: tokio::sync::Mutex::new(()),
+            refused: Mutex::new(HashSet::new()),
         })
+    }
+
+    /// Accounts whose sign-in the server refused (T-779), sorted. The frame
+    /// shows them as needing a new sign-in.
+    pub fn sign_in_failed(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self
+            .refused
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .cloned()
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    /// Records what a request to an account's server said about its sign-in:
+    /// a refusal marks the account, success clears it, and any other failure
+    /// (offline, a conflict) says nothing about the sign-in. Subscriptions
+    /// have no sign-in.
+    fn note_sign_in(&self, account: &CalendarAccountV1, error: Option<CalendarError>) {
+        if account.kind == CalendarAccountKindV1::Subscription {
+            return;
+        }
+        let mut refused = self
+            .refused
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match error {
+            Some(CalendarError::Unauthorized) => {
+                refused.insert(account.id.clone());
+            }
+            None => {
+                refused.remove(&account.id);
+            }
+            Some(_) => {}
+        }
+    }
+
+    /// [`Self::note_sign_in`] for the account a calendar belongs to.
+    fn note_calendar<T>(&self, calendar_id: &str, outcome: &Result<T>) {
+        if let Some(account) = self.account_of(calendar_id) {
+            self.note_sign_in(&account, outcome.as_ref().err().copied());
+        }
+    }
+
+    fn account_of(&self, calendar_id: &str) -> Option<CalendarAccountV1> {
+        let inner = self.lock();
+        let account_id = inner
+            .state
+            .calendars
+            .iter()
+            .find(|calendar| calendar.id == calendar_id)
+            .map(|calendar| calendar.account_id.clone())?;
+        inner
+            .state
+            .accounts
+            .iter()
+            .find(|account| account.id == account_id)
+            .cloned()
+    }
+
+    /// Forgets the refusal of an account that signed in again or is gone.
+    fn clear_sign_in(&self, account_id: &str) {
+        self.refused
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(account_id);
     }
 
     /// Reads the durable cache now instead of on first use.
@@ -498,6 +572,7 @@ impl CalendarService {
             inner.caches.remove(&id);
         }
         drop(inner);
+        self.clear_sign_in(account_id);
         // The account is already gone; a vault failure leaves only an orphan
         // entry, which must not undo the removal.
         let _ = self.secrets.delete(account_id);
@@ -776,7 +851,9 @@ impl CalendarService {
         };
         let mut report = CalendarSyncReportV1::default();
         for id in targets {
-            let error = self.sync_one(&id, !only_due).await.err();
+            let outcome = self.sync_one(&id, !only_due).await;
+            self.note_calendar(&id, &outcome);
+            let error = outcome.err();
             report.outcomes.push(CalendarSyncOutcomeV1 {
                 calendar_id: id,
                 error,
@@ -1006,6 +1083,16 @@ impl CalendarService {
         calendar_id: &str,
         draft: &CalendarEventDraftV1,
     ) -> Result<CalendarEventRefV1> {
+        let outcome = self.create_event_now(calendar_id, draft).await;
+        self.note_calendar(calendar_id, &outcome);
+        outcome
+    }
+
+    async fn create_event_now(
+        &self,
+        calendar_id: &str,
+        draft: &CalendarEventDraftV1,
+    ) -> Result<CalendarEventRefV1> {
         let (calendar, account) = self.writable(calendar_id)?;
         if account.kind.is_oauth() {
             return self.oauth_create(&calendar, &account, draft).await;
@@ -1072,6 +1159,17 @@ impl CalendarService {
     /// and edited occurrences). A concurrent change on the server is
     /// [`CalendarError::Conflict`].
     pub async fn update_event(
+        &self,
+        calendar_id: &str,
+        uid: &str,
+        draft: &CalendarEventDraftV1,
+    ) -> Result<CalendarEventRefV1> {
+        let outcome = self.update_event_now(calendar_id, uid, draft).await;
+        self.note_calendar(calendar_id, &outcome);
+        outcome
+    }
+
+    async fn update_event_now(
         &self,
         calendar_id: &str,
         uid: &str,
@@ -1165,6 +1263,20 @@ impl CalendarService {
         recurrence_id: &str,
         draft: &CalendarEventDraftV1,
     ) -> Result<CalendarEventRefV1> {
+        let outcome = self
+            .update_occurrence_now(calendar_id, uid, recurrence_id, draft)
+            .await;
+        self.note_calendar(calendar_id, &outcome);
+        outcome
+    }
+
+    async fn update_occurrence_now(
+        &self,
+        calendar_id: &str,
+        uid: &str,
+        recurrence_id: &str,
+        draft: &CalendarEventDraftV1,
+    ) -> Result<CalendarEventRefV1> {
         if draft.online_meeting == Some(true) {
             return Err(CalendarError::Unsupported);
         }
@@ -1204,6 +1316,19 @@ impl CalendarService {
         uid: &str,
         recurrence_id: &str,
     ) -> Result<()> {
+        let outcome = self
+            .delete_occurrence_now(calendar_id, uid, recurrence_id)
+            .await;
+        self.note_calendar(calendar_id, &outcome);
+        outcome
+    }
+
+    async fn delete_occurrence_now(
+        &self,
+        calendar_id: &str,
+        uid: &str,
+        recurrence_id: &str,
+    ) -> Result<()> {
         let (calendar, account) = self.writable(calendar_id)?;
         if account.kind.is_oauth() {
             return self
@@ -1236,6 +1361,12 @@ impl CalendarService {
 
     /// Deletes an event (the whole series for recurring events).
     pub async fn delete_event(&self, calendar_id: &str, uid: &str) -> Result<()> {
+        let outcome = self.delete_event_now(calendar_id, uid).await;
+        self.note_calendar(calendar_id, &outcome);
+        outcome
+    }
+
+    async fn delete_event_now(&self, calendar_id: &str, uid: &str) -> Result<()> {
         let (calendar, account) = self.writable(calendar_id)?;
         if account.kind.is_oauth() {
             return self.oauth_delete(&calendar, &account, uid).await;

@@ -15,6 +15,7 @@
   import { tooltip } from "$shared/ui/Tooltip";
   import { calendar, calendarFold } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
+  import { SignInAgain, type RetryResult } from "$features/accounts";
   import { faultText, safeColor } from "../lib/format";
 
   let { onlook }: { onlook?: (id: string) => void } = $props();
@@ -30,6 +31,18 @@
       }))
       .filter((group) => group.calendars.length > 0),
   );
+
+  const refused = $derived(calendar.signInFailed());
+
+  /** "Try again": every calendar is read again with what is stored, nothing changes. */
+  async function retrySignIn(accountId: string): Promise<RetryResult> {
+    const result = await calendar.sync();
+    if (!result.ok) return { ok: false, reason: faultText(result.error) };
+    // The lists were read back with the sync: the mark says what the server said.
+    return calendar.signInFailed().includes(accountId)
+      ? { ok: false, reason: faultText("unauthorized") }
+      : { ok: true };
+  }
 
   function listId(accountId: string): string {
     return `calendar-account-list-${accountId}`;
@@ -68,6 +81,18 @@
           <span class="account-name">{group.account.name}</span>
         </button>
       </h3>
+      {#if refused.includes(group.account.id)}
+        <!-- The server refused the sign-in: the way out sits beside the message (T-779). -->
+        <div class="sign-in-failed">
+          <SignInAgain
+            calendar={group.account}
+            name={group.account.name}
+            message={m.calendar_sign_in_failed()}
+            onretry={() => retrySignIn(group.account.id)}
+            onsignedin={() => void calendar.refresh()}
+          />
+        </div>
+      {/if}
       <ul id={listId(group.account.id)} hidden={collapsed}>
         {#each group.calendars as entry (entry.id)}
           <li style:--calendar-color={safeColor(entry.color)} data-calendar-id={entry.id}>
@@ -170,6 +195,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .sign-in-failed {
+    padding-block: 2px 6px;
+    padding-inline: 18px 0;
+    min-inline-size: 0;
   }
 
   ul {

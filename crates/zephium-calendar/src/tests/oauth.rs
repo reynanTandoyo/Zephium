@@ -1445,6 +1445,162 @@ async fn removing_an_oauth_account_signs_it_out() {
     assert_eq!(rig.tokens.signed_out.lock().unwrap().as_slice(), [id]);
 }
 
+// -- sign-in failed and signing in again (T-779) --------------------------------------
+
+#[tokio::test]
+async fn a_refused_sign_in_marks_the_account_until_a_request_succeeds() {
+    let rig = google_rig().await;
+    let id = rig.service.accounts()[0].id.clone();
+    assert!(rig.service.sign_in_failed().is_empty());
+
+    // The refresh token is dead: every calendar of the account is refused.
+    *rig.tokens.fail.lock().unwrap() = Some(OAuthError::SignInRequired);
+    rig.service.sync_all().await;
+    assert_eq!(rig.service.sign_in_failed(), [id.clone()]);
+
+    // Offline says nothing about the sign-in: the mark stays.
+    *rig.tokens.fail.lock().unwrap() = Some(OAuthError::Offline);
+    rig.service.sync_all().await;
+    assert_eq!(rig.service.sign_in_failed(), [id.clone()]);
+
+    // A refresh the server accepts clears it.
+    *rig.tokens.fail.lock().unwrap() = None;
+    rig.http
+        .push(200, &json!({"items": [], "nextSyncToken": "S1"}));
+    rig.http
+        .push(200, &json!({"items": [], "nextSyncToken": "S2"}));
+    let report = rig.service.sync_all().await;
+    assert!(
+        report.outcomes.iter().all(|o| o.error.is_none()),
+        "{report:?}"
+    );
+    assert!(rig.service.sign_in_failed().is_empty());
+}
+
+#[tokio::test]
+async fn a_refused_change_marks_the_account_and_removing_it_clears_the_mark() {
+    let rig = google_rig().await;
+    let id = rig.service.accounts()[0].id.clone();
+    let calendar = rig.service.calendars()[0].id.clone();
+    *rig.tokens.fail.lock().unwrap() = Some(OAuthError::Rejected);
+    let saved = rig
+        .service
+        .create_event(&calendar, &draft("Lunch", None))
+        .await;
+    assert_eq!(saved.unwrap_err(), CalendarError::Unauthorized);
+    assert_eq!(rig.service.sign_in_failed(), [id.clone()]);
+    rig.service
+        .remove_account_and_session(&id)
+        .await
+        .expect("removed");
+    assert!(rig.service.sign_in_failed().is_empty());
+}
+
+#[tokio::test]
+async fn signing_in_again_replaces_the_token_and_clears_the_mark() {
+    let rig = google_rig().await;
+    let id = rig.service.accounts()[0].id.clone();
+    *rig.tokens.fail.lock().unwrap() = Some(OAuthError::SignInRequired);
+    rig.service.sync_all().await;
+    assert_eq!(rig.service.sign_in_failed(), [id.clone()]);
+    *rig.tokens.fail.lock().unwrap() = None;
+
+    let mut fresh = grant(Provider::Google, vec![Purpose::Calendar]);
+    fresh.account_email = Some("ANN@example.com".to_owned());
+    fresh.config.client_id = "client-2".to_owned();
+    let account = rig
+        .service
+        .sign_in_again(&id, &fresh)
+        .await
+        .expect("signed in");
+    assert_eq!(account.id, id);
+    // The new client is kept with the account, durably.
+    assert_eq!(
+        account.oauth,
+        Some(CalendarOAuthV1 {
+            client_id: "client-2".to_owned(),
+            tenant: None
+        })
+    );
+    assert_eq!(rig.service.accounts()[0], account);
+    assert_eq!(
+        rig.tokens
+            .adopted
+            .lock()
+            .unwrap()
+            .last()
+            .map(String::as_str),
+        Some(id.as_str())
+    );
+    assert!(rig.service.sign_in_failed().is_empty());
+    assert!(rig.tokens.signed_out.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn signing_in_again_refuses_another_account_provider_or_purpose() {
+    let rig = google_rig().await;
+    let id = rig.service.accounts()[0].id.clone();
+    let adopted = || rig.tokens.adopted.lock().unwrap().len();
+    let before = adopted();
+
+    let mut someone_else = grant(Provider::Google, vec![Purpose::Calendar]);
+    someone_else.account_email = Some("bob@example.com".to_owned());
+    let microsoft = grant(Provider::Microsoft, vec![Purpose::Calendar]);
+    let mail_only = grant(Provider::Google, vec![Purpose::Mail]);
+    for refused in [&someone_else, &microsoft, &mail_only] {
+        assert_eq!(
+            rig.service.sign_in_again(&id, refused).await.unwrap_err(),
+            CalendarError::InvalidInput
+        );
+    }
+    let unknown = rig
+        .service
+        .sign_in_again(
+            "no-such-account",
+            &grant(Provider::Google, vec![Purpose::Calendar]),
+        )
+        .await;
+    assert_eq!(unknown.unwrap_err(), CalendarError::NotFound);
+    let mut malformed = grant(Provider::Google, vec![Purpose::Calendar]);
+    malformed.config.client_id = "has space".to_owned();
+    assert_eq!(
+        rig.service
+            .sign_in_again(&id, &malformed)
+            .await
+            .unwrap_err(),
+        CalendarError::InvalidInput
+    );
+    // Nothing was stored for any refused grant.
+    assert_eq!(adopted(), before);
+}
+
+#[tokio::test]
+async fn a_feed_has_no_sign_in_to_fail_or_renew() {
+    const FEED: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Feed\r\n\
+BEGIN:VEVENT\r\nUID:f1@x\r\nSUMMARY:Holiday\r\nDTSTART;VALUE=DATE:20260101\r\nEND:VEVENT\r\n\
+END:VCALENDAR\r\n";
+    let rig = rig();
+    rig.http
+        .queue
+        .lock()
+        .unwrap()
+        .push_back(response(200, &[], FEED));
+    let feed = rig
+        .service
+        .add_subscription("https://example.com/feed.ics", "Feed")
+        .await
+        .expect("feed");
+    rig.http.push(401, &json!({}));
+    let report = rig.service.sync_all().await;
+    assert_eq!(report.outcomes[0].error, Some(CalendarError::Unauthorized));
+    assert!(rig.service.sign_in_failed().is_empty());
+    let renewed = rig
+        .service
+        .sign_in_again(&feed.id, &grant(Provider::Google, vec![Purpose::Calendar]))
+        .await;
+    assert_eq!(renewed.unwrap_err(), CalendarError::InvalidInput);
+}
+
 #[tokio::test]
 async fn oauth_accounts_without_a_token_port_are_unsupported() {
     let service = CalendarService::new(

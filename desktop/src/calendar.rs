@@ -627,6 +627,42 @@ pub(crate) async fn calendar_add_oauth_account(
     Ok(account)
 }
 
+/// Signs a Google Calendar or Microsoft 365 account that exists in again
+/// (T-779) from a finished `oauth_sign_in_again` (or `oauth_sign_in`) that
+/// asked for the calendar purpose. The handle's calendar share is consumed;
+/// a grant of another provider or another address is refused. Events load
+/// again in the background and `zephium:calendar-changed` follows.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn calendar_sign_in_again(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    account: String,
+    grant: String,
+) -> Result<CalendarAccountV1, CalendarError> {
+    let service = service(&app, &caller, "calendar_sign_in_again")?;
+    let grant = crate::oauth::take_grant_for(&grant, zephium_oauth::provider::Purpose::Calendar)
+        .ok_or(CalendarError::InvalidInput)?;
+    let account = service.sign_in_again(&account, &grant).await?;
+    changed(&app);
+    tauri::async_runtime::spawn(async move {
+        service.sync_all().await;
+        changed(&app);
+    });
+    Ok(account)
+}
+
+/// The accounts whose server refused the sign-in on the last refresh or
+/// change (T-779): they need a new sign-in. Ids only.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn calendar_sign_in_failed(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+) -> Result<Vec<String>, CalendarError> {
+    Ok(service(&app, &caller, "calendar_sign_in_failed")?.sign_in_failed())
+}
+
 /// Adds a read-only calendar from an `https://` or `webcal://` address.
 #[tauri::command]
 #[specta::specta]

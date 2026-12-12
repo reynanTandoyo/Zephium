@@ -116,6 +116,22 @@ fn apply_items(
     Ok((changed.into_iter().collect(), removed.into_iter().collect()))
 }
 
+/// A new sign-in fits an account that exists (T-779): it covers the calendar,
+/// comes from the account's provider and, when both are known, the address
+/// the provider named is the account's owner (letter case aside).
+fn regrant_fits(account: &CalendarAccountV1, grant: &Grant) -> bool {
+    let provider_fits = matches!(
+        (account.kind, grant.config.provider),
+        (CalendarAccountKindV1::Google, Provider::Google)
+            | (CalendarAccountKindV1::Microsoft, Provider::Microsoft)
+    );
+    let owner_fits = match (&account.username, &grant.account_email) {
+        (Some(owner), Some(signed_in)) => owner.trim().eq_ignore_ascii_case(signed_in.trim()),
+        _ => true,
+    };
+    provider_fits && owner_fits && grant.purposes.contains(&Purpose::Calendar)
+}
+
 /// The tokens and OAuth client one account's requests need.
 struct Session {
     tokens: Arc<dyn TokenSessions>,
@@ -193,6 +209,75 @@ impl CalendarService {
             let _ = tokens.sign_out(&id).await;
         }
         outcome
+    }
+
+    /// Signs a Google or Microsoft account that exists in again with a new
+    /// grant (T-779), for example after its refresh token expired. The grant
+    /// must cover [`Purpose::Calendar`], come from the account's provider
+    /// and, when the provider named the signed-in address, belong to the
+    /// account's owner. Its refresh token replaces the old one in the vault;
+    /// a client that changed is stored with the account. The refusal mark is
+    /// cleared; events load on the next sync.
+    pub async fn sign_in_again(
+        &self,
+        account_id: &str,
+        grant: &Grant,
+    ) -> Result<CalendarAccountV1> {
+        let tokens = self.tokens.clone().ok_or(CalendarError::Unsupported)?;
+        grant.config.validate().map_err(provider::map_oauth)?;
+        let account = self
+            .lock()
+            .state
+            .accounts
+            .iter()
+            .find(|account| account.id == account_id)
+            .cloned()
+            .ok_or(CalendarError::NotFound)?;
+        if !regrant_fits(&account, grant) {
+            return Err(CalendarError::InvalidInput);
+        }
+        tokens
+            .adopt(account_id, grant)
+            .await
+            .map_err(provider::map_oauth)?;
+        let oauth = CalendarOAuthV1 {
+            client_id: grant.config.client_id.clone(),
+            tenant: grant.config.tenant.clone(),
+        };
+        let updated = self.keep_client(account_id, oauth);
+        if matches!(updated, Err(CalendarError::NotFound)) {
+            // Removed while the sign-in ran: leave no token behind.
+            let _ = tokens.sign_out(account_id).await;
+        }
+        let updated = updated?;
+        self.clear_sign_in(account_id);
+        Ok(updated)
+    }
+
+    /// Stores the client an account signed in with, when it changed.
+    fn keep_client(&self, account_id: &str, oauth: CalendarOAuthV1) -> Result<CalendarAccountV1> {
+        let mut inner = self.lock();
+        let current = inner
+            .state
+            .accounts
+            .iter()
+            .find(|account| account.id == account_id)
+            .cloned()
+            .ok_or(CalendarError::NotFound)?;
+        if current.oauth.as_ref() == Some(&oauth) {
+            return Ok(current);
+        }
+        let mut next = inner.state.clone();
+        let mut updated = current;
+        updated.oauth = Some(oauth);
+        for account in &mut next.accounts {
+            if account.id == account_id {
+                *account = updated.clone();
+            }
+        }
+        self.persist(&next)?;
+        inner.state = next;
+        Ok(updated)
     }
 
     async fn finish_oauth_account(

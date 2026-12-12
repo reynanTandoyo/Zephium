@@ -1599,6 +1599,52 @@ export class MailStore {
   }
 
   /**
+   * Changes an account and says why when it could not (T-779): the account
+   * editor shows the reason beside the field instead of the page notice. The
+   * list follows the native answer only.
+   */
+  async changeAccount(update: MailAccountUpdateV1): Promise<MailOutcome<MailAccountV1>> {
+    const outcome = await callMail(
+      () => commands.mailUpdateAccount(update),
+      WRITE_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return { ok: false, error: "unavailable" };
+    if (outcome.ok) this.accountRenewed(outcome.value);
+    return outcome;
+  }
+
+  /** An account native code changed (a new sign-in, T-779): show it as native holds it. */
+  accountRenewed(account: MailAccountV1) {
+    this.accounts = this.accounts.map((known) => (known.id === account.id ? account : known));
+  }
+
+  /**
+   * Asks the account's server again with what is stored, changing nothing
+   * (the Retry beside "Sign-in failed", T-779). Native code clears the
+   * refusal when the server accepts; the folders read on the way are shown.
+   */
+  async retrySignIn(account: string): Promise<MailOutcome<null>> {
+    const generation = this.generation;
+    const outcome = await callMail(
+      () => commands.mailSync(account),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted" || generation !== this.generation) {
+      return { ok: false, error: "unavailable" };
+    }
+    if (!outcome.ok) return outcome;
+    this.folderFailures = this.folderFailures.filter((id) => id !== account);
+    this.folders = { ...this.folders, [account]: outcome.value };
+    // The server accepted the sign-in, so native code no longer marks it.
+    this.accounts = this.accounts.map((known) =>
+      known.id === account ? { ...known, sign_in_failed: false } : known,
+    );
+    return { ok: true, value: null };
+  }
+
+  /**
    * Moves an account one place up (`-1`) or down (`1`) in the list. The
    * order is saved natively first; the list follows the answer.
    */

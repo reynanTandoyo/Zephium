@@ -2635,6 +2635,26 @@ fn auth_from_grant(handle: &str) -> Result<AuthKind, MailError> {
     })
 }
 
+/// A new sign-in fits an OAuth account that exists (T-779): the provider is
+/// the account's, and an address the provider named is the account's own
+/// (letter case aside). A sign-in that named no address is judged by the
+/// provider alone, as when the account was added.
+fn regrant_fits(
+    current: &Account,
+    provider: zephium_oauth::provider::Provider,
+    signed_in: Option<&str>,
+) -> bool {
+    let AuthKind::Oauth {
+        provider: own_provider,
+        ..
+    } = &current.auth
+    else {
+        return false;
+    };
+    *own_provider == provider
+        && signed_in.is_none_or(|email| email.trim().eq_ignore_ascii_case(current.email.trim()))
+}
+
 fn account_from_new(input: &MailNewAccountV1, id: String, auth: AuthKind) -> Account {
     let email = input.email.trim().to_owned();
     Account {
@@ -2783,6 +2803,15 @@ pub(crate) async fn mail_update_account(
             || (update.password.is_some() && (oauth_account || update.oauth_grant.is_some()))
         {
             return Err(MailError::InvalidInput);
+        }
+        // A new sign-in must be this account's (T-779): same provider, and
+        // the address the provider named, when it named one.
+        if let Some(handle) = &update.oauth_grant {
+            let (provider, signed_in) =
+                oauth::grant_identity(handle, Purpose::Mail).ok_or(MailError::InvalidInput)?;
+            if !regrant_fits(&current, provider, signed_in.as_deref()) {
+                return Err(MailError::InvalidInput);
+            }
         }
         let auth = match &update.oauth_grant {
             Some(handle) => auth_from_grant(handle)?,
@@ -6358,6 +6387,66 @@ mod tests {
         let mut hostile = record;
         hostile.imap_host = "evil host".into();
         assert!(account_from_record(hostile).is_none());
+    }
+
+    #[test]
+    fn a_new_sign_in_fits_only_the_same_provider_and_address() {
+        use zephium_oauth::provider::Provider;
+        let mut account = Account {
+            id: "m01".into(),
+            display_name: "Ann".into(),
+            email: "Ann@Example.com".into(),
+            imap: Endpoint {
+                host: "imap.gmail.com".into(),
+                port: 993,
+                security: Security::Tls,
+            },
+            smtp: Endpoint {
+                host: "smtp.gmail.com".into(),
+                port: 465,
+                security: Security::Tls,
+            },
+            username: "Ann@Example.com".into(),
+            colour: "#336699".into(),
+            signature: String::new(),
+            save_sent_copy: true,
+            auth: AuthKind::Oauth {
+                provider: Provider::Google,
+                client_id: "123-abc.apps.googleusercontent.com".into(),
+                tenant: None,
+            },
+        };
+        assert!(regrant_fits(
+            &account,
+            Provider::Google,
+            Some("ann@example.com")
+        ));
+        assert!(regrant_fits(
+            &account,
+            Provider::Google,
+            Some(" ANN@EXAMPLE.COM ")
+        ));
+        // No address named: the provider decides, as when the account was added.
+        assert!(regrant_fits(&account, Provider::Google, None));
+        // Someone else's account, or the other provider, is refused.
+        assert!(!regrant_fits(
+            &account,
+            Provider::Google,
+            Some("bob@example.com")
+        ));
+        assert!(!regrant_fits(
+            &account,
+            Provider::Microsoft,
+            Some("ann@example.com")
+        ));
+        assert!(!regrant_fits(&account, Provider::Microsoft, None));
+        // A password account takes no grant at all.
+        account.auth = AuthKind::Password;
+        assert!(!regrant_fits(
+            &account,
+            Provider::Google,
+            Some("ann@example.com")
+        ));
     }
 
     #[test]
