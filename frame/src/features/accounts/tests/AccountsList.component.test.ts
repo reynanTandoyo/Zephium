@@ -19,6 +19,10 @@ const native = vi.hoisted(() => ({
   test: vi.fn(),
   add: vi.fn(),
   addCalendar: vi.fn(),
+  signInAgain: vi.fn(),
+  update: vi.fn(),
+  renewCalendar: vi.fn(),
+  refused: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -34,6 +38,10 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailTestAccount: native.test,
     mailAddAccount: native.add,
     calendarAddOauthAccount: native.addCalendar,
+    oauthSignInAgain: native.signInAgain,
+    mailUpdateAccount: native.update,
+    calendarSignInAgain: native.renewCalendar,
+    calendarSignInFailed: native.refused,
   });
 });
 
@@ -294,4 +302,129 @@ test("long addresses stay inside the row without horizontal overflow in en, de a
       document.documentElement.clientWidth + 1,
     );
   }
+});
+
+// T-790 (DEC-085): an account's details have Sign in again beside Remove. It is
+// locked, with the reason beside it, while native code reports the sign-in
+// valid; it unlocks when the mailbox or the calendar sign-in failed, runs the
+// provider's sign-in for both halves and locks again only when native code
+// says the failure is gone. The wait and Cancel take the same place.
+const signInAgainButton = () => page.getByRole("button", { name: "Sign in again to me@gmail.com" });
+const grant = {
+  handle: "h1",
+  provider: "google" as const,
+  client_id: "c",
+  tenant: null,
+  expires_in_secs: 600,
+  account_email: "me@gmail.com",
+};
+
+async function openGoogle(failedMail: boolean, refused: string[] = []) {
+  native.mailAccounts.mockResolvedValue(
+    ok([{ ...googleMail("m1", "me@gmail.com"), sign_in_failed: failedMail }]),
+  );
+  native.calendarAccounts.mockResolvedValue(ok([googleCalendar()]));
+  native.refused.mockResolvedValue(ok(refused));
+  const screen = render(AccountsList);
+  await expect.element(page.getByText("me@gmail.com")).toBeVisible();
+  accountRows()[0]!.querySelector("button")!.click();
+  await expect.element(signInAgainButton()).toBeVisible();
+  return screen;
+}
+
+test("a working account shows Sign in again locked, with the reason, beside Remove", async () => {
+  await openGoogle(false);
+  await expect.element(signInAgainButton()).toBeDisabled();
+  await expect.element(page.getByText("Your sign-in is up to date.")).toBeVisible();
+  await expect
+    .element(signInAgainButton())
+    .toHaveAccessibleDescription("Your sign-in is up to date.");
+  // One row: Sign in again first, Remove at its end, same height.
+  const sign = signInAgainButton().element().getBoundingClientRect();
+  const remove = page.getByRole("button", { name: "Remove" }).element().getBoundingClientRect();
+  expect(remove.y).toBe(sign.y);
+  expect(remove.height).toBe(sign.height);
+  expect(remove.x).toBeGreaterThan(sign.x);
+  // Locked means locked: a click starts nothing.
+  (signInAgainButton().element() as HTMLButtonElement).click();
+  expect(native.signInAgain).not.toHaveBeenCalled();
+});
+
+test("a failed mail sign-in unlocks it; signing in renews mail and calendar and locks it again", async () => {
+  await openGoogle(true);
+  await expect.element(signInAgainButton()).toBeEnabled();
+  await expect.element(page.getByText("Sign-in failed")).toBeVisible();
+  native.signInAgain.mockResolvedValue(ok(grant));
+  native.update.mockResolvedValue(ok(googleMail("m1", "me@gmail.com")));
+  native.renewCalendar.mockResolvedValue(ok(googleCalendar()));
+  // Native code now reports the sign-in valid.
+  native.mailAccounts.mockResolvedValue(ok([googleMail("m1", "me@gmail.com")]));
+  await signInAgainButton().click();
+  await vi.waitFor(() =>
+    expect(native.signInAgain).toHaveBeenCalledExactlyOnceWith("m1", "google", "c", null, [
+      "mail",
+      "calendar",
+    ]),
+  );
+  await vi.waitFor(() =>
+    expect(native.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "m1", password: null, oauth_grant: "h1" }),
+    ),
+  );
+  expect(native.renewCalendar).toHaveBeenCalledExactlyOnceWith("c1", "h1");
+  await expect.element(page.getByText("Signed in again.")).toBeVisible();
+  await expect.element(signInAgainButton()).toBeDisabled();
+});
+
+test("a refused calendar sign-in unlocks it too", async () => {
+  await openGoogle(false, ["c1"]);
+  await expect.element(signInAgainButton()).toBeEnabled();
+  await expect.element(page.getByText("Sign-in failed")).toBeVisible();
+});
+
+test("while the browser waits, the words and Cancel take the same place and nothing moves", async () => {
+  await openGoogle(true);
+  const actions = document.querySelector<HTMLElement>(".detail-actions")!;
+  const removeButton = page.getByRole("button", { name: "Remove" }).element();
+  const before = { actions: rect(actions), remove: rect(removeButton) };
+  let finish!: (value: unknown) => void;
+  native.signInAgain.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  await signInAgainButton().click();
+  await expect.element(page.getByText("Waiting for the browser…")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Cancel sign-in" })).toBeVisible();
+  await expect.element(signInAgainButton()).toBeDisabled();
+  expect(rect(actions)).toEqual(before.actions);
+  expect(rect(removeButton)).toEqual(before.remove);
+  await page.getByRole("button", { name: "Cancel sign-in" }).click();
+  expect(native.cancel).toHaveBeenCalledOnce();
+  finish({ status: "error", error: "cancelled" });
+  await expect.element(page.getByText("Sign-in failed")).toBeVisible();
+  await expect.element(signInAgainButton()).toBeEnabled();
+  expect(native.update).not.toHaveBeenCalled();
+});
+
+test("a password account whose sign-in failed asks for its password; a feed has no sign-in", async () => {
+  native.mailAccounts.mockResolvedValue(
+    ok([mail("m2", "me@company.example", { display_name: "Work mail", sign_in_failed: true })]),
+  );
+  native.calendarAccounts.mockResolvedValue(
+    ok([calendar("c3", "subscription", { name: "Holidays", server_url: "https://x.example/h" })]),
+  );
+  native.refused.mockResolvedValue(ok([]));
+  const onpassword = vi.fn();
+  render(AccountsList, { onpassword });
+  await expect.element(page.getByText("me@company.example")).toBeVisible();
+  accountRows()[0]!.querySelector("button")!.click();
+  const button = page.getByRole("button", { name: "Sign in again to me@company.example" });
+  await expect.element(button).toBeEnabled();
+  await button.click();
+  expect(onpassword).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ key: "m2", kind: "imap" }),
+  );
+  expect(native.signInAgain).not.toHaveBeenCalled();
+
+  await page.getByRole("button", { name: "Back" }).click();
+  accountRows()[1]!.querySelector("button")!.click();
+  await expect.element(page.getByRole("button", { name: "Remove" })).toBeVisible();
+  expect(page.getByRole("button", { name: /Sign in again/u }).elements()).toHaveLength(0);
 });
