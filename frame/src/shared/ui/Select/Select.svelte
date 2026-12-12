@@ -16,6 +16,7 @@
     placement = "over",
     onchange,
     lead,
+    describedby,
   }: {
     /** Drawn before an option's label, in the list and on the trigger. */
     lead?: Snippet<[string]>;
@@ -29,6 +30,8 @@
      *  never covers the trigger. */
     placement?: "over" | "below";
     onchange?: (value: string) => void;
+    /** The id of the text that describes the current choice, for screen readers. */
+    describedby?: string;
   } = $props();
   const uid = $props.id();
   let triggerElement = $state<HTMLButtonElement | null>(null);
@@ -101,6 +104,7 @@
       id={uid}
       class="ui-select ui-control ui-shine ui-shine-press"
       aria-label={label}
+      aria-describedby={describedby}
       onpointerdown={(event) => (pressed = { x: event.clientX, y: event.clientY })}
     >
       {#if lead && current}<span class="lead" aria-hidden="true">{@render lead(value)}</span>{/if}

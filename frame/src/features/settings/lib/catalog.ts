@@ -596,12 +596,28 @@ export const fields = {
   "performance.memory": {
     section: "performance",
     label: m.pref_performance_memory,
+    // The row shows the picked choice's own description (T-800); this summary
+    // is what settings search matches and lists.
     description: m.pref_performance_memory_help,
     initial: "balanced",
+    // Each description states what the choice does natively
+    // (zephium-app shell/view_lifecycle.rs, `apply_setting`).
     options: [
-      { value: "balanced", label: m.pref_performance_memory_option_0 },
-      { value: "save-memory", label: m.pref_performance_memory_option_1 },
-      { value: "keep-ready", label: m.pref_performance_memory_option_2 },
+      {
+        value: "balanced",
+        label: m.pref_performance_memory_option_0,
+        description: m.pref_performance_memory_option_0_help,
+      },
+      {
+        value: "save-memory",
+        label: m.pref_performance_memory_option_1,
+        description: m.pref_performance_memory_option_1_help,
+      },
+      {
+        value: "keep-ready",
+        label: m.pref_performance_memory_option_2,
+        description: m.pref_performance_memory_option_2_help,
+      },
     ],
   },
   "performance.exceptions": {

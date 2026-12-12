@@ -3,15 +3,27 @@
   let {
     title,
     description,
+    descriptionContent,
     children,
     settingId,
-  }: { title: string; description?: string; children: Snippet; settingId?: string } = $props();
+  }: {
+    title: string;
+    description?: string;
+    /** Drawn in the description's place when the text needs markup of its own. */
+    descriptionContent?: Snippet;
+    children: Snippet;
+    settingId?: string;
+  } = $props();
 </script>
 
 <div class="ui-settings-row" data-setting={settingId}>
   <div class="ui-settings-copy">
     <h3>{title}</h3>
-    {#if description}<p>{description}</p>{/if}
+    {#if descriptionContent}
+      <p>{@render descriptionContent()}</p>
+    {:else if description}
+      <p>{description}</p>
+    {/if}
   </div>
   <div class="ui-settings-control">{@render children()}</div>
 </div>
