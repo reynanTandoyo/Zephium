@@ -1,11 +1,23 @@
 <!--
-  The "Sign-in failed" line of an account with its ways out, right beside the
-  message (T-779, DEC-081): "Sign in again" opens the provider's sign-in for a
-  Google or Microsoft account (and renews its calendar or mailbox of the same
-  sign-in too), or asks for a password through `onpassword`; "Try again" asks
-  the server once more with what is stored. Nothing is shown as fixed before
-  native code says so: a refusal shows its reason in the same slot as the
-  message, so the row keeps its size while the person works (DEC-022).
+  The sign-in of an account and its ways out (T-779, DEC-081), in one block
+  that Mail's folder list, Calendar's list, Settings > Accounts (T-790) and
+  Settings > Mail (T-791) share, so they look and act the same (T-789).
+
+  One status line, then one row of actions on the same start edge: the
+  primary "Sign in again" (a Google or Microsoft account signs in with its
+  provider and renews the calendar or mailbox of the same sign-in; a password
+  account asks for its password through `onpassword`) and the secondary
+  "Try again", which becomes "Cancel sign-in" in the same cell while the
+  browser waits. Every status text takes the same cell, so a change of state
+  swaps the words and never moves what follows (DEC-022). In a narrow column
+  (the sidebars) the secondary action shows its glyph alone, so both actions
+  keep one row in every language; its name and tooltip stay.
+
+  `failed` is what native code reports. While the sign-in is valid, "Sign in
+  again" is locked and the status line says why (DEC-085); a password account
+  given `passwordLabel` ("Change password") keeps its button. Nothing is shown
+  as fixed before native code says so; a refusal shows its reason in the
+  status cell.
 -->
 <script lang="ts" module>
   /** What a retry found: the server accepted, or why it did not. */
@@ -13,6 +25,9 @@
 </script>
 
 <script lang="ts">
+  import { untrack, type Snippet } from "svelte";
+  import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+  import Refresh01Icon from "@hugeicons/core-free-icons/Refresh01Icon";
   import * as m from "$shared/i18n/messages";
   import type { CalendarAccountV1, MailAccountV1 } from "$shared/ipc/bindings";
   import {
@@ -25,6 +40,8 @@
     type SignInAgainOutcome,
   } from "$domain/accounts";
   import Button from "$shared/ui/Button";
+  import Icon from "$shared/ui/Icon";
+  import { tooltip } from "$shared/ui/Tooltip";
   import { calendarReasonText, oauthReasonText, reasonText } from "../lib/text";
 
   let {
@@ -32,27 +49,40 @@
     calendar = null,
     name,
     message = null,
+    failed = true,
     partner = true,
+    passwordLabel,
     onretry,
     onpassword,
     onsignedin,
+    trailing,
   }: {
     mail?: MailAccountV1 | null;
     calendar?: CalendarAccountV1 | null;
     /** The account's name, for the buttons' accessible names. */
     name: string;
-    /** The failure line; `null` shows the buttons alone. */
+    /** The status line while the sign-in failed; `null` shows none. */
     message?: string | null;
+    /** Native code reports that the sign-in failed (mail or calendar). */
+    failed?: boolean;
     /** Renew the other half of the same sign-in as well. */
     partner?: boolean;
+    /**
+     * A password account's button label ("Change password"). Given, the
+     * button stays usable while the sign-in is valid.
+     */
+    passwordLabel?: string;
     /** "Try again": read the account again without changing it. */
     onretry?: () => Promise<RetryResult>;
     /** A password account: open the place where the password is typed. */
     onpassword?: () => void;
     /** Native code stored the new sign-in. */
     onsignedin?: (outcome: Extract<SignInAgainOutcome, { ok: true }>) => void;
+    /** Further actions at the end of the action row, such as Remove. */
+    trailing?: Snippet;
   } = $props();
 
+  const uid = $props.id();
   const oauth = $derived(canSignInAgain({ mail, calendar }));
   const ids = $derived([mail?.id, calendar?.id].filter((id): id is string => !!id));
   let starting = $state(false);
@@ -62,6 +92,32 @@
   // A sign-in started before this view was mounted (the page was left for the
   // provider's tab) still shows as waiting.
   const waiting = $derived(starting || ids.some((id) => signingInAgain(id)));
+
+  // A new failure after a finished sign-in is news: it replaces "Signed in again".
+  let wasFailed = $state(false);
+  $effect.pre(() => {
+    const now = failed;
+    if (now && !untrack(() => wasFailed)) done = false;
+    wasFailed = now;
+  });
+
+  const showPassword = $derived(!oauth && onpassword !== undefined);
+  const changesPassword = $derived(showPassword && passwordLabel !== undefined);
+  // Locked while the sign-in is valid (DEC-085); a new password may always be typed.
+  const locked = $derived(!failed && !changesPassword);
+  const phase = $derived(
+    problem !== null
+      ? "problem"
+      : waiting
+        ? "waiting"
+        : retrying
+          ? "retrying"
+          : done
+            ? "done"
+            : failed
+              ? "failed"
+              : "current",
+  );
 
   function failureText(failure: SignInAgainFailure): string {
     switch (failure.side) {
@@ -80,6 +136,7 @@
   }
 
   async function signIn() {
+    if (locked) return;
     problem = null;
     done = false;
     if (!oauth) {
@@ -115,70 +172,92 @@
       retrying = false;
     }
   }
-
-  const showPassword = $derived(!oauth && onpassword !== undefined);
 </script>
 
 <div class="sign-in-again" role="group" aria-label={name}>
-  <!-- Every text takes the same cell: the tallest decides the height, so a
-       change of text never moves what follows. -->
-  <div class="texts" aria-live="polite">
-    {#if message !== null}
-      <p class="text" class:shown={!waiting && !retrying && problem === null && !done}>
-        {message}
-      </p>
-    {/if}
-    <p class="text calm" class:shown={waiting}>{m.mail_oauth_signing_in()}</p>
-    <p class="text calm" class:shown={retrying}>{m.mail_loading()}</p>
-    <p class="text calm" class:shown={done && !waiting && !retrying && problem === null}>
-      {m.accounts_signed_in_again()}
-    </p>
-    {#if problem !== null}
-      <p class="text problem shown" role="alert">{problem}</p>
-    {/if}
-  </div>
-  <div class="actions">
-    {#if oauth || showPassword}
-      <!-- Busy without the pending dots: they would widen the button and
-           rewrap the row; the text slot says what is happening. -->
-      <Button
-        size="compact"
-        disabled={waiting || retrying}
-        aria-label={m.accounts_sign_in_again_for({ name })}
-        onclick={() => void signIn()}>{m.accounts_sign_in_again()}</Button
-      >
-    {/if}
-    {#if oauth || onretry}
-      <!-- Cancel and Try again share one cell sized for the wider, so the
-           swap while the browser waits never rewraps the row. -->
-      <span class="swap">
-        {#if oauth}
-          <span class="slot" class:shown={waiting}>
-            <Button size="compact" variant="ghost" onclick={cancelSignInAgain}
-              >{m.mail_oauth_cancel()}</Button
+  <div class="layout">
+    <!-- Every text takes the same cell: the tallest present decides the
+         height, so a change of state never moves what follows. The texts
+         are short on purpose, so the cell holds no empty lines. -->
+    <div class="texts" id={`${uid}-status`} aria-live="polite">
+      {#if failed && message !== null}
+        <p class="text" class:shown={phase === "failed"}>{message}</p>
+      {/if}
+      {#if !failed}
+        <p class="text calm" class:shown={phase === "current"}>{m.accounts_sign_in_current()}</p>
+      {/if}
+      <p class="text calm" class:shown={phase === "waiting"}>{m.mail_oauth_signing_in()}</p>
+      <p class="text calm" class:shown={phase === "retrying"}>{m.mail_loading()}</p>
+      <p class="text calm" class:shown={phase === "done"}>{m.accounts_signed_in_again()}</p>
+      {#if problem !== null}
+        <p class="text problem shown" role="alert">{problem}</p>
+      {/if}
+    </div>
+    <div class="actions">
+      {#if oauth || showPassword}
+        <!-- Busy without the pending dots: they would widen the button and
+             rewrap the row; the status line says what is happening. Lit only
+             while something needs doing. -->
+        <Button
+          size="compact"
+          variant={failed ? "primary" : "secondary"}
+          disabled={locked || waiting || retrying}
+          aria-label={changesPassword ? undefined : m.accounts_sign_in_again_for({ name })}
+          aria-describedby={`${uid}-status`}
+          onclick={() => void signIn()}
+          >{changesPassword ? passwordLabel : m.accounts_sign_in_again()}</Button
+        >
+      {/if}
+      {#if oauth || onretry}
+        <!-- Cancel and Try again share one cell sized for the wider, so the
+             swap while the browser waits never rewraps the row. -->
+        <span class="swap">
+          {#if oauth}
+            <span class="slot" class:shown={waiting} use:tooltip={{ label: m.mail_oauth_cancel() }}>
+              <Button size="compact" class="sign-in-secondary" onclick={cancelSignInAgain}
+                ><span class="glyph" aria-hidden="true"><Icon icon={Cancel01Icon} size={14} /></span
+                ><span class="word">{m.mail_oauth_cancel()}</span></Button
+              >
+            </span>
+          {/if}
+          {#if onretry}
+            <span
+              class="slot"
+              class:shown={!waiting && failed}
+              use:tooltip={{ label: m.mail_retry() }}
             >
-          </span>
-        {/if}
-        {#if onretry}
-          <span class="slot" class:shown={!waiting}>
-            <Button
-              size="compact"
-              variant="ghost"
-              disabled={retrying}
-              aria-label={m.accounts_sign_in_retry_for({ name })}
-              onclick={() => void retry()}>{m.mail_retry()}</Button
-            >
-          </span>
-        {/if}
-      </span>
-    {/if}
+              <Button
+                size="compact"
+                class="sign-in-secondary"
+                disabled={retrying}
+                aria-label={m.accounts_sign_in_retry_for({ name })}
+                onclick={() => void retry()}
+                ><span class="glyph" aria-hidden="true"
+                  ><Icon icon={Refresh01Icon} size={14} /></span
+                ><span class="word">{m.mail_retry()}</span></Button
+              >
+            </span>
+          {/if}
+        </span>
+      {/if}
+      {#if trailing}
+        <span class="trailing">{@render trailing()}</span>
+      {/if}
+    </div>
   </div>
 </div>
 
 <style>
+  /* The block is its own size container: the sidebars are narrow, Settings
+     is not, and the secondary action fits each without a second layout. */
   .sign-in-again {
+    container: sign-in-again / inline-size;
+    min-inline-size: 0;
+  }
+
+  .layout {
     display: grid;
-    gap: 4px;
+    gap: 6px;
     min-inline-size: 0;
   }
 
@@ -192,6 +271,7 @@
     margin: 0;
     color: var(--color-danger);
     font-size: var(--text-label);
+    line-height: 16px;
     overflow-wrap: anywhere;
     visibility: hidden;
   }
@@ -204,6 +284,7 @@
     visibility: visible;
   }
 
+  /* One row, one start edge, one control height. */
   .actions {
     display: flex;
     flex-wrap: wrap;
@@ -224,5 +305,39 @@
 
   .slot.shown {
     visibility: visible;
+  }
+
+  .glyph {
+    display: none;
+  }
+
+  .trailing {
+    display: inline-flex;
+    gap: 6px;
+    margin-inline-start: auto;
+  }
+
+  /* Too narrow for two worded buttons in German or Russian: the secondary
+     action keeps its glyph, its name (for assistive technology) and its
+     tooltip, at the same control height. */
+  @container sign-in-again (max-width: 299px) {
+    .swap :global(.sign-in-secondary) {
+      position: relative;
+      inline-size: var(--control-height);
+      padding: 0;
+    }
+
+    .glyph {
+      display: inline-flex;
+    }
+
+    .word {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
 </style>

@@ -50,6 +50,11 @@ export class AccountDirectory {
   changeFault = $state<DirectoryFault | null>(null);
   /** A change is in flight, so the list does not offer a second one. */
   changing = $state(false);
+  /**
+   * Calendar accounts whose server refused the sign-in (T-779), as native
+   * code reports them; a mailbox carries its own `sign_in_failed`.
+   */
+  refusedCalendars = $state.raw<readonly string[]>([]);
   private generation = 0;
   private stops: (() => void)[] = [];
 
@@ -76,11 +81,16 @@ export class AccountDirectory {
   async load() {
     const generation = this.generation;
     if (this.state !== "ready") this.state = "loading";
-    const [mail, calendars] = await Promise.all([
+    const calendarOn = preferences.enabled("calendar");
+    const [mail, calendars, refused] = await Promise.all([
       preferences.enabled("mail") ? ask(() => commands.mailAccounts()) : null,
-      preferences.enabled("calendar") ? ask(() => commands.calendarAccounts()) : null,
+      calendarOn ? ask(() => commands.calendarAccounts()) : null,
+      calendarOn ? ask(() => commands.calendarSignInFailed()) : null,
     ]);
     if (generation !== this.generation) return;
+    // The sign-in marks are extra: a failed read keeps the last ones.
+    if (refused?.ok) this.refusedCalendars = refused.value;
+    else if (refused === null) this.refusedCalendars = [];
     if (mail?.ok) this.mail = mail.value;
     else if (mail === null) this.mail = [];
     this.mailFault = mail && !mail.ok ? { side: "mail", error: mail.error } : null;
@@ -94,6 +104,17 @@ export class AccountDirectory {
       failed && this.state !== "ready" && this.mail.length + this.calendars.length === 0
         ? "failed"
         : "ready";
+  }
+
+  /**
+   * Native code reports that the entry's sign-in failed, for its mailbox or
+   * its calendar (T-790): only then is "Sign in again" offered.
+   */
+  signInFailed(entry: AccountEntry): boolean {
+    return (
+      entry.mail?.sign_in_failed === true ||
+      (entry.calendar !== null && this.refusedCalendars.includes(entry.calendar.id))
+    );
   }
 
   /** Removes the mailbox of an entry (its cached mail goes with it). */
@@ -136,6 +157,7 @@ export class AccountDirectory {
     this.stops = [];
     this.mail = [];
     this.calendars = [];
+    this.refusedCalendars = [];
     this.state = "idle";
   }
 }

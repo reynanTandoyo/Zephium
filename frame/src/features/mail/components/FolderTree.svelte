@@ -497,12 +497,14 @@
       {/if}
       <div class="folders" id={listId} hidden={collapsed}>
         {#if account.sign_in_failed}
-          <!-- Sign in again and Try again sit beside the message (T-779, DEC-081). -->
+          <!-- Sign in again and Try again sit under the account's name
+               (T-779, DEC-081): status and actions on the folder icons'
+               start edge, both actions in one row (T-789). -->
           <div class="failed-sign-in">
             <SignInAgain
               mail={account}
               name={account.display_name || account.email}
-              message={m.mail_sign_in_failed()}
+              message={m.accounts_sign_in_failed()}
               onretry={() => retrySignIn(account.id)}
               onpassword={onpassword ? () => onpassword(account) : undefined}
               onsignedin={(outcome) => {
@@ -770,8 +772,10 @@
     font-size: var(--text-label);
   }
 
+  /* The folder rows' inset, so the status line and the buttons share the
+     start edge of the folder icons and the account's chevron above. */
   .failed-sign-in {
-    padding: 2px 10px 6px;
+    padding: 4px 10px 8px;
     min-inline-size: 0;
   }
 

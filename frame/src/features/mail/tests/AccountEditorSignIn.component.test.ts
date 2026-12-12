@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { disposeAllMailStores, MailStore, passwordRequest } from "$domain/mail";
 import type { MailAccountV1 } from "$shared/ipc/bindings";
 import MailSettings from "../components/MailSettings.svelte";
+import { accountSections } from "../lib/settings-sections.svelte";
 import { account, failed, ok } from "./fixtures";
 
 // T-779: Settings > Mail gives each account a real way to sign in again. A
@@ -35,17 +36,20 @@ vi.mock("$shared/ipc/bindings", async () => {
 
 afterEach(() => {
   disposeAllMailStores();
+  accountSections.reset();
   passwordRequest.take(account.id);
   for (const mock of Object.values(native)) mock.mockReset();
 });
 
-async function shown(acct: MailAccountV1) {
+async function shown(acct: MailAccountV1, open = true) {
   native.rules.mockResolvedValue(ok([]));
   native.calendarAccounts.mockResolvedValue(ok([]));
   const store = new MailStore();
   store.accounts = [acct];
   render(MailSettings, { store, onadd: vi.fn(), onback: vi.fn() });
   await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
+  // The account's section starts closed (T-791); its header opens it.
+  if (open) document.querySelector<HTMLButtonElement>("li.account .toggle")!.click();
   return store;
 }
 
@@ -80,11 +84,13 @@ test("a refused password says why and is not shown as saved", async () => {
   await expect.element(passwordBox()).toHaveValue("");
 });
 
-test("Mail's Sign in again on a password account opens and focuses the field", async () => {
+test("Mail's Sign in again on a password account opens its closed section and focuses the field", async () => {
   passwordRequest.ask(account.id);
-  await shown({ ...account, sign_in_failed: true });
+  await shown({ ...account, sign_in_failed: true }, false);
   await expect.element(passwordBox()).toHaveFocus();
   expect(passwordRequest.current()).toBeNull();
+  expect(accountSections.isOpen(account.id)).toBe(true);
+  expect(document.querySelector("li.account .toggle")!.getAttribute("aria-expanded")).toBe("true");
 });
 
 test("a Google account signs in again with its provider instead of a password", async () => {
@@ -113,4 +119,18 @@ test("a Google account signs in again with its provider instead of a password", 
     expect.objectContaining({ id: google.id, password: null, oauth_grant: "h1" }),
   );
   expect(store.accounts[0]!.sign_in_failed).toBe(false);
+});
+
+test("a Google account whose sign-in is valid keeps Sign in again locked", async () => {
+  const google: MailAccountV1 = {
+    ...account,
+    email: "me@gmail.com",
+    oauth: { provider: "google", client_id: "123-abc.apps.googleusercontent.com", tenant: null },
+  };
+  await shown(google);
+  const button = page.getByRole("button", { name: "Sign in again to me@gmail.com" });
+  await expect.element(button).toBeDisabled();
+  await expect.element(page.getByText("Your sign-in is up to date.")).toBeVisible();
+  (button.element() as HTMLButtonElement).click();
+  expect(native.signIn).not.toHaveBeenCalled();
 });
