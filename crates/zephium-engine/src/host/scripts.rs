@@ -631,6 +631,11 @@ const WINDOWS_PASSKEY_UPGRADE_GUARD_JS: &str = r#"(() => {
   }
 })();"#;
 
+// Fork (T-780, DEC-082): on Windows no page or extension fallback reaches
+// WebView2's own WebAuthn, which opens the modal Windows passkey dialog.
+#[cfg(any(target_os = "windows", test))]
+const WINDOWS_NATIVE_PASSKEY_GUARD_JS: &str = include_str!("passkey_guard_windows.js");
+
 fn style_script(style: &UserStyle) -> UserScript {
     // WebView2 runs document-start scripts before <html> exists; WebKit does
     // not. The observer path injects the instant the root appears.
@@ -685,7 +690,7 @@ struct ProtectedScriptSpec {
 }
 
 const PROTECTED_SCRIPT_SPECS: [ProtectedScriptSpec;
-    3 + cfg!(not(target_os = "macos")) as usize + 2 * cfg!(target_os = "windows") as usize] = [
+    3 + cfg!(not(target_os = "macos")) as usize + 3 * cfg!(target_os = "windows") as usize] = [
     ProtectedScriptSpec {
         id: 6,
         source: CONTENT_STYLE_JS,
@@ -721,6 +726,14 @@ const PROTECTED_SCRIPT_SPECS: [ProtectedScriptSpec;
     ProtectedScriptSpec {
         id: 7,
         source: WINDOWS_PASSKEY_UPGRADE_GUARD_JS,
+        all_frames: true,
+    },
+    // Fork (T-780): after the upgrade guard, so it wraps it; before any
+    // extension content script, so a manager's browser fallback is this.
+    #[cfg(target_os = "windows")]
+    ProtectedScriptSpec {
+        id: 8,
+        source: WINDOWS_NATIVE_PASSKEY_GUARD_JS,
         all_frames: true,
     },
 ];
@@ -1073,6 +1086,10 @@ impl EngineHost {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = shortcuts;
     }
 }
+
+#[cfg(test)]
+#[path = "passkey_guard_windows_tests.rs"]
+mod passkey_guard_windows_tests;
 
 #[cfg(test)]
 mod tests {
