@@ -3976,6 +3976,7 @@
   "mail_search_all_folders": "Todas las carpetas",
   "mail_search_operators": "También: from:, to:, subject:, has:attachment, before:AAAA-MM-DD, after:AAAA-MM-DD",
   "mail_search_empty": "No se encontró nada",
+  "mail_search_progress": "Buscando en las carpetas… {done}/{total}",
   "mail_search_filter": "Filtrar búsqueda",
   "mail_search_filter_count": "Filtrar búsqueda, {count} activos",
   "mail_search_filter_from": "De",

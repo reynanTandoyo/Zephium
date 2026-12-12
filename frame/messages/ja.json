@@ -3976,6 +3976,7 @@
   "mail_search_all_folders": "すべてのフォルダー",
   "mail_search_operators": "使用可能: from:、to:、subject:、has:attachment、before:YYYY-MM-DD、after:YYYY-MM-DD",
   "mail_search_empty": "見つかりませんでした",
+  "mail_search_progress": "フォルダーを検索中… {done}/{total}",
   "mail_search_filter": "検索を絞り込む",
   "mail_search_filter_count": "検索を絞り込む（{count} 件オン）",
   "mail_search_filter_from": "差出人",

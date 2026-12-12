@@ -3976,6 +3976,7 @@
   "mail_search_all_folders": "Alle Ordner",
   "mail_search_operators": "Auch: from:, to:, subject:, has:attachment, before:JJJJ-MM-TT, after:JJJJ-MM-TT",
   "mail_search_empty": "Nichts gefunden",
+  "mail_search_progress": "Ordner werden durchsucht … {done}/{total}",
   "mail_search_filter": "Suche filtern",
   "mail_search_filter_count": "Suche filtern, {count} aktiv",
   "mail_search_filter_from": "Von",

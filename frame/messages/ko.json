@@ -3976,6 +3976,7 @@
   "mail_search_all_folders": "모든 폴더",
   "mail_search_operators": "사용 가능: from:, to:, subject:, has:attachment, before:YYYY-MM-DD, after:YYYY-MM-DD",
   "mail_search_empty": "결과가 없습니다",
+  "mail_search_progress": "폴더 검색 중… {done}/{total}",
   "mail_search_filter": "검색 필터",
   "mail_search_filter_count": "검색 필터, {count}개 사용 중",
   "mail_search_filter_from": "보낸 사람",

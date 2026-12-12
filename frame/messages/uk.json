@@ -3976,6 +3976,7 @@
   "mail_search_all_folders": "Усі теки",
   "mail_search_operators": "Також: from:, to:, subject:, has:attachment, before:РРРР-ММ-ДД, after:РРРР-ММ-ДД",
   "mail_search_empty": "Нічого не знайдено",
+  "mail_search_progress": "Пошук у теках… {done}/{total}",
   "mail_search_filter": "Фільтр пошуку",
   "mail_search_filter_count": "Фільтр пошуку, увімкнено: {count}",
   "mail_search_filter_from": "Від",

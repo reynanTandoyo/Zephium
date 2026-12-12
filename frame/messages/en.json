@@ -4062,6 +4062,7 @@
   "mail_search_all_folders": "All folders",
   "mail_search_operators": "Also: from:, to:, subject:, has:attachment, before:YYYY-MM-DD, after:YYYY-MM-DD",
   "mail_search_empty": "Nothing found",
+  "mail_search_progress": "Searching folders… {done}/{total}",
   "mail_search_filter": "Filter search",
   "mail_search_filter_count": "Filter search, {count} on",
   "mail_search_filter_from": "From",

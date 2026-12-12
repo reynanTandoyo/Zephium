@@ -3976,6 +3976,7 @@
   "mail_search_all_folders": "所有文件夹",
   "mail_search_operators": "还可用：from:、to:、subject:、has:attachment、before:YYYY-MM-DD、after:YYYY-MM-DD",
   "mail_search_empty": "未找到任何内容",
+  "mail_search_progress": "正在搜索文件夹… {done}/{total}",
   "mail_search_filter": "筛选搜索",
   "mail_search_filter_count": "筛选搜索，已开启 {count} 项",
   "mail_search_filter_from": "发件人",

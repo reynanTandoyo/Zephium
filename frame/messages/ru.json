@@ -3976,6 +3976,7 @@
   "mail_search_all_folders": "Все папки",
   "mail_search_operators": "Также: from:, to:, subject:, has:attachment, before:ГГГГ-ММ-ДД, after:ГГГГ-ММ-ДД",
   "mail_search_empty": "Ничего не найдено",
+  "mail_search_progress": "Поиск в папках… {done}/{total}",
   "mail_search_filter": "Фильтр поиска",
   "mail_search_filter_count": "Фильтр поиска, включено: {count}",
   "mail_search_filter_from": "От",
