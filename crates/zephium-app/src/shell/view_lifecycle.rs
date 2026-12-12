@@ -66,6 +66,11 @@ type NotificationReplies = std::sync::Arc<
     std::sync::Mutex<std::collections::HashMap<ProfileId, (u64, Option<NotificationOrigins>)>>,
 >;
 
+// Fork (T-772): a native read unanswered this long is lost and may be asked
+// again; at most this many lost reads per profile await a late answer.
+const NOTIFICATION_PENDING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+const MAX_LOST_NOTIFICATION_READS: u8 = 4;
+
 struct NotificationObservation {
     request: u64,
     private: bool,
@@ -73,6 +78,18 @@ struct NotificationObservation {
     valid: bool,
     checked: Option<std::time::Instant>,
     allowed: Option<NotificationOrigins>,
+    /// Fork (T-772): when the pending read was asked, and how many reads
+    /// were given up as lost since the last answer.
+    asked: std::time::Instant,
+    lost: u8,
+}
+
+/// Fork (T-772): a profile's sleep gate as last logged.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NotificationGate {
+    Read(usize),
+    Unreadable,
+    Lost,
 }
 
 #[derive(Default)]
@@ -81,8 +98,52 @@ struct NotificationSleepState {
     next: u64,
     profiles: std::collections::HashMap<ProfileId, NotificationObservation>,
     replies: NotificationReplies,
+    /// Fork (T-772): the gate last logged per profile.
+    logged: std::collections::HashMap<ProfileId, NotificationGate>,
 }
 impl NotificationSleepState {
+    /// Fork (T-772): whether `profile`'s pending read is lost, so `begin`
+    /// replaces it.
+    fn read_lost(&self, profile: ProfileId, now: std::time::Instant) -> bool {
+        self.profiles.get(&profile).is_some_and(|observation| {
+            observation.pending
+                && observation.lost < MAX_LOST_NOTIFICATION_READS
+                && now.saturating_duration_since(observation.asked) >= NOTIFICATION_PENDING_TIMEOUT
+        })
+    }
+
+    /// Fork (T-772): the gate an answered, current read gives `profile`;
+    /// none while a read is still out.
+    fn gate(&self, profile: ProfileId) -> Option<NotificationGate> {
+        self.profiles
+            .get(&profile)
+            .filter(|observation| {
+                !observation.pending && observation.valid && observation.checked.is_some()
+            })
+            .map(|observation| match &observation.allowed {
+                Some(allowed) => NotificationGate::Read(allowed.len()),
+                None => NotificationGate::Unreadable,
+            })
+    }
+
+    /// Fork (T-772): logs `gate` once per change for `profile`.
+    fn note(&mut self, profile: ProfileId, gate: NotificationGate) {
+        if self.logged.insert(profile, gate) == Some(gate) {
+            return;
+        }
+        match gate {
+            NotificationGate::Read(allowed) => {
+                crate::diagnostic!("sleep: notification permissions read ({allowed} allowed)")
+            }
+            NotificationGate::Unreadable => {
+                crate::diagnostic!("sleep: notification permissions unreadable; pages stay awake")
+            }
+            NotificationGate::Lost => crate::diagnostic!(
+                "sleep: notification permissions read pending too long; asking again"
+            ),
+        }
+    }
+
     fn invalidate(&mut self, profile: ProfileId) {
         if let Some(observation) = self.profiles.get_mut(&profile) {
             observation.valid = false;
@@ -115,6 +176,7 @@ impl NotificationSleepState {
                 .filter(|observation| observation.request == request && observation.pending)
             {
                 observation.pending = false;
+                observation.lost = 0;
                 if observation.valid && live.contains(&profile) {
                     observation.allowed = allowed.or_else(|| {
                         observation
@@ -129,13 +191,25 @@ impl NotificationSleepState {
         // retirement. They cannot be replaced around an unknown callback.
         self.profiles
             .retain(|profile, observation| live.contains(profile) || observation.pending);
+        let profiles = &self.profiles;
+        self.logged
+            .retain(|profile, _| profiles.contains_key(profile));
     }
     fn begin(&mut self, profile: ProfileId, private: bool, now: std::time::Instant) -> Option<u64> {
         if !self.native {
             return None;
         }
+        // Fork (T-772): a read that never answers would otherwise keep every
+        // page of the profile awake for the whole session. Replacing it is
+        // safe: its late reply carries an older request number, which
+        // `reconcile` ignores and the reply buffer never lets overwrite a
+        // newer one; the profile keeps its one slot here and in the reply
+        // buffer, so the profile bound is unchanged; and at most
+        // MAX_LOST_NOTIFICATION_READS lost callbacks per profile stay
+        // outstanding before it waits again as before.
+        let lost = self.read_lost(profile, now);
         if let Some(observation) = self.profiles.get(&profile) {
-            if observation.pending
+            if (observation.pending && !lost)
                 || observation.checked.is_some_and(|checked| {
                     now.saturating_duration_since(checked) < NOTIFICATION_REFRESH
                 })
@@ -150,9 +224,11 @@ impl NotificationSleepState {
             return None;
         };
         self.next = request;
-        let (checked, allowed) = self
-            .profiles
-            .remove(&profile)
+        let prior = self.profiles.remove(&profile);
+        let lost_reads = prior.as_ref().map_or(0, |observation| {
+            observation.lost + u8::from(observation.pending)
+        });
+        let (checked, allowed) = prior
             .filter(|observation| observation.valid || observation.private)
             .map_or((None, None), |observation| {
                 (observation.checked, observation.allowed)
@@ -166,6 +242,8 @@ impl NotificationSleepState {
                 valid: true,
                 checked,
                 allowed,
+                asked: now,
+                lost: lost_reads,
             },
         );
         Some(request)
@@ -488,6 +566,11 @@ impl Shell {
         self.residency.notifications.reconcile(&live, now);
         for profile in &live {
             let private = self.incognito_profile(*profile);
+            if self.residency.notifications.read_lost(*profile, now) {
+                self.residency
+                    .notifications
+                    .note(*profile, NotificationGate::Lost);
+            }
             let Some(request) = self.residency.notifications.begin(*profile, private, now) else {
                 continue;
             };
@@ -534,6 +617,11 @@ impl Shell {
         }
         // A synchronous native/fake answer can be used in this same pass.
         self.residency.notifications.reconcile(&live, now);
+        for profile in live {
+            if let Some(gate) = self.residency.notifications.gate(profile) {
+                self.residency.notifications.note(profile, gate);
+            }
+        }
     }
 
     fn notification_kept_awake(&self, id: ItemId, established: bool) -> bool {
@@ -1059,6 +1147,10 @@ impl Shell {
             .symmetric_difference(&self.residency.frozen)
             .copied()
             .collect();
+        // Fork (T-772): a count only, once per change.
+        if frozen.len() != self.residency.frozen.len() {
+            crate::diagnostic!("sleep: {} tabs frozen", frozen.len());
+        }
         self.residency.frozen = frozen;
         for id in changed {
             if self.items.tab(id).is_some() {
@@ -1759,5 +1851,81 @@ mod notification_sleep_tests {
         );
         state.next = u64::MAX;
         assert!(state.begin(ProfileId::from(999), false, now).is_none());
+    }
+
+    // Fork (T-772)
+    #[test]
+    fn a_read_that_never_answers_is_asked_again_and_its_late_reply_is_ignored() {
+        let now = std::time::Instant::now();
+        let profile = ProfileId::from(1);
+        let live = std::collections::HashSet::from([profile]);
+        let origin =
+            zephium_core::permissions::PageOrigin::parse_exact("https://mail.example").unwrap();
+        let mut state = NotificationSleepState {
+            native: true,
+            ..Default::default()
+        };
+        let lost = state.begin(profile, false, now).unwrap();
+        let soon = now + NOTIFICATION_PENDING_TIMEOUT / 2;
+        state.reconcile(&live, soon);
+        assert!(
+            state.begin(profile, false, soon).is_none(),
+            "a read still within its time keeps its reservation"
+        );
+        let late = now + NOTIFICATION_PENDING_TIMEOUT;
+        state.reconcile(&live, late);
+        assert!(state.read_lost(profile, late));
+        let retry = state
+            .begin(profile, false, late)
+            .expect("a lost read is asked again");
+        assert_ne!(lost, retry);
+        assert_eq!(state.profiles.len(), 1, "the profile keeps one slot");
+        // The lost read answers late with a list that would wake the page.
+        state.replies.lock().unwrap().insert(
+            profile,
+            (
+                lost,
+                Some(std::collections::HashSet::from([origin.clone()])),
+            ),
+        );
+        state.reconcile(&live, late);
+        assert!(state.profiles[&profile].pending, "a stale reply is ignored");
+        assert!(state.keeps_awake(profile, Some(&origin), false));
+        state
+            .replies
+            .lock()
+            .unwrap()
+            .insert(profile, (retry, Some(Default::default())));
+        state.reconcile(&live, late);
+        assert!(
+            !state.keeps_awake(profile, Some(&origin), false),
+            "the retry's answer lets the page sleep"
+        );
+        assert!(state.gate(profile) == Some(NotificationGate::Read(0)));
+        assert_eq!(state.profiles[&profile].lost, 0);
+    }
+
+    // Fork (T-772)
+    #[test]
+    fn lost_reads_per_profile_stay_bounded() {
+        let mut now = std::time::Instant::now();
+        let profile = ProfileId::from(1);
+        let live = std::collections::HashSet::from([profile]);
+        let mut state = NotificationSleepState {
+            native: true,
+            ..Default::default()
+        };
+        assert!(state.begin(profile, false, now).is_some());
+        for _ in 0..MAX_LOST_NOTIFICATION_READS {
+            now += NOTIFICATION_PENDING_TIMEOUT;
+            state.reconcile(&live, now);
+            assert!(state.begin(profile, false, now).is_some());
+        }
+        now += NOTIFICATION_PENDING_TIMEOUT;
+        assert!(!state.read_lost(profile, now));
+        assert!(
+            state.begin(profile, false, now).is_none(),
+            "past the cap the profile waits for an answer as before"
+        );
     }
 }
