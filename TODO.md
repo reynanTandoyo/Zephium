@@ -14370,15 +14370,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): done — Mode toggle is a fixed lock icon, the effort cell keeps the width of its longest level, the shown chat tab is scrolled into view when the strip changes, Escape on the context popup is stopped there (90f9d69b5, 44021915c). Live on the installed batch17 build: Claude Code Sonnet + Medium show whole at the default panel width; New chat brought the new tab into view; with the context popup open Escape closed only the popup. Found alongside: T-797 (compaction point above the model window).
 
 ### T-784 · Tools menu: the Bookmarks shortcut (Ctrl+Shift+O) is cut off at the menu's right edge
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 1 · type: bug · area: frame
 - milestone: T-788
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
 - note (2026-12-12, reynan-claude): QA 2026-12-12: Tools menu (person button at the bottom of the Browse sidebar) shows 'Bookmarks Ctrl+Shift+(' with the shortcut cut off at the menu's right edge at the default sidebar width; the other rows fit.
 - note (2026-12-12, reynan-claude): QA 2026-12-12 on the installed batch17 build (agent): the shortcut Ctrl+Shift+O now shows in full, but the label is cut to 'Bookm...' at the default 220 px sidebar (Tools menu ~190 px wide). Not done: every item and its shortcut must show whole, e.g. let the menu grow past the sidebar edge to fit its longest row (it is a popover), or put shortcuts in a quieter narrower style; check de/ru (longer labels) and the narrowest sidebar.
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): Tools menu shows each shortcut on its own line under the label; Bookmarks Ctrl+Shift+O whole, nothing cut off.
 
 ### T-785 · Stop a hidden tab flipping between asleep and awake every 30 seconds on Windows
 - status: done
@@ -14441,12 +14441,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Lay the block out as one aligned unit under the account header: status text and actions on the folder rows' left edge, the two actions side by side in one row (primary + secondary, same height, same button family from shared/ui), no empty reserved gap; the waiting state swaps only the text and the secondary action in place. Follow DEC-022 and docs/fork-ui-rules.md: switching between failed, waiting and signed-in must not push or jiggle the folder rows below more than the block's own appearance/disappearance; long text wraps inside the sidebar width; check at the default and narrowest sidebar widths and in de/ru.
 - accept: In failed and waiting states the status text and both actions start on the same left edge as the folder rows, the actions sit in one row with matching style and height, there is no empty gap, and switching states does not move the folder rows except by the block itself; component test covers both states; checked visually on the installed build.
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): No account is in a failed sign-in state, so the block cannot be shown live without breaking a real sign-in; component tests cover both states. Check when a sign-in next fails.
 
 ### T-790 · Settings > Accounts: add a Sign in again button to an account's details, disabled while its sign-in is valid
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T21:56+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-788
 - summary: The account details page in Settings > Accounts gets the same Sign in again action as the Mail sidebar, locked when nothing needs fixing.
@@ -14455,13 +14454,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: Sign in again (T-779) is only reachable from the Mail sidebar when sync fails. The account details view in Settings > Accounts (reynanhenry@gmail.com, Google: Mail and Calendar switches, Remove) has no way to renew the sign-in. reynan 2026-12-12: add the Sign in again button here too, and block/lock it while the login is up to date.
 - fix: In the account details view (AccountsList.svelte) add a Sign in again button beside Remove, using the existing sign-in-again domain entry (frame/src/domain/accounts sign-in-again, IPC oauth_sign_in_again / calendar_sign_in_again; the CalDAV password request for password accounts). Enabled only when Rust reports the account's sign-in failed (mail or calendar); otherwise shown disabled with a tooltip/description that the sign-in is up to date. While a sign-in runs, show the same waiting state and a Cancel action as in Mail, in place, with no layout shift (DEC-022). Same button family and alignment as the T-789 fix. No optimistic success: the button unlocks/locks from Rust state.
 - accept: A Google or Microsoft account whose sign-in failed shows an enabled Sign in again in its Settings details and signing in clears the failure in Mail and Calendar; a working account shows it disabled with the reason; waiting and cancel work in place; component tests cover enabled, disabled and waiting; checked on the installed build.
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): Settings > Accounts > Gmail details show 'Your sign-in is up to date.' with Sign in again disabled. Failed/waiting states not reproducible live without breaking a real sign-in; covered by component tests. Accounts chunk budget fixed in e0ded75e8.
 
 ### T-791 · Mail settings: one collapsible section per account, and a clean layout for the account editor
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T21:56+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: feature · area: frame
 - milestone: T-788
 - summary: Settings > Mail shows every account fully open in one long, untidy column; give each account a collapsible header and lay out its settings properly.
@@ -14470,13 +14469,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: QA 2026-12-12 on the installed batch17 build (reynan's screenshot of Settings > Mail): every account is always fully expanded, so two accounts already make a long scrolling page. Inside a card: an empty gap under the address heading, a lone 'Sign in again' pill (Gmail) or 'Change password' pill (company account) floating above the fields, crude Up/Down text buttons for ordering (one always greyed), the signature format switch (Plain text / Markdown / HTML) in a larger font than every other control and not tied to the signature box, labels and controls of mixed sizes, and 'Save changes' / 'Remove account' squeezed together at the bottom so the destructive action sits beside the main one. reynan: 'this Mail setting is also shit ... I need a collapseable account setting per account'.
 - fix: MailSettings/AccountEditor: each account is a disclosure section. Its header row (always visible, the whole row toggles, keyboard and aria-expanded) shows the colour dot, display name, address, provider and a status badge when the sign-in failed, plus a chevron; accounts start collapsed and the open/closed state survives switching settings pages in the session. Inside, group the settings: Identity (display name + colour, one row), Signature (box with its format switch attached in the same control size), Other addresses (with its help text), Sign-in (Sign in again for OAuth accounts, locked while valid as in DEC-085 / T-790, or Change password for password accounts), then Save changes aligned right in the section's footer and Remove account separated as a danger action. Replace Up/Down with a drag handle on the header (as the Mail sidebar reorder, DEC-046) plus Move up/Move down in a keyboard-reachable menu. Use shared/ui primitives and semantic tokens, one control height and type scale; DEC-022: opening/closing animates only the section's own height, nothing else jiggles; reduced motion respected; check de/ru and the narrowest Settings width.
 - accept: Settings > Mail lists one collapsed header per account; clicking or Enter/Space opens one section without moving the others except by its own height; the inside follows the grouped layout with consistent control sizes; reorder works by drag and by keyboard; Save and Remove are clearly separated; component tests cover collapse/expand, keyboard, reorder and the sign-in states; checked on the installed build.
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): Settings > Mail lists one collapsed header per account; Tandoyo opened by keyboard (Enter) without moving the Gmail row; grouped inside (Name and colour, Signature, Other addresses, Sign-in), Remove left / Save right; order menu Move up then Move down by keyboard, section stays open, focus returns to the order button; order restored. Drag needs the real mouse (component tests). Typography follow-up T-802.
 
 ### T-792 · Ask Zephium chat lists: Archive and Delete on every chat (like Antigravity / Claude Code), and short ages (15m, 8h, 2d)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T21:56+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: feature · area: frame
 - milestone: T-788
 - summary: Every chat in Ask Zephium's lists gets Archive and Delete buttons, archived chats get their own view, and the age reads 8h instead of '8 hr. ago'.
@@ -14484,13 +14483,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: QA 2026-12-12 (reynan's screenshots): the History list on Ask Zephium's start view (Empty.svelte) only opens chats; deleting is hidden in the full History sheet (hover only) or the ... menu, and there is no archive at all. The age column reads '8 hr. ago', '22 hr. ago', which is too verbose. reynan: 'delete and archive just like antigravity app or claude code' and 'instead of 8 hr. ago ... just use 8h, or 2h, or 15m, or 2d'.
 - fix: 1) Rust (fork-owned): an archived flag per chat stored next to pin/title in the fork chat labels (ChatLabels / ChatMeta in desktop/src/page_assist.rs and its zephium-store table; bump FORK_META with a migration if a column or table is added), a typed IPC to archive/unarchive, and the chat list projection carrying archived. Delete keeps the existing store delete path (which also forgets the sandbox session). Record the fork change in a Fork change dossier finding. 2) Frame: in Empty.svelte's recent list and HistoryView.svelte rows, two always-visible quiet icon buttons at the row end, Archive (Archive01Icon) and Delete (Delete02Icon), 26 px, named 'Archive <title>' / 'Delete <title>'. Archive acts at once and shows an Undo toast; Delete keeps the two-step confirm (first click arms and turns red, 'Click again to delete'; second deletes; Escape or clicking elsewhere disarms). Archived chats leave the normal lists and open tabs, and appear under an 'Archived' filter/section in the full History with Unarchive and Delete. Share the arm/disarm logic in assist/lib, not copied. 3) Ages: one compact formatter in assist/lib used by both lists: under 1 min 'now', then '15m', '8h', '2d', '3w', then a short date (12.11.) after ~4 weeks, per DEC-072 date order; the full date and time in the title tooltip; localized unit letters through message keys. Rows never shift (DEC-022); no optimistic success: rows leave when Rust confirms.
 - accept: Each chat row in both lists has Archive and Delete; archive hides the chat (with Undo) and it is found under Archived in the full History, where Unarchive brings it back; delete needs a second click and removes the chat from lists and tabs; ages read now/15m/8h/2d/3w/date with the full date in the tooltip; archive state survives a restart; Rust tests for the store/IPC, component tests for both lists, the formatter unit-tested; checked on the installed build.
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): start-view History shows compact ages (2h, 3h, 11h) with Archive and Delete per row; archiving shows 'Archived ... Undo' (open and closed chats) and closes an open chat's tab; full History has Chats/Archived with Unarchive; Delete asks 'Click again to delete' then removes (own QA chat). Pressing Undo inside its 5 s was beyond the tool (snapshots take 2-3 s); component tests cover it. Restart persistence to recheck on the next install. Follow-ups T-803, T-804.
 
 ### T-793 · Ask Zephium: a Full mode button and a full-page version, with Side panel to go back, like the other tools
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T21:56+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: feature · area: frame
 - milestone: T-788
 - summary: Ask Zephium only exists as a side panel; give it the same Full mode / Side panel switch the other tools have.
@@ -14499,13 +14498,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: QA 2026-12-12 (reynan's screenshot): the Ask Zephium panel header has only History, New chat, ... and Close. Notes, Tasks, Time, History, Downloads and the other tools have a Full mode button that opens them as a full page and, there, a Side panel button back (DEC-053, DEC-074, DEC-075). Ask Zephium was left out on purpose (ASM-013 / T-742: it had no full mode). reynan: 'also full mode + full mode version, just like the others'.
 - fix: Add a full-page Ask Zephium destination (lazy, like the other tools' full pages) that shows the same AssistSession: chat tabs, thread, History and composer, with the thread at a readable max width centred and the chat list (History) as a left column when wide enough. In the side panel header add the Full mode button in the same place and style as ToolFrame's (tool_open_full); on the full page add the Side panel button (tool_dock_panel) that returns to the side panel. Switching keeps the same chat, draft text, scroll position and any running answer (one session, no reload, no second sandbox session). The page context chip stays tied to the tab the person came from. Follow the existing tool pattern in features/tools/ToolFrame.svelte and session/ToolDockButton.svelte rather than a new mechanism; DEC-022 for the header (no jiggle); keep AssistPanel's lazy chunk budget in mind (the full page is its own lazy chunk). Refute ASM-013 for Ask Zephium when done (Bookmarks stays without full mode unless reynan asks).
 - accept: Ask Zephium's side panel shows Full mode like the other tools; it opens Ask Zephium as a full page with the same chat, draft and running answer; the full page's Side panel button returns to the panel with nothing lost; keyboard and screen reader names match the other tools; component tests cover both switches and state kept; bundle budgets pass; checked on the installed build.
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): Full mode opens Ask Zephium as a full page with the same chat tabs and the typed draft; Side panel returns with chat and draft kept.
 
 ### T-794 · Calendar: the New event / event details side panel is a sharp-cornered strip; make it a rounded panel and tidy the editor's controls
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T21:56+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-788
 - summary: The calendar's right-hand panel (New event, event details) has square corners while every card inside it is rounded; give it the same rounded panel look and fix the mismatched controls inside.
@@ -14514,7 +14513,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: QA 2026-12-12 (reynan's screenshot, Calendar > New event): the panel column (CalendarPage.svelte .panel-column, 320 px, border-inline-start, flat var(--color-surface)) runs edge to edge with sharp corners, while the cards inside it (Title/Calendar, dates, Location/Notes, Guests) use --radius-card, so the outer container clashes with its content. Seen in the same view: the switch labels 'All day' and 'Add a Google Meet call' are in a larger font than every other label; the Guests card repeats 'Guests' and 'Add guest' as two stacked labels; the 'Add guest' button looks disabled next to an empty field; the header rule under 'New event' does not line up with the cards. reynan: 'It has sharp corner unlike the Title/Location ... with rounded corners'.
 - fix: Make the panel column a floating panel like the other side panels: inset from the window edges by the same gap the calendar grid uses, --radius-card (or the panel radius token the Mail reading pane / Ask panel use) on all corners, semantic surface and border tokens, inner scroll clipped to the radius. Keep DEC-022: the column keeps its size, position and background when switching between the hint, details and editor; only the inside changes. In EventEditor: switch labels use the same type size as other field labels; Guests shows one label with the input and Add button on one row; Add guest uses the normal secondary button state and is disabled only while the field is empty, with a clear disabled look; header spacing lines up with the cards. Same for EventDetails so details and editor match.
 - accept: The calendar side panel has rounded corners consistent with its cards and the app's other side panels in both the editor and details views; switching views does not move or resize the panel; switch labels match other labels; Guests is one tidy row; check:styles and calendar component tests pass; checked on the installed build.
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): Calendar New event and event details share one rounded panel at the same place and size; switch labels match field labels in size; Guests is one row.
 
 ### T-795 · Site panel camera/microphone choice: names cut off, raw USB IDs, unstyled native list; camera menu in Title Case
 - status: open
@@ -14528,6 +14529,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: SiteDetailsBody (T-787 section): stack each device as label over a full-width control so names have the panel's width; strip a trailing '(xxxx:xxxx)' USB id from labels (keep the id only for disambiguation when two devices share a name); show Automatic as 'Automatic' with the resolved device as secondary text under it; use the app's own Select/menu primitive from shared/ui (check AssistPanel/ToolDock budgets: the worker avoided it for budget, measure the real cost first and justify) instead of the native popup, styled with semantic tokens. Camera indicator menu: sentence case ('Stop camera', 'Stop camera and microphone', 'Mute tab') matching what is in use; accessible name uses the host only, not the full URL. DEC-022: the panel does not change width when the list opens.
 - accept: Device names show whole (no USB ids) in the site panel at its default width and in de/ru; the list matches the app's look; the camera menu is sentence case and names only what is in use; the indicator's accessible name has no full URL; component tests; checked on the installed build with the built-in camera and the phone camera listed.
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): Live 2026-12-13: camera indicator's accessible name is 'Camera for webrtc.github.io' (no full URL). The camera menu and site panel device list do not open through accessibility; needs reynan's mouse (built-in and phone camera). webrtc.github.io camera grant removed afterwards.
 
 ### T-796 · Closing Bitwarden's passkey popout tab leaves the site waiting forever (GitHub: 'Waiting for input from browser interaction')
 - status: claimed
@@ -14545,10 +14547,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): added
 
 ### T-797 · Ask Zephium context popup: 'Compacts at 500K' with 'Model holds 200K' and 'Free 472.5K' (compaction point above the model's window)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T22:10+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-app,frame/src/features/assist
 - milestone: T-788
 - summary: The context popup says the chat compacts at 500K tokens while the model only holds 200K, and counts free space against 500K; compaction must happen before the model's limit and the numbers must agree.
@@ -14556,7 +14556,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: QA 2026-12-12 on the installed batch17 build (agent): Ask Zephium, a new chat answered by Claude Code Haiku, then the model switched to Claude Code Sonnet. The context popup shows '5% 27.5K used', 'Used 27.5K', 'Free 472.5K', 'Compacts at 500K', 'Model holds 200K'. ContextMeter.svelte says Rust sends the compaction point as 'the setting, at most 85% of the model's window' (T-774), so with a 200K window it should be at most 170K and Free at most 142.5K. Either Rust clamps with a different (or unknown) window than the frame's model list (session.modelWindow(id), 200K for Claude Code Sonnet without [1m]), or it does not re-clamp after a model switch. A chat could overflow the model before Zephium compacts it.
 - fix: Find where the assist context limit (limit_tokens) is computed in Rust (zephium-app assist / page assist session; search limit_tokens) and make it use the same model-window source as the model list the frame asks (one authority in Rust), recomputed when the model changes mid-chat; when the window is unknown, use the provider's conservative default rather than the raw setting. Free = point - used. Rust tests: setting above 85% of the window is clamped; model switch from a large to a small window lowers the point; unknown window. Frame test: popup numbers consistent (point <= window, free = point - used).
 - accept: With Claude Code Sonnet (200K) the popup shows a compaction point at most 170K, Free = point - used, and the point follows a model switch; compaction triggers before the model's window; tests; checked on the installed build.
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): Claude Code Sonnet: Compacts at 170K, Model holds 200K, Free 170K; Haiku showed 500K/1M and the popup followed the switch. Model restored to Haiku.
 
 ### T-798 · Windows shows no new-mail toast
 - status: claimed
@@ -14573,10 +14575,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): added
 
 ### T-799 · Mail conversation (thread) view looks broken: redesign the chain
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T22:40+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 4 · type: bug · area: mail
 - milestone: T-788
 - summary: Reading a reply chain in Mail looks messy: the newest mail's header sits on top, the older mails are squeezed in between as one-line rows, and the body is a white box cut off with its own scroll bar.
@@ -14584,13 +14584,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: reynan 2026-12-12 (screenshot, 'Re: Meeting Minutes...'): (1) order is broken: the open message's header (From/To/Cc/Date) is at the top, then 4 older messages as plain one-line rows (name, date, run-on snippet), then the remote-images bar, then the open message's body, so header and body are split by the chain; (2) older rows have no card, avatar or separator and the open one is not marked; (3) the body is a hard white sheet edge to edge inside the dark pane, fixed height with its own scroll, cut off mid-sentence above 'Show quoted text'; (4) the To/Cc lines run full width with every address; (5) attachments: inline pictures (image.png, image001.png...) listed as attachments, Preview/Save columns not aligned because names differ in width; (6) the 'Remote images are blocked' bar and 'Links in this message (11)' row float between parts.
 - fix: One card per message in the chain, in date order, with the subject once at the top. Collapsed card: avatar/initial, sender, short date, one-line snippet, rounded and separated; the open card keeps its own header directly above its own body. Long To/Cc lists collapse to the first names + 'and N more' with expand. The body sits inside the card with rounded corners and margin, grows with its content (no inner scroll bar, the pane scrolls), quoted text toggle inside the card. Images-blocked notice and links list belong to the open card. Attachments as an aligned grid of chips (name, size, Preview, Save) and inline cid pictures used in the body are not listed as attachments. Follows docs/fork-ui-rules.md (DEC-022): opening/collapsing a message does not jiggle the pane.
 - accept: The chain from the screenshot reads top to bottom in order, each message a tidy card, the open message's header and body together, the body shown in full without an inner scroll bar, attachments aligned, inline pictures not listed; checked live in the installed app at 1240 px and narrow.
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): Meeting Minutes chain reads top to bottom as one card per message, open message header+recipients+body together, body full height with no inner scroll bar, inline signature pictures not listed; checked at 1240 px and 900 px (single pane with Back). Recipient spacing, Outlook quotes and focus ring fixed as T-801.
 
 ### T-800 · Performance: Resource preference description does not change with the choice
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T23:26+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: settings
 - milestone: T-788
 - summary: Settings > Performance > Resource preference always says 'Recent tabs stay ready; tabs using lots of memory sleep sooner', whichever of Balanced, Save memory or Keep tabs ready is picked, so the person cannot tell what each choice does.
@@ -14598,7 +14598,47 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: QA 2026-12-12 23:19 (installed batch17, T-277): switching Balanced -> Save memory left the text unchanged. Natively the choices differ (crates/zephium-app/src/shell/view_lifecycle.rs apply_setting: warm tabs 2/2/10, pressure limit 24/12/28, heavy page 256 MB after 3 min / 160 MB after 1 min / 512 MB after 10 min). catalog.ts gives one static description (pref_performance_memory_help).
 - fix: Describe the picked choice under the control (one line each, plain words, e.g. Save memory: 'Only your 2 most recent tabs stay ready; a tab using a lot of memory sleeps after 1 minute'), switching with the choice without moving the row (DEC-022). 13 locales.
 - accept: Each of the three choices shows its own one-line description in the installed app; the row keeps its height when switching.
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): Balanced, Save memory and Keep tabs ready each show their own line (256 MB/3 min, 160 MB/1 min, 10 tabs/512 MB/10 min); row height and select width unchanged. Restored to Balanced, Sleep after 30 min.
+
+### T-801 · Mail chain: To/Cc names run together ('Akim,Torsten'), Outlook's quoted names keep their quotes, and the open card's focus ring crosses the To line
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-13T00:45+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P3 · difficulty: 1 · type: bug · area: mail
+- milestone: T-788
+- why: Found in the T-799 live check on the installed build: the recipient list must read like a list and the header must not overlap its recipients.
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): Code done in cafb2d952 (unit 3/3, ReadingPane tests 39/39); live recheck on the next installer.
+
+### T-802 · Settings > Mail: the Default account and Mail on this device cards use bigger text than every other settings row
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-13T00:45+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P3 · difficulty: 1 · type: bug · area: mail
+- milestone: T-788
+- why: Found in the T-791 live check: the help text uses the body size and a bold title, where Settings rows use the label size and a medium title.
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): Code done in 39bd47e0a (MailSettings tests 24/24); live recheck on the next installer.
+
+### T-803 · Ask Zephium history: only opening an old chat moves it to the top with age 'now'
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: ai-apps
+- milestone: T-788
+- why: Seen live on the batch17 build: opening 'Reply with exactly: Fable OK' (11h) without sending anything listed it first as 'now'. Ages should follow the last message, as in Claude and ChatGPT; check where opening touches the saved time.
+- note (2026-12-13, reynan-claude): added
+
+### T-804 · Ask Zephium History: chat rows ignore the Text size setting (fixed 13px) while the Chats/Archived switch follows it, so at size 18 the switch looks oversized
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: ai-apps
+- milestone: T-788
+- why: Seen live with ui.font-size=18: HistoryView hard-codes 13px row text; the shared SegmentedControl uses --text-body. Decide whether History rows should step with the text size (type axes) or the switch stay at the panel's size; needs reynan's call.
+- note (2026-12-13, reynan-claude): added
 
 ## Done
 
