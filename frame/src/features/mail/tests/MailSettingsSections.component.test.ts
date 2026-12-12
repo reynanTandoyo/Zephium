@@ -49,7 +49,7 @@ async function shown(accounts: MailAccountV1[], width?: number) {
   native.calendarAccounts.mockResolvedValue(ok([]));
   const store = new MailStore();
   store.accounts = accounts;
-  const screen = render(MailSettings, { store, onadd: vi.fn(), embedded: true });
+  const screen = await render(MailSettings, { store, onadd: vi.fn(), embedded: true });
   if (width) screen.container.style.cssText = `inline-size:${width}px`;
   await expect.element(page.getByText(accounts[0]!.email).first()).toBeVisible();
   await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());

@@ -144,7 +144,7 @@ test("in every language, at the narrowest and the default width, no name or key 
       for (const locale of LOCALES) {
         await applyLanguage(locale);
         const { screen, stack, shelf } = await openShelf(width);
-        await expect.poll(() => whole(stack), `${locale} at ${width}`).toBe(true);
+        await vi.waitFor(() => expect(whole(stack), `${locale} at ${width}`).toBe(true));
         expect(inColumn(stack, width), `${locale} at ${width}`).toBe(true);
         expect(oneRhythm(stack), `${locale} at ${width}`).toBe(true);
         if (shelf.dataset.stacked === "true") {

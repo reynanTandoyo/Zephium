@@ -12,10 +12,14 @@ const native = vi.hoisted(() => ({
   set: vi.fn<(origin: string, kind: string, label: string | null) => Promise<boolean>>(),
 }));
 vi.mock("$domain/permissions", async () => {
-  const { deviceNames } = await vi.importActual<typeof import("$domain/permissions/media-devices")>(
-    "$domain/permissions/media-devices",
-  );
-  return { mediaDevices: { get: native.get, set: native.set, deviceNames } };
+  const actual = await vi.importActual<typeof import("$domain/permissions")>("$domain/permissions");
+  return {
+    mediaDevices: {
+      get: native.get,
+      set: native.set,
+      deviceNames: actual.mediaDevices.deviceNames,
+    },
+  };
 });
 
 const ORIGIN = "https://meet.example";
