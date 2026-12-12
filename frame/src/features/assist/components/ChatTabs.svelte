@@ -155,6 +155,7 @@
     flex: none;
     box-sizing: border-box;
     block-size: 36px;
+
     /* Ask in full centres its lane by this inset (T-793); 0 in the panel. */
     padding-inline: calc(12px + var(--assist-inset, 0px)) calc(8px + var(--assist-inset, 0px));
   }

@@ -1707,6 +1707,8 @@ async fn refresh_folders(
         }
     }
     if let Some((MailChangeKindV1::NewMail, folder, _, arrived)) = change.as_ref() {
+        // A count only, so a missing new-mail toast can be traced (T-798).
+        write_diagnostic(format_args!("mail: new_mail arrived={arrived}"));
         let old = before.iter().find(|old| old.path == *folder);
         let now = live.iter().find(|candidate| candidate.path == *folder);
         if let (Some(old), Some(now)) = (old, now) {

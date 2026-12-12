@@ -126,8 +126,7 @@ test("Guests is one label over the field and its Add button on one row (T-794)",
 
   // One visible label: the block's, which also names the field and the group.
   const visible = Array.from(block.querySelectorAll<HTMLElement>("label, span, legend")).filter(
-    (el) =>
-      el.textContent?.trim() === m.calendar_guests() && el.getBoundingClientRect().width > 1,
+    (el) => el.textContent?.trim() === m.calendar_guests() && el.getBoundingClientRect().width > 1,
   );
   expect(visible).toHaveLength(1);
   await expect.element(screen.getByRole("group", { name: m.calendar_guests() })).toBeVisible();

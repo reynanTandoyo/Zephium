@@ -673,13 +673,16 @@
     white-space: nowrap;
   }
 
-  .order-item:hover:not(:disabled),
+  .order-item:disabled {
+    opacity: 0.45;
+  }
+
   .order-item:focus-visible {
     background: var(--row-active);
   }
 
-  .order-item:disabled {
-    opacity: 0.45;
+  .order-item:hover:not(:disabled) {
+    background: var(--row-active);
   }
 
   .chevron {

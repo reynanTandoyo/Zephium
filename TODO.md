@@ -14564,6 +14564,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A new mail arriving while Zephium is not on Mail in front shows one Windows toast; zephium.log shows the request.
 - note (2026-12-12, reynan-claude): added
 
+### T-799 · Mail conversation (thread) view looks broken: redesign the chain
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T22:40+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P1 · difficulty: 4 · type: bug · area: mail
+- milestone: T-788
+- summary: Reading a reply chain in Mail looks messy: the newest mail's header sits on top, the older mails are squeezed in between as one-line rows, and the body is a white box cut off with its own scroll bar.
+- files: frame/src/features/mail/components/ReadingPane.svelte
+- problem: reynan 2026-12-12 (screenshot, 'Re: Meeting Minutes...'): (1) order is broken: the open message's header (From/To/Cc/Date) is at the top, then 4 older messages as plain one-line rows (name, date, run-on snippet), then the remote-images bar, then the open message's body, so header and body are split by the chain; (2) older rows have no card, avatar or separator and the open one is not marked; (3) the body is a hard white sheet edge to edge inside the dark pane, fixed height with its own scroll, cut off mid-sentence above 'Show quoted text'; (4) the To/Cc lines run full width with every address; (5) attachments: inline pictures (image.png, image001.png...) listed as attachments, Preview/Save columns not aligned because names differ in width; (6) the 'Remote images are blocked' bar and 'Links in this message (11)' row float between parts.
+- fix: One card per message in the chain, in date order, with the subject once at the top. Collapsed card: avatar/initial, sender, short date, one-line snippet, rounded and separated; the open card keeps its own header directly above its own body. Long To/Cc lists collapse to the first names + 'and N more' with expand. The body sits inside the card with rounded corners and margin, grows with its content (no inner scroll bar, the pane scrolls), quoted text toggle inside the card. Images-blocked notice and links list belong to the open card. Attachments as an aligned grid of chips (name, size, Preview, Save) and inline cid pictures used in the body are not listed as attachments. Follows docs/fork-ui-rules.md (DEC-022): opening/collapsing a message does not jiggle the pane.
+- accept: The chain from the screenshot reads top to bottom in order, each message a tidy card, the open message's header and body together, the body shown in full without an inner scroll bar, attachments aligned, inline pictures not listed; checked live in the installed app at 1240 px and narrow.
+- note (2026-12-12, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)

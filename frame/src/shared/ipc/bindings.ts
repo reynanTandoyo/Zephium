@@ -629,6 +629,11 @@ export const commands = {
 	/**  Pins or unpins a saved conversation; at most ten stay pinned. */
 	pageAssistPin: (space: string, conversation: string, pinned: boolean) => __TAURI_INVOKE<boolean>("page_assist_pin", { space, conversation, pinned }),
 	/**
+	 *  Archives or unarchives a saved conversation (T-792). Archiving closes its
+	 *  tab; it stays in History under Archived until unarchived or deleted.
+	 */
+	pageAssistArchive: (space: string, conversation: string, archived: boolean) => __TAURI_INVOKE<boolean>("page_assist_archive", { space, conversation, archived }),
+	/**
 	 *  Whether Python is available for the sandbox. It reveals nothing but that;
 	 *  Python is found by reading records and is never run.
 	 */
@@ -3737,7 +3742,13 @@ export type PageAssistCompactV1 = {
 /**  The context meter of the active chat. */
 export type PageAssistContextV1 = {
 	used_tokens: number,
+	/**  The compaction point: the setting, at most 85 percent of the window. */
 	limit_tokens: number,
+	/**
+	 *  The whole context window of the chat's model, from the same catalog
+	 *  entry `limit_tokens` was worked out with; absent while it is unknown.
+	 */
+	window_tokens?: number | null,
 	/**  `used_tokens` is an estimate, not a count the model reported. */
 	estimate: boolean,
 	compacting: boolean,
@@ -3948,6 +3959,8 @@ export type PageAssistPastV1 = {
 	model?: string,
 	/**  Kept at the top of the list. */
 	pinned?: boolean,
+	/**  Archived (T-792): listed only under Archived, never as an open chat. */
+	archived?: boolean,
 };
 
 export type PageAssistPauseV1 =
@@ -5062,6 +5075,10 @@ export type TabMenuContext = {
 	muted: boolean,
 	/**  The document whose camera or microphone is in use. */
 	capture: string | null,
+	/**  Fork (T-795): its camera is in use, live or muted. */
+	capture_camera: boolean,
+	/**  Fork (T-795): its microphone is in use, live or muted. */
+	capture_microphone: boolean,
 	/**
 	 *  Only what acts on the page's camera, microphone and sound, for the
 	 *  in-use indicator.

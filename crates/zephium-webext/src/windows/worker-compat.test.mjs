@@ -4,6 +4,9 @@ import {test} from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('./worker-compat.js', import.meta.url), 'utf8');
+// Values made inside the worker's context have that context's prototypes; strict
+// deepEqual compares prototypes, so they are copied into this realm first.
+const plain = value => JSON.parse(JSON.stringify(value));
 function event() {
   const listeners = new Set();
   return {listeners, addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn),
@@ -458,8 +461,8 @@ test('Bitwarden\'s closeSingleActionPopout finds the tab in its popout and remov
   assert.equal((await chrome.tabs.get(5)).windowId, 9);
   // The popout's tabs are asked for in the window the tab really stands in.
   const inPopout = await chrome.tabs.query({windowId: window.id});
-  assert.deepEqual(inPopout.map(tab => tab.id), [31]);
-  assert.deepEqual(calls.filter(([name]) => name === 'tabs.query').at(-1)[1], {windowId: 9});
+  assert.deepEqual(plain(inPopout.map(tab => tab.id)), [31]);
+  assert.deepEqual(plain(calls.filter(([name]) => name === 'tabs.query').at(-1)[1]), {windowId: 9});
   const removed = [];
   chrome.windows.onRemoved.addListener(id => removed.push(id));
   await chrome.windows.remove(tab.windowId);
@@ -476,7 +479,7 @@ test('windows.update focuses a popout by activating its tab, and real windows pa
   const updated = await chrome.windows.update(window.id, {focused: true, width: 380, height: 570});
   assert.equal(updated.id, window.id);
   assert.equal(updated.focused, true);
-  assert.deepEqual(calls.filter(([name]) => name === 'tabs.update'), [['tabs.update', 31, {active: true}]]);
+  assert.deepEqual(plain(calls.filter(([name]) => name === 'tabs.update')), [['tabs.update', 31, {active: true}]]);
   // A tab has no bounds of its own: nothing else moves.
   await chrome.windows.update(window.id, {width: 400});
   assert.equal(calls.filter(([name]) => name === 'tabs.update').length, 1);
@@ -494,7 +497,7 @@ test('windows.get, getAll and getCurrent answer for the popout and leave real wi
   assert.equal(got.id, window.id);
   assert.equal(got.type, 'popup');
   assert.equal(got.focused, true);
-  assert.deepEqual(got.tabs.map(tab => [tab.id, tab.windowId]), [[31, window.id]]);
+  assert.deepEqual(plain(got.tabs.map(tab => [tab.id, tab.windowId])), [[31, window.id]]);
   assert.equal((await chrome.windows.get(window.id)).tabs, undefined);
   let viaCallback;
   chrome.windows.get(window.id, value => viaCallback = value);
@@ -505,9 +508,9 @@ test('windows.get, getAll and getCurrent answer for the popout and leave real wi
   chrome.windows.get(9, info, callback);
   assert.deepEqual(calls.at(-1), ['windows.get', 9, info, callback]);
   const all = await chrome.windows.getAll({populate: true});
-  assert.deepEqual(all.map(window => window.id), [9, window.id]);
-  assert.deepEqual(all[0].tabs.map(tab => tab.id), [5]);
-  assert.deepEqual((await chrome.windows.getAll({windowTypes: ['normal']})).map(window => window.id), [9]);
+  assert.deepEqual(plain(all.map(window => window.id)), [9, window.id]);
+  assert.deepEqual(plain(all[0].tabs.map(tab => tab.id)), [5]);
+  assert.deepEqual(plain((await chrome.windows.getAll({windowTypes: ['normal']})).map(window => window.id)), [9]);
   // The current window is the popout while its tab is the one showing.
   assert.equal((await chrome.windows.getCurrent({populate: true})).tabs[0].id, 31);
   browser.activate(5);

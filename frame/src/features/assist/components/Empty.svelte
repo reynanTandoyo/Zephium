@@ -151,7 +151,7 @@
               >
             </button>
             <!-- Always there and quiet, so a row never changes its shape (DEC-022). -->
-            <span class="recent-actions">
+            <span class="row-actions">
               <IconButton
                 class="recent-archive"
                 icon={Archive01Icon}
@@ -325,29 +325,29 @@
     cursor: pointer;
   }
 
-  .recent-item:hover .recent-row,
   .recent-row:focus-visible {
     color: var(--color-text);
-  }
-
-  .recent-row:focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: -2px;
   }
 
-  .recent-actions {
+  .recent-item:hover .recent-row {
+    color: var(--color-text);
+  }
+
+  .row-actions {
     display: flex;
     flex: none;
     align-items: center;
   }
 
   /* Quiet until the row or the button is reached; an armed delete is red. */
-  .recent-actions :global(.icon-button) {
+  .row-actions :global(.icon-button) {
     color: var(--color-faint);
   }
 
-  .recent-actions :global(.icon-button:hover),
-  .recent-actions :global(.icon-button:focus-visible) {
+  .row-actions :global(.icon-button:hover),
+  .row-actions :global(.icon-button:focus-visible) {
     color: var(--color-text);
   }
 

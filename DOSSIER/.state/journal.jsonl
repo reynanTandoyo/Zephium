@@ -646,3 +646,12 @@
 {"time":"2026-12-12T21:57:23+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-153","event":"created","detail":"approved"}
 {"time":"2026-12-12T22:05:46+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-154","event":"created","detail":"approved"}
 {"time":"2026-12-12T22:06:51+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-155","event":"created","detail":"approved"}
+{"time":"2026-12-12T22:33:46+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-148","event":"changed","detail":"section Observation, section Evidence"}
+{"time":"2026-12-12T22:33:46+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-141","event":"changed","detail":"section Observation, section Evidence"}
+{"time":"2026-12-12T22:33:46+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-147","event":"changed","detail":"section Observation, section Evidence"}
+{"time":"2026-12-12T22:34:03+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"add","id":"FND-156","event":"created","detail":"approved"}
+{"time":"2026-12-12T22:34:03+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"add","id":"FND-157","event":"created","detail":"approved"}
+{"time":"2026-12-12T22:34:03+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"add","id":"FND-158","event":"created","detail":"approved"}
+{"time":"2026-12-12T22:34:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-159","event":"created","detail":"approved"}
+{"time":"2026-12-12T22:34:14+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"refute","id":"ASM-013","event":"refuted","detail":""}
+{"time":"2026-12-12T22:40:38+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-091","event":"created","detail":"approved"}
