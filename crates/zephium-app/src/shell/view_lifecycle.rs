@@ -264,6 +264,23 @@ impl NotificationSleepState {
                         .is_none_or(|allowed| origin.is_none_or(|origin| allowed.contains(origin)))
             })
     }
+    /// Fork (T-785): whether a valid answered read keeps `origin` awake: it
+    /// lists the origin, or the page has none. A read never answered, one
+    /// invalidated since, or an unreadable one says nothing yet.
+    fn grants(
+        &self,
+        profile: ProfileId,
+        origin: Option<&zephium_core::permissions::PageOrigin>,
+    ) -> bool {
+        self.native
+            && self.profiles.get(&profile).is_some_and(|observation| {
+                observation.valid
+                    && observation
+                        .allowed
+                        .as_ref()
+                        .is_some_and(|allowed| origin.is_none_or(|origin| allowed.contains(origin)))
+            })
+    }
 }
 
 pub(super) struct ResidencyState {
@@ -547,6 +564,21 @@ impl Shell {
     pub(super) fn disable_native_notification_source_for_test(&mut self) {
         self.residency.notifications.native = false;
     }
+    /// Fork (T-785): moves every answered read `by` into the past, so the
+    /// next pass asks again as the periodic refresh does. False when the
+    /// clock cannot go back that far.
+    #[cfg(test)]
+    pub(super) fn age_notification_reads_for_test(&mut self, by: std::time::Duration) -> bool {
+        for observation in self.residency.notifications.profiles.values_mut() {
+            if let Some(checked) = observation.checked {
+                let Some(earlier) = checked.checked_sub(by) else {
+                    return false;
+                };
+                observation.checked = Some(earlier);
+            }
+        }
+        true
+    }
 
     fn refresh_notification_sleep(&mut self) {
         if !self.residency.notifications.native {
@@ -628,19 +660,38 @@ impl Shell {
         let Some(profile) = self.profile_of_item(id) else {
             return self.residency.notifications.native;
         };
-        let origin = self
-            .items
-            .tab(id)
-            .and_then(|tab| tab.url.as_ref())
-            .and_then(|url| zephium_core::permissions::PageOrigin::from_url(url).ok());
+        let origin = self.sleep_gate_origin(id);
         self.residency
             .notifications
             .keeps_awake(profile, origin.as_ref(), established)
     }
 
+    fn sleep_gate_origin(&self, id: ItemId) -> Option<zephium_core::permissions::PageOrigin> {
+        self.items
+            .tab(id)
+            .and_then(|tab| tab.url.as_ref())
+            .and_then(|url| zephium_core::permissions::PageOrigin::from_url(url).ok())
+    }
+
+    /// Fork (T-785): whether a current notification read lists the page's
+    /// origin (or the page has none), so it is kept awake for good rather
+    /// than until a read still out answers.
+    fn notification_granted(&self, id: ItemId) -> bool {
+        self.profile_of_item(id).is_some_and(|profile| {
+            self.residency
+                .notifications
+                .grants(profile, self.sleep_gate_origin(id).as_ref())
+        })
+    }
+
     fn site_kept_awake(&self, id: ItemId, established: bool) -> bool {
-        self.notification_kept_awake(id, established)
-            || self.keep_alive_essential(id)
+        self.notification_kept_awake(id, established) || self.chosen_kept_awake(id)
+    }
+
+    /// Fork (T-785): the person's choices that keep a page awake: a
+    /// kept-running Essential or an always-awake site.
+    fn chosen_kept_awake(&self, id: ItemId) -> bool {
+        self.keep_alive_essential(id)
             || self
                 .items
                 .tab(id)
@@ -983,11 +1034,17 @@ impl Shell {
         }
 
         // A refusal lasts while the page could sleep; once it no longer may,
-        // the next time it can is asked afresh.
+        // the next time it can is asked afresh. Fork (T-785): only a lasting
+        // change ends it, and a notification grant only once a read lists
+        // it. A read still out or not yet answered (a refused page is not in
+        // the sent set, so not established) and a discard check in progress
+        // are passing; ending the refusal on them asked the engine again on
+        // the next pass, showing the page asleep until it refused once more,
+        // over and over.
         let refused = std::mem::take(&mut self.residency.suspend_refused);
         self.residency.suspend_refused = refused
             .into_iter()
-            .filter(|id| self.may_sleep(*id, &shown))
+            .filter(|id| self.sleep_allowed(*id, &shown) && !self.notification_granted(*id))
             .collect();
         let mut dormant: Vec<ItemId> = self
             .items
@@ -1517,12 +1574,19 @@ impl Shell {
 
     /// Whether a live page could be asked to sleep, idle time aside.
     fn may_sleep(&self, id: ItemId, shown: &std::collections::HashSet<ItemId>) -> bool {
+        self.sleep_allowed(id, shown)
+            && !self.notification_kept_awake(id, self.residency.dormant_sent.contains(&id))
+            && !self.residency.discard_probes.contains_key(&id)
+    }
+
+    /// Fork (T-785): `may_sleep` apart from the notification gate and a
+    /// discard check in progress, which can hold a page awake for a moment.
+    fn sleep_allowed(&self, id: ItemId, shown: &std::collections::HashSet<ItemId>) -> bool {
         self.residency.sleeping
-            && !self.site_kept_awake(id, self.residency.dormant_sent.contains(&id))
+            && !self.chosen_kept_awake(id)
             && !self.keeps_running(id)
             && !shown.contains(&id)
             && !self.minimized_active_page(id)
-            && !self.residency.discard_probes.contains_key(&id)
             && self
                 .items
                 .tab(id)
@@ -1903,6 +1967,79 @@ mod notification_sleep_tests {
         );
         assert!(state.gate(profile) == Some(NotificationGate::Read(0)));
         assert_eq!(state.profiles[&profile].lost, 0);
+    }
+
+    // Fork (T-785)
+    #[test]
+    fn only_a_valid_answered_read_grants_a_page_for_good() {
+        let now = std::time::Instant::now();
+        let profile = ProfileId::from(1);
+        let live = std::collections::HashSet::from([profile]);
+        let origin =
+            zephium_core::permissions::PageOrigin::parse_exact("https://mail.example").unwrap();
+        let other =
+            zephium_core::permissions::PageOrigin::parse_exact("https://other.example").unwrap();
+        assert!(!NotificationSleepState::default().grants(profile, Some(&origin)));
+        let mut state = NotificationSleepState {
+            native: true,
+            ..Default::default()
+        };
+        assert!(!state.grants(profile, Some(&origin)), "never read");
+        let first = state.begin(profile, false, now).unwrap();
+        assert!(
+            !state.grants(profile, Some(&origin)),
+            "a read still out says nothing yet"
+        );
+        assert!(
+            state.keeps_awake(profile, Some(&origin), false),
+            "though it keeps a page not yet asleep awake meanwhile"
+        );
+        state.replies.lock().unwrap().insert(
+            profile,
+            (
+                first,
+                Some(std::collections::HashSet::from([origin.clone()])),
+            ),
+        );
+        state.reconcile(&live, now);
+        assert!(state.grants(profile, Some(&origin)));
+        assert!(!state.grants(profile, Some(&other)));
+        assert!(
+            state.grants(profile, None),
+            "a page without an origin stays awake"
+        );
+        // A periodic refresh keeps the last answer while it is out.
+        let refresh = state
+            .begin(profile, false, now + NOTIFICATION_REFRESH)
+            .unwrap();
+        assert!(state.grants(profile, Some(&origin)));
+        assert!(!state.grants(profile, Some(&other)));
+        state.invalidate(profile);
+        assert!(!state.grants(profile, Some(&origin)), "invalidated");
+        state.replies.lock().unwrap().insert(
+            profile,
+            (
+                refresh,
+                Some(std::collections::HashSet::from([origin.clone()])),
+            ),
+        );
+        state.reconcile(&live, now);
+        assert!(
+            !state.grants(profile, Some(&origin)),
+            "the answer to an invalidated read says nothing"
+        );
+        let unreadable = state.begin(profile, false, now).unwrap();
+        state
+            .replies
+            .lock()
+            .unwrap()
+            .insert(profile, (unreadable, None));
+        state.reconcile(&live, now);
+        assert!(!state.grants(profile, Some(&origin)), "unreadable");
+        assert!(
+            state.keeps_awake(profile, Some(&origin), true),
+            "an unreadable read still keeps every page awake"
+        );
     }
 
     // Fork (T-772)
