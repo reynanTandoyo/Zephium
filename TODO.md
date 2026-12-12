@@ -3282,6 +3282,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch14 (agent): Bitwarden toolbar popup renders correctly over a GitHub sign-in page in Browse (lock screen, account, Unlock, Log out). The vault is locked: fill/save/generator/TOTP need the master password, which agents never type, so the rest is reynan's. In Mail mode clicking the Bitwarden icon opened nothing (no page there; likely by design).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent, Bitwarden unlocked by reynan, Windows 11): popup PASS (vault, 311 items, autofill suggestions for the site); inline autofill menu PASS (GitHub login lists both GitHub logins; picking one fills username+password; not submitted, page reloaded); right-click menu PASS (Bitwarden submenu); generator PASS (Generator tab makes a 14-char password); save PASS (public demo login the-internet.herokuapp.com: 'Save login' card appears; closed without saving); passkey FAIL -> T-769. Not checked: TOTP (would show live codes), unlock/sign-in (master password is reynan's), survival across restart (closing Zephium locks the vault; reynan asked not to close it). docs/fork-password-managers.md table not written yet (reynan: no repo changes for now).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 restart (agent, with reynan's OK): closed Zephium (process exited in 2 s) and relaunched batch15: tabs restored, Bitwarden and NordVPN icons present (disabled on the New Tab page, enabled on a web page), Bitwarden popup shows 'Your vault is locked' for the same account with Master password/Unlock/Log out: extension and login survive a restart PASS. TOTP dropped from this check: reynan keeps 2FA on the phone (decision recorded). Remaining failure: passkey T-769.
+- note (2026-12-12, reynan-claude): QA 2026-12-12 (agent, installed batch16 build): Bitwarden unlocked; on github.com/login the inline autofill menu opens in the username field with both saved GitHub logins and the toolbar badge counts them; passkey popout works (T-769). Nothing filled or submitted.
 
 ### T-650 · Fix Bitwarden chrome-extension:// tabs (Unlock account, login, passkey popout) rendering blank on Windows
 - status: done
@@ -4608,8 +4609,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, agy-main): split into T-276, T-277
 
 ### T-276 · Hand-check idle tab sleeping, memory release, and form-state wake on Windows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: chore · area: (user) tabs
 - milestone: T-255
 - why: Sleeping-tab memory savings and state preservation can only be confirmed in a real native Windows run.
@@ -4622,11 +4623,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Click each sleeping tab and verify it wakes cleanly without losing scroll position or form text; file a bug task for any failure.
 - accept: Sleep, memory release, and wake results are recorded as notes or filed as bug tasks.
 - verify: todo show T-255
+- verified: 2026-12-12
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, agy-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch14 Win11 (agent): Sleep after set to 5 min, window kept in front 7 min (sleep only runs while the window is focused: maintain_views returns early otherwise). WebView2 2185 MB/30 procs -> 2084 MB/30 procs: no clear memory drop. Search tab with typed author text kept the text. Whether Contact tab slept cannot be seen: no sleep marker in the tab list (T-753) and no log line. Not passed; needs a visible sleep state (T-753) then recheck. Setting restored to 30 min.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent): FAIL -> T-772: with 5 min and the window in front for 10.5 min no tab was shown asleep; memory 493 -> 361 MB. Tabs holding typed text never sleep by design (Performance page text). Settings restored (30 min, no exceptions; checked in meta.sqlite).
+- note (2026-12-12, reynan-claude): QA 2026-12-12 batch16 installed Zephium Custom, Win11 (agent): PASS. Sleep after 5 min, window in front; 6 tabs (iana Example Domains, Example Domain x2, RFC Search with typed text, Startseite, New Tab). After 8 min the older Example Domain and the RFC Search tab were shown dimmed; the two most recent stayed awake. WebView2 3,061 MB/35 procs -> 2,729 MB/33 procs. Clicking the RFC tab woke it at once with 'zephium sleep test text' still in the search box. Side finding: a hidden tab flips frozen/awake every 30 s (T-785); Performance texts wrong for Windows (T-786). Settings restored: 30 min, no always-awake sites.
+- note (2026-12-12, reynan-claude): done — Sleep, memory drop and wake with form text verified live on Windows (batch16 QA 2026-12-12).
 
 ### T-277 · Hand-check Performance page options (dim icon, exceptions, resource limits) on Windows
 - status: open
@@ -4649,6 +4654,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch14: the Performance page has no dim-icon option at all (only Sleeping tabs switch, Sleep after, Memory policy, Always-awake sites); dimming filed as T-753; menu covering its trigger and narrow URL field filed as T-752. Exceptions and memory policy not checked because sleep itself cannot be observed yet.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent): Performance page layout fixed (T-752: wide URL field, menu no longer covers its trigger). Always-awake list adds and removes a site and saves it (performance.exceptions). Whether an exception stays awake cannot be judged while no tab sleeps (T-772). Resource preference not changed.
+- note (2026-12-12, reynan-claude): QA 2026-12-12 batch16 (agent): dimming PASS (asleep tabs shown dimmed, woken tab undimmed). Always-awake PASS: iana.org added, its tab was the oldest yet stayed awake while a newer tab slept; removed again afterwards. Resource preference (Balanced) still not exercised: the only open step. Text mismatch filed as T-786.
 
 ### T-256 · Launcher gets more results, nothing else changes: search every Settings page and setting by name, more browser commands (pin tab, mode switches, Work actions), kept sites even when not open, an ask-AI row. HARD RULE: the Launcher keeps its look, feel, speed, keys, ranking and behaviour exactly as today; only add result sources and rows behind the current sections and caps; existing launcher tests must pass unchanged and a before/after rect and behaviour test is required
 - status: done
@@ -10185,6 +10191,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-12, reynan-claude): QA 2026-12-12: cannot run: the installed profile has only one password manager (Bitwarden); the other extension is NordVPN. Needs a second manager installed by reynan.
 
 ### T-515 · CalendarList labels overflow the 232px sidebar on long German and Russian names
 - status: done
@@ -12410,6 +12417,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): reynan: camera and microphone not checked yet.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
+- note (2026-12-12, reynan-claude): QA 2026-12-12 (agent, installed batch16 build, reynan signed in): step 1 PASS (already signed in in the Teams Essential, company account). Step 4: Meet now call alone; Zephium's permission prompt for camera+microphone appeared and Allow worked; camera image and microphone (Microphone Array) work; screen share opened Zephium's picker (Window / Entire Screen) and shared a window ('teams.cloud.microsoft is sharing a window' bar, Stop sharing works); Teams compact call window kept running in Teams' own Calendar. Rail live-call indicator FAIL on Windows: filed T-781 (capture state is macOS-only). Steps 3, 5, 6 not run: the Calendar Join/reminder path needs a calendar event, and saving one failed because the Google account's sign-in expired (T-779). Step 2 needs a second person.
+- note (2026-12-12, reynan-claude): reynan 2026-12-12: the Teams test call used the phone camera (Windows Phone Link connected camera), not the laptop camera. Zephium offers no device choice: filed as a follow-up task.
 
 ### T-613 · Find why ReadingPanePaint's HTML iframe load times out on this PC
 - status: done
@@ -13641,6 +13650,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): YouTube PASS (Next goes to the next video; Previous restarts, a quick second press goes back). YouTube Music and Spotify not checked. Title truncation filed as T-750.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent): YouTube Music PASS: the sidebar player shows title and artist; Next goes to the next track (twice), Previous goes back. Found T-771 (player vanishes after a track change while the tab is muted). Spotify not checked (would play on reynan's account).
+- note (2026-12-12, reynan-claude): QA 2026-12-12: Spotify not checked: the Spotify Essential is not signed in (shows Log in); playing needs reynan's sign-in.
 
 ### T-734 · QA: pop out Mail compose and reading into a window on the installed app
 - status: open
@@ -13949,8 +13959,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: pop-out opened and closed 3 rounds in a row plus 2 earlier, a new window each time; no 'build failed' in zephium.log.
 
 ### T-755 · zephium-app test defaults_choices_failures_and_stale_results_stay_truthful overflows its stack on Windows debug
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: testing
 - files: crates/zephium-app/src/work_models.rs
 - problem: cargo test -p zephium-app (with work-runtime/work-execution features, as the multi-crate run unifies them) aborts the whole lib test binary with STATUS_STACK_OVERFLOW in work_models::tests::defaults_choices_failures_and_stale_results_stay_truthful. Reproduced on main (8c46f20c2) and on fix/batch15. Passes with RUST_MIN_STACK=2.5 MiB. Boxing the test future or moving parts into helper fns did not help; the overflow is before the first statement, so it is the poll frame of one large async test in debug.
@@ -13958,8 +13970,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): added
 
 ### T-756 · zephium-engine content_filter source test finds try_with in the request callback
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: testing
 - files: crates/zephium-engine/src/platform/windows/content_filter.rs
 - problem: platform::windows::content_filter::tests::synchronous_request_callback_never_defers_or_dispatches fails: 'page-facing request callback acquired forbidden capability: try_with'. content_filter.rs is unchanged in batch15 (last change a62bee869, T-647 block-event callback), so main fails too.
@@ -13967,8 +13981,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): added
 
 ### T-757 · Work ModelPicker component tests: two 'Effort: ...' buttons match one locator
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: bug · area: testing
 - files: frame/src/features/work/tests/ModelPicker.component.test.ts,frame/src/features/work/tests/ModelPickerLook.component.test.ts
 - problem: 6 tests in frame/src/features/work/tests/ModelPicker*.component.test.ts fail with strict mode violation: getByRole('button', { name: 'Effort: Medium' }) resolved to 2 elements (the effort dropdown beside the chip and one in the open menu). Same 6 fail on main.
@@ -13993,8 +14009,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): done — Done on fix/batch16 (merge 274320edd, shared with T-774). Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked. The task's files list was a planning guess; the fix needed the files named in the commit.
 
 ### T-759 · zephium-app onboarding test times out under a parallel cargo test run
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: bug · area: testing
 - files: crates/zephium-app/src/shell/tests/onboarding.rs
 - problem: shell::tests::onboarding::all_queued_import_kinds_and_icons_keep_one_destination_after_focus_moves panicked at onboarding.rs:467 (recv_timeout 10 s: Timeout) twice in the 7-crate cargo test run on Windows; passes alone. shell/ is unchanged in batch15.
@@ -14140,17 +14158,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): done — Done on fix/batch16 (merge 26ca30826). Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked. The task's files list was a planning guess; the fix needed the files named in the commit.
 
 ### T-769 · Bitwarden passkey popout opens blank when the vault is unlocked (GitHub 'Sign in with a passkey')
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T22:51+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 4 · type: bug · area: crates/zephium-webext,crates/zephium-engine
 - milestone: T-773
 - summary: With Bitwarden unlocked, GitHub's passkey sign-in opens Bitwarden's passkey page as a tab, but the page stays an empty dark panel, so passkeys cannot be used.
 - files: crates/zephium-webext/src
 - problem: QA 2026-12-11 on installed batch15 (agent, vault unlocked by reynan), reproduced twice: GitHub login > 'Sign in with a passkey' (and 'Retry passkey') opens a tab chrome-extension://<bitwarden>/popup/index.html?uilocation=popout&singleActionPopout=vault_Fido2Popout_<id>#/fido2?sessionId=...&senderTabId=...&senderUrl=github.com/login. The page shows only a narrow empty dark panel; its accessibility tree has one empty status element and nothing else, after 8 s. Closing the tab makes GitHub say 'Authentication failed'. When the vault was locked the same flow showed Bitwarden's unlock page (T-650 fix), so the route to the fido2 view itself renders nothing. A 'Pop-up blocked' card for github.com also stays in the sidebar after the attempt. zephium.log has no related line. Likely the fido2 view waits for a message tied to senderTabId/the popout window (chrome.windows/tabs mapping for popouts opened as tabs, ASM-014).
 - accept: On Windows, with Bitwarden unlocked, GitHub 'Sign in with a passkey' shows Bitwarden's passkey choice and completes the sign-in when the person picks one; tests cover the popout-as-tab message path.
+- commit: a925165ff
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): forced done outside files: DOSSIER/.state/history/FND-139/000001.md, DOSSIER/.state/history/FND-139/index.jsonl, DOSSIER/.state/ids.json, DOSSIER/.state/journal.jsonl, DOSSIER/decisions/DEC-078-invitations-from-a-google-secondary-calendar-are-t.md, DOSSIER/decisions/DEC-079-two-factor-totp-codes-stay-on-the-person-s-phone-z.md, DOSSIER/decisions/DEC-080-sleeping-tabs-on-windows-are-frozen-like-edge-show.md, DOSSIER/findings/FND-137-zephium-treats-claude-code-haiku-as-haiku-4-5-thou.md, DOSSIER/findings/FND-138-fork-change-app-links-open-only-from-a-user-click.md, DOSSIER/findings/FND-139-fork-change-sleeping-tabs-frozen-and-dimmed-on-win.md, DOSSIER/findings/FND-140-fork-change-dkim-check-for-google-secondary-calend.md, DOSSIER/findings/FND-141-fork-change-extension-tab-names-popout-windows-and.md, DOSSIER/findings/FND-142-fork-change-batch16-smaller-fixes-in-ask-mail-cale.md, DOSSIER/findings/FND-143-tabs-never-slept-on-windows-one-unlistable-notific.md, crates/zephium-agentic/src/provider_transport/lead/models.rs, crates/zephium-agentic/src/provider_transport/lead/wire_tests.rs, crates/zephium-app/src/diagnostics.rs, crates/zephium-app/src/lib.rs, crates/zephium-app/src/shell/audio.rs, crates/zephium-app/src/shell/engine_events.rs, crates/zephium-app/src/shell/extension_actions.rs, crates/zephium-app/src/shell/extension_titles.rs, crates/zephium-app/src/shell/mod.rs, crates/zephium-app/src/shell/projections.rs, crates/zephium-app/src/shell/tests/extension_actions.rs, crates/zephium-app/src/shell/tests/extension_titles.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-app/src/shell/tests/mod.rs, crates/zephium-app/src/shell/tests/view_lifecycle.rs, crates/zephium-app/src/shell/view_lifecycle.rs, crates/zephium-app/src/shell/webext.rs, crates/zephium-calendar/src/invite.rs, crates/zephium-calendar/src/service/invite.rs, crates/zephium-calendar/src/tests/invite.rs, crates/zephium-cli-models/src/bin/fake.rs, crates/zephium-cli-models/src/client.rs, crates/zephium-cli-models/src/lib.rs, crates/zephium-cli-models/src/prompt.rs, crates/zephium-cli-models/src/stream.rs, crates/zephium-cli-models/tests/fake_cli.rs, crates/zephium-engine/src/host/construction.rs, crates/zephium-engine/src/host/construction/tests.rs, crates/zephium-engine/src/host/discard.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/host/page_open.rs, crates/zephium-engine/src/host/site_permissions.rs, crates/zephium-engine/src/platform/windows/app_links.rs, crates/zephium-engine/src/platform/windows/apps.rs, crates/zephium-engine/src/platform/windows/mod.rs, crates/zephium-ipc/src/lib.rs, crates/zephium-mail/src/crypto/colons.rs, crates/zephium-mail/src/crypto/gnupg.rs, crates/zephium-mail/src/dkim.rs, crates/zephium-mail/src/dkim_tests.rs, crates/zephium-mail/src/lib.rs, crates/zephium-mail/tests/engine_flows.rs, crates/zephium-webext/src/windows.rs, crates/zephium-webext/src/windows/worker-compat.js, crates/zephium-webext/src/windows/worker-compat.test.mjs, desktop/Cargo.toml, desktop/src/calendar.rs, desktop/src/lib.rs, desktop/src/mail.rs, desktop/src/mail_dkim.rs, docs/fork-ask-zephium.md, frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/app/browser/tests/ShellIdle.component.test.ts, frame/src/app/browser/tests/ToolDock.component.test.ts, frame/src/domain/mail-invitation/store.svelte.ts, frame/src/domain/mail-invitation/tests/fixtures.ts, frame/src/domain/mail-invitation/tests/invitation.svelte.test.ts, frame/src/domain/mail/compose.svelte.ts, frame/src/domain/mail/fan-out.ts, frame/src/domain/mail/mail.svelte.ts, frame/src/domain/mail/tests/compose.test.ts, frame/src/domain/mail/tests/fan-out.test.ts, frame/src/domain/mail/tests/mail.svelte.test.ts, frame/src/features/assist/components/Composer.svelte, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/assist/components/PermissionToggle.svelte, frame/src/features/assist/lib/assist-session.svelte.ts, frame/src/features/assist/tests/ContextMeter.component.test.ts, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/CalendarTitle.svelte, frame/src/features/calendar/components/ScopeChoice.svelte, frame/src/features/calendar/lib/format.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarTitle.component.test.ts, frame/src/features/calendar/tests/format.test.ts, frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/components/MessageList.svelte, frame/src/features/mail/lib/print.ts, frame/src/features/mail/tests/Invitation.component.test.ts, frame/src/features/mail/tests/MailDraftDelete.component.test.ts, frame/src/features/mail/tests/MailPrintColours.component.test.ts, frame/src/features/mail/tests/MessageListPartial.component.test.ts, frame/src/features/tabs/components/TabRail.svelte, frame/src/features/tabs/components/TabRow.svelte, frame/src/features/tabs/lib/tab-asleep.ts, frame/src/features/tabs/tests/TabRowAsleep.component.test.ts, frame/src/features/tabs/tests/tab-asleep.test.ts, frame/src/features/work/components/bar/ModelPicker.svelte, frame/src/session/tests/tools.svelte.test.ts, frame/src/session/tools.svelte.ts, frame/src/shared/ipc/bindings.ts, frame/src/shared/ui/Menu/Menu.svelte, frame/src/shared/ui/Menu/popover.css, frame/src/shared/ui/Menu/tests/MenuGroups.component.test.ts
+- note (2026-12-12, reynan-claude): done — QA 2026-12-12 on the installed batch16 Zephium Custom (Windows 11), Bitwarden unlocked by reynan: github.com/login > Sign in with a passkey opened the Bitwarden passkey popout as a tab with content ('Log in with passkey?', both GitHub passkeys listed); not blank. Closed without signing in. Closing it fell back to the Windows passkey dialog: filed as T-780.
 
 ### T-770 · zephium.log fills with 'extensions: native toolbar action refresh failed; retaining prior state' (333 of 740 lines)
 - status: done
@@ -14239,8 +14259,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): done — Done on fix/batch16. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
 
 ### T-776 · WorkEnvironmentWorkspace component test 'prompt submission keeps work on canvas...' closes the vitest browser page on Windows
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 3 · type: bug · area: testing
 - why: The crash ends the whole src/features/work component run after a few files, so the other ~87 Work test files must be run one by one.
 - summary: Found in batch16 integration 2026-12-12 on Windows 11 (Chromium): running src/features/work/tests/WorkEnvironmentWorkspace.component.test.ts closes the browser page ('Browser connection was closed while running tests'); 2 of 3 tests pass, the test 'prompt submission keeps work on canvas and clarification choices above the available composer' closes it every time. Same result at the batch16 base 63f2893df (clean worktree), so not caused by batch16. Related runner crash: T-532.
@@ -14250,9 +14272,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): Same browser-page crash, also at base 63f2893df: WorkDraftEdit, WorkFolders, WorkLiftLook, WorkSaveNote component test files (2026-12-12).
 
 ### T-777 · Mail: after a search of all folders, opening a message says 'Mail is busy' and folders show 'Offline' for about a minute
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: bug · area: mail
+- milestone: T-788
 - why: A search must not lock the rest of Mail; 'Offline' must mean the server cannot be reached.
 - summary: Installed batch16 (2026-12-12), search 'Firmenessen' over All folders: the Tandoyo server took up to 64 s per folder for the IMAP text SEARCH. Searches share the account's one IMAP session (engine with_session!), so a list read waited 47 s and fell back to the cache as Timeout, shown as 'Offline: showing saved messages'; opening a draft meanwhile got 'Mail is busy' (desktop gate MAX_IN_FLIGHT=8 full with queued reads). Not new in batch16 (before T-760 up to 8 searches ran the same way), but now the whole folder list is searched.
 - read: crates/zephium-mail/src/engine.rs,crates/zephium-mail/src/imap.rs,desktop/src/mail.rs,frame/src/domain/mail/mail.svelte.ts,frame/src/domain/mail/fan-out.ts
@@ -14261,13 +14286,126 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): added
 
 ### T-778 · Extension page tabs show a globe instead of the extension's icon, and the address field shows the raw extension ID
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: bug · area: tabs
+- milestone: T-788
 - why: T-763 accept asks for the extension's icon; the address field should name the extension too.
 - summary: Installed batch16 (2026-12-12): Bitwarden popup > Pop out opens a tab named 'Bitwarden' (T-763 fix works) but its row shows the generic globe icon, and the address field reads '...imnlniiiahkandclblb' (the end of the extension ID).
 - read: crates/zephium-app/src/shell/extension_titles.rs,frame/src/features/tabs,crates/zephium-engine/src/host/page_open.rs
 - accept: A chrome-extension:// tab shows the extension's icon in the tab row and its name (or chrome-extension://<name>) in the address field; component test.
+- note (2026-12-12, reynan-claude): added
+
+### T-779 · Mail: a 'Sign in again' / 'Retry' button next to the 'Sign-in failed' message in the folder sidebar
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 2 · type: feature · area: mail
+- milestone: T-788
+- note (2026-12-12, reynan-claude): added
+- note (2026-12-12, reynan-claude): Reported by reynan 2026-12-12 with a screenshot: the Gmail account in the Mail sidebar shows only the text 'Sign-in failed. Check the password or sign in again, then refresh.' (mail_sign_in_failed, rendered in frame/src/features/mail/components/FolderTree.svelte:487; same text in AccountEditor.svelte:124) and no button. Wanted: a button right there. 'Sign in again' opens the account's sign-in (OAuth sign-in for an OAuth account, the account editor's password field for a password account); 'Retry' re-reads the account without changes. Keep the row's size stable (fork UI rules, DEC-022), add a component test for both buttons and the refusal path.
+- note (2026-12-12, reynan-claude): Found 2026-12-12: the Gmail account is an OAuth (Google) account; there is no re-sign-in anywhere in the UI. AccountEditor.svelte always sends password: null and no frame code sends oauth_grant, although mail_update_account (desktop/src/mail.rs ~2781) already accepts an oauth_grant for an OAuth account and a password for a password account. So the button must run the Google/Microsoft sign-in for OAuth accounts and ask for the password for password accounts, in both FolderTree and AccountEditor. The only way today is removing and re-adding the account. Likely cause of this failure: the person's Google OAuth client is in Testing status, whose refresh tokens expire after 7 days (signed in on 2026-12-04, failed about a week later); worth a hint in the sign-in failed text.
+- note (2026-12-12, reynan-claude): QA 2026-12-12: the same expired Google grant also breaks Calendar: saving a new event in the Gmail account's Appointments calendar failed with 'The server rejected the user name or password, or this account may not do that.' The Calendar sidebar shows no sign-in failed state for that account at all. The Sign in again button belongs in Calendar's account header too.
+
+### T-780 · Passkeys: never open the Windows 'Choose a passkey' dialog; leave passkeys to the password manager extension (Bitwarden or another)
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 3 · type: feature · area: crates/zephium-engine
+- milestone: T-788
+- note (2026-12-12, reynan-claude): added
+- note (2026-12-12, reynan-claude): Found in QA 2026-12-12 on the installed batch16 build: on github.com/login, Sign in with a passkey opened the Bitwarden passkey popout (T-769 fixed). Closing that popout made Bitwarden fall back to the browser's own WebAuthn (its popout URL carries fallbackSupported=true), and WebView2 showed the Windows Security 'Choose a passkey' dialog (CredentialUIBroker). That dialog stayed open after the GitHub tab was closed and kept Zephium's main window disabled (modal); agents cannot cancel it (synthetic input refused, process protected). reynan wants Windows never to open it: passkeys always go through the password manager extension. Plan: a page-world document-start guard next to WINDOWS_PASSKEY_UPGRADE_GUARD_JS (crates/zephium-engine/src/host/scripts.rs) that makes the native navigator.credentials.get/create reject with NotAllowedError, installed before extension content scripts so their fallback hits the guard; a setting in Settings > Password manager ('Use passkeys only from the password manager', on by default) so a person with a hardware key or a Windows Hello passkey can switch native passkeys back on. Also: when a tab that started a native passkey request closes, cancel the request so the Windows dialog closes. Tests: guard rejects get/create, leaves the extension's own path working, setting off restores native WebAuthn, existing passkey-upgrade guard test still passes. Hand check on Windows with Bitwarden on github.com.
+
+### T-781 · Windows: a tab's camera/microphone use is never reported, so the live-call badge on tabs and Essentials (T-611) never shows
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-engine
+- milestone: T-788
+- note (2026-12-12, reynan-claude): added
+- note (2026-12-12, reynan-claude): QA 2026-12-12 on the installed batch16 build: in a Teams Meet now call in the Teams Essential with camera and microphone on (Windows tray showed the mic in use), the Teams tile showed no capture badge, neither in Browse nor in the Calendar rail. Cause: EngineEvent::MediaCaptureChanged is only emitted under cfg(target_os = "macos") (crates/zephium-engine/src/host/construction.rs ~2691 CaptureObserver, navigation.rs ~410 sample); Windows has no producer, so tab.capture stays empty and EssentialsRail/TabRail never render CaptureControl. WebView2 has no capture-state API, so a Windows producer is needed (for example a page-world script that tracks live getUserMedia tracks, muted/enabled state, reporting through the existing engine channel, bounded and per navigation epoch). Tests for the producer and the event; hand check with a Teams call.
+
+### T-782 · Ask Zephium answers: single line breaks are dropped and numbered lists show no numbers
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 2 · type: bug · area: frame
+- milestone: T-788
+- note (2026-12-12, reynan-claude): added
+- note (2026-12-12, reynan-claude): QA 2026-12-12 installed batch16 build, Ask panel in Browse: (1) 'Count from 1 to 400 ... one per line' came back as one long paragraph: single newlines in the reply are rendered as soft breaks (Markdown) although chat answers that put items on separate lines expect line breaks. (2) 'Write a numbered list of 40 facts' rendered indented items with no numbers visible. TextBlock.svelte renders node.ordered as <ol start> with padding-inline-start 18px and no list-style rule; find why the markers are missing (list-style reset somewhere up the tree, or the reply parsed as another block) and fix both with component tests (ordered list shows 1., 2.; two lines separated by one newline render on two lines).
+
+### T-783 · Ask Zephium panel: model/level labels cut off (Sonnet + Medium), active chat tab not scrolled into view, Escape on the context popup closes the whole panel
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P3 · difficulty: 2 · type: bug · area: frame
+- milestone: T-788
+- note (2026-12-12, reynan-claude): added
+- note (2026-12-12, reynan-claude): QA 2026-12-12 installed batch16 build: (1) with Sonnet and Medium the composer shows 'Son...' and 'Medi...' at the default panel width (T-758 only checked Haiku + Medium; Sonnet + High fits). (2) After New chat the new chat's tab exists (4th tab) but the tab strip does not scroll it into view, so no tab looks active. (3) With the context popup open, Escape closed the whole Ask panel instead of only the popup. Keep fork UI rules (DEC-022): no jiggle when labels change.
+
+### T-784 · Tools menu: the Bookmarks shortcut (Ctrl+Shift+O) is cut off at the menu's right edge
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P3 · difficulty: 1 · type: bug · area: frame
+- milestone: T-788
+- note (2026-12-12, reynan-claude): added
+- note (2026-12-12, reynan-claude): QA 2026-12-12: Tools menu (person button at the bottom of the Browse sidebar) shows 'Bookmarks Ctrl+Shift+(' with the shortcut cut off at the menu's right edge at the default sidebar width; the other rows fit.
+
+### T-785 · Stop a hidden tab flipping between asleep and awake every 30 seconds on Windows
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P3 · difficulty: 3 · type: bug · area: tabs
+- milestone: T-788
+- why: With sleeping tabs on, the log shows 'sleep: N tabs frozen' changing on every maintenance tick (0/1 before the test, 1/2 after) for at least 20 minutes, so one tab is frozen and woken again every 30 s; that costs CPU and re-projects the tab each time.
+- summary: Find which tab leaves the frozen set on alternate maintenance passes (refresh_frozen in view_lifecycle.rs) and make its asleep state stable.
+- files: crates/zephium-app/src/shell/view_lifecycle.rs
+- read: crates/zephium-app/src/shell/view_lifecycle.rs (frozen_asleep, refresh_frozen, the dormant/discard-probe pass, on_dormancy_refused)
+- accept: A tab that fell asleep stays asleep across maintenance passes until it is shown or its state really changes; a regression test covers the flip.
+- note (2026-12-12, reynan-claude): added
+
+### T-786 · Fix the Sleeping tabs text on the Performance page for Windows frozen tabs
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P3 · difficulty: 2 · type: bug · area: settings
+- milestone: T-788
+- why: On Windows sleeping tabs are frozen in place (DEC-080), but the page says they 'reload when you return' and that tabs 'holding unsaved input never sleep'. In QA a tab with typed search text was frozen (and kept the text), so both sentences are wrong on Windows.
+- summary: Make the Put inactive tabs to sleep and Sleep inactive tabs after descriptions match what happens on each platform.
+- files: frame/src/features/settings/components/sections/PerformancePage.svelte, frame message catalogs
+- read: docs/fork-ui-rules.md, DEC-080
+- accept: The texts say what each platform really does; i18n regenerated, frame check passes.
+- note (2026-12-12, reynan-claude): added
+
+### T-787 · Let the person choose which camera and microphone a site gets on Windows
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T13:38+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 3 · type: feature · area: permissions
+- milestone: T-788
+- why: In the Teams Essential call (QA 2026-12-12) the video came from reynan's phone, not the laptop camera. Windows offers the phone as a second camera (Phone Link 'connected camera': Windows Virtual Camera Device next to HP True Vision FHD Camera). Zephium's camera prompt only says allow or block, and nothing in Zephium picks or remembers a device, so the site takes whichever camera it likes.
+- summary: Add a device choice for camera and microphone (in the permission prompt or the site's permission settings, as Edge does) and remember it per site; decide which camera is preselected.
+- read: frame permission prompt and site permission settings; zephium-engine WebView2 permission handling
+- accept: A site asking for the camera gets the camera the person chose, also on the next visit; checked live with Teams on Windows.
+- note (2026-12-12, reynan-claude): added
+
+### T-788 · Batch17: fix the bugs found in the 2026-12-12 QA on batch16
+- status: open
+- owner: —
+- type: milestone
+- goal: The bugs found while testing batch16 on 2026-12-12 are fixed, built into one installer and rechecked; reynan said go on 2026-12-12. First: the Mail Sign in again button (T-779), so Gmail can be signed in again.
 - note (2026-12-12, reynan-claude): added
 
 ## Done
