@@ -1,4 +1,4 @@
-// Fork-owned (T-760): bounded fan-out of the per-folder mail reads.
+// Fork-owned (T-760, T-777): bounded fan-out of the per-folder mail reads.
 import type { MailOutcome } from "./call";
 
 /**
@@ -33,6 +33,41 @@ export async function mapBounded<T, R>(
   };
   const width = Math.max(1, Math.min(Math.floor(limit), items.length));
   await Promise.all(Array.from({ length: width }, worker));
+  return results;
+}
+
+/**
+ * How long the frame waits for one folder's server search (T-777). It
+ * outlasts the desktop's wait for the account's search connection (15 s) and
+ * its search deadline (75 s), so the desktop's own answer, a timeout of a
+ * slow server included, always arrives first.
+ */
+export const SEARCH_TIMEOUT = 100_000;
+
+/**
+ * Runs `task` for every item, at most `limit` at once and at most one at a
+ * time per key (T-777). A server search uses one search connection per
+ * account, so one account's folders go one after another and never queue in
+ * the desktop. Items of one key start in their order; the results keep the
+ * items' order, as {@link mapBounded} does.
+ */
+export async function mapBoundedByKey<T, R>(
+  items: readonly T[],
+  limit: number,
+  keyOf: (item: T) => string,
+  task: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  const groups = new Map<string, number[]>();
+  items.forEach((item, index) => {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(index);
+    else groups.set(key, [index]);
+  });
+  await mapBounded([...groups.values()], limit, async (indices) => {
+    for (const index of indices) results[index] = await task(items[index] as T, index);
+  });
   return results;
 }
 

@@ -4,7 +4,7 @@ mod fake_imap;
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use fake_imap::{simple, standard_folders, FakeConnector, Hostile, PASSWORD, TOKEN};
 use futures::future::BoxFuture;
@@ -14,7 +14,7 @@ use zephium_mail::crypto::{
     CryptoProblem, Decrypted, ImportSummary, Key, KeyState, Protection, Protocol, Recipient,
     Signature, Signed, Validity,
 };
-use zephium_mail::engine::MailEngine;
+use zephium_mail::engine::{MailEngine, QUEUE_WAIT, SEARCH_DEADLINE, SEARCH_IDLE};
 use zephium_mail::error::{MailError, Result};
 use zephium_mail::model::{
     Account, Address, Draft, Endpoint, FlagKind, FolderRole, Security, WatchOutcome,
@@ -1226,4 +1226,172 @@ async fn a_snoozed_message_waits_in_snoozed_and_comes_back_unread() {
             .unwrap_err(),
         MailError::InvalidInput
     );
+}
+
+// T-777: searches run on their own connection and stop when asked. -------
+
+fn hit_uids(hits: &[zephium_mail::model::MessageHeader]) -> Vec<u32> {
+    hits.iter().map(|m| m.uid).collect()
+}
+
+fn server_searches(rig: &Rig) -> usize {
+    rig.server
+        .log()
+        .iter()
+        .filter(|line| line.starts_with("UID SEARCH"))
+        .count()
+}
+
+fn logouts(rig: &Rig) -> usize {
+    rig.server
+        .log()
+        .iter()
+        .filter(|line| *line == "LOGOUT")
+        .count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_server_search_holds_up_neither_the_list_nor_opening_a_message() {
+    let rig = rig();
+    fill_inbox(&rig, 3);
+    let a = account(true);
+    rig.engine.folders(&a).await.unwrap();
+    rig.server.stall_search(true);
+    let searching = rig.engine.search(&a, "INBOX", "needle");
+    let meanwhile = async {
+        // By now the search waits on the server for its answer.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let started = tokio::time::Instant::now();
+        let page = rig.engine.headers(&a, "INBOX", None, 5).await;
+        let body = rig.engine.message(&a, "INBOX", 1).await;
+        let waited = started.elapsed();
+        // The person leaves the search.
+        rig.engine.stop_search("acc-1").await;
+        (page, body, waited)
+    };
+    let (searched, (page, body, waited)) = tokio::join!(searching, meanwhile);
+    assert_eq!(page.unwrap().messages.len(), 3);
+    assert_eq!(body.unwrap().header.uid, 1);
+    assert!(
+        waited < Duration::from_secs(1),
+        "the list and the message waited {waited:?} behind the search"
+    );
+    // Stopped, not a server failure: never a timeout that reads as offline.
+    assert_eq!(searched.unwrap_err(), MailError::Busy);
+    assert_eq!(server_searches(&rig), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn stopping_a_search_ends_the_running_and_waiting_ones_and_closes_its_connection() {
+    let rig = rig();
+    fill_inbox(&rig, 3);
+    let a = account(true);
+    rig.server.stall_search(true);
+    let first = rig.engine.search(&a, "INBOX", "needle");
+    let second = rig.engine.search(&a, "Archive", "needle");
+    let stopper = async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let connections = rig.server.connections();
+        rig.engine.stop_search("acc-1").await;
+        connections
+    };
+    let (first, second, connections) = tokio::join!(first, second, stopper);
+    assert_eq!(first.unwrap_err(), MailError::Busy);
+    assert_eq!(second.unwrap_err(), MailError::Busy);
+    // One search connection per account: the second search waited its turn
+    // and never reached the server.
+    assert_eq!(connections, 1);
+    assert_eq!(server_searches(&rig), 1);
+    // The connection cut from its search is closed, never used again.
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    assert_eq!(rig.server.dropped(), 1);
+    rig.server.stall_search(false);
+    let hits = rig.engine.search(&a, "INBOX", "needle").await.unwrap();
+    assert_eq!(hit_uids(&hits), [3, 2, 1]);
+    assert_eq!(rig.server.connections(), 2);
+    // A stop for an account that never searched is harmless.
+    rig.engine.stop_search("acc-unknown").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_search_the_server_never_answers_times_out_once_and_is_not_sent_again() {
+    let rig = rig();
+    fill_inbox(&rig, 3);
+    let a = account(true);
+    rig.engine.search(&a, "INBOX", "needle").await.unwrap();
+    rig.server.stall_search(true);
+    let started = tokio::time::Instant::now();
+    assert_eq!(
+        rig.engine.search(&a, "INBOX", "needle").await.unwrap_err(),
+        MailError::Timeout
+    );
+    assert!(started.elapsed() <= SEARCH_DEADLINE);
+    // A slow server is not a dropped connection: no second try.
+    assert_eq!(server_searches(&rig), 2);
+    rig.server.stall_search(false);
+    let hits = rig.engine.search(&a, "INBOX", "needle").await.unwrap();
+    assert_eq!(hit_uids(&hits), [3, 2, 1]);
+    assert_eq!(
+        rig.server.connections(),
+        2,
+        "the timed-out connection is not reused"
+    );
+}
+
+#[tokio::test]
+async fn an_idle_search_connection_is_logged_out_when_stopped_or_left_unused() {
+    let rig = rig();
+    fill_inbox(&rig, 3);
+    let a = account(true);
+    rig.engine.folders(&a).await.unwrap();
+    rig.engine.search(&a, "INBOX", "needle").await.unwrap();
+    assert!(rig
+        .engine
+        .search(&a, "Archive", "needle")
+        .await
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        rig.server.connections(),
+        2,
+        "one list and one search connection, each reused"
+    );
+    rig.engine.stop_search("acc-1").await;
+    assert_eq!(logouts(&rig), 1);
+    // The list keeps its own connection.
+    rig.engine.headers(&a, "INBOX", None, 5).await.unwrap();
+    assert_eq!(rig.server.connections(), 2);
+    // The next search connects again; left unused, it is logged out.
+    rig.engine.search(&a, "INBOX", "needle").await.unwrap();
+    assert_eq!(rig.server.connections(), 3);
+    rig.engine.keep_alive_at("acc-1", Instant::now()).await;
+    assert_eq!(logouts(&rig), 1, "a search connection in recent use stays");
+    rig.engine
+        .keep_alive_at(
+            "acc-1",
+            Instant::now() + SEARCH_IDLE + Duration::from_secs(1),
+        )
+        .await;
+    assert_eq!(logouts(&rig), 2);
+    rig.engine.search(&a, "INBOX", "needle").await.unwrap();
+    assert_eq!(rig.server.connections(), 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_read_that_cannot_get_its_turn_is_busy_not_a_timeout() {
+    let rig = rig();
+    let a = account(true);
+    rig.engine.folders(&a).await.unwrap();
+    // A folder refresh the server never answers holds the shared connection.
+    rig.server.state.lock().unwrap().silent_on = Some("LIST");
+    let (refreshed, (listed, waited)) = tokio::join!(rig.engine.folders(&a), async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let started = tokio::time::Instant::now();
+        let outcome = rig.engine.headers(&a, "INBOX", None, 5).await;
+        (outcome, started.elapsed())
+    });
+    // Waiting in Zephium's own queue is busy, not the server timing out.
+    assert_eq!(listed.unwrap_err(), MailError::Busy);
+    assert!(waited >= QUEUE_WAIT && waited < QUEUE_WAIT + Duration::from_secs(1));
+    assert_eq!(refreshed.unwrap_err(), MailError::Timeout);
 }
