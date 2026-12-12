@@ -1161,9 +1161,10 @@ test("go to date moves the view to the chosen day (T-720)", async () => {
   await dialog.getByLabelText("Date", { exact: true }).fill("2031-03-14");
   await dialog.getByRole("button", { name: "Go" }).click();
   await expect.element(dialog).not.toBeInTheDocument();
+  // The title's full form is its name; a narrow toolbar may show a shorter one (T-761).
   await expect
     .element(screen.getByRole("heading", { level: 1 }))
-    .toHaveTextContent(/14.*2031|2031.*14/u);
+    .toHaveAccessibleName(/14.*2031|2031.*14/u);
 });
 
 const personal: CalendarV1 = {
