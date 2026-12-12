@@ -50,6 +50,7 @@
   import { loadSourcePage } from "$features/source";
   import { bookmarkReveal } from "$features/bookmarks";
   import { loadTasksPage } from "$features/tasks";
+  import { loadAssistPage } from "$features/assist";
   import { loadCalendarPage } from "$features/calendar";
   import { loadMailPage } from "$features/mail";
   import { loadFocusCover, loadTimePage } from "$features/time";
@@ -820,6 +821,14 @@
               {:else if browserPage.currentPage() === "time"}
                 {#key tabs.profile()?.id}<LazyView
                     loader={loadTimePage}
+                    loadingLabel={m.surface_loading()}
+                    failureLabel={m.surface_render_failed()}
+                    retryLabel={m.surface_retry()}
+                    >{#snippet children(View)}<View />{/snippet}</LazyView
+                  >{/key}
+              {:else if browserPage.currentPage() === "ask"}
+                {#key tabs.profile()?.id}<LazyView
+                    loader={loadAssistPage}
                     loadingLabel={m.surface_loading()}
                     failureLabel={m.surface_render_failed()}
                     retryLabel={m.surface_retry()}

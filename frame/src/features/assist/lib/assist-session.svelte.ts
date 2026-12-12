@@ -75,6 +75,11 @@ const MAX_OTHERS = 3;
 /** A picked element, with the address its page had when it was picked. */
 export type Pick = PageAssistPickV1 & { url: string | null };
 
+/** The chat archived last, for its Undo notice (T-792). Memory only. */
+export type Archived = { id: string; title: string; serial: number };
+/** A message the reader had scrolled to, and how far below the thread's top it stood. */
+export type ThreadPlace = { conversation: string; message: string; offset: number };
+
 const quietly = <T>(promise: Promise<T>, fallback: T) => promise.catch(() => fallback);
 
 /** A command call that fails, or cannot be made at all, answers the fallback. */
@@ -139,6 +144,14 @@ export class AssistSession {
   sessionState = $state.raw<AssistSessionStateV1>({ state: "ready" });
   /** In-memory bounded message queue (max 5 items). */
   queuedMessages = $state.raw<string[]>([]);
+  /** The chat archived last, until its notice goes (T-792). */
+  archived = $state.raw<Archived | null>(null);
+  /**
+   * Where the reader left the thread, so the side panel and Ask in full open
+   * it at the same message (T-793); null at its end. Not reactive: a thread
+   * reads it once, when it is drawn.
+   */
+  place: ThreadPlace | null = null;
 
   /** Why Rust refused the last message, including what the panel answers itself. */
   private refusal: PageAssistFaultV1 | null = null;
@@ -146,6 +159,7 @@ export class AssistSession {
   private queue: PageAssistChangedV1[] | null = null;
   private stopListening: (() => void) | null = null;
   private active = false;
+  private archiveSerial = 0;
 
   constructor(readonly profile: string) {}
 
@@ -683,7 +697,44 @@ export class AssistSession {
     const deleted = await quietly(commands.pageAssistDelete(this.space, id), false);
     if (!deleted) return;
     if (this.past) this.past = this.past.filter((entry) => entry.id !== id);
+    if (this.archived?.id === id) this.archived = null;
     if (id === this.conversation.id) this.refresh();
+  }
+
+  /**
+   * Archives or unarchives a saved chat (T-792). Rust decides: nothing moves
+   * until its yes, then the lists are read again and an archived chat leaves
+   * them and the chat strip. Archiving shows its Undo notice; a refusal shows
+   * as unavailable. True when Rust stored it.
+   */
+  async archive(id: string, archived: boolean, title = ""): Promise<boolean> {
+    const space = this.space;
+    if (!space) return false;
+    const done = await attempt(() => commands.pageAssistArchive(space, id, archived), false);
+    if (space !== this.space) return done;
+    if (!done) {
+      this.notice = { reason: "unavailable" };
+      return false;
+    }
+    if (archived) this.archived = { id, title, serial: ++this.archiveSerial };
+    else if (this.archived?.id === id) this.archived = null;
+    // The shown chat may have moved on to its neighbour, and the strip changed.
+    this.refresh();
+    await this.history();
+    return true;
+  }
+
+  /** Brings the chat archived last back; its notice goes at once. */
+  undoArchive(): Promise<boolean> {
+    const last = this.archived;
+    if (!last) return Promise.resolve(false);
+    this.archived = null;
+    return this.archive(last.id, false);
+  }
+
+  /** Lets the notice of `serial` go, never a newer one. */
+  dismissArchived(serial: number) {
+    if (this.archived?.serial === serial) this.archived = null;
   }
 
   deleteCurrent() {
@@ -755,5 +806,7 @@ export class AssistSession {
     this.activeChat = "";
     this.permission = "always_ask";
     this.context = NO_CONTEXT;
+    this.archived = null;
+    this.place = null;
   }
 }

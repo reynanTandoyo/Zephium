@@ -2,17 +2,26 @@
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
+  import IconButton from "$shared/ui/IconButton";
+  import { tooltip } from "$shared/ui/Tooltip";
   import ZephiumTile from "$shared/ui/ZephiumTile";
   import {
     commands,
+    type PageAssistPastV1,
     type PageAssistStatusV1,
     type PageAssistSuggestionV1,
   } from "$shared/ipc/bindings";
   import { availabilityView } from "../lib/faults";
-  import { ago } from "../lib/format";
+  import { chatAge } from "../lib/format";
   import { siteName, startsFor, suggestionGlyph, suggestionLabel } from "../lib/suggestions";
-  import { ArrowRight01Icon, InformationCircleIcon } from "../lib/icons";
+  import {
+    Archive01Icon,
+    ArrowRight01Icon,
+    Delete02Icon,
+    InformationCircleIcon,
+  } from "../lib/icons";
   import type { AssistSession } from "../lib/assist-session.svelte";
+  import { TwoStep } from "../lib/two-step.svelte";
   import "./assist.css";
 
   let {
@@ -38,8 +47,10 @@
     void session?.history();
   });
 
+  // Archived chats are only listed under Archived in the full History (T-792).
+  const listed = $derived((session?.past ?? []).filter((entry) => !entry.archived));
   const recent = $derived(
-    [...(session?.past ?? [])]
+    [...listed]
       .sort(
         (a, b) =>
           Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
@@ -47,6 +58,23 @@
       )
       .slice(0, 5),
   );
+
+  // The ages move on while the list is open.
+  let now = $state(Date.now());
+  $effect(() => {
+    const clock = setInterval(() => (now = Date.now()), 60_000);
+    return () => clearInterval(clock);
+  });
+
+  const titleOf = (entry: PageAssistPastV1) => entry.title || m.assist_history_untitled();
+
+  /** Delete takes a second press on the same row (shared with the History sheet). */
+  const deleting = new TwoStep(".recent-item[data-armed]");
+  $effect(() => deleting.watch());
+
+  function remove(entry: PageAssistPastV1) {
+    if (deleting.press(entry.id)) void session?.deletePast(entry.id);
+  }
 
   const page = $derived(status.availability === "ready" ? status.page : null);
   const away = $derived(
@@ -90,7 +118,7 @@
       <div class="recent-head">
         <span class="recent-title">{m.assist_history()}</span>
         <div class="recent-actions">
-          {#if (session.past?.length ?? 0) > recent.length && onhistory}
+          {#if listed.length > recent.length && onhistory}
             <button type="button" class="recent-more" onclick={onhistory}>…</button>
           {/if}
           <button
@@ -107,17 +135,42 @@
       </div>
       <ul class="recent-list">
         {#each recent as entry (entry.id)}
-          <li>
+          {@const age = chatAge(entry.updated_ms, now)}
+          {@const armed = deleting.armed === entry.id}
+          <li class="recent-item" data-armed={armed || undefined}>
             <button
               type="button"
               class="recent-row"
               onclick={() => void session?.openPast(entry.id)}
             >
-              <span class="recent-name">{entry.title || m.assist_history_untitled()}</span>
-              <span class="recent-age"
-                >{entry.updated_ms !== null ? ago(entry.updated_ms) : ""}</span
+              <span class="recent-name">{titleOf(entry)}</span>
+              <time
+                class="recent-age"
+                datetime={age.iso || undefined}
+                use:tooltip={{ label: age.full }}>{age.short}</time
               >
             </button>
+            <!-- Always there and quiet, so a row never changes its shape (DEC-022). -->
+            <span class="recent-actions">
+              <IconButton
+                class="recent-archive"
+                icon={Archive01Icon}
+                size={14}
+                buttonSize={26}
+                label={m.assist_history_archive({ title: titleOf(entry) })}
+                onclick={() => void session?.archive(entry.id, true, entry.title)}
+              />
+              <IconButton
+                class="recent-delete"
+                icon={Delete02Icon}
+                size={14}
+                buttonSize={26}
+                label={armed
+                  ? m.assist_history_delete_confirm({ title: titleOf(entry) })
+                  : m.assist_history_delete({ title: titleOf(entry) })}
+                onclick={() => remove(entry)}
+              />
+            </span>
           </li>
         {/each}
       </ul>
@@ -235,13 +288,31 @@
     list-style: none;
   }
 
+  /* One row of one height in every state: the name and age open the chat,
+     Archive and Delete stand at its end. */
+  .recent-item {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    box-sizing: border-box;
+    block-size: 30px;
+    padding-inline-end: 2px;
+    border-radius: var(--radius-row);
+  }
+
+  .recent-item:hover,
+  .recent-item:focus-within {
+    background: var(--row-active);
+  }
+
   .recent-row {
     display: flex;
+    flex: 1;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
     box-sizing: border-box;
-    inline-size: 100%;
+    min-inline-size: 0;
     block-size: 30px;
     padding: 0 6px;
     border: 0;
@@ -254,10 +325,34 @@
     cursor: pointer;
   }
 
-  .recent-row:hover,
+  .recent-item:hover .recent-row,
   .recent-row:focus-visible {
-    background: var(--row-active);
     color: var(--color-text);
+  }
+
+  .recent-row:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
+
+  .recent-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  /* Quiet until the row or the button is reached; an armed delete is red. */
+  .recent-actions :global(.icon-button) {
+    color: var(--color-faint);
+  }
+
+  .recent-actions :global(.icon-button:hover),
+  .recent-actions :global(.icon-button:focus-visible) {
+    color: var(--color-text);
+  }
+
+  .recent-item[data-armed] :global(.recent-delete) {
+    color: var(--color-danger);
   }
 
   .recent-name {
@@ -272,6 +367,7 @@
     flex: none;
     color: var(--color-faint);
     font-size: var(--text-label);
+    font-variant-numeric: tabular-nums;
   }
 
   .mark {

@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime, formatDayMonth } from "$domain/time";
 import * as m from "$shared/i18n/messages";
 import { getLocale } from "$shared/i18n/runtime";
 import type {
@@ -87,14 +88,41 @@ export function consequence(category: WorkConfirmCategoryV1 | null, site: string
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
 
-/** When a past conversation last changed: "now", "5 min ago", "yesterday", a date. */
-export function ago(then: number, now = Date.now(), locale?: string): string {
+/**
+ * How old a chat is, as both chat lists write it (T-792): "now" under a
+ * minute, then "15m", "8h", "2d", "3w" in the interface language's own unit
+ * letters, and from four weeks on the day and month in the chosen date order
+ * (DEC-072), with the year when it was another year. `full` is the date and
+ * time for the tooltip, `iso` the machine-readable time. A missing time, or
+ * one that is not a date, gives empty strings.
+ */
+export function chatAge(
+  then: number | null | undefined,
+  now = Date.now(),
+): { short: string; full: string; iso: string } {
+  if (then === null || then === undefined) return { short: "", full: "", iso: "" };
+  const at = new Date(then);
+  if (!Number.isFinite(at.getTime()) || !Number.isFinite(now))
+    return { short: "", full: "", iso: "" };
+  const full = formatDateTime(at);
+  // A clock that went back reads as just now, never as a negative age.
   const since = Math.max(0, now - then);
-  if (since < MINUTE) return m.assist_history_now();
-  const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
-  if (since < HOUR) return relative.format(-Math.floor(since / MINUTE), "minute");
-  if (since < DAY) return relative.format(-Math.floor(since / HOUR), "hour");
-  if (since < 7 * DAY) return relative.format(-Math.floor(since / DAY), "day");
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(then);
+  const count = (unit: number) => Math.floor(since / unit);
+  const short =
+    since < MINUTE
+      ? m.assist_history_now()
+      : since < HOUR
+        ? m.assist_age_minutes({ count: count(MINUTE) })
+        : since < DAY
+          ? m.assist_age_hours({ count: count(HOUR) })
+          : since < WEEK
+            ? m.assist_age_days({ count: count(DAY) })
+            : since < 4 * WEEK
+              ? m.assist_age_weeks({ count: count(WEEK) })
+              : at.getFullYear() === new Date(now).getFullYear()
+                ? formatDayMonth(at)
+                : formatDate(at);
+  return { short, full, iso: at.toISOString() };
 }

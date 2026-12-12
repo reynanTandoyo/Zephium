@@ -59,7 +59,7 @@
     flex-direction: column;
     min-block-size: 0;
     overflow: auto;
-    padding: 0 10px 12px;
+    padding: 0 calc(10px + var(--assist-inset, 0px)) 12px;
   }
 
   header {

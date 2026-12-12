@@ -1,8 +1,11 @@
 /** Icons by module, so the panel's chunk carries only these and Browse startup none. */
 export { default as Add01Icon } from "@hugeicons/core-free-icons/Add01Icon";
 export { default as AlertCircleIcon } from "@hugeicons/core-free-icons/AlertCircleIcon";
+export { default as Archive01Icon } from "@hugeicons/core-free-icons/Archive01Icon";
+export { default as ArchiveArrowUpIcon } from "@hugeicons/core-free-icons/ArchiveArrowUpIcon";
 export { default as ArrowDown02Icon } from "@hugeicons/core-free-icons/ArrowDown02Icon";
 export { default as ArrowLeft01Icon } from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+export { default as ArrowLeft02Icon } from "@hugeicons/core-free-icons/ArrowLeft02Icon";
 export { default as ArrowRight01Icon } from "@hugeicons/core-free-icons/ArrowRight01Icon";
 export { default as ArrowRight02Icon } from "@hugeicons/core-free-icons/ArrowRight02Icon";
 export { default as ArrowUp02Icon } from "@hugeicons/core-free-icons/ArrowUp02Icon";
@@ -29,6 +32,7 @@ export { default as PaintBrush02Icon } from "@hugeicons/core-free-icons/PaintBru
 export { default as Message01Icon } from "@hugeicons/core-free-icons/Message01Icon";
 export { default as Mic01Icon } from "@hugeicons/core-free-icons/Mic01Icon";
 export { default as Moon02Icon } from "@hugeicons/core-free-icons/Moon02Icon";
+export { default as MoreHorizontalIcon } from "@hugeicons/core-free-icons/MoreHorizontalIcon";
 export { default as Note01Icon } from "@hugeicons/core-free-icons/Note01Icon";
 export { default as PaintBoardIcon } from "@hugeicons/core-free-icons/PaintBoardIcon";
 export { default as PencilEdit02Icon } from "@hugeicons/core-free-icons/PencilEdit02Icon";

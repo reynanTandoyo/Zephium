@@ -189,6 +189,47 @@ it("a page command does not close Ask lying over a mode", async () => {
   tools.dispose();
 });
 
+// T-793: Ask has a full page too; the panel gives way to it wherever it was.
+it.each([null, "mail", "settings"])("Ask from %s gives way to its own full page", async (page) => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = page;
+  tools.open("ai");
+  host.listener?.({ payload: "browser.ask" });
+  expect(tools.activeTool()).toBeNull();
+  expect(host.extent).toHaveBeenLastCalledWith(0);
+  tools.dispose();
+});
+
+it("Ask's full page docks back into the panel of the view it was opened over", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "ask";
+  tools.dock("ai");
+  expect(host.close).toHaveBeenCalledOnce();
+  expect(tools.activeTool()).toBeNull();
+  host.listener?.({ payload: "browser.mail" });
+  await landed();
+  expect(tools.activeTool()).toBe("ai");
+  expect(tools.overPage()).toBe(true);
+  tools.dispose();
+});
+
+it("Ask's own shortcut on its full page brings it back to Browse as the panel", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "ask";
+  host.listener?.({ payload: "tool.ai" });
+  expect(host.open).toHaveBeenCalledWith(null);
+  host.listener?.({ payload: "browser.return" });
+  host.page = null;
+  await landed();
+  expect(tools.activeTool()).toBe("ai");
+  expect(tools.overPage()).toBe(false);
+  expect(host.extent).toHaveBeenLastCalledWith(372);
+  tools.dispose();
+});
+
 // T-742 (DEC-075): a full-page tool turns back into the panel of the view it was opened over.
 it("docking returns to Browse and opens the tool in the column", async () => {
   const tools = await import("../tools.svelte");

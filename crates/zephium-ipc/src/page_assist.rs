@@ -834,6 +834,9 @@ pub struct PageAssistPastV1 {
     /// Kept at the top of the list.
     #[serde(default)]
     pub pinned: bool,
+    /// Archived (T-792): listed only under Archived, never as an open chat.
+    #[serde(default)]
+    pub archived: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Type)]
