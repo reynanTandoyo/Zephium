@@ -1,11 +1,12 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
 import { disposeAllMailStores, MailStore } from "$domain/mail";
 import MailPage from "../components/MailPage.svelte";
 import MailSettings from "../components/MailSettings.svelte";
 import MailSettingsPage from "../components/MailSettingsPage.svelte";
+import { accountSections } from "../lib/settings-sections.svelte";
 import { account, failed, folders, message, ok, pageOf } from "./fixtures";
 
 const native = vi.hoisted(() => ({
@@ -34,6 +35,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 
 afterEach(() => {
   disposeAllMailStores();
+  accountSections.reset();
   for (const mock of Object.values(native)) mock.mockReset();
 });
 
@@ -72,43 +74,132 @@ function shown() {
   return store;
 }
 
-const emails = () =>
-  [...document.querySelectorAll("li.account h3")].map((heading) => heading.textContent);
+const ids = () =>
+  [...document.querySelectorAll<HTMLElement>("li.account")].map(
+    (section) => section.dataset.accountId,
+  );
 
-test("accounts move up and down, and the ends cannot move further", async () => {
+/** Opens the account's order menu and returns it. */
+async function orderMenu(email: string) {
+  await page.getByRole("button", { name: `Order of ${email}` }).click();
+  const menu = page.getByRole("menu", { name: `Order of ${email}` });
+  await expect.element(menu).toBeVisible();
+  return menu;
+}
+
+/** Opens an account's section by its header. */
+async function openSection(id: string) {
+  document.querySelector<HTMLButtonElement>(`li.account[data-account-id="${id}"] .toggle`)!.click();
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector(`li.account[data-account-id="${id}"] .body`)!.hasAttribute("hidden"),
+    ).toBe(false),
+  );
+}
+
+test("accounts move up and down from the order menu, and the ends cannot move further", async () => {
   native.order.mockResolvedValue(ok(null));
   shown();
-  await expect.element(page.getByRole("button", { name: "Move a@example.com up" })).toBeDisabled();
-  await expect
-    .element(page.getByRole("button", { name: "Move c@example.com down" }))
-    .toBeDisabled();
-  await page.getByRole("button", { name: "Move c@example.com up" }).click();
+  let menu = await orderMenu("a@example.com");
+  await expect.element(menu.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
+  await userEvent.keyboard("{Escape}");
+  menu = await orderMenu("c@example.com");
+  await expect.element(menu.getByRole("menuitem", { name: "Move down" })).toBeDisabled();
+  await menu.getByRole("menuitem", { name: "Move up" }).click();
   expect(native.order).toHaveBeenCalledExactlyOnceWith(["a", "c", "b"]);
-  await vi.waitFor(() =>
-    expect(emails()).toEqual(["a@example.com", "c@example.com", "b@example.com"]),
-  );
-  await page.getByRole("button", { name: "Move a@example.com down" }).click();
+  await vi.waitFor(() => expect(ids()).toEqual(["a", "c", "b"]));
+  menu = await orderMenu("a@example.com");
+  await menu.getByRole("menuitem", { name: "Move down" }).click();
   expect(native.order).toHaveBeenLastCalledWith(["c", "a", "b"]);
-  await vi.waitFor(() =>
-    expect(emails()).toEqual(["c@example.com", "a@example.com", "b@example.com"]),
-  );
+  await vi.waitFor(() => expect(ids()).toEqual(["c", "a", "b"]));
+});
+
+test("the order menu works from the keyboard alone and gives the focus back", async () => {
+  native.order.mockResolvedValue(ok(null));
+  shown();
+  const trigger = page.getByRole("button", { name: "Order of b@example.com" });
+  (trigger.element() as HTMLElement).focus();
+  // Arrow down opens the menu on its first usable item.
+  await userEvent.keyboard("{ArrowDown}");
+  const menu = page.getByRole("menu", { name: "Order of b@example.com" });
+  await expect.element(menu.getByRole("menuitem", { name: "Move up" })).toHaveFocus();
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(menu.getByRole("menuitem", { name: "Move down" })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  expect(native.order).toHaveBeenCalledExactlyOnceWith(["a", "c", "b"]);
+  await vi.waitFor(() => expect(ids()).toEqual(["a", "c", "b"]));
+  await expect.element(trigger).toHaveFocus();
 });
 
 test("a refused reorder keeps the order and says why", async () => {
   native.order.mockResolvedValue(failed("busy"));
   shown();
-  await page.getByRole("button", { name: "Move b@example.com up" }).click();
+  const menu = await orderMenu("b@example.com");
+  await menu.getByRole("menuitem", { name: "Move up" }).click();
   await expect.element(page.getByRole("alert")).toHaveTextContent(/busy/iu);
-  expect(emails()).toEqual(["a@example.com", "b@example.com", "c@example.com"]);
+  expect(ids()).toEqual(["a", "b", "c"]);
 });
 
-test("an account whose sign-in was refused says so, and the others do not", async () => {
+const press = (target: Element, y: number) =>
+  target.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientY: y }),
+  );
+const moveTo = (y: number) =>
+  window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientY: y }));
+const release = (y: number) =>
+  window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientY: y }));
+const handleOf = (id: string) =>
+  document.querySelector<HTMLElement>(`li.account[data-account-id="${id}"] .handle`)!;
+const sectionOf = (id: string) =>
+  document.querySelector<HTMLElement>(`li.account[data-account-id="${id}"]`)!;
+const middle = (el: Element) => {
+  const box = el.getBoundingClientRect();
+  return box.y + box.height / 2;
+};
+
+test("dragging a section's handle onto another saves the new order once; nothing moves before the drop", async () => {
+  native.order.mockResolvedValue(ok(null));
+  shown();
+  await expect.element(page.getByRole("button", { name: "Order of c@example.com" })).toBeVisible();
+  const boxes = () => ids().map((id) => sectionOf(id!).getBoundingClientRect().y);
+  const before = boxes();
+  press(handleOf("a"), middle(handleOf("a")));
+  moveTo(middle(sectionOf("c")));
+  await vi.waitFor(() => expect(sectionOf("c").classList.contains("drop-target")).toBe(true));
+  expect(sectionOf("a").classList.contains("dragging")).toBe(true);
+  expect(boxes()).toEqual(before);
+  release(middle(sectionOf("c")));
+  expect(native.order).toHaveBeenCalledExactlyOnceWith(["b", "c", "a"]);
+  await vi.waitFor(() => expect(ids()).toEqual(["b", "c", "a"]));
+  // The handle opens nothing.
+  expect(sectionOf("a").classList.contains("open")).toBe(false);
+});
+
+test("Escape during a drag, or a press that does not move, saves nothing", async () => {
+  native.order.mockResolvedValue(ok(null));
+  shown();
+  await expect.element(page.getByRole("button", { name: "Order of c@example.com" })).toBeVisible();
+  press(handleOf("a"), middle(handleOf("a")));
+  moveTo(middle(sectionOf("c")));
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  release(middle(sectionOf("c")));
+  press(handleOf("b"), middle(handleOf("b")));
+  release(middle(handleOf("b")) + 2);
+  await new Promise((done) => setTimeout(done, 10));
+  expect(native.order).not.toHaveBeenCalled();
+  expect(ids()).toEqual(["a", "b", "c"]);
+  expect(document.querySelectorAll(".dragging, .drop-target")).toHaveLength(0);
+});
+
+test("an account whose sign-in was refused says so on its header, and the others do not", async () => {
   native.rules.mockResolvedValue(ok([]));
   const store = new MailStore();
   store.accounts = [three[0]!, { ...three[1]!, sign_in_failed: true }];
   render(MailSettings, { store, onadd: vi.fn(), onback: vi.fn() });
-  await expect.element(page.getByText(/Sign-in failed/u)).toBeVisible();
-  expect(document.querySelectorAll(".signin")).toHaveLength(1);
+  // Shown while the section is still closed.
+  await expect.element(page.getByText("Sign-in failed")).toBeVisible();
+  expect(document.querySelectorAll("li.account .header .badge")).toHaveLength(1);
+  expect(sectionOf("b").querySelector(".badge")).not.toBeNull();
   // Let the rule lists finish loading before the mocks are reset.
   await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
@@ -149,6 +240,7 @@ test("aliases are saved one per line", async () => {
   const store = new MailStore();
   store.accounts = [{ ...account, aliases: ["team@example.com"] }];
   render(MailSettings, { store, onadd: vi.fn(), onback: vi.fn() });
+  await openSection("acc-1");
   const box = page.getByRole("textbox", { name: "Other addresses" });
   await expect.element(box).toHaveValue("team@example.com");
   await box.fill("team@example.com\nsales@example.org");
@@ -168,6 +260,7 @@ test("an HTML signature is previewed cleaned and saved with its format", async (
   const store = new MailStore();
   store.accounts = [{ ...account }];
   render(MailSettings, { store, onadd: vi.fn(), onback: vi.fn() });
+  await openSection("acc-1");
   await expect.element(page.getByRole("radio", { name: "Plain text" })).toBeChecked();
   await page
     .getByRole("textbox", { name: "Signature" })

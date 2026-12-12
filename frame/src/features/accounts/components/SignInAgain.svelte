@@ -25,7 +25,7 @@
 </script>
 
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
   import Refresh01Icon from "@hugeicons/core-free-icons/Refresh01Icon";
   import * as m from "$shared/i18n/messages";
@@ -94,10 +94,11 @@
   const waiting = $derived(starting || ids.some((id) => signingInAgain(id)));
 
   // A new failure after a finished sign-in is news: it replaces "Signed in again".
-  let wasFailed = false;
+  let wasFailed = $state(false);
   $effect.pre(() => {
-    if (failed && !wasFailed) done = false;
-    wasFailed = failed;
+    const now = failed;
+    if (now && !untrack(() => wasFailed)) done = false;
+    wasFailed = now;
   });
 
   const showPassword = $derived(!oauth && onpassword !== undefined);

@@ -1,13 +1,18 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "$styles/global.css";
 import type { MailStore } from "$domain/mail";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import MailSettings from "../components/MailSettings.svelte";
+import { accountSections } from "../lib/settings-sections.svelte";
 import { account } from "./fixtures";
 
+// The account's section starts closed (T-791): these tests look inside it.
+beforeEach(() => accountSections.set(account.id, true));
+
 afterEach(async () => {
+  accountSections.reset();
   await applyLanguage("en");
   delete document.documentElement.dataset.theme;
 });
@@ -29,7 +34,7 @@ const makeStore = (acct = account): MailStore =>
 test("colour field has a visible label and aligns with Display name in en, de, ru and both themes", async () => {
   await page.viewport(900, 900);
   render(MailSettings, { store: makeStore(), onadd: vi.fn() });
-  await expect.element(page.getByText(account.email)).toBeVisible();
+  await expect.element(page.getByText(account.email).first()).toBeVisible();
 
   for (const theme of ["dark", "light"] as const) {
     document.documentElement.dataset.theme = theme;
