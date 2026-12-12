@@ -95,13 +95,20 @@ test("the camera indicator offers its own tab's media menu without selecting it"
   });
   const onSelect = vi.fn();
   const screen = await row(tab, onSelect);
-  await screen.getByRole("button", { name: `Camera and microphone for ${tab.url}` }).click();
+  // Named by the host and by the camera alone, which is all that is in use (T-795).
+  await screen
+    .getByRole("button", { name: `Camera for ${new URL(tab.url!).hostname}`, exact: true })
+    .click();
   await expect.poll(() => native.menu.mock.calls.length).toBe(1);
   const [id, x, y, context] = native.menu.mock.calls[0]!;
   expect(id).toBe(tab.id);
   expect(typeof x).toBe("number");
   expect(typeof y).toBe("number");
-  expect(context).toMatchObject({ media_only: true });
+  expect(context).toMatchObject({
+    media_only: true,
+    capture_camera: true,
+    capture_microphone: false,
+  });
   expect(onSelect).not.toHaveBeenCalled();
   expect(native.mute).not.toHaveBeenCalled();
 });

@@ -98,6 +98,8 @@ mod assist_store;
 mod assist_tools;
 mod assist_v2;
 mod calendar;
+// Fork (T-795): what the tab menu says about the camera and microphone.
+mod capture_menu;
 mod frame_print;
 #[cfg(target_os = "linux")]
 mod linux_global_shortcuts;
@@ -7197,6 +7199,10 @@ struct TabMenuContext {
     muted: bool,
     /// The document whose camera or microphone is in use.
     capture: Option<String>,
+    /// Fork (T-795): its camera is in use, live or muted.
+    capture_camera: bool,
+    /// Fork (T-795): its microphone is in use, live or muted.
+    capture_microphone: bool,
     /// Only what acts on the page's camera, microphone and sound, for the
     /// in-use indicator.
     media_only: bool,
@@ -7396,13 +7402,35 @@ fn build_tab_menu(
     let split = item(6, "Open in Split View", context.can_split)?;
     let mute = if !zephium_engine::page_mute_supported() {
         None
+    } else if context.media_only {
+        // Fork (T-795): the in-use indicator's menu is in sentence case.
+        let index = if context.muted { 11 } else { 10 };
+        Some(
+            MenuItemBuilder::with_id(
+                TAB_MENU_ACTION_IDS[index],
+                capture_menu::indicator_mute_label(context.muted),
+            )
+            .enabled(context.muted || context.page)
+            .build(handle)?,
+        )
     } else if context.muted {
         Some(item(11, "Unmute Tab", true)?)
     } else {
         Some(item(10, "Mute Tab", context.page)?)
     };
+    // Fork (T-795): it names only the devices in use.
     let stop_capture = match context.capture {
-        Some(_) => Some(item(12, "Stop Camera and Microphone", true)?),
+        Some(_) => Some(
+            MenuItemBuilder::with_id(
+                TAB_MENU_ACTION_IDS[12],
+                capture_menu::stop_label(
+                    context.capture_camera,
+                    context.capture_microphone,
+                    context.media_only,
+                ),
+            )
+            .build(handle)?,
+        ),
         None => None,
     };
     if context.media_only {

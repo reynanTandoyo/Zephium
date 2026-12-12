@@ -17,7 +17,7 @@ const native = vi.hoisted(() => ({
 
 const names = (root: HTMLElement) =>
   [...root.querySelectorAll(".shelf-item")].map((item) =>
-    item.querySelector(":scope > span:not(.ui-menu-icon, .shelf-keys)")?.textContent?.trim(),
+    item.querySelector(".shelf-label")?.textContent?.trim(),
   );
 
 const avatar = { style: "initials" as const, color: 1, symbol: 0, revision: 0 };
