@@ -4665,8 +4665,6 @@
   "ask2_permission_label": "Autorisations",
   "ask2_permission_ask": "Toujours demander",
   "ask2_permission_allow": "Toujours autoriser",
-  "ask2_permission_ask_short": "Demander",
-  "ask2_permission_allow_short": "Autoriser",
   "ask2_permission_ask_hint": "Demande avant de modifier quoi que ce soit ou de lire vos données personnelles.",
   "ask2_permission_allow_hint": "Exécute les actions sûres sans demander. L'envoi, la suppression et tout ce qui quitte cet ordinateur demandent toujours confirmation.",
   "ask2_permission_tainted": "Du courrier a été lu dans cette conversation, donc Zephium demande avant chaque modification.",

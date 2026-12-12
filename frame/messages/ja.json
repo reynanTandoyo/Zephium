@@ -4665,8 +4665,6 @@
   "ask2_permission_label": "権限",
   "ask2_permission_ask": "毎回確認",
   "ask2_permission_allow": "常に許可",
-  "ask2_permission_ask_short": "確認",
-  "ask2_permission_allow_short": "許可",
   "ask2_permission_ask_hint": "何かを変更する前や、個人データを読む前に確認します。",
   "ask2_permission_allow_hint": "安全な操作は確認なしで実行します。送信、削除、このコンピューターの外に出る操作は引き続き確認します。",
   "ask2_permission_tainted": "このチャットではメールを読んだため、Zephium は変更するたびに確認します。",

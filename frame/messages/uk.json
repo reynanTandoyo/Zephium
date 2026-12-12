@@ -4665,8 +4665,6 @@
   "ask2_permission_label": "Дозволи",
   "ask2_permission_ask": "Завжди питати",
   "ask2_permission_allow": "Завжди дозволяти",
-  "ask2_permission_ask_short": "Питати",
-  "ask2_permission_allow_short": "Дозволяти",
   "ask2_permission_ask_hint": "Питає перед будь-якою зміною та перед читанням ваших особистих даних.",
   "ask2_permission_allow_hint": "Безпечні дії виконуються без питання. Надсилання, видалення і все, що виходить за межі цього комп'ютера, як і раніше потребують підтвердження.",
   "ask2_permission_tainted": "У цьому чаті читали пошту, тож Zephium питає перед кожною зміною.",

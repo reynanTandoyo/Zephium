@@ -4665,8 +4665,6 @@
   "ask2_permission_label": "Berechtigungen",
   "ask2_permission_ask": "Immer fragen",
   "ask2_permission_allow": "Immer erlauben",
-  "ask2_permission_ask_short": "Fragen",
-  "ask2_permission_allow_short": "Erlauben",
   "ask2_permission_ask_hint": "Frage nach, bevor etwas geändert oder deine persönlichen Daten gelesen werden.",
   "ask2_permission_allow_hint": "Sichere Aktionen ohne Nachfrage ausführen. Senden, Löschen und alles, was diesen Computer verlässt, fragt weiterhin nach.",
   "ask2_permission_tainted": "In diesem Chat wurde E-Mail gelesen, daher fragt Zephium vor jeder Änderung nach.",

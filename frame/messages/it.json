@@ -4665,8 +4665,6 @@
   "ask2_permission_label": "Autorizzazioni",
   "ask2_permission_ask": "Chiedi sempre",
   "ask2_permission_allow": "Consenti sempre",
-  "ask2_permission_ask_short": "Chiedi",
-  "ask2_permission_allow_short": "Consenti",
   "ask2_permission_ask_hint": "Chiede prima di modificare qualcosa o di leggere i tuoi dati personali.",
   "ask2_permission_allow_hint": "Esegue le azioni sicure senza chiedere. Invio, eliminazione e tutto ciò che lascia questo computer chiedono ancora conferma.",
   "ask2_permission_tainted": "In questa chat è stata letta la posta, quindi Zephium chiede prima di ogni modifica.",

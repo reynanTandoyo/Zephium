@@ -4757,8 +4757,6 @@
   "ask2_permission_label": "Permissions",
   "ask2_permission_ask": "Always ask",
   "ask2_permission_allow": "Always allow",
-  "ask2_permission_ask_short": "Ask",
-  "ask2_permission_allow_short": "Allow",
   "ask2_permission_ask_hint": "Ask before changing anything or reading your personal data.",
   "ask2_permission_allow_hint": "Run safe actions without asking. Sending, deleting and anything that leaves this computer still asks.",
   "ask2_permission_tainted": "Mail was read in this chat, so Zephium asks before every change.",

@@ -4665,8 +4665,6 @@
   "ask2_permission_label": "Permisos",
   "ask2_permission_ask": "Preguntar siempre",
   "ask2_permission_allow": "Permitir siempre",
-  "ask2_permission_ask_short": "Preguntar",
-  "ask2_permission_allow_short": "Permitir",
   "ask2_permission_ask_hint": "Pregunta antes de cambiar algo o de leer tus datos personales.",
   "ask2_permission_allow_hint": "Ejecuta las acciones seguras sin preguntar. Enviar, borrar y todo lo que salga de este equipo sigue pidiendo confirmación.",
   "ask2_permission_tainted": "Se leyó correo en este chat, así que Zephium pregunta antes de cada cambio.",

@@ -4665,8 +4665,6 @@
   "ask2_permission_label": "权限",
   "ask2_permission_ask": "始终询问",
   "ask2_permission_allow": "始终允许",
-  "ask2_permission_ask_short": "询问",
-  "ask2_permission_allow_short": "允许",
   "ask2_permission_ask_hint": "在更改任何内容或读取你的个人数据前询问。",
   "ask2_permission_allow_hint": "直接运行安全操作。发送、删除以及会离开这台电脑的操作仍会询问。",
   "ask2_permission_tainted": "此聊天读取过邮件，因此 Zephium 在每次更改前都会询问。",

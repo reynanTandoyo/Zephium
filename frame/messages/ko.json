@@ -4665,8 +4665,6 @@
   "ask2_permission_label": "권한",
   "ask2_permission_ask": "항상 묻기",
   "ask2_permission_allow": "항상 허용",
-  "ask2_permission_ask_short": "묻기",
-  "ask2_permission_allow_short": "허용",
   "ask2_permission_ask_hint": "무언가를 바꾸거나 개인 데이터를 읽기 전에 묻습니다.",
   "ask2_permission_allow_hint": "안전한 작업은 묻지 않고 실행합니다. 보내기, 삭제, 이 컴퓨터 밖으로 나가는 작업은 계속 묻습니다.",
   "ask2_permission_tainted": "이 채팅에서 메일을 읽었으므로 Zephium은 변경할 때마다 묻습니다.",
