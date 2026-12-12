@@ -114,6 +114,21 @@ fn listed(
     })
 }
 
+/// Fork (T-772): whether a saved entry could be the decision of a page the
+/// sleep gate asks about. A page's origin is read with the same
+/// `PageOrigin::from_url`, so an origin that is not a page origin (such as an
+/// extension's own `chrome-extension://` origin) matches no page, and a page
+/// whose origin cannot be read stays awake anyway; an entry that is neither
+/// allow nor deny decides nothing. One such entry once made the whole read
+/// unreadable, which kept every page of the profile awake for good.
+#[cfg(target_os = "windows")]
+fn could_name_a_page(origin: Option<&str>, state: COREWEBVIEW2_PERMISSION_STATE) -> bool {
+    decision(state).is_some()
+        && origin
+            .and_then(|origin| url::Url::parse(origin).ok())
+            .is_some_and(|url| PageOrigin::from_url(&url).is_ok())
+}
+
 #[cfg(any(target_os = "windows", test))]
 fn permission_read_limit(count: u32, complete: bool) -> Option<u32> {
     let max = zephium_core::permissions::MAX_SITE_PERMISSIONS as u32;
@@ -336,8 +351,12 @@ impl EngineHost {
                             let entry = origin
                                 .as_deref()
                                 .and_then(|origin| listed(origin, kind, state));
+                            // Fork (T-772): only an entry that could name a
+                            // page's decision makes a complete read fail.
+                            let known = site_kind(kind).is_some()
+                                && could_name_a_page(origin.as_deref(), state);
                             entries.extend(
-                                snapshot_entry(complete, site_kind(kind).is_some(), entry)
+                                snapshot_entry(complete, known, entry)
                                     .ok_or(SnapshotUnreadable::UnlistedEntry(kind.0))?,
                             );
                         }
@@ -442,6 +461,38 @@ mod tests {
         }
         assert_eq!(native_state(None), COREWEBVIEW2_PERMISSION_STATE_DEFAULT);
         assert_eq!(decision(COREWEBVIEW2_PERMISSION_STATE_DEFAULT), None);
+    }
+
+    // Fork (T-772): an extension's own notification entry once made the sleep
+    // gate's read unreadable, so no tab of the profile ever slept.
+    #[test]
+    fn only_an_entry_that_could_name_a_page_can_make_a_snapshot_unreadable() {
+        let allow = COREWEBVIEW2_PERMISSION_STATE_ALLOW;
+        assert!(could_name_a_page(Some("https://mail.example/"), allow));
+        assert!(could_name_a_page(
+            Some("https://mail.example/"),
+            COREWEBVIEW2_PERMISSION_STATE_DENY
+        ));
+        for origin in [
+            Some("chrome-extension://nngceckbapebfimnlniiiahkandclblb/"),
+            Some("file:///C:/"),
+            Some("not an origin"),
+            None,
+        ] {
+            assert!(!could_name_a_page(origin, allow), "{origin:?}");
+        }
+        assert!(!could_name_a_page(
+            Some("https://mail.example/"),
+            COREWEBVIEW2_PERMISSION_STATE_DEFAULT
+        ));
+        // Such an entry is left out of a complete read instead of failing it.
+        let extension = "chrome-extension://nngceckbapebfimnlniiiahkandclblb/";
+        let kind = COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS;
+        let known = site_kind(kind).is_some() && could_name_a_page(Some(extension), allow);
+        assert_eq!(
+            snapshot_entry(true, known, listed(extension, kind, allow)),
+            Some(None)
+        );
     }
 
     #[test]
