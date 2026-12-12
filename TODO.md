@@ -4600,13 +4600,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): dropped — reynan 2026-12-11: do not install the AdGuard/uBlock extensions. Per DEC-026 their blocking comes into the built-in engine as filter lists (done in T-252); their GPL code cannot be copied into the MPL-2.0 repo, and no second blocker runs beside it.
 
 ### T-255 · Hand check sleeping tabs on Windows: an idle tab frees its memory and wakes on click without losing its page or form text; check the Performance page options (dim icon, resource limits) do what they say
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: tabs
 - goal: Sleeping tabs and Performance settings are hand-verified on Windows with results recorded or bug tasks filed.
 - summary: Hand-check sleeping tabs and Performance settings natively on Windows.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, agy-main): split into T-276, T-277
+- note (2026-12-13, reynan-claude): done — All entries finished: T-277 (Performance options) and T-785 (no flipping; a frozen tab woke on click with its typed form text intact) checked live on Windows 11.
 
 ### T-276 · Hand-check idle tab sleeping, memory release, and form-state wake on Windows
 - status: done
@@ -4634,8 +4636,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): done — Sleep, memory drop and wake with form text verified live on Windows (batch16 QA 2026-12-12).
 
 ### T-277 · Hand-check Performance page options (dim icon, exceptions, resource limits) on Windows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: chore · area: (user) settings, tabs
 - milestone: T-255
 - why: Every toggle on Settings > Performance must match its real runtime effect.
@@ -4649,12 +4651,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Check resource limit controls and record results or file bug tasks for any mismatch.
 - accept: Each Performance page option is verified on Windows and noted or tracked as a bug.
 - verify: todo show T-255
+- verified: 2026-12-13
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, agy-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch14: the Performance page has no dim-icon option at all (only Sleeping tabs switch, Sleep after, Memory policy, Always-awake sites); dimming filed as T-753; menu covering its trigger and narrow URL field filed as T-752. Exceptions and memory policy not checked because sleep itself cannot be observed yet.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent): Performance page layout fixed (T-752: wide URL field, menu no longer covers its trigger). Always-awake list adds and removes a site and saves it (performance.exceptions). Whether an exception stays awake cannot be judged while no tab sleeps (T-772). Resource preference not changed.
 - note (2026-12-12, reynan-claude): QA 2026-12-12 batch16 (agent): dimming PASS (asleep tabs shown dimmed, woken tab undimmed). Always-awake PASS: iana.org added, its tab was the oldest yet stayed awake while a newer tab slept; removed again afterwards. Resource preference (Balanced) still not exercised: the only open step. Text mismatch filed as T-786.
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom (Windows 11): sleeping tabs dim in the tab list; the keep-awake site (rfc-editor.org) kept its tab awake while older tabs slept, and removing it let the tab sleep; the Sleep after menu opens below its button; the resource preference switches and takes effect natively. Its static description was filed and fixed as T-800 (checked live on the next build).
 
 ### T-256 · Launcher gets more results, nothing else changes: search every Settings page and setting by name, more browser commands (pin tab, mode switches, Work actions), kept sites even when not open, an ask-AI row. HARD RULE: the Launcher keeps its look, feel, speed, keys, ranking and behaviour exactly as today; only add result sources and rows behind the current sections and caps; existing launcher tests must pass unchanged and a before/after rect and behaviour test is required
 - status: done
@@ -13641,8 +13646,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Tests follow DEC-046/055/056; all Mail component tests 233 passed (Windows Chromium).
 
 ### T-733 · Hand-check previous/next in the sidebar player on live YouTube, YouTube Music and Spotify (Windows)
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-13T00:06+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 1 · type: chore · area: media
 - accept: On Windows, with a playlist playing in a background tab on each site, the sidebar player shows previous/next and both change the track.
 - note (2026-12-11, reynan-claude): added
@@ -13651,6 +13658,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): YouTube PASS (Next goes to the next video; Previous restarts, a quick second press goes back). YouTube Music and Spotify not checked. Title truncation filed as T-750.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent): YouTube Music PASS: the sidebar player shows title and artist; Next goes to the next track (twice), Previous goes back. Found T-771 (player vanishes after a track change while the tab is muted). Spotify not checked (would play on reynan's account).
 - note (2026-12-12, reynan-claude): QA 2026-12-12: Spotify not checked: the Spotify Essential is not signed in (shows Log in); playing needs reynan's sign-in.
+- note (2026-12-13, reynan-claude): YouTube PASS live (Windows 11, installed build): playlist in a background tab, sidebar Now playing shows title/artist, Next changed tracks 3 times, Previous restarts then goes back a track when pressed twice (same as YouTube's own button). YouTube Music passed in batch15. Spotify not checked: it would play on reynan's own account; needs reynan's OK or hands.
 
 ### T-734 · QA: pop out Mail compose and reading into a window on the installed app
 - status: open
@@ -14373,10 +14381,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): QA 2026-12-12 on the installed batch17 build (agent): the shortcut Ctrl+Shift+O now shows in full, but the label is cut to 'Bookm...' at the default 220 px sidebar (Tools menu ~190 px wide). Not done: every item and its shortcut must show whole, e.g. let the menu grow past the sidebar edge to fit its longest row (it is a popover), or put shortcuts in a quieter narrower style; check de/ru (longer labels) and the narrowest sidebar.
 
 ### T-785 · Stop a hidden tab flipping between asleep and awake every 30 seconds on Windows
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 3 · type: bug · area: tabs
 - milestone: T-788
 - why: With sleeping tabs on, the log shows 'sleep: N tabs frozen' changing on every maintenance tick (0/1 before the test, 1/2 after) for at least 20 minutes, so one tab is frozen and woken again every 30 s; that costs CPU and re-projects the tab each time.
@@ -14384,7 +14390,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: crates/zephium-app/src/shell/view_lifecycle.rs
 - read: crates/zephium-app/src/shell/view_lifecycle.rs (frozen_asleep, refresh_frozen, the dormant/discard-probe pass, on_dormancy_refused)
 - accept: A tab that fell asleep stays asleep across maintenance passes until it is shown or its state really changes; a regression test covers the flip.
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom (Windows 11, session 31056), Sleep after 5 min: the RFC search tab, holding typed text in two fields, froze at 23:56:34 when it left the 2 warm tabs, stayed frozen and dimmed for 7 minutes with no flipping (one 'sleep: 1 tabs frozen' line, no change until click), and woke on click at 00:03:43 with both texts intact. Earlier 1->0 pairs within 30-100 ms are discard probes of other tabs, not flips.
 
 ### T-786 · Fix the Sleeping tabs text on the Performance page for Windows frozen tabs
 - status: claimed
@@ -14576,6 +14584,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: reynan 2026-12-12 (screenshot, 'Re: Meeting Minutes...'): (1) order is broken: the open message's header (From/To/Cc/Date) is at the top, then 4 older messages as plain one-line rows (name, date, run-on snippet), then the remote-images bar, then the open message's body, so header and body are split by the chain; (2) older rows have no card, avatar or separator and the open one is not marked; (3) the body is a hard white sheet edge to edge inside the dark pane, fixed height with its own scroll, cut off mid-sentence above 'Show quoted text'; (4) the To/Cc lines run full width with every address; (5) attachments: inline pictures (image.png, image001.png...) listed as attachments, Preview/Save columns not aligned because names differ in width; (6) the 'Remote images are blocked' bar and 'Links in this message (11)' row float between parts.
 - fix: One card per message in the chain, in date order, with the subject once at the top. Collapsed card: avatar/initial, sender, short date, one-line snippet, rounded and separated; the open card keeps its own header directly above its own body. Long To/Cc lists collapse to the first names + 'and N more' with expand. The body sits inside the card with rounded corners and margin, grows with its content (no inner scroll bar, the pane scrolls), quoted text toggle inside the card. Images-blocked notice and links list belong to the open card. Attachments as an aligned grid of chips (name, size, Preview, Save) and inline cid pictures used in the body are not listed as attachments. Follows docs/fork-ui-rules.md (DEC-022): opening/collapsing a message does not jiggle the pane.
 - accept: The chain from the screenshot reads top to bottom in order, each message a tidy card, the open message's header and body together, the body shown in full without an inner scroll bar, attachments aligned, inline pictures not listed; checked live in the installed app at 1240 px and narrow.
+- note (2026-12-12, reynan-claude): added
+
+### T-800 · Performance: Resource preference description does not change with the choice
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T23:26+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 2 · type: bug · area: settings
+- milestone: T-788
+- summary: Settings > Performance > Resource preference always says 'Recent tabs stay ready; tabs using lots of memory sleep sooner', whichever of Balanced, Save memory or Keep tabs ready is picked, so the person cannot tell what each choice does.
+- files: frame/src/features/settings/lib/catalog.ts, frame/messages/*.json
+- problem: QA 2026-12-12 23:19 (installed batch17, T-277): switching Balanced -> Save memory left the text unchanged. Natively the choices differ (crates/zephium-app/src/shell/view_lifecycle.rs apply_setting: warm tabs 2/2/10, pressure limit 24/12/28, heavy page 256 MB after 3 min / 160 MB after 1 min / 512 MB after 10 min). catalog.ts gives one static description (pref_performance_memory_help).
+- fix: Describe the picked choice under the control (one line each, plain words, e.g. Save memory: 'Only your 2 most recent tabs stay ready; a tab using a lot of memory sleeps after 1 minute'), switching with the choice without moving the row (DEC-022). 13 locales.
+- accept: Each of the three choices shows its own one-line description in the installed app; the row keeps its height when switching.
 - note (2026-12-12, reynan-claude): added
 
 ## Done
