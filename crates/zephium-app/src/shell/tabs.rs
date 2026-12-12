@@ -347,6 +347,8 @@ impl Shell {
         }
         // A stand-in New Tab leaves nothing worth reopening.
         let stand_in = self.is_new_tab_stand_in(id);
+        // Fork (T-796): a closed extension popout returns to the tab that opened it.
+        let popout_opener = self.take_extension_popout_opener(id);
         self.forget_removed_tab_state(id);
         self.forget_content_fullscreen(id);
         self.forget_tab_media(id);
@@ -398,7 +400,7 @@ impl Shell {
             self.remember_closed(closed);
         }
         if was_active {
-            fx.extend(self.take_over(profile, space, pos));
+            fx.extend(self.take_over_from_popout(popout_opener, profile, space, pos));
         }
         // Put back after the successor is chosen, so closing never refocuses
         // and reloads the Essential it just ended.
@@ -655,6 +657,7 @@ impl Shell {
             self.recent_tabs.forget(item);
             self.tab_previews.forget(item);
             self.new_tab_destinations.remove(&item);
+            self.forget_extension_popout(item);
             self.sources.retain(|held| held != item);
             if let Some(profile) = self.profile_of_item(item) {
                 self.engine.forget_discarded_state(profile, Some(item));
@@ -1034,6 +1037,7 @@ impl Shell {
         ) {
             return;
         }
+        self.note_extension_popout(source, id, url);
         let mut fx = self.focus_tab(id);
         fx.extend(self.items.navigate(id, url));
         self.commit(fx);

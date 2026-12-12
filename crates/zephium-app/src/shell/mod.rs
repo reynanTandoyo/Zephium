@@ -17,6 +17,7 @@ mod extension_browser_requests;
 mod extension_browser_surface;
 mod extension_data;
 mod extension_page_marks;
+mod extension_popouts;
 mod extension_store;
 mod extension_titles;
 mod favicon_probe;
@@ -354,6 +355,8 @@ pub struct Shell {
     /// The page a find is running in, so its results and its end go there.
     find_target: Option<ItemId>,
     native_openers: std::collections::HashMap<ItemId, NativeOpener>,
+    /// Fork (T-796): extension popouts opened as tabs, by the tab that asked for each.
+    extension_popout_openers: std::collections::HashMap<ItemId, ItemId>,
     #[cfg(debug_assertions)]
     bootstrap_started: Option<std::time::Instant>,
     persistence: PersistenceState,
@@ -617,6 +620,7 @@ impl Shell {
             pending_external: Vec::new(),
             find_target: None,
             native_openers: std::collections::HashMap::new(),
+            extension_popout_openers: std::collections::HashMap::new(),
             #[cfg(debug_assertions)]
             bootstrap_started: None,
             persistence: PersistenceState::default(),
