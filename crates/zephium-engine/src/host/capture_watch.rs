@@ -215,6 +215,11 @@ mod windows {
             let mut watch = view.capture_watch.watch.get();
             watch.retries = 0;
             view.capture_watch.watch.set(watch);
+            if last.is_none() {
+                // Fork (T-787): the document's scripts are in place; it gets
+                // its site's device choice now.
+                self.deliver_media_devices(id);
+            }
             if last != Some(state) {
                 view.event_permit.emit(
                     &self.sink,

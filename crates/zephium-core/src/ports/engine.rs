@@ -836,6 +836,24 @@ pub trait Engine {
         _sites: Vec<(crate::permissions::PageOrigin, bool)>,
     ) {
     }
+    /// Fork (T-787): replaces the camera and microphone `profile` chose per
+    /// site. Engines that cannot choose a device keep nothing.
+    fn set_media_device_sites(
+        &self,
+        _profile: ProfileId,
+        _sites: crate::media_devices::MediaDeviceSites,
+    ) {
+    }
+    /// Fork (T-787): the cameras and microphones the committed page of `item`
+    /// can use, when that page is of `origin`. None where it cannot be asked.
+    fn media_devices(
+        &self,
+        _item: ItemId,
+        _origin: crate::permissions::PageOrigin,
+        done: crate::media_devices::MediaDevicesDone,
+    ) {
+        done(None);
+    }
     /// The decisions the engine itself saved in `profile`. None when it keeps
     /// none of its own, as on macOS, or cannot read them now.
     fn site_permissions(&self, _profile: ProfileId, done: crate::permissions::SitePermissionsDone) {

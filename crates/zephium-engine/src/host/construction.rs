@@ -2888,6 +2888,8 @@ impl EngineHost {
             #[cfg(target_os = "windows")]
             capture_watch: Default::default(),
             #[cfg(target_os = "windows")]
+            media_devices: Default::default(),
+            #[cfg(target_os = "windows")]
             _favicon_observer: favicon_observer,
             #[cfg(target_os = "macos")]
             _capture_observer: capture_observer,

@@ -808,6 +808,25 @@ pub trait Store {
     ) -> bool {
         false
     }
+    /// Fork (T-787): the camera and microphone `profile` chose per site, or
+    /// None when they cannot be read.
+    fn media_device_sites(
+        &self,
+        _profile: ProfileId,
+    ) -> Option<crate::media_devices::MediaDeviceSites> {
+        None
+    }
+    /// Fork (T-787): keeps one site's device choice, or forgets it when both
+    /// are automatic. False when nothing was written, including when the
+    /// list is full.
+    fn set_media_device_site(
+        &self,
+        _profile: ProfileId,
+        _origin: crate::permissions::PageOrigin,
+        _devices: crate::media_devices::SiteMediaDevices,
+    ) -> bool {
+        false
+    }
     /// The sites `profile` lets open a kind of application link without
     /// asking, as (site, scheme), or None when they cannot be read.
     fn app_link_sites(

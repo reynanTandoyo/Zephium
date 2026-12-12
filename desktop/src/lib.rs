@@ -138,6 +138,7 @@ mod relaunch;
 mod renderer_recovery;
 mod resource_close;
 mod search_providers;
+mod site_media_devices;
 mod spaces;
 mod startup_alert;
 mod startup_recovery;
@@ -2242,6 +2243,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             media_player,
             site_permissions,
             site_permission_set,
+            site_media_devices::site_media_devices,
+            site_media_devices::site_media_device_set,
             blocker_status,
             blocker_stats,
             blocker_protection_summary,
