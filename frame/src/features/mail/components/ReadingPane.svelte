@@ -880,12 +880,13 @@
     }
   }
 
-  /* To and Cc line up with the sender's name, as part of the header. */
+  /* To and Cc line up with the sender's name, right below the header. They
+     never reach into it, so its focus ring never crosses them. */
   .recipients {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     gap: 2px 8px;
-    margin: -6px 0 0 calc(var(--avatar) + var(--head-gap));
+    margin: 0 0 0 calc(var(--avatar) + var(--head-gap));
     font-size: var(--text-label);
     line-height: 1.5;
   }

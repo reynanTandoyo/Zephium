@@ -9,10 +9,18 @@ export function formatAddress(address: MailAddressV1): string {
   return `${name.replace(/[<>"]/gu, "")} <${address.email}>`;
 }
 
-/** What names a person in the list: their name, else their address. */
+/**
+ * What names a person in the list: their name, else their address. Outlook
+ * sends many names wrapped in single quotes ('Jane Doe'); those quotes are
+ * not part of the name.
+ */
 export function displayName(address: MailAddressV1 | undefined): string {
   if (!address) return "";
-  return address.name?.trim() || address.email;
+  const name = address.name
+    ?.trim()
+    .replace(/^'(.*)'$/su, "$1")
+    .trim();
+  return name || address.email;
 }
 
 export type ParsedAddresses = { addresses: MailAddressV1[]; invalid: string[] };

@@ -24,6 +24,9 @@
   /** "and 1 more" says less than the one name it hides. */
   const folds = $derived(addresses.length > limit + 1);
   const shown = $derived(folds && !all ? addresses.slice(0, limit) : addresses);
+  // Svelte trims a space written at the end of an element, so the separator
+  // comes from here to keep its space: "Ann, Bob", not "Ann,Bob".
+  const separator = ", ";
 </script>
 
 <dt>{label}</dt>
@@ -31,7 +34,7 @@
   <span class="names" data-print-skip>
     {#each shown as address, at (at)}<span class="person" title={formatAddresses([address])}
         >{displayName(address)}</span
-      >{#if at < shown.length - 1}<span class="comma">, </span>{/if}{/each}
+      >{#if at < shown.length - 1}<span class="comma">{separator}</span>{/if}{/each}
     {#if folds}
       <button type="button" class="more" aria-expanded={all} onclick={() => (all = !all)}
         >{all

@@ -203,6 +203,8 @@ test("a long To list shows its first names and folds the rest behind 'and N more
   const line = document.querySelector<HTMLElement>("[data-open-card] .recipients dd")!;
   expect(line.querySelector(".names")!.textContent).toContain("Person 3");
   expect(line.querySelector(".names")!.textContent).not.toContain("Person 4");
+  // Names are separated by a comma and a space, not a bare comma.
+  expect(line.querySelector(".names")!.textContent).toContain("Person 1, Person 2, Person 3");
   const more = page.getByRole("button", { name: "and 5 more" });
   await expect.element(more).toHaveAttribute("aria-expanded", "false");
   // The full address is on hover.
