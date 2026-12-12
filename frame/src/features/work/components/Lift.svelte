@@ -77,6 +77,18 @@
   let closing = false;
   let card: HTMLElement | null = null;
   let ghost: HTMLElement | null = null;
+  /** The view transition this lift started and that has not finished yet. */
+  let morphing: ViewTransition | null = null;
+  /** Runs a view transition this lift owns; a running one is skipped first, never stacked. */
+  function morph(update: () => Promise<void>): ViewTransition {
+    morphing?.skipTransition();
+    const transition = document.startViewTransition(update);
+    morphing = transition;
+    void transition.finished.finally(() => {
+      if (morphing === transition) morphing = null;
+    });
+    return transition;
+  }
   const MORPH = "work-lift-morph";
   const RETURN = "work-lift-return";
   const OPEN = "work-lift-open";
@@ -161,7 +173,7 @@
       const root = document.documentElement;
       root.classList.add(MORPH);
       from.style.viewTransitionName = "work-lift";
-      const transition = document.startViewTransition(async () => {
+      const transition = morph(async () => {
         from.style.viewTransitionName = "";
         from.style.visibility = "hidden";
         shown = true;
@@ -213,6 +225,9 @@
     });
     return () => {
       gone = true;
+      // A transition still holding the lift's snapshot must not outlive the lift.
+      morphing?.skipTransition();
+      morphing = null;
       root.classList.remove(OPEN);
       release();
       const lost = !document.activeElement || document.activeElement === document.body;
@@ -269,7 +284,7 @@
       const root = document.documentElement;
       root.classList.add(RETURN);
       try {
-        const transition = document.startViewTransition(async () => {
+        const transition = morph(async () => {
           shown = false;
           target.style.visibility = "";
           target.style.viewTransitionName = "work-lift";
