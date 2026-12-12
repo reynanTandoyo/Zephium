@@ -533,10 +533,13 @@ pub struct ChatLabel {
     pub pinned: bool,
     /// A title the person chose, empty when none.
     pub title: String,
+    /// Archived (T-792): out of the open chats, listed under Archived.
+    pub archived: bool,
 }
 
-/// Where the app, model, pin and own title of conversations persist. Every
-/// method has a no-op default, so a port without a table still works.
+/// Where the app, model, pin, own title and archive flag of conversations
+/// persist. Every method has a no-op default, so a port without a table still
+/// works.
 pub trait ChatMeta: Send + Sync {
     /// The labels of `ids` that have any.
     fn meta(&self, _profile: &ProfileId, _ids: &[String]) -> Vec<ChatLabel> {
@@ -550,6 +553,10 @@ pub trait ChatMeta: Send + Sync {
     }
     /// Sets the person's own title; false when it was not stored.
     fn rename(&self, _profile: &ProfileId, _chat: &str, _title: &str) -> bool {
+        false
+    }
+    /// Archives or unarchives (T-792); false when it was not stored.
+    fn archive(&self, _profile: &ProfileId, _chat: &str, _archived: bool) -> bool {
         false
     }
     /// Drops the labels of a deleted conversation.

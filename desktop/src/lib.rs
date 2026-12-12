@@ -2156,6 +2156,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_assist::page_assist_delete,
             page_assist::page_assist_rename,
             page_assist::page_assist_pin,
+            page_assist::page_assist_archive,
             assist_sandbox::assist_sandbox_status,
             assist_v2::page_assist_tab_select,
             assist_v2::page_assist_tab_close,

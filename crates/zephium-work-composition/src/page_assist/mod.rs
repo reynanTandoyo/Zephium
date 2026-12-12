@@ -2183,6 +2183,7 @@ impl PageAssist {
                             app: label.map(|l| l.app.clone()).unwrap_or_default(),
                             model: label.map(|l| l.model.clone()).unwrap_or_default(),
                             pinned: label.is_some_and(|l| l.pinned),
+                            archived: label.is_some_and(|l| l.archived),
                             id: stored.id,
                             space: stored.space,
                             updated_ms: stored.updated_ms as f64,
@@ -2288,6 +2289,19 @@ impl PageAssist {
             live.touched = self.ports().clock.now_ms();
         }
         drop(state);
+        // A chat opened again leaves the archive (T-792): an archived chat is
+        // never an open tab.
+        if self
+            .ports()
+            .chat_meta
+            .meta(&profile, &[conversation.to_owned()])
+            .first()
+            .is_some_and(|label| label.archived)
+        {
+            self.ports()
+                .chat_meta
+                .archive(&profile, conversation, false);
+        }
         // An old-table chat moves to the session store as it opens, so it can
         // be a tab; every other saved chat joins the strip.
         self.persist(conversation);
@@ -2398,6 +2412,49 @@ impl PageAssist {
             self.emit_tabs(profile);
         }
         done
+    }
+
+    /// Archives or unarchives a saved conversation (T-792). Archiving closes
+    /// it as closing its tab does: its answer stops, it is saved, and every
+    /// Space that showed it moves to the neighbouring open chat or starts a
+    /// fresh one. It stays in History, marked archived, until it is unarchived
+    /// (or opened again) or deleted. The flag is stored first, so a refused
+    /// write changes nothing. False when refused.
+    pub fn archive(&self, space: &str, conversation: &str, archived: bool) -> bool {
+        let Some(profile) = self.ports().tabs.profile(space) else {
+            return false;
+        };
+        if !self.is_saved(&profile, conversation)
+            || !self
+                .ports()
+                .chat_meta
+                .archive(&profile, conversation, archived)
+        {
+            return false;
+        }
+        if archived {
+            let open = self
+                .open_tabs(profile)
+                .iter()
+                .any(|tab| tab.id == conversation);
+            if open {
+                self.close_tab(space, conversation);
+            }
+            // A chat shown past the strip's limit is not a tab; it leaves
+            // every Space that shows it all the same.
+            let showing: Vec<String> = self
+                .state()
+                .current
+                .iter()
+                .filter(|(_, shown)| shown.as_str() == conversation)
+                .map(|(space, _)| space.clone())
+                .collect();
+            for space in &showing {
+                self.leave(space);
+            }
+        }
+        self.emit_tabs(profile);
+        true
     }
 
     /// Remembers which app and model a reply of `conversation` started with.

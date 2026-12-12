@@ -550,8 +550,12 @@ impl ConversationStore for Store {
     }
 }
 
+/// The labels in memory; the flag makes the archive write refuse (T-792).
 #[derive(Default)]
-struct Meta(Mutex<HashMap<String, ChatLabel>>);
+struct Meta(
+    Mutex<HashMap<String, ChatLabel>>,
+    std::sync::atomic::AtomicBool,
+);
 impl ChatMeta for Meta {
     fn meta(&self, _profile: &ProfileId, ids: &[String]) -> Vec<ChatLabel> {
         let map = self.0.lock().unwrap();
@@ -576,6 +580,16 @@ impl ChatMeta for Meta {
         let label = map.entry(chat.to_owned()).or_default();
         label.id = chat.to_owned();
         label.title = title.to_owned();
+        true
+    }
+    fn archive(&self, _profile: &ProfileId, chat: &str, archived: bool) -> bool {
+        if self.1.load(std::sync::atomic::Ordering::SeqCst) {
+            return false;
+        }
+        let mut map = self.0.lock().unwrap();
+        let label = map.entry(chat.to_owned()).or_default();
+        label.id = chat.to_owned();
+        label.archived = archived;
         true
     }
     fn forget(&self, _profile: &ProfileId, chat: &str) {
@@ -3392,6 +3406,85 @@ async fn closing_a_running_tab_stops_its_answer_and_keeps_it_in_history() {
     // The chat can be opened again and is a tab again.
     assert!(h.service.open(SPACE, &id));
     assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![id]);
+}
+
+#[tokio::test]
+async fn archiving_closes_the_tab_keeps_the_chat_in_history_and_opening_unarchives() {
+    let h = harness(vec![say("A."), say("B.")]);
+    ask_in(&h, SPACE, TAB, "Alpha").await.unwrap();
+    h.settle().await;
+    let a = h.conversation().await;
+    assert!(h.service.new_conversation(SPACE));
+    ask_in(&h, SPACE, TAB, "Beta").await.unwrap();
+    h.settle().await;
+    let b = h.conversation().await;
+    assert!(h.service.select_tab(SPACE, &a));
+    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![a.clone(), b.clone()]);
+
+    assert!(h.service.archive(SPACE, &a, true));
+    // The shown chat moved to its neighbour; the archived one is no tab.
+    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![b.clone()]);
+    assert_eq!(h.service.chats(SPACE).active, b);
+    let past = h.service.history(SPACE).conversations;
+    assert_eq!(past.len(), 2, "archiving never deletes");
+    let entry = past.iter().find(|entry| entry.id == a).unwrap();
+    assert!(entry.archived);
+    assert!(!past.iter().find(|entry| entry.id == b).unwrap().archived);
+
+    // Unarchiving lists it again; it is not reopened as a tab by itself.
+    assert!(h.service.archive(SPACE, &a, false));
+    assert!(!h
+        .service
+        .history(SPACE)
+        .conversations
+        .iter()
+        .any(|entry| entry.archived));
+    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![b.clone()]);
+
+    // Opening an archived chat brings it back out of the archive as a tab.
+    assert!(h.service.archive(SPACE, &a, true));
+    assert!(h.service.open(SPACE, &a));
+    assert!(!h.meta.0.lock().unwrap().get(&a).unwrap().archived);
+    assert!(tab_ids(&h.service.chats(SPACE)).contains(&a));
+}
+
+#[tokio::test]
+async fn archiving_a_running_chat_stops_its_answer() {
+    let h = harness(vec![Turn {
+        hang: true,
+        ..Turn::default()
+    }]);
+    ask_in(&h, SPACE, TAB, "Slow question").await.unwrap();
+    let id = h.conversation().await;
+    assert!(h.service.chats(SPACE).tabs[0].running);
+    assert!(h.service.archive(SPACE, &id, true));
+    h.settle().await;
+    assert!(h.service.state().running.is_empty());
+    assert!(h.service.chats(SPACE).tabs.is_empty());
+    assert!(h.service.history(SPACE).conversations[0].archived);
+}
+
+#[tokio::test]
+async fn archive_refuses_unknown_foreign_and_unstored_chats_and_a_refused_write_changes_nothing() {
+    let h = harness(vec![say("One."), say("Two.")]);
+    add_second_profile(&h);
+    ask_in(&h, SPACE, TAB, "Mine").await.unwrap();
+    h.settle().await;
+    let mine = h.conversation().await;
+    assert!(!h.service.archive(SPACE, "unknown", true));
+    assert!(!h.service.archive("other-space", &mine, true));
+    assert!(!h.service.archive(SPACE_P2, &mine, true));
+    // The store refuses the flag: the tab stays open and nothing is archived.
+    h.meta.1.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(!h.service.archive(SPACE, &mine, true));
+    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![mine.clone()]);
+    assert!(!h.service.history(SPACE).conversations[0].archived);
+    h.meta.1.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(h.service.archive(SPACE, &mine, true));
+    // Deleting an archived chat forgets its labels as any delete does.
+    assert!(h.service.delete(SPACE, &mine));
+    assert!(!h.meta.0.lock().unwrap().contains_key(&mine));
+    assert!(h.service.history(SPACE).conversations.is_empty());
 }
 
 #[tokio::test]

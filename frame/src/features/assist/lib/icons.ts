@@ -1,6 +1,8 @@
 /** Icons by module, so the panel's chunk carries only these and Browse startup none. */
 export { default as Add01Icon } from "@hugeicons/core-free-icons/Add01Icon";
 export { default as AlertCircleIcon } from "@hugeicons/core-free-icons/AlertCircleIcon";
+export { default as Archive01Icon } from "@hugeicons/core-free-icons/Archive01Icon";
+export { default as ArchiveArrowUpIcon } from "@hugeicons/core-free-icons/ArchiveArrowUpIcon";
 export { default as ArrowDown02Icon } from "@hugeicons/core-free-icons/ArrowDown02Icon";
 export { default as ArrowLeft01Icon } from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 export { default as ArrowRight01Icon } from "@hugeicons/core-free-icons/ArrowRight01Icon";

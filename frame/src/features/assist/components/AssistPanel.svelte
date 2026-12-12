@@ -18,6 +18,7 @@
     PencilEdit02Icon,
     Settings02Icon,
   } from "../lib/icons";
+  import ArchiveNotice from "./ArchiveNotice.svelte";
   import ChatTabs from "./ChatTabs.svelte";
   import Composer from "./Composer.svelte";
   import HistoryView from "./HistoryView.svelte";
@@ -235,8 +236,9 @@
           onexit={() => composer?.focus()}
         />
       {/if}
-      <!-- A zero-height layer: the notice hangs over the end of the thread, so
+      <!-- Zero-height layers: a notice hangs over the end of the thread, so
            neither the thread nor the composer moves when it comes or goes. -->
+      <div class="notice-layer"><ArchiveNotice {session} /></div>
       <div class="mail-layer">
         {#if held && view === "thread"}<div class="mail-card">
             <MailNotice app={held.app.name} oncontinue={continueMail} oncancel={cancelMail} />
@@ -281,6 +283,7 @@
     display: contents;
   }
 
+  .notice-layer,
   .mail-layer {
     position: relative;
     z-index: 2;
