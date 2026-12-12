@@ -276,17 +276,18 @@
     border-radius: var(--radius-card);
   }
 
+  /* Title and help text match every other settings row (SettingsRow). */
   .cache h3 {
     margin: 0;
     font-size: var(--text-page-title);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .explain,
   .confirm p {
     margin: 0;
     color: var(--color-text-muted);
-    font-size: var(--text-body);
+    font-size: var(--text-label);
   }
 
   .muted {

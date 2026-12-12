@@ -229,6 +229,20 @@ test("stored mail is cleared only after confirming", async () => {
   await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
 
+test("the stored-mail card reads like the other settings rows (T-802)", async () => {
+  shown();
+  const help = page.getByText(/kept encrypted on this device/u).element();
+  const probe = document.createElement("span");
+  probe.style.fontSize = "var(--text-label)";
+  document.body.append(probe);
+  const label = getComputedStyle(probe).fontSize;
+  probe.remove();
+  // The help text has the label size of a settings row's description.
+  expect(getComputedStyle(help).fontSize).toBe(label);
+  const title = page.getByRole("heading", { name: "Mail on this device" }).element();
+  expect(getComputedStyle(title).fontWeight).toBe("500");
+});
+
 test("a refused clear says why", async () => {
   native.clear.mockResolvedValue(failed("busy"));
   shown();
