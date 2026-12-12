@@ -371,6 +371,9 @@ pub(crate) struct FakeEngine {
     layout_regions: Mutex<Vec<Option<Rect>>>,
     tab_preview_completions: Mutex<Vec<HeldTabPreview>>,
     site_permission_reply: Mutex<Option<Option<Vec<zephium_core::permissions::SitePermission>>>>,
+    /// Fork (T-785): snapshot reads wait, as the native read answers later.
+    hold_site_permission_snapshots: std::sync::atomic::AtomicBool,
+    held_site_permission_snapshots: Mutex<Vec<zephium_core::permissions::SitePermissionsDone>>,
     data_calls: Mutex<Vec<(Partition, zephium_core::browsing_data::EngineDataCall)>>,
     data_reply: Mutex<Option<zephium_core::browsing_data::EngineDataReply>>,
     download_calls: Mutex<Vec<(Partition, zephium_core::downloads::DownloadCall)>>,
@@ -516,6 +519,22 @@ impl FakeEngine {
         let (_, done) = self.held_erasures.lock().unwrap().remove(0);
         done(outcome);
     }
+
+    /// Fork (T-785): answers every held snapshot read with the set reply.
+    fn answer_held_site_permission_snapshots(&self) -> usize {
+        let held = std::mem::take(&mut *self.held_site_permission_snapshots.lock().unwrap());
+        let count = held.len();
+        let reply = self
+            .site_permission_reply
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(|| Some(Vec::new()));
+        for done in held {
+            done(reply.clone());
+        }
+        count
+    }
 }
 
 impl Engine for FakeEngine {
@@ -537,6 +556,16 @@ impl Engine for FakeEngine {
         profile: ProfileId,
         done: zephium_core::permissions::SitePermissionsDone,
     ) {
+        if self
+            .hold_site_permission_snapshots
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            self.held_site_permission_snapshots
+                .lock()
+                .unwrap()
+                .push(done);
+            return;
+        }
         self.site_permissions(profile, done);
     }
     fn capture_tab_preview(&self, id: ItemId, _url: String, done: HeldTabPreview) {
