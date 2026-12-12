@@ -62,7 +62,7 @@
           tone={favicons.tone(row.tab.icon)}
           size={16}
           lit={row.tab.id === sheet?.active}
-          fallback={tabFallbackIcon(row.tab.content)}
+          fallback={tabFallbackIcon(row.tab.content, row.tab.url)}
         />
       </li>{/if}
   {:else}
@@ -77,7 +77,7 @@
           tone={favicons.tone(row.tab.icon)}
           size={16}
           lit={row.tab.id === sheet?.active}
-          fallback={tabFallbackIcon(row.tab.content)}
+          fallback={tabFallbackIcon(row.tab.content, row.tab.url)}
         />
         <span class="peek-label">{row.tab.title}</span>
       {:else}

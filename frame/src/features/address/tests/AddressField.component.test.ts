@@ -160,6 +160,34 @@ test("editing shows the whole address and rests on the host", async () => {
   await expect.poll(() => input.value).toBe("www.wikipedia.org");
 });
 
+// T-778: an extension's own page is named by its extension, never by its id,
+// while editing and the real address still give the whole chrome-extension URL.
+test("an extension's own page rests on the extension's name, read from its start", async () => {
+  const popout = "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html#/login";
+  const { screen, input } = await field({}, { url: popout, extension_name: "Bitwarden" });
+  expect(input.value).toBe("Bitwarden");
+  expect(input.value).not.toContain("nngceckbapeb");
+  expect(getComputedStyle(input).direction).toBe("ltr");
+  // An extension page has no site to describe and no lock.
+  expect(screen.container.querySelector("[data-trailing]")?.textContent).toBe("null");
+  input.focus();
+  await expect.poll(() => input.value).toBe(popout);
+  input.blur();
+  await expect.poll(() => input.value).toBe("Bitwarden");
+});
+
+test("without a name from native, an extension page keeps its id, and a web page its host", async () => {
+  const popout = "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html";
+  const { input } = await field({}, { url: popout, extension_name: null });
+  expect(input.value).toBe("nngceckbapebfimnlniiiahkandclblb");
+  expect(getComputedStyle(input).direction).toBe("rtl");
+  tabs.dispose();
+
+  // A name never stands in for a web page's host, whatever native sends.
+  const web = await field({}, { extension_name: "Bitwarden" });
+  expect(web.input.value).toBe("www.wikipedia.org");
+});
+
 test("a press anywhere else in the chrome ends editing", async () => {
   const { input } = await field();
   const elsewhere = document.createElement("div");

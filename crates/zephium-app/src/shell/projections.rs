@@ -473,6 +473,7 @@ impl Shell {
             view.icon = None;
             view.availability = None;
             view.zoom = None;
+            view.extension_name = None;
         }
         self.stable_revision(id, view)
     }
@@ -567,6 +568,8 @@ impl Shell {
                 self.shows_frozen(id)
                     .then_some(zephium_ipc::TabAvailability::Frozen)
             });
+        // Fork (T-778): an extension's own page is named by its extension.
+        view.extension_name = self.extension_address_name(id, tab);
         view
     }
 
@@ -589,6 +592,10 @@ impl Shell {
         profile: Option<ProfileId>,
     ) -> Option<zephium_ipc::IconRef> {
         let url = tab.url.as_ref()?;
+        // Fork (T-778): an extension's own page wears its extension's icon.
+        if let Some(key) = super::extension_page_marks::extension_icon_key(url) {
+            return self.icon_ref_for(surface, profile?, &key);
+        }
         let origin = origin_of(url)?;
         let profile = profile?;
         self.icon_ref_for_page(surface, profile, url).or_else(|| {
@@ -881,5 +888,6 @@ fn tab_view(
         ),
         zoom: None,
         audio: None,
+        extension_name: None,
     }
 }

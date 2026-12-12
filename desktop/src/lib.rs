@@ -2657,7 +2657,13 @@ pub(crate) fn apply_chrome_presentation(
       const address = document.querySelector("[data-zephium-address]");
       if (!(address instanceof HTMLInputElement)) return rejected;
       let expected = "";
-      try {{ expected = new URL(tab.url).host; }} catch (_) {{ return rejected; }}
+      // Fork (T-778): an extension's own page shows its extension's name, as the field does.
+      try {{
+        const shown = new URL(tab.url);
+        expected = shown.protocol === "chrome-extension:" && typeof tab.extension_name === "string" && tab.extension_name
+          ? tab.extension_name
+          : shown.host;
+      }} catch (_) {{ return rejected; }}
       if (address.value !== expected) {{
         address.value = expected;
         address.dispatchEvent(new Event("input", {{ bubbles: true }}));
@@ -2727,7 +2733,11 @@ pub(crate) fn restore_browser_chrome(
         const failed = !!failure && (failure.covers_page || (!active.loading && (!active.url || active.availability?.state === 'sleeping')));
         const shown = failed ? failure.url : active.url;
         let host = '';
-        try {{ host = shown ? new URL(shown).host : ''; }} catch {{ return ''; }}
+        try {{
+          const parsed = shown ? new URL(shown) : null;
+          // Fork (T-778): an extension's own page shows its extension's name, as the field does.
+          host = !parsed ? '' : !failed && parsed.protocol === 'chrome-extension:' && typeof active.extension_name === 'string' && active.extension_name ? active.extension_name : parsed.host;
+        }} catch {{ return ''; }}
         if (address.value !== host) {{ address.value = host; address.dispatchEvent(new Event('input', {{ bubbles: true }})); }}
         if (address.value !== host) return '';
         if (!!document.querySelector('[data-zephium-new-tab]') !== ((active.content ?? 'web') === 'web' && !active.url && !active.loading && !failed)) return '';
@@ -10797,6 +10807,11 @@ mod tests {
         assert!(barrier.contains("tab.projection_revision"));
         assert!(barrier.contains("zephium-presentation-v1:"));
         assert!(barrier.contains("eval_with_callback"));
+        // Fork (T-778): an extension's own page is verified by its extension's
+        // name, which the frame's restingAddress shows on the same terms.
+        assert!(barrier.contains(r#"shown.protocol === "chrome-extension:""#));
+        assert!(barrier.contains("? tab.extension_name"));
+        assert!(barrier.contains(": shown.host;"));
     }
 
     #[test]

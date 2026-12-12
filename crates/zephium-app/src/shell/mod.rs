@@ -16,6 +16,7 @@ mod extension_actions;
 mod extension_browser_requests;
 mod extension_browser_surface;
 mod extension_data;
+mod extension_page_marks;
 mod extension_store;
 mod extension_titles;
 mod favicon_probe;

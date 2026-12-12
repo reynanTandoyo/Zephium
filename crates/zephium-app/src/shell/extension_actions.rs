@@ -71,7 +71,7 @@ impl ExtensionActionState {
         self.pending.len()
     }
 
-    #[cfg(test)]
+    // Fork (T-778): also read for the icon an extension's own page wears.
     pub(super) fn snapshot(&self, profile: ProfileId) -> Option<&ExtensionActionSnapshot> {
         self.snapshots.get(&profile)
     }

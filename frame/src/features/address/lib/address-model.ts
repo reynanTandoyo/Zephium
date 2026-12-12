@@ -5,11 +5,19 @@
  * projection before revealing page content. Keep this helper strict: an
  * invalid authoritative value should render empty instead of echoing
  * untrusted text into privileged chrome.
+ *
+ * Fork (T-778): an extension's own page (`chrome-extension://<id>/…`) is
+ * named by the extension instead of its 32-letter id. Native supplies the
+ * name, cleaned for this field, and the barrier verifies it on the same terms.
  */
-export function restingAddress(url: string | null | undefined): string {
+export function restingAddress(
+  url: string | null | undefined,
+  extensionName?: string | null,
+): string {
   if (!url) return "";
   try {
-    return new URL(url).host;
+    const shown = new URL(url);
+    return shown.protocol === "chrome-extension:" && extensionName ? extensionName : shown.host;
   } catch {
     return "";
   }

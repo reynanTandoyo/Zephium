@@ -2738,3 +2738,6 @@ mod webext_windows;
 // Fork (T-763): extension pages open as tabs only on Windows.
 #[cfg(target_os = "windows")]
 mod extension_titles;
+// Fork (T-778): their icon and the name the address field shows.
+#[cfg(target_os = "windows")]
+mod extension_page_marks;

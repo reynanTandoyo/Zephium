@@ -5,6 +5,7 @@ import { userEvent } from "vitest/browser";
 import { tabFixture, revision } from "$shared/testing/fixtures";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { events } from "$shared/ipc/native-events";
+import { favicons } from "$domain/favicons";
 import TabRow from "../components/TabRow.svelte";
 
 test("presentation sentinels expose the exact title and revision synchronously", async () => {
@@ -153,4 +154,43 @@ test("a middle-click leaves a pinned row open", async () => {
     button: "middle",
   });
   expect(props.onClose).not.toHaveBeenCalled();
+});
+
+// T-778: an extension's own page wears the extension's icon, which native
+// sends as one fixed 32x32 raster under the extension's key, like any favicon.
+test("an extension's own page wears the raster native sends for its extension", async () => {
+  await favicons.init();
+  const key = "chrome-extension://nngceckbapebfimnlniiiahkandclblb";
+  try {
+    const screen = await render(TabRow, {
+      tab: tabFixture({
+        title: "Bitwarden",
+        url: `${key}/popup/index.html`,
+        icon: { origin: key, revision: "ext-1" },
+      }),
+      active: false,
+      splitCandidate: false,
+      onSelect: vi.fn(),
+      onClose: vi.fn(),
+      onContextMenu: vi.fn(),
+      onPointerDown: vi.fn(),
+      onPointerMove: vi.fn(),
+      onPointerUp: vi.fn(),
+      onPointerCancel: vi.fn(),
+    });
+    const icon = screen.container.querySelector("[data-favicon]")!;
+    // Until the pixels arrive, an extension's mark stands in, not a site's globe.
+    expect(icon.querySelector(".favicon-fallback svg")).not.toBeNull();
+    expect(icon.querySelector("canvas")).toBeNull();
+
+    emitNativeEvent("favicons", {
+      surface: "chrome",
+      profile_id: "p",
+      entries: [{ origin: key, revision: "ext-1", rgba: btoa("\u0007".repeat(32 * 32 * 4)) }],
+    });
+    await expect.poll(() => icon.querySelector("canvas")).not.toBeNull();
+    expect(icon.querySelector(".favicon-fallback")).toBeNull();
+  } finally {
+    favicons.dispose();
+  }
 });
