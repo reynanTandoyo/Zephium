@@ -1476,3 +1476,113 @@ async fn only_the_organizer_changes_the_guests_of_a_caldav_event() {
     assert!(body.contains("mailto:eve@example.com"), "{body}");
     assert!(body.contains("ORGANIZER:mailto:ann@example.com"), "{body}");
 }
+
+#[tokio::test]
+async fn a_new_caldav_password_is_checked_then_replaces_the_stored_one() {
+    let h = signed_in().await;
+    let account = h.service.accounts()[0].clone();
+    let calendars = h.service.calendars();
+    let before = h.fake.requests().len();
+    let updated = h
+        .service
+        .update_caldav_password(&account.id, Secret::new("correct horse".to_owned()))
+        .await
+        .expect("updated");
+    assert_eq!(updated, account);
+    // The server was asked with the new password before it was stored.
+    let asked = &h.fake.requests()[before];
+    let sent = asked.credentials.as_ref().expect("credentials");
+    assert_eq!(sent.username, "ann@example.com");
+    assert_eq!(sent.password.expose(), "correct horse");
+    let stored = h.secrets.get(&account.id).expect("get").expect("present");
+    assert_eq!(stored.expose(), "correct horse");
+    // The account and its calendars stay; nothing durable holds the password.
+    assert_eq!(h.service.accounts(), vec![account]);
+    assert_eq!(h.service.calendars(), calendars);
+    let saved = serde_json::to_string(&h.storage.load().expect("load")).expect("json");
+    assert!(!saved.contains("correct horse"));
+}
+
+#[tokio::test]
+async fn a_refused_caldav_password_changes_nothing() {
+    let h = signed_in().await;
+    let account = h.service.accounts()[0].clone();
+    h.fake.clear();
+    h.fake
+        .route(Method::Propfind, "/dav/", "", response(401, &[], ""));
+    let result = h
+        .service
+        .update_caldav_password(&account.id, Secret::new("nope".to_owned()))
+        .await;
+    assert_eq!(result.err(), Some(CalendarError::Unauthorized));
+    let stored = h.secrets.get(&account.id).expect("get").expect("present");
+    assert_eq!(stored.expose(), "hunter2");
+    assert_eq!(h.service.accounts(), vec![account]);
+    assert_eq!(h.service.calendars().len(), 2);
+}
+
+#[tokio::test]
+async fn a_new_caldav_password_clears_the_sign_in_mark() {
+    let h = signed_in().await;
+    let account = h.service.accounts()[0].clone();
+    h.fake.clear();
+    h.fake
+        .route(Method::Propfind, "*", "", response(401, &[], ""));
+    h.fake
+        .route(Method::Report, "*", "", response(401, &[], ""));
+    h.service.sync_all().await;
+    assert_eq!(h.service.sign_in_failed(), vec![account.id.clone()]);
+    h.fake.clear();
+    script_account(&h.fake);
+    h.service
+        .update_caldav_password(&account.id, Secret::new("new one".to_owned()))
+        .await
+        .expect("updated");
+    assert!(h.service.sign_in_failed().is_empty());
+}
+
+#[tokio::test]
+async fn a_caldav_password_needs_bounds_and_a_caldav_account() {
+    let h = signed_in().await;
+    let account = h.service.accounts()[0].clone();
+    let before = h.fake.requests().len();
+    for password in [
+        String::new(),
+        "x".repeat(crate::service::MAX_PASSWORD_BYTES + 1),
+    ] {
+        assert_eq!(
+            h.service
+                .update_caldav_password(&account.id, Secret::new(password))
+                .await
+                .err(),
+            Some(CalendarError::InvalidInput)
+        );
+    }
+    assert_eq!(
+        h.service
+            .update_caldav_password("missing", Secret::new("x".to_owned()))
+            .await
+            .err(),
+        Some(CalendarError::NotFound)
+    );
+    // None of these reached the server.
+    assert_eq!(h.fake.requests().len(), before);
+    h.fake
+        .route(Method::Get, "/holidays.ics", "", response(200, &[], FEED));
+    let feed = h
+        .service
+        .add_subscription("https://example.org/holidays.ics", "")
+        .await
+        .expect("subscription");
+    let after_feed = h.fake.requests().len();
+    assert_eq!(
+        h.service
+            .update_caldav_password(&feed.id, Secret::new("x".to_owned()))
+            .await
+            .err(),
+        Some(CalendarError::Unsupported)
+    );
+    assert_eq!(h.fake.requests().len(), after_feed);
+    let stored = h.secrets.get(&account.id).expect("get").expect("present");
+    assert_eq!(stored.expose(), "hunter2");
+}

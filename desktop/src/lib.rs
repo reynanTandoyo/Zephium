@@ -2035,6 +2035,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             calendar::calendar_add_oauth_account,
             calendar::calendar_sign_in_again,
             calendar::calendar_sign_in_failed,
+            calendar::calendar_update_caldav_password,
             calendar::calendar_add_subscription,
             calendar::calendar_accounts,
             calendar::calendar_remove_account,

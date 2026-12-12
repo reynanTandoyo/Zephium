@@ -46,6 +46,7 @@
     rangeOf,
     customDayCount,
     rememberCalendar,
+    calendarPasswordRequest,
     startOfDay,
     stepAnchor,
     visibleDays,
@@ -711,7 +712,14 @@
 <section class="page" aria-label={m.mode_calendar()} bind:this={pageElement}>
   <aside class="sidebar">
     <MiniMonth {anchor} {view} {firstDay} count={dayCount} onpick={go} />
-    <CalendarList onlook={(id) => (panel = { kind: "look", id })} />
+    <CalendarList
+      onlook={(id) => (panel = { kind: "look", id })}
+      onpassword={(account) => {
+        // The accounts panel opens with this account's password field (T-779).
+        calendarPasswordRequest.ask(account.id);
+        panel = { kind: "accounts" };
+      }}
+    />
   </aside>
 
   <div class="main">

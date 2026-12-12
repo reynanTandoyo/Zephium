@@ -93,11 +93,11 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function mount() {
+async function mount(onpassword?: (account: CalendarAccountV1) => void) {
   const host = document.createElement("div");
   host.style.width = "232px";
   document.body.append(host);
-  const screen = await render(CalendarList, { target: host });
+  const screen = await render(CalendarList, { target: host, props: { onpassword } });
   const row = () => host.querySelector<HTMLElement>(".sign-in-failed");
   return { host, screen, row };
 }
@@ -185,4 +185,21 @@ test("both buttons work from the keyboard", async () => {
   await userEvent.keyboard(" ");
   await expect.element(page.getByRole("alert")).toBeVisible();
   expect(store.sync).toHaveBeenCalledTimes(1);
+});
+
+test("a refused CalDAV account signs in again with a new password, not a provider", async () => {
+  store.refused = [caldav.id];
+  const onpassword = vi.fn();
+  await mount(onpassword);
+  await page.getByRole("button", { name: "Sign in again to Office" }).click();
+  expect(onpassword).toHaveBeenCalledExactlyOnceWith(caldav);
+  expect(native.signIn).not.toHaveBeenCalled();
+  expect(native.renew).not.toHaveBeenCalled();
+});
+
+test("without a place to type a password a CalDAV account offers Try again only", async () => {
+  store.refused = [caldav.id];
+  await mount();
+  await expect.element(page.getByRole("button", { name: "Try Office again" })).toBeVisible();
+  expect(page.getByRole("button", { name: "Sign in again to Office" }).elements()).toHaveLength(0);
 });

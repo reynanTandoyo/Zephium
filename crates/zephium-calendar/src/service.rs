@@ -63,6 +63,8 @@ fn search_matches(event: &Event, needle: &str) -> bool {
 pub const MAX_QUERY_DAYS: i64 = 366 * 5;
 /// Most accounts and subscriptions together.
 pub const MAX_ACCOUNTS: usize = 20;
+/// Longest CalDAV password taken when one is replaced (T-779), in bytes.
+pub const MAX_PASSWORD_BYTES: usize = 1024;
 /// Window read by a full CalDAV refresh: past and future.
 const SYNC_PAST_DAYS: i64 = 180;
 const SYNC_FUTURE_DAYS: i64 = 730;
@@ -477,6 +479,63 @@ impl CalendarService {
         if let Err(error) = result {
             let _ = self.secrets.delete(&id);
             return Err(error);
+        }
+        Ok(account)
+    }
+
+    /// Replaces the password of a CalDAV account (T-779), for example after
+    /// it changed on the server. The server must accept the new password, as
+    /// when the account was added, before it replaces the stored one; the
+    /// account, its calendars and their cached events stay as they are, and
+    /// events load again on the next sync. A refused password changes nothing.
+    pub async fn update_caldav_password(
+        &self,
+        account_id: &str,
+        password: Secret,
+    ) -> Result<CalendarAccountV1> {
+        if password.expose().is_empty() || password.expose().len() > MAX_PASSWORD_BYTES {
+            return Err(CalendarError::InvalidInput);
+        }
+        let account = self.caldav_account(account_id)?;
+        let server = parse_address(&account.server_url)?;
+        let credentials = Credentials {
+            username: account.username.clone().unwrap_or_default(),
+            password: password.clone(),
+        };
+        CaldavClient::new(self.http.as_ref(), Some(credentials))
+            .connect(&server)
+            .await?;
+        {
+            // Under the lock, so a removal that ran meanwhile wins and no
+            // orphan password is left behind.
+            let inner = self.lock();
+            let current = inner
+                .state
+                .accounts
+                .iter()
+                .find(|known| known.id == account_id)
+                .ok_or(CalendarError::NotFound)?;
+            if current.server_url != account.server_url || current.username != account.username {
+                return Err(CalendarError::Conflict);
+            }
+            self.secrets.set(account_id, &password)?;
+        }
+        self.clear_sign_in(account_id);
+        Ok(account)
+    }
+
+    /// A CalDAV account that exists; other kinds have no password.
+    fn caldav_account(&self, account_id: &str) -> Result<CalendarAccountV1> {
+        let account = self
+            .lock()
+            .state
+            .accounts
+            .iter()
+            .find(|account| account.id == account_id)
+            .cloned()
+            .ok_or(CalendarError::NotFound)?;
+        if account.kind != CalendarAccountKindV1::Caldav {
+            return Err(CalendarError::Unsupported);
         }
         Ok(account)
     }
