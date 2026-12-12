@@ -214,8 +214,6 @@ struct Live {
     last_input_tokens: Option<u32>,
     /// A compaction is running.
     compacting: bool,
-    /// The compaction limit in tokens as last worked out; 0 until a call ran.
-    limit: u32,
     /// Current session lifecycle state, owned by Rust.
     session_state: AssistSessionStateV1,
     /// In-memory bounded queue of pending messages (at most `PAGE_ASSIST_MAX_QUEUE`).
@@ -328,7 +326,6 @@ impl Live {
             sources: HashSet::new(),
             last_input_tokens: None,
             compacting: false,
-            limit: 0,
             session_state: AssistSessionStateV1::Ready,
             queue: SessionQueue::default(),
             undo: undo::UndoStack::default(),
@@ -425,6 +422,10 @@ struct State {
     /// Each profile's open chat tabs in order, shared by every Space of the
     /// profile. Read from the session store the first time a profile is seen.
     tabs: HashMap<ProfileId, Vec<OpenTab>>,
+    /// The context window of each profile's Page model, as the model source
+    /// last gave it (0: unknown). The one window every chat's compaction
+    /// point and meter are measured against (T-797).
+    windows: HashMap<ProfileId, u32>,
 }
 
 /// One chat of the strip as the service keeps it.
@@ -784,19 +785,21 @@ impl PageAssist {
         {
             status.conversation = view;
         }
-        status.model = self
-            .ports()
-            .models
-            .entry(&profile)
-            .await
-            .map(|choice| PageAssistModelV1 {
-                id: choice.entry.id.clone(),
-                name: choice.entry.display_name,
-                effort: choice
-                    .effort
-                    .filter(|_| choice.entry.supports.reasoning)
-                    .map(|effort| effort_name(effort).to_owned()),
-            });
+        let choice = self.ports().models.entry(&profile).await;
+        self.note_window(
+            profile,
+            choice
+                .as_ref()
+                .map_or(0, |choice| choice.entry.context_window),
+        );
+        status.model = choice.map(|choice| PageAssistModelV1 {
+            id: choice.entry.id.clone(),
+            name: choice.entry.display_name,
+            effort: choice
+                .effort
+                .filter(|_| choice.entry.supports.reasoning)
+                .map(|effort| effort_name(effort).to_owned()),
+        });
         let (Some(tab), Some(facts), PageAssistAvailabilityV1::Ready) = (tab, facts, availability)
         else {
             return status;
@@ -1680,30 +1683,39 @@ impl PageAssist {
     }
 
     /// The open chat tabs of the profile `space` belongs to, the Space's
-    /// active chat and its permission mode. Empty for a Space with no chat
-    /// (a private tab never gets one).
-    pub fn chats(&self, space: &str) -> PageAssistChatsV1 {
-        let shown = {
+    /// active chat, its permission mode and its context meter. Empty for a
+    /// Space with no chat (a private tab never gets one). The Page model is
+    /// read again first, so the meter is measured against the window of the
+    /// model the next reply uses, even right after a model switch (T-797).
+    pub async fn chats(&self, space: &str) -> PageAssistChatsV1 {
+        let profile = {
             let state = self.state();
             state
                 .current
                 .get(space)
-                .and_then(|id| state.live.get(id).map(|live| (id.clone(), live)))
-                .map(|(id, live)| {
-                    (
-                        id,
-                        live.profile,
-                        live.permission.clone(),
-                        self.context_of(live),
-                    )
-                })
+                .and_then(|id| state.live.get(id))
+                .map(|live| live.profile)
         };
-        let Some((active, profile, permission, context)) = shown else {
+        let Some(profile) = profile else {
             return PageAssistChatsV1::default();
         };
         if !self.ports().settings.ai_enabled(&profile) {
             return PageAssistChatsV1::default();
         }
+        self.refresh_window(profile).await;
+        let shown = {
+            let state = self.state();
+            let window = state.windows.get(&profile).copied().unwrap_or(0);
+            state
+                .current
+                .get(space)
+                .and_then(|id| state.live.get(id).map(|live| (id.clone(), live)))
+                .filter(|(_, live)| live.profile == profile)
+                .map(|(id, live)| (id, live.permission.clone(), self.context_of(live, window)))
+        };
+        let Some((active, permission, context)) = shown else {
+            return PageAssistChatsV1::default();
+        };
         PageAssistChatsV1 {
             version: 1,
             tabs: self.tab_views(profile),
@@ -1714,14 +1726,13 @@ impl PageAssist {
     }
 
     /// The context meter of a chat: the last call's input tokens, or an
-    /// estimate from its text before any call ran.
-    fn context_of(&self, live: &Live) -> PageAssistContextV1 {
+    /// estimate from its text before any call ran, measured against the
+    /// compaction point of `window`, the window of its profile's Page model
+    /// (0: unknown). Worked out on every read, so the point follows the model
+    /// and the setting instead of keeping the value of an older call (T-797).
+    fn context_of(&self, live: &Live, window: u32) -> PageAssistContextV1 {
         use zephium_page_assist::context::effective_limit;
-        let limit = if live.limit > 0 {
-            live.limit
-        } else {
-            effective_limit(self.ports().settings.auto_compact_tokens(), 0)
-        };
+        let limit = effective_limit(self.ports().settings.auto_compact_tokens(), window);
         let estimate = live.last_input_tokens.is_none();
         let used = live
             .last_input_tokens
@@ -1729,6 +1740,7 @@ impl PageAssist {
         PageAssistContextV1 {
             used_tokens: used,
             limit_tokens: limit,
+            window_tokens: (window > 0).then_some(window),
             estimate,
             compacting: live.compacting,
             checkpoint: live.checkpoint.is_some(),
@@ -1871,7 +1883,8 @@ impl PageAssist {
             let Some(live) = state.live.get(conversation) else {
                 return;
             };
-            let context = self.context_of(live);
+            let window = state.windows.get(&live.profile).copied().unwrap_or(0);
+            let context = self.context_of(live, window);
             state
                 .current
                 .iter()
@@ -1888,19 +1901,69 @@ impl PageAssist {
         self.emit_all(events);
     }
 
-    /// Remembers the input tokens of the latest model call of `conversation`,
-    /// works out its compaction limit from the setting and the model's window,
-    /// and tells the panel.
+    /// Remembers the input tokens of the latest model call of `conversation`
+    /// and the window of the model that ran it, and tells the panel.
     pub fn note_context(&self, conversation: &str, input_tokens: u64, model_window: u32) {
-        let limit = zephium_page_assist::context::effective_limit(
-            self.ports().settings.auto_compact_tokens(),
-            model_window,
-        );
-        if let Some(live) = self.state().live.get_mut(conversation) {
+        let profile = {
+            let mut state = self.state();
+            let Some(live) = state.live.get_mut(conversation) else {
+                return;
+            };
             live.last_input_tokens = Some(u32::try_from(input_tokens).unwrap_or(u32::MAX));
-            live.limit = limit;
+            live.profile
+        };
+        if !self.note_window(profile, model_window) {
+            self.emit_context(conversation);
         }
-        self.emit_context(conversation);
+    }
+
+    /// Records `window`, the context window of `profile`'s Page model (0:
+    /// unknown). When it changed, every chat of the profile tells the Spaces
+    /// showing it its new compaction point, and true is returned.
+    pub(crate) fn note_window(&self, profile: ProfileId, window: u32) -> bool {
+        let chats: Vec<String> = {
+            let mut state = self.state();
+            if state.windows.insert(profile, window) == Some(window) {
+                return false;
+            }
+            state
+                .live
+                .iter()
+                .filter(|(_, live)| live.profile == profile)
+                .map(|(id, _)| id.clone())
+                .collect()
+        };
+        for id in chats {
+            self.emit_context(&id);
+        }
+        true
+    }
+
+    /// Reads the window of `profile`'s Page model from the model source, the
+    /// same catalog the model picker lists, and records it.
+    async fn refresh_window(&self, profile: ProfileId) -> bool {
+        let window = self
+            .ports()
+            .models
+            .entry(&profile)
+            .await
+            .map_or(0, |choice| choice.entry.context_window);
+        self.note_window(profile, window)
+    }
+
+    /// The person chose another model or changed what the catalog holds: the
+    /// window of every profile with an open chat is read again, and each chat
+    /// whose compaction point moved tells the panel at once (T-797).
+    pub async fn models_changed(&self) {
+        let profiles: HashSet<ProfileId> = self
+            .state()
+            .live
+            .values()
+            .map(|live| live.profile)
+            .collect();
+        for profile in profiles {
+            self.refresh_window(profile).await;
+        }
     }
 
     /// Sets the permission mode of a chat that is open in `space` or in its
@@ -2401,10 +2464,18 @@ impl PageAssist {
     }
 
     /// Remembers which app and model a reply of `conversation` started with.
-    fn note_model(&self, conversation: &str, app: String, model: String) {
-        if let Some(live) = self.state().live.get_mut(conversation) {
+    /// Records the model a reply of `conversation` starts with and its
+    /// window, so the meter is measured against it before the first call ends.
+    fn note_model(&self, conversation: &str, app: String, model: String, window: u32) {
+        let profile = {
+            let mut state = self.state();
+            let Some(live) = state.live.get_mut(conversation) else {
+                return;
+            };
             live.model = Some((app, model));
-        }
+            live.profile
+        };
+        self.note_window(profile, window);
     }
 
     /// Saves the messages of `conversation` that the session store does not

@@ -14,6 +14,10 @@ pub const MIN_LIMIT: u32 = 50_000;
 pub const MAX_LIMIT: u32 = 2_000_000;
 /// The threshold never exceeds this share of the model's window, in percent.
 pub const WINDOW_SHARE_PERCENT: u32 = 85;
+/// The window assumed for a model whose window is not known: the smallest a
+/// listed chat model is given when its provider names none (T-797). A chat is
+/// compacted early rather than overflowing a model it knows nothing about.
+pub const UNKNOWN_WINDOW: u32 = 128_000;
 /// Largest checkpoint summary kept, in bytes.
 pub const MAX_SUMMARY_BYTES: usize = 16 * 1024;
 /// The effective limit never goes below this, even for a tiny window.
@@ -26,18 +30,28 @@ pub fn estimate_tokens(text: &str) -> u32 {
     u32::try_from(tokens).unwrap_or(u32::MAX)
 }
 
+/// The window the compaction limit is measured against: `model_window`, or
+/// [`UNKNOWN_WINDOW`] when it is zero (unknown).
+pub fn window_or_default(model_window: u32) -> u32 {
+    if model_window > 0 {
+        model_window
+    } else {
+        UNKNOWN_WINDOW
+    }
+}
+
 /// The compaction limit: `configured` clamped to `MIN_LIMIT..=MAX_LIMIT`, then
-/// at most 85 percent of `model_window` when the window is known (above zero;
-/// zero means unknown and is ignored). Never below 1,000 tokens.
+/// at most 85 percent of the model's window. Zero means the window is unknown,
+/// and then [`UNKNOWN_WINDOW`] is assumed rather than the raw setting, so the
+/// point never sits above a window nobody checked (T-797). Never below 1,000
+/// tokens.
 pub fn effective_limit(configured: u32, model_window: u32) -> u32 {
     let configured = configured.clamp(MIN_LIMIT, MAX_LIMIT);
-    let limit = if model_window > 0 {
-        let share = u64::from(model_window) * u64::from(WINDOW_SHARE_PERCENT) / 100;
-        configured.min(u32::try_from(share).unwrap_or(u32::MAX))
-    } else {
-        configured
-    };
-    limit.max(FLOOR)
+    let window = window_or_default(model_window);
+    let share = u64::from(window) * u64::from(WINDOW_SHARE_PERCENT) / 100;
+    configured
+        .min(u32::try_from(share).unwrap_or(u32::MAX))
+        .max(FLOOR)
 }
 
 /// Tokens a chat uses now, and the limit it is measured against.
@@ -132,9 +146,35 @@ mod tests {
         assert_eq!(effective_limit(500_000, 200_000), 170_000);
         assert_eq!(effective_limit(500_000, 1_000_000), 500_000);
         assert_eq!(effective_limit(10, 0), MIN_LIMIT);
-        assert_eq!(effective_limit(3_000_000, 0), MAX_LIMIT);
+        assert_eq!(effective_limit(10, 200_000), MIN_LIMIT);
+        assert_eq!(effective_limit(3_000_000, 10_000_000), MAX_LIMIT);
         assert_eq!(effective_limit(500_000, 1_000), 1_000);
-        assert_eq!(effective_limit(500_000, 0), 500_000);
+        assert_eq!(effective_limit(500_000, u32::MAX), 500_000);
+    }
+
+    #[test]
+    fn a_setting_above_the_window_share_is_clamped_below_the_window() {
+        // T-797: Claude Code Sonnet holds 200K, so 500K compacts at 170K.
+        for setting in [250_000, 500_000, 1_000_000, MAX_LIMIT] {
+            let limit = effective_limit(setting, 200_000);
+            assert_eq!(limit, 170_000, "{setting}");
+            assert!(limit < 200_000);
+        }
+        // A setting already below the share is kept.
+        assert_eq!(effective_limit(100_000, 200_000), 100_000);
+    }
+
+    #[test]
+    fn an_unknown_window_assumes_the_conservative_default_not_the_setting() {
+        assert_eq!(window_or_default(0), UNKNOWN_WINDOW);
+        assert_eq!(window_or_default(200_000), 200_000);
+        assert_eq!(effective_limit(500_000, 0), 108_800);
+        assert_eq!(effective_limit(3_000_000, 0), 108_800);
+        assert_eq!(
+            effective_limit(500_000, 0),
+            effective_limit(500_000, UNKNOWN_WINDOW)
+        );
+        assert!(effective_limit(DEFAULT_LIMIT, 0) < DEFAULT_LIMIT);
     }
 
     #[test]

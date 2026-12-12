@@ -56,23 +56,12 @@
   /*
    * The limit Rust sends is the compaction point: the setting, at most 85% of
    * the model's window. The popup names it and the model's whole window apart,
-   * so the point is not read as the model's limit (T-774). The window comes
-   * from the model list; 0 when unknown, and then only the point is shown.
+   * so the point is not read as the model's limit (T-774). Rust sends the
+   * window with the point, worked out from the same model, so the two always
+   * agree and both follow a model switch (T-797); absent when unknown, and
+   * then only the point is shown.
    */
-  const modelId = $derived(session.status?.model?.id ?? null);
-  let modelWindow = $state(0);
-  $effect(() => {
-    const id = modelId;
-    // Asked again as the popup opens and closes, so a corrected window shows.
-    void open;
-    let current = true;
-    void session.modelWindow(id).then((tokens) => {
-      if (current) modelWindow = tokens;
-    });
-    return () => {
-      current = false;
-    };
-  });
+  const modelWindow = $derived(context.window_tokens ?? 0);
   const size = $derived(formatCompactTokens(modelWindow));
   const headline = $derived(
     !known

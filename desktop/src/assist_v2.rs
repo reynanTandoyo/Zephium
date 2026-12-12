@@ -148,7 +148,8 @@ pub(crate) async fn page_assist_chats(caller: WebviewWindow, space: String) -> P
         return PageAssistChatsV1::default();
     }
     with_service!(PageAssistChatsV1::default(), |service| service
-        .chats(&space))
+        .chats(&space)
+        .await)
 }
 
 /// Undoes a reversible Ask Change tool action by its opaque undo id.

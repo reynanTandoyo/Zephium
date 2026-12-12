@@ -610,7 +610,13 @@ pub struct PageAssistTabV1 {
 #[serde(deny_unknown_fields)]
 pub struct PageAssistContextV1 {
     pub used_tokens: u32,
+    /// The compaction point: the setting, at most 85 percent of the window.
     pub limit_tokens: u32,
+    /// The whole context window of the chat's model, from the same catalog
+    /// entry `limit_tokens` was worked out with; absent while it is unknown.
+    #[serde(default)]
+    #[specta(optional)]
+    pub window_tokens: Option<u32>,
     /// `used_tokens` is an estimate, not a count the model reported.
     pub estimate: bool,
     pub compacting: bool,
@@ -1160,6 +1166,7 @@ mod tests {
             context: PageAssistContextV1 {
                 used_tokens: 1_200,
                 limit_tokens: 500_000,
+                window_tokens: Some(1_000_000),
                 estimate: true,
                 compacting: false,
                 checkpoint: false,
@@ -1169,6 +1176,12 @@ mod tests {
         let json = serde_json::to_value(&snapshot).unwrap();
         let back: PageAssistChatsV1 = serde_json::from_value(json).unwrap();
         assert_eq!(back, snapshot);
+        // The window crosses as a number, and a meter without one still reads.
+        let mut context = serde_json::to_value(snapshot.context).unwrap();
+        assert_eq!(context["window_tokens"], 1_000_000);
+        context.as_object_mut().unwrap().remove("window_tokens");
+        let back: PageAssistContextV1 = serde_json::from_value(context).unwrap();
+        assert_eq!(back.window_tokens, None);
 
         let tabs = PageAssistEventV1::Tabs {
             tabs: snapshot.tabs.clone(),
