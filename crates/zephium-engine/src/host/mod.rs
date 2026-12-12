@@ -13,6 +13,8 @@ mod blocker_statistics;
 #[cfg(all(test, target_os = "windows"))]
 mod browser_windows_qualification;
 mod browsing_data;
+// Fork (T-781): camera and microphone use on Windows.
+mod capture_watch;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod certificates;
 #[cfg(target_os = "macos")]
@@ -213,6 +215,9 @@ struct ObservedView {
     insecure_autofill: Cell<Option<crate::navigation_epoch::NavigationEpoch>>,
     // The media watch's generation, and whether it is running.
     media_watch: Cell<(u64, bool)>,
+    // Fork (T-781): the camera and microphone watch of the committed document.
+    #[cfg(target_os = "windows")]
+    capture_watch: capture_watch::ViewCaptureWatch,
     replay_safety: Rc<discard::ReplaySafety>,
     discard_probe_lease: std::cell::RefCell<Option<discard::ProbeLease>>,
     #[cfg(target_os = "macos")]

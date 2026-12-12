@@ -3190,11 +3190,12 @@ impl Engine for WebviewEngine {
         id: ItemId,
         navigation: zephium_core::ports::engine::NavigationPresentationId,
     ) -> NativeDispatch {
-        #[cfg(target_os = "macos")]
+        // Fork (T-781): Windows stops the tracks its page tracker holds.
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
             self.run_for_active_item(id, move |host| host.stop_media_capture(id, navigation))
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
             let _ = (id, navigation);
             NativeDispatch::Unsupported

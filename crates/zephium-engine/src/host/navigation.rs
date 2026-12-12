@@ -426,6 +426,16 @@ impl EngineHost {
                 );
             }
         }
+        // Fork (T-781): WebView2 has no capture observer; the committed
+        // document's tracker is watched instead.
+        #[cfg(target_os = "windows")]
+        if self
+            .views
+            .get(&id)
+            .is_some_and(|view| view.navigation.current_committed() == Some(epoch))
+        {
+            self.watch_capture(id);
+        }
         self.navigation_snapshots
             .get(&id)
             .and_then(|snapshot| snapshot.url.as_deref())

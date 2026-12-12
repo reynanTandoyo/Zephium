@@ -25,7 +25,10 @@ pub enum MemoryPressure {
     Critical,
 }
 
-/// Native capture observations; page JavaScript cannot establish these facts.
+/// Native capture observations on macOS; page JavaScript cannot establish
+/// these facts there. Fork (T-781): WebView2 has no capture-state API, so on
+/// Windows they come from Zephium's own document-start tracker of the page's
+/// camera and microphone tracks (zephium-engine `host/capture_watch.rs`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CaptureDeviceState {
     #[default]
@@ -1294,6 +1297,8 @@ pub trait Engine {
     }
     /// Stop capture in the exact committed document. Unsupported engines
     /// expose no live indicator or pretend to stop through page JavaScript.
+    /// Fork (T-781): Windows stops the very tracks its tracker reports, and
+    /// the indicator changes only once the tracker sees them end.
     fn stop_media_capture(
         &self,
         _item: ItemId,

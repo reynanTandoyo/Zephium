@@ -685,10 +685,19 @@ struct ProtectedScriptSpec {
 }
 
 const PROTECTED_SCRIPT_SPECS: [ProtectedScriptSpec;
-    3 + cfg!(not(target_os = "macos")) as usize + 2 * cfg!(target_os = "windows") as usize] = [
+    3 + cfg!(not(target_os = "macos")) as usize + 3 * cfg!(target_os = "windows") as usize] = [
     ProtectedScriptSpec {
         id: 6,
         source: CONTENT_STYLE_JS,
+        all_frames: false,
+    },
+    // Fork (T-781): WebView2 reports no capture state, so the page's own
+    // camera and microphone tracks are recorded. Installed before the
+    // discard bootstrap, whose getUserMedia hook must stay the outermost one.
+    #[cfg(target_os = "windows")]
+    ProtectedScriptSpec {
+        id: 8,
+        source: super::capture_watch::CAPTURE_TRACKER_JS,
         all_frames: false,
     },
     ProtectedScriptSpec {
@@ -1189,6 +1198,31 @@ function fixture(capabilities = true) {
             assert!(guard.all_frames);
         } else {
             assert!(guard.is_none());
+        }
+    }
+
+    #[test]
+    fn capture_tracker_is_windows_only_and_wraps_inside_the_discard_hook() {
+        // Fork (T-781): the discard bootstrap marks a page uncertain when its
+        // getUserMedia hook is replaced, so the tracker must install first.
+        let scripts =
+            UserContentRegistry::default().scripts_for(Partition::Persistent(ProfileId::from(19)));
+        let position = |source: &str| {
+            scripts
+                .iter()
+                .position(|script| script.source.as_ref() == source)
+        };
+        let tracker = position(super::super::capture_watch::CAPTURE_TRACKER_JS);
+        if cfg!(target_os = "windows") {
+            let tracker = tracker.expect("Windows content installs the capture tracker");
+            let discard = position(DISCARD_SAFETY_BOOTSTRAP_JS).expect("discard bootstrap");
+            assert!(tracker < discard);
+            assert_eq!(scripts[tracker].run_at, RunAt::DocumentStart);
+            assert_eq!(scripts[tracker].world, World::Page);
+            assert!(!scripts[tracker].all_frames);
+            assert_eq!(scripts[tracker].owner, ScriptOwner::Builtin);
+        } else {
+            assert!(tracker.is_none());
         }
     }
 
