@@ -14550,6 +14550,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: With Claude Code Sonnet (200K) the popup shows a compaction point at most 170K, Free = point - used, and the point follows a model switch; compaction triggers before the model's window; tests; checked on the installed build.
 - note (2026-12-12, reynan-claude): added
 
+### T-798 · Windows shows no new-mail toast
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T22:30+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P1 · difficulty: 3 · type: bug · area: mail
+- milestone: T-788
+- summary: New mail arrived and the Mail badge counted it, but Windows never showed Zephium's new-mail notification.
+- files: desktop/src/focus_alerts.rs, desktop/src/mail.rs
+- problem: QA 2026-12-12 22:13: mail Gmail -> company address arrived (badge 'Mail, 1 unread' while in Browse, Explorer in front) but no Zephium toast and no Notifications\Settings\app.zephium.custom key. A toast posted under app.zephium.custom from PowerShell shows; the Apps-folder lookup resolves in MTA and STA. Toast failures go to eprintln (lost in a release build) and nothing logs a NewMail or a toast request, so the cause cannot be seen.
+- fix: Count-only diagnostics in zephium.log: new mail classified, toast requested, toast skipped or refused (HRESULT). Retest and fix the cause found.
+- accept: A new mail arriving while Zephium is not on Mail in front shows one Windows toast; zephium.log shows the request.
+- note (2026-12-12, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
