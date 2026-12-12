@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import { MailStore } from "$domain/mail";
+import * as m from "$shared/i18n/messages";
 import type { MailAccountV1 } from "$shared/ipc/bindings";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import FolderTree from "../components/FolderTree.svelte";
@@ -204,7 +205,10 @@ test("status and both actions share the folder icons' edge in one row, in every 
       await applyLanguage(locale);
       const tag = `${locale}/${width}`;
       const { screen, row } = await mount(google, vi.fn(), width);
-      await expect.element(signInButton()).toBeVisible();
+      // Named in the language shown.
+      await expect
+        .element(page.getByRole("button", { name: m.accounts_sign_in_again_for({ name: "Work" }) }))
+        .toBeVisible();
       await frame();
       const block = row()!;
       const icon = block.parentElement!.querySelector("button.folder svg")!;

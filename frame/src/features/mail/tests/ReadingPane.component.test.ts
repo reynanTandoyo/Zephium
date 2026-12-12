@@ -216,8 +216,12 @@ test("a link whose text names another site asks first and shows the real target"
   await vi.waitFor(() => expect(frameDoc()).toContain("paypal.com"));
   frame()!.shadowRoot!.querySelector<HTMLElement>("a[data-zephium-link]")!.click();
   await expect.element(page.getByText(/different address/u)).toBeVisible();
-  await expect.element(page.getByText("https://evil.example/login").first()).toBeVisible();
+  // The question shows the real target (the folded links list holds it too).
+  const question = page.getByRole("alertdialog", { name: "This link goes to" });
+  await expect.element(question.getByText("https://evil.example/login")).toBeVisible();
   expect(native.openUrl).not.toHaveBeenCalled();
+  // The safe answer has the focus: a held Enter does not follow a disguised link.
+  await expect.element(question.getByRole("button", { name: "Cancel" })).toHaveFocus();
   await page.getByRole("button", { name: "Open in new tab" }).click();
   expect(native.openUrl).toHaveBeenCalledExactlyOnceWith("https://evil.example/login", true);
 });

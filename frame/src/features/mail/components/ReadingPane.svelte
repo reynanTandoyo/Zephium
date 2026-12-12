@@ -77,7 +77,7 @@
   let target = $state<string | null>(null);
   /** The waiting link's visible text names another web address (DEC-067). */
   let targetMismatch = $state(false);
-  let targetOpen = $state<HTMLButtonElement | undefined>();
+  let targetCancel = $state<HTMLButtonElement | undefined>();
   let linksOpen = $state(false);
   let htmlHost = $state<HTMLDivElement | null>(null);
   let pane = $state<HTMLElement | null>(null);
@@ -398,8 +398,10 @@
   }
 
   // The question about a link takes the focus, so a keyboard can answer it.
+  // Cancel holds it: an Enter still held from the link, or pressed without
+  // reading, never opens a target whose text named another site (DEC-067).
   $effect(() => {
-    if (target && targetOpen) targetOpen.focus({ preventScroll: true });
+    if (target && targetCancel) targetCancel.focus({ preventScroll: true });
   });
 
   const isoDate = (seconds: number | null) =>
@@ -664,10 +666,10 @@
       <!-- A layer of no height over the end of the pane: the question about a
            link floats there and moves nothing (DEC-022). -->
       <div class="target-layer" data-print-skip>
-        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <div
           class="target"
           role="alertdialog"
+          tabindex="-1"
           aria-label={m.mail_link_target()}
           onkeydown={onTargetKey}
         >
@@ -675,10 +677,10 @@
           <code class="url">{target}</code>
           {#if targetMismatch}<span class="warn">{m.mail_link_mismatch()}</span>{/if}
           <div class="target-actions">
-            <Button variant="ghost" size="compact" onclick={dismissTarget}
+            <Button variant="ghost" size="compact" bind:ref={targetCancel} onclick={dismissTarget}
               >{m.mail_settings_cancel()}</Button
             >
-            <Button variant="primary" size="compact" bind:ref={targetOpen} onclick={openTarget}
+            <Button variant="primary" size="compact" onclick={openTarget}
               >{m.mail_link_open()}</Button
             >
           </div>
@@ -994,12 +996,6 @@
     cursor: pointer;
   }
 
-  .link:focus-visible,
-  .links summary:focus-visible {
-    outline: 2px solid var(--color-ring);
-    outline-offset: 1px;
-  }
-
   .links {
     font-size: var(--text-label);
   }
@@ -1011,6 +1007,12 @@
     border-radius: var(--radius-inset);
     color: var(--color-muted);
     cursor: pointer;
+  }
+
+  .link:focus-visible,
+  .links summary:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 1px;
   }
 
   .links ul {

@@ -30,9 +30,14 @@ vi.mock("$shared/ipc/bindings", async () => {
   });
 });
 
+/** The page's own box, as the app gives Mail a window-sized area. */
+let stage: HTMLDivElement | null = null;
+
 afterEach(async () => {
   for (const mock of Object.values(native)) mock.mockReset();
   await applyLanguage("en");
+  stage?.remove();
+  stage = null;
 });
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -74,7 +79,11 @@ async function openChain(
     const header = messages.find((candidate) => candidate.uid === uid)!;
     return ok(body(header, { text: `Body of message ${uid}`, ...over[uid] }));
   });
-  render(MailPage);
+  stage = document.createElement("div");
+  stage.style.width = "1400px";
+  stage.style.height = "900px";
+  document.body.appendChild(stage);
+  render(MailPage, { target: stage });
   await page
     .getByRole("button", { name: /Meeting minutes/u })
     .first()

@@ -86,6 +86,13 @@ async function openList(
 ) {
   control(screen, kind).click();
   await expect.poll(() => list(screen, kind).dataset.open).toBe("true");
+  // The list grows in from 96%: measure it where it comes to rest, as the
+  // person sees it, not part way through the opening.
+  await Promise.all(
+    list(screen, kind)
+      .getAnimations()
+      .map((animation) => animation.finished),
+  );
   return list(screen, kind);
 }
 

@@ -8,13 +8,13 @@
   closed and stay as left for the session (ASM-015).
 
   Inside, the settings are grouped: Name and colour; Signature (plain text,
-  Markdown or HTML with a live preview, T-699) with its format switch on the
-  group's heading row; Other addresses; Sign-in (the shared Sign in again
-  block, locked while the sign-in is valid as in DEC-085, or Change password
-  for a password account, T-779, whose field keeps its show/hide toggle,
-  DEC-040). The footer keeps Remove account at the start, apart from Save
-  changes at the end; removing asks first, over the footer, so nothing above
-  moves.
+  Markdown or HTML with a live preview, T-699) with its format switch beside
+  the group's heading, or right above the box where both do not fit one row;
+  Other addresses; Sign-in (the shared Sign in again block, locked while the
+  sign-in is valid as in DEC-085, or Change password for a password account,
+  T-779, whose field keeps its show/hide toggle, DEC-040). The footer keeps
+  Remove account at the start, apart from Save changes at the end; removing
+  asks first, over the footer, so nothing above moves.
 -->
 <script lang="ts">
   import { tick, untrack } from "svelte";
@@ -78,11 +78,20 @@
   );
 
   let moving = $state(false);
+  let orderBox = $state<HTMLElement | undefined>();
 
   async function move(step: -1 | 1) {
     moving = true;
     await store.moveAccount(account.id, step);
     moving = false;
+    // The menu hands the focus to its trigger as it closes, but moving a
+    // section takes it out of the list for a moment, and the focus with it:
+    // the trigger takes it back unless the person put it somewhere else.
+    await tick();
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      orderBox?.querySelector<HTMLButtonElement>(".order-trigger")?.focus();
+    }
   }
 
   // The form starts from the account and is the person's own until saved.
@@ -294,7 +303,7 @@
       </button>
     </h3>
     {#if count > 1}
-      <div class="order">
+      <div class="order" bind:this={orderBox}>
         <Disclosure
           label={m.mail_settings_order({ email: account.email })}
           menu
@@ -342,10 +351,12 @@
     </section>
 
     <section class="group signature" aria-labelledby={`${uid}-signature`}>
-      <!-- The format belongs to the box below: it sits on the box's heading
-           row, ending on the box's edge, at the controls' size. -->
-      <div class="group-head">
-        <h4 id={`${uid}-signature`}>{m.mail_settings_signature()}</h4>
+      <!-- The format belongs to the box below: it sits beside the box's
+           heading, ending on the box's edge, at the controls' size. Where the
+           two do not fit one row it moves to its own row right above the box,
+           and the heading keeps one control's height as every other. -->
+      <div class="signature-top">
+        <div class="group-head"><h4 id={`${uid}-signature`}>{m.mail_settings_signature()}</h4></div>
         <div class="format">
           <SegmentedControl
             label={m.mail_settings_signature_format({ email: account.email })}
@@ -685,10 +696,13 @@
     background: var(--row-active);
   }
 
+  /* Its turn paints it above the row's press layer: presses pass through it
+     to the row, which it only decorates. */
   .chevron {
     display: inline-flex;
     flex: none;
     color: var(--color-muted);
+    pointer-events: none;
     transition: transform var(--motion-fast) var(--ease-out);
   }
 
@@ -749,7 +763,15 @@
     line-height: 18px;
   }
 
-  /* It stays on the box's end edge, even where a long heading wraps it. */
+  .signature-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
+  }
+
+  /* It stays on the box's end edge, on the heading's row or on its own. */
   .format {
     margin-inline-start: auto;
   }

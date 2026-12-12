@@ -241,7 +241,8 @@ test("delete needs a second press; Escape or leaving the row backs out", async (
   const quiet = getComputedStyle(
     screen.getByRole("button", { name: "Delete “Garden plan”" }).element(),
   ).color;
-  expect(getComputedStyle(confirm.element()).color).not.toBe(quiet);
+  // The colour eases in over the control's short colour transition.
+  await expect.poll(() => getComputedStyle(confirm.element()).color).not.toBe(quiet);
   await userEvent.keyboard("{Escape}");
   // The panel did not take that Escape: the sheet is still open.
   await expect.element(screen.getByRole("searchbox")).toBeVisible();
@@ -292,8 +293,9 @@ test("the Archived shelf lists archived chats with Unarchive and Delete only", a
   await expect.element(row.getByRole("button", { name: "Delete “Garden plan”" })).toBeVisible();
   for (const absent of [m.assist_history_pin(), m.assist_history_rename()])
     await expect.element(row.getByRole("button", { name: absent })).not.toBeInTheDocument();
+  // Exact: "Unarchive “Garden plan”" also contains this name.
   await expect
-    .element(row.getByRole("button", { name: "Archive “Garden plan”" }))
+    .element(row.getByRole("button", { name: "Archive “Garden plan”", exact: true }))
     .not.toBeInTheDocument();
 
   await row.getByRole("button", { name: "Unarchive “Garden plan”" }).click();

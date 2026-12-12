@@ -23,6 +23,9 @@
     camera: m.pref_privacy_camera,
     microphone: m.pref_privacy_microphone,
   };
+  /** Every note the slot under the controls can show: it keeps the room of
+   *  the tallest, so none of them moves the panel. */
+  const rooms = [m.site_device_failed, m.site_device_no_page, m.site_device_unlabelled];
   /** Between the control and its list, and between the list and the panel's edge. */
   const GAP = 4;
 
@@ -229,8 +232,15 @@
         </Disclosure>
       </div>
     {/each}
-    <!-- One slot for every note, so a note that comes or goes moves nothing. -->
-    <p class="note" class:error={failed} role={failed ? "alert" : undefined}>{note}</p>
+    <!-- One slot for every note, as tall as the longest of them at this width
+         and in this language, so a note that comes, goes or wraps moves
+         nothing (DEC-022). The unseen ones only hold the room. -->
+    <div class="notes">
+      <p class="note" class:error={failed} role={failed ? "alert" : undefined}>{note}</p>
+      {#each rooms as room (room)}
+        <span class="note-room" aria-hidden="true" data-text={room()}></span>
+      {/each}
+    </div>
   </section>
 {/if}
 
@@ -379,7 +389,13 @@
     line-height: 16px;
   }
 
-  .note {
+  .notes {
+    display: grid;
+  }
+
+  .note,
+  .note-room {
+    grid-area: 1 / 1;
     min-block-size: 16px;
     margin: 0;
     padding: 0 var(--menu-item-inset);
@@ -390,6 +406,14 @@
 
   .error {
     color: var(--color-danger);
+  }
+
+  .note-room {
+    visibility: hidden;
+  }
+
+  .note-room::before {
+    content: attr(data-text);
   }
 
   @media (forced-colors: active) {

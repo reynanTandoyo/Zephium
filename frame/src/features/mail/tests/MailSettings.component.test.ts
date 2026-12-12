@@ -49,8 +49,14 @@ test("Mail mode and then Settings > Mail in one profile read the accounts once",
   await mail.unmount();
 
   const settings = await render(MailSettingsPage, { profile: "p-shared" });
-  // The kept accounts show at once, without a loading state.
-  expect(document.body.textContent).not.toContain("Loading…");
+  // The kept accounts show at once, without a loading state. (A closed
+  // section keeps its sign-in block's status words in the document, unseen.)
+  expect(
+    page
+      .getByText("Loading…")
+      .elements()
+      .filter((el) => el.checkVisibility({ visibilityProperty: true })),
+  ).toEqual([]);
   await expect.element(page.getByText(account.email).first()).toBeVisible();
   expect(native.accounts).toHaveBeenCalledTimes(1);
   await settings.unmount();
@@ -169,7 +175,8 @@ test("dragging a section's handle onto another saves the new order once; nothing
   expect(sectionOf("a").classList.contains("dragging")).toBe(true);
   expect(boxes()).toEqual(before);
   release(middle(sectionOf("c")));
-  expect(native.order).toHaveBeenCalledExactlyOnceWith(["b", "c", "a"]);
+  // The native call starts on the next microtask (callMail).
+  await vi.waitFor(() => expect(native.order).toHaveBeenCalledExactlyOnceWith(["b", "c", "a"]));
   await vi.waitFor(() => expect(ids()).toEqual(["b", "c", "a"]));
   // The handle opens nothing.
   expect(sectionOf("a").classList.contains("open")).toBe(false);
@@ -196,8 +203,15 @@ test("an account whose sign-in was refused says so on its header, and the others
   const store = new MailStore();
   store.accounts = [three[0]!, { ...three[1]!, sign_in_failed: true }];
   render(MailSettings, { store, onadd: vi.fn(), onback: vi.fn() });
-  // Shown while the section is still closed.
-  await expect.element(page.getByText("Sign-in failed")).toBeVisible();
+  // Shown on the header while the section is still closed (the closed body
+  // holds the sign-in block's own status line, unseen).
+  await vi.waitFor(() => expect(sectionOf("b")).not.toBeNull());
+  await expect
+    .element(
+      page.elementLocator(sectionOf("b").querySelector(".header")!).getByText("Sign-in failed"),
+    )
+    .toBeVisible();
+  expect(sectionOf("b").querySelector<HTMLElement>(".body")!.hidden).toBe(true);
   expect(document.querySelectorAll("li.account .header .badge")).toHaveLength(1);
   expect(sectionOf("b").querySelector(".badge")).not.toBeNull();
   // Let the rule lists finish loading before the mocks are reset.

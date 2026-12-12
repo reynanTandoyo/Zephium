@@ -47,10 +47,16 @@ const native = vi.hoisted(() => ({
   historyCalls: 0,
   open: vi.fn(async () => true),
   statusCalls: 0,
+  // Like Rust, a later read answers with a new list, never the one already shown.
   archive: vi.fn(async (_space: string, id: string, archived: boolean) => {
-    const entry = native.history?.conversations.find((past) => past.id === id);
-    if (!entry) return false;
-    entry.archived = archived;
+    const history = native.history;
+    if (!history?.conversations.some((past) => past.id === id)) return false;
+    native.history = {
+      ...history,
+      conversations: history.conversations.map((past) =>
+        past.id === id ? { ...past, archived } : past,
+      ),
+    };
     return true;
   }),
   remove: vi.fn(async (_space: string, id: string) => {

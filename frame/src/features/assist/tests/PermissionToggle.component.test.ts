@@ -230,12 +230,21 @@ test("the keyboard opens, chooses and closes the menu, and focus returns to the 
   trigger()!.focus();
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByRole("menu")).toBeInTheDocument();
-  await userEvent.keyboard("{ArrowDown}{Enter}");
+  // The menu moves focus a moment after a key, so each key waits for the focus
+  // the last one gave, as a person reading the menu does; keys sent in one burst
+  // would land on the item (or trigger) focus is leaving.
+  const item = (name: string) => page.getByRole("menuitemradio", { name });
+  await expect.element(item(m.ask2_permission_ask())).toHaveFocus();
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(item(m.ask2_permission_allow())).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => expect(native.permission).toHaveBeenCalledTimes(1));
   expect(native.permission).toHaveBeenCalledExactlyOnceWith(SPACE, CONVERSATION, "always_allow");
 
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByRole("menu")).toBeInTheDocument();
+  await expect.poll(() => document.activeElement?.closest("[role='menu']") ?? null).not.toBeNull();
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
   expect(document.activeElement).toBe(trigger());

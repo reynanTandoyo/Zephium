@@ -1,6 +1,6 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { IncognitoIcon, Settings02Icon, UserIcon } from "@hugeicons/core-free-icons";
   import { commands } from "$shared/ipc/bindings";
   import * as tools from "$session/tools.svelte";
@@ -70,6 +70,12 @@
    * rows keep one rhythm (T-784).
    */
   let stacked = $state(false);
+  /**
+   * The tallest row's words when stacked. Every stacked row takes that
+   * height, so a name that has to wrap in the narrowest column (Spanish,
+   * French, Portuguese) does not leave its row taller than the rest.
+   */
+  let words = $state(0);
 
   /** Whether every row's name and key fit side by side in the widest stack. */
   function fitsInline(stack: HTMLElement) {
@@ -88,6 +94,18 @@
   function measure() {
     const stack = shelfRoot?.querySelector<HTMLElement>(".shelf-stack");
     stacked = !glyphs && !!stack && !fitsInline(stack);
+    // The rows' words are read in the layout just chosen, once it is drawn.
+    void tick().then(() => {
+      words =
+        stacked && stack
+          ? Math.max(
+              0,
+              ...[...stack.querySelectorAll<HTMLElement>(".shelf-text")].map(
+                (text) => text.offsetHeight,
+              ),
+            )
+          : 0;
+    });
   }
 
   // Names and keys measure at their natural width in either layout, so the
@@ -176,6 +194,7 @@
   data-glyphs={glyphs}
   data-stacked={stacked}
   style:--key-lead={`${KEY_LEAD}px`}
+  style:--shelf-words={`${words}px`}
   data-morph="profile"
   role="presentation"
   oncontextmenu={nativeMenu}
@@ -495,9 +514,10 @@
   /* Too narrow a column for a name and its key side by side: every row sets
      its key under its name, at the same edge, and every row keeps the same
      height whether or not it has a key. A name longer than the column itself
-     (the largest type in the narrowest column) wraps rather than being cut. */
+     wraps rather than being cut, and every row takes the height of the
+     tallest row's words, so the rows keep one rhythm. */
   .shelf[data-stacked="true"] :global(.shelf-item) {
-    min-height: 44px;
+    min-height: max(44px, calc(var(--shelf-words, 0px) + 8px));
   }
 
   .shelf[data-stacked="true"] .shelf-text {
