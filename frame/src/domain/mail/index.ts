@@ -14,7 +14,7 @@ export { MailRules, MAX_NEEDLE, MAX_RULES, ruleProblem } from "./rules.svelte";
 export { mailtoInbox } from "./mailto.svelte";
 export { composeRequest } from "./compose-request.svelte";
 export { folderFold } from "./folder-fold";
-export { passwordRequest } from "./password-request.svelte";
+export { passwordRequest } from "$domain/account-password";
 export { mailSidebar, MAIL_SIDEBAR_KEY } from "./sidebar.svelte";
 export type { ComposeFormat, ComposeSession } from "./compose.svelte";
 export { signatureText } from "./compose";

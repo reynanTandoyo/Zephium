@@ -5,7 +5,7 @@ export * from "./draft";
 export * from "$domain/calendar-link";
 export * from "./task";
 export { CalendarFold, calendarFold } from "./fold";
-export { calendarPasswordRequest } from "./password-request.svelte";
+export { calendarPasswordRequest } from "$domain/account-password";
 export {
   calendarGroups,
   defaultCalendarId,

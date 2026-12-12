@@ -10,8 +10,7 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
   import type { AccountEntry } from "$domain/accounts";
-  import { calendarPasswordRequest } from "$domain/calendar";
-  import { passwordRequest } from "$domain/mail";
+  import { calendarPasswordRequest, passwordRequest } from "$domain/account-password";
   import { loadAccountsSettings } from "$features/accounts";
   import LazyView from "$shared/ui/LazyView";
   import SettingsGroup from "$shared/ui/SettingsGroup";
