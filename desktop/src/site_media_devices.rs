@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::{State, WebviewWindow};
+use tauri::{Manager, State, WebviewWindow};
 use zephium_app::Handle;
 use zephium_core::media_devices::{MediaDeviceKind, MAX_DEVICE_LABEL_CHARS};
 use zephium_core::permissions::PageOrigin;
