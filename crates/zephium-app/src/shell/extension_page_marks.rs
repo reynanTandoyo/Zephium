@@ -1,6 +1,7 @@
 //! Fork (T-778): a tab that shows an extension's own page (`chrome-extension://<id>/…`, such
 //! as a password manager's popout opened as a tab, T-650) wears the extension's toolbar icon
-//! and its address field names the extension, never the extension's 32-letter id.
+//! and its address field reads `chrome-extension://<name>`, never the extension's 32-letter id.
+//! The scheme always stays in front, so an extension named like a site cannot pass for one.
 //!
 //! The icon is the exact 32x32 RGBA raster the toolbar already shows for the extension, so it
 //! travels the ordinary favicon path (cache, `IconRef`, `Favicons` projection): chrome is never
@@ -23,9 +24,9 @@ pub(super) fn extension_icon_key(url: &url::Url) -> Option<String> {
 }
 
 impl Shell {
-    /// What the address field shows for the extension page `tab` (item `id`) in place of its
-    /// id: the running extension's name, made fit to stand where an address does. `None` for
-    /// any other page, and while the extension is not running.
+    /// The name the address field shows, behind `chrome-extension://`, for the extension page
+    /// `tab` (item `id`) in place of its id: the running extension's name, made fit to stand
+    /// where an address does. `None` for any other page, and while the extension is not running.
     pub(super) fn extension_address_name(&self, id: ItemId, tab: &TabState) -> Option<String> {
         let url = tab.url.as_ref()?;
         address_name(&self.extension_page_name(id, url)?)

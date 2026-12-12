@@ -162,18 +162,26 @@ test("editing shows the whole address and rests on the host", async () => {
 
 // T-778: an extension's own page is named by its extension, never by its id,
 // while editing and the real address still give the whole chrome-extension URL.
-test("an extension's own page rests on the extension's name, read from its start", async () => {
+test("an extension's own page rests on chrome-extension://<name>, read from its start", async () => {
   const popout = "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html#/login";
   const { screen, input } = await field({}, { url: popout, extension_name: "Bitwarden" });
-  expect(input.value).toBe("Bitwarden");
+  expect(input.value).toBe("chrome-extension://Bitwarden");
   expect(input.value).not.toContain("nngceckbapeb");
+  // Read from its start, so the scheme that says "extension" always shows.
   expect(getComputedStyle(input).direction).toBe("ltr");
   // An extension page has no site to describe and no lock.
   expect(screen.container.querySelector("[data-trailing]")?.textContent).toBe("null");
   input.focus();
   await expect.poll(() => input.value).toBe(popout);
   input.blur();
-  await expect.poll(() => input.value).toBe("Bitwarden");
+  await expect.poll(() => input.value).toBe("chrome-extension://Bitwarden");
+});
+
+test("an extension named like a site still reads as an extension", async () => {
+  const popout = "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html";
+  const { input } = await field({}, { url: popout, extension_name: "accounts.google.com" });
+  expect(input.value).toBe("chrome-extension://accounts.google.com");
+  expect(input.value).not.toBe("accounts.google.com");
 });
 
 test("without a name from native, an extension page keeps its id, and a web page its host", async () => {

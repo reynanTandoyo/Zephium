@@ -128,8 +128,11 @@
     failedUrl === null ? (tabs.activeTab()?.extension_name ?? null) : null,
   );
   let authoritativeValue = $derived(restingAddress(failedUrl ?? activeUrl, extensionName));
-  // A name reads from its start; only a host gives up its start to keep its site.
-  let named = $derived(extensionName !== null && authoritativeValue === extensionName);
+  // An extension's name reads from its start, so its scheme always shows; only
+  // a host gives up its start to keep its site.
+  let named = $derived(
+    extensionName !== null && authoritativeValue === `chrome-extension://${extensionName}`,
+  );
   let value = $derived(editing ? draft : authoritativeValue);
   let security = $derived(
     failedUrl === null

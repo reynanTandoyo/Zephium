@@ -7,8 +7,10 @@
  * untrusted text into privileged chrome.
  *
  * Fork (T-778): an extension's own page (`chrome-extension://<id>/…`) is
- * named by the extension instead of its 32-letter id. Native supplies the
- * name, cleaned for this field, and the barrier verifies it on the same terms.
+ * named by the extension instead of its 32-letter id, always behind its
+ * scheme, so an extension can never pass itself off as a site. Native
+ * supplies the name, cleaned for this field, and the barrier verifies it on
+ * the same terms.
  */
 export function restingAddress(
   url: string | null | undefined,
@@ -17,7 +19,9 @@ export function restingAddress(
   if (!url) return "";
   try {
     const shown = new URL(url);
-    return shown.protocol === "chrome-extension:" && extensionName ? extensionName : shown.host;
+    return shown.protocol === "chrome-extension:" && extensionName
+      ? `chrome-extension://${extensionName}`
+      : shown.host;
   } catch {
     return "";
   }
