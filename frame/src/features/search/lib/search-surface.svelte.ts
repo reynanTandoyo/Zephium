@@ -403,7 +403,9 @@ export function createSearchSurface(options: {
     // Until the user aims at a row, the row on screen is the previous query's
     // typed action, whose identity carries the previous text. Queuing that id
     // would match nothing in the answer and drop the Enter.
-    if (query.trim() && !background) queued = moved ? (row?.id ?? "") : "";
+    if (!settled && error === "none" && query.trim() && !background) {
+      queued = moved ? (row?.id ?? "") : "";
+    }
   }
 
   async function copy() {
@@ -579,7 +581,9 @@ export function createSearchSurface(options: {
         pending = snapshot.pending;
         settled = snapshot.settled;
         error = snapshot.error;
-        resolveQueued();
+        // A manual retry starts a new search. It must not also run the first result.
+        if (error !== "none") queued = null;
+        else resolveQueued();
       },
     });
     if (query && (!anchored || open)) controller.change(query);
@@ -721,7 +725,7 @@ export function createSearchSurface(options: {
     },
     /** Nothing matched and every native provider has reported. */
     get empty() {
-      return !rows.length && !pending && !!query.trim() && !failed && error === "none";
+      return settled && !rows.length && !pending && !!query.trim() && !failed && error === "none";
     },
   };
 }
