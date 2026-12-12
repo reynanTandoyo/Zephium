@@ -2839,3 +2839,6 @@ mod extension_titles;
 // Fork (T-778): their icon and the name the address field shows.
 #[cfg(target_os = "windows")]
 mod extension_page_marks;
+// Fork (T-796): closing a popout opened as a tab returns to its opener.
+#[cfg(target_os = "windows")]
+mod extension_popouts;
