@@ -351,31 +351,24 @@ pub(crate) fn install_scoped_on_view(
                     | NetworkResourceType::XmlHttpRequest => "tracker",
                     _ => "ad",
                 };
-                REQUEST_BUFFERS
-                    .try_with(|buffers| {
-                        let req_host = buffers
-                            .try_borrow()
-                            .ok()
-                            .and_then(|b| url_host_str(&b.url).map(str::to_string));
-                        crate::platform::content_pause::record_installed_block_event(
-                            statistics.as_ref(),
-                            on_block.as_ref(),
-                            is_private_partition,
-                            paused.load(std::sync::atomic::Ordering::Relaxed),
-                            installed,
-                            page_host,
-                            req_host.as_deref().unwrap_or(""),
-                            kind,
-                            "built-in",
-                            "",
-                        );
-                    })
-                    .unwrap_or_else(|_| {
-                        crate::platform::content_pause::record_installed_block(
-                            statistics.as_ref(),
-                            installed,
-                        );
-                    });
+                match extracted_request_host() {
+                    Ok(req_host) => crate::platform::content_pause::record_installed_block_event(
+                        statistics.as_ref(),
+                        on_block.as_ref(),
+                        is_private_partition,
+                        paused.load(std::sync::atomic::Ordering::Relaxed),
+                        installed,
+                        page_host,
+                        req_host.as_deref().unwrap_or(""),
+                        kind,
+                        "built-in",
+                        "",
+                    ),
+                    Err(_) => crate::platform::content_pause::record_installed_block(
+                        statistics.as_ref(),
+                        installed,
+                    ),
+                }
             } else {
                 crate::platform::content_pause::record_installed_block(
                     statistics.as_ref(),
@@ -752,6 +745,20 @@ fn decide_observed_request(
         })
         .ok()
         .flatten()
+}
+
+/// Host of the request `decide_observed_request` last extracted on this
+/// thread. Thread-local access stays in the extraction helpers, outside the
+/// page-facing callback body, and the borrow ends before the block-event
+/// callback runs. `Err` means the thread-local is gone (thread teardown); a
+/// busy buffer yields `Ok(None)`.
+fn extracted_request_host() -> Result<Option<String>, std::thread::AccessError> {
+    REQUEST_BUFFERS.try_with(|buffers| {
+        buffers
+            .try_borrow()
+            .ok()
+            .and_then(|b| url_host_str(&b.url).map(str::to_string))
+    })
 }
 
 fn url_host_str(raw: &str) -> Option<&str> {
@@ -1376,6 +1383,26 @@ mod tests {
                 "page-facing request callback acquired forbidden capability: {forbidden}"
             );
         }
+    }
+
+    #[test]
+    fn blocked_request_host_comes_from_the_extracted_buffer_outside_the_callback() {
+        REQUEST_BUFFERS.with(|buffers| {
+            buffers.borrow_mut().url = "https://user@cdn.example:8443/ad.js?x=1".to_string();
+        });
+        assert_eq!(
+            extracted_request_host().ok().flatten().as_deref(),
+            Some("cdn.example")
+        );
+        // A buffer still borrowed by extraction yields no host instead of
+        // panicking on the COM ABI.
+        REQUEST_BUFFERS.with(|buffers| {
+            let _held = buffers.borrow_mut();
+            assert!(matches!(extracted_request_host(), Ok(None)));
+        });
+        // A request without a host reports none rather than an empty host.
+        REQUEST_BUFFERS.with(|buffers| buffers.borrow_mut().url = "https:///ad.js".to_string());
+        assert!(matches!(extracted_request_host(), Ok(None)));
     }
 
     #[test]
