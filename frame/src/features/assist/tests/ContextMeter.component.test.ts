@@ -410,6 +410,34 @@ test("at 356 px the ring keeps its size beside the effort dropdown in English, G
   }
 });
 
+test("the popover opens inside the panel above the composer when the ring sits mid-bar", async () => {
+  // With the effort dropdown beside the model chip the ring sits left of the
+  // middle; a popover hung from the ring's right edge ran out of the panel.
+  native.view = models({
+    apps: { claude_code: "ready" },
+    lead: "claude-code/sonnet",
+    page: "claude-code/sonnet",
+  });
+  for (const width of [356, 400]) {
+    const screen = await open(withContext({}), status(TALK), width);
+    await vi.waitFor(() =>
+      expect(document.querySelector("[data-assist] .bar .model .effort-trigger")).not.toBeNull(),
+    );
+    await userEvent.click(ringButton()!);
+    await vi.waitFor(() => expect(popover()).not.toBeNull());
+    await settle();
+    const composer = document.querySelector<HTMLElement>("[data-assist] .composer")!;
+    const box = composer.getBoundingClientRect();
+    const pop = popover()!.getBoundingClientRect();
+    expect(pop.left).toBeGreaterThanOrEqual(box.left - 1);
+    expect(pop.right).toBeLessThanOrEqual(box.right + 1);
+    // Above the composer, never over the field or the bar.
+    expect(pop.bottom).toBeLessThanOrEqual(box.top + 1);
+    expect(pop.top).toBeGreaterThanOrEqual(0);
+    await screen.unmount();
+  }
+});
+
 test("the meter reads the same in light and dark themes", async () => {
   for (const theme of ["dark", "light"]) {
     document.documentElement.dataset.theme = theme;

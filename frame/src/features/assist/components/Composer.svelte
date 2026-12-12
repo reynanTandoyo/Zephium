@@ -302,8 +302,11 @@
 <style>
   /* One soft plate: the lifted material of the sidebar's own field, rounded
      like a sheet, with a hairline and a breath of shadow so it stands on the
-     column rather than in it. */
+     column rather than in it. It anchors the context popover (ContextMeter),
+     which opens above it at its right edge, so it stays inside the panel
+     wherever the ring sits in the bar (DEC-048). */
   .composer {
+    position: relative;
     display: flex;
     flex: none;
     flex-direction: column;

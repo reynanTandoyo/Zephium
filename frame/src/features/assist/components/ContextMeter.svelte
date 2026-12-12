@@ -205,7 +205,6 @@
      effort and mode words beside them are (T-758). The bar's free space sits
      before it, so it stays beside the model chip. */
   .meter {
-    position: relative;
     display: flex;
     flex: none;
     align-items: center;
@@ -288,9 +287,12 @@
     transition: stroke-dashoffset var(--motion-base) var(--ease-out);
   }
 
+  /* Placed against the composer (Composer.svelte), not the ring: above it and
+     flush with its right edge, so the popover never leaves the panel however
+     far left the ring sits in the bar (DEC-048). */
   .popover {
     position: absolute;
-    inset-block-end: calc(100% + 48px);
+    inset-block-end: calc(100% + 6px);
     inset-inline-end: 0;
     z-index: 40;
     display: flex;
