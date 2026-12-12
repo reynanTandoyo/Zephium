@@ -260,6 +260,63 @@ test("the strip reads the same in light and dark themes", async () => {
   }
 });
 
+/** Eight chats, more than the strip shows at the panel's width. */
+const MANY = Array.from({ length: 8 }, (_, index) =>
+  chatTab(`m${index + 1}`, `A chat about topic ${index + 1}`),
+);
+const stripList = () => document.querySelector<HTMLElement>("[data-assist] .strip .list")!;
+/** The shown chat (tab and close button) lies wholly inside the strip's visible part. */
+const inView = (id: string) => {
+  const box = stripList().getBoundingClientRect();
+  const at = tabOf(id)!.closest<HTMLElement>(".chat")!.getBoundingClientRect();
+  return at.left >= box.left - 1 && at.right <= box.right + 1;
+};
+
+test("a new chat's tab is scrolled into view when it joins the strip (T-783)", async () => {
+  await open(chats({ tabs: MANY, active: "m1" }));
+  expect(stripList().scrollWidth).toBeGreaterThan(stripList().clientWidth);
+  expect(inView("m1")).toBe(true);
+  expect(inView("m8")).toBe(false);
+
+  // New chat: Rust shows the new chat first, and lists it as a tab once it is saved.
+  await change(chats({ tabs: MANY, active: "fresh" }));
+  await change(chats({ tabs: [...MANY, chatTab("fresh", "Fresh question")], active: "fresh" }));
+  expect(tabOf("fresh")?.getAttribute("aria-selected")).toBe("true");
+  await vi.waitFor(() => expect(inView("fresh")).toBe(true));
+
+  // Both at once: a chat listed and shown in the same snapshot.
+  await change(
+    chats({
+      tabs: [chatTab("other", "Another chat"), ...MANY, chatTab("fresh", "Fresh question")],
+      active: "other",
+    }),
+  );
+  await vi.waitFor(() => expect(inView("other")).toBe(true));
+});
+
+test("switching to a chat out of view scrolls it in, at once under reduced motion", async () => {
+  await open(chats({ tabs: MANY, active: "m1" }));
+  const scrolls = vi.spyOn(stripList(), "scrollTo");
+
+  await change(chats({ tabs: MANY, active: "m8" }));
+  await vi.waitFor(() => expect(inView("m8")).toBe(true));
+  expect(scrolls).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "smooth" }));
+  expect(tabOf("m8")?.getAttribute("aria-selected")).toBe("true");
+
+  document.documentElement.dataset.reduceMotion = "true";
+  try {
+    await change(chats({ tabs: MANY, active: "m1" }));
+    await vi.waitFor(() =>
+      expect(scrolls).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "auto" })),
+    );
+    // No animation: it is in view on the next frame.
+    await settle();
+    expect(inView("m1")).toBe(true);
+  } finally {
+    delete document.documentElement.dataset.reduceMotion;
+  }
+});
+
 test("only the keyboard moves between tabs, selects, closes and keeps focus visible", async () => {
   await open(THREE);
   // A key press first: from here on Chromium shows the focus ring for focus moved in code.

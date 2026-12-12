@@ -55,9 +55,10 @@
 <span class="toggle" bind:this={box} inert={session.busy} data-busy={session.busy || undefined}>
   <Menu label={name} {entries} align="start" triggerClass="permission" onselect={choose}>
     {#snippet trigger()}
+      <!-- The bar says the mode in a word; its name, tooltip and menu say it whole (T-783). -->
       <span class="words">
-        <span class="word" class:unused={always}>{m.ask2_permission_ask()}</span>
-        <span class="word" class:unused={!always}>{m.ask2_permission_allow()}</span>
+        <span class="word" class:unused={always}>{m.ask2_permission_ask_short()}</span>
+        <span class="word" class:unused={!always}>{m.ask2_permission_allow_short()}</span>
       </span>
       <span
         class="flag"
@@ -73,11 +74,13 @@
 
 <style>
   /* Its width does not change with the mode, but in a narrow bar with long
-     words it gives way with an ellipsis rather than push the meter (T-758). */
+     words it gives way with an ellipsis rather than push the meter (T-758).
+     It gives way first, before the model's name and never the effort (T-783),
+     down to its mark and the start of its word. */
   .toggle {
     display: flex;
-    flex: 0 1 auto;
-    min-inline-size: 0;
+    flex: 0 1000 auto;
+    min-inline-size: 44px;
   }
 
   .toggle[data-busy] {

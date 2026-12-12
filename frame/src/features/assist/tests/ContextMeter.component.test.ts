@@ -11,6 +11,7 @@ import type {
 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
 import { formatCompactTokens } from "$shared/lib/tokens";
+import { effortName } from "$domain/ai";
 import { faultView } from "../lib/faults";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import { PROFILE, models } from "$shared/testing/work-models";
@@ -107,11 +108,12 @@ async function open(
   snapshot: PageAssistChatsV1,
   next: PageAssistStatusV1 = status(TALK),
   width = 400,
+  onclose: () => void = vi.fn(),
 ) {
   native.status = next;
   native.chats = snapshot;
   await page.viewport(width, 820);
-  const screen = await render(PanelStage, { profile: PROFILE, onclose: vi.fn() });
+  const screen = await render(PanelStage, { profile: PROFILE, onclose });
   await expect.element(screen.getByRole("textbox")).toBeVisible();
   await vi.waitFor(() => expect(meter()).not.toBeNull());
   // The model picker loads lazily beside the meter and sets how wide the meter is.
@@ -174,6 +176,67 @@ test("the ring and click popover show Rust's context in K/M format", async () =>
 
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => expect(popover()).toBeNull());
+});
+
+test("Escape closes only the open popup; a second Escape closes the panel (T-783)", async () => {
+  const onclose = vi.fn();
+  await open(withContext({}), status(TALK), 400, onclose);
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(popover()).not.toBeNull());
+
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(popover()).toBeNull());
+  await settle();
+  expect(onclose).not.toHaveBeenCalled();
+  expect(document.querySelector("[data-assist] .composer")).not.toBeNull();
+
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(onclose).toHaveBeenCalledTimes(1));
+});
+
+test("at the default width every Claude Code model and level shows whole and never moves (T-783)", async () => {
+  for (const model of ["opus", "sonnet", "haiku"]) {
+    let first: {
+      effort: number;
+      chip: ReturnType<typeof rect>;
+      ring: ReturnType<typeof rect>;
+    } | null = null;
+    for (const level of ["low", "medium", "high", "xhigh", "max"] as const) {
+      native.view = models({
+        apps: { claude_code: "ready" },
+        lead: "claude-code/sonnet",
+        page: `claude-code/${model}`,
+        pageEffort: level,
+      });
+      const screen = await open(withContext({}));
+      const bar = document.querySelector<HTMLElement>("[data-assist] .bar")!;
+      const effort = await vi.waitFor(() => {
+        const found = bar.querySelector<HTMLElement>(".model .effort-trigger");
+        expect(found?.querySelector(".level-word:not(.unused)")?.textContent).toBe(
+          effortName(level),
+        );
+        return found!;
+      });
+      const chip = bar.querySelector<HTMLElement>(".model .model-trigger:not(.effort-trigger)")!;
+      const name = chip.querySelector<HTMLElement>(".trigger-name")!;
+      const words = effort.querySelector<HTMLElement>(".trigger-level")!;
+      await settle();
+
+      // Nothing is cut short: the name and the level are whole, and the bar holds them.
+      expect(name.textContent?.toLowerCase()).toContain(model);
+      expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
+      expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth);
+      expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+      const action = bar.querySelector<HTMLElement>(".action")!.getBoundingClientRect();
+      expect(effort.getBoundingClientRect().right).toBeLessThanOrEqual(action.left + 1);
+
+      // Each level takes the same room: the chip, the ring and the effort hold still.
+      const now = { effort: rect(effort).width, chip: rect(chip), ring: rect(ringButton()) };
+      if (first) expect(now).toEqual(first);
+      else first = now;
+      await screen.unmount();
+    }
+  }
 });
 
 const limitLine = (kind: "compaction" | "window") =>

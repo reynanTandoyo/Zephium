@@ -130,3 +130,33 @@ test("the words the latest deltas brought are split off the end to ink in", () =
     { kind: "fresh", text: "three", key: 8 },
   ]);
 });
+
+test("a single newline in an answer is a line break; lists, code and tables keep their shape", () => {
+  expect(parse("One\nTwo\nThree")).toEqual([
+    {
+      kind: "paragraph",
+      children: [
+        { kind: "text", text: "One" },
+        { kind: "break" },
+        { kind: "text", text: "Two" },
+        { kind: "break" },
+        { kind: "text", text: "Three" },
+      ],
+    },
+  ]);
+  const [ordered] = parse("3. Three\n4. Four");
+  expect(ordered).toMatchObject({ kind: "list", ordered: true, start: 3 });
+  expect(ordered?.kind === "list" && ordered.items).toHaveLength(2);
+  expect(parse("```\na\nb\n```")).toEqual([{ kind: "code", text: "a\nb" }]);
+  const [table] = parse("| a | b |\n| - | - |\n| 1 | 2 |");
+  expect(table).toEqual({
+    kind: "paragraph",
+    children: [
+      { kind: "text", text: "| a | b |" },
+      { kind: "break" },
+      { kind: "text", text: "| - | - |" },
+      { kind: "break" },
+      { kind: "text", text: "| 1 | 2 |" },
+    ],
+  });
+});

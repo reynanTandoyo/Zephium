@@ -74,9 +74,9 @@ afterEach(async () => {
   delete document.documentElement.dataset.theme;
 });
 
-/** The mode's word in the current interface language. */
+/** The mode's word the bar shows, in the current interface language. */
 const wordOf = (permission: PageAssistPermissionV1) =>
-  permission === "always_allow" ? m.ask2_permission_allow() : m.ask2_permission_ask();
+  permission === "always_allow" ? m.ask2_permission_allow_short() : m.ask2_permission_ask_short();
 
 /** Mounts the panel on a chat; waits until the trigger shows Rust's mode. */
 async function open(
@@ -111,9 +111,9 @@ async function change(snapshot: PageAssistChatsV1, next?: PageAssistStatusV1) {
 const ASK = chats({ permission: "always_ask" });
 const ALLOW = chats({ permission: "always_allow" });
 
-test("the trigger shows the chat's mode and names it", async () => {
+test("the trigger shows the chat's mode in a word and names it whole", async () => {
   await open(ASK);
-  expect(shown()).toContain("Always ask");
+  expect(shown()).toBe("Ask");
   await expect
     .element(page.getByRole("button", { name: "Permissions: Always ask" }))
     .toBeInTheDocument();
@@ -128,7 +128,7 @@ test("choosing the other mode asks Rust once; the mode shown follows Rust's answ
   await userEvent.click(allowItem.element());
   await vi.waitFor(() => expect(native.permission).toHaveBeenCalledTimes(1));
   expect(native.permission).toHaveBeenCalledExactlyOnceWith(SPACE, CONVERSATION, "always_allow");
-  await vi.waitFor(() => expect(shown()).toContain("Always allow"));
+  await vi.waitFor(() => expect(shown()).toBe("Allow"));
 });
 
 test("choosing the mode the chat already has asks nothing", async () => {
@@ -148,8 +148,7 @@ test("a refused change leaves the old mode shown: the frame holds no decision of
   await userEvent.click(allowItem.element());
   await vi.waitFor(() => expect(native.permission).toHaveBeenCalledTimes(1));
   await settle();
-  expect(shown()).toContain("Always ask");
-  expect(shown()).not.toContain("Always allow");
+  expect(shown()).toBe("Ask");
 });
 
 test("the notice appears only when Mail was read in the chat", async () => {
