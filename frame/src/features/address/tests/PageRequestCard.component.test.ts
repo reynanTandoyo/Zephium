@@ -62,19 +62,19 @@ test("a proxy is named as the proxy", async () => {
 test("Enter signs in with what was typed and clears the fields", async () => {
   signIn();
   await userEvent.type(page.getByLabelText("Username"), "admin");
-  await userEvent.type(page.getByLabelText("Password"), "hunter2{Enter}");
+  await userEvent.type(page.getByLabelText("Password", { exact: true }), "hunter2{Enter}");
   expect(answers).toHaveBeenCalledExactlyOnceWith("tab-1", 7, {
     username: "admin",
     password: "hunter2",
   });
-  await expect.element(page.getByLabelText("Password")).toHaveValue("");
+  await expect.element(page.getByLabelText("Password", { exact: true })).toHaveValue("");
 });
 
 test("a refused sign-in answer is reported and can be retried", async () => {
   let finish!: (admission: OperationAdmission) => void;
   answers.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
   signIn();
-  const password = page.getByLabelText("Password");
+  const password = page.getByLabelText("Password", { exact: true });
   await userEvent.type(page.getByLabelText("Username"), "admin");
   await userEvent.type(password, "first{Enter}");
   await userEvent.keyboard("{Escape}");
