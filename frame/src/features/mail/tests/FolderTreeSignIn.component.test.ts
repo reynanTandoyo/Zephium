@@ -4,6 +4,7 @@ import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import { MailStore } from "$domain/mail";
 import type { MailAccountV1 } from "$shared/ipc/bindings";
+import { applyLanguage } from "$shared/lib/locale.svelte";
 import FolderTree from "../components/FolderTree.svelte";
 import { account, failed, folders, ok } from "./fixtures";
 
@@ -37,8 +38,9 @@ vi.mock("$shared/ipc/bindings", async () => {
   } as never);
 });
 
-afterEach(() => {
+afterEach(async () => {
   for (const mock of Object.values(native)) mock.mockReset();
+  await applyLanguage("en");
 });
 
 const google: MailAccountV1 = {
@@ -59,16 +61,19 @@ const grant = {
   account_email: "me@gmail.com",
 };
 
-async function mount(acct: MailAccountV1, onpassword = vi.fn()) {
+async function mount(acct: MailAccountV1, onpassword = vi.fn(), width = 232) {
   const store = new MailStore();
   store.accounts = [acct];
   store.folders = { [acct.id]: folders };
   native.calendarAccounts.mockResolvedValue(ok([]));
   const screen = await render(FolderTree, { store, ondropmessages: () => {}, onpassword });
-  screen.container.style.cssText = "display:grid;inline-size:232px;block-size:640px";
+  screen.container.style.cssText = `display:grid;inline-size:${width}px;block-size:640px`;
   const row = () => screen.container.querySelector<HTMLElement>(".failed-sign-in");
   return { store, screen, row, onpassword };
 }
+
+const box = (el: Element) => el.getBoundingClientRect();
+const frame = () => new Promise((done) => requestAnimationFrame(() => done(null)));
 
 const signInButton = () => page.getByRole("button", { name: "Sign in again to Work" });
 const retryButton = () => page.getByRole("button", { name: "Try Work again" });
@@ -186,4 +191,60 @@ test("both buttons work from the keyboard", async () => {
   (retryButton().element() as HTMLElement).focus();
   await userEvent.keyboard(" ");
   await vi.waitFor(() => expect(native.sync).toHaveBeenCalledOnce());
+});
+
+// T-789: the block is one aligned unit under the account's name. The status
+// line and both actions start on the folder icons' edge, the two actions sit
+// in one row at one height, the status cell holds no empty lines, and the
+// wait swaps only the words and the secondary action in place.
+test("status and both actions share the folder icons' edge in one row, in every state, language and sidebar width", async () => {
+  // The Mail sidebar is 220px, 180px in a narrow window (MailPage.svelte).
+  for (const width of [219, 179]) {
+    for (const locale of ["en", "de", "ru"]) {
+      await applyLanguage(locale);
+      const tag = `${locale}/${width}`;
+      const { screen, row } = await mount(google, vi.fn(), width);
+      await expect.element(signInButton()).toBeVisible();
+      await frame();
+      const block = row()!;
+      const icon = block.parentElement!.querySelector("button.folder svg")!;
+      const inbox = block.parentElement!.querySelector<HTMLElement>("button.folder")!;
+      const texts = block.querySelector<HTMLElement>(".texts")!;
+      const shownText = () => block.querySelector<HTMLElement>("p.shown")!;
+      const primary = block.querySelector<HTMLElement>(".actions > button")!;
+      const secondary = () => block.querySelector<HTMLElement>(".slot.shown button")!;
+      const edge = box(icon).x;
+
+      // Failed: message, then Sign in again and Try again side by side.
+      expect(Math.abs(box(shownText()).x - edge), `${tag} text edge`).toBeLessThanOrEqual(1);
+      expect(Math.abs(box(primary).x - edge), `${tag} button edge`).toBeLessThanOrEqual(1);
+      expect(box(secondary()).y, `${tag} one row`).toBe(box(primary).y);
+      expect(box(secondary()).height, `${tag} one height`).toBe(box(primary).height);
+      expect(box(secondary()).x, `${tag} after primary`).toBeGreaterThan(box(primary).x);
+      // The actions end inside the block: nothing sticks out of the sidebar.
+      expect(box(secondary()).right, `${tag} inside`).toBeLessThanOrEqual(box(block).right);
+      // No reserved empty lines: every status text is short, so the shared
+      // cell is one line (two where a narrow column wraps a long word).
+      expect(box(texts).height, `${tag} no gap`).toBeLessThanOrEqual(
+        locale === "en" && width === 219 ? 16 : 32,
+      );
+      const before = { block: box(block).height, inbox: box(inbox).y, cell: box(secondary()) };
+
+      // Waiting: the words and the secondary action swap in place.
+      let finish!: (value: unknown) => void;
+      native.signIn.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+      primary.click();
+      await vi.waitFor(() => expect(block.querySelector(".slot.shown button")).not.toBeNull());
+      await vi.waitFor(() => expect(primary.hasAttribute("disabled")).toBe(true));
+      await frame();
+      expect(Math.abs(box(shownText()).x - edge), `${tag} wait edge`).toBeLessThanOrEqual(1);
+      expect(box(secondary()), `${tag} same cell`).toEqual(before.cell);
+      expect(box(block).height, `${tag} same block`).toBe(before.block);
+      expect(box(inbox).y, `${tag} folders still`).toBe(before.inbox);
+      finish({ status: "error", error: "cancelled" });
+      await vi.waitFor(() => expect(primary.hasAttribute("disabled")).toBe(false));
+      await screen.unmount();
+      screen.container.remove();
+    }
+  }
 });
