@@ -13959,37 +13959,40 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: pop-out opened and closed 3 rounds in a row plus 2 earlier, a new window each time; no 'build failed' in zephium.log.
 
 ### T-755 · zephium-app test defaults_choices_failures_and_stale_results_stay_truthful overflows its stack on Windows debug
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: testing
 - files: crates/zephium-app/src/work_models.rs
 - problem: cargo test -p zephium-app (with work-runtime/work-execution features, as the multi-crate run unifies them) aborts the whole lib test binary with STATUS_STACK_OVERFLOW in work_models::tests::defaults_choices_failures_and_stale_results_stay_truthful. Reproduced on main (8c46f20c2) and on fix/batch15. Passes with RUST_MIN_STACK=2.5 MiB. Boxing the test future or moving parts into helper fns did not help; the overflow is before the first statement, so it is the poll frame of one large async test in debug.
 - fix: Find the frame that is large (e.g. split the walk-through into several #[tokio::test]s with their own setup, or run it on a thread with an explicit stack and explain why).
+- commit: d0ca02aa0
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): done — The stack overflow on Windows debug is fixed (d0ca02aa0). cargo test -p zephium-app --locked on Windows 11: the test passes in the full run (4154 passed in the engine/app/ipc/desktop run after 1d548db34).
 
 ### T-756 · zephium-engine content_filter source test finds try_with in the request callback
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: testing
 - files: crates/zephium-engine/src/platform/windows/content_filter.rs
 - problem: platform::windows::content_filter::tests::synchronous_request_callback_never_defers_or_dispatches fails: 'page-facing request callback acquired forbidden capability: try_with'. content_filter.rs is unchanged in batch15 (last change a62bee869, T-647 block-event callback), so main fails too.
 - fix: Move the try_with use out of the WebResourceRequested handler body, or confirm with the owner that it is allowed and adjust the scan with a reason.
+- commit: 994dbe099
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): done — The source test now checks the request callback through the new content_filter helper extracted_request_host (994dbe099; upstream edit recorded in FND-149). cargo test -p zephium-engine --locked on Windows 11: passes.
 
 ### T-757 · Work ModelPicker component tests: two 'Effort: ...' buttons match one locator
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: bug · area: testing
 - files: frame/src/features/work/tests/ModelPicker.component.test.ts,frame/src/features/work/tests/ModelPickerLook.component.test.ts
 - problem: 6 tests in frame/src/features/work/tests/ModelPicker*.component.test.ts fail with strict mode violation: getByRole('button', { name: 'Effort: Medium' }) resolved to 2 elements (the effort dropdown beside the chip and one in the open menu). Same 6 fail on main.
 - fix: Scope the locators (menu vs bar) or give the two controls distinct names.
+- commit: d651af7e3
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): done — ModelPicker tests pick the one Effort button by its scope (d651af7e3). vitest component features/work on Windows 11 Chromium: ModelPicker files pass.
 
 ### T-758 · Ask bar at 356 px in de/ru: with the thinking level shown the context meter shrinks to 0 px and the bar overflows
 - status: done
@@ -14009,15 +14012,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): done — Done on fix/batch16 (merge 274320edd, shared with T-774). Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked. The task's files list was a planning guess; the fix needed the files named in the commit.
 
 ### T-759 · zephium-app onboarding test times out under a parallel cargo test run
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: bug · area: testing
 - files: crates/zephium-app/src/shell/tests/onboarding.rs
 - problem: shell::tests::onboarding::all_queued_import_kinds_and_icons_keep_one_destination_after_focus_moves panicked at onboarding.rs:467 (recv_timeout 10 s: Timeout) twice in the 7-crate cargo test run on Windows; passes alone. shell/ is unchanged in batch15.
 - fix: Make the wait event-driven or longer under load; check what blocks store_reads::run_for_test.
+- commit: 4d7fe8191
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): done — The onboarding test no longer times out under parallel cargo test (4d7fe8191). cargo test -p zephium-app --locked on Windows 11: passes.
 
 ### T-760 · Mail search over all accounts says 'Offline: showing saved messages' while online
 - status: done
@@ -14259,23 +14263,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): done — Done on fix/batch16. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
 
 ### T-776 · WorkEnvironmentWorkspace component test 'prompt submission keeps work on canvas...' closes the vitest browser page on Windows
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 3 · type: bug · area: testing
 - why: The crash ends the whole src/features/work component run after a few files, so the other ~87 Work test files must be run one by one.
 - summary: Found in batch16 integration 2026-12-12 on Windows 11 (Chromium): running src/features/work/tests/WorkEnvironmentWorkspace.component.test.ts closes the browser page ('Browser connection was closed while running tests'); 2 of 3 tests pass, the test 'prompt submission keeps work on canvas and clarification choices above the available composer' closes it every time. Same result at the batch16 base 63f2893df (clean worktree), so not caused by batch16. Related runner crash: T-532.
 - read: frame/src/features/work/tests/WorkEnvironmentWorkspace.component.test.ts
 - accept: The test runs to the end on Windows Chromium and the whole src/features/work component folder completes in one run.
+- commit: 654840005
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
 - note (2026-12-12, reynan-claude): Same browser-page crash, also at base 63f2893df: WorkDraftEdit, WorkFolders, WorkLiftLook, WorkSaveNote component test files (2026-12-12).
+- note (2026-12-12, reynan-claude): done — Cause: chrome-headless-shell 159 crashes the renderer when startViewTransition runs inside an iframe while a compositor animation runs. vitest.component.setup.ts turns view transitions off only for Windows HeadlessChrome 159 in an iframe; Lift.svelte skips a running morph before starting another and on unmount. Windows 11: the 5 WorkEnvironmentWorkspace files 13/13, Lift 14/14, the whole features/work folder 521 passed, 6 skipped (SemanticMedia flaked once under load, 10/10 alone).
 
 ### T-777 · Mail: after a search of all folders, opening a message says 'Mail is busy' and folders show 'Offline' for about a minute
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: bug · area: mail
 - milestone: T-788
 - why: A search must not lock the rest of Mail; 'Offline' must mean the server cannot be reached.
@@ -14283,32 +14286,37 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - read: crates/zephium-mail/src/engine.rs,crates/zephium-mail/src/imap.rs,desktop/src/mail.rs,frame/src/domain/mail/mail.svelte.ts,frame/src/domain/mail/fan-out.ts
 - problem: crates/zephium-mail/src/engine.rs search() uses the shared per-account session; desktop/src/mail.rs mail_messages maps Timeout to a cache page with from_cache=true (UI 'Offline'); frame fan-out keeps 4 searches queued on one account.
 - accept: During and after an all-folders search, opening a message and listing a folder answer within a few seconds; a slow server search is not shown as Offline; search runs on its own connection or one folder at a time per account and stops when the person leaves the search; tests.
+- commit: 983c95a83
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-12, reynan-claude): done — Search runs on its own session per account, one folder at a time, stops when the person leaves the search (mail_search_stop), and shows results folder by folder (526b13780, 983c95a83). Live on the installed batch17 build: an all-accounts body search for 'meeting' showed 'Searching folders… 7/24' with results arriving; opening a result during the search took 2-4 s; afterwards the company Archive and Inbox listed normally with no Offline or busy message.
 
 ### T-778 · Extension page tabs show a globe instead of the extension's icon, and the address field shows the raw extension ID
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: bug · area: tabs
 - milestone: T-788
 - why: T-763 accept asks for the extension's icon; the address field should name the extension too.
 - summary: Installed batch16 (2026-12-12): Bitwarden popup > Pop out opens a tab named 'Bitwarden' (T-763 fix works) but its row shows the generic globe icon, and the address field reads '...imnlniiiahkandclblb' (the end of the extension ID).
 - read: crates/zephium-app/src/shell/extension_titles.rs,frame/src/features/tabs,crates/zephium-engine/src/host/page_open.rs
 - accept: A chrome-extension:// tab shows the extension's icon in the tab row and its name (or chrome-extension://<name>) in the address field; component test.
+- commit: 0ea5abb57
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-12, reynan-claude): done — Extension pages show the extension's icon and name (TabView.extension_name); the address field shows chrome-extension://<name> so a name cannot pass for a site (a0e677f39, 0ea5abb57). Live on the installed batch17 build: Bitwarden's popup page opened as a tab shows the Bitwarden shield and 'Bitwarden Password Manager' in the tab row and 'chrome-extension://Bitwarden Password Manager' in the address field.
 
 ### T-779 · Mail: a 'Sign in again' / 'Retry' button next to the 'Sign-in failed' message in the folder sidebar
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: feature · area: mail
 - milestone: T-788
+- commit: dfb6a02be
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
 - note (2026-12-12, reynan-claude): Reported by reynan 2026-12-12 with a screenshot: the Gmail account in the Mail sidebar shows only the text 'Sign-in failed. Check the password or sign in again, then refresh.' (mail_sign_in_failed, rendered in frame/src/features/mail/components/FolderTree.svelte:487; same text in AccountEditor.svelte:124) and no button. Wanted: a button right there. 'Sign in again' opens the account's sign-in (OAuth sign-in for an OAuth account, the account editor's password field for a password account); 'Retry' re-reads the account without changes. Keep the row's size stable (fork UI rules, DEC-022), add a component test for both buttons and the refusal path.
 - note (2026-12-12, reynan-claude): Found 2026-12-12: the Gmail account is an OAuth (Google) account; there is no re-sign-in anywhere in the UI. AccountEditor.svelte always sends password: null and no frame code sends oauth_grant, although mail_update_account (desktop/src/mail.rs ~2781) already accepts an oauth_grant for an OAuth account and a password for a password account. So the button must run the Google/Microsoft sign-in for OAuth accounts and ask for the password for password accounts, in both FolderTree and AccountEditor. The only way today is removing and re-adding the account. Likely cause of this failure: the person's Google OAuth client is in Testing status, whose refresh tokens expire after 7 days (signed in on 2026-12-04, failed about a week later); worth a hint in the sign-in failed text.
 - note (2026-12-12, reynan-claude): QA 2026-12-12: the same expired Google grant also breaks Calendar: saving a new event in the Gmail account's Appointments calendar failed with 'The server rejected the user name or password, or this account may not do that.' The Calendar sidebar shows no sign-in failed state for that account at all. The Sign in again button belongs in Calendar's account header too.
+- note (2026-12-12, reynan-claude): done — Sign in again and Try again under a failed Mail account (Google/Microsoft through the OAuth again flow, CalDAV/password accounts through a password request), calendar_sign_in_again/failed IPC (39f4e003a, dfb6a02be). Live on installed Zephium Custom 1.0.5 batch17 (Windows 11, 2026-12-12): reynanhenry@gmail.com showed 'Sign-in failed' with Sign in again / Try again; reynan signed in through it; the error cleared and new mail arrived. Layout follow-ups: T-789, T-790, T-791.
 
 ### T-780 · Passkeys: never open the Windows 'Choose a passkey' dialog; leave passkeys to the password manager extension (Bitwarden or another)
 - status: claimed
@@ -14321,34 +14329,37 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): Found in QA 2026-12-12 on the installed batch16 build: on github.com/login, Sign in with a passkey opened the Bitwarden passkey popout (T-769 fixed). Closing that popout made Bitwarden fall back to the browser's own WebAuthn (its popout URL carries fallbackSupported=true), and WebView2 showed the Windows Security 'Choose a passkey' dialog (CredentialUIBroker). That dialog stayed open after the GitHub tab was closed and kept Zephium's main window disabled (modal); agents cannot cancel it (synthetic input refused, process protected). reynan wants Windows never to open it: passkeys always go through the password manager extension. Plan: a page-world document-start guard next to WINDOWS_PASSKEY_UPGRADE_GUARD_JS (crates/zephium-engine/src/host/scripts.rs) that makes the native navigator.credentials.get/create reject with NotAllowedError, installed before extension content scripts so their fallback hits the guard; a setting in Settings > Password manager ('Use passkeys only from the password manager', on by default) so a person with a hardware key or a Windows Hello passkey can switch native passkeys back on. Also: when a tab that started a native passkey request closes, cancel the request so the Windows dialog closes. Tests: guard rejects get/create, leaves the extension's own path working, setting off restores native WebAuthn, existing passkey-upgrade guard test still passes. Hand check on Windows with Bitwarden on github.com.
 
 ### T-781 · Windows: a tab's camera/microphone use is never reported, so the live-call badge on tabs and Essentials (T-611) never shows
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-engine
 - milestone: T-788
+- commit: 4ef3f4b6c
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
 - note (2026-12-12, reynan-claude): QA 2026-12-12 on the installed batch16 build: in a Teams Meet now call in the Teams Essential with camera and microphone on (Windows tray showed the mic in use), the Teams tile showed no capture badge, neither in Browse nor in the Calendar rail. Cause: EngineEvent::MediaCaptureChanged is only emitted under cfg(target_os = "macos") (crates/zephium-engine/src/host/construction.rs ~2691 CaptureObserver, navigation.rs ~410 sample); Windows has no producer, so tab.capture stays empty and EssentialsRail/TabRail never render CaptureControl. WebView2 has no capture-state API, so a Windows producer is needed (for example a page-world script that tracks live getUserMedia tracks, muted/enabled state, reporting through the existing engine channel, bounded and per navigation epoch). Tests for the producer and the event; hand check with a Teams call.
+- note (2026-12-12, reynan-claude): done — A capture tracker (protected builtin page script id 13) reports a tab's camera/microphone use on Windows (4ef3f4b6c, id moved in 1d548db34). Live on the installed batch17 build with the webrtc.github.io getUserMedia sample: the tab and the address field show the red camera badge while the camera runs; the indicator menu offers stop and mute. Look follow-ups in T-795.
 
 ### T-782 · Ask Zephium answers: single line breaks are dropped and numbered lists show no numbers
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-788
+- commit: 043baf058
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
 - note (2026-12-12, reynan-claude): QA 2026-12-12 installed batch16 build, Ask panel in Browse: (1) 'Count from 1 to 400 ... one per line' came back as one long paragraph: single newlines in the reply are rendered as soft breaks (Markdown) although chat answers that put items on separate lines expect line breaks. (2) 'Write a numbered list of 40 facts' rendered indented items with no numbers visible. TextBlock.svelte renders node.ordered as <ol start> with padding-inline-start 18px and no list-style rule; find why the markers are missing (list-style reset somewhere up the tree, or the reply parsed as another block) and fix both with component tests (ordered list shows 1., 2.; two lines separated by one newline render on two lines).
+- note (2026-12-12, reynan-claude): done — Single newlines are line breaks (marked breaks:true) and numbered lists show their numbers (043baf058). Live on the installed batch17 build: Ask Zephium (Claude Code Haiku) answered a numbered list and three words on separate lines; the panel shows 1. alpha 2. beta 3. gamma and red / green / blue each on its own line.
 
 ### T-783 · Ask Zephium panel: model/level labels cut off (Sonnet + Medium), active chat tab not scrolled into view, Escape on the context popup closes the whole panel
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-788
+- commit: 44021915c
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
 - note (2026-12-12, reynan-claude): QA 2026-12-12 installed batch16 build: (1) with Sonnet and Medium the composer shows 'Son...' and 'Medi...' at the default panel width (T-758 only checked Haiku + Medium; Sonnet + High fits). (2) After New chat the new chat's tab exists (4th tab) but the tab strip does not scroll it into view, so no tab looks active. (3) With the context popup open, Escape closed the whole Ask panel instead of only the popup. Keep fork UI rules (DEC-022): no jiggle when labels change.
+- note (2026-12-12, reynan-claude): done — Mode toggle is a fixed lock icon, the effort cell keeps the width of its longest level, the shown chat tab is scrolled into view when the strip changes, Escape on the context popup is stopped there (90f9d69b5, 44021915c). Live on the installed batch17 build: Claude Code Sonnet + Medium show whole at the default panel width; New chat brought the new tab into view; with the context popup open Escape closed only the popup. Found alongside: T-797 (compaction point above the model window).
 
 ### T-784 · Tools menu: the Bookmarks shortcut (Ctrl+Shift+O) is cut off at the menu's right edge
 - status: claimed
@@ -14359,6 +14370,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-788
 - note (2026-12-12, reynan-claude): added
 - note (2026-12-12, reynan-claude): QA 2026-12-12: Tools menu (person button at the bottom of the Browse sidebar) shows 'Bookmarks Ctrl+Shift+(' with the shortcut cut off at the menu's right edge at the default sidebar width; the other rows fit.
+- note (2026-12-12, reynan-claude): QA 2026-12-12 on the installed batch17 build (agent): the shortcut Ctrl+Shift+O now shows in full, but the label is cut to 'Bookm...' at the default 220 px sidebar (Tools menu ~190 px wide). Not done: every item and its shortcut must show whole, e.g. let the menu grow past the sidebar edge to fit its longest row (it is a popover), or put shortcuts in a quieter narrower style; check de/ru (longer labels) and the narrowest sidebar.
 
 ### T-785 · Stop a hidden tab flipping between asleep and awake every 30 seconds on Windows
 - status: claimed
@@ -14406,6 +14418,136 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - type: milestone
 - goal: The bugs found while testing batch16 on 2026-12-12 are fixed, built into one installer and rechecked; reynan said go on 2026-12-12. First: the Mail Sign in again button (T-779), so Gmail can be signed in again.
+- note (2026-12-12, reynan-claude): added
+
+### T-789 · Mail sidebar: the Sign in again / Try again / Cancel sign-in block under a failed account is badly laid out
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T21:56+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 2 · type: bug · area: frame
+- milestone: T-788
+- summary: The new sign-in-failed block in the Mail folder list works but looks wrong; give it a clean, aligned layout.
+- files: frame/src/features/mail/components/FolderTree.svelte
+- problem: QA 2026-12-12 on the installed batch17 build (reynan's screenshot): under reynanhenry@gmail.com the status line and its buttons do not line up. (1) Failed state: 'Sign in again' is a filled pill and 'Try again' is a plain text link below it, indented further right, so the two actions have different styles and different left edges. (2) Waiting state: 'Waiting for the browser...' is followed by a large empty gap, then a disabled 'Sign in again' pill and a plain 'Cancel sign-in' stacked under it, again on different left edges. (3) Neither the status text nor the buttons share the left edge of the folder rows (Inbox, Drafts) or the account header. reynan: the button looks OK but the position and layout are bad.
+- fix: Lay the block out as one aligned unit under the account header: status text and actions on the folder rows' left edge, the two actions side by side in one row (primary + secondary, same height, same button family from shared/ui), no empty reserved gap; the waiting state swaps only the text and the secondary action in place. Follow DEC-022 and docs/fork-ui-rules.md: switching between failed, waiting and signed-in must not push or jiggle the folder rows below more than the block's own appearance/disappearance; long text wraps inside the sidebar width; check at the default and narrowest sidebar widths and in de/ru.
+- accept: In failed and waiting states the status text and both actions start on the same left edge as the folder rows, the actions sit in one row with matching style and height, there is no empty gap, and switching states does not move the folder rows except by the block itself; component test covers both states; checked visually on the installed build.
+- note (2026-12-12, reynan-claude): added
+
+### T-790 · Settings > Accounts: add a Sign in again button to an account's details, disabled while its sign-in is valid
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T21:56+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 2 · type: feature · area: frame
+- milestone: T-788
+- summary: The account details page in Settings > Accounts gets the same Sign in again action as the Mail sidebar, locked when nothing needs fixing.
+- files: frame/src/features/accounts/components/AccountsList.svelte
+- read: frame/src/domain/accounts, frame/src/features/mail/components/FolderTree.svelte
+- problem: Sign in again (T-779) is only reachable from the Mail sidebar when sync fails. The account details view in Settings > Accounts (reynanhenry@gmail.com, Google: Mail and Calendar switches, Remove) has no way to renew the sign-in. reynan 2026-12-12: add the Sign in again button here too, and block/lock it while the login is up to date.
+- fix: In the account details view (AccountsList.svelte) add a Sign in again button beside Remove, using the existing sign-in-again domain entry (frame/src/domain/accounts sign-in-again, IPC oauth_sign_in_again / calendar_sign_in_again; the CalDAV password request for password accounts). Enabled only when Rust reports the account's sign-in failed (mail or calendar); otherwise shown disabled with a tooltip/description that the sign-in is up to date. While a sign-in runs, show the same waiting state and a Cancel action as in Mail, in place, with no layout shift (DEC-022). Same button family and alignment as the T-789 fix. No optimistic success: the button unlocks/locks from Rust state.
+- accept: A Google or Microsoft account whose sign-in failed shows an enabled Sign in again in its Settings details and signing in clears the failure in Mail and Calendar; a working account shows it disabled with the reason; waiting and cancel work in place; component tests cover enabled, disabled and waiting; checked on the installed build.
+- note (2026-12-12, reynan-claude): added
+
+### T-791 · Mail settings: one collapsible section per account, and a clean layout for the account editor
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T21:56+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 3 · type: feature · area: frame
+- milestone: T-788
+- summary: Settings > Mail shows every account fully open in one long, untidy column; give each account a collapsible header and lay out its settings properly.
+- files: frame/src/features/mail/components/AccountEditor.svelte, frame/src/features/mail/components/MailSettings.svelte
+- read: frame/src/features/accounts/components/AccountsList.svelte, docs/fork-ui-rules.md, frame/src/shared/ui
+- problem: QA 2026-12-12 on the installed batch17 build (reynan's screenshot of Settings > Mail): every account is always fully expanded, so two accounts already make a long scrolling page. Inside a card: an empty gap under the address heading, a lone 'Sign in again' pill (Gmail) or 'Change password' pill (company account) floating above the fields, crude Up/Down text buttons for ordering (one always greyed), the signature format switch (Plain text / Markdown / HTML) in a larger font than every other control and not tied to the signature box, labels and controls of mixed sizes, and 'Save changes' / 'Remove account' squeezed together at the bottom so the destructive action sits beside the main one. reynan: 'this Mail setting is also shit ... I need a collapseable account setting per account'.
+- fix: MailSettings/AccountEditor: each account is a disclosure section. Its header row (always visible, the whole row toggles, keyboard and aria-expanded) shows the colour dot, display name, address, provider and a status badge when the sign-in failed, plus a chevron; accounts start collapsed and the open/closed state survives switching settings pages in the session. Inside, group the settings: Identity (display name + colour, one row), Signature (box with its format switch attached in the same control size), Other addresses (with its help text), Sign-in (Sign in again for OAuth accounts, locked while valid as in DEC-085 / T-790, or Change password for password accounts), then Save changes aligned right in the section's footer and Remove account separated as a danger action. Replace Up/Down with a drag handle on the header (as the Mail sidebar reorder, DEC-046) plus Move up/Move down in a keyboard-reachable menu. Use shared/ui primitives and semantic tokens, one control height and type scale; DEC-022: opening/closing animates only the section's own height, nothing else jiggles; reduced motion respected; check de/ru and the narrowest Settings width.
+- accept: Settings > Mail lists one collapsed header per account; clicking or Enter/Space opens one section without moving the others except by its own height; the inside follows the grouped layout with consistent control sizes; reorder works by drag and by keyboard; Save and Remove are clearly separated; component tests cover collapse/expand, keyboard, reorder and the sign-in states; checked on the installed build.
+- note (2026-12-12, reynan-claude): added
+
+### T-792 · Ask Zephium chat lists: Archive and Delete on every chat (like Antigravity / Claude Code), and short ages (15m, 8h, 2d)
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T21:56+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 3 · type: feature · area: frame
+- milestone: T-788
+- summary: Every chat in Ask Zephium's lists gets Archive and Delete buttons, archived chats get their own view, and the age reads 8h instead of '8 hr. ago'.
+- files: desktop/src/page_assist.rs, crates/zephium-store (chat labels table), frame/src/features/assist/components/Empty.svelte, frame/src/features/assist/components/HistoryView.svelte, frame/src/features/assist/lib
+- problem: QA 2026-12-12 (reynan's screenshots): the History list on Ask Zephium's start view (Empty.svelte) only opens chats; deleting is hidden in the full History sheet (hover only) or the ... menu, and there is no archive at all. The age column reads '8 hr. ago', '22 hr. ago', which is too verbose. reynan: 'delete and archive just like antigravity app or claude code' and 'instead of 8 hr. ago ... just use 8h, or 2h, or 15m, or 2d'.
+- fix: 1) Rust (fork-owned): an archived flag per chat stored next to pin/title in the fork chat labels (ChatLabels / ChatMeta in desktop/src/page_assist.rs and its zephium-store table; bump FORK_META with a migration if a column or table is added), a typed IPC to archive/unarchive, and the chat list projection carrying archived. Delete keeps the existing store delete path (which also forgets the sandbox session). Record the fork change in a Fork change dossier finding. 2) Frame: in Empty.svelte's recent list and HistoryView.svelte rows, two always-visible quiet icon buttons at the row end, Archive (Archive01Icon) and Delete (Delete02Icon), 26 px, named 'Archive <title>' / 'Delete <title>'. Archive acts at once and shows an Undo toast; Delete keeps the two-step confirm (first click arms and turns red, 'Click again to delete'; second deletes; Escape or clicking elsewhere disarms). Archived chats leave the normal lists and open tabs, and appear under an 'Archived' filter/section in the full History with Unarchive and Delete. Share the arm/disarm logic in assist/lib, not copied. 3) Ages: one compact formatter in assist/lib used by both lists: under 1 min 'now', then '15m', '8h', '2d', '3w', then a short date (12.11.) after ~4 weeks, per DEC-072 date order; the full date and time in the title tooltip; localized unit letters through message keys. Rows never shift (DEC-022); no optimistic success: rows leave when Rust confirms.
+- accept: Each chat row in both lists has Archive and Delete; archive hides the chat (with Undo) and it is found under Archived in the full History, where Unarchive brings it back; delete needs a second click and removes the chat from lists and tabs; ages read now/15m/8h/2d/3w/date with the full date in the tooltip; archive state survives a restart; Rust tests for the store/IPC, component tests for both lists, the formatter unit-tested; checked on the installed build.
+- note (2026-12-12, reynan-claude): added
+
+### T-793 · Ask Zephium: a Full mode button and a full-page version, with Side panel to go back, like the other tools
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T21:56+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 3 · type: feature · area: frame
+- milestone: T-788
+- summary: Ask Zephium only exists as a side panel; give it the same Full mode / Side panel switch the other tools have.
+- files: frame/src/features/assist/components/AssistPanel.svelte, frame/src/features/assist (new full page component), frame/src/features/tools/components/ToolFrame.svelte, frame/src/session/ToolDockButton.svelte
+- read: frame/src/features/notes/components/NotesPage.svelte, docs/fork-ui-rules.md, docs/frontend.md
+- problem: QA 2026-12-12 (reynan's screenshot): the Ask Zephium panel header has only History, New chat, ... and Close. Notes, Tasks, Time, History, Downloads and the other tools have a Full mode button that opens them as a full page and, there, a Side panel button back (DEC-053, DEC-074, DEC-075). Ask Zephium was left out on purpose (ASM-013 / T-742: it had no full mode). reynan: 'also full mode + full mode version, just like the others'.
+- fix: Add a full-page Ask Zephium destination (lazy, like the other tools' full pages) that shows the same AssistSession: chat tabs, thread, History and composer, with the thread at a readable max width centred and the chat list (History) as a left column when wide enough. In the side panel header add the Full mode button in the same place and style as ToolFrame's (tool_open_full); on the full page add the Side panel button (tool_dock_panel) that returns to the side panel. Switching keeps the same chat, draft text, scroll position and any running answer (one session, no reload, no second sandbox session). The page context chip stays tied to the tab the person came from. Follow the existing tool pattern in features/tools/ToolFrame.svelte and session/ToolDockButton.svelte rather than a new mechanism; DEC-022 for the header (no jiggle); keep AssistPanel's lazy chunk budget in mind (the full page is its own lazy chunk). Refute ASM-013 for Ask Zephium when done (Bookmarks stays without full mode unless reynan asks).
+- accept: Ask Zephium's side panel shows Full mode like the other tools; it opens Ask Zephium as a full page with the same chat, draft and running answer; the full page's Side panel button returns to the panel with nothing lost; keyboard and screen reader names match the other tools; component tests cover both switches and state kept; bundle budgets pass; checked on the installed build.
+- note (2026-12-12, reynan-claude): added
+
+### T-794 · Calendar: the New event / event details side panel is a sharp-cornered strip; make it a rounded panel and tidy the editor's controls
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T21:56+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 2 · type: bug · area: frame
+- milestone: T-788
+- summary: The calendar's right-hand panel (New event, event details) has square corners while every card inside it is rounded; give it the same rounded panel look and fix the mismatched controls inside.
+- files: frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/calendar/components/EventDetails.svelte
+- read: docs/fork-ui-rules.md, frame/src/styles (radius and surface tokens)
+- problem: QA 2026-12-12 (reynan's screenshot, Calendar > New event): the panel column (CalendarPage.svelte .panel-column, 320 px, border-inline-start, flat var(--color-surface)) runs edge to edge with sharp corners, while the cards inside it (Title/Calendar, dates, Location/Notes, Guests) use --radius-card, so the outer container clashes with its content. Seen in the same view: the switch labels 'All day' and 'Add a Google Meet call' are in a larger font than every other label; the Guests card repeats 'Guests' and 'Add guest' as two stacked labels; the 'Add guest' button looks disabled next to an empty field; the header rule under 'New event' does not line up with the cards. reynan: 'It has sharp corner unlike the Title/Location ... with rounded corners'.
+- fix: Make the panel column a floating panel like the other side panels: inset from the window edges by the same gap the calendar grid uses, --radius-card (or the panel radius token the Mail reading pane / Ask panel use) on all corners, semantic surface and border tokens, inner scroll clipped to the radius. Keep DEC-022: the column keeps its size, position and background when switching between the hint, details and editor; only the inside changes. In EventEditor: switch labels use the same type size as other field labels; Guests shows one label with the input and Add button on one row; Add guest uses the normal secondary button state and is disabled only while the field is empty, with a clear disabled look; header spacing lines up with the cards. Same for EventDetails so details and editor match.
+- accept: The calendar side panel has rounded corners consistent with its cards and the app's other side panels in both the editor and details views; switching views does not move or resize the panel; switch labels match other labels; Guests is one tidy row; check:styles and calendar component tests pass; checked on the installed build.
+- note (2026-12-12, reynan-claude): added
+
+### T-795 · Site panel camera/microphone choice: names cut off, raw USB IDs, unstyled native list; camera menu in Title Case
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: frame
+- milestone: T-788
+- summary: The new camera and microphone choice in the site panel works but looks unfinished; tidy it and the camera indicator's menu.
+- files: frame/src/features/address/components/SiteDetailsBody.svelte, frame/src/features/address (camera indicator menu)
+- read: frame/src/shared/ui, crates/zephium-core/src/media_devices.rs
+- problem: QA 2026-12-12 on the installed batch17 build (agent, webrtc.github.io getUserMedia sample): the choice works (Automatic = HP True Vision FHD Camera, the built-in one; a picked camera is kept after reload) but: (1) in the ~230 px site panel the Camera select shows 'Automatic (H...' and Microphone sits in a different column, so the two selects do not line up; (2) option names carry raw USB ids, e.g. 'HP True Vision FHD Camera (30c9:00c9)', 'Automatic (HP True Vision FHD Camera (30c9:00c9))'; (3) the open list is the unstyled native Windows select popup (light system list over the dark panel, wider than the panel); (4) the address-field camera indicator opens a menu 'Stop Camera and Microphone' / 'Mute Tab' in Title Case while the app uses sentence case, and it says microphone when only the camera is in use; (5) the indicator button's accessible name contains the full page URL.
+- fix: SiteDetailsBody (T-787 section): stack each device as label over a full-width control so names have the panel's width; strip a trailing '(xxxx:xxxx)' USB id from labels (keep the id only for disambiguation when two devices share a name); show Automatic as 'Automatic' with the resolved device as secondary text under it; use the app's own Select/menu primitive from shared/ui (check AssistPanel/ToolDock budgets: the worker avoided it for budget, measure the real cost first and justify) instead of the native popup, styled with semantic tokens. Camera indicator menu: sentence case ('Stop camera', 'Stop camera and microphone', 'Mute tab') matching what is in use; accessible name uses the host only, not the full URL. DEC-022: the panel does not change width when the list opens.
+- accept: Device names show whole (no USB ids) in the site panel at its default width and in de/ru; the list matches the app's look; the camera menu is sentence case and names only what is in use; the indicator's accessible name has no full URL; component tests; checked on the installed build with the built-in camera and the phone camera listed.
+- note (2026-12-12, reynan-claude): added
+
+### T-796 · Closing Bitwarden's passkey popout tab leaves the site waiting forever (GitHub: 'Waiting for input from browser interaction')
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T22:06+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-webext
+- milestone: T-788
+- summary: When the person closes Bitwarden's passkey tab without choosing, the website never hears that the request was cancelled and stays stuck; the extension must learn its popout window closed.
+- files: crates/zephium-webext/src/windows/worker-compat.js, crates/zephium-webext/src/windows/worker-compat.test.mjs, crates/zephium-engine/src/host/page_open.rs, crates/zephium-app/src/shell
+- read: crates/zephium-engine/src/host/passkey_guard_windows.js
+- problem: QA 2026-12-12 on the installed batch17 build (agent): github.com/login > Sign in with a passkey opens Bitwarden's 'Log in with passkey?' page as a Zephium tab (T-650/T-769) and no Windows dialog appears (T-780 works). Closing that tab without choosing leaves GitHub showing 'Waiting for input from browser interaction...' for minutes; only a reload helps. Also the closed popout tab hands focus to a neighbour tab (Example Domains), not back to the GitHub tab that opened it. Cause (code reading): crates/zephium-webext/src/windows/worker-compat.js answers chrome.windows.create with the popout tab's window, i.e. the shared main Zephium window id (aa48b8e31). Bitwarden ends its fido2 session (and falls back / rejects) when chrome.windows.onRemoved fires for its popout window id; closing a tab never removes the main window, so the session and the page's navigator.credentials.get stay pending. The T-780 guard would reject the fallback with NotAllowedError, but it is never called.
+- fix: In the worker compat layer, give a windows.create request answered by a Shell tab its own synthetic popout window: a unique id that never collides with real window ids, a Window object (type 'popup', focused, tabs: [the tab]) returned to the caller; route windows.get/getAll/getCurrent/update/remove for that id to the tab (remove closes the tab, update focused:true activates it); when the tab is removed, fire windows.onRemoved(syntheticId) to the extension's listeners (and windows.onFocusChanged as Chrome does), after tabs.onRemoved with removeInfo.windowId = syntheticId / isWindowClosing true. Keep the real main window untouched. Shell: when an extension popout tab closes, return focus to the tab that opened it (opener), like Chrome. Tests in worker-compat.test.mjs (create -> synthetic id; tab close -> onRemoved(id) once; remove(id) closes the tab; real native window still wins; unrelated tabs unaffected) and a shell test for opener focus. Hand check: GitHub passkey, close the Bitwarden tab -> GitHub shows its retry state (no hang, no Windows dialog); pick a passkey -> still signs in.
+- accept: Closing Bitwarden's passkey tab without choosing makes the site's passkey request end (GitHub leaves 'Waiting for input' and offers to retry) with no Windows dialog; picking a passkey still works; focus returns to the opener tab; tests; checked on the installed build.
+- note (2026-12-12, reynan-claude): added
+
+### T-797 · Ask Zephium context popup: 'Compacts at 500K' with 'Model holds 200K' and 'Free 472.5K' (compaction point above the model's window)
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-12T22:10+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-app,frame/src/features/assist
+- milestone: T-788
+- summary: The context popup says the chat compacts at 500K tokens while the model only holds 200K, and counts free space against 500K; compaction must happen before the model's limit and the numbers must agree.
+- files: crates/zephium-app/src (assist context limit), frame/src/features/assist/components/ContextMeter.svelte
+- problem: QA 2026-12-12 on the installed batch17 build (agent): Ask Zephium, a new chat answered by Claude Code Haiku, then the model switched to Claude Code Sonnet. The context popup shows '5% 27.5K used', 'Used 27.5K', 'Free 472.5K', 'Compacts at 500K', 'Model holds 200K'. ContextMeter.svelte says Rust sends the compaction point as 'the setting, at most 85% of the model's window' (T-774), so with a 200K window it should be at most 170K and Free at most 142.5K. Either Rust clamps with a different (or unknown) window than the frame's model list (session.modelWindow(id), 200K for Claude Code Sonnet without [1m]), or it does not re-clamp after a model switch. A chat could overflow the model before Zephium compacts it.
+- fix: Find where the assist context limit (limit_tokens) is computed in Rust (zephium-app assist / page assist session; search limit_tokens) and make it use the same model-window source as the model list the frame asks (one authority in Rust), recomputed when the model changes mid-chat; when the window is unknown, use the provider's conservative default rather than the raw setting. Free = point - used. Rust tests: setting above 85% of the window is clamped; model switch from a large to a small window lowers the point; unknown window. Frame test: popup numbers consistent (point <= window, free = point - used).
+- accept: With Claude Code Sonnet (200K) the popup shows a compaction point at most 170K, Free = point - used, and the point follows a model switch; compaction triggers before the model's window; tests; checked on the installed build.
 - note (2026-12-12, reynan-claude): added
 
 ## Done
