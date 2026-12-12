@@ -64,6 +64,13 @@ pub struct TabView {
     #[serde(default)]
     #[specta(optional)]
     pub audio: Option<TabAudioView>,
+    /// Fork (T-778): the name of the running extension whose own page
+    /// (`chrome-extension://<id>/…`) the tab shows. The address field and the
+    /// presentation barrier show `chrome-extension://<name>` in place of the
+    /// extension's id; absent for every other page.
+    #[serde(default)]
+    #[specta(optional)]
+    pub extension_name: Option<String>,
 }
 
 /// The sidebar's player: the media of the tab that most recently started

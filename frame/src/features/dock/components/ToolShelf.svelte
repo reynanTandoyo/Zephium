@@ -86,7 +86,10 @@
     {onclick}
   >
     <span class="ui-menu-icon"><Icon {icon} size={16} /></span>
-    {#if !glyphs}<span>{label}</span>{#if keys}<span class="shelf-keys">{keys}</span>{/if}{/if}
+    {#if !glyphs}
+      <span class="shelf-label">{label}</span>
+      {#if keys}<span class="shelf-keys">{keys}</span>{/if}
+    {/if}
   </button>
 {/snippet}
 
@@ -255,10 +258,14 @@
   }
 
   /* The stack rises out of the case rather than dropping from it, and never
-     past the window: a short one scrolls its rows instead. */
+     past the window: a short one scrolls its rows instead. It is as wide as
+     its longest row, name and key together, up to the column's own width
+     (T-784); anchored to the small case, it would otherwise shrink to its
+     narrowest and clip a key at its edge. */
   .shelf :global(.shelf-stack) {
     top: auto;
     bottom: calc(100% + 8px);
+    width: max-content;
     min-width: min(232px, calc(var(--sidebar-width, 320px) - 8px));
     max-height: calc(100vh - 120px);
     overflow-y: auto;
@@ -393,11 +400,23 @@
     text-align: start;
   }
 
+  /* Where a row is still too long for the column, the name gives way and
+     the key stays whole: a clipped key teaches the wrong one (T-784). */
+  .shelf-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   /* A caption, not a keycap: the key belongs to the row and steps forward
-     with it when the row is pointed at. */
+     with it when the row is pointed at. With the row's own gap it stands
+     24px clear of the name. */
   .shelf-keys {
+    flex: none;
     margin-inline-start: auto;
-    padding-inline-start: 24px;
+    padding-inline-start: 14px;
+    white-space: nowrap;
     color: var(--color-faint);
     font-size: var(--text-label);
     font-variant-numeric: tabular-nums;

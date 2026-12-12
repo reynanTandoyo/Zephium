@@ -306,6 +306,21 @@ impl Shell {
         }
     }
 
+    /// The installation of `profile` that holds the extension with this Chrome id (fork,
+    /// T-778).
+    pub(super) fn web_extension_install(
+        &self,
+        profile: ProfileId,
+        extension_id: &str,
+    ) -> Option<ExtensionInstallId> {
+        self.web_extensions
+            .loaded
+            .get(&profile)?
+            .values()
+            .find(|load| load.extension_id == extension_id)
+            .map(|load| load.install)
+    }
+
     #[cfg(target_os = "windows")]
     pub(super) fn open_web_extension_options(&mut self, profile: ProfileId, extension_id: String) {
         if !self.web_extension_profile_admitted(profile)

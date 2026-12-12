@@ -241,6 +241,8 @@ impl Shell {
                     extension_actions::ExtensionActionObservation::Applied
                 ) {
                     self.project_extension_actions(profile);
+                    // Fork (T-778): an extension's open pages wear its icon.
+                    self.adopt_extension_page_icons(profile);
                 }
                 // Fork (T-770): a refusal repeats on every refresh of the
                 // same tab; log it once per new reason, not each time.
@@ -790,6 +792,8 @@ impl Shell {
                 }
                 self.reconcile_zoom(id);
                 self.maybe_discover_favicon(id);
+                // Fork (T-778): an extension's page wears its toolbar icon.
+                self.adopt_extension_page_icon(id);
                 // History is attributed to the profile that owns the item,
                 // not the focused window; incognito profiles never record.
                 let recording = self.profile_of_item(id).filter(|p| {

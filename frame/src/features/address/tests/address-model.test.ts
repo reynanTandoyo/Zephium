@@ -13,6 +13,23 @@ describe("address presentation", () => {
     expect(editingAddress(url)).toBe(url);
   });
 
+  it("names an extension's own page by the name native gives it, behind its scheme (T-778)", () => {
+    const popout = "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html";
+    expect(restingAddress(popout, "Bitwarden")).toBe("chrome-extension://Bitwarden");
+    // An extension named like a site can never pass for that site.
+    expect(restingAddress(popout, "accounts.google.com")).toBe(
+      "chrome-extension://accounts.google.com",
+    );
+    // No name yet: the id, as before.
+    expect(restingAddress(popout)).toBe("nngceckbapebfimnlniiiahkandclblb");
+    expect(restingAddress(popout, null)).toBe("nngceckbapebfimnlniiiahkandclblb");
+    expect(restingAddress(popout, "")).toBe("nngceckbapebfimnlniiiahkandclblb");
+    // A name never replaces a web page's host, and never rescues a bad address.
+    expect(restingAddress("https://example.com/", "Bitwarden")).toBe("example.com");
+    expect(restingAddress("not a url", "Bitwarden")).toBe("");
+    expect(restingAddress(null, "Bitwarden")).toBe("");
+  });
+
   it("fails closed for absent or invalid authoritative URLs", () => {
     expect(restingAddress(null)).toBe("");
     expect(restingAddress("not a url")).toBe("");
