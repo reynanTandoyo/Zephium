@@ -5,7 +5,10 @@ import { tabFallbackIcon } from "../lib/tab-icon";
 describe("a tab's icon while it has none of its own", () => {
   it("is a puzzle piece for an extension's own page, not a site's globe (T-778)", () => {
     expect(
-      tabFallbackIcon("web", "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html"),
+      tabFallbackIcon(
+        "web",
+        "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html",
+      ),
     ).toBe(PuzzleIcon);
     expect(tabFallbackIcon("extension_owned", null)).toBe(PuzzleIcon);
     expect(tabFallbackIcon("extensions")).toBe(PuzzleIcon);

@@ -9,8 +9,8 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings();
 });
 
-function answer(text: string) {
-  const { container } = render(TextBlock, {
+async function answer(text: string) {
+  const { container } = await render(TextBlock, {
     text,
     cites: [],
     oncite: async () => true,
@@ -21,8 +21,8 @@ function answer(text: string) {
   return root;
 }
 
-test("a numbered list shows its numbers, from the number it starts at", () => {
-  const root = answer("1. First\n2. Second\n3. Third");
+test("a numbered list shows its numbers, from the number it starts at", async () => {
+  const root = await answer("1. First\n2. Second\n3. Third");
   const list = root.querySelector("ol")!;
   expect(list).not.toBeNull();
   expect(list.start).toBe(1);
@@ -30,17 +30,17 @@ test("a numbered list shows its numbers, from the number it starts at", () => {
   for (const item of list.querySelectorAll("li"))
     expect(getComputedStyle(item).display).toBe("list-item");
 
-  const later = answer("3. Third\n4. Fourth");
+  const later = await answer("3. Third\n4. Fourth");
   const continued = later.querySelector("ol")!;
   expect(continued.getAttribute("start")).toBe("3");
   expect(continued.start).toBe(3);
   expect(getComputedStyle(continued).listStyleType).toBe("decimal");
 });
 
-test("a long numbered list leaves room for its widest number", () => {
-  const short = answer("1. a\n2. b").querySelector("ol")!;
-  const long = answer(
-    Array.from({ length: 40 }, (_, index) => `${index + 1}. fact`).join("\n"),
+test("a long numbered list leaves room for its widest number", async () => {
+  const short = (await answer("1. a\n2. b")).querySelector("ol")!;
+  const long = (
+    await answer(Array.from({ length: 40 }, (_, index) => `${index + 1}. fact`).join("\n"))
   ).querySelector("ol")!;
   expect(long.querySelectorAll("li")).toHaveLength(40);
   expect(parseFloat(getComputedStyle(long).paddingInlineStart)).toBeGreaterThan(
@@ -48,16 +48,16 @@ test("a long numbered list leaves room for its widest number", () => {
   );
 });
 
-test("a bulleted list shows its bullets, nested ones too", () => {
-  const root = answer("- One\n- Two\n  - Inner");
+test("a bulleted list shows its bullets, nested ones too", async () => {
+  const root = await answer("- One\n- Two\n  - Inner");
   const list = root.querySelector("ul")!;
   expect(getComputedStyle(list).listStyleType).toBe("disc");
   expect(getComputedStyle(list.querySelector("ul")!).listStyleType).toBe("circle");
   expect(getComputedStyle(list.querySelector("li")!).display).toBe("list-item");
 });
 
-test("two lines separated by one newline render on two lines", () => {
-  const root = answer("First line\nSecond line");
+test("two lines separated by one newline render on two lines", async () => {
+  const root = await answer("First line\nSecond line");
   const paragraphs = root.querySelectorAll("p");
   expect(paragraphs).toHaveLength(1);
   const paragraph = paragraphs[0]!;
@@ -75,8 +75,8 @@ test("two lines separated by one newline render on two lines", () => {
   expect(top(second!)).toBeGreaterThan(top(first!));
 });
 
-test("a code block keeps its own newlines and gains no line breaks", () => {
-  const root = answer("```\nlet a = 1;\nlet b = 2;\n```");
+test("a code block keeps its own newlines and gains no line breaks", async () => {
+  const root = await answer("```\nlet a = 1;\nlet b = 2;\n```");
   const code = root.querySelector("pre code")!;
   expect(code.textContent).toBe("let a = 1;\nlet b = 2;");
   expect(root.querySelector("br")).toBeNull();

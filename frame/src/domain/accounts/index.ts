@@ -9,8 +9,4 @@ export {
   signingInAgain,
   withPartner,
 } from "./sign-in-again.svelte";
-export type {
-  SignInAgainFailure,
-  SignInAgainOutcome,
-  SignInAgainTarget,
-} from "./sign-in-again.svelte";
+export type { SignInAgainFailure, SignInAgainOutcome } from "./sign-in-again.svelte";

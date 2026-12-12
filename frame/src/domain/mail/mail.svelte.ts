@@ -254,6 +254,8 @@ export class MailStore {
   /** `next_before` per `account/folder` source; null means the end was reached. */
   private cursors = $state.raw<Readonly<Record<string, number | null>>>({});
 
+  /** Search is active for the current list. */
+  searching = $derived(this.query.trim().length > 0);
   /** Threads of the rows, grown a page at a time rather than rebuilt (T-411). */
   private threadIndex = new ThreadIndex();
   /**
@@ -268,8 +270,6 @@ export class MailStore {
       .reduce((sum, folder) => sum + (folder.counts_known ? folder.unread : 0), 0),
   );
   hasMore = $derived(Object.values(this.cursors).some((cursor) => cursor !== null));
-  /** Search is active for the current list. */
-  searching = $derived(this.query.trim().length > 0);
   /** Clicks on a new-mail toast seen by this store. */
   inboxRequests = $state(0);
 

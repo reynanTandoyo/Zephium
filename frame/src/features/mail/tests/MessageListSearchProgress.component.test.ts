@@ -51,7 +51,7 @@ test("a running search says how many folders answered", async () => {
 });
 
 test("the progress slot is there while idle and the row keeps its size (DEC-022)", async () => {
-  const idle = render(MessageList, {
+  const idle = await render(MessageList, {
     store: makeStore({ searchProgress: null }),
     onopen: vi.fn(),
     onsavesearch: vi.fn(),
