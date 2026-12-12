@@ -17,6 +17,7 @@
     MailStore,
     MAX_SEARCH_NAME,
     formatAddresses,
+    passwordRequest,
     releaseMailStore,
     type MailFailure,
     type MailRow,
@@ -82,8 +83,16 @@
   let {
     // Account settings from the account menu (T-366); the page itself has no accounts list (T-335).
     onopenaccounts,
+    // Settings > Mail, where an account's password is typed (T-779).
+    onopenmailsettings,
     profile,
-  }: { onopenaccounts?: () => void; profile?: string } = $props();
+  }: { onopenaccounts?: () => void; onopenmailsettings?: () => void; profile?: string } = $props();
+
+  /** "Sign in again" on a password account: its editor opens with the password field. */
+  function askPassword(account: MailAccountV1) {
+    passwordRequest.ask(account.id);
+    (onopenmailsettings ?? onopenaccounts)?.();
+  }
 
   // The shell keys this page by profile, so the id is read once. A profile's
   // store outlives the page (T-343): leaving Mail and coming back shows the
@@ -990,6 +999,7 @@
             ondropmessages={dropped}
             onmenu={folderAction}
             onaccountmenu={accountAction}
+            onpassword={askPassword}
           />
           {#key folderAsk}
             {#if folderAsk}

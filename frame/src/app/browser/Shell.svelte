@@ -98,6 +98,11 @@
     handleNativeSection("settings.section.accounts");
     void browserPage.open("settings");
   }
+  // Mail's "Sign in again" on a password account opens its editor (T-779).
+  function openMailSettings() {
+    handleNativeSection("settings.section.mail");
+    void browserPage.open("settings");
+  }
   // The sidebar's own menu stands where the engine would offer Reload.
   // The heavy pages load on first use, so the first click on one waits for its
   // chunk. Fetch them once the window is idle: the click then finds them ready.
@@ -780,6 +785,7 @@
                     retryLabel={m.surface_retry()}
                     >{#snippet children(View)}<View
                         onopenaccounts={openAccountsSettings}
+                        onopenmailsettings={openMailSettings}
                       />{/snippet}</LazyView
                   >{/key}
               {:else if browserPage.currentPage() === "calendar"}

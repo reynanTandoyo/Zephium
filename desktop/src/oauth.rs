@@ -453,6 +453,22 @@ pub(crate) fn grant_config(handle: &str, purpose: Purpose) -> Option<ClientConfi
         .then(|| pending.grant.config.clone())
 }
 
+/// Who signed in, for a handle that `purpose` has not taken yet: the provider
+/// and the address the provider named (`None` when it named none). Nothing is
+/// consumed. Used to refuse another person's sign-in for an account that
+/// exists (T-779).
+pub(crate) fn grant_identity(handle: &str, purpose: Purpose) -> Option<(Provider, Option<String>)> {
+    let mut map = lock_grants();
+    purge(&mut map);
+    let pending = map.get(handle)?;
+    pending.remaining.contains(&purpose).then(|| {
+        (
+            pending.grant.config.provider,
+            pending.grant.account_email.clone(),
+        )
+    })
+}
+
 /// The sign-in's configuration and a copy of its access token, without
 /// consuming the handle (used to test an account before it is saved). The
 /// token serves `purpose` only when the sign-in's first purpose was that one
@@ -574,10 +590,96 @@ pub(crate) async fn oauth_sign_in(
     let client_secret = client_secret
         .filter(|secret| !secret.trim().is_empty())
         .map(Zeroizing::new);
+    let outcome = run_sign_in(
+        &caller,
+        provider,
+        &client_id,
+        tenant,
+        client_secret,
+        purposes,
+    )
+    .await;
+    log_outcome("sign_in", outcome.as_ref().err().copied());
+    outcome
+}
+
+/// Signs an account that exists already in again (T-779), for example after
+/// its refresh token expired or was revoked: the same consent page as
+/// [`oauth_sign_in`], with the client the account was added with. The frame
+/// names the account and its client; a Google "Desktop app" client's secret
+/// comes from the account's vault entry, so the person never types it again
+/// and it never crosses IPC. The returned handle goes to
+/// `mail_update_account` (`oauth_grant`) and `calendar_sign_in_again`, which
+/// check that it belongs to the same provider and address.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn oauth_sign_in_again(
+    caller: WebviewWindow,
+    account: String,
+    provider: OAuthProviderV1,
+    client_id: String,
+    tenant: Option<String>,
+    purposes: Option<Vec<OAuthPurposeV1>>,
+) -> Reply<OAuthGrantV1> {
+    gate(&caller, "oauth_sign_in_again")?;
+    if !again_input_ok(&account, &client_id) {
+        log_outcome("sign_in_again", Some(OAuthErrorV1::InvalidInput));
+        return Err(OAuthErrorV1::InvalidInput);
+    }
+    let stored = stored_client_secret(&account).await;
+    let client_secret = crate::oauth_builtin::again_secret(
+        crate::oauth_builtin::built_in(provider),
+        &client_id,
+        stored,
+    );
+    let outcome = run_sign_in(
+        &caller,
+        provider,
+        &client_id,
+        tenant,
+        client_secret,
+        purposes,
+    )
+    .await;
+    log_outcome("sign_in_again", outcome.as_ref().err().copied());
+    outcome
+}
+
+/// An account id the vault accepts and the client the account was added
+/// with: a sign-in again never falls back to another client.
+fn again_input_ok(account: &str, client_id: &str) -> bool {
+    zephium_oauth::vault::id_ok(account) && zephium_oauth::provider::client_id_ok(client_id.trim())
+}
+
+/// The client secret stored with an account's refresh token, if any. A
+/// missing or unreadable entry means no secret: a client that needs one is
+/// then refused by the provider, and the sign-in reports that.
+async fn stored_client_secret(account: &str) -> Option<Zeroizing<String>> {
+    use zephium_oauth::vault::RefreshVault;
+    let account = account.to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut stored = OsRefreshVault.get(&account).ok()?;
+        stored.client_secret.take().map(Zeroizing::new)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// The shared part of both sign-in commands: picks the client, opens the
+/// consent page and keeps the finished grant behind a handle.
+async fn run_sign_in(
+    caller: &WebviewWindow,
+    provider: OAuthProviderV1,
+    client_id: &str,
+    tenant: Option<String>,
+    client_secret: Option<Zeroizing<String>>,
+    purposes: Option<Vec<OAuthPurposeV1>>,
+) -> Reply<OAuthGrantV1> {
     // T-233: a blank Google client ID means the built-in client, if any.
     let (client_id, client_secret) = crate::oauth_builtin::resolve(
         crate::oauth_builtin::built_in(provider),
-        &client_id,
+        client_id,
         client_secret,
     );
     let prefer_zephium_tab =
@@ -602,9 +704,7 @@ pub(crate) async fn oauth_sign_in(
         }
         Err(error) => Err(error),
     };
-    let outcome: Reply<OAuthGrantV1> = outcome.map_err(Into::into);
-    log_outcome("sign_in", outcome.as_ref().err().copied());
-    outcome
+    outcome.map_err(Into::into)
 }
 
 async fn sign_in(
@@ -709,6 +809,41 @@ mod tests {
             purposes,
             account_email: None,
         }
+    }
+
+    #[test]
+    fn a_grants_identity_is_read_without_taking_it() {
+        let mut signed_in = grant_for(3600, vec![Purpose::Mail, Purpose::Calendar]);
+        signed_in.account_email = Some("me@example.com".into());
+        let handle = keep_grant(signed_in).unwrap();
+        let identity = grant_identity(&handle, Purpose::Calendar);
+        assert_eq!(
+            identity,
+            Some((Provider::Google, Some("me@example.com".to_owned())))
+        );
+        // Reading twice consumes nothing; taking for mail leaves calendar.
+        assert!(grant_identity(&handle, Purpose::Mail).is_some());
+        assert!(take_grant_for(&handle, Purpose::Mail).is_some());
+        assert!(grant_identity(&handle, Purpose::Mail).is_none());
+        assert!(grant_identity(&handle, Purpose::Calendar).is_some());
+        assert!(grant_identity("not-a-handle", Purpose::Mail).is_none());
+        drop(take_grant(&handle));
+    }
+
+    #[test]
+    fn signing_in_again_needs_a_vault_id_and_the_accounts_client() {
+        assert!(again_input_ok(
+            "01HZX-account",
+            "123-abc.apps.googleusercontent.com"
+        ));
+        assert!(again_input_ok("a1", "67f44f39-c00c-4204-945f-9dd078ce128e"));
+        // A blank client would fall back to the built-in one: refused.
+        assert!(!again_input_ok("a1", ""));
+        assert!(!again_input_ok("a1", "   "));
+        assert!(!again_input_ok("", "client"));
+        assert!(!again_input_ok("../a1", "client"));
+        assert!(!again_input_ok(&"a".repeat(41), "client"));
+        assert!(!again_input_ok("a1", "has space"));
     }
 
     #[test]

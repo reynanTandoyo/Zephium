@@ -4,15 +4,18 @@
   after a confirmation.
 -->
 <script lang="ts">
+  import { tick, untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
   import type { MailAccountV1, MailSignatureFormatV1 } from "$shared/ipc/bindings";
   import { defaultDisplayName } from "$domain/account-setup";
-  import type { MailStore } from "$domain/mail";
+  import { passwordRequest, type MailFailure, type MailStore } from "$domain/mail";
+  import { SignInAgain } from "$features/accounts";
   import Button from "$shared/ui/Button";
   import ColorWell from "$shared/ui/ColorWell";
   import Field from "$shared/ui/Field";
   import SegmentedControl from "$shared/ui/SegmentedControl";
   import TextArea from "$shared/ui/TextArea";
+  import { reasonText } from "../lib/text";
 
   let {
     store,
@@ -115,6 +118,58 @@
     removingNow = false;
     if (ok) removing = false;
   }
+
+  // Signing in (T-779): an OAuth account signs in again with its provider; a
+  // password account takes a new password, which is handed over and cleared
+  // whatever the answer. Nothing says "saved" before native code does.
+  let changingPassword = $state(false);
+  let newPassword = $state("");
+  let savingPassword = $state(false);
+  let passwordState = $state<"idle" | "saved" | MailFailure>("idle");
+  let passwordBox = $state<HTMLElement | undefined>();
+
+  function openPassword() {
+    changingPassword = true;
+    passwordState = "idle";
+    void tick().then(() => {
+      passwordBox?.scrollIntoView({ block: "nearest" });
+      passwordBox?.querySelector<HTMLInputElement>("input")?.focus();
+    });
+  }
+
+  function closePassword() {
+    changingPassword = false;
+    newPassword = "";
+  }
+
+  // Mail's "Sign in again" on this password account asked for the field.
+  $effect(() => {
+    if (passwordRequest.current() !== account.id || account.oauth) return;
+    if (passwordRequest.take(account.id)) untrack(openPassword);
+  });
+
+  async function savePassword() {
+    const password = newPassword;
+    newPassword = "";
+    if (!password) return;
+    savingPassword = true;
+    passwordState = "idle";
+    const outcome = await store.changeAccount({
+      id: account.id,
+      display_name: account.display_name,
+      email: account.email,
+      imap: account.imap,
+      smtp: account.smtp,
+      username: account.username,
+      colour: account.colour,
+      signature: account.signature,
+      save_sent_copy: account.save_sent_copy,
+      password,
+    });
+    savingPassword = false;
+    passwordState = outcome.ok ? "saved" : outcome.error;
+    if (outcome.ok) changingPassword = false;
+  }
 </script>
 
 <li class="account">
@@ -137,6 +192,63 @@
         onclick={() => void move(1)}>{m.mail_settings_move_down()}</Button
       >
     </div>
+  </div>
+  <div
+    class="sign-in"
+    role="group"
+    aria-label={m.mail_settings_sign_in({ email: account.email })}
+    bind:this={passwordBox}
+  >
+    {#if account.oauth}
+      <SignInAgain
+        mail={account}
+        name={account.email}
+        onsignedin={(outcome) => {
+          if (outcome.mail) store.accountRenewed(outcome.mail);
+        }}
+      />
+    {:else if changingPassword}
+      <form
+        class="password"
+        onsubmit={(event) => {
+          event.preventDefault();
+          void savePassword();
+        }}
+      >
+        <Field
+          label={m.mail_settings_password_new()}
+          type="password"
+          autocomplete="new-password"
+          disabled={savingPassword}
+          bind:value={newPassword}
+          onkeydown={(event) => {
+            if (event.key === "Escape") closePassword();
+          }}
+        />
+        <div class="bar">
+          <Button
+            type="submit"
+            variant="primary"
+            pending={savingPassword}
+            disabled={newPassword.length === 0}>{m.mail_settings_password_save()}</Button
+          >
+          <Button disabled={savingPassword} onclick={closePassword}
+            >{m.mail_settings_cancel()}</Button
+          >
+        </div>
+      </form>
+    {:else}
+      <div class="bar">
+        <Button onclick={openPassword}>{m.mail_settings_password_change()}</Button>
+      </div>
+    {/if}
+    {#if passwordState === "saved"}
+      <p class="muted" role="status">{m.mail_settings_password_saved()}</p>
+    {:else if passwordState !== "idle"}
+      <p class="bad" role="alert">
+        {m.mail_notice_failed({ reason: reasonText(passwordState) })}
+      </p>
+    {/if}
   </div>
   <div class="grid">
     <Field label={m.mail_settings_name()} placeholder={fallbackName} bind:value={name} />
@@ -305,6 +417,28 @@
 
   .muted {
     color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
+  .sign-in {
+    display: grid;
+    gap: 8px;
+    min-inline-size: 0;
+    scroll-margin-block: 16px;
+  }
+
+  .password {
+    display: grid;
+    gap: 8px;
+    max-inline-size: 360px;
+  }
+
+  .sign-in p {
+    margin: 0;
+  }
+
+  .bad {
+    color: var(--color-danger);
     font-size: var(--text-label);
   }
 </style>

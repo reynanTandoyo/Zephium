@@ -45,6 +45,7 @@ vi.mock("$domain/calendar", async (importOriginal) => {
       accounts: () => mockAccounts,
       calendars: () => mockCalendars,
       busy: () => null,
+      signInFailed: () => [],
       setVisible: vi.fn(async () => ({ ok: true })),
     },
   };

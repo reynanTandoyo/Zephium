@@ -23,9 +23,10 @@
   import { ALL_INBOXES, folderFold, type MailStore } from "$domain/mail";
   import Icon from "$shared/ui/Icon";
   import { ContextMenu, contextMenuTrigger, type MenuEntry } from "$shared/ui/Menu";
+  import { SignInAgain, type RetryResult } from "$features/accounts";
   import { splitFolders } from "../lib/folder-groups";
   import { accountMenu, folderMenu } from "../lib/menus";
-  import { folderLabel } from "../lib/text";
+  import { folderLabel, reasonText } from "../lib/text";
 
   let {
     store,
@@ -33,8 +34,14 @@
     onselect,
     onmenu,
     onaccountmenu,
+    onpassword,
   }: {
     store: MailStore;
+    /**
+     * "Sign in again" on a password account whose sign-in failed: open the
+     * place where its password is typed (T-779).
+     */
+    onpassword?: (account: MailAccountV1) => void;
     /** Message keys dropped on a folder of an account. */
     ondropmessages: (keys: string[], account: string, folder: string) => void;
     onselect?: () => void;
@@ -179,6 +186,12 @@
       aliases: account.aliases ?? [],
     });
     editingAccount = null;
+  }
+
+  /** "Try again" beside a failed sign-in: the server is asked once more, nothing changes. */
+  async function retrySignIn(account: string): Promise<RetryResult> {
+    const outcome = await store.retrySignIn(account);
+    return outcome.ok ? { ok: true } : { ok: false, reason: reasonText(outcome.error) };
   }
 
   const selected = (account: string, path: string) =>
@@ -484,7 +497,19 @@
       {/if}
       <div class="folders" id={listId} hidden={collapsed}>
         {#if account.sign_in_failed}
-          <p class="failed" role="status">{m.mail_sign_in_failed()}</p>
+          <!-- Sign in again and Try again sit beside the message (T-779, DEC-081). -->
+          <div class="failed-sign-in">
+            <SignInAgain
+              mail={account}
+              name={account.display_name || account.email}
+              message={m.mail_sign_in_failed()}
+              onretry={() => retrySignIn(account.id)}
+              onpassword={onpassword ? () => onpassword(account) : undefined}
+              onsignedin={(outcome) => {
+                if (outcome.mail) store.accountRenewed(outcome.mail);
+              }}
+            />
+          </div>
         {/if}
         {#if store.folderFailures.includes(account.id)}
           <p class="failed" role="status">{m.mail_folders_failed()}</p>
@@ -743,6 +768,11 @@
     padding: 2px 10px;
     color: var(--color-danger);
     font-size: var(--text-label);
+  }
+
+  .failed-sign-in {
+    padding: 2px 10px 6px;
+    min-inline-size: 0;
   }
 
   .folder {

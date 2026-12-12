@@ -88,6 +88,22 @@ pub(crate) fn resolve(
     }
 }
 
+/// The secret a new sign-in of an account that exists already uses (T-779).
+/// The built-in client always takes its compiled-in secret (`None` here lets
+/// [`resolve`] supply it, so a secret changed in a later build is used); any
+/// other client takes the secret stored with the account, which a Google
+/// "Desktop app" client needs and the person typed only once.
+pub(crate) fn again_secret(
+    built_in: Option<BuiltIn>,
+    client_id: &str,
+    stored: Option<Zeroizing<String>>,
+) -> Option<Zeroizing<String>> {
+    match built_in {
+        Some(own) if client_id.trim() == own.id => None,
+        _ => stored,
+    }
+}
+
 /// Which providers have a built-in client in this build. Names only: neither
 /// the ID nor the secret ever reaches the frame.
 #[tauri::command]
@@ -158,6 +174,34 @@ mod tests {
         assert_eq!(
             shown(&resolve(None, " mine ", typed("s"))),
             ("mine", Some("s"))
+        );
+    }
+
+    #[test]
+    fn signing_in_again_uses_the_built_in_secret_or_the_stored_one() {
+        // The built-in client: the stored copy is ignored, resolve supplies it.
+        assert!(again_secret(own(), ID, typed("stored-old")).is_none());
+        assert_eq!(
+            shown(&resolve(
+                own(),
+                ID,
+                again_secret(own(), ID, typed("stored-old"))
+            )),
+            (ID, Some(SECRET))
+        );
+        // The person's own client keeps the secret stored with the account.
+        assert_eq!(
+            shown(&resolve(
+                own(),
+                "mine.apps",
+                again_secret(own(), "mine.apps", typed("stored"))
+            )),
+            ("mine.apps", Some("stored"))
+        );
+        // A public client with nothing stored signs in without a secret.
+        assert_eq!(
+            shown(&resolve(None, "mine", again_secret(None, "mine", None))),
+            ("mine", None)
         );
     }
 
