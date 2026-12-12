@@ -314,11 +314,11 @@ const limitLine = (kind: "compaction" | "window") =>
   popover()?.querySelector<HTMLElement>(`[data-limit="${kind}"]`) ?? null;
 
 test("the popup names the compaction point and the model's whole window apart (T-774)", async () => {
-  // Haiku 4.5 holds 200K; Rust compacts at 85% of it, 170K.
+  // Haiku 4.5 holds 200K; Rust compacts at 85% of it, 170K, and sends both.
   const haiku = {
     model: { id: "anthropic/claude-haiku-4-5-20251001", name: "Claude Haiku 4.5", effort: null },
   };
-  const snapshot = withContext({ used_tokens: 15200, limit_tokens: 170000 });
+  const snapshot = withContext({ used_tokens: 15200, limit_tokens: 170000, window_tokens: 200000 });
   const screen = await open(snapshot, status(TALK, haiku));
   expect(gauge()?.getAttribute("aria-valuetext")).toBe("15.2K of 170K tokens (9%)");
 
@@ -343,15 +343,14 @@ test("the popup names the compaction point and the model's whole window apart (T
 });
 
 test("with the model's window unknown the popup shows only the compaction point", async () => {
-  // A model the list does not know: no window to name.
+  // A model the list does not know: Rust names no window.
   const unknown = { model: { id: "compatible/local-model", name: "Local model", effort: null } };
-  await open(withContext({ used_tokens: 15200, limit_tokens: 170000 }), status(TALK, unknown));
+  await open(withContext({ used_tokens: 15200, limit_tokens: 108800 }), status(TALK, unknown));
   await userEvent.click(ringButton()!);
   await vi.waitFor(() => expect(limitLine("compaction")).not.toBeNull());
-  // Give the model list time to answer: it still names no window.
   await settle();
   await settle();
-  expect(limitLine("compaction")?.textContent).toBe("Compacts at 170K");
+  expect(limitLine("compaction")?.textContent).toBe("Compacts at 108.8K");
   expect(limitLine("window")).toBeNull();
   expect(popover()?.textContent).not.toContain("Model holds");
 
@@ -365,6 +364,40 @@ test("with the model's window unknown the popup shows only the compaction point"
   expect(limitLine("compaction")).toBeNull();
   expect(limitLine("window")).toBeNull();
   expect(popover()?.querySelector(".pop-of")?.textContent).toBe("—");
+});
+
+/** Rust's meter event for the shown chat, as a model switch sends it. */
+function pushContext(next: PageAssistContextV1) {
+  emitNativeEvent("pageAssistChanged", {
+    space: SPACE,
+    conversation: CONVERSATION,
+    reply: 0,
+    seq: 0,
+    kind: { type: "context", context: next },
+  });
+}
+
+const freeValue = () => popover()?.querySelectorAll<HTMLElement>(".pop-row .pop-val")[1] ?? null;
+
+test("the popup's numbers agree and follow a model switch: the point inside the window, Free = point - Used (T-797)", async () => {
+  // A chat answered by Claude Code Haiku (1M): the 500K setting holds.
+  await open(withContext({ used_tokens: 27500, limit_tokens: 500000, window_tokens: 1000000 }));
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(limitLine("window")).not.toBeNull());
+  expect(limitLine("compaction")?.textContent).toBe("Compacts at 500K");
+  expect(limitLine("window")?.textContent).toBe("Model holds 1M");
+  expect(freeValue()?.textContent).toBe("472.5K");
+
+  // Switched to Claude Code Sonnet (200K): Rust moves the point to 85% of it at once.
+  pushContext(context({ used_tokens: 27500, limit_tokens: 170000, window_tokens: 200000 }));
+  await vi.waitFor(() => expect(limitLine("window")?.textContent).toBe("Model holds 200K"));
+  expect(limitLine("compaction")?.textContent).toBe("Compacts at 170K");
+  expect(freeValue()?.textContent).toBe("142.5K");
+  expect(popover()?.textContent).not.toContain("472.5K");
+  expect(popover()?.textContent).toContain("16%");
+  expect(gauge()?.getAttribute("aria-valuetext")).toBe("27.5K of 170K tokens (16%)");
+  // The popup stays open and in place while the numbers change.
+  expect(popover()).not.toBeNull();
 });
 
 test("an estimate is said to be one", async () => {

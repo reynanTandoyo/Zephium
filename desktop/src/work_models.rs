@@ -146,6 +146,10 @@ mod product {
                 "zephium:work-models-changed",
                 &WorkModelsChanged { version: 1 },
             );
+            // The Ask panel's compaction point follows the new Page model (T-797).
+            if let Some(service) = crate::page_assist::service() {
+                tauri::async_runtime::spawn(service.models_changed());
+            }
         }));
     }
 

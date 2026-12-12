@@ -283,7 +283,8 @@ fn entry(tools: bool) -> WorkModelEntry {
 }
 
 struct FakeModels {
-    entry: WorkModelEntry,
+    /// The person's Page model; a test swaps it to switch models mid-chat.
+    entry: Mutex<WorkModelEntry>,
     client: Arc<FakeClient>,
     gate: Arc<Gate>,
 }
@@ -298,7 +299,7 @@ struct Gate {
 
 impl ModelSource for FakeModels {
     fn entry<'a>(&'a self, _profile: &'a ProfileId) -> BoxFuture<'a, Option<ModelChoice>> {
-        let entry = self.entry.clone();
+        let entry = self.entry.lock().unwrap().clone();
         let gate = self.gate.clone();
         Box::pin(async move {
             if gate.held.load(Ordering::SeqCst) {
@@ -316,7 +317,7 @@ impl ModelSource for FakeModels {
         &'a self,
         _profile: &'a ProfileId,
     ) -> BoxFuture<'a, Result<ResolvedModel, WorkModelError>> {
-        let entry = self.entry.clone();
+        let entry = self.entry.lock().unwrap().clone();
         let client: Arc<dyn WorkModelClient> = self.client.clone();
         Box::pin(async move {
             Ok(ResolvedModel {
@@ -622,6 +623,7 @@ struct Harness {
     sessions: Arc<MemorySessions>,
     styles: Arc<Styles>,
     gate: Arc<Gate>,
+    models: Arc<FakeModels>,
 }
 
 fn passage(id: u16, role: Role, text: &str) -> Passage {
@@ -763,14 +765,15 @@ fn build(turns: Vec<Turn>, tools: bool, attach_sessions: bool) -> Harness {
     let styles = Arc::new(Styles::default());
     let notes = Arc::new(Notes::default());
     let gate = Arc::new(Gate::default());
+    let models = Arc::new(FakeModels {
+        entry: Mutex::new(entry(tools)),
+        client: client.clone(),
+        gate: gate.clone(),
+    });
     let service = PageAssist::new(Ports {
         page: page.clone(),
         tabs: tabs.clone(),
-        models: Arc::new(FakeModels {
-            entry: entry(tools),
-            client: client.clone(),
-            gate: gate.clone(),
-        }),
+        models: models.clone(),
         events: sink.clone(),
         clock: Arc::new(RealClock::new()),
         settings: ai.clone(),
@@ -799,6 +802,7 @@ fn build(turns: Vec<Turn>, tools: bool, attach_sessions: bool) -> Harness {
         sessions,
         styles,
         gate,
+        models,
     }
 }
 
@@ -3348,8 +3352,8 @@ async fn two_spaces_of_one_profile_show_the_same_tabs_and_their_own_active_chat(
     assert!(h.service.new_conversation(SPACE));
     let second = h.conversation().await;
     h.service.status(SPACE_B, Some(TAB)).await;
-    let a = h.service.chats(SPACE);
-    let b = h.service.chats(SPACE_B);
+    let a = h.service.chats(SPACE).await;
+    let b = h.service.chats(SPACE_B).await;
     assert_eq!(tab_ids(&a), vec![first.clone()]);
     assert_eq!(tab_ids(&a), tab_ids(&b));
     assert_eq!(a.active, second);
@@ -3358,8 +3362,8 @@ async fn two_spaces_of_one_profile_show_the_same_tabs_and_their_own_active_chat(
     assert!(!a.tabs[0].running);
     // Selecting the chat in Space B leaves Space A on its own chat.
     assert!(h.service.select_tab(SPACE_B, &first));
-    assert_eq!(h.service.chats(SPACE_B).active, first);
-    assert_eq!(h.service.chats(SPACE).active, second);
+    assert_eq!(h.service.chats(SPACE_B).await.active, first);
+    assert_eq!(h.service.chats(SPACE).await.active, second);
     // The strip changes reach every Space.
     let events = h.sink.0.lock().unwrap().clone();
     for space in [SPACE, SPACE_B] {
@@ -3379,19 +3383,19 @@ async fn closing_a_running_tab_stops_its_answer_and_keeps_it_in_history() {
     }]);
     ask_in(&h, SPACE, TAB, "Slow question").await.unwrap();
     let id = h.conversation().await;
-    let chats = h.service.chats(SPACE);
+    let chats = h.service.chats(SPACE).await;
     assert!(chats.tabs[0].running, "the strip shows it answering");
     assert!(h.service.close_tab(SPACE, &id));
     h.settle().await;
     assert!(h.service.state().running.is_empty());
-    assert!(h.service.chats(SPACE).tabs.is_empty());
+    assert!(h.service.chats(SPACE).await.tabs.is_empty());
     let history = h.service.history(SPACE).conversations;
     assert_eq!(history.len(), 1, "closing never deletes");
     assert_eq!(history[0].id, id);
     assert!(!h.service.close_tab(SPACE, &id), "no longer an open tab");
     // The chat can be opened again and is a tab again.
     assert!(h.service.open(SPACE, &id));
-    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![id]);
+    assert_eq!(tab_ids(&h.service.chats(SPACE).await), vec![id]);
 }
 
 #[tokio::test]
@@ -3407,11 +3411,14 @@ async fn closing_the_chat_two_spaces_show_moves_both_to_the_neighbour() {
     h.service.status(SPACE_B, Some(TAB)).await;
     assert!(h.service.select_tab(SPACE, &a));
     assert!(h.service.select_tab(SPACE_B, &a));
-    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![a.clone(), b.clone()]);
+    assert_eq!(
+        tab_ids(&h.service.chats(SPACE).await),
+        vec![a.clone(), b.clone()]
+    );
     assert!(h.service.close_tab(SPACE, &a));
-    assert_eq!(h.service.chats(SPACE).active, b);
-    assert_eq!(h.service.chats(SPACE_B).active, b);
-    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![b.clone()]);
+    assert_eq!(h.service.chats(SPACE).await.active, b);
+    assert_eq!(h.service.chats(SPACE_B).await.active, b);
+    assert_eq!(tab_ids(&h.service.chats(SPACE).await), vec![b.clone()]);
     // Closing the last open chat leaves a fresh empty one.
     assert!(h.service.close_tab(SPACE, &b));
     let fresh = h.service.status(SPACE, Some(TAB)).await.conversation;
@@ -3434,7 +3441,7 @@ async fn the_twenty_fifth_chat_is_refused() {
     }
     ask_in(&h, SPACE, TAB, "A 25th chat").await.unwrap();
     h.settle().await;
-    let chats = h.service.chats(SPACE);
+    let chats = h.service.chats(SPACE).await;
     assert_eq!(chats.tabs.len(), 24, "the 25th is not in the strip");
     assert!(!chats.tabs.iter().any(|tab| tab.id == chats.active));
     assert!(!h.service.new_conversation(SPACE), "no room for another");
@@ -3452,15 +3459,15 @@ async fn a_second_profile_has_its_own_tabs_and_a_foreign_id_is_refused() {
     let mine = h.conversation().await;
     ask_in(&h, SPACE_P2, TAB_P2, "Theirs").await.unwrap();
     h.settle().await;
-    let theirs = h.service.chats(SPACE_P2);
+    let theirs = h.service.chats(SPACE_P2).await;
     assert_eq!(theirs.tabs.len(), 1);
     assert_ne!(theirs.tabs[0].id, mine);
-    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![mine.clone()]);
+    assert_eq!(tab_ids(&h.service.chats(SPACE).await), vec![mine.clone()]);
     // The other profile can neither select nor close nor open this chat.
     assert!(!h.service.select_tab(SPACE_P2, &mine));
     assert!(!h.service.close_tab(SPACE_P2, &mine));
     assert!(!h.service.open(SPACE_P2, &mine));
-    assert_eq!(tab_ids(&h.service.chats(SPACE)), vec![mine]);
+    assert_eq!(tab_ids(&h.service.chats(SPACE).await), vec![mine]);
     assert!(!h.service.select_tab(SPACE, "unknown"));
 }
 
@@ -3493,12 +3500,12 @@ async fn a_restart_restores_the_open_tabs_in_order() {
     assert!(h.service.new_conversation(SPACE));
     ask_in(&h, SPACE, TAB, "Beta").await.unwrap();
     h.settle().await;
-    let before = h.service.chats(SPACE);
+    let before = h.service.chats(SPACE).await;
     assert_eq!(before.tabs.len(), 2);
     let restarted = build(Vec::new(), true, false);
     restarted.service.set_sessions(h.sessions.clone());
     restarted.service.status(SPACE, Some(TAB)).await;
-    let after = restarted.service.chats(SPACE);
+    let after = restarted.service.chats(SPACE).await;
     assert_eq!(tab_ids(&after), tab_ids(&before));
     assert_eq!(after.tabs[0].title, "Alpha");
     // A restored tab opens with its messages.
@@ -3514,12 +3521,12 @@ async fn deleting_a_chat_removes_its_tab() {
     h.settle().await;
     let id = h.conversation().await;
     assert!(h.service.delete(SPACE, &id));
-    assert!(h.service.chats(SPACE).tabs.is_empty());
+    assert!(h.service.chats(SPACE).await.tabs.is_empty());
     assert!(h.service.history(SPACE).conversations.is_empty());
 }
 
-fn mode_of(h: &Harness, space: &str) -> PageAssistPermissionV1 {
-    h.service.chats(space).permission
+async fn mode_of(h: &Harness, space: &str) -> PageAssistPermissionV1 {
+    h.service.chats(space).await.permission
 }
 
 fn tabs_events(h: &Harness) -> usize {
@@ -3537,7 +3544,10 @@ async fn a_new_chat_takes_the_default_mode_and_a_stored_mode_is_kept() {
     let h = harness(vec![say("One.")]);
     h.ai.2.store(true, Ordering::Release);
     h.service.status(SPACE, Some(TAB)).await;
-    assert_eq!(mode_of(&h, SPACE), PageAssistPermissionV1::AlwaysAllow);
+    assert_eq!(
+        mode_of(&h, SPACE).await,
+        PageAssistPermissionV1::AlwaysAllow
+    );
     ask_in(&h, SPACE, TAB, "Hello").await.unwrap();
     h.settle().await;
     let id = h.conversation().await;
@@ -3549,12 +3559,12 @@ async fn a_new_chat_takes_the_default_mode_and_a_stored_mode_is_kept() {
     restarted.service.set_sessions(h.sessions.clone());
     restarted.service.status(SPACE, Some(TAB)).await;
     assert_eq!(
-        mode_of(&restarted, SPACE),
+        mode_of(&restarted, SPACE).await,
         PageAssistPermissionV1::AlwaysAsk
     );
     assert!(restarted.service.select_tab(SPACE, &id));
     assert_eq!(
-        mode_of(&restarted, SPACE),
+        mode_of(&restarted, SPACE).await,
         PageAssistPermissionV1::AlwaysAllow
     );
 }
@@ -3569,7 +3579,10 @@ async fn setting_a_mode_persists_emits_and_refuses_bad_input() {
     let before = tabs_events(&h);
     assert!(h.service.set_permission(SPACE, &id, "always_allow"));
     assert!(tabs_events(&h) > before, "a mode change emits a Tabs event");
-    assert_eq!(mode_of(&h, SPACE), PageAssistPermissionV1::AlwaysAllow);
+    assert_eq!(
+        mode_of(&h, SPACE).await,
+        PageAssistPermissionV1::AlwaysAllow
+    );
     let stored_mode = |h: &Harness| {
         h.sessions
             .load(&profile(), &id)
@@ -3579,14 +3592,17 @@ async fn setting_a_mode_persists_emits_and_refuses_bad_input() {
     };
     assert_eq!(stored_mode(&h).as_deref(), Some("always_allow"));
     assert_eq!(
-        h.service.chats(SPACE).tabs[0].permission,
+        h.service.chats(SPACE).await.tabs[0].permission,
         PageAssistPermissionV1::AlwaysAllow
     );
     // A reopened chat keeps it.
     assert!(h.service.new_conversation(SPACE));
     h.service.state().live.remove(&id);
     assert!(h.service.select_tab(SPACE, &id));
-    assert_eq!(mode_of(&h, SPACE), PageAssistPermissionV1::AlwaysAllow);
+    assert_eq!(
+        mode_of(&h, SPACE).await,
+        PageAssistPermissionV1::AlwaysAllow
+    );
     // Bad strings, foreign and unknown chats change nothing.
     for bad in ["ALWAYS_ASK", "", "allow", "always_ask "] {
         assert!(!h.service.set_permission(SPACE, &id, bad), "{bad:?}");
@@ -3594,7 +3610,10 @@ async fn setting_a_mode_persists_emits_and_refuses_bad_input() {
     h.service.status(SPACE_P2, Some(TAB_P2)).await;
     assert!(!h.service.set_permission(SPACE_P2, &id, "always_ask"));
     assert!(!h.service.set_permission(SPACE, "unknown", "always_ask"));
-    assert_eq!(mode_of(&h, SPACE), PageAssistPermissionV1::AlwaysAllow);
+    assert_eq!(
+        mode_of(&h, SPACE).await,
+        PageAssistPermissionV1::AlwaysAllow
+    );
     assert_eq!(stored_mode(&h).as_deref(), Some("always_allow"));
 }
 
@@ -3604,7 +3623,10 @@ async fn the_mode_of_an_empty_chat_is_kept_until_its_first_save() {
     h.service.status(SPACE, Some(TAB)).await;
     let id = h.conversation().await;
     assert!(h.service.set_permission(SPACE, &id, "always_allow"));
-    assert_eq!(mode_of(&h, SPACE), PageAssistPermissionV1::AlwaysAllow);
+    assert_eq!(
+        mode_of(&h, SPACE).await,
+        PageAssistPermissionV1::AlwaysAllow
+    );
     ask_in(&h, SPACE, TAB, "Hello").await.unwrap();
     h.settle().await;
     assert_eq!(
@@ -3680,7 +3702,7 @@ async fn marking_mail_read_taints_the_chat_and_tells_the_panel() {
     assert!(!inputs_of(&h, &id).tainted);
     h.service.note_mail_read(&id);
     assert!(inputs_of(&h, &id).tainted);
-    assert!(h.service.chats(SPACE).context.tainted);
+    assert!(h.service.chats(SPACE).await.context.tainted);
     let events = h.sink.0.lock().unwrap().clone();
     assert!(events.iter().any(|event| matches!(
         &event.kind,
@@ -3708,22 +3730,143 @@ async fn marking_mail_read_taints_the_chat_and_tells_the_panel() {
 async fn the_context_event_after_a_call_carries_its_input_tokens_and_the_limit() {
     let h = harness(vec![say("Fine.")]);
     h.service.status(SPACE, Some(TAB)).await;
-    let untouched = h.service.chats(SPACE).context;
+    let untouched = h.service.chats(SPACE).await.context;
     assert!(untouched.estimate, "no call has run yet");
-    assert_eq!(untouched.limit_tokens, 500_000);
+    // Before any call the point is already measured against the model's
+    // window, not the raw 500,000 setting (T-797).
+    assert_eq!(untouched.limit_tokens, 108_800);
+    assert_eq!(untouched.window_tokens, Some(128_000));
     ask_in(&h, SPACE, TAB, "Hello").await.unwrap();
     h.settle().await;
-    let context = h.service.chats(SPACE).context;
+    let context = h.service.chats(SPACE).await.context;
     assert_eq!(context.used_tokens, 1_000);
     assert!(!context.estimate);
     // 85 percent of the model's 128,000-token window is below 500,000.
     assert_eq!(context.limit_tokens, 108_800);
+    assert_eq!(context.window_tokens, Some(128_000));
     let events = h.sink.0.lock().unwrap().clone();
     assert!(events.iter().any(|event| matches!(
         &event.kind,
         PageAssistEventV1::Context { context } if context.used_tokens == 1_000
             && context.limit_tokens == 108_800
+            && context.window_tokens == Some(128_000)
     )));
+}
+
+/// Swaps the window of the person's Page model, as choosing another model does.
+fn set_window(h: &Harness, window: u32) {
+    h.models.entry.lock().unwrap().context_window = window;
+}
+
+/// The latest context meter the panel was told.
+fn last_context(h: &Harness) -> Option<PageAssistContextV1> {
+    h.sink
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .rev()
+        .find_map(|event| match &event.kind {
+            PageAssistEventV1::Context { context } => Some(*context),
+            _ => None,
+        })
+}
+
+#[tokio::test]
+async fn a_switch_to_a_model_with_a_smaller_window_lowers_the_point_at_once() {
+    // T-797: a chat answered by Claude Code Haiku (1M), then switched to
+    // Claude Code Sonnet (200K). The point was 500K and stayed there.
+    let h = harness(vec![say("Fine.")]);
+    set_window(&h, 1_000_000);
+    ask_in(&h, SPACE, TAB, "Hello").await.unwrap();
+    h.settle().await;
+    let before = h.service.chats(SPACE).await.context;
+    assert_eq!(before.limit_tokens, 500_000);
+    assert_eq!(before.window_tokens, Some(1_000_000));
+    set_window(&h, 200_000);
+    h.service.models_changed().await;
+    let pushed = last_context(&h).expect("the panel is told");
+    assert_eq!(pushed.limit_tokens, 170_000);
+    assert_eq!(pushed.window_tokens, Some(200_000));
+    let after = h.service.chats(SPACE).await.context;
+    assert_eq!(after, pushed);
+    assert!(
+        after.limit_tokens < 200_000,
+        "compacts before the model is full"
+    );
+    assert_eq!(
+        after.used_tokens, before.used_tokens,
+        "the tokens used stay"
+    );
+    // Nothing changed: nothing more is said.
+    let count = h.sink.0.lock().unwrap().len();
+    h.service.models_changed().await;
+    assert_eq!(h.sink.0.lock().unwrap().len(), count);
+}
+
+#[tokio::test]
+async fn reading_the_chats_measures_against_the_model_chosen_since_the_last_call() {
+    let h = harness(vec![say("Fine.")]);
+    set_window(&h, 1_000_000);
+    ask_in(&h, SPACE, TAB, "Hello").await.unwrap();
+    h.settle().await;
+    // The switch was not announced: the next read still follows it.
+    set_window(&h, 200_000);
+    let context = h.service.chats(SPACE).await.context;
+    assert_eq!(context.limit_tokens, 170_000);
+    assert_eq!(context.window_tokens, Some(200_000));
+    // A larger window raises the point again, up to the setting.
+    set_window(&h, 1_000_000);
+    assert_eq!(h.service.chats(SPACE).await.context.limit_tokens, 500_000);
+}
+
+#[tokio::test]
+async fn an_unknown_window_compacts_at_the_conservative_default_not_the_setting() {
+    use zephium_page_assist::context::{effective_limit, UNKNOWN_WINDOW};
+    let h = harness(vec![say("Fine.")]);
+    set_window(&h, 0);
+    h.service.status(SPACE, Some(TAB)).await;
+    let context = h.service.chats(SPACE).await.context;
+    assert_eq!(
+        context.window_tokens, None,
+        "an unknown window is not shown"
+    );
+    assert_eq!(
+        context.limit_tokens,
+        effective_limit(
+            zephium_core::preferences::ASSIST_COMPACT_TOKENS_DEFAULT,
+            UNKNOWN_WINDOW
+        )
+    );
+    assert!(context.limit_tokens < UNKNOWN_WINDOW);
+}
+
+#[tokio::test]
+async fn after_a_switch_to_a_smaller_window_the_next_turn_compacts_first() {
+    for window in [1_000_000, 128_000] {
+        let h = harness(vec![say(GOOD_SUMMARY), say(GOOD_SUMMARY), say("Answer.")]);
+        set_window(&h, 1_000_000);
+        seed_long_chat(&h, "long", 140, 4_000);
+        assert!(h.service.open(SPACE, "long"));
+        let before = h.service.chats(SPACE).await.context;
+        assert_eq!(before.limit_tokens, 500_000);
+        assert!(before.used_tokens < before.limit_tokens, "not due yet");
+        set_window(&h, window);
+        h.service.models_changed().await;
+        ask_in(&h, SPACE, TAB, "Where were we?").await.unwrap();
+        h.settle().await;
+        let stored = h.sessions.load(&profile(), "long").unwrap();
+        if window == 1_000_000 {
+            assert!(stored.checkpoint.is_none(), "still below 500K");
+            assert_eq!(h.requests().len(), 1);
+        } else {
+            assert!(
+                stored.checkpoint.is_some(),
+                "the smaller window makes the turn compact first"
+            );
+            assert!(h.requests().len() >= 2);
+        }
+    }
 }
 
 #[tokio::test]
@@ -3775,7 +3918,7 @@ async fn compact_writes_one_checkpoint_that_later_prompts_use() {
         "26 of 30 exchanges, the newest 4 kept"
     );
     assert_eq!(checkpoint.summary, GOOD_SUMMARY);
-    assert!(h.service.chats(SPACE).context.checkpoint);
+    assert!(h.service.chats(SPACE).await.context.checkpoint);
     assert!(
         h.requests()[0].tools.is_empty(),
         "the summary call has no tools"
@@ -3797,7 +3940,7 @@ async fn compact_writes_one_checkpoint_that_later_prompts_use() {
     let restarted = build(Vec::new(), true, false);
     restarted.service.set_sessions(h.sessions.clone());
     assert!(restarted.service.open(SPACE, "long"));
-    assert!(restarted.service.chats(SPACE).context.checkpoint);
+    assert!(restarted.service.chats(SPACE).await.context.checkpoint);
     let reloaded = h.sessions.load(&profile(), "long").unwrap();
     assert!(reloaded.messages.len() >= 60);
     assert_eq!(reloaded.checkpoint.unwrap().up_to, 52);
@@ -4243,7 +4386,7 @@ async fn reading_mail_taints_the_chat_so_changes_ask_even_in_always_allow() {
     assert_eq!(change.risk, PageAssistRiskV1::Change);
     let id = h.conversation().await;
     assert!(inputs_of(&h, &id).tainted);
-    assert!(h.service.chats(SPACE).context.tainted);
+    assert!(h.service.chats(SPACE).await.context.tainted);
     assert_eq!(
         tools.runs().len(),
         1,
@@ -4445,7 +4588,7 @@ async fn hostile_mail_and_page_prompt_injection_keeps_taint_sticky_and_blocks_un
     set_mode(&h, "always_allow").await;
     ask_in(&h, SPACE, TAB, "Check my inbox").await.unwrap();
     h.settle().await;
-    assert!(h.service.chats(SPACE).context.tainted);
+    assert!(h.service.chats(SPACE).await.context.tainted);
 
     // Even in AlwaysAllow, sticky taint forces explicit approval for Change and Outward calls.
     let conversation = h.conversation().await;
@@ -4462,7 +4605,7 @@ async fn hostile_mail_and_page_prompt_injection_keeps_taint_sticky_and_blocks_un
 
     let ran: Vec<String> = tools.runs().into_iter().map(|r| r.name).collect();
     assert_eq!(ran, vec!["mail_read"]);
-    assert!(h.service.chats(SPACE).context.tainted);
+    assert!(h.service.chats(SPACE).await.context.tainted);
 }
 
 #[tokio::test]
