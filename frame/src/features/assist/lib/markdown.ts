@@ -33,7 +33,12 @@ const cite: TokenizerExtension = {
   },
 };
 
-const lexer = new Marked({ gfm: true, breaks: false, extensions: [cite] });
+/**
+ * A chat answer that puts things on separate lines means separate lines: a
+ * single newline inside a paragraph is a line break, as in every chat, not a
+ * Markdown soft break. Code blocks keep their own newlines either way.
+ */
+const lexer = new Marked({ gfm: true, breaks: true, extensions: [cite] });
 
 const safeHref = (href: string) => /^https?:\/\//iu.test(href.trim());
 
@@ -95,6 +100,15 @@ function glue(nodes: Inline[]): Inline[] {
   return nodes.filter((node) => node.kind !== "text" || node.text !== "");
 }
 
+function lines(text: string): Inline[] {
+  return text
+    .split("\n")
+    .flatMap((line, at): Inline[] =>
+      at === 0 ? [{ kind: "text", text: line }] : [{ kind: "break" }, { kind: "text", text: line }],
+    )
+    .filter((node) => node.kind !== "text" || node.text !== "");
+}
+
 function blocks(tokens: readonly Token[]): Block[] {
   const out: Block[] = [];
   for (const token of tokens) {
@@ -135,8 +149,8 @@ function blocks(tokens: readonly Token[]): Block[] {
         out.push({ kind: "rule" });
         break;
       default:
-        if (token.raw.trim())
-          out.push({ kind: "paragraph", children: [{ kind: "text", text: token.raw.trim() }] });
+        // A table or raw HTML is shown as the words it is, one source line per line.
+        if (token.raw.trim()) out.push({ kind: "paragraph", children: lines(token.raw.trim()) });
     }
   }
   return out;
