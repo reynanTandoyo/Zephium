@@ -145,7 +145,11 @@ test("HTML message paints with non-zero size and shadow content under production
     expect(detailBox.height).toBeGreaterThan(0);
     expect(paneBox.height).toBeGreaterThan(0);
     expect(htmlBox.width).toBeGreaterThan(200);
-    expect(htmlBox.height).toBeGreaterThanOrEqual(320);
+    // The sheet is as tall as its content (T-799): a short message is a short
+    // sheet with nothing cut off and no scroll bar of its own.
+    expect(htmlBox.height).toBeGreaterThan(0);
+    expect(htmlEl.scrollHeight).toBeLessThanOrEqual(htmlEl.clientHeight + 1);
+    expect(getComputedStyle(htmlEl).overflowY).toBe("hidden");
   } finally {
     host.remove();
   }

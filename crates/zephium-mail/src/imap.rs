@@ -15,20 +15,20 @@ use tokio::sync::Notify;
 use tokio::time::timeout;
 
 use crate::auth::{Credential, XOauth2};
-use crate::bodystructure::{self, BodyStructureParts, PartKind, TransferEncoding};
+use crate::bodystructure::{self, BodyPart, BodyStructureParts, PartKind, TransferEncoding};
 use crate::error::{MailError, Result};
 use crate::limits::{
-    COMMAND_TIMEOUT, CONNECT_TIMEOUT, FETCH_DEADLINE, IDLE_RENEW, LIST_DEADLINE,
+    COMMAND_TIMEOUT, CONNECT_TIMEOUT, FETCH_DEADLINE, IDLE_RENEW, LIST_DEADLINE, MAX_ATTACHMENTS,
     MAX_ATTACHMENT_BYTES, MAX_BODY_TEXT_BYTES, MAX_FETCH_OVERHEAD_BYTES, MAX_FOLDERS,
-    MAX_FOLDER_NAME_BYTES, MAX_HEADERS_REPLY_BYTES, MAX_HEADER_BYTES, MAX_INVITATION_BYTES,
-    MAX_LIST_ANSWERS, MAX_MESSAGE_BYTES, MAX_PAGE, MAX_QUERY_BYTES, MAX_REPLY_BYTES,
-    MAX_SEARCH_HITS, MAX_SEARCH_REPLY_BYTES,
+    MAX_FOLDER_NAME_BYTES, MAX_HEADERS_REPLY_BYTES, MAX_HEADER_BYTES, MAX_INLINE_BYTES,
+    MAX_INVITATION_BYTES, MAX_LIST_ANSWERS, MAX_MESSAGE_BYTES, MAX_PAGE, MAX_QUERY_BYTES,
+    MAX_REPLY_BYTES, MAX_SEARCH_HITS, MAX_SEARCH_REPLY_BYTES,
 };
 use crate::metered::{Metered, ReadBudget};
 use crate::mime;
 use crate::model::{
     AttachmentInfo, Endpoint, FlagKind, Flags, Folder, FolderCounts, FolderRole, HeaderPage,
-    MessageBody, MessageHeader, Security, WatchOutcome,
+    InlineImage, MessageBody, MessageHeader, Security, WatchOutcome,
 };
 use crate::transport::{BoxStream, Connector};
 use crate::utf7;
@@ -1177,17 +1177,9 @@ impl ImapSession {
         if max_decoded_bytes == 0 {
             return Err(MailError::InvalidInput);
         }
-        let wire_cap = match encoding {
-            TransferEncoding::Base64 => max_decoded_bytes
-                .saturating_mul(4)
-                .saturating_div(3)
-                .saturating_add(4096),
-            TransferEncoding::QuotedPrintable => {
-                max_decoded_bytes.saturating_mul(3).saturating_add(4096)
-            }
-            _ => max_decoded_bytes.saturating_add(4096),
-        };
-        let raw = self.fetch_part(folder, uid, part_id, wire_cap).await?;
+        let raw = self
+            .fetch_part(folder, uid, part_id, wire_cap(encoding, max_decoded_bytes))
+            .await?;
         let decoded = decode_transfer_bytes(&raw, encoding);
         if decoded.len() > max_decoded_bytes {
             return Err(MailError::TooLarge);
@@ -1300,6 +1292,27 @@ impl ImapSession {
             }
         }
 
+        // The pictures the HTML shows by `cid:` come with the body (T-799):
+        // without them the reader drew empty boxes and listed them as files.
+        let mut inline_fetch: Vec<(usize, usize)> = Vec::new();
+        if html_part_idx.is_some() {
+            let mut budget = MAX_MESSAGE_BYTES;
+            for (idx, part) in structure.parts.iter().enumerate() {
+                if inline_fetch.len() >= MAX_ATTACHMENTS {
+                    break;
+                }
+                let Some(cap) = inline_image_cap(part) else {
+                    continue;
+                };
+                let Some(rest) = budget.checked_sub(cap) else {
+                    break;
+                };
+                budget = rest;
+                inline_fetch.push((sections.len(), idx));
+                sections.push((&part.section, cap));
+            }
+        }
+
         if text_part_idx.is_none()
             && html_part_idx.is_none()
             && calendar_fetch_indices.is_empty()
@@ -1359,6 +1372,22 @@ impl ImapSession {
             }
         }
 
+        let mut inline_images = Vec::new();
+        for (slot, idx) in inline_fetch {
+            let part = &structure.parts[idx];
+            let Some(image) = fetched[slot]
+                .as_deref()
+                .and_then(|raw| inline_image_from(part, raw))
+            else {
+                continue;
+            };
+            let number = u32::try_from(idx + 1).unwrap_or(u32::MAX);
+            if let Some(file) = attachments.iter_mut().find(|file| file.part == number) {
+                file.inline = true;
+            }
+            inline_images.push(image);
+        }
+
         if text.is_none() && html.is_none() && attachments.is_empty() {
             return Ok(None);
         }
@@ -1370,7 +1399,7 @@ impl ImapSession {
             html,
             truncated,
             attachments,
-            inline_images: Vec::new(),
+            inline_images,
             security: None,
         }))
     }
@@ -1782,6 +1811,59 @@ fn is_valid_section(section: &str) -> bool {
                 .all(|seg| !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_digit())))
 }
 
+/// Bytes on the wire that hold at most `max_decoded_bytes` once decoded.
+fn wire_cap(encoding: &TransferEncoding, max_decoded_bytes: usize) -> usize {
+    match encoding {
+        TransferEncoding::Base64 => max_decoded_bytes
+            .saturating_mul(4)
+            .saturating_div(3)
+            .saturating_add(4096),
+        TransferEncoding::QuotedPrintable => {
+            max_decoded_bytes.saturating_mul(3).saturating_add(4096)
+        }
+        _ => max_decoded_bytes.saturating_add(4096),
+    }
+}
+
+/// A Content-ID without its angle brackets; `None` when nothing is left.
+fn bare_content_id(raw: &str) -> Option<String> {
+    let id = raw
+        .trim()
+        .trim_start_matches('<')
+        .trim_end_matches('>')
+        .trim();
+    (!id.is_empty()).then(|| id.to_owned())
+}
+
+/// The fetch cap of a part the HTML may show by `cid:` (T-799): a picture
+/// type with a Content-ID, small enough to keep once decoded. `None` for any
+/// other part, so text, calendar and ordinary files are never fetched here.
+fn inline_image_cap(part: &BodyPart) -> Option<usize> {
+    if !matches!(part.kind, PartKind::Attachment | PartKind::Other)
+        || !mime::is_safe_inline_image(&part.content_type)
+    {
+        return None;
+    }
+    bare_content_id(part.content_id.as_deref()?)?;
+    let cap = wire_cap(&part.encoding, MAX_INLINE_BYTES);
+    (usize::try_from(part.octets).ok()? <= cap).then_some(cap)
+}
+
+/// The decoded picture of an inline part; `None` when it is empty or larger
+/// than [`MAX_INLINE_BYTES`] once decoded.
+fn inline_image_from(part: &BodyPart, raw: &[u8]) -> Option<InlineImage> {
+    let content_id = bare_content_id(part.content_id.as_deref()?)?;
+    let data = decode_transfer_bytes(raw, &part.encoding);
+    if data.is_empty() || data.len() > MAX_INLINE_BYTES {
+        return None;
+    }
+    Some(InlineImage {
+        content_id,
+        content_type: part.content_type.clone(),
+        data,
+    })
+}
+
 fn decode_transfer_bytes(raw: &[u8], encoding: &TransferEncoding) -> Vec<u8> {
     match encoding {
         TransferEncoding::Base64 => {
@@ -2136,6 +2218,208 @@ mod tests {
         assert!(log.iter().any(|c| c.contains("BODYSTRUCTURE")));
         assert!(log.iter().any(|c| c.contains("BODY.PEEK[1]")));
         assert!(!log.iter().any(|c| c.contains("BODY.PEEK[2]")));
+        assert!(!log.iter().any(|c| c.contains("BODY.PEEK[]")));
+    }
+
+    fn structure_part(kind: PartKind, content_type: &str, content_id: Option<&str>) -> BodyPart {
+        BodyPart {
+            section: "2".to_string(),
+            kind,
+            content_type: content_type.to_string(),
+            filename: Some("image001.png".to_string()),
+            charset: None,
+            encoding: TransferEncoding::Base64,
+            octets: 12,
+            content_id: content_id.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn only_small_pictures_with_a_content_id_are_fetched_as_inline_images() {
+        let picture = structure_part(PartKind::Attachment, "image/png", Some("<img1@x>"));
+        assert_eq!(
+            inline_image_cap(&picture),
+            Some(wire_cap(&TransferEncoding::Base64, MAX_INLINE_BYTES))
+        );
+        let nameless = structure_part(PartKind::Other, "image/jpeg", Some("img2@x"));
+        assert!(inline_image_cap(&nameless).is_some());
+        // No Content-ID, or only its brackets: nothing to match a `cid:` against.
+        assert_eq!(
+            inline_image_cap(&structure_part(PartKind::Attachment, "image/png", None)),
+            None
+        );
+        assert_eq!(
+            inline_image_cap(&structure_part(
+                PartKind::Attachment,
+                "image/png",
+                Some("<>")
+            )),
+            None
+        );
+        // Not a picture type the reader shows, or a body part.
+        for content_type in ["image/svg+xml", "application/pdf", "text/html"] {
+            let part = structure_part(PartKind::Attachment, content_type, Some("<a@x>"));
+            assert_eq!(inline_image_cap(&part), None, "{content_type}");
+        }
+        let calendar = structure_part(PartKind::TextCalendar, "image/png", Some("<a@x>"));
+        assert_eq!(inline_image_cap(&calendar), None);
+        // Larger on the wire than a kept picture can be.
+        let mut huge = structure_part(PartKind::Attachment, "image/png", Some("<a@x>"));
+        huge.octets = u32::try_from(wire_cap(&TransferEncoding::Base64, MAX_INLINE_BYTES) + 1)
+            .unwrap_or(u32::MAX);
+        assert_eq!(inline_image_cap(&huge), None);
+    }
+
+    #[test]
+    fn an_inline_picture_is_decoded_with_a_bare_content_id_and_bounded() {
+        let part = structure_part(PartKind::Attachment, "image/png", Some(" <img1@x> "));
+        let image = inline_image_from(&part, b"iVBORw0K\r\nGgo=").unwrap();
+        assert_eq!(image.content_id, "img1@x");
+        assert_eq!(image.content_type, "image/png");
+        assert_eq!(image.data, b"\x89PNG\r\n\x1a\n");
+        assert_eq!(inline_image_from(&part, b""), None);
+        let mut plain = structure_part(PartKind::Attachment, "image/png", Some("<a@x>"));
+        plain.encoding = TransferEncoding::Binary;
+        assert_eq!(
+            inline_image_from(&plain, &vec![0; MAX_INLINE_BYTES + 1]),
+            None
+        );
+        assert_eq!(
+            inline_image_from(&plain, &vec![1; MAX_INLINE_BYTES]).map(|image| image.data.len()),
+            Some(MAX_INLINE_BYTES)
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_message_brings_the_pictures_the_html_shows_by_cid() {
+        use std::sync::{Arc, Mutex};
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let commands_seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let commands_log = Arc::clone(&commands_seen);
+
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read_half, mut write_half) = stream.into_split();
+            let mut reader = BufReader::new(read_half);
+            write_half
+                .write_all(b"* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] Ready\r\n")
+                .await
+                .unwrap();
+            let section = |tag: &str, name: &str, bytes: &[u8]| {
+                let mut out =
+                    format!("* 1 FETCH (UID 42 BODY[{name}] {{{}}}\r\n", bytes.len()).into_bytes();
+                out.extend_from_slice(bytes);
+                out.extend_from_slice(format!(")\r\n{tag} OK Fetch done\r\n").as_bytes());
+                out
+            };
+            let mut line = String::new();
+            while reader.read_line(&mut line).await.unwrap() > 0 {
+                let trimmed = line.trim().to_string();
+                commands_log.lock().unwrap().push(trimmed.clone());
+                let tag = trimmed
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("A0")
+                    .to_string();
+                let upper = trimmed.to_ascii_uppercase();
+                let answer: Vec<u8> = if upper.contains(" CAPABILITY") {
+                    format!("* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n{tag} OK Capability\r\n")
+                        .into_bytes()
+                } else if upper.contains(" LOGIN ") {
+                    format!("{tag} OK Logged in\r\n").into_bytes()
+                } else if upper.contains(" SELECT ") || upper.contains(" EXAMINE ") {
+                    format!(
+                        "* 1 EXISTS\r\n* FLAGS (\\Seen)\r\n* OK [UIDVALIDITY 1] UIDs valid\r\n{tag} OK [READ-ONLY] Selected\r\n"
+                    )
+                    .into_bytes()
+                } else if upper.contains("BODYSTRUCTURE") {
+                    let bs = r#"* 1 FETCH (UID 42 BODYSTRUCTURE (("TEXT" "HTML" ("CHARSET" "UTF-8") NIL NIL "7BIT" 25 1 NIL NIL NIL)("IMAGE" "PNG" ("NAME" "image001.png") "<img1@x>" NIL "BASE64" 12 NIL ("INLINE" ("FILENAME" "image001.png")) NIL)("APPLICATION" "PDF" ("NAME" "big.pdf") NIL NIL "BASE64" 5242880 NIL ("ATTACHMENT" ("FILENAME" "big.pdf")) NIL) "RELATED" ("BOUNDARY" "b") NIL NIL))"#;
+                    format!("{bs}\r\n{tag} OK Fetch done\r\n").into_bytes()
+                } else if upper.contains("BODY.PEEK[HEADER]") {
+                    section(
+                        tag.as_str(),
+                        "HEADER",
+                        &b"From: alice@example.com\r\nSubject: Logo\r\n\r\n"[..],
+                    )
+                } else if upper.contains("BODY.PEEK[1]") {
+                    section(tag.as_str(), "1", &b"<p><img src=\"cid:img1@x\">"[..])
+                } else if upper.contains("BODY.PEEK[2]") {
+                    section(tag.as_str(), "2", &b"iVBORw0KGgo="[..])
+                } else if upper.contains(" LOGOUT") {
+                    write_half
+                        .write_all(format!("* BYE\r\n{tag} OK Logout\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                    break;
+                } else {
+                    format!("{tag} BAD Unexpected\r\n").into_bytes()
+                };
+                write_half.write_all(&answer).await.unwrap();
+                line.clear();
+            }
+        });
+
+        struct PlainTcpConnector;
+        impl Connector for PlainTcpConnector {
+            fn connect<'a>(
+                &'a self,
+                endpoint: &'a Endpoint,
+            ) -> crate::BoxFuture<'a, Result<BoxStream>> {
+                Box::pin(async move {
+                    let stream =
+                        tokio::net::TcpStream::connect((endpoint.host.as_str(), endpoint.port))
+                            .await
+                            .map_err(|_| MailError::Offline)?;
+                    Ok(Box::new(stream) as BoxStream)
+                })
+            }
+        }
+
+        let endpoint = Endpoint {
+            host: "127.0.0.1".to_string(),
+            port,
+            security: Security::Tls,
+        };
+        let mut session = ImapSession::connect(
+            &PlainTcpConnector,
+            &endpoint,
+            "alice",
+            &Credential::Password(zeroize::Zeroizing::new("secret".to_string())),
+        )
+        .await
+        .unwrap();
+
+        let body = session
+            .fetch_message("INBOX", 42)
+            .await
+            .unwrap_or_else(|e| {
+                panic!(
+                    "fetch_message failed: {e:?}; commands seen: {:?}",
+                    commands_seen.lock().unwrap()
+                )
+            });
+        assert_eq!(body.html.as_deref(), Some("<p><img src=\"cid:img1@x\">"));
+        assert_eq!(body.inline_images.len(), 1);
+        assert_eq!(body.inline_images[0].content_id, "img1@x");
+        assert_eq!(body.inline_images[0].content_type, "image/png");
+        assert_eq!(body.inline_images[0].data, b"\x89PNG\r\n\x1a\n");
+        let picture = body.attachments.iter().find(|a| a.part == 2).unwrap();
+        assert!(picture.inline);
+        assert_eq!(picture.content_id.as_deref(), Some("<img1@x>"));
+        let file = body.attachments.iter().find(|a| a.part == 3).unwrap();
+        assert!(!file.inline);
+
+        session.logout().await;
+        server.await.unwrap();
+
+        let log = commands_seen.lock().unwrap();
+        assert!(log.iter().any(|c| c.contains("BODY.PEEK[2]")));
+        // The real file is still read only when asked for, and the message is never read whole.
+        assert!(!log.iter().any(|c| c.contains("BODY.PEEK[3]")));
         assert!(!log.iter().any(|c| c.contains("BODY.PEEK[]")));
     }
 
