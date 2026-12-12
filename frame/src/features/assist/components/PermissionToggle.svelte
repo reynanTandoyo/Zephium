@@ -3,6 +3,8 @@
   import Icon from "$shared/ui/Icon";
   import Menu, { type MenuEntry } from "$shared/ui/Menu";
   import type { AssistSession } from "../lib/assist-session.svelte";
+  import LockIcon from "@hugeicons/core-free-icons/LockIcon";
+  import LockOpenIcon from "@hugeicons/core-free-icons/LockOpenIcon";
   import { AlertCircleIcon } from "../lib/icons";
 
   let { session }: { session: AssistSession } = $props();
@@ -42,45 +44,41 @@
 
   let box = $state<HTMLElement>();
   // The native title the composer's own buttons use; the trigger is drawn by Menu.
-  // Without the Mail notice it says the mode, which a narrow bar may cut short.
+  // The bar shows only the lock, so the tooltip says the mode and, after Mail
+  // was read, the notice as well.
   $effect(() => {
-    const text = tainted ? m.ask2_permission_tainted() : name;
     const button = box?.querySelector<HTMLElement>("button");
-    if (button) button.title = text;
+    if (button) button.title = name;
   });
 </script>
 
-<!-- A fixed slot in the composer bar: the two words are drawn in one cell, the
-     unused one hidden, so switching the mode never changes the bar's width. -->
-<span class="toggle" bind:this={box} inert={session.busy} data-busy={session.busy || undefined}>
+<!-- A fixed square in the composer bar, like + beside it: the mode is a closed
+     or an open lock, and its name, tooltip and menu say it in words. No word in
+     any language takes room from the model and its level (T-783), and switching
+     the mode or a Mail notice never changes the bar's width. -->
+<span
+  class="toggle"
+  bind:this={box}
+  inert={session.busy}
+  data-busy={session.busy || undefined}
+  data-mode={session.permission}
+>
   <Menu label={name} {entries} align="start" triggerClass="permission" onselect={choose}>
     {#snippet trigger()}
-      <!-- The bar says the mode in a word; its name, tooltip and menu say it whole (T-783). -->
-      <span class="words">
-        <span class="word" class:unused={always}>{m.ask2_permission_ask_short()}</span>
-        <span class="word" class:unused={!always}>{m.ask2_permission_allow_short()}</span>
+      <span class="mark" aria-hidden="true">
+        <Icon icon={always ? LockOpenIcon : LockIcon} size={15} strokeWidth={1.8} />
       </span>
-      <span
-        class="flag"
-        role={tainted ? "img" : undefined}
-        aria-label={tainted ? m.ask2_permission_tainted() : undefined}
-        aria-hidden={tainted ? undefined : "true"}
-      >
-        {#if tainted}<Icon icon={AlertCircleIcon} size={12} strokeWidth={2} />{/if}
-      </span>
+      {#if tainted}<span class="flag" role="img" aria-label={m.ask2_permission_tainted()}
+          ><Icon icon={AlertCircleIcon} size={10} strokeWidth={2.4} /></span
+        >{/if}
     {/snippet}
   </Menu>
 </span>
 
 <style>
-  /* Its width does not change with the mode, but in a narrow bar with long
-     words it gives way with an ellipsis rather than push the meter (T-758).
-     It gives way first, before the model's name and never the effort (T-783),
-     down to its mark and the start of its word. */
   .toggle {
     display: flex;
-    flex: 0 1000 auto;
-    min-inline-size: 44px;
+    flex: none;
   }
 
   .toggle[data-busy] {
@@ -88,13 +86,12 @@
   }
 
   .toggle :global(.permission) {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-inline-size: 0;
-    max-inline-size: 100%;
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: 28px;
     block-size: 28px;
-    padding: 0 6px;
+    padding: 0;
     border: 0;
     border-radius: var(--radius-control-compact);
     background: transparent;
@@ -115,31 +112,22 @@
     outline-offset: 1px;
   }
 
-  .words {
+  .mark {
     display: grid;
-    grid-template-columns: minmax(0, max-content);
-    min-inline-size: 0;
+    place-items: center;
   }
 
-  .word {
-    grid-area: 1 / 1;
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .word.unused {
-    visibility: hidden;
-  }
-
-  /* Always takes its place, so a notice never widens the trigger. */
+  /* Pinned to the lock's corner, out of the flow: a notice never moves anything. */
   .flag {
-    display: inline-grid;
-    flex: none;
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-end: 1px;
+    display: grid;
     place-items: center;
     inline-size: 12px;
     block-size: 12px;
+    border-radius: 50%;
+    background: var(--row-active);
     color: var(--color-warning);
   }
 </style>

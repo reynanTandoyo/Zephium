@@ -490,10 +490,12 @@
   }
 
   /* The model reads as words, the effort a step quieter; it is a control
-     only under the pointer. The effort keeps the width of its longest level
-     and never gives way; in a bar too narrow for all (long model names, long
-     locales) the mode words go first, then the model's name, each with an
-     ellipsis and a tooltip, never the meter (T-758, T-783). */
+     only under the pointer, like the model beside it, so it carries no
+     chevron here. The effort keeps the width of its longest level and never
+     gives way: every Claude Code model and level fits whole in every language
+     at the default width. Only a longer model name (another provider's, a
+     custom one) gives way, with an ellipsis and a tooltip, never the meter
+     (T-758, T-783). */
   .model {
     display: flex;
     flex: 0 1 auto;
@@ -553,11 +555,11 @@
   .bar .model :global(.effort-trigger) {
     flex: none;
     max-inline-size: none;
-    padding-inline: 6px 5px;
+    padding-inline: 6px;
   }
 
   .bar .model :global(.effort-trigger svg) {
-    flex: none;
+    display: none;
   }
 
   /* Mic, Send and Stop share one place and cross over in it. */
