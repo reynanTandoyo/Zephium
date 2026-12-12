@@ -68,7 +68,6 @@
   import { tooltip } from "$shared/ui/Tooltip";
   import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
-  import { printMessage } from "../lib/print";
   import { laterChoices, localInputValue } from "../lib/send-later";
   import FolderTree from "./FolderTree.svelte";
   // The small name/confirm card loads on first use (bundle budget); it floats
@@ -462,7 +461,8 @@
     if (store.open?.row.key !== target.key || store.open.state !== "ready") return;
     await tick();
     const pane = document.querySelector<HTMLElement>("[data-mail-reading]");
-    if (pane) printMessage(pane);
+    // Printing loads its part on first use: few open Mail to print (budget, batch16).
+    if (pane) (await import("../lib/print")).printMessage(pane);
   }
 
   /** What an event made from a message says (T-713): who wrote it, when, and its text. */

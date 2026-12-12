@@ -70,7 +70,6 @@
   import GoToDate from "./GoToDate.svelte";
   import MiniMonth from "./MiniMonth.svelte";
   import MonthGrid from "./MonthGrid.svelte";
-  import ScopeChoice from "./ScopeChoice.svelte";
   import TimeGrid, { type Placeholder } from "./TimeGrid.svelte";
   import { faultText, viewTitles } from "../lib/format";
   import { withUniqueIds } from "../lib/keys";
@@ -919,14 +918,23 @@
             />
           {/key}
         {:else if panel.kind === "scope"}
-          <ScopeChoice
-            action={panel.action}
-            canThis={panel.event.occurrence.recurrence_id !== null}
-            pending={calendar.busy() !== null}
-            fault={panelFault}
-            onchoose={choose}
-            oncancel={close}
-          />
+          {@const scope = panel}
+          <!-- Asked only for a repeating event's change, so it loads when first asked. -->
+          <LazyView
+            loader={() => import("./ScopeChoice.svelte")}
+            loadingLabel={m.calendar_loading()}
+            failureLabel={m.calendar_load_failed()}
+            retryLabel={m.calendar_retry()}
+          >
+            {#snippet children(ScopeChoice)}<ScopeChoice
+                action={scope.action}
+                canThis={scope.event.occurrence.recurrence_id !== null}
+                pending={calendar.busy() !== null}
+                fault={panelFault}
+                onchoose={choose}
+                oncancel={close}
+              />{/snippet}
+          </LazyView>
         {:else if panel.kind === "look"}
           {#if lookEntry}
             {@const entry = lookEntry}
