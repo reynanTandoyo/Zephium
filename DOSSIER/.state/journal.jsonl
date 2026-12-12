@@ -627,3 +627,4 @@
 {"time":"2026-12-12T13:31:29+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-144","event":"created","detail":"approved"}
 {"time":"2026-12-12T13:32:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-145","event":"created","detail":"approved"}
 {"time":"2026-12-12T13:38:07+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-083","event":"created","detail":"approved"}
+{"time":"2026-12-12T13:44:50+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-084","event":"created","detail":"approved"}
