@@ -6,7 +6,7 @@
   import type { ExtensionActionView } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import ExtensionActionIcon from "./ExtensionActionIcon.svelte";
-  import { holdWhilePopupOpen } from "../lib/popup-hold";
+  import { holdWhilePopupOpen } from "$session/popup-hold";
   import { openButtonMenu } from "../lib/button-menu";
 
   // `compact` is the rail: the same buttons stacked in a column.
