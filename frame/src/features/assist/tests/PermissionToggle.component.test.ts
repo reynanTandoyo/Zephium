@@ -56,8 +56,11 @@ const rect = (element: Element | null) => {
 };
 const trigger = () => document.querySelector<HTMLElement>("[data-assist] .bar .permission");
 const bar = () => document.querySelector<HTMLElement>("[data-assist] .bar");
-/** The word the trigger shows: the other one is drawn hidden to keep its width. */
-const shown = () => trigger()?.querySelector(".word:not(.unused)")?.textContent?.trim() ?? "";
+/** The mode the trigger says: a lock in the bar, its words in its name and tooltip. */
+const shown = () => trigger()?.getAttribute("aria-label") ?? "";
+/** The lock drawn for the mode: closed asks first, open allows. */
+const lock = () =>
+  document.querySelector<HTMLElement>("[data-assist] .bar .toggle")?.dataset.mode ?? "";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -74,9 +77,9 @@ afterEach(async () => {
   delete document.documentElement.dataset.theme;
 });
 
-/** The mode's word the bar shows, in the current interface language. */
+/** The mode's words, in the current interface language. */
 const wordOf = (permission: PageAssistPermissionV1) =>
-  permission === "always_allow" ? m.ask2_permission_allow_short() : m.ask2_permission_ask_short();
+  permission === "always_allow" ? m.ask2_permission_allow() : m.ask2_permission_ask();
 
 /** Mounts the panel on a chat; waits until the trigger shows Rust's mode. */
 async function open(
@@ -111,9 +114,12 @@ async function change(snapshot: PageAssistChatsV1, next?: PageAssistStatusV1) {
 const ASK = chats({ permission: "always_ask" });
 const ALLOW = chats({ permission: "always_allow" });
 
-test("the trigger shows the chat's mode in a word and names it whole", async () => {
+test("the trigger shows the chat's mode as a lock and names it in words", async () => {
   await open(ASK);
-  expect(shown()).toBe("Ask");
+  expect(lock()).toBe("always_ask");
+  await vi.waitFor(() => expect(trigger()?.title).toBe("Permissions: Always ask"));
+  // No visible word: the lock alone sits in the bar.
+  expect(trigger()?.innerText.trim()).toBe("");
   await expect
     .element(page.getByRole("button", { name: "Permissions: Always ask" }))
     .toBeInTheDocument();
@@ -128,7 +134,8 @@ test("choosing the other mode asks Rust once; the mode shown follows Rust's answ
   await userEvent.click(allowItem.element());
   await vi.waitFor(() => expect(native.permission).toHaveBeenCalledTimes(1));
   expect(native.permission).toHaveBeenCalledExactlyOnceWith(SPACE, CONVERSATION, "always_allow");
-  await vi.waitFor(() => expect(shown()).toBe("Allow"));
+  await vi.waitFor(() => expect(shown()).toBe("Permissions: Always allow"));
+  expect(lock()).toBe("always_allow");
 });
 
 test("choosing the mode the chat already has asks nothing", async () => {
@@ -148,16 +155,21 @@ test("a refused change leaves the old mode shown: the frame holds no decision of
   await userEvent.click(allowItem.element());
   await vi.waitFor(() => expect(native.permission).toHaveBeenCalledTimes(1));
   await settle();
-  expect(shown()).toBe("Ask");
+  expect(shown()).toBe("Permissions: Always ask");
+  expect(lock()).toBe("always_ask");
 });
 
 test("the notice appears only when Mail was read in the chat", async () => {
   const notice = "Mail was read in this chat, so Zephium asks before every change.";
   await open(ASK);
   expect(document.querySelector('[data-assist] .bar .flag[role="img"]')).toBeNull();
+  const before = rect(trigger());
   await change(chats({ permission: "always_ask", context: { ...ASK.context, tainted: true } }));
   await expect.element(page.getByRole("img", { name: notice })).toBeInTheDocument();
-  await vi.waitFor(() => expect(trigger()?.title).toBe(notice));
+  // The notice sits on the lock's corner: the trigger keeps its place and size.
+  expect(rect(trigger())).toEqual(before);
+  // The lock alone shows, so the tooltip says the mode and the notice.
+  await vi.waitFor(() => expect(trigger()?.title).toBe(`Permissions: Always ask. ${notice}`));
   await expect
     .element(page.getByRole("button", { name: `Permissions: Always ask. ${notice}` }))
     .toBeInTheDocument();
@@ -187,7 +199,7 @@ test("switching the mode never resizes the composer bar or its neighbours", asyn
   expect(after.trigger.height).toBe(before.trigger.height);
 });
 
-test("long German and Russian mode words keep the bar intact", async () => {
+test("in German and Russian the mode keeps the same square and the bar stays intact", async () => {
   for (const locale of ["de", "ru"]) {
     await applyLanguage(locale);
     const screen = await open(ASK);

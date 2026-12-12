@@ -239,6 +239,77 @@ test("at the default width every Claude Code model and level shows whole and nev
   }
 });
 
+const LOCALES = [
+  "en",
+  "de",
+  "es",
+  "fr",
+  "it",
+  "ja",
+  "ko",
+  "pt-BR",
+  "ru",
+  "tr",
+  "uk",
+  "zh-CN",
+  "zh-TW",
+];
+
+test("in every language the model and every level fit whole in the bar at the default width (T-783)", async () => {
+  // Sonnet is the longest Claude Code name; Russian has the longest levels.
+  native.view = models({
+    apps: { claude_code: "ready" },
+    lead: "claude-code/sonnet",
+    page: "claude-code/sonnet",
+    pageEffort: "xhigh",
+  });
+  for (const locale of LOCALES) {
+    await applyLanguage(locale);
+    const screen = await open(withContext({}));
+    const bar = document.querySelector<HTMLElement>("[data-assist] .bar")!;
+    const effort = await vi.waitFor(() => {
+      const found = bar.querySelector<HTMLElement>(".model .effort-trigger");
+      expect(found?.querySelector(".level-word:not(.unused)")?.textContent).toBe(
+        effortName("xhigh"),
+      );
+      return found!;
+    });
+    const chip = bar.querySelector<HTMLElement>(".model .model-trigger:not(.effort-trigger)")!;
+    const name = chip.querySelector<HTMLElement>(".trigger-name")!;
+    await settle();
+
+    expect(bar.scrollWidth, locale).toBeLessThanOrEqual(bar.clientWidth);
+    // The model's name is whole, not cut with an ellipsis.
+    expect(name.textContent, locale).toBe("Sonnet");
+    expect(name.scrollWidth, locale).toBeLessThanOrEqual(name.clientWidth);
+    // Every level, the hidden ones too, fits in the room the effort keeps.
+    const room = effort.getBoundingClientRect();
+    const levels = [...effort.querySelectorAll<HTMLElement>(".level-word")];
+    expect(levels, locale).toHaveLength(5);
+    for (const word of levels) {
+      const box = word.getBoundingClientRect();
+      expect(box.left, `${locale} ${word.textContent}`).toBeGreaterThanOrEqual(room.left - 0.5);
+      expect(box.right, `${locale} ${word.textContent}`).toBeLessThanOrEqual(room.right + 0.5);
+    }
+    // The mode is the lock, named in this language's words.
+    const toggle = bar.querySelector<HTMLElement>(".toggle .permission")!;
+    expect(toggle.getAttribute("aria-label"), locale).toContain(m.ask2_permission_ask());
+    // Mode, meter, model, effort and the round action sit in order, apart, inside the bar.
+    const barBox = bar.getBoundingClientRect();
+    const boxes = [toggle, meter()!, chip, effort, bar.querySelector<HTMLElement>(".action")!].map(
+      (element) => element.getBoundingClientRect(),
+    );
+    for (const box of boxes) {
+      expect(box.width, locale).toBeGreaterThan(0);
+      expect(box.left, locale).toBeGreaterThanOrEqual(barBox.left - 1);
+      expect(box.right, locale).toBeLessThanOrEqual(barBox.right + 1);
+    }
+    for (let i = 0; i < boxes.length - 1; i++)
+      expect(boxes[i]!.right, locale).toBeLessThanOrEqual(boxes[i + 1]!.left + 1);
+    await screen.unmount();
+  }
+});
+
 const limitLine = (kind: "compaction" | "window") =>
   popover()?.querySelector<HTMLElement>(`[data-limit="${kind}"]`) ?? null;
 
