@@ -80,6 +80,9 @@ afterEach(() => {
 });
 
 const rail = (name: RegExp) => page.getByRole("tab", { name });
+/** The effort pill on the open menu's card; the bar keeps another beside the chip. */
+const cardEffort = (provider: string, name: RegExp) =>
+  page.getByRole("tabpanel", { name: provider }).getByRole("button", { name });
 
 test(
   "the chip, the card, a row's star, favourites, search, and the apps that wait on a step",
@@ -96,7 +99,7 @@ test(
     await userEvent.hover(page.getByRole("option", { name: /^Sonnet\b/u }));
     await shoot("hover-row");
     await userEvent.unhover(page.getByRole("listbox"));
-    await page.getByRole("button", { name: /^Effort: Medium/u }).click();
+    await cardEffort("Claude Code", /^Effort: Medium/u).click();
     await shoot("effort-face");
     await userEvent.keyboard("{Escape}");
     await page.getByRole("button", { name: "Favourites", exact: true }).click();
@@ -120,7 +123,7 @@ test("the effort at every level, from the slider's keys", async () => {
   native.view = { ...keyed("claude-code/sonnet"), effort: "low" };
   const screen = await render(ModelPickerStage, { profile: PROFILE });
   await screen.getByRole("button", { name: /Model: Claude Code · Sonnet/u }).click();
-  await page.getByRole("button", { name: /^Effort: Low/u }).click();
+  await cardEffort("Claude Code", /^Effort: Low/u).click();
   const levels = ["low", "medium", "high", "xhigh", "max"];
   for (const [index, level] of levels.entries()) {
     if (index) await userEvent.keyboard("{ArrowRight}");
@@ -136,7 +139,7 @@ test("a model with three efforts, and one with none", async () => {
   const screen = await render(ModelPickerStage, { profile: PROFILE });
   await screen.getByRole("button", { name: /Model: Antigravity · Gemini 3 Pro/u }).click();
   await shoot("two-levels");
-  await page.getByRole("button", { name: /^Effort:/u }).click();
+  await cardEffort("Antigravity", /^Effort:/u).click();
   await userEvent.keyboard("{ArrowRight}");
   await shoot("two-levels-high");
   await userEvent.keyboard("{Escape}");
