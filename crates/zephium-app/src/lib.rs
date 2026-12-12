@@ -18,6 +18,9 @@ macro_rules! diagnostic {
 
 pub(crate) use diagnostic;
 
+/// Fork (T-770): route this crate's diagnostics through the host's stamped log.
+pub use diagnostics::set_diagnostic_sink;
+
 /// `AgentWorkFailure::Contract`, remembering where it was raised so a failed
 /// page task names its cause in the log.
 #[allow(unused_macros)]

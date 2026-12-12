@@ -74,6 +74,9 @@ mod sidebar_card;
 // keeps screenshot dispatch closed with semantic support until qualification.
 mod apps;
 mod native_paths;
+// Fork (T-768): which document asked for an app link, and with what gesture.
+mod app_links;
+pub use app_links::ExternalUriSource;
 pub(crate) use apps::{external_app_name, open_external_app};
 mod page_memory;
 mod paint;
@@ -321,6 +324,7 @@ fn configure_with_credential_denied(
         judged_frame_token: None,
         refused_frame_requests: None,
         external_token: None,
+        app_link_navigation_token: None,
         basic_auth_token: None,
         client_certificate_token: None,
         certificate_error_token: None,
@@ -500,6 +504,8 @@ pub struct SecurityPolicy {
     judged_frame_token: Option<i64>,
     refused_frame_requests: Option<refused_frames::RefusedFrameRequests>,
     external_token: Option<i64>,
+    /// Fork (T-768): reads the gesture of a top-level app-link navigation.
+    app_link_navigation_token: Option<i64>,
     basic_auth_token: Option<i64>,
     client_certificate_token: Option<i64>,
     certificate_error_token: Option<i64>,
@@ -541,8 +547,41 @@ impl SecurityPolicy {
     /// one goes to `request`, so the browser can ask the person first.
     pub fn route_external_uris(
         &mut self,
-        request: impl Fn(&str, bool, Option<&str>) + 'static,
+        request: impl Fn(&str, bool, ExternalUriSource<'_>) + 'static,
     ) -> windows_core::Result<()> {
+        let request = Rc::new(request);
+        // Fork (T-768): a link clicked in the tab's own document is a
+        // top-level navigation that Wry's callback refuses without seeing
+        // WebView2's gesture flag, and a refused one never reaches
+        // LaunchingExternalUriScheme. Read the flag here; the navigation
+        // stays cancelled.
+        let top_request = request.clone();
+        let top = NavigationStartingEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else {
+                return Ok(());
+            };
+            unsafe {
+                let mut uri = PWSTR::null();
+                let received = args.Uri(&mut uri);
+                let uri = take_pwstr_bounded(uri, PAGE_URL_UTF16_LIMIT, PAGE_URL_UTF8_LIMIT);
+                let mut user_gesture = windows_core::BOOL::default();
+                // An unreadable flag counts as no gesture.
+                let user_gesture =
+                    args.IsUserInitiated(&mut user_gesture).is_ok() && user_gesture.as_bool();
+                if let Some((uri, user_gesture)) =
+                    app_links::top_level_app_link(received.ok().and(uri), user_gesture)
+                {
+                    args.SetCancel(true)?;
+                    top_request(&uri, user_gesture, ExternalUriSource::TopDocument);
+                }
+            }
+            Ok(())
+        }));
+        let mut top_token = 0_i64;
+        unsafe { self.core.add_NavigationStarting(&top, &mut top_token)? };
+        if let Some(previous) = self.app_link_navigation_token.replace(top_token) {
+            let _ = unsafe { self.core.remove_NavigationStarting(previous) };
+        }
         let handler = LaunchingExternalUriSchemeEventHandler::create(Box::new(move |_, args| {
             let Some(args) = args else {
                 return Ok(());
@@ -565,7 +604,11 @@ impl SecurityPolicy {
                 if let Some(uri) =
                     take_pwstr_bounded(uri, PAGE_URL_UTF16_LIMIT, PAGE_URL_UTF8_LIMIT)
                 {
-                    request(&uri, user_gesture.as_bool(), origin.as_deref());
+                    request(
+                        &uri,
+                        user_gesture.as_bool(),
+                        ExternalUriSource::Origin(origin.as_deref()),
+                    );
                 }
             }
             Ok(())
@@ -658,6 +701,9 @@ impl Drop for SecurityPolicy {
         self.refused_frame_requests = None;
         if let Some(token) = self.external_token.take() {
             let _ = unsafe { self.core18.remove_LaunchingExternalUriScheme(token) };
+        }
+        if let Some(token) = self.app_link_navigation_token.take() {
+            let _ = unsafe { self.core.remove_NavigationStarting(token) };
         }
         if let Some(token) = self.basic_auth_token.take() {
             let _ = unsafe { self.core10.remove_BasicAuthenticationRequested(token) };

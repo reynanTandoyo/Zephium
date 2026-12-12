@@ -81,6 +81,14 @@
   background: var(--color-menu-separator);
 }
 
+/* Fork (T-764): a heading and the rows it names. A group for assistive tech
+   only: it lays its rows out exactly as the list around it does. */
+.ui-menu-group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+
 .ui-menu-heading {
   padding: 10px var(--menu-item-inset) 5px;
   font-size: var(--text-caption);

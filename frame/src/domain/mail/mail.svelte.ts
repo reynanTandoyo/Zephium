@@ -38,6 +38,7 @@ import {
   type ComposeMode,
 } from "./compose";
 import { ComposeSession } from "./compose.svelte";
+import { LIST_CONCURRENCY, mapBounded, retryBusy } from "./fan-out";
 import { rowKey, ThreadIndex, type MailRow, type MailThread } from "./thread";
 import { formatAddresses } from "./address";
 import {
@@ -663,17 +664,24 @@ export class MailStore {
     // A search shows the saved hits first, at once; the server answer then replaces
     // each account's hits (T-415). Keyed by `account/folder`.
     const localHits = new SvelteMap<string, MailRow[]>();
-    if (query) {
-      const hits = await Promise.all(
-        sources.map(async (source) => ({
-          source,
-          outcome: await callMail(
-            () => commands.mailSearchCached(source.account, source.folder, query),
-            READ_TIMEOUT,
-            this.lifetime.signal,
-          ),
-        })),
+    // Every fan-out below stays within the desktop's admission bound (T-760),
+    // and a read still waiting its turn is not sent once a newer list started.
+    const stale = () => generation !== this.generation || sequence !== this.listSequence;
+    const read = <T>(
+      request: () => Promise<{ status: "ok"; data: T } | { status: "error"; error: MailErrorV1 }>,
+    ): Promise<MailOutcome<T> | { ok: "aborted" }> =>
+      retryBusy<T>(
+        () =>
+          stale()
+            ? Promise.resolve({ ok: "aborted" as const })
+            : callMail(request, READ_TIMEOUT, this.lifetime.signal),
+        this.lifetime.signal,
       );
+    if (query) {
+      const hits = await mapBounded(sources, LIST_CONCURRENCY, async (source) => ({
+        source,
+        outcome: await read(() => commands.mailSearchCached(source.account, source.folder, query)),
+      }));
       if (generation !== this.generation || sequence !== this.listSequence) return;
       for (const { source, outcome } of hits) {
         if (outcome.ok === "aborted") return;
@@ -703,20 +711,15 @@ export class MailStore {
     }
     if (cachedCmd) {
       const readCached = cachedCmd;
-      const cachedResults = await Promise.all(
-        sources.map(async (source) => {
-          const outcome = await callMail(
-            () =>
-              readCached(source.account, source.folder, {
-                before_uid: null,
-                limit: PAGE_SIZE,
-              }),
-            READ_TIMEOUT,
-            this.lifetime.signal,
-          );
-          return { source, outcome };
-        }),
-      );
+      const cachedResults = await mapBounded(sources, LIST_CONCURRENCY, async (source) => {
+        const outcome = await read(() =>
+          readCached(source.account, source.folder, {
+            before_uid: null,
+            limit: PAGE_SIZE,
+          }),
+        );
+        return { source, outcome };
+      });
       if (generation !== this.generation || sequence !== this.listSequence) return;
       const cachedRows: MailRow[] = [];
       const cachedCursors: Record<string, number | null> = {};
@@ -741,28 +744,19 @@ export class MailStore {
       this.listState = this.rows.length ? this.listState : "loading";
       if (this.listState !== "ready") this.listState = "loading";
     }
-    const results = await Promise.all(
-      sources.map(async (source) => {
-        if (query) {
-          const outcome = await callMail(
-            () => commands.mailSearch(source.account, source.folder, query),
-            READ_TIMEOUT,
-            this.lifetime.signal,
-          );
-          return { source, outcome, page: null };
-        }
-        const outcome = await callMail(
-          () =>
-            commands.mailMessages(source.account, source.folder, {
-              before_uid: null,
-              limit: PAGE_SIZE,
-            }),
-          READ_TIMEOUT,
-          this.lifetime.signal,
-        );
-        return { source, outcome, page: true };
-      }),
-    );
+    const results = await mapBounded(sources, LIST_CONCURRENCY, async (source) => {
+      if (query) {
+        const outcome = await read(() => commands.mailSearch(source.account, source.folder, query));
+        return { source, outcome, page: null };
+      }
+      const outcome = await read(() =>
+        commands.mailMessages(source.account, source.folder, {
+          before_uid: null,
+          limit: PAGE_SIZE,
+        }),
+      );
+      return { source, outcome, page: true };
+    });
     // A newer request (a click, an event, a keystroke) outranks this answer.
     if (generation !== this.generation || sequence !== this.listSequence) return;
     this.refreshing = false;
@@ -778,8 +772,10 @@ export class MailStore {
       if (!outcome.ok) {
         failure ??= outcome.error;
         // A search the server could not answer keeps the saved hits of its account.
+        // Only an unreachable server makes them "offline" (T-760): a busy or
+        // refused source is a partial result, said by `listError`.
         const saved = localHits.get(key) ?? [];
-        if (saved.length > 0) cached = true;
+        if (saved.length > 0 && unreachable(outcome.error)) cached = true;
         rows.push(...saved);
         continue;
       }
@@ -796,8 +792,12 @@ export class MailStore {
       }
     }
     if (succeeded === 0 && hasCachedRows) {
-      this.fromCache = true;
-      if (unreachable(failure)) this.cut = true;
+      // The saved rows stay; they are "offline" only when the server could
+      // not be reached, otherwise the failure is said as it is (T-760).
+      const offline = unreachable(failure);
+      this.fromCache = offline;
+      if (offline) this.cut = true;
+      this.listError = offline ? null : failure;
       this.listState = "ready";
       return;
     }
@@ -1305,7 +1305,9 @@ export class MailStore {
    * What an action applies to, in this order: (1) more than one conversation
    * chosen: all their rows; (2) a given conversation: its rows; (3) exactly one
    * conversation chosen, even when another is open: its rows; (4) otherwise the
-   * open conversation's rows, or none. A chosen key no longer in the list is ignored.
+   * open conversation's rows; (5) otherwise the stored draft open in the
+   * compose pane, when the list shows it (T-765); or none. A chosen key no
+   * longer in the list is ignored.
    */
   actionRows(fallback?: MailThread): MailRow[] {
     const chosen = this.threads.filter((thread) => this.selected.has(thread.key));
@@ -1316,7 +1318,25 @@ export class MailStore {
     const open = openKey
       ? this.threads.find((thread) => thread.rows.some((row) => row.key === openKey))
       : undefined;
-    return open ? [...open.rows] : [];
+    return open ? [...open.rows] : this.composeDraftRows();
+  }
+
+  /**
+   * The list's row of the draft being written in the compose pane: a draft
+   * opened from Drafts (T-743) is not open in the reading pane, yet Delete,
+   * Move and the other list actions still apply to it (T-765). Its saves
+   * replace it under a new number, so it is found by its Message-ID.
+   */
+  composeDraftRows(): MailRow[] {
+    const compose = this.compose;
+    const id = compose?.draftMessageId;
+    if (!compose || !id) return [];
+    return this.rows.filter(
+      (row) =>
+        row.account === compose.account &&
+        row.message.message_id === id &&
+        this.isDrafts(row.account, row.folder),
+    );
   }
 
   // Folders (T-357) -----------------------------------------------------------
@@ -1495,6 +1515,10 @@ export class MailStore {
     this.markPending(rows, true);
     let allOk = true;
     const unconfirmed: MailRow[] = [];
+    // The draft being written, when it is among the rows (T-765).
+    const draftKeys = this.composeDraftRows().map((row) => row.key);
+    const writing = this.compose;
+    let draftGone = false;
     for (const group of this.grouped(rows)) {
       const outcome = await callMail(
         () =>
@@ -1514,11 +1538,15 @@ export class MailStore {
         else this.failedAction("delete", outcome.error);
         continue;
       }
+      draftGone ||= group.rows.some((row) => draftKeys.includes(row.key));
       this.patchRows(group.rows, () => null);
     }
     this.markPending(rows, false);
     if (unconfirmed.length) this.permanentDelete = unconfirmed;
     if (allOk) this.clearSelection();
+    // The pane of a deleted draft closes without storing it again (T-765):
+    // the server already removed it, so nothing is saved or deleted twice.
+    if (draftGone && writing && this.compose === writing) this.releaseCompose();
     return allOk;
   }
 

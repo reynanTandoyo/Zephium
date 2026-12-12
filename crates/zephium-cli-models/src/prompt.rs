@@ -238,23 +238,59 @@ fn call_id() -> String {
     )
 }
 
+/// An answer object the model wrote as text (T-766): `text` is that object,
+/// bare or in a code fence, with a string `"text"`. What follows the object
+/// is dropped when it is blank or repeats the object's own text; other
+/// words after a real envelope (only `"text"` and `"calls"` keys) are kept
+/// after its text. Anything else is not an envelope and stays as written.
+pub(crate) fn envelope_in_text(text: &str) -> Option<Map<String, Value>> {
+    let mut body = text.trim();
+    if let Some(fenced) = body.strip_prefix("```") {
+        let (_, inner) = fenced.split_once('\n')?;
+        let inner = inner.trim_end();
+        body = inner.strip_suffix("```").unwrap_or(inner).trim();
+    }
+    if !body.starts_with('{') {
+        return None;
+    }
+    let mut values = serde_json::Deserializer::from_str(body).into_iter::<Value>();
+    let Some(Ok(Value::Object(mut object))) = values.next() else {
+        return None;
+    };
+    let inner = object.get("text")?.as_str()?.to_owned();
+    let rest = body.get(values.byte_offset()..)?.trim();
+    if rest.is_empty() || rest == inner.trim() {
+        return Some(object);
+    }
+    let envelope =
+        object.contains_key("calls") && object.keys().all(|key| key == "text" || key == "calls");
+    if !envelope {
+        return None;
+    }
+    let joined = if inner.trim().is_empty() {
+        rest.to_owned()
+    } else {
+        format!("{}\n\n{rest}", inner.trim_end())
+    };
+    object.insert("text".to_owned(), Value::String(joined));
+    Some(object)
+}
+
 /// Reads the structured answer into checked text and calls.
 pub(crate) fn parse(answer: &Value, request: &WorkModelRequest) -> Result<Answer, WorkModelError> {
     let names = offered(request)?;
     let object = answer.as_object().ok_or(WorkModelError::Protocol)?;
-    // Some models (seen with agy) put the whole answer object, as JSON text,
-    // into `text`. Read that inner object instead when it is the only content.
+    // Some models (seen with agy, and Claude Code Haiku, T-766) put the whole
+    // answer object, as JSON text, into `text`. Read that inner object instead.
     if let Some(Value::String(text)) = object.get("text") {
         let calls_empty = match object.get("calls") {
             None | Some(Value::Null) => true,
             Some(Value::Array(calls)) => calls.is_empty(),
             Some(_) => false,
         };
-        if calls_empty && text.trim_start().starts_with('{') {
-            if let Ok(inner @ Value::Object(_)) = serde_json::from_str::<Value>(text.trim()) {
-                if inner.get("text").is_some_and(Value::is_string) {
-                    return parse(&inner, request);
-                }
+        if calls_empty {
+            if let Some(inner) = envelope_in_text(text) {
+                return parse(&Value::Object(inner), request);
             }
         }
     }
@@ -453,6 +489,11 @@ pub(crate) mod tests {
         // Ordinary text that merely looks like JSON stays as it is.
         let plain = parse(&json!({"text": "{\"a\": 1}"}), &auto).unwrap();
         assert_eq!(plain.text, "{\"a\": 1}");
+        let example = "{\"text\": \"hi\", \"lang\": \"en\"} is an example object.";
+        assert_eq!(
+            parse(&json!({ "text": example }), &auto).unwrap().text,
+            example
+        );
         for bad in [
             json!("text"),
             json!({"text": 5}),
@@ -496,5 +537,64 @@ pub(crate) mod tests {
             parse(&json!({"text": "ok"}), &text_only).unwrap().text,
             "ok"
         );
+    }
+
+    /// T-766: the reply shapes seen in Ask Zephium with Claude Code Haiku.
+    #[test]
+    fn an_envelope_written_as_text_is_read_and_never_kept_as_text() {
+        let auto = request(&["search"], WorkModelToolChoice::Auto);
+        let text_of = |text: &str| {
+            parse(&json!({"text": text, "calls": []}), &auto)
+                .unwrap()
+                .text
+        };
+        // The short reply, envelope followed by its text again.
+        assert_eq!(text_of(r#"{"text": "OK", "calls": []}OK"#), "OK");
+        assert_eq!(text_of("{\"text\": \"OK\", \"calls\": []}\n\nOK\n"), "OK");
+        // The long reply that was only the raw envelope.
+        let long = "Line one.\n\n- \"quoted\" point\n- Caf\u{e9} \u{1f600}\n\nDone.";
+        let envelope = json!({"text": long, "calls": []}).to_string();
+        assert_eq!(text_of(&envelope), long);
+        assert_eq!(text_of(&format!("  {envelope}  ")), long);
+        // In a code fence.
+        assert_eq!(
+            text_of(&format!("```json\n{envelope}\n```")),
+            long,
+            "fenced"
+        );
+        assert_eq!(text_of(&format!("```\n{envelope}\n```\n")), long);
+        // Words after a real envelope are kept after its text.
+        assert_eq!(
+            text_of(r#"{"text": "OK", "calls": []} Anything else?"#),
+            "OK\n\nAnything else?"
+        );
+        // Nested twice still comes out as the text.
+        let twice = json!({"text": envelope, "calls": []}).to_string();
+        assert_eq!(text_of(&twice), long);
+        // A call inside the written envelope is checked like any other.
+        let called = parse(
+            &json!({"text": "{\"text\": \"\", \"calls\": [{\"name\": \"search\", \"arguments\": {\"q\": \"a\"}}]}"}),
+            &auto,
+        )
+        .unwrap();
+        assert_eq!(called.calls[0].name, "search");
+        assert_eq!(
+            parse(
+                &json!({"text": "{\"text\": \"\", \"calls\": [{\"name\": \"rm\", \"arguments\": {}}]}"}),
+                &auto
+            )
+            .err(),
+            Some(WorkModelError::Protocol)
+        );
+        // Malformed or partial envelopes are not read as one.
+        for raw in [
+            r#"{"text": "OK", "calls": []"#,
+            r#"{"text": 5, "calls": []}"#,
+            "```json\n",
+            "```",
+            r#"{"calls": []}"#,
+        ] {
+            assert_eq!(envelope_in_text(raw), None, "{raw}");
+        }
     }
 }

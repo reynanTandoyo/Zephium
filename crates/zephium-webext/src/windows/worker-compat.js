@@ -66,6 +66,124 @@
   };
 })();
 
+// Fork (T-769): WebView2 answers `windows.create` with no usable Window. On
+// Windows Zephium opens an extension page asked for in a new window as an
+// ordinary tab (T-650), and the native result is undefined or an error, so a
+// password manager's passkey popout (Bitwarden reads `.id` to follow it) lost
+// its session before the page could connect. Resolve with the window of the tab
+// this request opened, matched by its exact URL; never by arrival order.
+(() => {
+  const windows = chrome.windows;
+  const tabs = chrome.tabs;
+  const runtime = chrome.runtime;
+  if (!windows?.create || !tabs?.onCreated || !tabs.onUpdated || !runtime) return;
+  const create = windows.create;
+  // Long enough for a new tab's controller to start, short enough that a
+  // caller whose window never appears still gets the native answer.
+  const WAIT_MS = 8000;
+  // A matched tab whose native callback never arrives still settles.
+  const GRACE_MS = 1000;
+  const pending = [];
+  const normalize = value => {
+    if (typeof value !== 'string' || !value) return null;
+    try { return new URL(value, runtime.getURL('/')).href; } catch { return null; }
+  };
+  const withoutFragment = href => href.split('#')[0];
+  const requestedUrl = properties => {
+    const url = properties?.url;
+    return normalize(Array.isArray(url) ? (url.length === 1 ? url[0] : null) : url);
+  };
+  const match = (tab, url) => {
+    if (!url || !Number.isInteger(tab?.id) || !Number.isInteger(tab.windowId)) return;
+    const candidates = pending.filter(request => !request.tab);
+    const request = candidates.find(request => request.url === url) ||
+      candidates.find(request => withoutFragment(request.url) === withoutFragment(url));
+    if (request) {
+      request.tab = tab;
+      request.matched();
+    }
+  };
+  const onCreated = tab => match(tab, normalize(tab?.pendingUrl || tab?.url));
+  const onUpdated = (tabId, change, tab) => {
+    if (typeof change?.url === 'string' && tab?.id === tabId) match(tab, normalize(change.url));
+  };
+  const windowOf = (tab, properties) => ({
+    id: tab.windowId, focused: properties?.focused !== false, incognito: tab.incognito === true,
+    alwaysOnTop: false, state: 'normal', type: 'normal', tabs: [tab]
+  });
+  windows.create = function (properties, callback) {
+    if (typeof properties === 'function' && callback === undefined) {
+      callback = properties;
+      properties = undefined;
+    }
+    const url = requestedUrl(properties);
+    if (!url) return Reflect.apply(create, this, typeof callback === 'function' ? [properties, callback] : [properties]);
+    const promise = new Promise((resolve, reject) => {
+      const request = {url, tab: null, native: undefined, nativeDone: false, error: null, matched: null};
+      let settled = false, grace = null;
+      const remove = () => {
+        clearTimeout(timer);
+        if (grace !== null) clearTimeout(grace);
+        const index = pending.indexOf(request);
+        if (index !== -1) pending.splice(index, 1);
+        if (!pending.length) {
+          tabs.onCreated.removeListener(onCreated);
+          tabs.onUpdated.removeListener(onUpdated);
+        }
+      };
+      const settle = () => {
+        if (settled) return;
+        settled = true;
+        remove();
+        if (request.tab) resolve(windowOf(request.tab, properties));
+        else if (request.error) reject(request.error);
+        else resolve(request.native);
+      };
+      request.matched = () => {
+        if (request.nativeDone) settle();
+        else if (grace === null) grace = setTimeout(() => settle(), GRACE_MS);
+      };
+      const timer = setTimeout(settle, WAIT_MS);
+      if (!pending.length) {
+        tabs.onCreated.addListener(onCreated);
+        tabs.onUpdated.addListener(onUpdated);
+      }
+      pending.push(request);
+      try {
+        Reflect.apply(create, this, [properties, created => {
+          const error = runtime.lastError;
+          request.nativeDone = true;
+          if (error) request.error = new Error(error.message);
+          else request.native = created;
+          // A real Window wins; otherwise wait for the tab it opened.
+          if (!error && Number.isInteger(created?.id)) {
+            request.tab = null;
+            settle();
+          } else if (request.tab) {
+            settle();
+          }
+        }]);
+      } catch (error) {
+        settled = true;
+        remove();
+        reject(error);
+      }
+    });
+    if (typeof callback !== 'function') return promise;
+    promise.then(callback, error => {
+      // Match the callback API's synchronous lastError lifetime.
+      const descriptor = Object.getOwnPropertyDescriptor(runtime, 'lastError');
+      try {
+        Object.defineProperty(runtime, 'lastError', {configurable: true, value: {message: error.message}});
+        callback();
+      } finally {
+        if (descriptor) Object.defineProperty(runtime, 'lastError', descriptor);
+        else delete runtime.lastError;
+      }
+    });
+  };
+})();
+
 // The host relays an explicit toolbar click through our own extension page.
 // Native listeners stay registered so any future native action route still works.
 (() => {

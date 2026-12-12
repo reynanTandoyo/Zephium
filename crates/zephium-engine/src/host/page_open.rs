@@ -168,6 +168,10 @@ impl EngineHost {
                         url: url.to_owned(),
                     },
                 );
+                // Fork (T-769): the page asked for this window and got it, as
+                // a tab; its opener must not also report a blocked pop-up.
+                note_opened_as_shell_tab();
+                eprintln!("extensions: an extension page asked for a window opens as a tab");
                 return NewWindowResponse::Deny;
             }
         }
@@ -412,9 +416,37 @@ pub(super) fn extension_page_opens_as_shell_tab(url: &str) -> bool {
         .is_some_and(|url| zephium_core::navigation::extension_document_id(&url).is_some())
 }
 
+thread_local! {
+    /// Fork (T-769): set while a native new-window request is answered by
+    /// opening its extension page as a Shell tab. The request is denied to
+    /// WebView2, but nothing was blocked.
+    static OPENED_AS_SHELL_TAB: Cell<bool> = const { Cell::new(false) };
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn note_opened_as_shell_tab() {
+    OPENED_AS_SHELL_TAB.with(|opened| opened.set(true));
+}
+
+/// Fork (T-769): whether the native request just answered opened its page as a
+/// Shell tab; reading clears it, so each request is judged on its own.
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+pub(super) fn take_opened_as_shell_tab() -> bool {
+    OPENED_AS_SHELL_TAB.with(|opened| opened.replace(false))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_opened_as_a_shell_tab_is_reported_once_and_not_as_blocked() {
+        assert!(!take_opened_as_shell_tab());
+        note_opened_as_shell_tab();
+        assert!(take_opened_as_shell_tab());
+        // The next request, denied for its own reasons, is a blocked pop-up.
+        assert!(!take_opened_as_shell_tab());
+    }
 
     #[test]
     fn extension_pages_open_as_shell_tabs_and_web_pages_do_not() {

@@ -1495,3 +1495,186 @@ test("an encrypted draft is taken up encrypted, and one that did not open is lef
   );
   store.dispose();
 });
+
+// T-760: a search over every account is not "offline" while the servers answer.
+
+const { LIST_CONCURRENCY } = await import("../fan-out");
+
+test("a search everywhere keeps at most a few reads in flight (T-760)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  let inFlight = 0;
+  let most = 0;
+  host.search.mockImplementation(async () => {
+    inFlight += 1;
+    most = Math.max(most, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    inFlight -= 1;
+    return { status: "ok" as const, data: [] as MailMessageV1[] };
+  });
+  store.searchAll = true;
+  await store.search("QA");
+  expect(host.search).toHaveBeenCalledTimes(8);
+  expect(most).toBeLessThanOrEqual(LIST_CONCURRENCY);
+  store.dispose();
+});
+
+test("a busy answer is retried, so an online search everywhere is not offline (T-760)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  host.searchCached.mockImplementation((id?: string | null, path?: string | null) =>
+    id === "a1" && path === "Sent" ? saved(5) : saved(),
+  );
+  let busy = true;
+  host.search.mockImplementation((id: string, path: string) => {
+    if (id === "a1" && path === "Sent" && busy) {
+      busy = false;
+      return err("busy");
+    }
+    return ok(id === "a1" && path === "Sent" ? [message(5)] : []);
+  });
+  store.searchAll = true;
+  await store.search("QA");
+  const sent = host.search.mock.calls.filter((call) => call[0] === "a1" && call[1] === "Sent");
+  expect(sent).toHaveLength(2);
+  expect(uids(store)).toEqual([5]);
+  expect(store.fromCache).toBe(false);
+  expect(store.offline).toBe(false);
+  expect(store.listError).toBeNull();
+  store.dispose();
+});
+
+test("a source that fails while others answer is a partial result, not offline (T-760)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  host.searchCached.mockImplementation((id?: string | null, path?: string | null) =>
+    id === "a2" && path === "INBOX" ? saved(7) : saved(),
+  );
+  host.search.mockImplementation((id: string, path: string) => {
+    if (id === "a2" && path === "INBOX") return err("server_rejected");
+    return ok(id === "a1" && path === "INBOX" ? [message(3)] : []);
+  });
+  store.searchAll = true;
+  await store.search("QA");
+  // The failed source keeps its saved hits; the others are the server's.
+  expect(uids(store)).toEqual([3, 7]);
+  expect(store.listState).toBe("ready");
+  expect(store.fromCache).toBe(false);
+  expect(store.offline).toBe(false);
+  expect(store.listError).toBe("server_rejected");
+  store.dispose();
+});
+
+test("a source that cannot reach its server in a mixed search still says offline (T-760)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  host.searchCached.mockImplementation((id?: string | null, path?: string | null) =>
+    id === "a2" && path === "INBOX" ? saved(7) : saved(),
+  );
+  host.search.mockImplementation((id: string, path: string) =>
+    id === "a2" ? err("offline") : ok(path === "INBOX" ? [message(3)] : []),
+  );
+  store.searchAll = true;
+  await store.search("QA");
+  expect(uids(store)).toEqual([3, 7]);
+  expect(store.fromCache).toBe(true);
+  store.dispose();
+});
+
+test("saved hits with every server refusing are not offline either (T-760)", async () => {
+  twoAccounts();
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "INBOX");
+  host.searchCached.mockReturnValue(saved(5));
+  host.search.mockReturnValue(err("auth_failed"));
+  await store.search("invoice");
+  expect(uids(store)).toEqual([5]);
+  expect(store.listState).toBe("ready");
+  expect(store.fromCache).toBe(false);
+  expect(store.offline).toBe(false);
+  expect(store.listError).toBe("auth_failed");
+  store.dispose();
+});
+
+// T-765: a draft taken up in the compose pane can still be deleted from the list.
+
+async function draftOpenInCompose() {
+  host.accounts.mockReturnValue(ok([account("a1")]));
+  host.folders.mockReturnValue(
+    ok([folder("INBOX", "inbox"), folder("Drafts", "drafts"), folder("Trash", "trash")]),
+  );
+  const stored = message(5, { message_id: "<d1@example.com>", subject: "Plan" });
+  host.messages.mockImplementation((_id: string, path: string) =>
+    page(path === "Drafts" ? [stored] : []),
+  );
+  const store = new MailStore();
+  await store.start();
+  await store.select("a1", "Drafts");
+  const row = store.rows[0]!;
+  host.message.mockReturnValueOnce(
+    ok({
+      header: stored,
+      reply_to: [],
+      text: "Draft text",
+      html: null,
+      truncated: false,
+      attachments: [],
+      inline_images: [],
+      invitations: [],
+    }),
+  );
+  expect(await store.resumeDraft(row)).toBe(true);
+  return { store, row };
+}
+
+test("the draft open in compose is what the list actions act on with nothing chosen (T-765)", async () => {
+  const { store, row } = await draftOpenInCompose();
+  store.clearSelection();
+  expect(store.open).toBeNull();
+  expect(store.actionRows().map((r) => r.key)).toEqual([row.key]);
+  // With no draft being written, nothing is acted on.
+  store.releaseCompose();
+  expect(store.actionRows()).toEqual([]);
+  store.dispose();
+});
+
+test("deleting the draft open in compose removes it on the server and closes the pane unsaved (T-765)", async () => {
+  const { store, row } = await draftOpenInCompose();
+  host.del.mockReturnValueOnce(ok(null));
+  // An edit that was not stored yet: the delete wins, nothing is saved again.
+  store.compose!.text = "Draft text, edited";
+  store.compose!.edited();
+  expect(await store.remove(store.actionRows())).toBe(true);
+  expect(host.del).toHaveBeenCalledExactlyOnceWith("a1", "Drafts", [5], false);
+  expect(store.rows.some((r) => r.key === row.key)).toBe(false);
+  expect(store.compose).toBeNull();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(host.saveDraft).not.toHaveBeenCalled();
+  store.dispose();
+});
+
+test("a refused draft delete keeps the draft and its compose pane (T-765)", async () => {
+  const { store, row } = await draftOpenInCompose();
+  const compose = store.compose;
+  host.del.mockReturnValueOnce(err("server_rejected"));
+  expect(await store.remove([row])).toBe(false);
+  expect(store.notice).toEqual({ action: "delete", error: "server_rejected" });
+  expect(store.rows.some((r) => r.key === row.key)).toBe(true);
+  expect(store.compose).toBe(compose);
+  store.dispose();
+});
+
+test("deleting another message leaves the draft being written alone (T-765)", async () => {
+  const { store } = await draftOpenInCompose();
+  const compose = store.compose;
+  const other = { key: "a1/INBOX/9", account: "a1", folder: "INBOX", message: message(9) };
+  host.del.mockReturnValueOnce(ok(null));
+  expect(await store.remove([other])).toBe(true);
+  expect(store.compose).toBe(compose);
+  store.dispose();
+});

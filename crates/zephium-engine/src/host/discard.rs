@@ -264,6 +264,13 @@ fn queue_windows_final(
     }
 }
 
+/// One log line when a hidden page asked to sleep stays loaded, naming the
+/// reason only, never the page (T-772). The shell asks again only after its
+/// retry pause, so this is at most a line per page every few minutes.
+fn note_discard_kept(reason: impl std::fmt::Display) {
+    eprintln!("discard: a hidden page stays loaded ({reason})");
+}
+
 fn renderer_report_allows_discard(result: &str) -> bool {
     // Safe means the primitive mask contains only the ready bit, optionally
     // with the informational muted-playback bit. Reject every alternate
@@ -786,6 +793,36 @@ impl EngineHost {
             && idle.get()
     }
 
+    /// Why a hidden page may not be discarded on Windows, if it may not: the
+    /// same checks as `windows_replay_allows` and the native state, named so
+    /// the log says which one keeps tabs loaded (T-772). No address is named.
+    #[cfg(target_os = "windows")]
+    fn windows_discard_veto(&self, id: ItemId, url: &str) -> Option<&'static str> {
+        let Some(view) = self.views.get(&id) else {
+            return Some("no view");
+        };
+        if !view.replay_safety.engine_get {
+            return Some("opened by the page");
+        }
+        if view.replay_safety.unsafe_history.get() {
+            return Some("history not reloadable");
+        }
+        let Some(witness) = view.request_witness.as_ref() else {
+            return Some("no load record");
+        };
+        if !witness.allows_replay(url) {
+            return Some("load not reloadable");
+        }
+        if !crate::platform::imp::discard_history_allows(view, witness.has_owned_blank_bootstrap())
+        {
+            return Some("back or forward history");
+        }
+        if !self.native_owned_state_allows_discard(id) {
+            return Some("browser-held state");
+        }
+        None
+    }
+
     #[cfg(target_os = "windows")]
     fn windows_replay_allows(&self, id: ItemId, url: &str) -> bool {
         self.views.get(&id).is_some_and(|view| {
@@ -934,6 +971,7 @@ impl EngineHost {
             }
             if std::time::Instant::now() >= lease.deadline {
                 lease.settled = true;
+                note_discard_kept("no answer in time");
                 view.event_permit.emit(
                     &self.sink,
                     EngineEvent::DiscardSafety {
@@ -957,9 +995,10 @@ impl EngineHost {
             return;
         }
         #[cfg(target_os = "windows")]
-        if !self.windows_replay_allows(id, &view.navigation.committed_snapshot().unwrap().1)
-            || !self.native_owned_state_allows_discard(id)
+        if let Some(reason) =
+            self.windows_discard_veto(id, &view.navigation.committed_snapshot().unwrap().1)
         {
+            note_discard_kept(reason);
             view.event_permit.emit(
                 &self.sink,
                 EngineEvent::DiscardSafety {
@@ -1012,6 +1051,13 @@ impl EngineHost {
                     );
                 });
                 return;
+            }
+            if !renderer_safe {
+                // Only the bootstrap's own number is repeated, never other text.
+                match result.parse::<u16>() {
+                    Ok(mask) => note_discard_kept(format_args!("page state {mask}")),
+                    Err(_) => note_discard_kept("page state unreadable"),
+                }
             }
             let report = RendererReport {
                 safe: renderer_safe,

@@ -26,6 +26,15 @@
     oncancel: () => void;
   } = $props();
 
+  let root: HTMLElement | undefined = $state();
+  // It loads after its panel took focus, so it takes over a focus that still rests on
+  // the panel around it; focus the person moved elsewhere stays where it is.
+  $effect(() => {
+    const active = document.activeElement;
+    if (!root || root.contains(active) || !(active instanceof HTMLElement)) return;
+    if (active.contains(root)) root.querySelector<HTMLElement>("button:not([disabled])")?.focus();
+  });
+
   const question = $derived(
     action === "edit"
       ? m.calendar_scope_edit()
@@ -35,7 +44,7 @@
   );
 </script>
 
-<section class="scope" aria-label={question}>
+<section class="scope" aria-label={question} bind:this={root}>
   <h2>{question}</h2>
   {#if fault}<p class="error" role="alert">{faultText(fault)}</p>{/if}
   <div class="actions">

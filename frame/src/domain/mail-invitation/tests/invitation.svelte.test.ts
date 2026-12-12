@@ -162,7 +162,12 @@ test("loading reads the part, parses it with the account's own address and the F
   );
   const card = await loaded();
   expect(host.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 7, 2);
-  expect(host.parse).toHaveBeenCalledWith("QkVHSU4=", ["me@example.com"], ["boss@example.com"]);
+  expect(host.parse).toHaveBeenCalledWith("QkVHSU4=", ["me@example.com"], ["boss@example.com"], {
+    account: "acc-1",
+    folder: "INBOX",
+    uid: 7,
+    part: 2,
+  });
   expect(card.state).toBe("ready");
   expect(card.calendars.map((c) => c.id)).toEqual(["cal-1", "cal-g", "cal-m"]);
   expect(card.chosen).toBe("cal-1");
@@ -243,6 +248,26 @@ test("a spoofed organizer is never answered, applied or sent anything", async ()
   expect(host.respond).not.toHaveBeenCalled();
   expect(host.applyCancel).not.toHaveBeenCalled();
   expect(host.send).not.toHaveBeenCalled();
+});
+
+test("a Google group calendar invitation is believed only when the backend verified it (T-749)", async () => {
+  calendars();
+  const group = {
+    email: "c_0123@group.calendar.google.com",
+    name: "Appointments",
+    partstat: "accepted" as const,
+  };
+  const owner = source({ from: [{ name: "Owner", email: "owner@gmail.com" }] });
+  const signed = await loaded(invitation({ organizer: group, sender_verified: true }), owner);
+  expect(signed.check).toEqual({ ok: true });
+  expect(signed.mayRespond).toBe(true);
+  signed.dispose();
+  const unsigned = await loaded(invitation({ organizer: group }), owner);
+  expect(unsigned.check).toMatchObject({ ok: false, reason: "organizer" });
+  expect(unsigned.mayRespond).toBe(false);
+  expect(await unsigned.respond("accept")).toBe(false);
+  expect(host.respond).not.toHaveBeenCalled();
+  unsigned.dispose();
 });
 
 test("a reply addressed anywhere but the organizer is not sent", async () => {

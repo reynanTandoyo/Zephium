@@ -8,6 +8,7 @@
   import * as m from "$shared/i18n/messages";
   import { Cancel01Icon } from "@hugeicons/core-free-icons";
   import { tabFallbackIcon } from "../lib/tab-icon";
+  import { tabAsleep } from "../lib/tab-asleep";
   import type { TabView } from "$shared/ipc/bindings";
   import FavIcon from "$shared/ui/FavIcon";
   import { favicons } from "$domain/favicons";
@@ -65,9 +66,10 @@
   // A tab with no page yet is a different thing from a page whose site simply
   // supplies no icon, and the row should say which.
   let fallback = $derived(tabFallbackIcon(tab.content));
-  // A page the engine has let go of. The current tab is never drawn this way:
-  // it is the one in front, so whatever else is said of it, it is not asleep.
-  let asleep = $derived(tab.availability?.state === "sleeping" && !active);
+  // A page the engine has let go of or frozen. The current tab is never drawn
+  // this way: it is the one in front, so whatever else is said of it, it is
+  // not asleep.
+  let asleep = $derived(tabAsleep(tab, active));
   let indent = $derived(grouped ? 8 : 8 + Math.min(depth, 8) * 13);
 
   let labelEl = $state<HTMLSpanElement | null>(null);

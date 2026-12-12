@@ -63,15 +63,15 @@
   import { firstWeekday } from "$domain/time";
   import AgendaList from "./AgendaList.svelte";
   import CalendarList from "./CalendarList.svelte";
+  import CalendarTitle from "./CalendarTitle.svelte";
   import EventDetails from "./EventDetails.svelte";
   import EventSearch from "./EventSearch.svelte";
   import EventEditor from "./EventEditor.svelte";
   import GoToDate from "./GoToDate.svelte";
   import MiniMonth from "./MiniMonth.svelte";
   import MonthGrid from "./MonthGrid.svelte";
-  import ScopeChoice from "./ScopeChoice.svelte";
   import TimeGrid, { type Placeholder } from "./TimeGrid.svelte";
-  import { faultText, viewTitle } from "../lib/format";
+  import { faultText, viewTitles } from "../lib/format";
   import { withUniqueIds } from "../lib/keys";
 
   let { onopenaccounts: _onopenaccounts }: { onopenaccounts?: () => void } = $props();
@@ -244,7 +244,7 @@
     wasOpen = kind !== null;
   });
 
-  const title = $derived(viewTitle(view, days, anchor));
+  const titles = $derived(viewTitles(view, days, anchor));
   const viewOptions = $derived([
     { value: "day", label: m.calendar_view_day() },
     { value: "days", label: m.calendar_view_days({ count: dayCount }) },
@@ -720,7 +720,7 @@
       <IconButton icon={ArrowLeft01Icon} label={m.calendar_previous()} onclick={() => step(-1)} />
       <IconButton icon={ArrowRight01Icon} label={m.calendar_next()} onclick={() => step(1)} />
       <GoToDate {anchor} bind:open={goingTo} ongo={go} />
-      <h1>{title}</h1>
+      <CalendarTitle forms={titles} />
       <span class="status" role="status">{loading ? m.calendar_loading() : (fileNote ?? "")}</span>
       <EventSearch />
       <SegmentedControl
@@ -918,14 +918,23 @@
             />
           {/key}
         {:else if panel.kind === "scope"}
-          <ScopeChoice
-            action={panel.action}
-            canThis={panel.event.occurrence.recurrence_id !== null}
-            pending={calendar.busy() !== null}
-            fault={panelFault}
-            onchoose={choose}
-            oncancel={close}
-          />
+          {@const scope = panel}
+          <!-- Asked only for a repeating event's change, so it loads when first asked. -->
+          <LazyView
+            loader={() => import("./ScopeChoice.svelte")}
+            loadingLabel={m.calendar_loading()}
+            failureLabel={m.calendar_load_failed()}
+            retryLabel={m.calendar_retry()}
+          >
+            {#snippet children(ScopeChoice)}<ScopeChoice
+                action={scope.action}
+                canThis={scope.event.occurrence.recurrence_id !== null}
+                pending={calendar.busy() !== null}
+                fault={panelFault}
+                onchoose={choose}
+                oncancel={close}
+              />{/snippet}
+          </LazyView>
         {:else if panel.kind === "look"}
           {#if lookEntry}
             {@const entry = lookEntry}
@@ -1016,17 +1025,6 @@
     align-items: center;
     gap: 8px;
     padding: 12px 16px;
-  }
-
-  h1 {
-    flex: 1;
-    min-inline-size: 0;
-    margin: 0 8px;
-    overflow: hidden;
-    font-size: var(--text-title);
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .status {

@@ -75,6 +75,8 @@ export class ComposeSession {
   attachments = $state.raw<readonly ComposeAttachment[]>([]);
   state = $state<ComposeState>("editing");
   failure = $state<MailFailure | null>(null);
+  /** The {@link failure} came from saving the draft, not from sending (T-764). */
+  failedSave = $state(false);
   problem = $state<ComposeProblem | null>(null);
   invalid = $state<readonly string[]>([]);
   /** The draft was stored on the server's Drafts folder since the last edit. */
@@ -99,7 +101,7 @@ export class ComposeSession {
   /** The last automatic save did not reach the server; a manual save still can. */
   autosaveFailed = $state(false);
   /** The Message-ID of the copy in Drafts, replaced by the next save and removed after sending. */
-  private draftId: string | null = null;
+  private draftId = $state<string | null>(null);
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly inReplyTo: string | null;
   private readonly references: string[];
@@ -137,6 +139,11 @@ export class ComposeSession {
   /** A copy of this message is stored in the Drafts folder. */
   get stored() {
     return this.draftId !== null;
+  }
+
+  /** The Message-ID of the copy in Drafts, or null: the list row it is (T-765). */
+  get draftMessageId(): string | null {
+    return this.draftId;
   }
 
   /** Any edit means the stored draft is out of date; a quiet pause stores it again. */
@@ -342,6 +349,8 @@ export class ComposeSession {
       }
       this.state = "failed";
       this.failure = outcome.error;
+      this.failedSave = true;
+      this.unknownOutcome = false;
       return false;
     }
     if (!quiet) this.state = "editing";
@@ -426,6 +435,7 @@ export class ComposeSession {
     if (!outcome.ok) {
       this.state = "failed";
       this.failure = outcome.error;
+      this.failedSave = false;
       return false;
     }
     this.state = "scheduled";
@@ -464,6 +474,7 @@ export class ComposeSession {
     if (!outcome.ok) {
       this.state = "failed";
       this.failure = outcome.error;
+      this.failedSave = false;
       this.unknownOutcome = outcome.error === "timeout";
       return false;
     }

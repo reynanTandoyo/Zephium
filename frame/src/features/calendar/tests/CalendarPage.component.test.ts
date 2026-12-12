@@ -1161,9 +1161,10 @@ test("go to date moves the view to the chosen day (T-720)", async () => {
   await dialog.getByLabelText("Date", { exact: true }).fill("2031-03-14");
   await dialog.getByRole("button", { name: "Go" }).click();
   await expect.element(dialog).not.toBeInTheDocument();
+  // The title's full form is its name; a narrow toolbar may show a shorter one (T-761).
   await expect
     .element(screen.getByRole("heading", { level: 1 }))
-    .toHaveTextContent(/14.*2031|2031.*14/u);
+    .toHaveAccessibleName(/14.*2031|2031.*14/u);
 });
 
 const personal: CalendarV1 = {
@@ -1411,4 +1412,42 @@ test("the Calendar toolbar has no Print button; printing is not offered here (DE
   );
   expect(names).toContain("New event");
   expect(names).not.toContain("Print");
+});
+
+// T-761: the week title read '7 – 13 Dec 2…' beside the open editor. It now shows a whole
+// form that fits, and switching views changes the words without moving a control (DEC-022).
+test("the week title stays whole beside the editor and a view switch moves no control", async () => {
+  await page.viewport(1280, 800);
+  calendar.setView("week");
+  calendar.setAnchor(new Date(2026, 11, 9));
+  const screen = await render(CalendarPage);
+  screen.container.style.cssText = "inline-size:1200px;block-size:760px";
+  await screen.getByRole("button", { name: "New event" }).first().click();
+  await expect.element(screen.getByRole("form", { name: "New event" })).toBeVisible();
+  const toolbar = screen.container.querySelector<HTMLElement>(".toolbar")!;
+  const heading = () => toolbar.querySelector<HTMLElement>("h1")!;
+  const loading = toolbar.querySelector<HTMLElement>(".status")!;
+  await expect.poll(() => loading.textContent).toBe("");
+  await expect.poll(() => heading().textContent).toMatch(/7.*13/u);
+  // Whole, not cut with an ellipsis; the full range stays its name.
+  expect(heading().scrollWidth).toBeLessThanOrEqual(heading().clientWidth);
+  expect(heading().getAttribute("aria-label")).toMatch(/7.*13.*2026/u);
+
+  const controls = () =>
+    [...toolbar.children]
+      .filter((child) => !child.classList.contains("calendar-title"))
+      .map((child) => {
+        const box = child.getBoundingClientRect();
+        return [Math.round(box.left), Math.round(box.top)];
+      });
+  const before = controls();
+  await screen.getByRole("radio", { name: "Month" }).click();
+  await expect.poll(() => heading().getAttribute("aria-label")).toMatch(/December 2026/u);
+  await expect.poll(() => loading.textContent).toBe("");
+  expect(heading().scrollWidth).toBeLessThanOrEqual(heading().clientWidth);
+  expect(controls()).toEqual(before);
+  await screen.getByRole("radio", { name: "Week" }).click();
+  await expect.poll(() => heading().getAttribute("aria-label")).toMatch(/7.*13/u);
+  await expect.poll(() => loading.textContent).toBe("");
+  expect(controls()).toEqual(before);
 });

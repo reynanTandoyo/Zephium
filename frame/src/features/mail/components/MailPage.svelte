@@ -68,7 +68,6 @@
   import { tooltip } from "$shared/ui/Tooltip";
   import { AddAccountForm } from "$features/accounts";
   import ComposePane from "./ComposePane.svelte";
-  import { printMessage } from "../lib/print";
   import { laterChoices, localInputValue } from "../lib/send-later";
   import FolderTree from "./FolderTree.svelte";
   // The small name/confirm card loads on first use (bundle budget); it floats
@@ -374,14 +373,28 @@
     }
   }
 
+  /** Shortcuts that act on the chosen rows and open nothing (T-765). */
+  const ROW_ACTIONS: readonly MailShortcut[] = [
+    "toggle_read",
+    "toggle_flag",
+    "archive",
+    "junk",
+    "delete",
+  ];
+  const inMessageList = (target: EventTarget | null) =>
+    target instanceof Element && target.closest(".listcol [role=listbox]") !== null;
+
   function onkeydown(event: KeyboardEvent) {
     // The source dialog and a folder prompt keep their own keys; the message keys wait.
-    if (store.view !== "mail" || store.compose || sourceView || folderAsk || searchAsk || snoozeAsk)
-      return;
+    if (store.view !== "mail" || sourceView || folderAsk || searchAsk || snoozeAsk) return;
     // An open menu (Move, Ask AI) keeps its own arrows, letters and Enter.
     if (event.target instanceof Element && event.target.closest("[role=menu]")) return;
     const action = shortcutFor(event);
     if (!action) return;
+    // While a message is being written the keys wait, except the actions on the
+    // chosen rows from a row of the list: a draft opened from Drafts can be
+    // deleted with the Delete key, as any other message (T-765).
+    if (store.compose && !(ROW_ACTIONS.includes(action) && inMessageList(event.target))) return;
     event.preventDefault();
     act(action);
   }
@@ -448,7 +461,8 @@
     if (store.open?.row.key !== target.key || store.open.state !== "ready") return;
     await tick();
     const pane = document.querySelector<HTMLElement>("[data-mail-reading]");
-    if (pane) printMessage(pane);
+    // Printing loads its part on first use: few open Mail to print (budget, batch16).
+    if (pane) (await import("../lib/print")).printMessage(pane);
   }
 
   /** What an event made from a message says (T-713): who wrote it, when, and its text. */
@@ -1365,6 +1379,24 @@
   /* Printing one message (T-709, lib/print.ts): only its copy reaches paper. */
   :global([data-mail-print]) {
     display: none;
+
+    /* Ink on white paper whatever the theme (T-767): the copy's own styles
+       read these tokens, so a dark theme's light text does not print grey.
+       Even the faintest text (the header labels) stays near black: a mid
+       grey comes out light on paper. */
+    --color-text: var(--gray-950);
+    --color-label-secondary: var(--gray-800);
+    --color-muted: var(--gray-750);
+    --color-faint: var(--gray-700);
+    --color-border: var(--gray-300);
+    --color-surface: var(--gray-0);
+    --color-raised: var(--gray-0);
+    --color-fill: transparent;
+    --color-field: transparent;
+
+    color-scheme: light;
+    color: var(--color-text);
+    background: var(--gray-0);
   }
 
   @media print {
@@ -1382,8 +1414,12 @@
 
     :global(html[data-mail-printing] [data-mail-print]) {
       display: block;
-      color: CanvasText;
-      background: Canvas;
+
+      /* The page has no margin while a message prints (lib/print.ts), so the
+         browser draws no header or footer; this padding is the margin, on
+         every page. */
+      padding: 14mm 16mm;
+      box-decoration-break: clone;
     }
 
     :global([data-mail-print] .pane) {

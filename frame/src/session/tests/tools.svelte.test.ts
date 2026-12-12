@@ -18,6 +18,8 @@ vi.mock("$domain/surface", () => ({
 }));
 vi.mock("../sidebar-mode.svelte", () => ({ setPanelExtent: host.extent }));
 vi.mock("$shared/ipc/native-events", () => ({ events: { uiCommand: { listen: host.listen } } }));
+/** The tools land after the announcement has reached every listener (T-762). */
+const landed = () => new Promise<void>((resolve) => queueMicrotask(resolve));
 beforeEach(() => {
   vi.resetModules();
   vi.resetAllMocks();
@@ -198,6 +200,7 @@ it("docking returns to Browse and opens the tool in the column", async () => {
   expect(tools.activeTool()).toBeNull();
   host.page = null;
   host.listener?.({ payload: "browser.return" });
+  await landed();
   expect(tools.activeTool()).toBe("downloads");
   expect(tools.overPage()).toBe(false);
   expect(host.extent).toHaveBeenLastCalledWith(336);
@@ -213,6 +216,7 @@ it.each(["mail", "calendar", "work"])(
     tools.dock("history");
     // The page is not read back when the mode is announced, so a late projection does not matter.
     host.listener?.({ payload: `browser.${mode}` });
+    await landed();
     expect(tools.activeTool()).toBe("history");
     expect(tools.overPage()).toBe(true);
     expect(host.extent).toHaveBeenLastCalledWith(0);
@@ -227,6 +231,7 @@ it("Tasks docked to Work stands in Work's own panel, not as a sheet", async () =
   host.page = "tasks";
   tools.dock("tasks");
   host.listener?.({ payload: "browser.work" });
+  await landed();
   expect(tools.activeTool()).toBe("tasks");
   expect(tools.overPage()).toBe(false);
   tools.dispose();
@@ -240,6 +245,7 @@ it("a failed return does not open the tool later", async () => {
   host.listener?.({ payload: "browser.return-failed" });
   host.listener?.({ payload: "browser.mail" });
   host.listener?.({ payload: "browser.return" });
+  await landed();
   expect(tools.activeTool()).toBeNull();
   tools.dispose();
 });
@@ -251,6 +257,79 @@ it("a queued dock is dropped when another page is asked for instead", async () =
   tools.dock("downloads");
   host.listener?.({ payload: "browser.settings" });
   host.listener?.({ payload: "browser.calendar" });
+  await landed();
   expect(tools.activeTool()).toBeNull();
   tools.dispose();
+});
+
+// T-762: the tools listener starts before the surface's, and the surface's flushSync runs
+// pending effects before it records the page. A tool placed while the announcement is still
+// being delivered is seen by the sidebar on the page being left and closed.
+it.each(["mail", "calendar", "work"])(
+  "a docked tool lands on %s only after the announcement has reached every listener",
+  async (mode) => {
+    const tools = await import("../tools.svelte");
+    await tools.init();
+    host.page = "notes";
+    tools.dock("notes");
+    host.listener?.({ payload: `browser.${mode}` });
+    // Still inside the dispatch: the surface has not recorded the page yet.
+    expect(tools.activeTool()).toBeNull();
+    host.page = mode;
+    await landed();
+    expect(tools.activeTool()).toBe("notes");
+    expect(tools.overPage()).toBe(true);
+    tools.dispose();
+  },
+);
+
+it("a tool asked for from a page lands in Browse without asking for Browse again", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "settings";
+  tools.open("notes");
+  expect(host.open).toHaveBeenCalledOnce();
+  // The surface's listener has not yet seen the return when this one runs.
+  host.listener?.({ payload: "browser.return" });
+  host.page = null;
+  await landed();
+  expect(tools.activeTool()).toBe("notes");
+  expect(tools.overPage()).toBe(false);
+  expect(host.open).toHaveBeenCalledOnce();
+  tools.dispose();
+});
+
+it("closing the tool before a dock lands keeps it closed", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "tasks";
+  tools.dock("tasks");
+  host.listener?.({ payload: "browser.calendar" });
+  tools.close();
+  await landed();
+  expect(tools.activeTool()).toBeNull();
+  tools.dispose();
+});
+
+it("a page announced in the same dispatch drops a dock still landing", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "time";
+  tools.dock("time");
+  host.listener?.({ payload: "browser.mail" });
+  host.listener?.({ payload: "browser.settings" });
+  await landed();
+  expect(tools.activeTool()).toBeNull();
+  tools.dispose();
+});
+
+it("a dock landing after disposal does nothing", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.page = "history";
+  tools.dock("history");
+  host.listener?.({ payload: "browser.calendar" });
+  tools.dispose();
+  await landed();
+  expect(tools.activeTool()).toBeNull();
 });

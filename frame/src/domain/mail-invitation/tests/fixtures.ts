@@ -29,6 +29,7 @@ export function invitation(over: Partial<CalendarInvitationV1> = {}): CalendarIn
     can_respond: true,
     existing: null,
     suggested_calendar: "cal-1",
+    sender_verified: false,
     ...over,
   };
 }

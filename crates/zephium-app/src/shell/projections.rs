@@ -554,12 +554,19 @@ impl Shell {
                 )
             });
         }
-        view.availability = self.capacity_presentation(id).or_else(|| {
-            (!tab.has_view()
-                && tab.url.is_some()
-                && tab.content == zephium_core::item::TabContent::Web)
-                .then_some(zephium_ipc::TabAvailability::Sleeping)
-        });
+        view.availability = self
+            .capacity_presentation(id)
+            .or_else(|| {
+                (!tab.has_view()
+                    && tab.url.is_some()
+                    && tab.content == zephium_core::item::TabContent::Web)
+                    .then_some(zephium_ipc::TabAvailability::Sleeping)
+            })
+            // Fork (DEC-080): frozen in place of an unload, still asleep.
+            .or_else(|| {
+                self.shows_frozen(id)
+                    .then_some(zephium_ipc::TabAvailability::Frozen)
+            });
         view
     }
 

@@ -801,6 +801,71 @@ fn a_reply_is_believed_only_from_the_attendee_it_speaks_for() {
     assert!(!inv.sender_matches(&[]));
 }
 
+/// Google, for an event on the sender's secondary calendar "Appointments":
+/// the organizer is the calendar, the mail comes from its owner (T-749).
+fn google_group(method: &str) -> String {
+    google(method).replace(
+        "ORGANIZER;CN=Dana:mailto:dana@gmail.example",
+        "ORGANIZER;CN=Appointments:mailto:c_0123abcd@group.calendar.google.com",
+    )
+}
+
+#[test]
+fn a_google_group_calendar_invitation_is_believed_only_when_google_vouches_for_it() {
+    let own = own();
+    for method in ["REQUEST", "CANCEL"] {
+        let inv = parsed(&google_group(method));
+        assert!(inv.google_group_calendar_organizer());
+        // The From is the owner's address, never the calendar's.
+        assert!(!inv.sender_matches(&addresses(&["dana@gmail.example"])));
+        // Signed by google.com and addressed to the user (case, mailto).
+        assert!(inv.vouched_by_google(&addresses(&["ANN@example.com"]), &own));
+        assert!(inv.vouched_by_google(
+            &addresses(&["x@example.net", "mailto:ann@example.com"]),
+            &own
+        ));
+        // A genuine Google message to someone else, replayed: refused.
+        assert!(!inv.vouched_by_google(&addresses(&["zed@example.net"]), &own));
+        assert!(!inv.vouched_by_google(&[], &own));
+        assert!(!inv.vouched_by_google(&addresses(&["ann@example.com"]), &[]));
+    }
+}
+
+#[test]
+fn google_vouches_for_nothing_but_its_group_calendars() {
+    let own = own();
+    let to_me = addresses(&["ann@example.com"]);
+    // An ordinary organizer: the From check alone decides.
+    assert!(!parsed(&google("REQUEST")).vouched_by_google(&to_me, &own));
+    // Look-alike calendar domains and empty local parts.
+    for organizer in [
+        "mailto:c_1@group.calendar.google.com.evil.example",
+        "mailto:c_1@evilgroup.calendar.google.com",
+        "mailto:c_1@calendar.google.com",
+        "mailto:@group.calendar.google.com",
+        "mailto:c_1@group.calendar.google.co",
+    ] {
+        let text = google("REQUEST").replace("mailto:dana@gmail.example", organizer);
+        let inv = parsed(&text);
+        assert!(!inv.google_group_calendar_organizer(), "{organizer}");
+        assert!(!inv.vouched_by_google(&to_me, &own), "{organizer}");
+    }
+    // A reply or a counter speaks for an attendee, not the calendar.
+    for method in ["REPLY", "COUNTER"] {
+        let mut inv = parsed(&google_group("REQUEST"));
+        inv.method = if method == "REPLY" {
+            ItipMethod::Reply
+        } else {
+            ItipMethod::Counter
+        };
+        assert!(!inv.vouched_by_google(&to_me, &own), "{method}");
+    }
+    // No organizer at all.
+    let mut inv = parsed(&google_group("REQUEST"));
+    inv.event.organizer = None;
+    assert!(!inv.vouched_by_google(&to_me, &own));
+}
+
 #[test]
 fn an_object_without_organizer_or_attendee_is_never_believed() {
     let mut inv = parsed(&outlook(0, "20260110T080000Z", "REQUEST"));

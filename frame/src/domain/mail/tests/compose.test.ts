@@ -207,6 +207,23 @@ test("saving a draft marks it saved until the next edit, and refuses invalid rec
   expect(host.save).toHaveBeenCalledTimes(1);
 });
 
+test("a refused draft save is reported as not saved, and a later send failure as not sent", async () => {
+  const compose = session();
+  host.save.mockReturnValueOnce(err("missing_key"));
+  expect(await compose.saveDraft()).toBe(false);
+  expect(compose.state).toBe("failed");
+  expect(compose.failure).toBe("missing_key");
+  expect(compose.failedSave).toBe(true);
+  host.send.mockReturnValueOnce(err("missing_key"));
+  expect(await compose.send()).toBe(false);
+  expect(compose.failedSave).toBe(false);
+  // A quiet (automatic) save that fails leaves the visible failure alone.
+  host.save.mockReturnValueOnce(err("missing_key"));
+  expect(await compose.saveDraft({ quiet: true })).toBe(false);
+  expect(compose.failedSave).toBe(false);
+  expect(compose.autosaveFailed).toBe(true);
+});
+
 test("changing From swaps the signature; attachments are capped and removable", async () => {
   const compose = session();
   compose.setAccount("a2");

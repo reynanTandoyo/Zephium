@@ -1201,8 +1201,6 @@ impl EngineHost {
             raw_window_handle::RawWindowHandle::Win32(handle) => handle.hwnd.get(),
             _ => 0,
         };
-        #[cfg(target_os = "windows")]
-        let navigation_app_link = app_link.clone();
         let mut builder = builder
             .with_bounds(to_wry(bounds))
             // Construction itself may enter a native message loop. On
@@ -1244,16 +1242,9 @@ impl EngineHost {
                 zephium_core::blocker::PageActivity::shared().note_navigation();
                 let admitted = navigation_permit.allows_navigation(&target)
                     && policy_navigation.admits_target(&target);
-                // WebView2 may ask here before LaunchingExternalUriScheme; the
-                // shared one-per-second limit keeps that to one request.
-                #[cfg(target_os = "windows")]
-                if !admitted {
-                    navigation_app_link(
-                        &target,
-                        false,
-                        zephium_core::navigation::AppLinkSource::Page,
-                    );
-                }
+                // A refused app link of the top document is reported by
+                // route_external_uris, which reads WebView2's gesture flag
+                // that this callback never sees (fork, T-768).
                 // WebView2 asks only about top-level loads here; WebKit asks
                 // about frames too, so focus is checked for it below, where
                 // the main frame is known.
@@ -1531,6 +1522,7 @@ impl EngineHost {
                     report_blocked();
                     return wry::NewWindowResponse::Deny;
                 };
+                let _ = super::page_open::take_opened_as_shell_tab();
                 let response = super::dispatch::try_open_native_tab(
                     source.get(),
                     &permit,
@@ -1539,7 +1531,11 @@ impl EngineHost {
                     features,
                     clicked,
                 );
-                if matches!(response, wry::NewWindowResponse::Deny) {
+                // Fork (T-769): an extension page opened as a Shell tab was
+                // not blocked, although WebView2's own window was denied.
+                if matches!(response, wry::NewWindowResponse::Deny)
+                    && !super::page_open::take_opened_as_shell_tab()
+                {
                     report_blocked();
                 }
                 response
@@ -2356,8 +2352,8 @@ impl EngineHost {
         {
             let link = app_link.clone();
             if let Err(error) =
-                security_policy.route_external_uris(move |uri, user_gesture, initiator| {
-                    link(uri, user_gesture, webview2_app_link_source(initiator));
+                security_policy.route_external_uris(move |uri, user_gesture, source| {
+                    link(uri, user_gesture, webview2_uri_source(source));
                 })
             {
                 eprintln!("security: content WebView2 app-link routing failed: {error}");
@@ -3417,6 +3413,20 @@ fn webview2_app_link_source(origin: Option<&str>) -> zephium_core::navigation::A
         .and_then(|origin| url::Url::parse(origin).ok())
         .and_then(|origin| zephium_core::permissions::PageOrigin::from_url(&origin).ok())
         .map_or(AppLinkSource::Unknown, AppLinkSource::Frame)
+}
+
+/// Who asked, from where WebView2 reported the link: the tab's own top-level
+/// document speaks for the tab (fork, T-768).
+#[cfg(target_os = "windows")]
+fn webview2_uri_source(
+    source: crate::platform::imp::ExternalUriSource<'_>,
+) -> zephium_core::navigation::AppLinkSource {
+    match source {
+        crate::platform::imp::ExternalUriSource::TopDocument => {
+            zephium_core::navigation::AppLinkSource::Page
+        }
+        crate::platform::imp::ExternalUriSource::Origin(origin) => webview2_app_link_source(origin),
+    }
 }
 
 /// The origin of the document the view has committed, if any.

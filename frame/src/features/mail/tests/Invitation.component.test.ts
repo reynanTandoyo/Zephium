@@ -84,6 +84,7 @@ function invitation(over: Partial<CalendarInvitationV1> = {}): CalendarInvitatio
     can_respond: true,
     existing: null,
     suggested_calendar: "cal-1",
+    sender_verified: false,
     ...over,
   };
 }
@@ -170,7 +171,12 @@ test("the card shows what, when, where, who and the state of your own copy", asy
   await expect.element(page.getByText("Ann", { exact: true })).toBeVisible();
   await expect.element(page.getByText("Declined", { exact: true })).toBeVisible();
   await expect.element(page.getByText("(you)")).toBeVisible();
-  expect(native.parse).toHaveBeenCalledWith("QkVHSU4=", ["me@example.com"], ["boss@example.com"]);
+  expect(native.parse).toHaveBeenCalledWith("QkVHSU4=", ["me@example.com"], ["boss@example.com"], {
+    account: "acc-1",
+    folder: "INBOX",
+    uid: 7,
+    part: 1,
+  });
 });
 
 test("nothing is sent until Accept is pressed; then the calendar is answered and the reply is sent", async () => {
@@ -205,6 +211,39 @@ test("a spoofed organizer shows the card read-only with a warning and no buttons
   await expect.element(page.getByRole("button", { name: "Decline" })).not.toBeInTheDocument();
   expect(native.respond).not.toHaveBeenCalled();
   expect(native.send).not.toHaveBeenCalled();
+});
+
+test("a Google group calendar invitation that Google signed can be answered (T-749)", async () => {
+  setup(
+    invitation({
+      organizer: {
+        email: "c_0123@group.calendar.google.com",
+        name: "Appointments",
+        partstat: "accepted",
+      },
+      sender_verified: true,
+    }),
+  );
+  // Google sends it From the calendar owner's own address.
+  render(InvitationList, { sources: [source("owner@gmail.com")] });
+  await expect.element(page.getByRole("heading", { name: "Quarterly planning" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Accept" })).toBeVisible();
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a Google group calendar invitation without Google's signature stays not verified", async () => {
+  setup(
+    invitation({
+      organizer: {
+        email: "c_0123@group.calendar.google.com",
+        name: "Appointments",
+        partstat: "accepted",
+      },
+    }),
+  );
+  render(InvitationList, { sources: [source("owner@gmail.com")] });
+  await expect.element(page.getByRole("alert")).toHaveTextContent(/Not verified/u);
+  await expect.element(page.getByRole("button", { name: "Accept" })).not.toBeInTheDocument();
 });
 
 test("with no writable calendar, accepting is off and the card says why", async () => {
@@ -337,7 +376,12 @@ test("a message with an invitation part shows the card above its body", async ()
   await page.getByRole("button", { name: /Subject 1/u }).click();
   await expect.element(page.getByRole("heading", { name: "Quarterly planning" })).toBeVisible();
   expect(native.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 1, 1);
-  expect(native.parse).toHaveBeenCalledWith("QkVHSU4=", ["me@example.com"], ["boss@example.com"]);
+  expect(native.parse).toHaveBeenCalledWith("QkVHSU4=", ["me@example.com"], ["boss@example.com"], {
+    account: "acc-1",
+    folder: "INBOX",
+    uid: 1,
+    part: 1,
+  });
 });
 
 test("a message with two events shows two cards", async () => {
@@ -424,5 +468,6 @@ test("an alias is passed as an own address", async () => {
     "QkVHSU4=",
     ["me@example.com", "team@example.com"],
     ["boss@example.com"],
+    { account: "acc-1", folder: "INBOX", uid: 1, part: 1 },
   );
 });

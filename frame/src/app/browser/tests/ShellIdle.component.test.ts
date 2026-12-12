@@ -7,6 +7,7 @@ import { wakeupCounter } from "$shared/testing/idle";
 import { tabs } from "$domain/tabs";
 import { surface } from "$domain/surface";
 import Shell from "../Shell.svelte";
+import * as launch from "$session/motion.svelte";
 import { loadSettings } from "$features/settings";
 
 vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"));
@@ -51,6 +52,10 @@ function day(count: number) {
 test.each(["browse", "settings"] as const)(
   "the window at rest on %s wakes for nothing",
   async (where) => {
+    // Native shows the window, as BrowserApp admits it. Left unshown, the
+    // launch's fallback lets the held rows rise 8px at whatever moment it
+    // fires, and a row sliding under a resting pointer is a wake of its own.
+    launch.reveal();
     await surface.init();
     await tabs.init();
     emitNativeEvent("itemsChanged", day(60));

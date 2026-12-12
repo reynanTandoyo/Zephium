@@ -533,7 +533,8 @@ async fn saves_a_draft_with_its_blind_recipients() {
 /// A keyring with only the sender's own OpenPGP key (when `own`), whose
 /// "encryption" never writes the text it was given (T-751).
 struct OwnKeyCrypto {
-    own: bool,
+    /// The own key is in the keyring; it may appear while the engine runs.
+    own: std::sync::atomic::AtomicBool,
     encrypted: Mutex<Vec<(Vec<String>, Option<String>)>>,
 }
 
@@ -590,7 +591,7 @@ impl zephium_mail::crypto::Crypto for OwnKeyCrypto {
         protocol: Protocol,
         _secret: bool,
     ) -> std::result::Result<Vec<Key>, CryptoProblem> {
-        Ok(if self.own {
+        Ok(if self.own.load(Ordering::SeqCst) {
             vec![Key {
                 protocol,
                 fingerprint: OWN_FINGERPRINT.into(),
@@ -635,7 +636,7 @@ fn encrypted_draft(sign: bool) -> Draft {
 async fn a_draft_set_to_encrypt_is_stored_encrypted_to_the_sender_only() {
     let rig = rig();
     let crypto = Arc::new(OwnKeyCrypto {
-        own: true,
+        own: true.into(),
         encrypted: Mutex::new(Vec::new()),
     });
     let engine = rig.engine.with_crypto(crypto.clone());
@@ -668,7 +669,7 @@ async fn a_draft_set_to_encrypt_is_stored_encrypted_to_the_sender_only() {
 async fn a_draft_set_to_encrypt_without_an_own_key_is_not_stored_at_all() {
     let rig = rig();
     let engine = rig.engine.with_crypto(Arc::new(OwnKeyCrypto {
-        own: false,
+        own: false.into(),
         encrypted: Mutex::new(Vec::new()),
     }));
     assert_eq!(
@@ -679,6 +680,51 @@ async fn a_draft_set_to_encrypt_without_an_own_key_is_not_stored_at_all() {
         MailError::MissingKey
     );
     assert!(rig.server.state.lock().unwrap().folders[2].msgs.is_empty());
+}
+
+/// A key made while Zephium runs is found at the next save and send: the
+/// keyring is read again each time, never kept from an earlier look (T-764).
+#[tokio::test]
+async fn a_key_added_while_running_is_used_at_the_next_save_and_send() {
+    let rig = rig();
+    let crypto = Arc::new(OwnKeyCrypto {
+        own: false.into(),
+        encrypted: Mutex::new(Vec::new()),
+    });
+    let engine = rig.engine.with_crypto(crypto.clone());
+    let to_self = Draft {
+        to: vec![addr("me@example.com")],
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        ..encrypted_draft(true)
+    };
+    assert_eq!(
+        engine
+            .save_draft(&account(true), &to_self, None)
+            .await
+            .unwrap_err(),
+        MailError::MissingKey
+    );
+    assert_eq!(
+        engine.send(&account(true), &to_self).await.unwrap_err(),
+        MailError::MissingKey
+    );
+    crypto.own.store(true, Ordering::SeqCst);
+    engine
+        .save_draft(&account(true), &to_self, None)
+        .await
+        .unwrap();
+    engine.send(&account(true), &to_self).await.unwrap();
+    assert_eq!(
+        *crypto.encrypted.lock().unwrap(),
+        vec![
+            (vec![OWN_FINGERPRINT.to_owned()], None),
+            (
+                vec![OWN_FINGERPRINT.to_owned()],
+                Some(OWN_FINGERPRINT.to_owned())
+            )
+        ]
+    );
 }
 
 #[tokio::test]

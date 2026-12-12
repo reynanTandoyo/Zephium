@@ -52,6 +52,35 @@
   let open = $state(false);
   let root = $state<HTMLElement>();
 
+  /*
+   * The limit Rust sends is the compaction point: the setting, at most 85% of
+   * the model's window. The popup names it and the model's whole window apart,
+   * so the point is not read as the model's limit (T-774). The window comes
+   * from the model list; 0 when unknown, and then only the point is shown.
+   */
+  const modelId = $derived(session.status?.model?.id ?? null);
+  let modelWindow = $state(0);
+  $effect(() => {
+    const id = modelId;
+    // Asked again as the popup opens and closes, so a corrected window shows.
+    void open;
+    let current = true;
+    void session.modelWindow(id).then((tokens) => {
+      if (current) modelWindow = tokens;
+    });
+    return () => {
+      current = false;
+    };
+  });
+  const size = $derived(formatCompactTokens(modelWindow));
+  const headline = $derived(
+    !known
+      ? "—"
+      : context.estimate
+        ? m.ask2_context_pop_used_about({ used })
+        : m.ask2_context_pop_used({ used }),
+  );
+
   $effect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -135,7 +164,7 @@
       <div class="pop-head">{m.ask2_context_label()}</div>
       <div class="pop-summary">
         <span class="pop-pct">{percent}%</span>
-        <span class="pop-of">{known ? `${used} / ${limit}` : "—"}</span>
+        <span class="pop-of">{headline}</span>
       </div>
       <div class="bar-track" aria-hidden="true">
         <div class="bar-fill" style:inline-size="{percent}%"></div>
@@ -144,14 +173,24 @@
         <div class="pop-rows">
           <div class="pop-row">
             <span class="pop-dot used" aria-hidden="true"></span>
-            <span class="pop-key">{context.estimate ? "~" : ""}Used</span>
+            <span class="pop-key">{context.estimate ? "~" : ""}{m.ask2_context_row_used()}</span>
             <span class="pop-val">{used}</span>
           </div>
           <div class="pop-row">
             <span class="pop-dot free" aria-hidden="true"></span>
-            <span class="pop-key">Free</span>
+            <span class="pop-key">{m.ask2_context_row_free()}</span>
             <span class="pop-val">{free}</span>
           </div>
+        </div>
+      {/if}
+      {#if known || modelWindow > 0}
+        <div class="pop-limits">
+          {#if known}
+            <p class="pop-limit" data-limit="compaction">{m.ask2_context_compacts_at({ limit })}</p>
+          {/if}
+          {#if modelWindow > 0}
+            <p class="pop-limit" data-limit="window">{m.ask2_context_model_window({ size })}</p>
+          {/if}
         </div>
       {/if}
       {#if context.compacting || context.checkpoint}
@@ -162,15 +201,20 @@
 </div>
 
 <style>
+  /* A fixed slot: the ring and Compact never shrink, however long the model,
+     effort and mode words beside them are (T-758). The bar's free space sits
+     before it, so it stays beside the model chip. */
   .meter {
-    position: relative;
     display: flex;
+    flex: none;
     align-items: center;
-    justify-content: flex-end;
     gap: 2px;
-    flex: 1 1 0;
-    min-inline-size: 0;
+    margin-inline-start: auto;
     block-size: 28px;
+  }
+
+  .meter > * {
+    flex: none;
   }
 
   /* The control is the circle: its corner, hover fill and focus ring all follow
@@ -243,9 +287,12 @@
     transition: stroke-dashoffset var(--motion-base) var(--ease-out);
   }
 
+  /* Placed against the composer (Composer.svelte), not the ring: above it and
+     flush with its right edge, so the popover never leaves the panel however
+     far left the ring sits in the bar (DEC-048). */
   .popover {
     position: absolute;
-    inset-block-end: calc(100% + 48px);
+    inset-block-end: calc(100% + 6px);
     inset-inline-end: 0;
     z-index: 40;
     display: flex;
@@ -332,6 +379,19 @@
   .pop-val {
     margin-inline-start: auto;
     color: var(--color-muted);
+  }
+
+  .pop-limits {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .pop-limit {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--text-label);
+    line-height: 1.3;
   }
 
   .pop-note {

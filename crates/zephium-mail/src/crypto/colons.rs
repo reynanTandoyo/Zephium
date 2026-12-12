@@ -256,6 +256,70 @@ uid:e::::1500000000::GHI::Gone <gone@example.org>::::::::::0:
         assert!(second.emails.is_empty(), "an expired user ID names nobody");
     }
 
+    /// Git for Windows' gpg 2.4.5 (keyboxd) for a key made with a one-day
+    /// expiry: ed25519 [SC] and a cv25519 [E] subkey that expire too (T-764).
+    const EXPIRING_SECRET: &str = "\
+sec:u:255:22:0E01DB0EEC3A2787:1797026254:1797112654::u:::scESC:::+::ed25519:::0:
+fpr:::::::::E2F0630FAA2A2A7F715D3C7D0E01DB0EEC3A2787:
+grp:::::::::5D1F272873738D00FC97C98416BE77BF291E0AA7:
+uid:u::::1797026254::CFF27A90603A6445ECFED2862F11EB9926979160::QA Test <QA@example.org>::::::::::0:
+ssb:u:255:18:06B3A2682881C344:1797026254:1797112654:::::e:::+::cv25519::
+fpr:::::::::267F1CD22F11AD44B4510B2206B3A2682881C344:
+grp:::::::::305FEF0F78FE9E5DEF8DEB68F9119D509193D159:
+";
+    const EXPIRING_PUBLIC: &str = "\
+tru::1:1797026076:1797112476:3:1:5
+pub:u:255:22:0E01DB0EEC3A2787:1797026254:1797112654::u:::scESC:::::ed25519:::0:
+fpr:::::::::E2F0630FAA2A2A7F715D3C7D0E01DB0EEC3A2787:
+uid:u::::1797026254::CFF27A90603A6445ECFED2862F11EB9926979160::QA Test <QA@example.org>::::::::::0:
+sub:u:255:18:06B3A2682881C344:1797026254:1797112654:::::e:::::cv25519::
+fpr:::::::::267F1CD22F11AD44B4510B2206B3A2682881C344:
+";
+
+    #[test]
+    fn a_key_with_an_expiry_is_valid_and_usable_until_then() {
+        for (listing, secret) in [(EXPIRING_SECRET, true), (EXPIRING_PUBLIC, false)] {
+            let keys = parse_keys(Protocol::OpenPgp, listing, false);
+            assert_eq!(keys.len(), 1, "{listing}");
+            let key = &keys[0];
+            assert_eq!(
+                key.fingerprint, "E2F0630FAA2A2A7F715D3C7D0E01DB0EEC3A2787",
+                "the primary's fingerprint, not the subkey's"
+            );
+            assert_eq!(key.secret, secret);
+            assert_eq!(key.emails, vec!["qa@example.org"]);
+            assert_eq!(
+                (key.state, key.validity),
+                (KeyState::Valid, Validity::Ultimate)
+            );
+            assert!(key.can_encrypt && key.can_sign);
+            assert_eq!(key.created, Some(1_797_026_254));
+            assert_eq!(key.expires, Some(1_797_112_654));
+        }
+        // Planned as the sender's own key for a signed and encrypted
+        // message to themselves, and for an encrypted draft (T-751).
+        let public = parse_keys(Protocol::OpenPgp, EXPIRING_PUBLIC, false);
+        let secret = parse_keys(Protocol::OpenPgp, EXPIRING_SECRET, true);
+        for sign in [true, false] {
+            let plan = super::super::keys::plan(
+                super::super::Protection {
+                    protocol: Protocol::OpenPgp,
+                    sign,
+                    encrypt: true,
+                },
+                &public,
+                &secret,
+                &["qa@example.org".into()],
+                &["qa@example.org".into()],
+                &[],
+                &std::collections::HashSet::new(),
+            );
+            assert!(plan.complete(), "{plan:?}");
+            assert_eq!(plan.recipients.len(), 1);
+            assert_eq!(plan.signer.is_some(), sign);
+        }
+    }
+
     #[test]
     fn a_gpgsm_listing_reads_iso_dates_and_alt_names() {
         let listing = "\

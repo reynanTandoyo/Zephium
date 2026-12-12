@@ -302,8 +302,11 @@
 <style>
   /* One soft plate: the lifted material of the sidebar's own field, rounded
      like a sheet, with a hairline and a breath of shadow so it stands on the
-     column rather than in it. */
+     column rather than in it. It anchors the context popover (ContextMeter),
+     which opens above it at its right edge, so it stays inside the panel
+     wherever the ring sits in the bar (DEC-048). */
   .composer {
+    position: relative;
     display: flex;
     flex: none;
     flex-direction: column;
@@ -487,14 +490,23 @@
   }
 
   /* The model reads as words, the effort a step quieter; it is a control
-     only under the pointer. */
+     only under the pointer. In the narrow bar the model and effort words give
+     way with an ellipsis (each has a tooltip), never the meter (T-758). */
   .model {
     display: flex;
+    flex: 0 1 auto;
     min-inline-size: 0;
     margin-inline-end: 2px;
   }
 
+  .bar .model :global(.picker-pair) {
+    gap: 2px;
+    min-inline-size: 0;
+  }
+
   .bar .model :global(.model-trigger) {
+    flex: 0 1 auto;
+    min-inline-size: 0;
     max-inline-size: 100%;
     block-size: 28px;
     margin: 0;
@@ -530,8 +542,25 @@
     color: var(--color-faint);
   }
 
-  .bar .model :global(.trigger-dot) {
-    margin-inline: 5px;
+  /* The effort has its own dropdown beside the chip, so the chip names only
+     the model: the level is not said twice (T-758). */
+  .bar .model :global(.model-trigger:not(.effort-trigger) .trigger-level) {
+    display: none;
+  }
+
+  .bar .model :global(.effort-trigger) {
+    padding-inline: 6px 5px;
+  }
+
+  .bar .model :global(.effort-trigger .trigger-level) {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bar .model :global(.effort-trigger svg) {
+    flex: none;
   }
 
   /* Mic, Send and Stop share one place and cross over in it. */

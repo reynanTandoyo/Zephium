@@ -114,6 +114,21 @@ fn listed(
     })
 }
 
+/// Fork (T-772): whether a saved entry could be the decision of a page the
+/// sleep gate asks about. A page's origin is read with the same
+/// `PageOrigin::from_url`, so an origin that is not a page origin (such as an
+/// extension's own `chrome-extension://` origin) matches no page, and a page
+/// whose origin cannot be read stays awake anyway; an entry that is neither
+/// allow nor deny decides nothing. One such entry once made the whole read
+/// unreadable, which kept every page of the profile awake for good.
+#[cfg(target_os = "windows")]
+fn could_name_a_page(origin: Option<&str>, state: COREWEBVIEW2_PERMISSION_STATE) -> bool {
+    decision(state).is_some()
+        && origin
+            .and_then(|origin| url::Url::parse(origin).ok())
+            .is_some_and(|url| PageOrigin::from_url(&url).is_ok())
+}
+
 #[cfg(any(target_os = "windows", test))]
 fn permission_read_limit(count: u32, complete: bool) -> Option<u32> {
     let max = zephium_core::permissions::MAX_SITE_PERMISSIONS as u32;
@@ -130,6 +145,72 @@ fn snapshot_entry<T>(complete: bool, known: bool, entry: Option<T>) -> Option<Op
         None
     } else {
         Some(entry)
+    }
+}
+
+/// Fork (T-772): the stage at which a complete snapshot (the sleep gate's
+/// read) answered nothing. Logged by stage only, never with an origin.
+#[cfg(any(target_os = "windows", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SnapshotUnreadable {
+    NoProfile,
+    CallRefused,
+    StatusError,
+    NoCollection,
+    NativeError,
+    TooManyEntries,
+    UnlistedEntry(i32),
+}
+
+#[cfg(any(target_os = "windows", test))]
+impl std::fmt::Display for SnapshotUnreadable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoProfile => f.write_str("no profile"),
+            Self::CallRefused => f.write_str("call refused"),
+            Self::StatusError => f.write_str("status error"),
+            Self::NoCollection => f.write_str("no collection"),
+            Self::NativeError => f.write_str("native read error"),
+            Self::TooManyEntries => f.write_str("too many entries"),
+            Self::UnlistedEntry(kind) => write!(f, "unlisted entry of known kind {kind}"),
+        }
+    }
+}
+
+/// Fork (T-772): the line to log for one profile's snapshot outcome, once
+/// per change: the same stage repeating every refresh stays quiet until a
+/// different outcome, a readable snapshot (`None`) included, occurs.
+#[cfg(any(target_os = "windows", test))]
+fn snapshot_note(
+    last: &mut std::collections::HashMap<ProfileId, SnapshotUnreadable>,
+    profile: ProfileId,
+    outcome: Option<SnapshotUnreadable>,
+) -> Option<String> {
+    let Some(reason) = outcome else {
+        last.remove(&profile);
+        return None;
+    };
+    if last.get(&profile) == Some(&reason) {
+        return None;
+    }
+    // Bounded: forgetting every note at worst repeats one line per profile.
+    if last.len() >= 64 && !last.contains_key(&profile) {
+        last.clear();
+    }
+    last.insert(profile, reason);
+    Some(format!("site-permissions: snapshot unreadable ({reason})"))
+}
+
+#[cfg(target_os = "windows")]
+fn note_snapshot(profile: ProfileId, outcome: Option<SnapshotUnreadable>) {
+    static LAST: std::sync::Mutex<
+        Option<std::collections::HashMap<ProfileId, SnapshotUnreadable>>,
+    > = std::sync::Mutex::new(None);
+    let mut last = LAST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(line) = snapshot_note(last.get_or_insert_with(Default::default), profile, outcome) {
+        eprintln!("{line}");
     }
 }
 
@@ -218,6 +299,9 @@ impl EngineHost {
             use std::cell::Cell;
             use std::rc::Rc;
             let Some((native, page)) = self.human_profile(profile, complete) else {
+                if complete {
+                    note_snapshot(profile, Some(SnapshotUnreadable::NoProfile));
+                }
                 return done(None);
             };
             let done = Self::after_answer(page, done);
@@ -228,35 +312,34 @@ impl EngineHost {
                     let Some(done) = callback.take() else {
                         return Ok(());
                     };
-                    let read = || -> windows::core::Result<Vec<SitePermission>> {
-                        status?;
-                        let invalid = || {
-                            windows::core::Error::from_hresult(
-                                windows::Win32::Foundation::E_INVALIDARG,
-                            )
-                        };
-                        let Some(settings) =
-                            snapshot_entry(complete, true, settings).ok_or_else(invalid)?
+                    // Fork (T-772): each refusal names its stage for the log.
+                    let failed = |_: windows::core::Error| SnapshotUnreadable::NativeError;
+                    let read = || -> Result<Vec<SitePermission>, SnapshotUnreadable> {
+                        status.map_err(|_| SnapshotUnreadable::StatusError)?;
+                        let Some(settings) = snapshot_entry(complete, true, settings)
+                            .ok_or(SnapshotUnreadable::NoCollection)?
                         else {
                             return Ok(Vec::new());
                         };
                         let mut count = 0;
                         // SAFETY: the collection is live for this callback.
-                        unsafe { settings.Count(&mut count)? };
+                        unsafe { settings.Count(&mut count) }.map_err(failed)?;
                         let mut entries = Vec::new();
                         // One past the cap, so the listing knows it is cut short.
-                        let limit = permission_read_limit(count, complete).ok_or_else(invalid)?;
+                        let limit = permission_read_limit(count, complete)
+                            .ok_or(SnapshotUnreadable::TooManyEntries)?;
                         for index in 0..limit {
                             // SAFETY: index is below the collection's Count.
-                            let setting = unsafe { settings.GetValueAtIndex(index)? };
+                            let setting =
+                                unsafe { settings.GetValueAtIndex(index) }.map_err(failed)?;
                             let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
                             let mut state = COREWEBVIEW2_PERMISSION_STATE::default();
                             let mut origin = windows::core::PWSTR::null();
                             // SAFETY: outputs are initialized and the string
                             // is freed by take_pwstr_bounded.
                             unsafe {
-                                setting.PermissionKind(&mut kind)?;
-                                setting.PermissionState(&mut state)?;
+                                setting.PermissionKind(&mut kind).map_err(failed)?;
+                                setting.PermissionState(&mut state).map_err(failed)?;
                             }
                             // SAFETY: native getter initializes its owned output;
                             // copy/free it even when the getter reports failure.
@@ -264,24 +347,35 @@ impl EngineHost {
                             let bound = zephium_core::permissions::MAX_PAGE_ORIGIN_BYTES + 1;
                             let origin =
                                 crate::platform::imp::take_pwstr_bounded(origin, bound, bound);
-                            received?;
+                            received.map_err(failed)?;
                             let entry = origin
                                 .as_deref()
                                 .and_then(|origin| listed(origin, kind, state));
+                            // Fork (T-772): only an entry that could name a
+                            // page's decision makes a complete read fail.
+                            let known = site_kind(kind).is_some()
+                                && could_name_a_page(origin.as_deref(), state);
                             entries.extend(
-                                snapshot_entry(complete, site_kind(kind).is_some(), entry)
-                                    .ok_or_else(invalid)?,
+                                snapshot_entry(complete, known, entry)
+                                    .ok_or(SnapshotUnreadable::UnlistedEntry(kind.0))?,
                             );
                         }
                         Ok(entries)
                     };
-                    done(read().ok());
+                    let read = read();
+                    if complete {
+                        note_snapshot(profile, read.as_ref().err().copied());
+                    }
+                    done(read.ok());
                     Ok(())
                 }),
             );
             // SAFETY: a live human profile on its owning apartment.
             if unsafe { native.GetNonDefaultPermissionSettings(&handler) }.is_err() {
                 if let Some(done) = slot.take() {
+                    if complete {
+                        note_snapshot(profile, Some(SnapshotUnreadable::CallRefused));
+                    }
                     done(None);
                 }
             }
@@ -369,6 +463,38 @@ mod tests {
         assert_eq!(decision(COREWEBVIEW2_PERMISSION_STATE_DEFAULT), None);
     }
 
+    // Fork (T-772): an extension's own notification entry once made the sleep
+    // gate's read unreadable, so no tab of the profile ever slept.
+    #[test]
+    fn only_an_entry_that_could_name_a_page_can_make_a_snapshot_unreadable() {
+        let allow = COREWEBVIEW2_PERMISSION_STATE_ALLOW;
+        assert!(could_name_a_page(Some("https://mail.example/"), allow));
+        assert!(could_name_a_page(
+            Some("https://mail.example/"),
+            COREWEBVIEW2_PERMISSION_STATE_DENY
+        ));
+        for origin in [
+            Some("chrome-extension://nngceckbapebfimnlniiiahkandclblb/"),
+            Some("file:///C:/"),
+            Some("not an origin"),
+            None,
+        ] {
+            assert!(!could_name_a_page(origin, allow), "{origin:?}");
+        }
+        assert!(!could_name_a_page(
+            Some("https://mail.example/"),
+            COREWEBVIEW2_PERMISSION_STATE_DEFAULT
+        ));
+        // Such an entry is left out of a complete read instead of failing it.
+        let extension = "chrome-extension://nngceckbapebfimnlniiiahkandclblb/";
+        let kind = COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS;
+        let known = site_kind(kind).is_some() && could_name_a_page(Some(extension), allow);
+        assert_eq!(
+            snapshot_entry(true, known, listed(extension, kind, allow)),
+            Some(None)
+        );
+    }
+
     #[test]
     fn listed_origins_are_canonical_and_default_states_are_left_out() {
         let entry = listed(
@@ -422,5 +548,65 @@ mod snapshot_tests {
         assert_eq!(snapshot_entry::<()>(false, true, None), Some(None));
         assert_eq!(snapshot_entry::<()>(true, false, None), Some(None));
         assert_eq!(snapshot_entry(true, true, Some(7)), Some(Some(7)));
+    }
+
+    // Fork (T-772)
+    #[test]
+    fn an_unreadable_snapshot_stage_is_logged_once_per_change() {
+        let mut last = std::collections::HashMap::new();
+        let (one, two) = (ProfileId::from(1), ProfileId::from(2));
+        let refused = Some(SnapshotUnreadable::CallRefused);
+        assert_eq!(
+            snapshot_note(&mut last, one, refused).as_deref(),
+            Some("site-permissions: snapshot unreadable (call refused)")
+        );
+        assert_eq!(
+            snapshot_note(&mut last, one, refused),
+            None,
+            "repeat stays quiet"
+        );
+        assert!(
+            snapshot_note(&mut last, two, refused).is_some(),
+            "another profile has its own note"
+        );
+        assert_eq!(
+            snapshot_note(&mut last, one, Some(SnapshotUnreadable::UnlistedEntry(5))).as_deref(),
+            Some("site-permissions: snapshot unreadable (unlisted entry of known kind 5)")
+        );
+        assert_eq!(
+            snapshot_note(&mut last, one, None),
+            None,
+            "a readable snapshot is quiet"
+        );
+        assert!(
+            snapshot_note(&mut last, one, Some(SnapshotUnreadable::UnlistedEntry(5))).is_some(),
+            "the same stage after a readable snapshot is a change"
+        );
+        for id in 3..200u128 {
+            snapshot_note(&mut last, ProfileId::from(id), refused);
+        }
+        assert!(last.len() <= 64);
+        let words: Vec<String> = [
+            SnapshotUnreadable::NoProfile,
+            SnapshotUnreadable::CallRefused,
+            SnapshotUnreadable::StatusError,
+            SnapshotUnreadable::NoCollection,
+            SnapshotUnreadable::NativeError,
+            SnapshotUnreadable::TooManyEntries,
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            words,
+            [
+                "no profile",
+                "call refused",
+                "status error",
+                "no collection",
+                "native read error",
+                "too many entries"
+            ]
+        );
     }
 }

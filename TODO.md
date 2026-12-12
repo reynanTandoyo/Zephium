@@ -356,6 +356,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): Reply to own address sends (Sending in 4 s / Undo), arrives in Inbox; Load images loads https images. Still open: the mailto link (needs foreground keyboard to enter an address).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): clicked mailto link on rfc-editor.org/contact: an accessibility click (no user gesture) shows the 'Open Pick an app?' card (expected fallback); a real-pointer click showed no visible effect and no compose (unclear whether the click landed). reynan: please click one mailto link by hand. Address-bar mailto filed as T-747.
+- note (2026-12-11, reynan-claude): reynan 2026-12-11 clicked a mailto link on rfc-editor.org/contact by hand on batch15: 'Open Pick an app?' card, no compose -> T-768. Send, reply and Load images passed earlier; only the mailto click fails.
 
 ### T-088 · Real account: add the work calendar and edit events
 - status: done
@@ -1929,15 +1930,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w9-misc): done — Gated PutRecordMedia/ReadRecordMedia media binding in crates/zephium-store/src/hub/work_document.rs behind cfg(feature = work-execution). Verified cargo fmt --all -- --check, cargo clippy -p zephium-store --all-targets --locked -- -D warnings (without and with --features work-execution), cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings, and cargo test -p zephium-store --locked -- work_document (58 passed). Remaining zephium-store tests and macOS not run.
 
 ### T-070 · Load remote mail images through the system proxy
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: desktop/src/mail.rs (mail_fetch_remote_images), autoconfig fetch
 - goal: Load images and the automatic server lookup work through the system proxy while private-network targets are still refused.
 - problem: The remote-image fetcher and the autoconfig lookup ignore system proxies (on purpose, to keep the public-address check exact), so on proxy-only networks 'Load images' and automatic server lookup fail.
 - fix: Support the system proxy while keeping the public-address and redirect checks meaningful (e.g. check the target host before sending to the proxy).
 - accept: Images load behind an HTTP proxy in a test setup; the private-address refusal tests still pass.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): split into T-114, T-115, T-116, T-117
+- note (2026-12-11, reynan-claude): done — Code done in its subtasks; the live proxy check T-117 was dropped (no proxy on this PC).
 
 ### T-114 · Mail URL policy: check every resolved address and each redirect hop
 - status: done
@@ -2024,7 +2027,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w7-mail): done — Updated Mail IPC row in CLAUDE.md for PublicHttps. git diff --name-only showed only CLAUDE.md.
 
 ### T-117 · Live check: Load images and server lookup behind a real HTTP proxy
-- status: blocked
+- status: dropped
 - owner: —
 - priority: P3 · difficulty: 2 · type: chore · area: desktop
 - milestone: T-070
@@ -2043,6 +2046,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: manual (steps 3-5 in the running dev app)
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Needs a real HTTP proxy set as the Windows system proxy; changing system settings needs the person (CLAUDE.md section 7). Hand QA on the installed Zephium Custom.
+- note (2026-12-11, reynan-claude): dropped — This PC has no Windows proxy (ProxyEnable=0, WinHTTP direct, checked 2026-12-11) and reynan's work mail works in Thunderbird/Betterbird on this network, so there is nothing to test. Reopen if Zephium is used on a network that forces a proxy.
 
 ### T-071 · Optional: POP3 accounts and Zephium as the Windows default mail app
 - status: dropped
@@ -3276,6 +3280,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch14 (agent): Bitwarden toolbar popup renders correctly over a GitHub sign-in page in Browse (lock screen, account, Unlock, Log out). The vault is locked: fill/save/generator/TOTP need the master password, which agents never type, so the rest is reynan's. In Mail mode clicking the Bitwarden icon opened nothing (no page there; likely by design).
+- note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent, Bitwarden unlocked by reynan, Windows 11): popup PASS (vault, 311 items, autofill suggestions for the site); inline autofill menu PASS (GitHub login lists both GitHub logins; picking one fills username+password; not submitted, page reloaded); right-click menu PASS (Bitwarden submenu); generator PASS (Generator tab makes a 14-char password); save PASS (public demo login the-internet.herokuapp.com: 'Save login' card appears; closed without saving); passkey FAIL -> T-769. Not checked: TOTP (would show live codes), unlock/sign-in (master password is reynan's), survival across restart (closing Zephium locks the vault; reynan asked not to close it). docs/fork-password-managers.md table not written yet (reynan: no repo changes for now).
+- note (2026-12-11, reynan-claude): QA 2026-12-11 restart (agent, with reynan's OK): closed Zephium (process exited in 2 s) and relaunched batch15: tabs restored, Bitwarden and NordVPN icons present (disabled on the New Tab page, enabled on a web page), Bitwarden popup shows 'Your vault is locked' for the same account with Master password/Unlock/Log out: extension and login survive a restart PASS. TOTP dropped from this check: reynan keeps 2FA on the phone (decision recorded). Remaining failure: passkey T-769.
 
 ### T-650 · Fix Bitwarden chrome-extension:// tabs (Unlock account, login, passkey popout) rendering blank on Windows
 - status: done
@@ -3296,6 +3302,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11, installed batch14: GitHub 'Sign in with a passkey' still opens a blank chrome-extension://nngceckbapebfimnlniiiahkandclblb tab (empty grey page). Earlier probe of popup/index.html#/fido2 was not the real flow. Code bug, not hand QA.
 - note (2026-12-11, reynan-claude): done — Windows: chrome-extension pages that ask for a window (Bitwarden unlock/passkey popouts) open as ordinary shell tabs (page_open.rs, webext_windows.rs) with a unit test. Root cause still a hypothesis (ASM-014); needs a live Bitwarden check. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
 - note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS (rendering): GitHub 'Sign in with a passkey' opens Bitwarden's unlock page as a working tab, not blank. Tab name is the raw extension ID: T-763. Passkey sign-in itself needs reynan's master password.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 batch15, vault unlocked: the passkey popout is blank (empty fido2 view) -> T-769. Locked vault shows the unlock page correctly.
 
 ### T-651 · Fix Bitwarden inline autofill suggestions on form fields not appearing on Windows
 - status: done
@@ -4542,13 +4549,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, agy-main): done — Built ProtectionView.svelte in Settings > Privacy with 13 locales and Chromium component test (1/1 pass)
 
 ### T-254 · Check whether blocker extensions (AdGuard, uBlock Origin Lite) install and work in Zephium (needs declarativeNetRequest); write the result in docs, no code unless it works
-- status: open
+- status: dropped
 - owner: —
 - priority: P2 · type: milestone · area: blocker
 - goal: declarativeNetRequest blocker extension compatibility (AdGuard, uBlock Origin Lite) is audited in code and tested on Windows, with results documented.
 - summary: Check whether AdGuard and uBlock Origin Lite install and block in Zephium and document the result.
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, agy-main): split into T-274, T-275
+- note (2026-12-11, reynan-claude): dropped — Obsolete under DEC-026 and reynan 2026-12-11: no blocker extensions beside the built-in engine; see T-275.
 
 ### T-274 · Audit declarativeNetRequest support in zephium-webext and platform hosts
 - status: done
@@ -4571,7 +4579,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-04, agy-main): done — Audited zephium-webext (permissions.rs, prepare.rs, windows.rs) and macOS compat layer: MV3 declarativeNetRequest is admitted on Windows WebView2 (with narrow_hosts rewriting to declarativeNetRequestWithHostAccess) and shimmed on macOS. Documented in docs/fork-blocker-extensions.md; live store install remains in T-275.
 
 ### T-275 · Test AdGuard and uBlock Origin Lite installation on Windows and document findings
-- status: blocked
+- status: dropped
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: (user) docs, blocker
 - milestone: T-254
@@ -4588,6 +4596,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: git diff -- docs/adblock.md
 - note (2026-12-04, agy-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
+- note (2026-12-11, reynan-claude): dropped — reynan 2026-12-11: do not install the AdGuard/uBlock extensions. Per DEC-026 their blocking comes into the built-in engine as filter lists (done in T-252); their GPL code cannot be copied into the MPL-2.0 repo, and no second blocker runs beside it.
 
 ### T-255 · Hand check sleeping tabs on Windows: an idle tab frees its memory and wakes on click without losing its page or form text; check the Performance page options (dim icon, resource limits) do what they say
 - status: open
@@ -4617,6 +4626,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch14 Win11 (agent): Sleep after set to 5 min, window kept in front 7 min (sleep only runs while the window is focused: maintain_views returns early otherwise). WebView2 2185 MB/30 procs -> 2084 MB/30 procs: no clear memory drop. Search tab with typed author text kept the text. Whether Contact tab slept cannot be seen: no sleep marker in the tab list (T-753) and no log line. Not passed; needs a visible sleep state (T-753) then recheck. Setting restored to 30 min.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent): FAIL -> T-772: with 5 min and the window in front for 10.5 min no tab was shown asleep; memory 493 -> 361 MB. Tabs holding typed text never sleep by design (Performance page text). Settings restored (30 min, no exceptions; checked in meta.sqlite).
 
 ### T-277 · Hand-check Performance page options (dim icon, exceptions, resource limits) on Windows
 - status: open
@@ -4638,6 +4648,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch14: the Performance page has no dim-icon option at all (only Sleeping tabs switch, Sleep after, Memory policy, Always-awake sites); dimming filed as T-753; menu covering its trigger and narrow URL field filed as T-752. Exceptions and memory policy not checked because sleep itself cannot be observed yet.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent): Performance page layout fixed (T-752: wide URL field, menu no longer covers its trigger). Always-awake list adds and removes a site and saves it (performance.exceptions). Whether an exception stays awake cannot be judged while no tab sleeps (T-772). Resource preference not changed.
 
 ### T-256 · Launcher gets more results, nothing else changes: search every Settings page and setting by name, more browser commands (pin tab, mode switches, Work actions), kept sites even when not open, an ask-AI row. HARD RULE: the Launcher keeps its look, feel, speed, keys, ranking and behaviour exactly as today; only add result sources and rows behind the current sections and caps; existing launcher tests must pass unchanged and a before/after rect and behaviour test is required
 - status: done
@@ -13629,6 +13640,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): YouTube PASS (Next goes to the next video; Previous restarts, a quick second press goes back). YouTube Music and Spotify not checked. Title truncation filed as T-750.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent): YouTube Music PASS: the sidebar player shows title and artist; Next goes to the next track (twice), Previous goes back. Found T-771 (player vanishes after a track change while the tab is muted). Spotify not checked (would play on reynan's account).
 
 ### T-734 · QA: pop out Mail compose and reading into a window on the installed app
 - status: open
@@ -13663,6 +13675,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): forced release (owner was worker-736)
 - note (2026-12-11, reynan-claude): done — Model picker hover plate lands on its row at once (no glide). Integration fix 9abe8c6d8: its test read the provider rail's plate; now reads .list > .plate and passes. Ran on Windows 11, fix/batch15 at c82e8b8e5: cargo fmt --check pass; cargo clippy -p zephium-engine/-desktop/-mail/-app/-work-composition/-core/-calendar --all-targets --locked -D warnings pass; cargo test same 7 crates --locked pass except 3 not from batch15 (content_filter try_with T-756 and work_models stack overflow T-755, both fail on main; onboarding timeout flake T-759); pnpm --dir frame run check pass (typecheck, lint, stylelint, format, knip, 2022 unit tests); vitest component runs for mail, calendar, tasks, time, notes, history, downloads, assist, tabs, settings, sidebar, app/browser, work, media, DateField, Select pass apart from 6 ModelPicker tests that fail on main (T-757); pnpm --dir frame run build and check:styles pass. macOS not run; not verified live in the app.
 - note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): Not checked live: hover needs a real pointer over the model list.
+- note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent): PASS. In the Ask Zephium model list the hover highlight covers exactly the hovered row (checked on Opus and Sonnet with the real pointer).
 
 ### T-737 · Calendar editor: changing the start date or time does not move the end
 - status: done
@@ -13848,14 +13861,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: Google invitation (Default calendar, guest company address) accepted into B&B-Agema: 'You accepted. The reply was sent to …'; log has 'google invitation answer left to the reply: the account organizes the event' and invitation_respond ok=true.
 
 ### T-749 · Invitations from a Google secondary calendar are wrongly marked Not verified and cannot be answered
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T22:51+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-calendar,frame/src/features/mail
+- milestone: T-773
 - files: crates/zephium-calendar/src
 - accept: An invitation sent by Google for an event on one of the sender's secondary calendars (organizer ...@group.calendar.google.com, mail from the owner's address, DKIM-signed by google.com) can be answered; forged invitations are still refused. Tests cover both.
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): Google event on the 'Appointments' calendar with guest tandoyo@bub-agema.de; the card says 'Not verified: this message was sent by reynanhenry@gmail.com, but the invitation names …@group.calendar.google.com. It could be forged, so it is shown but cannot be answered or applied.' Real invitations from colleagues' secondary calendars would hit the same wall. Needs a design that keeps the forgery check (security).
 - note (2026-12-11, reynan-claude): Not done in batch15 (lowest of the L3 order; time). Analysis: Zephium has no DKIM verification, so 'DKIM-signed by google.com' cannot be checked today. Trusting the Authentication-Results header is not safe on its own: when the receiving server adds none, a forger's own header would be read; its position among Received headers differs by provider (Gmail puts its A-R below its own Received). Trusting From = ORGANIZER SENT-BY, or any DKIM-pass From, would let any sender forge a CANCEL for an event accepted from someone's group calendar (same_organizer compares only the organizer address). Options: (1) verify DKIM d=google.com in Rust (e.g. the mail-auth crate: new dependency, DNS, cargo-deny review); (2) trust only the topmost Authentication-Results whose authserv-id the person confirms once per mail account; (3) bind later updates/cancels of a group-calendar event to the From that created it. Needs reynan's choice (security).
+- note (2026-12-11, reynan-claude): reynan 2026-12-11: chose option 1 (verify DKIM d=google.com in Rust; new dependency needs the cargo-deny review). Not started: reynan said wait with fixes.
 
 ### T-750 · Sidebar player cuts the title and artist to a few characters
 - status: done
@@ -13959,14 +13976,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): added
 
 ### T-758 · Ask bar at 356 px in de/ru: with the thinking level shown the context meter shrinks to 0 px and the bar overflows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: bug · area: ai-apps
+- milestone: T-773
 - files: frame/src/features/assist/components/Composer.svelte,frame/src/features/work/components/bar/ModelPicker.svelte
 - problem: Measured in ContextMeter.component.test with a page model that has levels: de bar 328/328 but .meter 0 px wide; ru bar scrollWidth 366 > 328. The model chip shows the level twice ('Sonnet · Mittel' and the 'Mittel' dropdown). Rust sends page_effort for every model with levels (T-677), so this shows in the app, not only in tests.
 - fix: Drop the level from the chip in the Ask bar when the dropdown is beside it, keep the meter flex:none, and add the de/ru 356 px test with the effort shown.
+- commit: 274320edd
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): Seen live 2026-12-11 on installed batch15 in English at the default panel width: choosing Claude Code Opus shows 'Opus · Medium' plus an 'Medium' effort button, and the context ring disappears from the Ask bar (it shows with Haiku, which has no effort). Also 'Medium' is shown twice.
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS. Ask bar with Haiku + effort: ring, Compact, model 'Haiku' and 'Medium' all visible, level not repeated.
+- note (2026-12-12, reynan-claude): forced done outside files: docs/fork-ask-zephium.md, frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/features/assist/components/ContextMeter.svelte, frame/src/features/assist/components/PermissionToggle.svelte, frame/src/features/assist/lib/assist-session.svelte.ts, frame/src/features/assist/tests/ContextMeter.component.test.ts
+- note (2026-12-12, reynan-claude): forced done with uncommitted changes: frame/src/features/assist/components/Composer.svelte
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16 (merge 274320edd, shared with T-774). Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked. The task's files list was a planning guess; the fix needed the files named in the commit.
 
 ### T-759 · zephium-app onboarding test times out under a parallel cargo test run
 - status: open
@@ -13978,84 +14002,273 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): added
 
 ### T-760 · Mail search over all accounts says 'Offline: showing saved messages' while online
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: mail
+- milestone: T-773
 - why: The offline banner must only show when the server really cannot be reached; a false banner makes the person distrust the results.
 - summary: On installed batch15 (2026-12-11), the search filter (T-746) with Subject 'QA' and 'All accounts' from All inboxes listed 3 right hits but showed 'Offline: showing saved messages'. The log has three mail search ok=true and no mail errors. In frame/src/domain/mail/mail.svelte.ts the banner (fromCache) is set when any source's search fails and its saved hits are used, so one source failing or timing out on the frame side probably sets it.
 - read: frame/src/domain/mail/mail.svelte.ts,frame/src/features/mail/components/MessageList.svelte,desktop/src/mail.rs
 - accept: An all-accounts search while online shows no offline banner; a source that fails is named or shown as a partial result, not as offline; unit test for mixed outcomes.
+- commit: b2f2b05d9
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS. Search 'Firmenessen' over All inboxes and All folders found the mail; no 'Offline' banner; the partial banner named the Gmail sign-in reason. Side effect seen: slow server searches hold the account session (filed T-777, not new in batch16).
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
 
 ### T-761 · Calendar toolbar cuts the week title short ('7 – 13 Dec 2...')
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 1 · type: bug · area: calendar
+- milestone: T-773
 - why: The visible range is the main orientation in Calendar and must be readable.
 - summary: On installed batch15 (2026-12-11) in Week view with the event editor open, the toolbar title reads '7 – 13 Dec 2...' instead of the full range; the title gets too little room next to Today, the arrows, Search events and the view switch.
 - read: frame/src/features/calendar
 - accept: The full range title is readable at the default window size with the editor open, or shortens to a form without ellipsis (e.g. '7–13 Dec'), without moving the other toolbar controls (DEC-022); component test.
+- commit: b2f2b05d9
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS. Week view with New event editor open: toolbar title reads '7 – 13 Dec 2026' in full.
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
 
 ### T-762 · Side panel button returns to the previous view but does not reopen the tool as a side panel
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: modes
+- milestone: T-773
 - why: DEC-075: the Side panel button must turn a full-page tool back into the side panel over the view it came from.
 - summary: On installed batch15 (2026-12-11): Calendar > Tools > Tasks opened as a side sheet (T-741 ok), Full mode showed Tasks full page, Side panel went back to Calendar, but the Tasks sheet was not open there (no Close tool / Search tasks in the tree after 3 s). T-742 dock() queues the tool and waits for a native 'browser.calendar' announcement; in the real app that announcement apparently does not arrive (or arrives before the queue is checked) when the page closes back to a mode. Component tests mocked it.
 - read: frame/src/session/tools.svelte.ts,frame/src/app/browser/tests/ToolDock.component.test.ts,desktop/src
 - accept: From Mail, Calendar, Work and Browse: open a tool, Full mode, Side panel returns to that view with the tool open as its panel; checked live on Windows; test that uses the real event order.
+- commit: b2f2b05d9
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS from Calendar (Tasks), Mail (Notes) and Browse (Tasks): Full mode, then Side panel returns to that view with the tool open as its panel. Work not checked live (Work's Tasks is its own panel; the Work rail shows no Tools button).
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
 
 ### T-763 · Extension page tabs are named by the raw extension ID and the tab row draws it as two broken pieces
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: tabs
+- milestone: T-773
 - why: A Bitwarden unlock or passkey tab must be recognisable in the tab list.
 - summary: On installed batch15 (2026-12-11), GitHub 'Sign in with a passkey' opened Bitwarden's popout as a tab (T-650 works). The tab is named 'nngceckbapebfimnlniiiahkandclblb' (the extension ID, no page title or extension name), and the sidebar row draws it as 'kandclblb   nngceckbapeb...' with a gap, as if the long word is split and shifted.
 - read: frame/src/features/tabs,crates/zephium-engine/src/host/page_open.rs
 - accept: A chrome-extension:// tab shows the page title, or the extension's name when there is none, with its icon; long unbroken names truncate once with an ellipsis; component test.
+- commit: b2f2b05d9
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): Bitwarden popup > Pop out opens a tab named 'Bitwarden' (no split ID). Icon is still the generic globe and the address field shows the raw extension ID: filed T-778.
+- note (2026-12-12, reynan-claude): done — Tab is named by the page title or extension name ('Bitwarden'), no split ID. The extension icon and the address-field name are left to T-778. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
 
 ### T-764 · OpenPGP: Mail says 'A key needed to sign or encrypt is missing' although GnuPG has a valid own key
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: bug · area: mail
+- milestone: T-773
 - why: Encrypting to oneself and saving encrypted drafts (T-751) must work with a normal GnuPG key.
 - summary: On installed batch15 (2026-12-11, Win11): a fresh key 'Zephium QA throwaway <tandoyo@bub-agema.de>' (ed25519 [SC] + cv25519 [E], 1-day expiry, ultimate trust) in Git's GnuPG 2.4.5, homedir /c/Users/reyna/.gnupg, which C:\Program Files\Git\usr\bin\gpg.exe lists without HOME set. In Zephium, From Tandoyo, To own address, OpenPGP Encrypt: both Save draft and Send fail with 'The message was not sent: A key needed to sign or encrypt is missing.' (log save_draft ok=false, send ok=false). The key was made while Zephium was running; in batch14 an earlier key (made before launch) worked. Suspects: key list parsing for a key with an expiry, can_encrypt_to/KeyState, or the GnuPg backend (OnceLock in desktop/src/mail_crypto.rs) holding state. Also the draft refusal says 'not sent' instead of 'not saved', and the menu groups are named 'bits-c200'/'bits-c204' for screen readers.
 - read: crates/zephium-mail/src/crypto/gnupg.rs,crates/zephium-mail/src/crypto/keys.rs,crates/zephium-mail/src/engine.rs,desktop/src/mail_crypto.rs
 - accept: With a key made before or after launch, with or without expiry, encrypt-to-self Send and encrypted Save draft work; a draft refusal says it was not saved; menu groups are named OpenPGP and S/MIME; tests for key parsing with expiry.
+- commit: b2f2b05d9
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS. Throwaway ed25519/cv25519 key with 1-day expiry made while Zephium ran (Git GnuPG 2.4.5, keyboxd); OpenPGP Encrypt + Save draft ok (save_draft ok=true), draft listed without plain preview, reopened decrypted; menu groups read 'OpenPGP' and 'S/MIME'. Send not re-tested. Key and draft deleted afterwards.
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
 
 ### T-765 · Mail Drafts: a saved draft cannot be deleted from the list (clicking opens compose, Delete stays disabled)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: mail
+- milestone: T-773
 - why: Since T-743 a draft opens in compose on click, so it is never selected and the list's Delete/Move actions stay disabled; an unchanged draft has no Discard in compose either.
 - summary: On installed batch15 (2026-12-11), Tandoyo Drafts: clicking a draft opens it in compose (T-743 ok); the message toolbar's Delete is disabled and there is no context menu or Discard button. The only way to remove it was to change the text, Close, and pick Discard in 'Discard this message?' (log delete_draft ok=true). Separately, during this a Windows 'Open' file dialog appeared once without a clear cause (right-click on the draft row or a stale Attach files click); it was cancelled.
 - read: frame/src/features/mail/components/MessageList.svelte,frame/src/features/mail/components/ComposePane.svelte,frame/src/domain/mail/compose.svelte.ts
 - accept: A draft can be deleted from the Drafts list (selection + Delete, keyboard Delete, or a Delete draft button in compose that works for an unchanged draft); component test.
+- commit: b2f2b05d9
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS. Saved a draft to own address; clicking it in Tandoyo Drafts opened compose with toolbar Delete enabled; Delete removed it and closed compose (list empty).
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
 
 ### T-766 · Ask Zephium shows the raw reply envelope: '{"text": "OK", "calls": []}OK'
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · type: bug · area: ai-apps
+- milestone: T-773
 - why: The person must see only the answer text; protocol JSON in the chat is broken output.
 - summary: On installed batch15 (2026-12-11), Browse, Ask Zephium with Claude Code · Haiku, prompt 'QA history check: reply with the single word OK.': the answer bubble showed '{"text": "OK", "calls": []}OK' — the internal text/calls envelope followed by the text again. Not checked with other models or older builds.
 - read: crates/zephium-agentic/src/protocol.rs,crates/zephium-agentic/src/agent_provider/model_client.rs,crates/zephium-agentic/src/agent_provider/continuation.rs,frame/src/features/assist
 - accept: Ask replies with Claude Code Haiku/Sonnet/Opus show only the answer text; an envelope the model writes as text is parsed or dropped, never shown; regression test with the exact reply shape.
+- commit: b2f2b05d9
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): Seen again by reynan 2026-12-11 on installed batch15 (Browse, Haiku, a page tab): the whole reply was shown as the raw JSON envelope {"text":"...","calls":[]}, not only short replies.
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS. Ask Zephium with Claude Code Haiku, prompt 'reply with the single word OK': bubble shows only 'OK'.
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
 
 ### T-767 · Mail print: message text prints light grey and the page header uses a US date
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 1 · type: bug · area: mail
+- milestone: T-773
 - why: A printed mail must be easy to read and follow the date format setting (DEC-072).
 - summary: On installed batch15 (2026-12-11), Mail > right-click > Print… opens the print dialog (T-740 ok), but the preview shows header labels and the plain-text body in light grey on white, and the WebView2 page header reads '12/11/26, 12:35 PM'.
 - read: frame/src/features/mail/lib/print.ts,desktop/src/frame_print.rs
 - accept: Printed body text is black (or near black) and headers readable; the page header is off or uses the chosen date/time format; checked in the print preview on Windows.
+- commit: b2f2b05d9
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS. Right-click > Print... preview (Microsoft Print to PDF): header labels and body dark and readable, no browser page header/date.
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
+
+### T-768 · Clicking a mailto link on a web page shows 'Open Pick an app?' instead of opening Zephium Mail compose
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: bug · area: crates/zephium-engine,desktop
+- milestone: T-773
+- summary: A real click on a mailto link in a page goes to the 'open in another app' card (titled 'Open Pick an app?', the Windows no-handler name) instead of Zephium's compose, although Mail has accounts.
+- files: desktop/src/mail.rs,crates/zephium-engine/src/platform/windows/mod.rs
+- problem: reynan 2026-12-11 on installed batch15: clicked rfc-editor-mail on www.rfc-editor.org/contact by hand; the sidebar card 'Open Pick an app? www.rfc-editor.org wants to open this link in another app' appeared, no compose. zephium.log of that session has no 'mail: command=mailto' line for the click, so desktop/src/lib.rs never routed it: mail::is_mailto_request needs user_gesture=true, and WebView2's LaunchingExternalUriScheme IsUserInitiated (crates/zephium-engine/src/platform/windows/mod.rs route_external_uris) apparently reports false for this anchor click. A typed mailto (T-747) works. Second, cosmetic: the card names the app 'Pick an app' when Windows has no mailto handler.
+- accept: A person's click on a page mailto link opens Zephium's prefilled compose when Mail is on and an account exists; script-started mailto without a click still gets the card; the card never shows 'Pick an app' as an app name. Tests cover the gesture and no-gesture paths.
+- commit: 26ca30826
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS. A real mouse click on a mailto link (rfc-editor.org Contact) opened Mail compose with that To address; log mail command=mailto ok=true.
+- note (2026-12-12, reynan-claude): forced done outside files: crates/zephium-engine/src/host/construction.rs, crates/zephium-engine/src/host/construction/tests.rs, crates/zephium-engine/src/platform/windows/app_links.rs, crates/zephium-engine/src/platform/windows/apps.rs
+- note (2026-12-12, reynan-claude): forced done with uncommitted changes: desktop/src/mail.rs
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16 (merge 26ca30826). Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked. The task's files list was a planning guess; the fix needed the files named in the commit.
+
+### T-769 · Bitwarden passkey popout opens blank when the vault is unlocked (GitHub 'Sign in with a passkey')
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-11T22:51+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P1 · difficulty: 4 · type: bug · area: crates/zephium-webext,crates/zephium-engine
+- milestone: T-773
+- summary: With Bitwarden unlocked, GitHub's passkey sign-in opens Bitwarden's passkey page as a tab, but the page stays an empty dark panel, so passkeys cannot be used.
+- files: crates/zephium-webext/src
+- problem: QA 2026-12-11 on installed batch15 (agent, vault unlocked by reynan), reproduced twice: GitHub login > 'Sign in with a passkey' (and 'Retry passkey') opens a tab chrome-extension://<bitwarden>/popup/index.html?uilocation=popout&singleActionPopout=vault_Fido2Popout_<id>#/fido2?sessionId=...&senderTabId=...&senderUrl=github.com/login. The page shows only a narrow empty dark panel; its accessibility tree has one empty status element and nothing else, after 8 s. Closing the tab makes GitHub say 'Authentication failed'. When the vault was locked the same flow showed Bitwarden's unlock page (T-650 fix), so the route to the fido2 view itself renders nothing. A 'Pop-up blocked' card for github.com also stays in the sidebar after the attempt. zephium.log has no related line. Likely the fido2 view waits for a message tied to senderTabId/the popout window (chrome.windows/tabs mapping for popouts opened as tabs, ASM-014).
+- accept: On Windows, with Bitwarden unlocked, GitHub 'Sign in with a passkey' shows Bitwarden's passkey choice and completes the sign-in when the person picks one; tests cover the popout-as-tab message path.
+- note (2026-12-11, reynan-claude): added
+
+### T-770 · zephium.log fills with 'extensions: native toolbar action refresh failed; retaining prior state' (333 of 740 lines)
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: bug · area: desktop,crates/zephium-webext
+- milestone: T-773
+- summary: The app log repeats one extension error hundreds of times, without a timestamp, which hides real log lines.
+- problem: Installed batch15, one session 2026-12-11: 333 of 740 zephium.log lines are 'extensions: native toolbar action refresh failed; retaining prior state', with no ts_ms/session prefix and no reason. Bitwarden and NordVPN are installed; their toolbar icons still show.
+- accept: The refresh failure is fixed or logged once per cause with a reason and the usual prefix; a test covers the rate limit.
+- commit: b2f2b05d9
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS. zephium.log after ~10 min with many tab switches: 4 'toolbar action refresh refused (TabUnavailable)' lines out of 23, each with ts_ms/session prefix and reason (batch15: 333 of 740).
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
+
+### T-771 · Sidebar player disappears after a track change while the playing tab is muted
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-app
+- milestone: T-773
+- summary: If you mute the tab that plays music and the track changes (Next, Previous or autoplay), the Now playing player in the sidebar sometimes vanishes although the music keeps playing; unmuting does not bring it back.
+- files: crates/zephium-app/src/shell/media.rs
+- problem: QA 2026-12-11 batch15 (agent), YouTube Music radio in a background tab: muted, then Next -> player gone (track changed, tab still playing); unmuting for 6 s did not bring it back. Second run: Next unmuted -> player stays; mute -> stays; Next muted -> stays; Previous twice muted -> player gone. crates/zephium-app/src/shell/media.rs watches a tab's media only from 'starts making sound' (watch_tab_media); when the snapshot drops to None between tracks, a muted tab likely never re-arms the watch.
+- accept: A muted tab that keeps playing keeps its sidebar player across track changes; a test covers mute + track change.
+- commit: 371685104
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS. YouTube Music radio in a background tab, muted from the sidebar player; Next x3 and Previous x2: the Now playing player stayed and showed each new track.
+- note (2026-12-12, reynan-claude): forced done outside files: crates/zephium-app/src/shell/audio.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-app/src/shell/tests/view_lifecycle.rs, crates/zephium-app/src/shell/view_lifecycle.rs, crates/zephium-engine/src/host/discard.rs, crates/zephium-engine/src/host/media.rs
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16 (merge 371685104, shared with T-772 diagnostics). Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked. The task's files list was a planning guess; the fix needed the files named in the commit.
+
+### T-772 · Tabs never go to sleep: no tab dimmed after 10 min with 'Sleep inactive tabs after' = 5 minutes
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-app,crates/zephium-engine
+- milestone: T-773
+- summary: With a 5-minute sleep setting and Zephium kept in front for 10 minutes, none of the older tabs was shown as asleep, so sleeping tabs do not work (or are never marked).
+- files: crates/zephium-app/src/shell/view_lifecycle.rs
+- problem: QA 2026-12-11 22:24-22:35 on installed batch15 (agent, Win11): performance.after=5, Balanced, sleep switch on, exception iana.org. Tabs by last use: Startseite (hours idle), iana.org Example Domains (exception), example.com, rfc2606, Wikipedia, active Contact. Window was foreground the whole time (GetForegroundWindow checked at start, 7 min and 10.5 min). After 7 and 10.5 min no row had the T-753 dimmed look (tabs restored after a restart do show it, so the marker works). Zephium WebView2 working set 493 -> 349 -> 361 MB over 10 procs (maybe WebView2 suspend, which keeps the view and so is not shown as sleeping). Expected: example.com and Startseite discarded (older than the 2 warm tabs, idle > 5 min, no input or media). The exception check could not be judged. Look at maintain_views discard probes (wants_discard, discard_protected_until) and whether dormant (suspended) tabs ever move on to discard.
+- accept: On Windows with Sleep after = 5 min, a hidden idle tab outside the warm set is shown asleep within about 6 min and frees its renderer; an always-awake site stays awake; tests cover the timing.
+- commit: b2f2b05d9
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): FAIL. Sleep after = 5 min, Balanced; RFC tab and example.com hidden outside the warm set for 11 min: no row dimmed, no 'discard' line in zephium.log. Being debugged.
+- note (2026-12-12, reynan-claude): forced done outside files: crates/zephium-engine/src/host/site_permissions.rs
+- note (2026-12-12, reynan-claude): done — Root cause (FND-143): one notification entry Zephium cannot list (likely an extension's chrome-extension:// grant) made the sleep gate's permission read unreadable, so every page stayed awake. Fixed in b2f2b05d9 (such entries left out; needed crates/zephium-engine/src/host/site_permissions.rs, outside the task's files list) and e70aeb8f6 (lost read retried after 30 s; stage and gate logged once per change). Live on the rebuilt installer: 'notification permissions read (0 allowed)', the RFC tab outside the warm set slept about 5.5 min after being hidden, showed dimmed, reloaded on click; setting restored to 30 min. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
+
+### T-773 · Batch16: fix the bugs found in the 2026-12-11 QA on batch15
+- status: open
+- owner: —
+- type: milestone
+- goal: The bugs found while testing batch15 on 2026-12-11 are fixed, built into one installer and rechecked on the installed app; reynan said go on 2026-12-11.
+- summary: Next bug batch. First: the blank Bitwarden passkey window (T-769).
+- note (2026-12-11, reynan-claude): added
+
+### T-774 · Ask context popup: show the compaction point as 'compacts at 170K of 200K', not '/ 170K'
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: bug · area: ai-apps
+- milestone: T-773
+- why: reynan read '15.2K / 170K' as the model's limit and asked why it is only 170K; Haiku 4.5 holds 200K and 170K is the 85% compaction point.
+- summary: The Ask Zephium context popup (ContextMeter) shows used / effective_limit, where effective_limit = min(setting, 85% of the model window) (crates/zephium-page-assist/src/context.rs WINDOW_SHARE_PERCENT). Label it so the model window and the compaction point are both visible, e.g. 'Compacts at 170K (model holds 200K)'. reynan said yes 2026-12-11.
+- read: crates/zephium-page-assist/src/context.rs,frame/src/features/assist
+- accept: The popup names the compaction point and the model window separately; i18n strings for all catalogs; component test.
+- commit: b2f2b05d9
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): With T-775 the window for Haiku may become 1M; the label must follow the real window.
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS for the labels ('30.5K used', 'Compacts at 500K', 'Model holds 1M'). The popup was cut off at the panel's left edge (pre-existing anchor at the ring); fixed in 641bb2723 (anchored to the composer) with a component test that fails without it.
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16 (labels) plus 641bb2723 (popover anchored to the composer, component test fails without it). Live: popup inside the panel, 'Compacts at 500K', 'Model holds 1M'. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
+
+### T-775 · Claude Code 'haiku' runs Haiku 5.5 but Zephium treats it as Haiku 4.5: no thinking level and a 200K window; API list lacks Haiku 5.5
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 3 · type: bug · area: ai-apps
+- milestone: T-773
+- why: reynan (2026-12-11): the Ask bar shows no thinking level for Haiku and 170K of 200K; Haiku 5.5 holds 1M and takes effort levels.
+- summary: Claude Code 2.1.341 runs its 'haiku' alias as claude-haiku-5-5 (seen in Claude Code's own transcripts on this PC). Zephium still treats it as Haiku 4.5: (1) efforts() in crates/zephium-agentic/src/provider_transport/lead/models.rs gives ClaudeCode 'haiku' no levels, so the Effort menu is hidden; Haiku 5.5 takes low/medium/high/xhigh/max (default medium) via Claude Code --effort. (2) static_models() in crates/zephium-cli-models/src/lib.rs gives every Claude Code alias a 200K window; Haiku 5.5, Sonnet 5.5 and Opus 5.5 hold 1M, but Claude Code may run aliases at 200K unless asked for the 1M variant: check claude --help / the model the CLI reports before choosing the number, do not guess. (3) The Anthropic API catalog (same models.rs) lists claude-haiku-4-5-20251001 and no claude-haiku-5-5 (1M, effort low-max, adaptive thinking only, no budget_tokens). Catalog was 'checked 2026-10-14'.
+- read: crates/zephium-agentic/src/provider_transport/lead/models.rs,crates/zephium-agentic/src/provider_transport/lead/anthropic.rs,crates/zephium-cli-models/src/lib.rs,crates/zephium-cli-models/src/client.rs,frame/src/features/assist/components/Composer.svelte
+- accept: Ask with Claude Code Haiku shows the Effort menu and --effort reaches the CLI; the context window shown matches what Claude Code really runs (1M where it does); the API catalog offers Claude Haiku 5.5 with 1M and its effort levels, and sends no budget_tokens to it; tests for args, catalog and limits.
+- commit: b2f2b05d9
+- by: Reynan Henry Tandoyo
+- note (2026-12-11, reynan-claude): added
+- note (2026-12-11, reynan-claude): Rewritten 2026-12-11: first version assumed Claude Code's haiku was Haiku 4.5; it is Haiku 5.5. Raised to P2.
+- note (2026-12-12, reynan-claude): Live QA 2026-12-12 on installed batch16 (560eed4ad, Win11): PASS. Claude Code Haiku shows Effort: Medium in the Ask bar; context popup says 'Model holds 1M'.
+- note (2026-12-12, reynan-claude): done — Done on fix/batch16. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
+
+### T-776 · WorkEnvironmentWorkspace component test 'prompt submission keeps work on canvas...' closes the vitest browser page on Windows
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · type: bug · area: testing
+- why: The crash ends the whole src/features/work component run after a few files, so the other ~87 Work test files must be run one by one.
+- summary: Found in batch16 integration 2026-12-12 on Windows 11 (Chromium): running src/features/work/tests/WorkEnvironmentWorkspace.component.test.ts closes the browser page ('Browser connection was closed while running tests'); 2 of 3 tests pass, the test 'prompt submission keeps work on canvas and clarification choices above the available composer' closes it every time. Same result at the batch16 base 63f2893df (clean worktree), so not caused by batch16. Related runner crash: T-532.
+- read: frame/src/features/work/tests/WorkEnvironmentWorkspace.component.test.ts
+- accept: The test runs to the end on Windows Chromium and the whole src/features/work component folder completes in one run.
+- note (2026-12-12, reynan-claude): added
+- note (2026-12-12, reynan-claude): Same browser-page crash, also at base 63f2893df: WorkDraftEdit, WorkFolders, WorkLiftLook, WorkSaveNote component test files (2026-12-12).
+
+### T-777 · Mail: after a search of all folders, opening a message says 'Mail is busy' and folders show 'Offline' for about a minute
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: mail
+- why: A search must not lock the rest of Mail; 'Offline' must mean the server cannot be reached.
+- summary: Installed batch16 (2026-12-12), search 'Firmenessen' over All folders: the Tandoyo server took up to 64 s per folder for the IMAP text SEARCH. Searches share the account's one IMAP session (engine with_session!), so a list read waited 47 s and fell back to the cache as Timeout, shown as 'Offline: showing saved messages'; opening a draft meanwhile got 'Mail is busy' (desktop gate MAX_IN_FLIGHT=8 full with queued reads). Not new in batch16 (before T-760 up to 8 searches ran the same way), but now the whole folder list is searched.
+- read: crates/zephium-mail/src/engine.rs,crates/zephium-mail/src/imap.rs,desktop/src/mail.rs,frame/src/domain/mail/mail.svelte.ts,frame/src/domain/mail/fan-out.ts
+- problem: crates/zephium-mail/src/engine.rs search() uses the shared per-account session; desktop/src/mail.rs mail_messages maps Timeout to a cache page with from_cache=true (UI 'Offline'); frame fan-out keeps 4 searches queued on one account.
+- accept: During and after an all-folders search, opening a message and listing a folder answer within a few seconds; a slow server search is not shown as Offline; search runs on its own connection or one folder at a time per account and stops when the person leaves the search; tests.
+- note (2026-12-12, reynan-claude): added
+
+### T-778 · Extension page tabs show a globe instead of the extension's icon, and the address field shows the raw extension ID
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: tabs
+- why: T-763 accept asks for the extension's icon; the address field should name the extension too.
+- summary: Installed batch16 (2026-12-12): Bitwarden popup > Pop out opens a tab named 'Bitwarden' (T-763 fix works) but its row shows the generic globe icon, and the address field reads '...imnlniiiahkandclblb' (the end of the extension ID).
+- read: crates/zephium-app/src/shell/extension_titles.rs,frame/src/features/tabs,crates/zephium-engine/src/host/page_open.rs
+- accept: A chrome-extension:// tab shows the extension's icon in the tab row and its name (or chrome-extension://<name>) in the address field; component test.
+- note (2026-12-12, reynan-claude): added
 
 ## Done
 

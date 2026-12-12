@@ -188,6 +188,75 @@ fn the_player_mutes_its_tab_and_names_what_plays() {
 }
 
 #[test]
+fn a_muted_tab_keeps_its_player_across_a_track_change() {
+    // T-771: the tab is muted and stays "audible", so its sound never starts
+    // again. The page's gap between two tracks must not lose the player for
+    // good: the next track's report brings it back.
+    let (mut shell, engine, screen, item) = ready();
+    shell.handle(Command::Engine(EngineEvent::AudioChanged {
+        id: item,
+        audible: true,
+    }));
+    assert_eq!(watches(&engine, item), 1);
+    let mut first = media("1", true);
+    first.can_next = true;
+    report(&mut shell, item, Some(first));
+    behind(&mut shell, &screen);
+    let muted = shell.operation_set_tab_muted(item, true);
+    assert_eq!(muted.outcome, OperationOutcome::Applied);
+    assert!(player(&shell).unwrap().muted);
+
+    // Next: the page has no media for a moment, then plays the next track.
+    let next = shell.operation_media_player(item, MediaPlayerAction::Next);
+    assert_eq!(next.outcome, OperationOutcome::Applied);
+    report(&mut shell, item, None);
+    report(&mut shell, item, Some(media("2", true)));
+    let shown = player(&shell).expect("the player is back for the next track");
+    assert_eq!(shown.tab_id, item.to_string());
+    assert!(shown.playing && shown.muted);
+
+    // Twice back, still muted.
+    for track in ["1", "0"] {
+        let previous = shell.operation_media_player(item, MediaPlayerAction::Previous);
+        assert_eq!(previous.outcome, OperationOutcome::Applied);
+        report(&mut shell, item, None);
+        report(&mut shell, item, Some(media(track, true)));
+        assert!(player(&shell).is_some(), "track {track}");
+    }
+}
+
+#[test]
+fn muting_or_unmuting_a_sounding_tab_looks_for_its_media_again() {
+    // A watch that ended while the tab kept sounding is started again by the
+    // person's mute or unmute; the engine leaves a running watch alone.
+    let (mut shell, engine, screen, item) = ready();
+    shell.handle(Command::Engine(EngineEvent::AudioChanged {
+        id: item,
+        audible: true,
+    }));
+    behind(&mut shell, &screen);
+    assert_eq!(watches(&engine, item), 1);
+    shell.operation_set_tab_muted(item, true);
+    assert_eq!(watches(&engine, item), 2);
+    shell.operation_set_tab_muted(item, false);
+    assert_eq!(watches(&engine, item), 3);
+    // Unchanged mute is no new chance.
+    let same = shell.operation_set_tab_muted(item, false);
+    assert_eq!(same.outcome, OperationOutcome::NoOp);
+    assert_eq!(watches(&engine, item), 3);
+}
+
+#[test]
+fn muting_a_silent_tab_does_not_watch_its_page() {
+    let (mut shell, engine, screen, item) = ready();
+    behind(&mut shell, &screen);
+    shell.handle(Command::Activate(item));
+    let muted = shell.operation_set_tab_muted(item, true);
+    assert_eq!(muted.outcome, OperationOutcome::Applied);
+    assert_eq!(watches(&engine, item), 0);
+}
+
+#[test]
 fn a_page_that_went_away_takes_its_player_with_it() {
     let (mut shell, _engine, screen, item) = ready();
     report(&mut shell, item, Some(media("1", true)));

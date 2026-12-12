@@ -611,3 +611,14 @@
 {"time":"2026-12-11T11:56:21+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-135","event":"created","detail":"approved"}
 {"time":"2026-12-11T11:56:23+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-136","event":"created","detail":"approved"}
 {"time":"2026-12-11T11:56:33+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-014","event":"created","detail":"draft"}
+{"time":"2026-12-11T22:06:37+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-078","event":"created","detail":"approved"}
+{"time":"2026-12-11T22:42:11+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-079","event":"created","detail":"approved"}
+{"time":"2026-12-11T22:49:32+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-137","event":"created","detail":"approved"}
+{"time":"2026-12-11T23:14:59+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-080","event":"created","detail":"approved"}
+{"time":"2026-12-12T02:09:00+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"add","id":"FND-138","event":"created","detail":"approved"}
+{"time":"2026-12-12T02:09:00+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"add","id":"FND-139","event":"created","detail":"approved"}
+{"time":"2026-12-12T02:09:00+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"add","id":"FND-140","event":"created","detail":"approved"}
+{"time":"2026-12-12T02:09:01+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"add","id":"FND-141","event":"created","detail":"approved"}
+{"time":"2026-12-12T02:09:01+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"add","id":"FND-142","event":"created","detail":"approved"}
+{"time":"2026-12-12T02:49:59+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"add","id":"FND-143","event":"created","detail":"approved"}
+{"time":"2026-12-12T03:11:42+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-139","event":"changed","detail":"section Observation"}
