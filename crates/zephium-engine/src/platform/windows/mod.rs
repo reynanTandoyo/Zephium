@@ -44,7 +44,7 @@ mod favicon;
 pub use favicon::{install_favicon_observer, FaviconObserver};
 // Fork (T-812): web PDFs for Zephium's own reader.
 mod pdf_documents;
-pub use pdf_documents::{install_pdf_observer, PdfObserver};
+pub use pdf_documents::{install_pdf_observer, set_pdf_diagnostics, PdfObserver};
 mod fullscreen;
 pub(crate) use automatic_pip::automatic_pip;
 mod fullscreen_transition;

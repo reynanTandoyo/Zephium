@@ -30,6 +30,21 @@ const CHUNK: usize = 1024 * 1024;
 /// Longest header value read: a content type or a length.
 const HEADER_UTF16_LIMIT: usize = 256;
 
+static DIAGNOSTICS: std::sync::OnceLock<fn(std::fmt::Arguments<'_>)> = std::sync::OnceLock::new();
+
+/// Where the observer's closed facts go (the app's diagnostic log). Never a
+/// web address or document content: only whether a PDF response was taken
+/// and, if not, at which step it stayed in WebView2's viewer.
+pub fn set_pdf_diagnostics(sink: fn(std::fmt::Arguments<'_>)) {
+    let _ = DIAGNOSTICS.set(sink);
+}
+
+fn note(fact: std::fmt::Arguments<'_>) {
+    if let Some(sink) = DIAGNOSTICS.get() {
+        sink(fact);
+    }
+}
+
 pub struct PdfObserver {
     core: ICoreWebView2_2,
     token: i64,
@@ -58,11 +73,18 @@ pub fn install_pdf_observer<K: PartialEq + 'static>(
         let Some(args) = args else {
             return Ok(());
         };
-        let Some((before, target)) = navigation() else {
-            return Ok(());
-        };
         // SAFETY: WebView2 supplied live args on the view's thread; every
         // out string is taken by `take_pwstr_bounded`, which frees it.
+        let response = unsafe { args.Response()? };
+        let headers = unsafe { response.Headers()? };
+        let content_type = header(&headers, windows_core::w!("Content-Type"));
+        if !content_type.as_deref().is_some_and(is_pdf_content_type) {
+            return Ok(());
+        }
+        let Some((before, target)) = navigation() else {
+            note(format_args!("pdf: response seen outside a navigation"));
+            return Ok(());
+        };
         let request = unsafe { args.Request()? };
         let mut uri = PWSTR::null();
         unsafe { request.Uri(&mut uri)? };
@@ -70,31 +92,43 @@ pub fn install_pdf_observer<K: PartialEq + 'static>(
             return Ok(());
         };
         if !is_main_document(&uri, &target) {
+            note(format_args!("pdf: response is not the tab's document"));
             return Ok(());
         }
-        let response = unsafe { args.Response()? };
         let mut status = 0_i32;
         unsafe { response.StatusCode(&mut status)? };
-        let headers = unsafe { response.Headers()? };
-        let content_type = header(&headers, windows_core::w!("Content-Type"));
         let content_length = header(&headers, windows_core::w!("Content-Length"));
         if !admits_response(status, content_type.as_deref(), content_length.as_deref()) {
+            note(format_args!(
+                "pdf: response not taken status={status} declared_length={}",
+                content_length.as_deref().map_or("none", |_| "set")
+            ));
             return Ok(());
         }
         let navigation = navigation.clone();
         let deliver = deliver.clone();
         let done = WebResourceResponseViewGetContentCompletedHandler::create(Box::new(
             move |result, stream| {
-                let Some(bytes) = result
-                    .ok()
-                    .and(stream)
-                    .and_then(|stream| read_bounded(&stream))
-                    .and_then(PdfBytes::new)
-                else {
+                let Some(stream) = result.ok().and(stream) else {
+                    note(format_args!("pdf: body not available from the response"));
+                    return Ok(());
+                };
+                let Some(body) = read_bounded(&stream) else {
+                    note(format_args!("pdf: body empty, unreadable or too large"));
+                    return Ok(());
+                };
+                let read = body.len();
+                let Some(bytes) = PdfBytes::new(body) else {
+                    note(format_args!("pdf: body is not a PDF bytes={read}"));
                     return Ok(());
                 };
                 if navigation().is_some_and(|(after, _)| after == before) {
+                    note(format_args!("pdf: document taken bytes={read}"));
                     deliver(uri, bytes);
+                } else {
+                    note(format_args!(
+                        "pdf: navigation moved on before the body was read"
+                    ));
                 }
                 Ok(())
             },

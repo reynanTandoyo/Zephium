@@ -54,6 +54,9 @@ mod platform;
 pub use platform::windows::{
     bridge_caption_keys, forget_window_caption_offset, set_window_caption_offset,
 };
+// Fork (T-812): where the PDF observer's facts go.
+#[cfg(target_os = "windows")]
+pub use platform::windows::set_pdf_diagnostics;
 #[cfg(all(feature = "agentic-browser", any(target_os = "windows", test)))]
 mod work_site_session;
 #[cfg(any(target_os = "macos", target_os = "windows"))]

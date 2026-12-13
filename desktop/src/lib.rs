@@ -9093,6 +9093,9 @@ pub fn run() {
     // Fork (T-770): application diagnostics carry the usual timestamp and
     // session prefix and reach the diagnostics log like every other line.
     zephium_app::set_diagnostic_sink(write_diagnostic);
+    // Fork (T-812): why a web PDF did or did not reach Zephium's reader.
+    #[cfg(target_os = "windows")]
+    zephium_engine::set_pdf_diagnostics(write_diagnostic);
     APP_STARTED.get_or_init(std::time::Instant::now);
     let context = tauri::generate_context!();
     focus_alerts::claim_identity(&context.config().identifier);
