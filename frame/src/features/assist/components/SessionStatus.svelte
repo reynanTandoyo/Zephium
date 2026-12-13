@@ -87,7 +87,7 @@
     gap: 6px;
     block-size: 28px;
     min-block-size: 28px;
-    padding-inline: 12px;
+    padding-inline: calc(12px + var(--assist-inset, 0px));
     overflow: hidden;
     font-size: var(--text-caption);
     line-height: 1;

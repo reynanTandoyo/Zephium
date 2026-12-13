@@ -379,6 +379,8 @@ impl Hub {
         // The Ask sessions live in the app-wide fork database, not in the
         // profile file, so the file purge below does not reach them.
         self.purge_profile_sessions(profile);
+        // Fork (T-787): so are the profile's device choices.
+        self.purge_profile_media_devices(profile);
         let prior_completion = deletion
             .local_unlink_process
             .is_some_and(|generation| generation != self.deletion_process_generation);

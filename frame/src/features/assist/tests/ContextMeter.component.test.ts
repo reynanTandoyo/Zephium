@@ -11,6 +11,7 @@ import type {
 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
 import { formatCompactTokens } from "$shared/lib/tokens";
+import { effortName } from "$domain/ai";
 import { faultView } from "../lib/faults";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import { PROFILE, models } from "$shared/testing/work-models";
@@ -107,11 +108,12 @@ async function open(
   snapshot: PageAssistChatsV1,
   next: PageAssistStatusV1 = status(TALK),
   width = 400,
+  onclose: () => void = vi.fn(),
 ) {
   native.status = next;
   native.chats = snapshot;
   await page.viewport(width, 820);
-  const screen = await render(PanelStage, { profile: PROFILE, onclose: vi.fn() });
+  const screen = await render(PanelStage, { profile: PROFILE, onclose });
   await expect.element(screen.getByRole("textbox")).toBeVisible();
   await vi.waitFor(() => expect(meter()).not.toBeNull());
   // The model picker loads lazily beside the meter and sets how wide the meter is.
@@ -176,15 +178,147 @@ test("the ring and click popover show Rust's context in K/M format", async () =>
   await vi.waitFor(() => expect(popover()).toBeNull());
 });
 
+test("Escape closes only the open popup; a second Escape closes the panel (T-783)", async () => {
+  const onclose = vi.fn();
+  await open(withContext({}), status(TALK), 400, onclose);
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(popover()).not.toBeNull());
+
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(popover()).toBeNull());
+  await settle();
+  expect(onclose).not.toHaveBeenCalled();
+  expect(document.querySelector("[data-assist] .composer")).not.toBeNull();
+
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(onclose).toHaveBeenCalledTimes(1));
+});
+
+test("at the default width every Claude Code model and level shows whole and never moves (T-783)", async () => {
+  for (const model of ["opus", "sonnet", "haiku"]) {
+    let first: {
+      effort: number;
+      chip: ReturnType<typeof rect>;
+      ring: ReturnType<typeof rect>;
+    } | null = null;
+    for (const level of ["low", "medium", "high", "xhigh", "max"] as const) {
+      native.view = models({
+        apps: { claude_code: "ready" },
+        lead: "claude-code/sonnet",
+        page: `claude-code/${model}`,
+        pageEffort: level,
+      });
+      const screen = await open(withContext({}));
+      const bar = document.querySelector<HTMLElement>("[data-assist] .bar")!;
+      const effort = await vi.waitFor(() => {
+        const found = bar.querySelector<HTMLElement>(".model .effort-trigger");
+        expect(found?.querySelector(".level-word:not(.unused)")?.textContent).toBe(
+          effortName(level),
+        );
+        return found!;
+      });
+      const chip = bar.querySelector<HTMLElement>(".model .model-trigger:not(.effort-trigger)")!;
+      const name = chip.querySelector<HTMLElement>(".trigger-name")!;
+      const words = effort.querySelector<HTMLElement>(".trigger-level")!;
+      await settle();
+
+      // Nothing is cut short: the name and the level are whole, and the bar holds them.
+      expect(name.textContent?.toLowerCase()).toContain(model);
+      expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
+      expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth);
+      expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+      const action = bar.querySelector<HTMLElement>(".action")!.getBoundingClientRect();
+      expect(effort.getBoundingClientRect().right).toBeLessThanOrEqual(action.left + 1);
+
+      // Each level takes the same room: the chip, the ring and the effort hold still.
+      const now = { effort: rect(effort).width, chip: rect(chip), ring: rect(ringButton()) };
+      if (first) expect(now).toEqual(first);
+      else first = now;
+      await screen.unmount();
+    }
+  }
+});
+
+const LOCALES = [
+  "en",
+  "de",
+  "es",
+  "fr",
+  "it",
+  "ja",
+  "ko",
+  "pt-BR",
+  "ru",
+  "tr",
+  "uk",
+  "zh-CN",
+  "zh-TW",
+];
+
+test("in every language the model and every level fit whole in the bar at the default width (T-783)", async () => {
+  // Sonnet is the longest Claude Code name; Russian has the longest levels.
+  native.view = models({
+    apps: { claude_code: "ready" },
+    lead: "claude-code/sonnet",
+    page: "claude-code/sonnet",
+    pageEffort: "xhigh",
+  });
+  for (const locale of LOCALES) {
+    await applyLanguage(locale);
+    const screen = await open(withContext({}));
+    const bar = document.querySelector<HTMLElement>("[data-assist] .bar")!;
+    const effort = await vi.waitFor(() => {
+      const found = bar.querySelector<HTMLElement>(".model .effort-trigger");
+      expect(found?.querySelector(".level-word:not(.unused)")?.textContent).toBe(
+        effortName("xhigh"),
+      );
+      return found!;
+    });
+    const chip = bar.querySelector<HTMLElement>(".model .model-trigger:not(.effort-trigger)")!;
+    const name = chip.querySelector<HTMLElement>(".trigger-name")!;
+    await settle();
+
+    expect(bar.scrollWidth, locale).toBeLessThanOrEqual(bar.clientWidth);
+    // The model's name is whole, not cut with an ellipsis.
+    expect(name.textContent, locale).toBe("Sonnet");
+    expect(name.scrollWidth, locale).toBeLessThanOrEqual(name.clientWidth);
+    // Every level, the hidden ones too, fits in the room the effort keeps.
+    const room = effort.getBoundingClientRect();
+    const levels = [...effort.querySelectorAll<HTMLElement>(".level-word")];
+    expect(levels, locale).toHaveLength(5);
+    for (const word of levels) {
+      const box = word.getBoundingClientRect();
+      expect(box.left, `${locale} ${word.textContent}`).toBeGreaterThanOrEqual(room.left - 0.5);
+      expect(box.right, `${locale} ${word.textContent}`).toBeLessThanOrEqual(room.right + 0.5);
+    }
+    // The mode is the lock, named in this language's words.
+    const toggle = bar.querySelector<HTMLElement>(".toggle .permission")!;
+    expect(toggle.getAttribute("aria-label"), locale).toContain(m.ask2_permission_ask());
+    // Mode, meter, model, effort and the round action sit in order, apart, inside the bar.
+    const barBox = bar.getBoundingClientRect();
+    const boxes = [toggle, meter()!, chip, effort, bar.querySelector<HTMLElement>(".action")!].map(
+      (element) => element.getBoundingClientRect(),
+    );
+    for (const box of boxes) {
+      expect(box.width, locale).toBeGreaterThan(0);
+      expect(box.left, locale).toBeGreaterThanOrEqual(barBox.left - 1);
+      expect(box.right, locale).toBeLessThanOrEqual(barBox.right + 1);
+    }
+    for (let i = 0; i < boxes.length - 1; i++)
+      expect(boxes[i]!.right, locale).toBeLessThanOrEqual(boxes[i + 1]!.left + 1);
+    await screen.unmount();
+  }
+});
+
 const limitLine = (kind: "compaction" | "window") =>
   popover()?.querySelector<HTMLElement>(`[data-limit="${kind}"]`) ?? null;
 
 test("the popup names the compaction point and the model's whole window apart (T-774)", async () => {
-  // Haiku 4.5 holds 200K; Rust compacts at 85% of it, 170K.
+  // Haiku 4.5 holds 200K; Rust compacts at 85% of it, 170K, and sends both.
   const haiku = {
     model: { id: "anthropic/claude-haiku-4-5-20251001", name: "Claude Haiku 4.5", effort: null },
   };
-  const snapshot = withContext({ used_tokens: 15200, limit_tokens: 170000 });
+  const snapshot = withContext({ used_tokens: 15200, limit_tokens: 170000, window_tokens: 200000 });
   const screen = await open(snapshot, status(TALK, haiku));
   expect(gauge()?.getAttribute("aria-valuetext")).toBe("15.2K of 170K tokens (9%)");
 
@@ -209,15 +343,14 @@ test("the popup names the compaction point and the model's whole window apart (T
 });
 
 test("with the model's window unknown the popup shows only the compaction point", async () => {
-  // A model the list does not know: no window to name.
+  // A model the list does not know: Rust names no window.
   const unknown = { model: { id: "compatible/local-model", name: "Local model", effort: null } };
-  await open(withContext({ used_tokens: 15200, limit_tokens: 170000 }), status(TALK, unknown));
+  await open(withContext({ used_tokens: 15200, limit_tokens: 108800 }), status(TALK, unknown));
   await userEvent.click(ringButton()!);
   await vi.waitFor(() => expect(limitLine("compaction")).not.toBeNull());
-  // Give the model list time to answer: it still names no window.
   await settle();
   await settle();
-  expect(limitLine("compaction")?.textContent).toBe("Compacts at 170K");
+  expect(limitLine("compaction")?.textContent).toBe("Compacts at 108.8K");
   expect(limitLine("window")).toBeNull();
   expect(popover()?.textContent).not.toContain("Model holds");
 
@@ -231,6 +364,40 @@ test("with the model's window unknown the popup shows only the compaction point"
   expect(limitLine("compaction")).toBeNull();
   expect(limitLine("window")).toBeNull();
   expect(popover()?.querySelector(".pop-of")?.textContent).toBe("—");
+});
+
+/** Rust's meter event for the shown chat, as a model switch sends it. */
+function pushContext(next: PageAssistContextV1) {
+  emitNativeEvent("pageAssistChanged", {
+    space: SPACE,
+    conversation: CONVERSATION,
+    reply: 0,
+    seq: 0,
+    kind: { type: "context", context: next },
+  });
+}
+
+const freeValue = () => popover()?.querySelectorAll<HTMLElement>(".pop-row .pop-val")[1] ?? null;
+
+test("the popup's numbers agree and follow a model switch: the point inside the window, Free = point - Used (T-797)", async () => {
+  // A chat answered by Claude Code Haiku (1M): the 500K setting holds.
+  await open(withContext({ used_tokens: 27500, limit_tokens: 500000, window_tokens: 1000000 }));
+  await userEvent.click(ringButton()!);
+  await vi.waitFor(() => expect(limitLine("window")).not.toBeNull());
+  expect(limitLine("compaction")?.textContent).toBe("Compacts at 500K");
+  expect(limitLine("window")?.textContent).toBe("Model holds 1M");
+  expect(freeValue()?.textContent).toBe("472.5K");
+
+  // Switched to Claude Code Sonnet (200K): Rust moves the point to 85% of it at once.
+  pushContext(context({ used_tokens: 27500, limit_tokens: 170000, window_tokens: 200000 }));
+  await vi.waitFor(() => expect(limitLine("window")?.textContent).toBe("Model holds 200K"));
+  expect(limitLine("compaction")?.textContent).toBe("Compacts at 170K");
+  expect(freeValue()?.textContent).toBe("142.5K");
+  expect(popover()?.textContent).not.toContain("472.5K");
+  expect(popover()?.textContent).toContain("16%");
+  expect(gauge()?.getAttribute("aria-valuetext")).toBe("27.5K of 170K tokens (16%)");
+  // The popup stays open and in place while the numbers change.
+  expect(popover()).not.toBeNull();
 });
 
 test("an estimate is said to be one", async () => {

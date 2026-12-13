@@ -105,7 +105,7 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-test("rail keeps profile/settings shelf in Mail and Calendar without moving the dock, and hides it in Work", async () => {
+test("rail keeps profile/settings shelf in Mail, Calendar and Work without moving the dock", async () => {
   const screen = await render(Shell);
 
   // Switch to Mail mode
@@ -141,12 +141,16 @@ test("rail keeps profile/settings shelf in Mail and Calendar without moving the 
   expect(calProfileRect.top).toBeCloseTo(mailProfileRect.top, 0);
   expect(calProfileRect.left).toBeCloseTo(mailProfileRect.left, 0);
 
-  // Switch to Work mode: Work keeps its own tools on the canvas, so the rail hides the shelf
+  // Switch to Work mode: the profile closes the rail there too (T-807), in the same place.
   emitNativeEvent("uiCommand", "browser.work");
   await vi.waitFor(() => {
     expect(screen.container.querySelector("[data-page='work']")).not.toBeNull();
   });
-  expect(
-    screen.container.querySelector(".dock[data-compact='true'] [data-morph='profile']"),
-  ).toBeNull();
+  const workProfile = screen.container.querySelector<HTMLElement>(
+    ".dock[data-compact='true'] [data-morph='profile']",
+  );
+  expect(workProfile).not.toBeNull();
+  const workProfileRect = workProfile!.getBoundingClientRect();
+  expect(workProfileRect.height).toBeGreaterThan(0);
+  expect(workProfileRect.left).toBeCloseTo(mailProfileRect.left, 0);
 });

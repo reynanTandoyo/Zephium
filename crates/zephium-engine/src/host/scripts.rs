@@ -631,6 +631,11 @@ const WINDOWS_PASSKEY_UPGRADE_GUARD_JS: &str = r#"(() => {
   }
 })();"#;
 
+// Fork (T-780, DEC-082): on Windows no page or extension fallback reaches
+// WebView2's own WebAuthn, which opens the modal Windows passkey dialog.
+#[cfg(any(target_os = "windows", test))]
+const WINDOWS_NATIVE_PASSKEY_GUARD_JS: &str = include_str!("passkey_guard_windows.js");
+
 fn style_script(style: &UserStyle) -> UserScript {
     // WebView2 runs document-start scripts before <html> exists; WebKit does
     // not. The observer path injects the instant the root appears.
@@ -685,11 +690,30 @@ struct ProtectedScriptSpec {
 }
 
 const PROTECTED_SCRIPT_SPECS: [ProtectedScriptSpec;
-    3 + cfg!(not(target_os = "macos")) as usize + 2 * cfg!(target_os = "windows") as usize] = [
+    3 + cfg!(not(target_os = "macos")) as usize + 5 * cfg!(target_os = "windows") as usize] = [
     ProtectedScriptSpec {
         id: 6,
         source: CONTENT_STYLE_JS,
         all_frames: false,
+    },
+    // Fork (T-781): WebView2 reports no capture state, so the page's own
+    // camera and microphone tracks are recorded. Installed before the
+    // discard bootstrap, whose getUserMedia hook must stay the outermost one.
+    #[cfg(target_os = "windows")]
+    ProtectedScriptSpec {
+        // Builtin ID 8 is the T-780 passkey guard; 10 to 12 are test scripts.
+        id: 13,
+        source: super::capture_watch::CAPTURE_TRACKER_JS,
+        all_frames: false,
+    },
+    // Fork (T-787): WebView2 offers no device choice, so the site's camera
+    // and microphone are chosen in getUserMedia. After the tracker, so the
+    // devices it opens are counted; before the discard bootstrap as well.
+    #[cfg(target_os = "windows")]
+    ProtectedScriptSpec {
+        id: 9,
+        source: super::media_devices::MEDIA_DEVICES_JS,
+        all_frames: true,
     },
     ProtectedScriptSpec {
         id: 1,
@@ -721,6 +745,14 @@ const PROTECTED_SCRIPT_SPECS: [ProtectedScriptSpec;
     ProtectedScriptSpec {
         id: 7,
         source: WINDOWS_PASSKEY_UPGRADE_GUARD_JS,
+        all_frames: true,
+    },
+    // Fork (T-780): after the upgrade guard, so it wraps it; before any
+    // extension content script, so a manager's browser fallback is this.
+    #[cfg(target_os = "windows")]
+    ProtectedScriptSpec {
+        id: 8,
+        source: WINDOWS_NATIVE_PASSKEY_GUARD_JS,
         all_frames: true,
     },
 ];
@@ -1075,6 +1107,10 @@ impl EngineHost {
 }
 
 #[cfg(test)]
+#[path = "passkey_guard_windows_tests.rs"]
+mod passkey_guard_windows_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use zephium_core::ids::{ExtensionInstallId, ProfileId, UserscriptId};
@@ -1189,6 +1225,56 @@ function fixture(capabilities = true) {
             assert!(guard.all_frames);
         } else {
             assert!(guard.is_none());
+        }
+    }
+
+    #[test]
+    fn capture_tracker_is_windows_only_and_wraps_inside_the_discard_hook() {
+        // Fork (T-781): the discard bootstrap marks a page uncertain when its
+        // getUserMedia hook is replaced, so the tracker must install first.
+        let scripts =
+            UserContentRegistry::default().scripts_for(Partition::Persistent(ProfileId::from(19)));
+        let position = |source: &str| {
+            scripts
+                .iter()
+                .position(|script| script.source.as_ref() == source)
+        };
+        let tracker = position(super::super::capture_watch::CAPTURE_TRACKER_JS);
+        if cfg!(target_os = "windows") {
+            let tracker = tracker.expect("Windows content installs the capture tracker");
+            let discard = position(DISCARD_SAFETY_BOOTSTRAP_JS).expect("discard bootstrap");
+            assert!(tracker < discard);
+            assert_eq!(scripts[tracker].run_at, RunAt::DocumentStart);
+            assert_eq!(scripts[tracker].world, World::Page);
+            assert!(!scripts[tracker].all_frames);
+            assert_eq!(scripts[tracker].owner, ScriptOwner::Builtin);
+        } else {
+            assert!(tracker.is_none());
+        }
+    }
+
+    #[test]
+    fn device_chooser_is_windows_only_every_frame_between_tracker_and_discard() {
+        // Fork (T-787): it must call through the capture tracker and stay
+        // inside the discard bootstrap's getUserMedia hook.
+        let scripts =
+            UserContentRegistry::default().scripts_for(Partition::Persistent(ProfileId::from(20)));
+        let position = |source: &str| {
+            scripts
+                .iter()
+                .position(|script| script.source.as_ref() == source)
+        };
+        let chooser = position(super::super::media_devices::MEDIA_DEVICES_JS);
+        if cfg!(target_os = "windows") {
+            let chooser = chooser.expect("Windows content installs the device chooser");
+            let tracker = position(super::super::capture_watch::CAPTURE_TRACKER_JS).unwrap();
+            let discard = position(DISCARD_SAFETY_BOOTSTRAP_JS).unwrap();
+            assert!(tracker < chooser && chooser < discard);
+            assert_eq!(scripts[chooser].run_at, RunAt::DocumentStart);
+            assert_eq!(scripts[chooser].world, World::Page);
+            assert!(scripts[chooser].all_frames);
+        } else {
+            assert!(chooser.is_none());
         }
     }
 

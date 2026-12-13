@@ -204,3 +204,86 @@ describe("Calendar side panel column (T-684)", () => {
     screen.unmount();
   });
 });
+
+describe("Calendar side panel look (T-794)", () => {
+  const surface = () => {
+    const probe = document.createElement("div");
+    probe.style.background = "var(--color-surface)";
+    document.body.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+  };
+
+  it("floats with rounded corners and keeps its box from details to editor", async () => {
+    const { host, screen, column } = await mountWeek();
+    await page.elementLocator(eventButton(host)!).click();
+    await vi.waitFor(() => expect(column()?.querySelector("aside.panel")).not.toBeNull());
+
+    const panel = column()!;
+    const look = getComputedStyle(panel);
+    const radius = getComputedStyle(document.documentElement)
+      .getPropertyValue("--content-radius")
+      .trim();
+    for (const corner of [
+      look.borderTopLeftRadius,
+      look.borderTopRightRadius,
+      look.borderBottomLeftRadius,
+      look.borderBottomRightRadius,
+    ]) {
+      expect(corner).toBe(radius);
+    }
+    expect(look.borderInlineStartWidth).toBe("0px");
+    expect(look.overflow).toBe("clip");
+    const background = look.backgroundColor;
+    expect(background).toBe(surface());
+
+    // Held off the page's edges by the 8px gutter, and off the grid beside it.
+    const pageBox = rect(host.querySelector(".page")!);
+    const details = rect(panel);
+    expect(details.y - pageBox.y).toBeCloseTo(8, 0);
+    expect(pageBox.y + pageBox.height - (details.y + details.height)).toBeCloseTo(8, 0);
+    expect(pageBox.x + pageBox.width - (details.x + details.width)).toBeCloseTo(8, 0);
+    const main = rect(host.querySelector(".main")!);
+    expect(details.x - (main.x + main.width)).toBeCloseTo(8, 0);
+
+    // Details, then the editor for the same event: one box, one background.
+    await page
+      .elementLocator(panel)
+      .getByRole("button", { name: m.calendar_edit(), exact: true })
+      .click();
+    await expect.element(screen.getByRole("form", { name: m.calendar_edit_title() })).toBeVisible();
+    expect(column()).toBe(panel);
+    expect(rect(panel)).toEqual(details);
+    expect(getComputedStyle(panel).backgroundColor).toBe(background);
+
+    // Escape closes it; New event opens it again in the same place.
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => expect(column()).toBeNull());
+    await screen.getByRole("button", { name: m.calendar_new_event() }).click();
+    await expect.element(editorForm(screen)).toBeVisible();
+    expect(rect(column()!)).toEqual(details);
+
+    screen.unmount();
+  });
+
+  it("clips a long editor to its corners and scrolls inside it", async () => {
+    const { host, screen, column } = await mount(SIZES[0]);
+    host.style.height = "360px";
+    const trigger = screen.getByRole("button", { name: m.calendar_new_event() });
+    await expect.element(trigger).toBeEnabled();
+    await trigger.click();
+    await expect.element(editorForm(screen)).toBeVisible();
+
+    const box = rect(column()!);
+    const scroller = column()!.querySelector<HTMLElement>("aside.panel")!;
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    // The panel scrolls; the column around it does not grow past the page.
+    expect(box.height).toBeCloseTo(360 - 16, 0);
+    scroller.scrollTop = scroller.scrollHeight;
+    await nextFrame();
+    expect(rect(column()!)).toEqual(box);
+
+    screen.unmount();
+  });
+});

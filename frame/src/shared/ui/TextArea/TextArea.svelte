@@ -2,12 +2,16 @@
   import type { HTMLTextareaAttributes } from "svelte/elements";
   let {
     label,
+    labelHidden = false,
     hint,
     error,
     value = $bindable(""),
     ...rest
   }: Omit<HTMLTextareaAttributes, "value"> & {
     label: string;
+    /** The label stays the name for assistive technology but is not drawn,
+     *  as Field's: a heading above already says it. */
+    labelHidden?: boolean;
     hint?: string;
     error?: string;
     value?: string;
@@ -16,7 +20,7 @@
 </script>
 
 <div class="ui-field">
-  <label for={uid}>{label}</label>
+  <label for={uid} class:sr-only={labelHidden}>{label}</label>
   <textarea
     rows="3"
     {...rest}

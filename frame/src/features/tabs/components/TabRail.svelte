@@ -196,7 +196,7 @@
                 loading={tab.loading}
                 lit={active}
                 size={16}
-                fallback={tabFallbackIcon(tab.content)}
+                fallback={tabFallbackIcon(tab.content, tab.url)}
                 notched={!!tab.audio}
               />
               <span data-zephium-tab-label class="sr-only">{tab.title}</span>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
+  import { reducedMotion } from "$shared/lib/motion";
   import IconButton from "$shared/ui/IconButton";
   import type { AssistSession } from "../lib/assist-session.svelte";
   import { Add01Icon, Cancel01Icon } from "../lib/icons";
@@ -22,17 +23,44 @@
     return [...(list?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
   }
 
-  // The shown chat is brought into view when it changes. Only the strip scrolls:
-  // its height and the panel around it never change.
+  /*
+   * What can put the shown chat out of view: which chat is shown, which tabs
+   * the strip holds, and the shown tab's title. A new chat joins the strip only
+   * once Rust saved it, after it was already the shown one, so the tab list
+   * counts as much as the shown id (T-783).
+   */
+  const placement = $derived.by(() => {
+    const shown = session.tabs.find((tab) => tab.id === session.activeChat);
+    return shown ? [shown.id, shown.title, ...session.tabs.map((tab) => tab.id)].join("\n") : "";
+  });
+  /** False until the strip first showed its chat: that first move is not animated. */
+  let placed = false;
+
+  // The shown chat is brought into view whenever it may have left it. Only the
+  // strip scrolls: its height and the panel around it never change.
   $effect(() => {
-    const id = session.activeChat;
+    const host = list;
+    if (!host) {
+      placed = false;
+      return;
+    }
+    if (!placement) return;
     untrack(() => {
-      const tab = tabElements().find((element) => element.dataset.tab === id);
-      if (!tab || !list) return;
-      const box = list.getBoundingClientRect();
-      const at = tab.getBoundingClientRect();
-      if (at.left < box.left) list.scrollLeft -= box.left - at.left;
-      else if (at.right > box.right) list.scrollLeft += at.right - box.right;
+      const id = session.activeChat;
+      const chat = tabElements()
+        .find((element) => element.dataset.tab === id)
+        ?.closest<HTMLElement>(".chat");
+      if (!chat) return;
+      const box = host.getBoundingClientRect();
+      const at = chat.getBoundingClientRect();
+      const by =
+        at.left < box.left ? at.left - box.left : at.right > box.right ? at.right - box.right : 0;
+      if (by !== 0)
+        host.scrollTo({
+          left: host.scrollLeft + by,
+          behavior: placed && !reducedMotion() ? "smooth" : "auto",
+        });
+      placed = true;
     });
   });
 
@@ -127,7 +155,9 @@
     flex: none;
     box-sizing: border-box;
     block-size: 36px;
-    padding-inline: 12px 8px;
+
+    /* Ask in full centres its lane by this inset (T-793); 0 in the panel. */
+    padding-inline: calc(12px + var(--assist-inset, 0px)) calc(8px + var(--assist-inset, 0px));
   }
 
   .tablist-owns {

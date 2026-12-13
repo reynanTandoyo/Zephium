@@ -42,6 +42,25 @@
       .join(", "),
   );
 
+  // Fork (T-795): named by the site's host, never the page's whole address,
+  // and only by the devices in use. A tab without an address is named as
+  // it is given (its title).
+  let host = $derived.by(() => {
+    try {
+      const url = new URL(site);
+      return url.hostname || url.protocol.replace(/:$/u, "");
+    } catch {
+      return site;
+    }
+  });
+  let label = $derived(
+    camera && microphone
+      ? m.page_capture_menu({ site: host })
+      : camera
+        ? m.page_capture_menu_camera({ site: host })
+        : m.page_capture_menu_microphone({ site: host }),
+  );
+
   function open(event: MouseEvent) {
     event.stopPropagation();
     const anchor = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -55,7 +74,7 @@
   data-live={live || undefined}
   data-badge={badge || undefined}
   {title}
-  aria-label={m.page_capture_menu({ site })}
+  aria-label={label}
   aria-haspopup="menu"
   onclick={open}
   onpointerdown={(event) => event.stopPropagation()}

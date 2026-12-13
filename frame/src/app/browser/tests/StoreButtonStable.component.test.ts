@@ -16,6 +16,7 @@ vi.mock("$domain/surface", async (original) => {
 });
 vi.mock("$domain/permissions", () => ({
   sitePermissions: { list: async () => null, set: async () => true },
+  mediaDevices: { get: async () => null, set: async () => false },
 }));
 vi.mock("$domain/blocker", async (original) => ({
   ...(await original<typeof import("$domain/blocker")>()),

@@ -58,7 +58,7 @@ test("guests are added, checked and removed before they are invited (T-718)", as
     guestsAllowed: true,
   });
   const screen = await pending;
-  const field = screen.getByRole("textbox", { name: "Add guest" });
+  const field = screen.getByRole("textbox", { name: "Guests" });
   await field.fill("nope");
   await userEvent.keyboard("{Enter}");
   await expect.element(screen.getByText("Enter an email address.")).toBeVisible();
@@ -100,7 +100,7 @@ test("an organizer's event shows replies; untouched guests are not sent (T-718)"
     guestsAllowed: false,
     people: meeting.attendees,
   }).screen;
-  await expect.element(other.getByRole("textbox", { name: "Add guest" })).not.toBeInTheDocument();
+  await expect.element(other.getByRole("textbox", { name: "Guests" })).not.toBeInTheDocument();
 });
 
 test("the details list each guest's reply (T-718)", async () => {

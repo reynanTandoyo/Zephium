@@ -124,6 +124,27 @@ export const commands = {
 	 *  nothing behind; sign in again to retry.
 	 */
 	calendarAddOauthAccount: (grant: string, name: string | null) => typedError<CalendarAccountV1, CalendarError>(__TAURI_INVOKE("calendar_add_oauth_account", { grant, name })),
+	/**
+	 *  Signs a Google Calendar or Microsoft 365 account that exists in again
+	 *  (T-779) from a finished `oauth_sign_in_again` (or `oauth_sign_in`) that
+	 *  asked for the calendar purpose. The handle's calendar share is consumed;
+	 *  a grant of another provider or another address is refused. Events load
+	 *  again in the background and `zephium:calendar-changed` follows.
+	 */
+	calendarSignInAgain: (account: string, grant: string) => typedError<CalendarAccountV1, CalendarError>(__TAURI_INVOKE("calendar_sign_in_again", { account, grant })),
+	/**
+	 *  The accounts whose server refused the sign-in on the last refresh or
+	 *  change (T-779): they need a new sign-in. Ids only.
+	 */
+	calendarSignInFailed: () => typedError<string[], CalendarError>(__TAURI_INVOKE("calendar_sign_in_failed")),
+	/**
+	 *  Replaces the password of a CalDAV account (T-779). The server must
+	 *  accept it before it replaces the one in the OS vault; the account, its
+	 *  calendars and their stored events stay. Events load again in the
+	 *  background and `zephium:calendar-changed` follows. The password is never
+	 *  logged.
+	 */
+	calendarUpdateCaldavPassword: (account: string, password: string) => typedError<CalendarAccountV1, CalendarError>(__TAURI_INVOKE("calendar_update_caldav_password", { account, password })),
 	/**  Adds a read-only calendar from an `https://` or `webcal://` address. */
 	calendarAddSubscription: (url: string, name: string) => typedError<CalendarAccountV1, CalendarError>(__TAURI_INVOKE("calendar_add_subscription", { url, name })),
 	/**  Accounts and subscriptions (no secrets). */
@@ -367,6 +388,13 @@ export const commands = {
 	 */
 	mailSearchCached: (account: string | null, folder: string | null, query: string) => typedError<MailPageV1, MailErrorV1>(__TAURI_INVOKE("mail_search_cached", { account, folder, query })),
 	/**
+	 *  Stops the account's server search (T-777): the person left or replaced
+	 *  it. The running search and those waiting their turn end `busy`, and the
+	 *  search connection is released. It reads no mail, so it takes no permit
+	 *  and is never refused as busy.
+	 */
+	mailSearchStop: (account: string) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_search_stop", { account })),
+	/**
 	 *  Starts or stops watching an account's inbox for new mail. The watcher
 	 *  announces changes through `zephium:mail-changed`.
 	 */
@@ -515,6 +543,17 @@ export const commands = {
 	 */
 	oauthSignIn: (provider: OAuthProviderV1, clientId: string, tenant: string | null, clientSecret: string | null, purposes: OAuthPurposeV1[] | null) => typedError<OAuthGrantV1, OAuthErrorV1>(__TAURI_INVOKE("oauth_sign_in", { provider, clientId, tenant, clientSecret, purposes })),
 	/**
+	 *  Signs an account that exists already in again (T-779), for example after
+	 *  its refresh token expired or was revoked: the same consent page as
+	 *  [`oauth_sign_in`], with the client the account was added with. The frame
+	 *  names the account and its client; a Google "Desktop app" client's secret
+	 *  comes from the account's vault entry, so the person never types it again
+	 *  and it never crosses IPC. The returned handle goes to
+	 *  `mail_update_account` (`oauth_grant`) and `calendar_sign_in_again`, which
+	 *  check that it belongs to the same provider and address.
+	 */
+	oauthSignInAgain: (account: string, provider: OAuthProviderV1, clientId: string, tenant: string | null, purposes: OAuthPurposeV1[] | null) => typedError<OAuthGrantV1, OAuthErrorV1>(__TAURI_INVOKE("oauth_sign_in_again", { account, provider, clientId, tenant, purposes })),
+	/**
 	 *  Which providers have a built-in client in this build. Names only: neither
 	 *  the ID nor the secret ever reaches the frame.
 	 */
@@ -589,6 +628,11 @@ export const commands = {
 	pageAssistRename: (space: string, conversation: string, title: string) => __TAURI_INVOKE<boolean>("page_assist_rename", { space, conversation, title }),
 	/**  Pins or unpins a saved conversation; at most ten stay pinned. */
 	pageAssistPin: (space: string, conversation: string, pinned: boolean) => __TAURI_INVOKE<boolean>("page_assist_pin", { space, conversation, pinned }),
+	/**
+	 *  Archives or unarchives a saved conversation (T-792). Archiving closes its
+	 *  tab; it stays in History under Archived until unarchived or deleted.
+	 */
+	pageAssistArchive: (space: string, conversation: string, archived: boolean) => __TAURI_INVOKE<boolean>("page_assist_archive", { space, conversation, archived }),
 	/**
 	 *  Whether Python is available for the sandbox. It reveals nothing but that;
 	 *  Python is found by reading records and is never run.
@@ -846,6 +890,16 @@ export const commands = {
 	 *  so the site is asked again.
 	 */
 	sitePermissionSet: (origin: string, kind: SitePermissionKindView, decision: "allow" | "block" | null, scheme: string | null) => __TAURI_INVOKE<OperationAdmission>("site_permission_set", { origin, kind, decision, scheme }),
+	/**
+	 *  One site's chosen camera and microphone in the focused profile, with the
+	 *  devices its page in front can name.
+	 */
+	siteMediaDevices: (origin: string) => typedError<SiteMediaDevicesView, null>(__TAURI_INVOKE("site_media_devices", { origin })),
+	/**
+	 *  Chooses the camera or microphone a site of the focused profile uses; no
+	 *  label goes back to the automatic choice. True once the choice is kept.
+	 */
+	siteMediaDeviceSet: (origin: string, kind: MediaDeviceKindView, label: string | null) => typedError<boolean, null>(__TAURI_INVOKE("site_media_device_set", { origin, kind, label })),
 	blockerStatus: () => typedError<BlockerStatusView, null>(__TAURI_INVOKE("blocker_status")),
 	blockerStats: (profile: string) => typedError<BlockerStatsView, null>(__TAURI_INVOKE("blocker_stats", { profile })),
 	blockerProtectionSummary: (site: string | null) => __TAURI_INVOKE<ProtectionSummaryView>("blocker_protection_summary", { site }),
@@ -3243,6 +3297,22 @@ export type MediaCaptureView = {
 	microphone: CaptureDeviceStateView,
 };
 
+/**  Which device a chooser sets. */
+export type MediaDeviceKindView = "camera" | "microphone";
+
+/**  The devices the site's page in front can name. */
+export type MediaDeviceListView = {
+	/**
+	 *  False until the site was allowed a camera or microphone in this
+	 *  page: the browser then names no device, so the lists are empty.
+	 */
+	labelled: boolean,
+	cameras: string[],
+	microphones: string[],
+	/**  The camera Zephium picks when the person chose none. */
+	automatic_camera: string | null,
+};
+
 /**  Outcome of a native file import into the profile's media store. */
 export type MediaImportV1 = MediaImportV1_Serialize | MediaImportV1_Deserialize;
 
@@ -3672,7 +3742,13 @@ export type PageAssistCompactV1 = {
 /**  The context meter of the active chat. */
 export type PageAssistContextV1 = {
 	used_tokens: number,
+	/**  The compaction point: the setting, at most 85 percent of the window. */
 	limit_tokens: number,
+	/**
+	 *  The whole context window of the chat's model, from the same catalog
+	 *  entry `limit_tokens` was worked out with; absent while it is unknown.
+	 */
+	window_tokens?: number | null,
 	/**  `used_tokens` is an estimate, not a count the model reported. */
 	estimate: boolean,
 	compacting: boolean,
@@ -3883,6 +3959,8 @@ export type PageAssistPastV1 = {
 	model?: string,
 	/**  Kept at the top of the list. */
 	pinned?: boolean,
+	/**  Archived (T-792): listed only under Archived, never as an open chat. */
+	archived?: boolean,
 };
 
 export type PageAssistPauseV1 =
@@ -4794,6 +4872,19 @@ export type SiteDataView = {
 	storage: boolean,
 };
 
+/**  One site's chosen devices in the focused profile. */
+export type SiteMediaDevicesView = {
+	/**  False where the system, not Zephium, asks which device to use. */
+	supported: boolean,
+	/**  A private profile forgets its choices when it closes. */
+	private: boolean,
+	/**  None picks the device automatically. */
+	camera: string | null,
+	microphone: string | null,
+	/**  None when no page of the site is in front to name its devices. */
+	devices: MediaDeviceListView | null,
+};
+
 export type SitePermissionDecisionView = "allow" | "block";
 
 /**
@@ -4984,6 +5075,10 @@ export type TabMenuContext = {
 	muted: boolean,
 	/**  The document whose camera or microphone is in use. */
 	capture: string | null,
+	/**  Fork (T-795): its camera is in use, live or muted. */
+	capture_camera: boolean,
+	/**  Fork (T-795): its microphone is in use, live or muted. */
+	capture_microphone: boolean,
 	/**
 	 *  Only what acts on the page's camera, microphone and sound, for the
 	 *  in-use indicator.
@@ -5060,6 +5155,13 @@ export type TabView = {
 	zoom?: number | null,
 	/**  Present while the page plays sound, and for as long as it is muted. */
 	audio?: TabAudioView | null,
+	/**
+	 *  Fork (T-778): the name of the running extension whose own page
+	 *  (`chrome-extension://<id>/…`) the tab shows. The address field and the
+	 *  presentation barrier show `chrome-extension://<name>` in place of the
+	 *  extension's id; absent for every other page.
+	 */
+	extension_name?: string | null,
 };
 
 /**

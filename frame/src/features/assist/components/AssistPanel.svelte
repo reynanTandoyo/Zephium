@@ -4,13 +4,16 @@
   import { askRequest, mailNotice, type AskRequest } from "$domain/ai";
   import { tabs } from "$domain/tabs";
   import { surface } from "$domain/surface";
+  import { preferences } from "$domain/preferences";
+  import * as toolHost from "$session/tools.svelte";
   import { commands } from "$shared/ipc/bindings";
   import { events } from "$shared/ipc/native-events";
   import * as m from "$shared/i18n/messages";
   import { isComposing } from "$shared/lib/keyboard";
   import IconButton from "$shared/ui/IconButton";
   import type { MenuEntry } from "$shared/ui/Menu";
-  import { AssistSession, type MailApp } from "../lib/assist-session.svelte";
+  import type { AssistSession, MailApp } from "../lib/assist-session.svelte";
+  import { acquire, handOff, release } from "../lib/shared-session";
   import {
     Clock01Icon,
     Delete02Icon,
@@ -18,6 +21,7 @@
     PencilEdit02Icon,
     Settings02Icon,
   } from "../lib/icons";
+  import ArchiveNotice from "./ArchiveNotice.svelte";
   import ChatTabs from "./ChatTabs.svelte";
   import Composer from "./Composer.svelte";
   import HistoryView from "./HistoryView.svelte";
@@ -25,8 +29,13 @@
   import SessionStatus from "./SessionStatus.svelte";
   import SiteStyles from "./SiteStyles.svelte";
   import Thread from "./Thread.svelte";
+  import "./assist-text-size.css";
 
-  /** The tool frame is the host's: the panel fills it with the thread and the composer. */
+  /**
+   * The tool frame is the host's: the panel fills it with the thread and the
+   * composer. The side panel lends the tools' frame; Ask in full lends its
+   * page, which also takes a column beside the chat and a way back (T-793).
+   */
   type Frame = Component<
     ToolHostProps & {
       caption?: boolean;
@@ -36,18 +45,44 @@
       moreLabel?: string;
       onmore?: (id: string) => void;
       closeLabel?: string;
+      onexpand?: () => void;
+      /** The page's column beside the chat, shown while it has room. */
+      side?: Snippet;
+      /** The page says whether it has room for the column. */
+      onwide?: (wide: boolean) => void;
       footer?: Snippet;
       children?: Snippet;
     }
   >;
-  let { Frame, ...viewProps }: ToolHostProps & { Frame: Frame } = $props();
+  let {
+    Frame,
+    layout = "panel",
+    ...viewProps
+  }: ToolHostProps & { Frame: Frame; layout?: "panel" | "page" } = $props();
 
+  // The panel and the page share one session per profile, so switching
+  // between them keeps the chat, its draft, its place and a running answer.
   let session = $state.raw<AssistSession | null>(null);
   $effect(() => {
-    const owner = new AssistSession(viewProps.profile);
+    const owner = acquire(viewProps.profile);
     session = owner;
-    void owner.start();
-    return () => owner.dispose();
+    return () => release(owner);
+  });
+
+  /** The page, while it has room, keeps History open as a column beside the chat. */
+  let wide = $state(false);
+  const docked = $derived(layout === "page" && wide);
+
+  /** Ask in full: the same chat on a page of its own; the panel closes once the page is shown. */
+  function expand() {
+    if (session) handOff(session);
+    void surface.open("ask");
+  }
+
+  // The page turns back into the panel however that is asked for (its Side
+  // panel button, Ask's shortcut, the dock): the chat goes along to it.
+  $effect(() => {
+    if (layout === "page" && toolHost.queuedTool() === "ai" && session) handOff(session);
   });
   // One conversation per Space; the tab in front is what the page chip offers.
   const space = $derived(tabs.activeSpaceId() ?? null);
@@ -144,8 +179,15 @@
   }
 
   const empty = $derived(!session?.conversation.messages.length);
+  // Beside the chat, History is already open: the menu does not offer it again.
+  $effect(() => {
+    if (docked && view === "history") view = "thread";
+  });
+
   const entries = $derived([
-    { kind: "item" as const, id: "history", label: m.assist_history(), icon: Clock01Icon },
+    ...(docked
+      ? []
+      : [{ kind: "item" as const, id: "history", label: m.assist_history(), icon: Clock01Icon }]),
     {
       kind: "item" as const,
       id: "styles",
@@ -190,11 +232,17 @@
       return;
     }
     if (view !== "thread") view = "thread";
-    else viewProps.onclose();
+    // The page is left by its own Back; Escape there never throws the chat away.
+    else if (layout === "panel") viewProps.onclose();
   }}
 />
 
-<div class="assist-host" data-assist role="presentation">
+<div
+  class="assist-host"
+  data-assist
+  data-assist-size={preferences.value("assist.font-size")}
+  role="presentation"
+>
   <Frame
     {...viewProps}
     caption={false}
@@ -203,14 +251,17 @@
     moreLabel={m.assist_more()}
     onmore={choose}
     closeLabel={m.assist_menu_close()}
+    onexpand={layout === "panel" ? expand : undefined}
+    onwide={(next: boolean) => (wide = next)}
+    side={docked ? side : undefined}
   >
     {#snippet actions()}
-      <IconButton
-        icon={Clock01Icon}
-        label={m.assist_history()}
-        active={view === "history"}
-        onclick={() => (view = view === "history" ? "thread" : "history")}
-      />
+      {#if !docked}<IconButton
+          icon={Clock01Icon}
+          label={m.assist_history()}
+          active={view === "history"}
+          onclick={() => (view = view === "history" ? "thread" : "history")}
+        />{/if}
       <IconButton
         icon={PencilEdit02Icon}
         label={m.assist_new()}
@@ -235,8 +286,9 @@
           onexit={() => composer?.focus()}
         />
       {/if}
-      <!-- A zero-height layer: the notice hangs over the end of the thread, so
+      <!-- Zero-height layers: a notice hangs over the end of the thread, so
            neither the thread nor the composer moves when it comes or goes. -->
+      <div class="notice-layer"><ArchiveNotice {session} /></div>
       <div class="mail-layer">
         {#if held && view === "thread"}<div class="mail-card">
             <MailNotice app={held.app.name} oncontinue={continueMail} oncancel={cancelMail} />
@@ -276,11 +328,16 @@
   </Frame>
 </div>
 
+{#snippet side()}
+  {#if session}<HistoryView {session} docked onback={() => (view = "thread")} />{/if}
+{/snippet}
+
 <style>
   .assist-host {
     display: contents;
   }
 
+  .notice-layer,
   .mail-layer {
     position: relative;
     z-index: 2;
@@ -291,7 +348,7 @@
   .mail-card {
     position: absolute;
     inset-block-end: 10px;
-    inset-inline: 12px;
+    inset-inline: calc(12px + var(--assist-inset, 0px));
     border-radius: var(--radius-card);
     background: var(--color-float);
     box-shadow: var(--shadow-popover);
@@ -307,7 +364,7 @@
   .queue-strip {
     position: absolute;
     inset-block-end: 6px;
-    inset-inline: 12px;
+    inset-inline: calc(12px + var(--assist-inset, 0px));
     display: flex;
     flex-direction: column;
     gap: 4px;

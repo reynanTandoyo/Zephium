@@ -78,6 +78,33 @@ const CHOOSE_JS: &str = r#"
       return style.display === 'none' || style.visibility === 'hidden' ? null : el;
     } catch (_) { return null; }
   }
+  // Spotify plays from a media element that is not in the page (T-806): what
+  // the page holds is a short muted clip. Its own player bar is the truth
+  // there, so the play/pause button and the times beside the bar stand in.
+  function spotifyBar() {
+    try {
+      if (String(location.hostname || '') !== 'open.spotify.com') return null;
+      var button = document.querySelector('[data-testid="control-button-playpause"]');
+      if (!button) return null;
+      return {
+        button: button,
+        position: document.querySelector('[data-testid="playback-position"]'),
+        duration: document.querySelector('[data-testid="playback-duration"]')
+      };
+    } catch (_) { return null; }
+  }
+  // "3:21", "1:02:03" or a remaining "-2:16" in seconds; null for anything else.
+  function clock(text) {
+    var match = /^\s*[-\u2212]?\s*(?:(\d{1,3}):)?(\d{1,3}):(\d{2})\s*$/.exec(String(text || ''));
+    if (!match) return null;
+    return (Number(match[1] || 0) * 60 + Number(match[2])) * 60 + Number(match[3]);
+  }
+  function sessionPlaying() {
+    try {
+      var state = navigator.mediaSession && navigator.mediaSession.playbackState;
+      return state === 'playing' ? true : state === 'paused' ? false : null;
+    } catch (_) { return null; }
+  }
 "#;
 
 /// Waits for the page's media to change and answers with a JSON report
@@ -136,8 +163,66 @@ pub(super) const MEDIA_WATCH_JS: &str = r#"(function(last){
         media.s, media.w, media.e, media.q, media.i, item, media.b, media.f];
     return {k: hash(JSON.stringify(state)), m: media};
   }
+  // Spotify's bar: playing while its time moves, or, once the button's label
+  // while it moved is known, while the button shows that label (any language).
+  // The label is learnt when it stays put while the time moves, or when it
+  // changes right after the time moved (a pause): nothing is polled, the bar's
+  // own changes wake the watch. A time that jumps where the clock did not take
+  // it is a seek or a new item.
+  var SPOTIFY = '__zephium_media_spotify__';
+  function spotifyReport(bar) {
+    var memo = win[SPOTIFY];
+    if (!memo || typeof memo !== 'object') {
+      memo = {};
+      try { win[SPOTIFY] = memo; } catch (_) {}
+    }
+    var now = Date.now();
+    var position = clock(bar.position && bar.position.textContent);
+    var shown = String((bar.duration && bar.duration.textContent) || '').trim();
+    var duration = clock(shown);
+    if (duration !== null && /^[-\u2212]/.test(shown))
+      duration = position === null ? null : position + duration;
+    // Moving: the time went on since the last read about as the clock did.
+    var moving = false;
+    if (position !== null && memo.position !== position) {
+      if (typeof memo.position === 'number') {
+        var expected = memo.position + (now - memo.at) / 1000;
+        if (Math.abs(position - expected) > 3) memo.jumps = (memo.jumps || 0) + 1;
+        else moving = position > memo.position;
+      }
+      memo.position = position;
+      memo.at = now;
+    }
+    var label = String(bar.button.getAttribute('aria-label') || '');
+    if (label && memo.lastLabel === label && moving) memo.playingLabel = label;
+    else if (label && memo.lastLabel && memo.lastLabel !== label && !moving && memo.lastMoving)
+      memo.playingLabel = memo.lastLabel;
+    memo.lastLabel = label;
+    memo.lastMoving = moving;
+    var playing = sessionPlaying();
+    if (playing === null && memo.playingLabel) playing = label === memo.playingLabel;
+    if (playing === null) playing = moving;
+    var meta = null;
+    try { meta = navigator.mediaSession && navigator.mediaSession.metadata; } catch (_) {}
+    var title = meta ? String(meta.title || '').slice(0, 512) : '';
+    var artist = meta ? String(meta.artist || '').slice(0, 512) : '';
+    var item = hash('spotify\n' + title + '\n' + artist);
+    var media = {
+      t: title, a: artist, d: duration !== null && duration > 0 ? duration : null,
+      p: position || 0, r: 1, s: playing ? 1 : 0, w: 0, e: 0, q: 0, i: 0, n: item,
+      b: skipControl(false) ? 1 : 0, f: skipControl(true) ? 1 : 0
+    };
+    var state = [title, artist, media.d === null ? null : Math.round(media.d), 1, media.s,
+        0, 0, 0, 0, item, media.b, media.f, memo.jumps || 0];
+    return {k: hash(JSON.stringify(state)), m: media};
+  }
+  function read() {
+    var bar = spotifyBar();
+    return bar ? spotifyReport(bar) : report(documents());
+  }
   return new Promise(function(resolve) {
     var settled = false, timer = 0, seeked = false, observer = null, docs = [];
+    var barObserver = null;
     function cleanup() {
       settled = true;
       for (var i = 0; i < docs.length; i++) {
@@ -146,13 +231,14 @@ pub(super) const MEDIA_WATCH_JS: &str = r#"(function(last){
         }
       }
       try { if (observer) observer.disconnect(); } catch (_) {}
+      try { if (barObserver) barObserver.disconnect(); } catch (_) {}
       if (timer) { try { win.clearTimeout(timer); } catch (_) {} }
       try { if (win[STOP] === stop) delete win[STOP]; } catch (_) {}
     }
     function stop() { if (!settled) { cleanup(); resolve(null); } }
     function answer(always) {
       if (settled) return;
-      var now = report(documents());
+      var now = read();
       if (!always && now.k === last) return;
       cleanup();
       resolve(JSON.stringify(now));
@@ -181,6 +267,13 @@ pub(super) const MEDIA_WATCH_JS: &str = r#"(function(last){
         observer = new MutationObserver(function() { changed(null); });
         observer.observe(title, {childList: true, characterData: true, subtree: true});
       }
+      var bar = spotifyBar();
+      if (bar) {
+        barObserver = new MutationObserver(function() { changed(null); });
+        barObserver.observe(bar.button, {attributes: true, attributeFilter: ['aria-label']});
+        if (bar.position)
+          barObserver.observe(bar.position, {childList: true, characterData: true, subtree: true});
+      }
       answer(false);
     } catch (_) {
       if (!settled) { cleanup(); resolve(null); }
@@ -197,6 +290,14 @@ pub(super) const MEDIA_ACTION_JS: &str = r#"(async (action, value) => {
       const control = skipControl(action === 'next');
       if (!control) return false;
       control.click();
+      return true;
+    }
+    const bar = spotifyBar();
+    if (bar) {
+      if (action !== 'play' && action !== 'pause') return false;
+      // Already where it was asked to be: pressing the button would undo it.
+      if (sessionPlaying() === (action === 'play')) return true;
+      bar.button.click();
       return true;
     }
     const el = choose(documents());

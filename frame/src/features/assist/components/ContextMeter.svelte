@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
+  import { isComposing } from "$shared/lib/keyboard";
   import { formatCompactTokens } from "$shared/lib/tokens";
   import IconButton from "$shared/ui/IconButton";
   import ArrowShrink02Icon from "@hugeicons/core-free-icons/ArrowShrink02Icon";
@@ -55,23 +56,12 @@
   /*
    * The limit Rust sends is the compaction point: the setting, at most 85% of
    * the model's window. The popup names it and the model's whole window apart,
-   * so the point is not read as the model's limit (T-774). The window comes
-   * from the model list; 0 when unknown, and then only the point is shown.
+   * so the point is not read as the model's limit (T-774). Rust sends the
+   * window with the point, worked out from the same model, so the two always
+   * agree and both follow a model switch (T-797); absent when unknown, and
+   * then only the point is shown.
    */
-  const modelId = $derived(session.status?.model?.id ?? null);
-  let modelWindow = $state(0);
-  $effect(() => {
-    const id = modelId;
-    // Asked again as the popup opens and closes, so a corrected window shows.
-    void open;
-    let current = true;
-    void session.modelWindow(id).then((tokens) => {
-      if (current) modelWindow = tokens;
-    });
-    return () => {
-      current = false;
-    };
-  });
+  const modelWindow = $derived(context.window_tokens ?? 0);
   const size = $derived(formatCompactTokens(modelWindow));
   const headline = $derived(
     !known
@@ -88,8 +78,13 @@
         open = false;
       }
     };
+    // Escape closes the popup and goes no further: the panel's own Escape
+    // (AssistPanel) closes the panel only on a second press (T-783).
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") open = false;
+      if (event.key !== "Escape" || isComposing(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      open = false;
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown, true);

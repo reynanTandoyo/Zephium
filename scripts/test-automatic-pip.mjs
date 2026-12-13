@@ -252,3 +252,126 @@ test('WebKit shadow video keeps automatic ownership and media controls', async (
   assert.equal(await act('pip', 0), true);
   assert.equal(video.webkitPresentationMode, 'inline');
 });
+
+// T-806: Spotify plays from an element outside the page; its player bar stands in.
+function spotify() {
+  const button = {
+    label: 'Pause', clicks: 0,
+    getAttribute(name) { return name === 'aria-label' ? this.label : null; },
+    click() { this.clicks++; },
+  };
+  const position = { textContent: '0:05' };
+  const duration = { textContent: '3:21' };
+  // The page's own short muted clip, which must not be taken for the music.
+  const clip = fixture().video;
+  Object.assign(clip, { muted: true, duration: 7, currentTime: 5 });
+  const doc = {
+    nodes: [clip],
+    createTreeWalker(root) { let index = 0; return { nextNode: () => root.nodes[index++] || null }; },
+    querySelectorAll(selector) { return this.nodes.filter(node => selector.split(',').includes(node.localName)); },
+    querySelector(selector) {
+      return {
+        '[data-testid="control-button-playpause"]': button,
+        '[data-testid="playback-position"]': position,
+        '[data-testid="playback-duration"]': duration,
+      }[selector] ?? null;
+    },
+    addEventListener() {}, removeEventListener() {},
+  };
+  clip.ownerDocument = doc;
+  const session = { playbackState: 'none', metadata: { title: 'Lama-Lama', artist: 'Bernadya' } };
+  const context = {
+    document: doc, navigator: { mediaSession: session }, location: { hostname: 'open.spotify.com' },
+    window: { setTimeout, clearTimeout },
+    MutationObserver: class { observe() {} disconnect() {} },
+  };
+  const read = async () => JSON.parse(await runInNewContext(watch, context));
+  return { button, position, duration, clip, session, context, read };
+}
+
+test('Spotify is read from its player bar: playing while its time moves, any button language', async () => {
+  const bar = spotify();
+  const first = await bar.read();
+  assert.equal(first.m.t, 'Lama-Lama');
+  assert.equal(first.m.p, 5);
+  assert.equal(first.m.d, 201);
+  // Nothing has moved yet: not taken as playing.
+  assert.equal(first.m.s, 0);
+  bar.position.textContent = '0:06';
+  const moving = await bar.read();
+  assert.equal(moving.m.s, 1);
+  assert.equal(moving.m.p, 6);
+  // Paused from the page: the button changes while the time has just moved.
+  bar.button.label = 'Wiedergeben';
+  const paused = await bar.read();
+  assert.equal(paused.m.s, 0);
+  assert.notEqual(paused.k, moving.k);
+  // Playing again: the label it had while moving is playing.
+  bar.button.label = 'Pause';
+  assert.equal((await bar.read()).m.s, 1);
+  // The page's own state wins where it gives one.
+  bar.session.playbackState = 'paused';
+  assert.equal((await bar.read()).m.s, 0);
+});
+
+test('Spotify remaining time, seeks and a new item are reported', async () => {
+  const bar = spotify();
+  await bar.read();
+  bar.position.textContent = '0:06';
+  bar.duration.textContent = '-3:15';
+  const before = await bar.read();
+  assert.equal(before.m.d, 201);
+  // A jump the clock did not make changes the answer even with nothing else changed.
+  bar.duration.textContent = '3:21';
+  bar.position.textContent = '2:00';
+  const jumped = await bar.read();
+  assert.equal(jumped.m.p, 120);
+  assert.notEqual(jumped.k, before.k);
+  bar.session.metadata = { title: 'Next one', artist: 'Someone' };
+  const next = await bar.read();
+  assert.equal(next.m.t, 'Next one');
+  assert.notEqual(next.m.n, jumped.m.n);
+  // Unreadable times leave no duration rather than a wrong one.
+  bar.duration.textContent = 'live';
+  assert.equal((await bar.read()).m.d, null);
+});
+
+test('Spotify play and pause press its own button, never the muted clip', async () => {
+  const bar = spotify();
+  const act = runInNewContext(action, bar.context);
+  assert.equal(await act('pause', 0), true);
+  assert.equal(bar.button.clicks, 1);
+  assert.equal(bar.clip.paused, false);
+  // Where the page says it already is paused, pause does not press it back on.
+  bar.session.playbackState = 'paused';
+  assert.equal(await act('pause', 0), true);
+  assert.equal(bar.button.clicks, 1);
+  assert.equal(await act('play', 0), true);
+  assert.equal(bar.button.clicks, 2);
+  // Seek and picture in picture are not offered for it.
+  assert.equal(await act('seek', 30), false);
+  assert.equal(await act('pip', 0), false);
+});
+
+test('elsewhere the chooser still follows the page element', async () => {
+  const { doc, video } = fixture();
+  const context = { ...mediaContext(doc), location: { hostname: 'example.com' } };
+  const answer = JSON.parse(await runInNewContext(watch, context));
+  assert.equal(answer.m.s, 1);
+  assert.equal(answer.m.d, 120);
+  assert.equal(await runInNewContext(action, context)('pause', 0), true);
+  assert.equal(video.paused, true);
+});
+
+test('Spotify paused right after it started is seen without polling', async () => {
+  const bar = spotify();
+  await bar.read();
+  bar.position.textContent = '0:06';
+  // The first move and the pause come in the same breath: the label it had
+  // while moving is learnt from the change itself.
+  assert.equal((await bar.read()).m.s, 1);
+  bar.button.label = 'Play';
+  bar.button.label = 'Putar';
+  const paused = await bar.read();
+  assert.equal(paused.m.s, 0);
+});

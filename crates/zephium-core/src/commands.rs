@@ -829,7 +829,7 @@ pub fn runs_as(id: &str) -> &str {
 /// Mirrored by `commandOffered` in the frame's preferences domain.
 pub fn feature_of(id: &str) -> Option<&'static str> {
     match id {
-        "work.dictate" | "tool.ai" | "mode.choose" => Some("ai"),
+        "work.dictate" | "tool.ai" | "browser.ask" | "mode.choose" => Some("ai"),
         "browser.work" | "mode.work" => Some("work"),
         "browser.mail" | "mode.mail" => Some("mail"),
         "browser.calendar" | "mode.calendar" => Some("calendar"),
@@ -1223,6 +1223,7 @@ mod tests {
     fn every_feature_command_names_its_switch() {
         assert_eq!(feature_of("work.dictate"), Some("ai"));
         assert_eq!(feature_of("tool.ai"), Some("ai"));
+        assert_eq!(feature_of("browser.ask"), Some("ai"));
         assert_eq!(feature_of("work.pane.close"), Some("work"));
         assert_eq!(feature_of("browser.work"), Some("work"));
         assert_eq!(feature_of("browser.mail"), Some("mail"));

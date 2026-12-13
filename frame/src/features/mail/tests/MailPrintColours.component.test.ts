@@ -62,8 +62,9 @@ async function printWithTheme(theme: "dark" | "light"): Promise<Printed> {
     const text = [...copy.querySelectorAll<HTMLElement>("*")].find(
       (el) => el.childElementCount === 0 && el.textContent?.trim() === "Print me",
     )!;
+    // The header labels (To, Cc) are the faintest text of a message.
     const label = [...copy.querySelectorAll<HTMLElement>("dt")].find(
-      (el) => el.textContent?.trim() === m.mail_from(),
+      (el) => el.textContent?.trim() === m.mail_to(),
     )!;
     printed = {
       text: getComputedStyle(text).color,

@@ -1,6 +1,8 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { tabFixture } from "$shared/testing/fixtures";
+import { tabs } from "$domain/tabs";
+import { revision, spaceFixture, tabFixture } from "$shared/testing/fixtures";
+import { emitNativeEvent } from "$shared/testing/native-events";
 import favicon from "../../../styles/favicon.css?raw";
 import TabRow from "../components/TabRow.svelte";
 
@@ -11,7 +13,11 @@ document.head.append(style);
 const native = vi.hoisted(() => ({ mute: vi.fn(), menu: vi.fn(), settle: vi.fn() }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
-  return mockBindings({ tabSetMuted: native.mute, tabMenuPopup: native.menu });
+  return mockBindings({
+    tabSetMuted: native.mute,
+    tabMenuPopup: native.menu,
+    tabsBootstrap: async () => {},
+  });
 });
 vi.mock("$domain/operations", async (original) => ({
   ...(await original<typeof import("$domain/operations")>()),
@@ -24,6 +30,25 @@ beforeEach(() => {
   native.menu.mockResolvedValue(true);
   native.settle.mockResolvedValue({ outcome: "applied", disposition: null });
 });
+
+afterEach(() => tabs.dispose());
+
+/** The window's tabs as native projects them: a row's menu reads its tab there. */
+async function project(tab: ReturnType<typeof tabFixture>) {
+  await tabs.init();
+  emitNativeEvent("itemsChanged", {
+    projection_revision: revision(7),
+    profile: { id: "p", name: "Personal", kind: "default" },
+    spaces: [spaceFixture("home", "Home")],
+    active_space_id: "home",
+    nodes: [
+      { id: tab.id, parent_id: null, section: "today", kind: { type: "tab", tab_id: tab.id } },
+    ],
+    tabs: [tab],
+    active: null,
+    split_group: null,
+  });
+}
 
 function row(tab: ReturnType<typeof tabFixture>, onSelect = vi.fn()) {
   return render(TabRow, {
@@ -93,15 +118,23 @@ test("the camera indicator offers its own tab's media menu without selecting it"
   const tab = tabFixture({
     capture: { navigation_id: "000000000000002a", camera: "active", microphone: "none" },
   });
+  await project(tab);
   const onSelect = vi.fn();
   const screen = await row(tab, onSelect);
-  await screen.getByRole("button", { name: `Camera and microphone for ${tab.url}` }).click();
+  // Named by the host and by the camera alone, which is all that is in use (T-795).
+  await screen
+    .getByRole("button", { name: `Camera for ${new URL(tab.url!).hostname}`, exact: true })
+    .click();
   await expect.poll(() => native.menu.mock.calls.length).toBe(1);
   const [id, x, y, context] = native.menu.mock.calls[0]!;
   expect(id).toBe(tab.id);
   expect(typeof x).toBe("number");
   expect(typeof y).toBe("number");
-  expect(context).toMatchObject({ media_only: true });
+  expect(context).toMatchObject({
+    media_only: true,
+    capture_camera: true,
+    capture_microphone: false,
+  });
   expect(onSelect).not.toHaveBeenCalled();
   expect(native.mute).not.toHaveBeenCalled();
 });

@@ -2311,3 +2311,152 @@ fn turning_sleep_off_wakes_a_frozen_tab_in_the_tab_list() {
     assert!(shell.residency.frozen.is_empty());
     assert!(shell.residency.dormant_sent.is_empty());
 }
+
+/// T-785: on Windows a hidden page the engine will not suspend runs until it
+/// is shown and is not shown asleep, while a frozen page stays frozen: the
+/// same inputs give the same frozen set on every maintenance pass. Neither a
+/// periodic notification read still out nor a discard check in progress ends
+/// the refusal. Either did: the next pass asked the engine again, the tab
+/// showed asleep until the engine refused once more, and so on every tick.
+#[test]
+fn a_refused_page_stays_awake_and_a_frozen_page_frozen_across_maintenance_passes() {
+    use zephium_core::permissions::{
+        PageOrigin, RememberedPagePermission, SitePermission, SitePermissionKind,
+    };
+    let (mut shell, engine, screen) = setup();
+    shell.residency.freeze_shows_asleep = true;
+    shell.residency.warm_view_limit = 1;
+    shell.handle(Command::Bootstrap);
+    let refused = active_id(&screen);
+    navigate_and_commit(&mut shell, refused, "refused.example");
+    shell.handle(Command::Open);
+    let asleep = active_id(&screen);
+    navigate_and_commit(&mut shell, asleep, "asleep.example");
+    shell.handle(Command::Open);
+    let active = active_id(&screen);
+    navigate_and_commit(&mut shell, active, "active.example");
+    shell.handle(Command::Open);
+    let warm = active_id(&screen);
+    navigate_and_commit(&mut shell, warm, "warm.example");
+    shell.handle(Command::Activate(active));
+    let profile = shell.profile_of_item(refused).unwrap();
+    // Windows reads the profile's notification grants; none are saved.
+    *engine.site_permission_reply.lock().unwrap() = Some(Some(Vec::new()));
+    shell.enable_native_notification_source_for_test();
+    shell.residency.dormant_min = std::time::Duration::ZERO;
+    idle_grace_passes(&mut shell);
+    shell.handle(Command::Tick);
+
+    // Both idle pages outside the warm set are checked for an unload, which
+    // the engine refuses (history), so both are frozen.
+    for id in [refused, asleep] {
+        let probe = match shell.residency.discard_probes.get(&id) {
+            Some(PendingDiscardProbe::Probing { probe, .. }) => *probe,
+            _ => panic!("{id} is checked for an unload"),
+        };
+        shell.handle(Command::Engine(EngineEvent::DiscardSafety {
+            id,
+            probe,
+            can_discard: false,
+        }));
+    }
+    assert!(shell.residency.dormant_sent.contains(&refused));
+    assert!(shell.residency.dormant_sent.contains(&asleep));
+    // The engine will not suspend one of them (after its own retry).
+    shell.handle(Command::Engine(EngineEvent::DormancyRefused {
+        id: refused,
+        profile,
+        request: shell.residency.dormant_request,
+    }));
+    let expected = std::collections::HashSet::from([asleep]);
+    assert_eq!(shell.residency.frozen, expected);
+    let refused_name = refused.to_string();
+    let asked_from = engine.calls().len();
+    let asked_again = || {
+        engine.calls()[asked_from..]
+            .iter()
+            .filter_map(|call| call.strip_prefix("dormant "))
+            .any(|ids| ids.split(',').any(|id| id == refused_name))
+    };
+    let mut passes = Vec::new();
+
+    // A periodic notification read goes out on one pass and answers before
+    // the next, as the native read does.
+    engine
+        .hold_site_permission_snapshots
+        .store(true, std::sync::atomic::Ordering::Release);
+    if !shell.age_notification_reads_for_test(std::time::Duration::from_secs(61)) {
+        return;
+    }
+    shell.handle(Command::Tick);
+    passes.push(shell.residency.frozen.clone());
+    assert_eq!(
+        engine.answer_held_site_permission_snapshots(),
+        1,
+        "the read went out"
+    );
+    for _ in 0..2 {
+        shell.handle(Command::Tick);
+        passes.push(shell.residency.frozen.clone());
+    }
+
+    // The unload check's pause is over: both are checked again, and a pass
+    // falls while the checks are out.
+    shell.residency.discard_protected_until.clear();
+    shell.handle(Command::Tick);
+    passes.push(shell.residency.frozen.clone());
+    assert!(shell.residency.discard_probes.contains_key(&refused));
+    assert!(shell.residency.discard_probes.contains_key(&asleep));
+    shell.handle(Command::Tick);
+    passes.push(shell.residency.frozen.clone());
+    for id in [refused, asleep] {
+        let probe = match shell.residency.discard_probes.get(&id) {
+            Some(PendingDiscardProbe::Probing { probe, .. }) => *probe,
+            _ => panic!("{id} is still checked for an unload"),
+        };
+        shell.handle(Command::Engine(EngineEvent::DiscardSafety {
+            id,
+            probe,
+            can_discard: false,
+        }));
+        passes.push(shell.residency.frozen.clone());
+    }
+    for _ in 0..2 {
+        shell.handle(Command::Tick);
+        passes.push(shell.residency.frozen.clone());
+    }
+
+    for (pass, frozen) in passes.iter().enumerate() {
+        assert_eq!(frozen, &expected, "pass {pass} freezes the same pages");
+    }
+    assert!(shell.residency.suspend_refused.contains(&refused));
+    assert!(!shell.residency.dormant_sent.contains(&refused));
+    assert!(
+        !asked_again(),
+        "the refused page is not asked to sleep again while hidden"
+    );
+    assert!(shell.residency.dormant_sent.contains(&asleep));
+    for id in [refused, asleep] {
+        assert!(shell.items.tab(id).unwrap().has_view());
+    }
+
+    // A lasting change still ends the refusal: a read now lists a grant for
+    // the refused page, which stays awake for it.
+    engine
+        .hold_site_permission_snapshots
+        .store(false, std::sync::atomic::Ordering::Release);
+    *engine.site_permission_reply.lock().unwrap() = Some(Some(vec![SitePermission {
+        origin: PageOrigin::parse_exact("https://refused.example").unwrap(),
+        kind: SitePermissionKind::Notifications,
+        decision: RememberedPagePermission::Allow,
+        scheme: None,
+    }]));
+    shell.invalidate_notification_sleep(Some(profile));
+    for _ in 0..2 {
+        shell.handle(Command::Tick);
+        assert!(!shell.residency.suspend_refused.contains(&refused));
+        assert!(!shell.residency.dormant_sent.contains(&refused));
+        assert_eq!(shell.residency.frozen, expected);
+    }
+    assert!(!asked_again());
+}

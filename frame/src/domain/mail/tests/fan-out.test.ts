@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { mapBounded, retryBusy } from "../fan-out";
+import { mapBounded, mapBoundedByKey, retryBusy } from "../fan-out";
 
 test("mapBounded keeps the order of the results and never runs more than the limit", async () => {
   let running = 0;
@@ -60,4 +60,46 @@ test("retryBusy stops waiting when the signal aborts", async () => {
   const aborted = new AbortController();
   aborted.abort();
   expect(await retryBusy(request, aborted.signal, 3, 0)).toEqual({ ok: "aborted" });
+});
+
+const keyOf = (item: string) => item.split(":")[0] ?? "";
+
+test("mapBoundedByKey runs one item per key at a time, keys side by side, in order (T-777)", async () => {
+  const items = ["a:1", "b:1", "a:2", "c:1", "a:3", "b:2"];
+  const running = new Map<string, number>();
+  let mostPerKey = 0;
+  let mostOverall = 0;
+  let overall = 0;
+  const started: string[] = [];
+  const results = await mapBoundedByKey(items, 2, keyOf, async (item, index) => {
+    const key = keyOf(item);
+    started.push(item);
+    running.set(key, (running.get(key) ?? 0) + 1);
+    overall += 1;
+    mostPerKey = Math.max(mostPerKey, running.get(key) ?? 0);
+    mostOverall = Math.max(mostOverall, overall);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    running.set(key, (running.get(key) ?? 1) - 1);
+    overall -= 1;
+    return `${index}=${item}`;
+  });
+  expect(results).toEqual(["0=a:1", "1=b:1", "2=a:2", "3=c:1", "4=a:3", "5=b:2"]);
+  expect(mostPerKey).toBe(1);
+  expect(mostOverall).toBe(2);
+  // One key's items start in their order.
+  expect(started.filter((item) => item.startsWith("a:"))).toEqual(["a:1", "a:2", "a:3"]);
+  expect(await mapBoundedByKey([], 4, keyOf, async () => 1)).toEqual([]);
+});
+
+test("mapBoundedByKey with one key never runs two at once, whatever the limit (T-777)", async () => {
+  let running = 0;
+  let most = 0;
+  const oneKey = () => "one";
+  await mapBoundedByKey([1, 2, 3, 4], 4, oneKey, async () => {
+    running += 1;
+    most = Math.max(most, running);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    running -= 1;
+  });
+  expect(most).toBe(1);
 });

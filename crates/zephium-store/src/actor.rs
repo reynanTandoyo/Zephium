@@ -11,6 +11,8 @@ mod agent_work;
 mod assist_meta;
 mod calendar;
 mod mail;
+// Fork (T-787): device choices per site.
+mod site_media_devices;
 mod work_document;
 
 use std::collections::{HashMap, HashSet};
@@ -1679,6 +1681,22 @@ impl Store for SqliteStore {
             && self
                 .ask(|reply| Cmd::SaveZoomLevel(profile, site, percent, set_at, reply))
                 .unwrap_or(false)
+    }
+
+    fn media_device_sites(
+        &self,
+        profile: ProfileId,
+    ) -> Option<zephium_core::media_devices::MediaDeviceSites> {
+        self.ask_media_device_sites(profile)
+    }
+
+    fn set_media_device_site(
+        &self,
+        profile: ProfileId,
+        origin: zephium_core::permissions::PageOrigin,
+        devices: zephium_core::media_devices::SiteMediaDevices,
+    ) -> bool {
+        self.ask_set_media_device_site(profile, origin, devices)
     }
 
     fn popup_sites(

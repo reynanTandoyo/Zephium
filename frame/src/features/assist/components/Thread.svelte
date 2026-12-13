@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
-  import type { AssistSession } from "../lib/assist-session.svelte";
+  import type { AssistSession, ThreadPlace } from "../lib/assist-session.svelte";
   import { ArrowDown02Icon } from "../lib/icons";
   import Empty from "./Empty.svelte";
   import PersonMessage from "./PersonMessage.svelte";
@@ -23,8 +24,17 @@
 
   let scroller = $state<HTMLElement>();
   let content = $state<HTMLElement>();
+  let list = $state<HTMLElement>();
+  /**
+   * Where the reader left this chat in another host (the side panel or Ask in
+   * full, T-793): the thread opens there, not at its end. Read once.
+   */
+  let resume = untrack(() => {
+    const place = session.place;
+    return place && place.conversation === session.conversation.id ? place : null;
+  });
   /** The reader is at the end: the thread follows what arrives. */
-  let pinned = $state(true);
+  let pinned = $state(resume === null);
   const messages = $derived(session.conversation.messages);
   const latest = $derived(session.latest?.id ?? null);
 
@@ -35,7 +45,50 @@
   function onscroll() {
     if (!scroller) return;
     pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 32;
+    keep();
   }
+
+  /**
+   * Notes the first message still in view and how far below the top it
+   * stands: a place that survives the width changing between hosts. Once a
+   * frame, as the reader scrolls.
+   */
+  let noting = 0;
+  function keep() {
+    if (noting) return;
+    noting = requestAnimationFrame(() => {
+      noting = 0;
+      const element = scroller;
+      const id = session.conversation.id;
+      if (!element || !list || !id || pinned) {
+        session.place = null;
+        return;
+      }
+      const top = element.getBoundingClientRect().top;
+      const shown = messages;
+      for (let index = 0; index < list.children.length && index < shown.length; index++) {
+        const box = list.children[index]!.getBoundingClientRect();
+        if (box.bottom <= top) continue;
+        session.place = { conversation: id, message: shown[index]!.id, offset: box.top - top };
+        return;
+      }
+      session.place = null;
+    });
+  }
+  $effect(() => () => cancelAnimationFrame(noting));
+
+  // A thread drawn again opens where its reader left it, once its messages
+  // are there; a message that is gone leaves it at the end.
+  $effect(() => {
+    if (!resume || !scroller || !list) return;
+    const place = resume;
+    resume = null;
+    untrack(() => {
+      if (align(place)) return;
+      pinned = true;
+      toEnd(false);
+    });
+  });
 
   function toEnd(smooth: boolean) {
     scroller?.scrollTo({
@@ -44,19 +97,35 @@
     });
   }
 
-  // What arrives grows the content; a pinned reader stays at its end.
+  /** Brings the message the reader was at back to where it stood; false when it is gone. */
+  function align(place: ThreadPlace) {
+    const element = scroller;
+    if (!element || !list || place.conversation !== session.conversation.id) return false;
+    const at = messages.findIndex((message) => message.id === place.message);
+    const node = at === -1 ? null : list.children[at];
+    if (!node) return false;
+    const offset = node.getBoundingClientRect().top - element.getBoundingClientRect().top;
+    if (Math.abs(offset - place.offset) >= 1) element.scrollTop += offset - place.offset;
+    return true;
+  }
+
+  // What arrives grows the content; a pinned reader stays at its end. A
+  // reader further up keeps their message in place while the lines above it
+  // reflow (the page's History column coming or going changes the width).
   $effect(() => {
     const element = content;
     if (!element) return;
     const observer = new ResizeObserver(() => {
       if (pinned) toEnd(false);
+      else if (session.place) align(session.place);
     });
     observer.observe(element);
     return () => observer.disconnect();
   });
 
-  // A new message of the person's own always brings the thread to its end.
-  let seen = 0;
+  // A new message of the person's own always brings the thread to its end; a
+  // thread opening where it was left has seen the messages already there.
+  let seen = resume ? untrack(() => messages.length) : 0;
   $effect(() => {
     const count = messages.length;
     const mine = messages.at(-2)?.kind === "person" || messages.at(-1)?.kind === "person";
@@ -93,7 +162,7 @@
           {onexit}
         />
       {:else}
-        <div class="messages" role="log" aria-label={m.assist_thread_label()}>
+        <div class="messages" role="log" aria-label={m.assist_thread_label()} bind:this={list}>
           {#each messages as message (message.id)}
             {#if message.kind === "person"}
               <PersonMessage {message} />
@@ -141,7 +210,7 @@
     flex-direction: column;
     box-sizing: border-box;
     min-block-size: 100%;
-    padding: 4px 14px 18px 16px;
+    padding: 4px calc(14px + var(--assist-inset, 0px)) 18px calc(16px + var(--assist-inset, 0px));
   }
 
   .messages {

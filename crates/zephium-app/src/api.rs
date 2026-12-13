@@ -177,6 +177,9 @@ pub enum BrowserPage {
     Tasks,
     Notes,
     Time,
+    /// Ask Zephium in full: the same chat as its side panel, on a page of its
+    /// own (T-793).
+    Ask,
     /// The source of the tab in front. Chrome never asks for it by name: a
     /// source tab being in front is what shows it.
     Source,
@@ -195,6 +198,7 @@ impl BrowserPage {
             Self::Tasks => "browser.tasks",
             Self::Notes => "browser.notes",
             Self::Time => "browser.time",
+            Self::Ask => "browser.ask",
             Self::Source => "browser.source",
         }
     }
@@ -208,6 +212,7 @@ impl BrowserPage {
             Self::Tasks => Some("tasks"),
             Self::Notes => Some("notes"),
             Self::Time => Some("time"),
+            Self::Ask => Some("ai"),
             _ => None,
         }
     }
@@ -832,6 +837,20 @@ pub enum Command {
         decision: Option<zephium_core::permissions::RememberedPagePermission>,
         /// The application link scheme, for app link grants.
         scheme: Option<String>,
+    },
+    /// Fork (T-787): one site's chosen camera and microphone in the
+    /// focused profile, with the devices its page in front can name.
+    SiteMediaDevices {
+        origin: zephium_core::permissions::PageOrigin,
+        reply: SyncSender<Option<zephium_ipc::SiteMediaDevicesView>>,
+    },
+    /// Fork (T-787): chooses, or with None stops choosing, the camera or
+    /// microphone a site of the focused profile uses.
+    SetSiteMediaDevice {
+        origin: zephium_core::permissions::PageOrigin,
+        kind: zephium_core::media_devices::MediaDeviceKind,
+        label: Option<zephium_core::media_devices::DeviceLabel>,
+        reply: SyncSender<bool>,
     },
     SitePermissionCatalogLoaded {
         operation_id: String,

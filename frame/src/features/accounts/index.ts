@@ -8,3 +8,6 @@ export { default as AddAccountForm } from "./components/AddAccountForm.svelte";
 export const loadAccountsSettings = () => import("./components/AccountsList.svelte");
 /** The words for a failed mail request or sign-in, shared with Mail. */
 export { reasonText } from "./lib/text";
+/** "Sign in again" and "Try again" beside a failed sign-in (T-779), for Mail and Calendar. */
+export { default as SignInAgain } from "./components/SignInAgain.svelte";
+export type { RetryResult } from "./components/SignInAgain.svelte";

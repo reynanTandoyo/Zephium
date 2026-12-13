@@ -1532,6 +1532,12 @@ fn runtime() -> std::sync::Arc<Runtime> {
 
 static ADMISSION: Semaphore = Semaphore::const_new(MAX_IN_FLIGHT);
 
+/// Server searches in flight at once (T-777). They take their own permits, so
+/// a search of every folder on a slow server never fills the ones opening a
+/// message or listing a folder need; the engine runs one search per account.
+const MAX_SEARCHES_IN_FLIGHT: usize = 4;
+static SEARCH_ADMISSION: Semaphore = Semaphore::const_new(MAX_SEARCHES_IN_FLIGHT);
+
 /// Mail is on unless Settings switched it off. The Settings worker owns the
 /// `mail.enabled` key; until it writes one this stays on, so the backend is
 /// usable, and an explicit `false` shuts every command.
@@ -1560,14 +1566,34 @@ fn gate(
     caller: &WebviewWindow,
     command: &'static str,
 ) -> Reply<tokio::sync::SemaphorePermit<'static>> {
+    gate_on(caller, command, &ADMISSION)
+}
+
+/// The caller may act on Mail and Mail is running.
+fn authorized(caller: &WebviewWindow, command: &'static str) -> Reply<()> {
     // A popped-out mail window (T-714) acts on Mail as the main window does.
     if !authorize(caller, CallerPolicy::MainOrMail, command)
         || shutdown_started(caller.app_handle())
     {
         return Err(MailErrorV1::Internal);
     }
+    Ok(())
+}
+
+/// [`gate`] over the given permits (T-777: searches have their own).
+fn gate_on(
+    caller: &WebviewWindow,
+    command: &'static str,
+    permits: &'static Semaphore,
+) -> Reply<tokio::sync::SemaphorePermit<'static>> {
+    authorized(caller, command)?;
     admission(crate::private_window::private_in_front(), enabled())?;
-    ADMISSION.try_acquire().map_err(|_| MailErrorV1::Busy)
+    permit(permits)
+}
+
+/// A permit, or `Busy` at once: a command never waits for one.
+fn permit(permits: &'static Semaphore) -> Reply<tokio::sync::SemaphorePermit<'static>> {
+    permits.try_acquire().map_err(|_| MailErrorV1::Busy)
 }
 
 fn log(command: &str, ok: bool) {
@@ -1681,6 +1707,8 @@ async fn refresh_folders(
         }
     }
     if let Some((MailChangeKindV1::NewMail, folder, _, arrived)) = change.as_ref() {
+        // A count only, so a missing new-mail toast can be traced (T-798).
+        write_diagnostic(format_args!("mail: new_mail arrived={arrived}"));
         let old = before.iter().find(|old| old.path == *folder);
         let now = live.iter().find(|candidate| candidate.path == *folder);
         if let (Some(old), Some(now)) = (old, now) {
@@ -2635,6 +2663,26 @@ fn auth_from_grant(handle: &str) -> Result<AuthKind, MailError> {
     })
 }
 
+/// A new sign-in fits an OAuth account that exists (T-779): the provider is
+/// the account's, and an address the provider named is the account's own
+/// (letter case aside). A sign-in that named no address is judged by the
+/// provider alone, as when the account was added.
+fn regrant_fits(
+    current: &Account,
+    provider: zephium_oauth::provider::Provider,
+    signed_in: Option<&str>,
+) -> bool {
+    let AuthKind::Oauth {
+        provider: own_provider,
+        ..
+    } = &current.auth
+    else {
+        return false;
+    };
+    *own_provider == provider
+        && signed_in.is_none_or(|email| email.trim().eq_ignore_ascii_case(current.email.trim()))
+}
+
 fn account_from_new(input: &MailNewAccountV1, id: String, auth: AuthKind) -> Account {
     let email = input.email.trim().to_owned();
     Account {
@@ -2783,6 +2831,15 @@ pub(crate) async fn mail_update_account(
             || (update.password.is_some() && (oauth_account || update.oauth_grant.is_some()))
         {
             return Err(MailError::InvalidInput);
+        }
+        // A new sign-in must be this account's (T-779): same provider, and
+        // the address the provider named, when it named one.
+        if let Some(handle) = &update.oauth_grant {
+            let (provider, signed_in) =
+                oauth::grant_identity(handle, Purpose::Mail).ok_or(MailError::InvalidInput)?;
+            if !regrant_fits(&current, provider, signed_in.as_deref()) {
+                return Err(MailError::InvalidInput);
+            }
         }
         let auth = match &update.oauth_grant {
             Some(handle) => auth_from_grant(handle)?,
@@ -3054,7 +3111,7 @@ pub(crate) async fn mail_messages(
                     from_cache: false,
                 })
             }
-            Err(error @ (MailError::Offline | MailError::Timeout | MailError::Tls)) => {
+            Err(error) if cache_fallback(error) => {
                 let (id, path, before) = (account.id.clone(), folder.clone(), page.before_uid);
                 let cached = db(move |cache| cache.cached_headers(&id, &path, before, limit))
                     .await
@@ -3081,6 +3138,17 @@ pub(crate) async fn mail_messages(
     .await;
     log_ms("messages", outcome.is_ok(), started);
     outcome.map_err(Into::into)
+}
+
+/// The server could not be reached, or did not answer: the list falls back to
+/// the saved mail, marked `from_cache` (the frame's "Offline"). `Busy` is
+/// Zephium's own queue (T-777): the server was never asked, so it never
+/// reads as offline.
+fn cache_fallback(error: MailError) -> bool {
+    matches!(
+        error,
+        MailError::Offline | MailError::Timeout | MailError::Tls
+    )
 }
 
 fn cached_folder_ok(folder: &str) -> bool {
@@ -4905,7 +4973,9 @@ pub(crate) async fn mail_search(
     folder: String,
     query: String,
 ) -> Reply<Vec<MailMessageV1>> {
-    let _permit = gate(&caller, "mail_search")?;
+    // Searches have their own permits and their own connection (T-777), so a
+    // slow server search never makes opening a message or a folder "busy".
+    let _permit = gate_on(&caller, "mail_search", &SEARCH_ADMISSION)?;
     let started = std::time::Instant::now();
     let outcome = async {
         let account = load_account(&account).await?;
@@ -4914,6 +4984,25 @@ pub(crate) async fn mail_search(
     }
     .await;
     log_ms("search", outcome.is_ok(), started);
+    outcome.map_err(Into::into)
+}
+
+/// Stops the account's server search (T-777): the person left or replaced
+/// it. The running search and those waiting their turn end `busy`, and the
+/// search connection is released. It reads no mail, so it takes no permit
+/// and is never refused as busy.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_search_stop(caller: WebviewWindow, account: String) -> Reply<()> {
+    authorized(&caller, "mail_search_stop")?;
+    admission(crate::private_window::private_in_front(), enabled())?;
+    let outcome = if mail::id_ok(&account) {
+        runtime().engine.stop_search(&account).await;
+        Ok(())
+    } else {
+        Err(MailError::InvalidInput)
+    };
+    log("search_stop", outcome.is_ok());
     outcome.map_err(Into::into)
 }
 
@@ -5989,6 +6078,39 @@ mod tests {
     }
 
     #[test]
+    fn server_searches_take_their_own_permits_and_leave_the_reads_theirs() {
+        // T-777: every search permit held, as a search of every folder on a
+        // slow server would.
+        let held: Vec<_> = (0..MAX_SEARCHES_IN_FLIGHT)
+            .map(|_| permit(&SEARCH_ADMISSION).expect("a search permit"))
+            .collect();
+        assert_eq!(permit(&SEARCH_ADMISSION).err(), Some(MailErrorV1::Busy));
+        // Opening a message or listing a folder still gets in.
+        assert!(permit(&ADMISSION).is_ok());
+        drop(held);
+        assert!(permit(&SEARCH_ADMISSION).is_ok());
+    }
+
+    #[test]
+    fn only_an_unreachable_or_silent_server_lists_saved_mail_as_offline() {
+        for error in [MailError::Offline, MailError::Timeout, MailError::Tls] {
+            assert!(cache_fallback(error), "{error:?}");
+        }
+        // Busy is Zephium's own queue (T-777): the server was never asked.
+        for error in [
+            MailError::Busy,
+            MailError::AuthFailed,
+            MailError::Credentials,
+            MailError::ServerRejected,
+            MailError::Protocol,
+            MailError::NotFound,
+            MailError::InvalidInput,
+        ] {
+            assert!(!cache_fallback(error), "{error:?}");
+        }
+    }
+
+    #[test]
     fn the_extra_watch_follows_the_open_folder_only_while_mail_may_watch() {
         let open = Some("Sent".to_owned());
         assert_eq!(wanted_folder(open.clone(), true, false), open);
@@ -6358,6 +6480,66 @@ mod tests {
         let mut hostile = record;
         hostile.imap_host = "evil host".into();
         assert!(account_from_record(hostile).is_none());
+    }
+
+    #[test]
+    fn a_new_sign_in_fits_only_the_same_provider_and_address() {
+        use zephium_oauth::provider::Provider;
+        let mut account = Account {
+            id: "m01".into(),
+            display_name: "Ann".into(),
+            email: "Ann@Example.com".into(),
+            imap: Endpoint {
+                host: "imap.gmail.com".into(),
+                port: 993,
+                security: Security::Tls,
+            },
+            smtp: Endpoint {
+                host: "smtp.gmail.com".into(),
+                port: 465,
+                security: Security::Tls,
+            },
+            username: "Ann@Example.com".into(),
+            colour: "#336699".into(),
+            signature: String::new(),
+            save_sent_copy: true,
+            auth: AuthKind::Oauth {
+                provider: Provider::Google,
+                client_id: "123-abc.apps.googleusercontent.com".into(),
+                tenant: None,
+            },
+        };
+        assert!(regrant_fits(
+            &account,
+            Provider::Google,
+            Some("ann@example.com")
+        ));
+        assert!(regrant_fits(
+            &account,
+            Provider::Google,
+            Some(" ANN@EXAMPLE.COM ")
+        ));
+        // No address named: the provider decides, as when the account was added.
+        assert!(regrant_fits(&account, Provider::Google, None));
+        // Someone else's account, or the other provider, is refused.
+        assert!(!regrant_fits(
+            &account,
+            Provider::Google,
+            Some("bob@example.com")
+        ));
+        assert!(!regrant_fits(
+            &account,
+            Provider::Microsoft,
+            Some("ann@example.com")
+        ));
+        assert!(!regrant_fits(&account, Provider::Microsoft, None));
+        // A password account takes no grant at all.
+        account.auth = AuthKind::Password;
+        assert!(!regrant_fits(
+            &account,
+            Provider::Google,
+            Some("ann@example.com")
+        ));
     }
 
     #[test]

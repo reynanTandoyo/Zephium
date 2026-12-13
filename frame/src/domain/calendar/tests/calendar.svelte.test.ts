@@ -19,6 +19,8 @@ const host = vi.hoisted(() => ({
   sync: vi.fn(),
   open: vi.fn(),
   takeOpen: vi.fn(),
+  signInFailed: vi.fn(),
+  updatePassword: vi.fn(),
 }));
 
 vi.mock("$shared/ipc/bindings", async () => {
@@ -34,6 +36,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     calendarSync: host.sync,
     browserOpenMeetingUrl: host.open,
     calendarTakeOpenRequest: host.takeOpen,
+    calendarSignInFailed: host.signInFailed,
+    calendarUpdateCaldavPassword: host.updatePassword,
   });
 });
 vi.mock("$domain/surface", () => ({
@@ -111,6 +115,7 @@ beforeEach(() => {
   host.calendars.mockResolvedValue(ok([writable, readOnly]));
   host.events.mockResolvedValue(ok({ occurrences: [occurrence("a")], truncated: false }));
   host.takeOpen.mockResolvedValue(ok(null));
+  host.signInFailed.mockResolvedValue(ok([]));
 });
 afterEach(() => {
   dispose();
@@ -226,6 +231,68 @@ test("one operation at a time", async () => {
   await first;
   expect(store.busy()).toBeNull();
   expect(store.syncFailures()).toEqual(["c1"]);
+});
+
+test("the accounts whose sign-in was refused load with the lists (T-779)", async () => {
+  host.signInFailed.mockResolvedValue(ok(["a"]));
+  await init();
+  expect(store.signInFailed()).toEqual(["a"]);
+  // A failed read of the marks keeps the last ones and does not fail the lists.
+  host.signInFailed.mockResolvedValue(err("storage"));
+  await refresh();
+  expect(store.signInFailed()).toEqual(["a"]);
+  expect(store.listState()).toBe("ready");
+  host.signInFailed.mockResolvedValue(ok([]));
+  await refresh();
+  expect(store.signInFailed()).toEqual([]);
+  dispose();
+  expect(store.signInFailed()).toEqual([]);
+});
+
+test("a change refused for the sign-in reads the marks again, nothing is shown as saved", async () => {
+  await init();
+  await setRange(...range);
+  const eventsBefore = host.events.mock.calls.length;
+  host.create.mockResolvedValue(err("unauthorized"));
+  host.signInFailed.mockResolvedValue(ok(["a"]));
+  const result = await store.createEvent("c1", {
+    summary: "x",
+    description: "",
+    location: "",
+    start: "2026-10-07T09:00:00",
+    end: "2026-10-07T10:00:00",
+    all_day: false,
+    tzid: "Europe/Berlin",
+    rrule: null,
+    reminders: [],
+    url: null,
+  });
+  expect(result).toEqual({ ok: false, error: "unauthorized" });
+  expect(store.signInFailed()).toEqual(["a"]);
+  expect(host.events.mock.calls.length).toBe(eventsBefore);
+});
+
+test("a new CalDAV password is passed through and the lists are read back only once accepted", async () => {
+  await init();
+  host.signInFailed.mockResolvedValue(ok(["a"]));
+  await refresh();
+  const listReads = host.accounts.mock.calls.length;
+
+  host.updatePassword.mockResolvedValueOnce(err("unauthorized"));
+  expect(await store.updateCaldavPassword("a", "wrong")).toEqual({
+    ok: false,
+    error: "unauthorized",
+  });
+  expect(host.updatePassword).toHaveBeenLastCalledWith("a", "wrong");
+  expect(store.signInFailed()).toEqual(["a"]);
+
+  host.updatePassword.mockResolvedValueOnce(ok(account));
+  host.signInFailed.mockResolvedValue(ok([]));
+  expect(await store.updateCaldavPassword("a", "right")).toEqual({ ok: true, value: account });
+  expect(host.updatePassword).toHaveBeenLastCalledWith("a", "right");
+  expect(host.accounts.mock.calls.length).toBeGreaterThan(listReads);
+  expect(store.signInFailed()).toEqual([]);
+  expect(store.busy()).toBeNull();
 });
 
 test("opening a link reports whether native accepted it", async () => {

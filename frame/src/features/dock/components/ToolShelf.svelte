@@ -1,6 +1,6 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { IncognitoIcon, Settings02Icon, UserIcon } from "@hugeicons/core-free-icons";
   import { commands } from "$shared/ipc/bindings";
   import * as tools from "$session/tools.svelte";
@@ -57,6 +57,84 @@
     return accelerator ? acceleratorKeys(accelerator, IS_MAC).join(IS_MAC ? "" : "+") : null;
   }
   const named = (label: string, keys: string | null) => (keys ? `${label}  ${keys}` : label);
+
+  /** How far a key stands clear of its name when both share a line. */
+  const KEY_LEAD = 24;
+  let shelfRoot = $state<HTMLElement>();
+  /**
+   * The stack may not grow past the column: the page is a native view laid
+   * over the chrome (stage.rs raises the chrome only for a hidden sidebar's
+   * card), so anything wider would vanish beneath it.
+   * Where any row's name and key do not fit side by side within that width,
+   * every row sets its key under its name instead, so no name is cut and the
+   * rows keep one rhythm (T-784).
+   */
+  let stacked = $state(false);
+  /**
+   * The tallest row's words when stacked. Every stacked row takes that
+   * height, so a name that has to wrap in the narrowest column (Spanish,
+   * French, Portuguese) does not leave its row taller than the rest.
+   */
+  let words = $state(0);
+
+  /** Whether every row's name and key fit side by side in the widest stack. */
+  function fitsInline(stack: HTMLElement) {
+    const limit = Number.parseFloat(getComputedStyle(stack).maxWidth);
+    if (!Number.isFinite(limit)) return true;
+    return [...stack.querySelectorAll<HTMLElement>(".shelf-text")].every((text) => {
+      // The row's own chrome (padding, icon, gap) is the same in both
+      // layouts, so the room for its words follows from the stack's limit.
+      const room = limit - stack.offsetWidth + text.offsetWidth;
+      const label = text.querySelector<HTMLElement>(".shelf-label")?.offsetWidth ?? 0;
+      const keys = text.querySelector<HTMLElement>(".shelf-keys");
+      return label + (keys ? KEY_LEAD + keys.offsetWidth : 0) <= room;
+    });
+  }
+
+  function measure() {
+    const stack = shelfRoot?.querySelector<HTMLElement>(".shelf-stack");
+    stacked = !glyphs && !!stack && !fitsInline(stack);
+    // The rows' words are read in the layout just chosen, once it is drawn.
+    void tick().then(() => {
+      words =
+        stacked && stack
+          ? Math.max(
+              0,
+              ...[...stack.querySelectorAll<HTMLElement>(".shelf-text")].map(
+                (text) => text.offsetHeight,
+              ),
+            )
+          : 0;
+    });
+  }
+
+  // Names and keys measure at their natural width in either layout, so the
+  // choice holds still once made. A new row or key measures at once; a new
+  // language, type size or column width on the next frame, outside the
+  // observer's own pass (whose layout the choice changes); and opening
+  // measures again, so the stack always opens in its final shape.
+  $effect(() => {
+    void groups;
+    void keymap.all();
+    if (glyphs) {
+      stacked = false;
+      return;
+    }
+    const stack = shelfRoot?.querySelector<HTMLElement>(".shelf-stack");
+    if (!stack) return;
+    measure();
+    let frame = 0;
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
+    watch.observe(stack);
+    for (const part of stack.querySelectorAll(".shelf-label, .shelf-keys")) watch.observe(part);
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  });
   const run = (id: string) => void commands.runCommand(id).catch(() => {});
   // The full native menu stays one gesture away, where a Mac user reaches for
   // everything else a control can do.
@@ -86,7 +164,10 @@
     {onclick}
   >
     <span class="ui-menu-icon"><Icon {icon} size={16} /></span>
-    {#if !glyphs}<span>{label}</span>{#if keys}<span class="shelf-keys">{keys}</span>{/if}{/if}
+    {#if !glyphs}<span class="shelf-text"
+        ><span class="shelf-label">{label}</span>{#if keys}<span class="shelf-keys">{keys}</span
+          >{/if}</span
+      >{/if}
   </button>
 {/snippet}
 
@@ -107,9 +188,13 @@
   tooltip.
 -->
 <div
+  bind:this={shelfRoot}
   class="shelf"
   data-compact={compact}
   data-glyphs={glyphs}
+  data-stacked={stacked}
+  style:--key-lead={`${KEY_LEAD}px`}
+  style:--shelf-words={`${words}px`}
   data-morph="profile"
   role="presentation"
   oncontextmenu={nativeMenu}
@@ -119,6 +204,7 @@
     menu
     triggerClass={["case", tools.activeTool() !== null && "case-lit"].filter(Boolean).join(" ")}
     panelClass="shelf-stack sidebar-softens"
+    onopen={measure}
   >
     {#snippet trigger()}{#if face}<ProfileAvatar view={face} size={compact ? 36 : 40} />{:else}<Icon
           icon={UserIcon}
@@ -255,10 +341,14 @@
   }
 
   /* The stack rises out of the case rather than dropping from it, and never
-     past the window: a short one scrolls its rows instead. */
+     past the window: a short one scrolls its rows instead. It is as wide as
+     its longest row, up to the column's own width (T-784): anchored to the
+     small case, it would otherwise shrink to its narrowest. Where a row's
+     name and key do not fit that width side by side, the rows stack them. */
   .shelf :global(.shelf-stack) {
     top: auto;
     bottom: calc(100% + 8px);
+    width: max-content;
     min-width: min(232px, calc(var(--sidebar-width, 320px) - 8px));
     max-height: calc(100vh - 120px);
     overflow-y: auto;
@@ -393,16 +483,58 @@
     text-align: start;
   }
 
+  /* A row's words: its name, and its key clear of it at the row's end. Both
+     keep their natural width, so a row never cuts either (T-784). */
+  .shelf-text {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    column-gap: var(--key-lead);
+    min-width: 0;
+  }
+
+  .shelf-label {
+    flex: none;
+    white-space: nowrap;
+  }
+
   /* A caption, not a keycap: the key belongs to the row and steps forward
      with it when the row is pointed at. */
   .shelf-keys {
+    flex: none;
     margin-inline-start: auto;
-    padding-inline-start: 24px;
+    white-space: nowrap;
     color: var(--color-faint);
     font-size: var(--text-label);
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.02em;
     transition: color var(--motion-instant) var(--ease-smooth);
+  }
+
+  /* Too narrow a column for a name and its key side by side: every row sets
+     its key under its name, at the same edge, and every row keeps the same
+     height whether or not it has a key. A name longer than the column itself
+     wraps rather than being cut, and every row takes the height of the
+     tallest row's words, so the rows keep one rhythm. */
+  .shelf[data-stacked="true"] :global(.shelf-item) {
+    min-height: max(44px, calc(var(--shelf-words, 0px) + 8px));
+  }
+
+  .shelf[data-stacked="true"] .shelf-text {
+    flex-direction: column;
+    align-items: flex-start;
+    row-gap: 1px;
+  }
+
+  .shelf[data-stacked="true"] .shelf-label {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .shelf[data-stacked="true"] .shelf-keys {
+    margin-inline-start: 0;
+    line-height: 16px;
   }
 
   .shelf :global(.shelf-item:hover .shelf-keys),

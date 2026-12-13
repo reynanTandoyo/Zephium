@@ -12,6 +12,7 @@ import type {
   MailFolderRoleV1,
   MailFolderV1,
   MailMessageV1,
+  MailPageV1,
   MailSavedSearchV1,
   MailScheduledV1,
   MailSnoozedV1,
@@ -38,7 +39,14 @@ import {
   type ComposeMode,
 } from "./compose";
 import { ComposeSession } from "./compose.svelte";
-import { LIST_CONCURRENCY, mapBounded, retryBusy } from "./fan-out";
+import {
+  LIST_CONCURRENCY,
+  mapBounded,
+  mapBoundedByKey,
+  retryBusy,
+  SEARCH_TIMEOUT,
+} from "./fan-out";
+import { mergeHits, type SearchProgress } from "./search-hits";
 import { rowKey, ThreadIndex, type MailRow, type MailThread } from "./thread";
 import { formatAddresses } from "./address";
 import {
@@ -130,6 +138,11 @@ function orderFolders(folders: readonly MailFolderV1[]): MailFolderV1[] {
 /** Failures that mean the server could not be reached, not that it said no. */
 const UNREACHABLE: readonly MailFailure[] = ["offline", "timeout", "tls", "unavailable"];
 const unreachable = (error: MailFailure | null) => error !== null && UNREACHABLE.includes(error);
+/**
+ * The same for a server search (T-777): a slow server's search ("timeout") or
+ * a stopped one ("busy") is a partial result, never offline.
+ */
+const searchUnreachable = (error: MailFailure | null) => error !== "timeout" && unreachable(error);
 
 const rowDate = (row: MailRow) => row.message.date ?? 0;
 const byNewest = (a: MailRow, b: MailRow) =>
@@ -211,6 +224,11 @@ export class MailStore {
   offline = $derived(this.fromCache || this.cut);
   loadingMore = $state(false);
   refreshing = $state(false);
+  /**
+   * The server search still running (T-777): folders answered of all it
+   * reads. Null once the last folder answered or the search was left.
+   */
+  searchProgress = $state.raw<SearchProgress | null>(null);
   syncing = $state(false);
   open = $state<OpenMessage | null>(null);
   compose = $state<ComposeSession | null>(null);
@@ -236,9 +254,15 @@ export class MailStore {
   /** `next_before` per `account/folder` source; null means the end was reached. */
   private cursors = $state.raw<Readonly<Record<string, number | null>>>({});
 
+  /** Search is active for the current list. */
+  searching = $derived(this.query.trim().length > 0);
   /** Threads of the rows, grown a page at a time rather than rebuilt (T-411). */
   private threadIndex = new ThreadIndex();
-  threads = $derived(this.threadIndex.sync(this.rows));
+  /**
+   * A search keeps its conversations in the order they arrived, so the hits
+   * of each folder go below those shown and nothing moves (T-777, DEC-022).
+   */
+  threads = $derived(this.threadIndex.sync(this.rows, this.searching ? "arrival" : "newest"));
   /** Unread in every inbox: the figure for a badge. */
   unread = $derived(
     Object.values(this.folders)
@@ -246,8 +270,6 @@ export class MailStore {
       .reduce((sum, folder) => sum + (folder.counts_known ? folder.unread : 0), 0),
   );
   hasMore = $derived(Object.values(this.cursors).some((cursor) => cursor !== null));
-  /** Search is active for the current list. */
-  searching = $derived(this.query.trim().length > 0);
   /** Clicks on a new-mail toast seen by this store. */
   inboxRequests = $state(0);
 
@@ -268,6 +290,8 @@ export class MailStore {
   private listReads = 0;
   /** The folder the desktop watches for new mail as the open one (T-409). */
   private watched: { account: string; folder: string | null } | null = null;
+  /** Accounts the running server search of this store reads (T-777); null when none runs. */
+  private serverSearch: ReadonlySet<string> | null = null;
 
   /** Subscribes before the first read so a change in between is not lost. */
   async start() {
@@ -303,6 +327,7 @@ export class MailStore {
   }
 
   dispose() {
+    this.stopServerSearch();
     this.watchOpenFolder(null, null);
     this.threadIndex.reset();
     this.active = false;
@@ -625,6 +650,22 @@ export class MailStore {
     if (next) this.sendWatch(next.account, next.folder);
   }
 
+  /**
+   * Tells the desktop to stop the server search this store left or replaced
+   * (T-777): its running and waiting folders end and the search connection
+   * is released. Fire and forget, never tied to the store's lifetime signal,
+   * so it also goes out while the store is disposed.
+   */
+  private stopServerSearch() {
+    const accounts = this.serverSearch;
+    this.serverSearch = null;
+    this.searchProgress = null;
+    if (!accounts) return;
+    for (const account of accounts) {
+      void callMail(() => commands.mailSearchStop(account), READ_TIMEOUT);
+    }
+  }
+
   /** Fire and forget: a refusal (a private window, Mail off) leaves the list as it is. */
   private sendWatch(account: string, folder: string | null) {
     void callMail(() => commands.mailWatchFolder(account, folder), READ_TIMEOUT);
@@ -651,6 +692,9 @@ export class MailStore {
 
   private async readList(quiet: boolean) {
     const sequence = ++this.listSequence;
+    // A new list replaces a server search still running (T-777). The stop goes
+    // out before this list's own search: that one asks the saved mail first.
+    this.stopServerSearch();
     const generation = this.generation;
     const sources = this.sources();
     const query = this.query.trim();
@@ -669,12 +713,13 @@ export class MailStore {
     const stale = () => generation !== this.generation || sequence !== this.listSequence;
     const read = <T>(
       request: () => Promise<{ status: "ok"; data: T } | { status: "error"; error: MailErrorV1 }>,
+      timeout = READ_TIMEOUT,
     ): Promise<MailOutcome<T> | { ok: "aborted" }> =>
       retryBusy<T>(
         () =>
           stale()
             ? Promise.resolve({ ok: "aborted" as const })
-            : callMail(request, READ_TIMEOUT, this.lifetime.signal),
+            : callMail(request, timeout, this.lifetime.signal),
         this.lifetime.signal,
       );
     if (query) {
@@ -744,21 +789,66 @@ export class MailStore {
       this.listState = this.rows.length ? this.listState : "loading";
       if (this.listState !== "ready") this.listState = "loading";
     }
-    const results = await mapBounded(sources, LIST_CONCURRENCY, async (source) => {
-      if (query) {
-        const outcome = await read(() => commands.mailSearch(source.account, source.folder, query));
-        return { source, outcome, page: null };
+    type Read = {
+      source: { account: string; folder: string };
+      outcome: MailOutcome<MailMessageV1[] | MailPageV1> | { ok: "aborted" };
+      page: true | null;
+    };
+    let results: Read[];
+    // A search the person started shows each folder's hits as they arrive
+    // (T-777); a quiet rerun swaps the whole list once, as before.
+    const folderByFolder = query.length > 0 && !quiet;
+    if (query) {
+      // A server search reads one folder at a time per account, on that
+      // account's own search connection, and waits for a slow server
+      // (T-777). Until it ends, a newer list stops it.
+      const searching: ReadonlySet<string> = new SvelteSet(sources.map((s) => s.account));
+      this.serverSearch = searching;
+      if (folderByFolder) {
+        this.searchProgress = { done: 0, total: sources.length };
+        // The rows of the list before the search never mix with its hits.
+        if (!hasCachedRows) {
+          this.rows = [];
+          this.listState = "loading";
+        }
       }
-      const outcome = await read(() =>
-        commands.mailMessages(source.account, source.folder, {
-          before_uid: null,
-          limit: PAGE_SIZE,
-        }),
+      const current = () => !stale() && this.serverSearch === searching;
+      results = await mapBoundedByKey(
+        sources,
+        LIST_CONCURRENCY,
+        (source) => source.account,
+        async (source): Promise<Read> => {
+          const outcome = await read(
+            () => commands.mailSearch(source.account, source.folder, query),
+            SEARCH_TIMEOUT,
+          );
+          // A search that was left or replaced adds nothing more.
+          if (folderByFolder && current() && outcome.ok !== "aborted") {
+            this.showFolderHits(source, outcome);
+          }
+          return { source, outcome, page: null };
+        },
       );
-      return { source, outcome, page: true };
-    });
+      if (this.serverSearch === searching) {
+        this.serverSearch = null;
+        this.searchProgress = null;
+      }
+    } else {
+      results = await mapBounded(sources, LIST_CONCURRENCY, async (source): Promise<Read> => ({
+        source,
+        outcome: await read(() =>
+          commands.mailMessages(source.account, source.folder, {
+            before_uid: null,
+            limit: PAGE_SIZE,
+          }),
+        ),
+        page: true,
+      }));
+    }
     // A newer request (a click, an event, a keystroke) outranks this answer.
     if (generation !== this.generation || sequence !== this.listSequence) return;
+    // A slow or stopped server search is never "offline" (T-777).
+    const offlineBy = query ? searchUnreachable : unreachable;
     this.refreshing = false;
     const rows: MailRow[] = [];
     const cursors: Record<string, number | null> = {};
@@ -775,7 +865,7 @@ export class MailStore {
         // Only an unreachable server makes them "offline" (T-760): a busy or
         // refused source is a partial result, said by `listError`.
         const saved = localHits.get(key) ?? [];
-        if (saved.length > 0 && unreachable(outcome.error)) cached = true;
+        if (saved.length > 0 && offlineBy(outcome.error)) cached = true;
         rows.push(...saved);
         continue;
       }
@@ -794,7 +884,7 @@ export class MailStore {
     if (succeeded === 0 && hasCachedRows) {
       // The saved rows stay; they are "offline" only when the server could
       // not be reached, otherwise the failure is said as it is (T-760).
-      const offline = unreachable(failure);
+      const offline = offlineBy(failure);
       this.fromCache = offline;
       if (offline) this.cut = true;
       this.listError = offline ? null : failure;
@@ -804,14 +894,41 @@ export class MailStore {
     this.cursors = cursors;
     this.fromCache = cached;
     if (live) this.cut = false;
-    else if (unreachable(failure)) this.cut = true;
-    this.rows = rows.toSorted(byNewest);
+    else if (offlineBy(failure)) this.cut = true;
+    // Shown folder by folder, the rows are already in place: sorting them
+    // now would move them under the reader (DEC-022).
+    if (!folderByFolder) this.rows = rows.toSorted(byNewest);
     if (succeeded === 0) {
       this.listState = "failed";
       this.listError = failure;
     } else {
       this.listState = "ready";
       this.listError = failure;
+    }
+  }
+
+  /**
+   * One folder of the running server search answered (T-777): its hits show
+   * at once, after the rows already shown, and the progress counts it. A
+   * folder that failed keeps its saved hits; the end of the search says why.
+   */
+  private showFolderHits(
+    source: { account: string; folder: string },
+    outcome: MailOutcome<MailMessageV1[]>,
+  ) {
+    const progress = this.searchProgress;
+    if (progress) {
+      this.searchProgress = {
+        done: Math.min(progress.total, progress.done + 1),
+        total: progress.total,
+      };
+    }
+    if (!outcome.ok || !outcome.value.length) return;
+    const hits = outcome.value.map((message) => this.rowOf(source, message));
+    this.rows = mergeHits(this.rows, hits);
+    if (this.listState !== "ready") {
+      this.listState = "ready";
+      this.listError = null;
     }
   }
 
@@ -1596,6 +1713,52 @@ export class MailStore {
       account.id === outcome.value.id ? outcome.value : account,
     );
     return true;
+  }
+
+  /**
+   * Changes an account and says why when it could not (T-779): the account
+   * editor shows the reason beside the field instead of the page notice. The
+   * list follows the native answer only.
+   */
+  async changeAccount(update: MailAccountUpdateV1): Promise<MailOutcome<MailAccountV1>> {
+    const outcome = await callMail(
+      () => commands.mailUpdateAccount(update),
+      WRITE_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted") return { ok: false, error: "unavailable" };
+    if (outcome.ok) this.accountRenewed(outcome.value);
+    return outcome;
+  }
+
+  /** An account native code changed (a new sign-in, T-779): show it as native holds it. */
+  accountRenewed(account: MailAccountV1) {
+    this.accounts = this.accounts.map((known) => (known.id === account.id ? account : known));
+  }
+
+  /**
+   * Asks the account's server again with what is stored, changing nothing
+   * (the Retry beside "Sign-in failed", T-779). Native code clears the
+   * refusal when the server accepts; the folders read on the way are shown.
+   */
+  async retrySignIn(account: string): Promise<MailOutcome<null>> {
+    const generation = this.generation;
+    const outcome = await callMail(
+      () => commands.mailSync(account),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (outcome.ok === "aborted" || generation !== this.generation) {
+      return { ok: false, error: "unavailable" };
+    }
+    if (!outcome.ok) return outcome;
+    this.folderFailures = this.folderFailures.filter((id) => id !== account);
+    this.folders = { ...this.folders, [account]: outcome.value };
+    // The server accepted the sign-in, so native code no longer marks it.
+    this.accounts = this.accounts.map((known) =>
+      known.id === account ? { ...known, sign_in_failed: false } : known,
+    );
+    return { ok: true, value: null };
   }
 
   /**

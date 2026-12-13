@@ -25,6 +25,8 @@ export const architecture = {
       { category: "test", pattern: "**/*.test.ts" },
       { category: "entry", pattern: "src/entries/*.ts" },
       { category: "tool-frame-host", pattern: "src/features/assist/tests/PanelStage.svelte" },
+      // Ask in full (T-793) is tested against the same app tool slot as the panel.
+      { category: "tool-frame-host", pattern: "src/features/assist/tests/FullPageStage.svelte" },
     ],
     "import/resolver": {
       typescript: {

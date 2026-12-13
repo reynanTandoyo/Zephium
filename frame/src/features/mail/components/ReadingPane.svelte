@@ -1,28 +1,34 @@
 <!--
-  The reading pane. Plain text is drawn as text. HTML is sanitised first and
-  then drawn in a shadow root, so its styles stay inside; the sanitiser is the
-  boundary: no script, no event handler, no form and no network address
-  survives it. Remote images wait for "Load images", per message, unless the
-  setting `mail.remote_images` says "always" (the same backend fetch runs on
-  opening) or "never" (no button): the backend fetches the https ones and they
-  are shown as data URLs, so the mail itself never touches the network.
-  Links carry no href (the sanitiser keeps an index into its own list), so the
-  page never navigates. A click opens the real target as a browser tab; it asks
+  The reading pane: a conversation, one card per message in date order, the
+  open message among them (T-707, T-799). The subject heads the pane once.
+  Every card leads with its own header (sender, date, recipients) right above
+  its own body; a folded card shows the sender, a short date and one line of
+  the text, and opens in place. The open message's body grows to its full
+  height and the pane scrolls, never the body. What belongs to a message (the
+  image notice, quoted text, links, files) sits in that message's card.
+
+  Plain text is drawn as text. HTML is sanitised first and then drawn in a
+  shadow root, so its styles stay inside; the sanitiser is the boundary: no
+  script, no event handler, no form and no network address survives it.
+  Remote images wait for "Load images", per message, unless the setting
+  `mail.remote_images` says "always" (the same backend fetch runs on opening)
+  or "never" (no button): the backend fetches the https ones and they are
+  shown as data URLs, so the mail itself never touches the network. Links
+  carry no href (the sanitiser keeps an index into its own list), so the page
+  never navigates. A click opens the real target as a browser tab; it asks
   first only when the visible text names a different web address than the
   target (DEC-067). Every link is also listed below the message.
 -->
 <script lang="ts">
-  import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
-  import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
   import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
   import SquareArrowUpRightIcon from "@hugeicons/core-free-icons/SquareArrowUpRightIcon";
+  import { tick } from "svelte";
   import { commands } from "$shared/ipc/bindings";
   import { preferences } from "$domain/preferences";
   import { formatDateTime } from "$domain/time";
   import * as m from "$shared/i18n/messages";
   import {
     displayName,
-    formatAddresses,
     inlineImageUrl,
     linkify,
     mailShadowDocument,
@@ -33,12 +39,21 @@
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
-  import { loadPdfPreview } from "$features/pdf";
-  import type { MailAttachmentV1, MailBodyV1, MailSaveAllV1 } from "$shared/ipc/bindings";
+  import type {
+    MailAddressV1,
+    MailAttachmentV1,
+    MailBodyV1,
+    MailInlineImageV1,
+    MailMessageV1,
+  } from "$shared/ipc/bindings";
   import type { MailRow } from "$domain/mail";
+  import AttachmentList from "./AttachmentList.svelte";
+  import Recipients from "./Recipients.svelte";
+  import { listedAttachments } from "../lib/attachments";
   import { linkTextMismatch } from "../lib/link-check";
   import { splitQuoted } from "../lib/quotes";
-  import { formatFull, formatSize, formatWhen, reasonText } from "../lib/text";
+  import { senderHue, senderInitials } from "../lib/sender";
+  import { formatFull, formatStamp, formatWhen, reasonText } from "../lib/text";
 
   let {
     store,
@@ -62,9 +77,10 @@
   let target = $state<string | null>(null);
   /** The waiting link's visible text names another web address (DEC-067). */
   let targetMismatch = $state(false);
-  let saved = $state<Record<number, "saved" | "failed">>({});
+  let targetCancel = $state<HTMLButtonElement | undefined>();
   let linksOpen = $state(false);
   let htmlHost = $state<HTMLDivElement | null>(null);
+  let pane = $state<HTMLElement | null>(null);
 
   /** The cleaned message; null until it is ready, so the plain text shows meanwhile (T-465). */
   let rendered = $state<ReturnType<typeof sanitizeMailHtml> | null>(null);
@@ -78,19 +94,29 @@
     void open?.row.key;
     target = null;
     targetMismatch = false;
-    saved = {};
-    savedAll = null;
-    preview = null;
     linksOpen = false;
     showQuoted = false;
   });
 
-  // The conversation's other messages as cards above the open one (T-707),
+  /** The pictures a body can draw for its `cid:` references, by bare Content-ID. */
+  function drawnImages(images: readonly MailInlineImageV1[]): Map<string, string> {
+    return new Map(
+      images.flatMap((image) => {
+        const url = inlineImageUrl(image.content_type, image.data_base64);
+        return url ? [[image.content_id.replace(/^<|>$/gu, ""), url] as const] : [];
+      }),
+    );
+  }
+
+  // The conversation's other messages are cards around the open one (T-707),
   // oldest first; a card opens in place and reads its body once.
   type Peek =
-    { state: "loading" } | { state: "ready"; text: string } | { state: "failed"; error: string };
+    | { state: "loading" }
+    | { state: "ready"; text: string; quoted: string | null; attachments: MailAttachmentV1[] }
+    | { state: "failed"; error: string };
   let peeks = $state<Record<string, Peek>>({});
   let expanded = $state<Record<string, boolean>>({});
+  let peekQuoted = $state<Record<string, boolean>>({});
 
   /** Visible text of a message for its card: the plain part, or the HTML's text. */
   function cardText(body: MailBodyV1): string {
@@ -108,11 +134,24 @@
     peeks = { ...peeks, [row.key]: { state: "loading" } };
     const outcome = await store.peekBody(row);
     if (outcome.ok === "aborted") return;
+    if (!outcome.ok) {
+      peeks = { ...peeks, [row.key]: { state: "failed", error: outcome.error } };
+      return;
+    }
+    const value = outcome.value;
+    const parts = splitQuoted(cardText(value));
     peeks = {
       ...peeks,
-      [row.key]: outcome.ok
-        ? { state: "ready", text: splitQuoted(cardText(outcome.value)).fresh }
-        : { state: "failed", error: outcome.error },
+      [row.key]: {
+        state: "ready",
+        text: parts.fresh,
+        quoted: parts.quoted,
+        attachments: listedAttachments(
+          value.attachments,
+          drawnImages(value.inline_images),
+          value.html,
+        ),
+      },
     };
   }
   // Cleared per message only: a state change of the same message keeps its copy.
@@ -122,14 +161,7 @@
   });
 
   const remote = $derived(open?.remote ?? null);
-  const inline = $derived(
-    new Map(
-      (body?.inline_images ?? []).flatMap((image) => {
-        const url = inlineImageUrl(image.content_type, image.data_base64);
-        return url ? [[image.content_id.replace(/^<|>$/gu, ""), url] as const] : [];
-      }),
-    ),
-  );
+  const inline = $derived(drawnImages(body?.inline_images ?? []));
   // Cleaned in a worker, so a large message does not freeze the reader. A
   // newer run (another message, or the images changed) makes this one stale.
   function hasVisibleHtmlContent(html: string): boolean {
@@ -260,10 +292,47 @@
       ownName: account.display_name,
     }));
   });
-  const attachments = $derived((body?.attachments ?? []).filter((a) => !a.inline || !a.content_id));
+  /** The files of the open message, without the pictures its HTML draws (T-799). */
+  const attachments = $derived(body ? listedAttachments(body.attachments, inline, body.html) : []);
   const thread = $derived(
     open ? store.threads.find((t) => t.rows.some((row) => row.key === open.row.key)) : undefined,
   );
+  /** Every message of the conversation, oldest first; a lone message is its own chain. */
+  const chain = $derived.by((): MailRow[] => {
+    if (!open) return [];
+    if (!thread || thread.rows.length < 2) return [open.row];
+    return thread.rows.toSorted(
+      (a, b) => (a.message.date ?? 0) - (b.message.date ?? 0) || a.message.uid - b.message.uid,
+    );
+  });
+
+  /** Gap above the open card when the pane scrolls to it. */
+  const CARD_GAP = 8;
+  /** How much of the open card must show under the cards above it before the pane scrolls. */
+  const OPEN_CARD_VISIBLE = 160;
+  /** The message the pane was last placed for. */
+  let placedFor: string | null = null;
+
+  // A new message starts at the top of the pane. In a conversation the open
+  // card comes into view: the pane scrolls to it when the cards above would
+  // leave too little of it on screen. Placed once per message, instantly.
+  $effect(() => {
+    const key = openKey;
+    const scroller = pane;
+    const many = chain.length > 1;
+    if (!key) {
+      placedFor = null;
+      return;
+    }
+    if (!scroller || placedFor === key) return;
+    placedFor = key;
+    void tick().then(() => {
+      if (openKey !== key) return;
+      const card = many ? scroller.querySelector<HTMLElement>("[data-open-card]") : null;
+      const fits = !card || card.offsetTop + OPEN_CARD_VISIBLE <= scroller.clientHeight;
+      scroller.scrollTop = fits || !card ? 0 : Math.max(0, card.offsetTop - CARD_GAP);
+    });
+  });
 
   function loadImages() {
     if (rendered) void store.loadRemoteImages(rendered.remoteUrls);
@@ -275,13 +344,36 @@
 
   // "Always": ask the backend once per opened message. A refusal (a private
   // window is in front, offline) leaves the state "failed" and is not retried
-  // here; the banner and its button stay for a manual try.
+  // here; the notice and its button stay for a manual try.
   $effect(() => {
     if (imagePolicy !== "always" || !rendered || rendered.remoteUrls.length === 0) return;
     if (encrypted) return;
     if (remote?.state !== "idle") return;
     loadImages();
   });
+
+  /**
+   * What the image notice of the open card says. Once a message has remote
+   * images the notice keeps its place: after "Load images" it says the images
+   * are shown instead of leaving, so the body does not jump (DEC-022). With
+   * "always" the images are on their way at once, so it shows only when some
+   * could not come.
+   */
+  type ImageNotice = "blocked" | "shown" | "partial" | "failed";
+  const imageNotice = $derived.by((): ImageNotice | null => {
+    if (!rendered || rendered.remoteImages === 0) return null;
+    const automatic = imagePolicy === "always" && !encrypted && rendered.remoteUrls.length > 0;
+    if (remote?.state === "failed") return "failed";
+    if (remote?.state === "ready") return imagesLeft > 0 ? "partial" : automatic ? null : "shown";
+    return automatic ? null : "blocked";
+  });
+  const canLoadImages = $derived(
+    !!rendered &&
+      remote?.state !== "ready" &&
+      rendered.remoteUrls.length > 0 &&
+      imagePolicy !== "never" &&
+      !encrypted,
+  );
 
   /** Opens the shown target as a browser tab; the pane itself never navigates. */
   function openTarget() {
@@ -292,85 +384,258 @@
     targetMismatch = false;
   }
 
-  // Previews (T-708): images and PDFs up to 10 MiB, read once per click and
-  // never kept. The backend decides the kind from the bytes.
-  type Preview = { part: number; name: string } & (
-    | { state: "loading" }
-    | { state: "image"; src: string }
-    | { state: "pdf"; bytes: Uint8Array }
-    | { state: "failed" }
-  );
-  let preview = $state.raw<Preview | null>(null);
-  let savedAll = $state<MailSaveAllV1 | "failed" | null>(null);
-  const PREVIEW_LIMIT = 10 * 1024 * 1024;
-
-  function previewable(attachment: MailAttachmentV1): boolean {
-    if (attachment.size > PREVIEW_LIMIT) return false;
-    const type = attachment.content_type.toLowerCase();
-    if (/^image\/(png|jpe?g|gif|webp)$/u.test(type) || type === "application/pdf") return true;
-    return /\.(png|jpe?g|gif|webp|pdf)$/iu.test(attachment.filename);
+  function dismissTarget() {
+    target = null;
+    targetMismatch = false;
   }
 
-  function decode(base64: string): Uint8Array {
-    const text = atob(base64);
-    const bytes = new Uint8Array(text.length);
-    for (let i = 0; i < text.length; i += 1) bytes[i] = text.charCodeAt(i);
-    return bytes;
+  function onTargetKey(event: KeyboardEvent) {
+    if (event.key !== "Escape" || event.isComposing) return;
+    // Handled here, so Mail's own Escape does not also leave the message.
+    event.preventDefault();
+    event.stopPropagation();
+    dismissTarget();
   }
 
-  async function togglePreview(attachment: MailAttachmentV1) {
-    if (!open) return;
-    if (preview?.part === attachment.part) {
-      preview = null;
-      return;
-    }
-    const row = open.row;
-    const part = attachment.part;
-    const name = attachment.filename || m.mail_attachment_unnamed();
-    preview = { part, name, state: "loading" };
-    const outcome = await store.attachmentPreview(row, part);
-    if (preview?.part !== part || open?.row.key !== row.key) return;
-    if (!outcome.ok) {
-      preview = { part, name, state: "failed" };
-      return;
-    }
-    const { content_type: type, data_base64: data } = outcome.value;
-    preview =
-      type === "application/pdf"
-        ? { part, name, state: "pdf", bytes: decode(data) }
-        : { part, name, state: "image", src: `data:${type};base64,${data}` };
-  }
+  // The question about a link takes the focus, so a keyboard can answer it.
+  // Cancel holds it: an Enter still held from the link, or pressed without
+  // reading, never opens a target whose text named another site (DEC-067).
+  $effect(() => {
+    if (target && targetCancel) targetCancel.focus({ preventScroll: true });
+  });
 
-  async function saveAll() {
-    if (!open) return;
-    const outcome = await store.saveAttachments(
-      open.row,
-      attachments.map((attachment) => attachment.part),
-    );
-    savedAll = outcome === null ? "failed" : outcome.outcome === "cancelled" ? null : outcome;
-  }
-
-  async function save(part: number) {
-    if (!open) return;
-    const outcome = await store.saveAttachment(open.row, part);
-    if (outcome === "saved") saved = { ...saved, [part]: "saved" };
-    else if (outcome === null) saved = { ...saved, [part]: "failed" };
-  }
+  const isoDate = (seconds: number | null) =>
+    seconds === null ? undefined : new Date(seconds * 1000).toISOString();
+  /** The sender's address under the name, when the name is not the address itself. */
+  const senderAddress = (message: MailMessageV1) =>
+    message.from[0]?.name?.trim() ? message.from[0].email : "";
 </script>
 
-<article class="pane" data-mail-reading aria-label={header?.subject || m.mail_no_subject()}>
-  {#if !open}
-    <p class="empty">{m.mail_select_message()}</p>
-  {:else if open.state === "loading"}
-    <p class="empty" role="status">{m.mail_loading()}</p>
-  {:else if open.state === "failed"}
-    <div class="empty" role="alert">
-      <p>{m.mail_open_failed({ reason: reasonText(open.error ?? "internal") })}</p>
-      <Button onclick={() => void store.openRow(open.row)}>{m.mail_retry()}</Button>
+{#snippet avatar(address: MailAddressV1 | undefined)}
+  <!-- Off paper: white letters on a fill that print drops. -->
+  <span
+    class="avatar"
+    aria-hidden="true"
+    data-print-skip
+    style:--hue-top={`var(--avatar-${senderHue(address)}-top)`}
+    style:--hue-bottom={`var(--avatar-${senderHue(address)}-bottom)`}
+    >{senderInitials(address)}</span
+  >
+{/snippet}
+
+{#snippet headParts(message: MailMessageV1, sub: string, when: string)}
+  {@render avatar(message.from[0])}
+  <span class="who">{displayName(message.from[0]) || m.mail_no_sender()}</span>
+  <time class="when" datetime={isoDate(message.date)} title={formatFull(message.date)}>{when}</time>
+  <span class="sub">{sub}</span>
+{/snippet}
+
+{#snippet recipients(message: MailMessageV1)}
+  {#if message.to.length || message.cc.length}
+    <dl class="recipients">
+      {#if message.to.length}<Recipients label={m.mail_to()} addresses={message.to} />{/if}
+      {#if message.cc.length}<Recipients label={m.mail_cc()} addresses={message.cc} />{/if}
+    </dl>
+  {/if}
+{/snippet}
+
+{#snippet textParts(
+  parts: ReturnType<typeof linkify>,
+)}{#each parts as part, at (at)}{#if part.url}<button
+        type="button"
+        class="link"
+        title={part.url}
+        onclick={() => follow({ url: part.url, text: part.text })}>{part.text}</button
+      >{:else}{part.text}{/if}{/each}{/snippet}
+
+{#snippet quoteToggle(shown: boolean, toggle: () => void)}
+  <Button class="quote-toggle" size="compact" variant="ghost" aria-expanded={shown} onclick={toggle}
+    >{shown ? m.mail_quote_hide() : m.mail_quote_show()}</Button
+  >
+{/snippet}
+
+{#snippet peekCard(row: MailRow)}
+  {@const isOpen = expanded[row.key] ?? false}
+  {@const peek = peeks[row.key]}
+  <li class="card" data-print-skip data-expanded={isOpen || undefined}>
+    <button type="button" class="head" aria-expanded={isOpen} onclick={() => void toggleCard(row)}>
+      {@render headParts(
+        row.message,
+        isOpen ? senderAddress(row.message) : row.message.snippet,
+        isOpen ? formatStamp(row.message.date) : formatWhen(row.message.date),
+      )}
+    </button>
+    {#if isOpen}
+      <div class="card-body">
+        {@render recipients(row.message)}
+        {#if !peek || peek.state === "loading"}
+          <p class="note-body" role="status">{m.mail_loading()}</p>
+        {:else if peek.state === "failed"}
+          <p class="note-body bad" role="alert">
+            {m.mail_open_failed({ reason: reasonText(peek.error as never) })}
+          </p>
+        {:else}
+          {#if peek.text}
+            <div class="text">{@render textParts(linkify(peek.text))}</div>
+          {:else}
+            <p class="note-body">{m.mail_no_body()}</p>
+          {/if}
+          {#if peek.quoted}
+            {@const quoted = peekQuoted[row.key] ?? false}
+            {@render quoteToggle(quoted, () => {
+              peekQuoted = { ...peekQuoted, [row.key]: !quoted };
+            })}
+            {#if quoted}
+              <div class="text quoted">{@render textParts(linkify(peek.quoted))}</div>
+            {/if}
+          {/if}
+          {#if peek.attachments.length}
+            <AttachmentList {store} {row} attachments={peek.attachments} />
+          {/if}
+        {/if}
+        <div class="card-actions">
+          <Button size="compact" variant="ghost" onclick={() => void store.openRow(row)}
+            >{m.mail_thread_open()}</Button
+          >
+        </div>
+      </div>
+    {/if}
+  </li>
+{/snippet}
+
+{#snippet notices(opened: MailBodyV1)}
+  {#if opened.security || snoozedUntil !== null || imageNotice || opened.truncated}
+    <div class="notices">
+      {#if opened.security}
+        <!-- Loaded only for signed or encrypted mail (T-712). -->
+        {#await import("./SecurityBanner.svelte") then { default: SecurityBanner }}
+          {#if opened.security}<SecurityBanner security={opened.security} />{/if}
+        {/await}
+      {/if}
+      {#if snoozedUntil !== null && open}
+        <div class="notice" data-print-skip role="status">
+          <span>{m.mail_snooze_until({ when: whenText(snoozedUntil) })}</span>
+          <Button size="compact" onclick={() => open && void store.unsnooze(open.row)}>
+            {m.mail_snooze_return()}
+          </Button>
+        </div>
+      {/if}
+      {#if imageNotice}
+        <div class="notice" data-print-skip role="status">
+          {#if imageNotice === "failed"}
+            <span>{m.mail_images_failed({ reason: reasonText(remote?.error ?? "internal") })}</span>
+          {:else if imageNotice === "partial"}
+            <span>{m.mail_images_partial()}</span>
+          {:else if imageNotice === "shown"}
+            <span>{m.mail_images_shown()}</span>
+          {:else}
+            <span>{m.mail_images_blocked()}</span>
+          {/if}
+          {#if canLoadImages}
+            <Button size="compact" pending={remote?.state === "loading"} onclick={loadImages}>
+              {m.mail_load_images()}
+            </Button>
+          {/if}
+        </div>
+      {/if}
+      {#if opened.truncated}<p class="notice" role="status">{m.mail_truncated()}</p>{/if}
     </div>
-  {:else if header && body}
-    <header>
-      <div class="title">
+  {/if}
+{/snippet}
+
+{#snippet content(row: MailRow, opened: MailBodyV1)}
+  {@render notices(opened)}
+
+  {#if invitationSources}
+    <!-- Loaded only for messages that carry invitations; keyed so another message starts afresh. -->
+    {#key row.key}
+      {#await import("./InvitationList.svelte") then { default: InvitationList }}
+        <InvitationList sources={invitationSources} />
+      {/await}
+    {/key}
+  {/if}
+
+  {#if frame}
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div
+      bind:this={htmlHost}
+      class="html"
+      role="region"
+      aria-label={m.mail_body_frame()}
+      onclick={onBodyClick}
+      onauxclick={onBodyClick}
+      onkeydown={onBodyKey}
+    ></div>
+    {#if htmlQuotes > 0}
+      {@render quoteToggle(showQuoted, () => (showQuoted = !showQuoted))}
+    {/if}
+  {:else if segments}
+    <div class="text">{@render textParts(segments)}</div>
+    {#if quotedSegments}
+      {@render quoteToggle(showQuoted, () => (showQuoted = !showQuoted))}
+      {#if showQuoted}
+        <div class="text quoted">{@render textParts(quotedSegments)}</div>
+      {/if}
+    {/if}
+  {:else}
+    <p class="empty">{m.mail_no_body()}</p>
+  {/if}
+
+  {#if links.length && rendered}
+    <details class="links" data-print-skip bind:open={linksOpen}>
+      <summary><Icon icon={Link01Icon} size={14} /> {m.mail_links_title()} ({links.length})</summary
+      >
+      <ul>
+        {#each links as url (url)}
+          <li>
+            <button type="button" class="link" title={url} onclick={() => (target = url)}
+              >{url}</button
+            >
+          </li>
+        {/each}
+      </ul>
+    </details>
+  {/if}
+
+  {#if attachments.length}
+    {#key row.key}
+      <AttachmentList {store} {row} {attachments} />
+    {/key}
+  {/if}
+{/snippet}
+
+{#snippet openCard(row: MailRow, message: MailMessageV1)}
+  <li class="card" data-open-card aria-current="true">
+    <div class="head">
+      {@render headParts(message, senderAddress(message), formatStamp(message.date))}
+    </div>
+    <div class="card-body">
+      {@render recipients(message)}
+      {#if open?.state === "loading"}
+        <p class="note-body" role="status">{m.mail_loading()}</p>
+      {:else if open?.state === "failed"}
+        <div class="note-body" role="alert">
+          <p>{m.mail_open_failed({ reason: reasonText(open.error ?? "internal") })}</p>
+          <Button size="compact" onclick={() => void store.openRow(row)}>{m.mail_retry()}</Button>
+        </div>
+      {:else if body}
+        {@render content(row, body)}
+      {/if}
+    </div>
+  </li>
+{/snippet}
+
+<article
+  class="pane"
+  bind:this={pane}
+  data-mail-reading
+  aria-label={header?.subject || m.mail_no_subject()}
+>
+  {#if !open || !header}
+    <p class="empty">{m.mail_select_message()}</p>
+  {:else}
+    <div class="column">
+      <header class="subject">
         <h2>{header.subject || m.mail_no_subject()}</h2>
         {#if onpopout}<span data-print-skip
             ><IconButton
@@ -379,293 +644,68 @@
               onclick={onpopout}
             /></span
           >{/if}
-      </div>
-      <dl>
-        <dt>{m.mail_from()}</dt>
-        <dd>{formatAddresses(header.from) || m.mail_no_sender()}</dd>
-        {#if header.to.length}<dt>{m.mail_to()}</dt>
-          <dd>{formatAddresses(header.to)}</dd>{/if}
-        {#if header.cc.length}<dt>{m.mail_cc()}</dt>
-          <dd>{formatAddresses(header.cc)}</dd>{/if}
-        <dt>{m.mail_date()}</dt>
-        <dd>{formatFull(header.date)}</dd>
-      </dl>
-    </header>
+      </header>
 
-    {#if body.security}
-      <!-- Loaded only for signed or encrypted mail (T-712). -->
-      {#await import("./SecurityBanner.svelte") then { default: SecurityBanner }}
-        {#if body.security}<SecurityBanner security={body.security} />{/if}
-      {/await}
-    {/if}
-
-    {#if snoozedUntil !== null && open}
-      <div class="banner" data-print-skip role="status">
-        <span>{m.mail_snooze_until({ when: whenText(snoozedUntil) })}</span>
-        <Button size="compact" onclick={() => open && void store.unsnooze(open.row)}>
-          {m.mail_snooze_return()}
-        </Button>
-      </div>
-    {/if}
-
-    {#if thread && thread.rows.length > 1}
       <section
         class="conversation"
-        data-print-skip
-        aria-label={m.mail_thread_count({ count: thread.rows.length })}
+        aria-label={chain.length > 1 ? m.mail_thread_count({ count: chain.length }) : undefined}
       >
         <ol>
-          {#each thread.rows.toSorted((a, b) => (a.message.date ?? 0) - (b.message.date ?? 0)) as row (row.key)}
-            {#if row.key !== open.row.key}
-              {@const peek = peeks[row.key]}
-              <li class="card">
-                <button
-                  type="button"
-                  class="card-head"
-                  aria-expanded={expanded[row.key] ?? false}
-                  onclick={() => void toggleCard(row)}
-                >
-                  <span class="who">{displayName(row.message.from[0])}</span>
-                  <span class="when">{formatWhen(row.message.date)}</span>
-                  {#if !expanded[row.key]}<span class="snip">{row.message.snippet}</span>{/if}
-                </button>
-                {#if expanded[row.key]}
-                  <div class="card-body">
-                    {#if !peek || peek.state === "loading"}
-                      <p class="card-note" role="status">{m.mail_loading()}</p>
-                    {:else if peek.state === "failed"}
-                      <p class="card-note card-error" role="alert">
-                        {m.mail_open_failed({ reason: reasonText(peek.error as never) })}
-                      </p>
-                    {:else}
-                      <p class="card-text">{peek.text || m.mail_no_body()}</p>
-                    {/if}
-                    <Button size="compact" variant="ghost" onclick={() => void store.openRow(row)}
-                      >{m.mail_thread_open()}</Button
-                    >
-                  </div>
-                {/if}
-              </li>
+          {#each chain as row (row.key)}
+            {#if row.key === open.row.key}
+              {@render openCard(row, header)}
+            {:else}
+              {@render peekCard(row)}
             {/if}
           {/each}
         </ol>
       </section>
-    {/if}
-
-    {#if rendered && imagesLeft > 0}
-      <div class="banner" data-print-skip role="status">
-        {#if remote?.state === "failed"}
-          <span>{m.mail_images_failed({ reason: reasonText(remote.error ?? "internal") })}</span>
-        {:else if remote?.state === "ready"}
-          <span>{m.mail_images_partial()}</span>
-        {:else}
-          <span>{m.mail_images_blocked()}</span>
-        {/if}
-        {#if remote?.state !== "ready" && rendered.remoteUrls.length > 0 && imagePolicy !== "never" && !encrypted}
-          <Button size="compact" pending={remote?.state === "loading"} onclick={loadImages}>
-            {m.mail_load_images()}
-          </Button>
-        {/if}
-      </div>
-    {/if}
-    {#if body.truncated}<p class="banner" role="status">{m.mail_truncated()}</p>{/if}
-
-    {#if invitationSources && open}
-      <!-- Loaded only for messages that carry invitations; keyed so another message starts afresh. -->
-      {#key open.row.key}
-        {#await import("./InvitationList.svelte") then { default: InvitationList }}
-          <InvitationList sources={invitationSources} />
-        {/await}
-      {/key}
-    {/if}
+    </div>
 
     {#if target}
-      <div class="target" data-print-skip role="alertdialog" aria-label={m.mail_link_target()}>
-        <span class="label">{m.mail_link_target()}</span>
-        <code class="url">{target}</code>
-        {#if targetMismatch}<span class="warn">{m.mail_link_mismatch()}</span>{/if}
-        <Button variant="primary" size="compact" onclick={openTarget}>{m.mail_link_open()}</Button>
-        <Button
-          variant="ghost"
-          size="compact"
-          onclick={() => {
-            target = null;
-            targetMismatch = false;
-          }}>{m.mail_settings_cancel()}</Button
+      <!-- A layer of no height over the end of the pane: the question about a
+           link floats there and moves nothing (DEC-022). -->
+      <div class="target-layer" data-print-skip>
+        <div
+          class="target"
+          role="alertdialog"
+          tabindex="-1"
+          aria-label={m.mail_link_target()}
+          onkeydown={onTargetKey}
         >
-      </div>
-    {/if}
-
-    {#if frame}
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <div
-        bind:this={htmlHost}
-        class="html"
-        role="region"
-        aria-label={m.mail_body_frame()}
-        onclick={onBodyClick}
-        onauxclick={onBodyClick}
-        onkeydown={onBodyKey}
-      ></div>
-      {#if htmlQuotes > 0}
-        <Button
-          class="quote-toggle"
-          size="compact"
-          variant="ghost"
-          aria-expanded={showQuoted}
-          onclick={() => (showQuoted = !showQuoted)}
-          >{showQuoted ? m.mail_quote_hide() : m.mail_quote_show()}</Button
-        >
-      {/if}
-    {:else if segments}
-      <div class="text">
-        {#each segments as part, at (at)}{#if part.url}<button
-              type="button"
-              class="link"
-              title={part.url}
-              onclick={() => follow({ url: part.url, text: part.text })}>{part.text}</button
-            >{:else}{part.text}{/if}{/each}
-      </div>
-      {#if quotedSegments}
-        <Button
-          class="quote-toggle"
-          size="compact"
-          variant="ghost"
-          aria-expanded={showQuoted}
-          onclick={() => (showQuoted = !showQuoted)}
-          >{showQuoted ? m.mail_quote_hide() : m.mail_quote_show()}</Button
-        >
-        {#if showQuoted}
-          <div class="text quoted">
-            {#each quotedSegments as part, at (at)}{#if part.url}<button
-                  type="button"
-                  class="link"
-                  title={part.url}
-                  onclick={() => follow({ url: part.url, text: part.text })}>{part.text}</button
-                >{:else}{part.text}{/if}{/each}
+          <span class="label">{m.mail_link_target()}</span>
+          <code class="url">{target}</code>
+          {#if targetMismatch}<span class="warn">{m.mail_link_mismatch()}</span>{/if}
+          <div class="target-actions">
+            <Button variant="ghost" size="compact" bind:ref={targetCancel} onclick={dismissTarget}
+              >{m.mail_settings_cancel()}</Button
+            >
+            <Button variant="primary" size="compact" onclick={openTarget}
+              >{m.mail_link_open()}</Button
+            >
           </div>
-        {/if}
-      {/if}
-    {:else}
-      <p class="empty">{m.mail_no_body()}</p>
-    {/if}
-
-    {#if links.length && rendered}
-      <details class="links" data-print-skip bind:open={linksOpen}>
-        <summary
-          ><Icon icon={Link01Icon} size={14} /> {m.mail_links_title()} ({links.length})</summary
-        >
-        <ul>
-          {#each links as url (url)}
-            <li>
-              <button type="button" class="link" title={url} onclick={() => (target = url)}
-                >{url}</button
-              >
-            </li>
-          {/each}
-        </ul>
-      </details>
-    {/if}
-
-    {#if attachments.length}
-      <section class="attachments" aria-label={m.mail_attachments()}>
-        <div class="attachments-head">
-          <h3>{m.mail_attachments()}</h3>
-          {#if attachments.length > 1}
-            <Button
-              size="compact"
-              aria-label={m.mail_attachments_save_all_label({ count: attachments.length })}
-              onclick={() => void saveAll()}>{m.mail_attachments_save_all()}</Button
-            >
-          {/if}
-          {#if savedAll === "failed"}
-            <span class="bad" role="status">{m.mail_attachment_failed()}</span>
-          {:else if savedAll && savedAll.failed > 0}
-            <span class="bad" role="status"
-              >{m.mail_attachments_saved_some({
-                count: savedAll.saved,
-                failed: savedAll.failed,
-              })}</span
-            >
-          {:else if savedAll}
-            <span class="ok" role="status"
-              >{m.mail_attachments_saved_count({ count: savedAll.saved })}</span
-            >
-          {/if}
         </div>
-        <ul>
-          {#each attachments as attachment (attachment.part)}
-            <li>
-              <Icon icon={Attachment01Icon} size={14} />
-              <span class="file">{attachment.filename || m.mail_attachment_unnamed()}</span>
-              <span class="size">{formatSize(attachment.size)}</span>
-              {#if previewable(attachment)}
-                <Button
-                  size="compact"
-                  variant="ghost"
-                  aria-label={m.mail_preview_label({
-                    name: attachment.filename || m.mail_attachment_unnamed(),
-                  })}
-                  aria-expanded={preview?.part === attachment.part}
-                  onclick={() => void togglePreview(attachment)}>{m.mail_preview()}</Button
-                >
-              {/if}
-              <Button
-                size="compact"
-                aria-label={m.mail_attachment_save({ name: attachment.filename })}
-                onclick={() => void save(attachment.part)}>{m.mail_save()}</Button
-              >
-              {#if saved[attachment.part] === "saved"}<span class="ok" role="status"
-                  >{m.mail_attachment_saved()}</span
-                >{/if}
-              {#if saved[attachment.part] === "failed"}<span class="bad" role="status"
-                  >{m.mail_attachment_failed()}</span
-                >{/if}
-            </li>
-          {/each}
-        </ul>
-        {#if preview}
-          <section
-            class="preview"
-            data-print-skip
-            aria-label={m.mail_preview_label({ name: preview.name })}
-          >
-            <div class="preview-head">
-              <span class="file">{preview.name}</span>
-              <IconButton
-                icon={Cancel01Icon}
-                label={m.mail_preview_close()}
-                onclick={() => (preview = null)}
-              />
-            </div>
-            {#if preview.state === "loading"}
-              <p class="note" role="status">{m.mail_loading()}</p>
-            {:else if preview.state === "image"}
-              <img src={preview.src} alt={preview.name} />
-            {:else if preview.state === "pdf"}
-              {#await loadPdfPreview() then { default: PdfPreview }}
-                <PdfPreview bytes={preview.bytes} name={preview.name} />
-              {/await}
-            {:else}
-              <p class="bad" role="alert">{m.mail_preview_failed()}</p>
-            {/if}
-          </section>
-        {/if}
-      </section>
+      </div>
     {/if}
   {/if}
 </article>
 
 <style>
   .pane {
+    position: relative;
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     block-size: 100%;
     min-block-size: 0;
     min-inline-size: 0;
+    padding: 16px 16px 24px;
     overflow-y: auto;
     color: var(--color-text);
+
+    /* The body growing past the pane brings a scroll bar; its room is kept
+       from the start, so the cards never change width (DEC-022). */
+    scrollbar-gutter: stable;
   }
 
   .empty {
@@ -681,191 +721,268 @@
     text-align: center;
   }
 
-  header {
+  /* The cards' own width decides their layout, in the pane or a narrow window. */
+  .column {
     display: grid;
-    gap: 8px;
-    padding: 16px 20px 12px;
-    border-block-end: 1px solid var(--color-border);
+    gap: 12px;
+    flex: none;
+    min-inline-size: 0;
+    container-type: inline-size;
   }
 
-  .title {
+  .subject {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 8px;
+    min-inline-size: 0;
   }
 
   h2 {
     margin: 0;
+    padding-block-start: 3px;
     font-size: var(--text-object-title);
     font-weight: 600;
     letter-spacing: -0.01em;
+    line-height: 1.3;
     overflow-wrap: anywhere;
-  }
-
-  dl {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 2px 12px;
-    margin: 0;
-    font-size: var(--text-label);
-  }
-
-  dt {
-    color: var(--color-faint);
-  }
-
-  dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  /* The conversation's other messages, folded to one line each (T-707). */
-  .conversation {
-    border-block-end: 1px solid var(--color-border);
   }
 
   .conversation ol {
+    display: grid;
+    gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .card + .card {
-    border-block-start: 1px solid var(--color-border);
-  }
+  /* One message. Every card has the same frame; the open one is drawn a step
+     stronger. Opening a card adds its body under its header, which itself
+     never moves. */
+  .card {
+    --avatar: 32px;
+    --head-gap: 12px;
+    --card-inline: 16px;
 
-  .card-head {
-    display: grid;
-    grid-template-columns: minmax(0, auto) auto minmax(0, 1fr);
-    align-items: baseline;
-    gap: 8px;
-    inline-size: 100%;
-    padding: 8px 20px;
-    border: 0;
-    background: transparent;
-    color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-label);
-    text-align: start;
-    cursor: pointer;
-  }
-
-  .card-head:hover {
+    min-inline-size: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
     background: var(--color-fill);
   }
 
-  .card-head .who {
+  .card[data-open-card] {
+    border-color: var(--color-border-strong);
+  }
+
+  .head {
+    display: grid;
+    grid-template-areas:
+      "avatar who when"
+      "avatar sub sub";
+    grid-template-columns: var(--avatar) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1px var(--head-gap);
+    inline-size: 100%;
+    padding: 12px var(--card-inline);
+    border: 0;
+    border-radius: calc(var(--radius-card) - 1px);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-body);
+    line-height: 1.4;
+    text-align: start;
+  }
+
+  button.head {
+    cursor: pointer;
+    transition: background-color var(--motion-instant) var(--ease-smooth);
+  }
+
+  button.head:hover {
+    background: var(--color-fill-hover);
+  }
+
+  button.head:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
+
+  .card[data-expanded] > .head {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .avatar {
+    display: grid;
+    grid-area: avatar;
+    place-items: center;
+    inline-size: var(--avatar);
+    block-size: var(--avatar);
+    border-radius: var(--radius-capsule);
+    background: linear-gradient(180deg, var(--hue-top), var(--hue-bottom));
+    box-shadow: inset 0 0 0 0.5px var(--avatar-rim);
+    color: var(--avatar-ink);
+    font-size: calc(var(--avatar) * 0.38);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1;
+    user-select: none;
+  }
+
+  .who {
+    grid-area: who;
     overflow: hidden;
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .card-head .when,
-  .card-head .snip {
+  .when {
+    grid-area: when;
+    color: var(--color-muted);
+    font-size: var(--text-label);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* The snippet of a folded card, the sender's address of an open one: one
+     line either way, so a card keeps its header height when it opens. */
+  .sub {
+    grid-area: sub;
+    min-block-size: 1.4em;
     overflow: hidden;
     color: var(--color-muted);
+    font-size: var(--text-label);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .card-body {
     display: grid;
-    justify-items: start;
-    gap: 6px;
-    padding: 0 20px 10px;
+    gap: 12px;
+    min-inline-size: 0;
+    padding: 0 var(--card-inline) var(--card-inline);
+    animation: card-open var(--motion-base) var(--ease-out);
   }
 
-  .card-text {
-    margin: 0;
-    max-block-size: 240px;
-    overflow: auto;
-    font-size: var(--text-body);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+  /* The open message is there from the first frame; only a card opened in
+     place fades in, by opacity and a small shift of its own content. Reduced
+     motion collapses it (styles/axes/motion.css). */
+  .card[data-open-card] > .card-body {
+    animation: none;
   }
 
-  .card-note {
-    margin: 0;
-    color: var(--color-muted);
+  @keyframes card-open {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+
+  /* To and Cc line up with the sender's name, right below the header. They
+     never reach into it, so its focus ring never crosses them. */
+  .recipients {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 2px 8px;
+    margin: 0 0 0 calc(var(--avatar) + var(--head-gap));
     font-size: var(--text-label);
+    line-height: 1.5;
   }
 
-  .card-error {
-    color: var(--color-danger);
+  .notices {
+    display: grid;
+    gap: 6px;
   }
 
-  .pane :global(.quote-toggle) {
-    margin-inline: 20px;
-    justify-self: start;
-  }
-
-  .text.quoted {
-    padding-block-start: 4px;
-    color: var(--color-muted);
-  }
-
-  .banner,
-  .target {
+  /* One height whether or not the notice holds a button, so its words can
+     change after "Load images" and nothing moves. */
+  .notice {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px 12px;
+    gap: 6px 12px;
+    min-block-size: calc(var(--control-height) + 8px);
     margin: 0;
-    padding: 8px 20px;
-    border-block-end: 1px solid var(--color-border);
+    padding: 4px 6px 4px 12px;
+    border-radius: var(--radius-row);
     background: var(--color-fill);
-    font-size: var(--text-label);
-  }
-
-  .banner span {
-    flex: 1;
-  }
-
-  .target .label {
     color: var(--color-muted);
-  }
-
-  .target .warn {
-    flex: 1 1 100%;
-    order: 4;
-    color: var(--color-warning);
-  }
-
-  .url {
-    flex: 1 1 100%;
-    order: 3;
-    padding: 4px 8px;
-    border-radius: var(--radius-inset);
-    background: var(--color-field);
-    font-family: var(--font-mono);
     font-size: var(--text-label);
-    overflow-wrap: anywhere;
-    user-select: all;
   }
 
-  .html {
-    flex: 1 1 auto;
-    block-size: 100%;
-    min-block-size: 320px;
-    inline-size: 100%;
-    overflow: auto;
+  .notice > span {
+    flex: 1 1 12em;
+    min-inline-size: 0;
+  }
+
+  .card-body .notices :global(.security) {
+    padding: 8px 12px;
     border: 0;
-    background: var(--color-surface);
+    border-radius: var(--radius-row);
   }
 
-  /* Plain text reads in the interface face at the body size, like the card text
-     above. pre-wrap keeps the message's own line breaks and spacing. */
+  /* The message's own HTML on its own sheet, as tall as its content: the
+     pane scrolls, never the sheet. Only a layout wider than the card scrolls
+     sideways inside it. */
+  .html {
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+    overflow: auto hidden;
+    border-radius: var(--radius-row);
+    box-shadow: 0 0 0 1px var(--color-border);
+  }
+
+  /* Plain text reads in the interface face at the body size. pre-wrap keeps
+     the message's own line breaks and spacing. */
   .text {
     margin: 0;
-    padding: 16px 20px;
     font-family: var(--font-sans);
     font-size: var(--text-body);
     font-weight: 400;
     line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  .text.quoted {
+    color: var(--color-muted);
+  }
+
+  .card-body :global(.quote-toggle) {
+    justify-self: start;
+  }
+
+  .note-body {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    min-block-size: 40px;
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--text-body);
+  }
+
+  .note-body p {
+    margin: 0;
+  }
+
+  .card .empty {
+    place-items: start;
+    flex: none;
+    padding: 0;
+    text-align: start;
+  }
+
+  .bad {
+    color: var(--color-danger);
+  }
+
+  .card-actions {
+    display: flex;
+    justify-content: flex-start;
   }
 
   .link {
@@ -880,16 +997,7 @@
     cursor: pointer;
   }
 
-  .card-head:focus-visible,
-  .link:focus-visible {
-    outline: 2px solid var(--color-ring);
-    outline-offset: 1px;
-  }
-
-  .links,
-  .attachments {
-    padding: 8px 20px;
-    border-block-start: 1px solid var(--color-border);
+  .links {
     font-size: var(--text-label);
   }
 
@@ -897,85 +1005,103 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    border-radius: var(--radius-inset);
     color: var(--color-muted);
     cursor: pointer;
   }
 
-  ul {
+  .link:focus-visible,
+  .links summary:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 1px;
+  }
+
+  .links ul {
     display: grid;
     gap: 4px;
-    margin: 6px 0 0;
-    padding: 0;
+    margin: 8px 0 0;
+    padding: 0 0 0 20px;
     list-style: none;
   }
 
-  h3 {
-    margin: 0;
-    color: var(--color-faint);
-    font-size: var(--text-caption);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+  .target-layer {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 2;
+    flex: none;
+    block-size: 0;
+    margin-block-start: auto;
   }
 
-  .attachments-head {
+  .target {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: 0;
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-block-size: 28px;
-  }
-
-  .preview {
-    display: grid;
-    gap: 6px;
-    margin-block-start: 8px;
-    padding: 8px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 12px 14px;
     border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-raised);
+    box-shadow: var(--shadow-popover);
+    font-size: var(--text-label);
+  }
+
+  .target .label {
+    flex: 1 1 auto;
+    color: var(--color-muted);
+  }
+
+  .target .warn {
+    flex: 1 1 100%;
+    order: 4;
+    color: var(--color-warning);
+  }
+
+  .target-actions {
+    display: flex;
+    gap: 8px;
+    order: 5;
+    margin-inline-start: auto;
+  }
+
+  .url {
+    flex: 1 1 100%;
+    order: 3;
+    padding: 4px 8px;
     border-radius: var(--radius-inset);
+    background: var(--color-field);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+    overflow-wrap: anywhere;
+    user-select: all;
   }
 
-  .preview-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    min-inline-size: 0;
+  /* A narrow pane or pop-out window: the same cards with less margin, and
+     the recipients under the avatar instead of beside it. */
+  @container (inline-size <= 520px) {
+    .card {
+      --avatar: 28px;
+      --head-gap: 10px;
+      --card-inline: 12px;
+    }
+
+    .recipients {
+      margin-inline-start: 0;
+    }
   }
 
-  .preview img {
-    justify-self: center;
-    max-inline-size: 100%;
-    max-block-size: 70vh;
-    object-fit: contain;
-  }
+  @media (forced-colors: active) {
+    .card {
+      border-color: CanvasText;
+    }
 
-  .note {
-    margin: 0;
-    color: var(--color-muted);
-  }
-
-  .attachments li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .file {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .size {
-    color: var(--color-faint);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .ok {
-    color: var(--color-muted);
-  }
-
-  .bad {
-    color: var(--color-danger);
+    .avatar {
+      background: Canvas;
+      color: CanvasText;
+      outline: 1px solid CanvasText;
+    }
   }
 </style>

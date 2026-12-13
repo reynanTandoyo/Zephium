@@ -93,6 +93,11 @@ pub struct State {
     pub log: Vec<String>,
     /// A command verb the server never answers.
     pub silent_on: Option<&'static str>,
+    /// `UID SEARCH` is never answered while other commands are (T-777): a
+    /// server whose text search takes far too long.
+    pub silent_search: bool,
+    /// Connections the client closed without a `LOGOUT`.
+    pub dropped: usize,
     /// Answer SELECT/EXAMINE with a hostile NO.
     pub refuse_select: bool,
     /// A command verb (`CREATE`, `RENAME`, `DELETE`, `UID`, ...) the server
@@ -156,6 +161,15 @@ impl FakeConnector {
     }
     pub fn connections(&self) -> usize {
         self.connects.load(Ordering::SeqCst)
+    }
+    /// Makes `UID SEARCH` go unanswered (T-777).
+    pub fn stall_search(&self, on: bool) -> &Self {
+        self.state.lock().unwrap().silent_search = on;
+        self
+    }
+    /// Connections the client closed without a `LOGOUT`.
+    pub fn dropped(&self) -> usize {
+        self.state.lock().unwrap().dropped
     }
     /// Makes the server answer `NO` to every command with this verb.
     pub fn refuse(&self, verb: &'static str) -> &Self {
@@ -430,6 +444,7 @@ async fn serve(
     loop {
         let mut line = String::new();
         if r.read_line(&mut line).await.unwrap_or(0) == 0 {
+            state.lock().unwrap().dropped += 1;
             return;
         }
         let delay = state.lock().unwrap().latency_ms;
@@ -451,7 +466,10 @@ async fn serve(
             let mut s = state.lock().unwrap();
             s.log.push(logged);
             (
-                s.silent_on.is_some_and(|v| v == verb),
+                s.silent_on.is_some_and(|v| v == verb)
+                    || (s.silent_search
+                        && verb == "UID"
+                        && rest.to_ascii_uppercase().contains(" SEARCH ")),
                 s.refuse_verb.is_some_and(|v| v == verb),
             )
         };

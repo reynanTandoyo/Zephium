@@ -16,6 +16,8 @@ mod extension_actions;
 mod extension_browser_requests;
 mod extension_browser_surface;
 mod extension_data;
+mod extension_page_marks;
+mod extension_popouts;
 mod extension_store;
 mod extension_titles;
 mod favicon_probe;
@@ -44,6 +46,7 @@ mod projections;
 mod recent_tabs;
 mod scope;
 mod search;
+mod site_media_devices;
 mod site_permissions;
 mod tab_previews;
 mod tabs;
@@ -303,6 +306,16 @@ pub struct Shell {
         ProfileId,
         std::collections::BTreeMap<zephium_core::permissions::PageOrigin, bool>,
     >,
+    /// Fork (T-787): the camera and microphone each site uses, per profile.
+    /// Saved profiles read theirs from the store; a private profile keeps
+    /// its choices only until the session ends.
+    media_device_sites: std::collections::HashMap<
+        ProfileId,
+        std::collections::HashMap<
+            zephium_core::permissions::PageOrigin,
+            zephium_core::media_devices::SiteMediaDevices,
+        >,
+    >,
     /// Local https origins whose refused certificate the person continued
     /// past, for this run only; their pages never look secure.
     continued_certificates:
@@ -342,6 +355,8 @@ pub struct Shell {
     /// The page a find is running in, so its results and its end go there.
     find_target: Option<ItemId>,
     native_openers: std::collections::HashMap<ItemId, NativeOpener>,
+    /// Fork (T-796): extension popouts opened as tabs, by the tab that asked for each.
+    extension_popout_openers: std::collections::HashMap<ItemId, ItemId>,
     #[cfg(debug_assertions)]
     bootstrap_started: Option<std::time::Instant>,
     persistence: PersistenceState,
@@ -576,6 +591,7 @@ impl Shell {
             app_link_sites: std::collections::HashMap::new(),
             popup_sites: std::collections::HashMap::new(),
             download_sites: std::collections::HashMap::new(),
+            media_device_sites: std::collections::HashMap::new(),
             continued_certificates: std::collections::HashSet::new(),
             https_first: https_first::HttpsFirst::default(),
             residency: ResidencyState::load(&*store),
@@ -604,6 +620,7 @@ impl Shell {
             pending_external: Vec::new(),
             find_target: None,
             native_openers: std::collections::HashMap::new(),
+            extension_popout_openers: std::collections::HashMap::new(),
             #[cfg(debug_assertions)]
             bootstrap_started: None,
             persistence: PersistenceState::default(),
@@ -1364,6 +1381,17 @@ impl Shell {
             Command::SetSitePermission { .. } => {}
             Command::SitePermissions { origin, reply } => {
                 self.query_site_permissions(origin, reply)
+            }
+            Command::SiteMediaDevices { origin, reply } => {
+                self.query_site_media_devices(origin, reply)
+            }
+            Command::SetSiteMediaDevice {
+                origin,
+                kind,
+                label,
+                reply,
+            } => {
+                let _ = reply.try_send(self.set_site_media_device(origin, kind, label));
             }
             Command::SitePermissionCatalogLoaded {
                 operation_id,

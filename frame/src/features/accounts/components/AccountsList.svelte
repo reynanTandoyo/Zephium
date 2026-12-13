@@ -4,7 +4,9 @@
   account" row with a plus at the end, even when the list is empty. Clicking an
   account opens its detail view (per-account Mail/Calendar switches and Remove)
   inside the same container; clicking "Add account" opens the shared form with
-  Cancel/Back returning to the list.
+  Cancel/Back returning to the list. An account with a sign-in has the shared
+  Sign in again block beside Remove (T-790, DEC-085): locked while native code
+  reports the sign-in valid, usable when its mail or calendar sign-in failed.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -25,6 +27,17 @@
   import Switch from "$shared/ui/Switch";
   import { faultText } from "../lib/text";
   import AddAccountForm from "./AddAccountForm.svelte";
+  import SignInAgain from "./SignInAgain.svelte";
+
+  let {
+    onpassword,
+  }: {
+    /**
+     * Sign in again on a password account (a mailbox or a CalDAV calendar)
+     * whose sign-in failed: open the place where its password is typed.
+     */
+    onpassword?: (entry: AccountEntry) => void;
+  } = $props();
 
   const directory = new AccountDirectory();
   onMount(() => {
@@ -61,6 +74,9 @@
             : m.accounts_kind_feed();
 
   const rowTitle = (entry: AccountEntry) => entry.address || entry.name;
+
+  /** A subscription has no sign-in; every other account does. */
+  const hasSignIn = (entry: AccountEntry) => entry.kind !== "feed";
 
   function openDetail(entry: AccountEntry) {
     notice = null;
@@ -231,7 +247,7 @@
             </div>
           {/if}
         {/key}
-        <div class="detail-actions">
+        {#snippet remove()}
           <Button
             variant="danger"
             size="compact"
@@ -240,7 +256,27 @@
           >
             {m.accounts_remove()}
           </Button>
-        </div>
+        {/snippet}
+        {#if hasSignIn(selectedEntry)}
+          <!-- The sign-in's state, Sign in again (and Cancel while the browser
+               waits) in one row with Remove at its end; the state comes from
+               native code, so the button unlocks only when it failed. -->
+          <div class="detail-actions">
+            <SignInAgain
+              mail={selectedEntry.mail}
+              calendar={selectedEntry.calendar}
+              name={rowTitle(selectedEntry)}
+              failed={directory.signInFailed(selectedEntry)}
+              message={m.accounts_sign_in_failed()}
+              partner={false}
+              onpassword={onpassword ? () => onpassword(selectedEntry) : undefined}
+              onsignedin={() => void directory.load()}
+              trailing={remove}
+            />
+          </div>
+        {:else}
+          <div class="detail-actions">{@render remove()}</div>
+        {/if}
         {#if confirming?.key === selectedEntry.key}
           {@const choice = confirming}
           <div class="confirm" role="alertdialog" aria-label={m.accounts_remove()}>
@@ -447,8 +483,14 @@
   }
 
   .detail-actions {
-    display: flex;
-    padding-top: 8px;
+    display: grid;
+    justify-items: start;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .detail-actions > :global(.sign-in-again) {
+    justify-self: stretch;
   }
 
   /* Covers the detail controls: nothing above or below moves when confirming. */

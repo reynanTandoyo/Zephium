@@ -54,6 +54,17 @@
   const occurrence = $derived(event.occurrence);
   const policy = $derived(editPolicy(occurrence));
   const meeting = $derived(meetingLink(occurrence));
+  const calendarLine = $derived(
+    occurrence.recurring ? `${calendarName} · ${m.calendar_repeats()}` : calendarName,
+  );
+  // Anything for the second card: where, notes, reminders and who.
+  const facts = $derived(
+    occurrence.location !== "" ||
+      occurrence.description !== "" ||
+      occurrence.reminders.length > 0 ||
+      occurrence.organizer !== null ||
+      occurrence.attendees.length > 0,
+  );
   // Another event was picked: the question was about the last one.
   $effect(() => {
     void event.id;
@@ -74,15 +85,64 @@
       onclick={onclose}
     />
   </header>
-  {#if kindText(occurrence.kind)}
-    <p class="kind">{kindText(occurrence.kind)}</p>
-  {/if}
+  <!-- When and where it is, in a card like the editor's. -->
+  <div class="group">
+    {#if kindText(occurrence.kind)}
+      <p class="kind">{kindText(occurrence.kind)}</p>
+    {/if}
+    <p class="when">{eventWhen(event)}</p>
+    <p class="calendar">{calendarLine}</p>
+    {#if meeting}
+      <div class="join">
+        <Button variant="primary" onclick={() => onjoin(meeting.url)}>
+          {m.calendar_join()}
+        </Button>
+      </div>
+    {/if}
+  </div>
 
-  <p class="when">{eventWhen(event)}</p>
-  <p class="calendar">{calendarName}{occurrence.recurring ? ` · ${m.calendar_repeats()}` : ""}</p>
-
-  {#if meeting}
-    <Button variant="primary" onclick={() => onjoin(meeting.url)}>{m.calendar_join()}</Button>
+  {#if facts}
+    <dl class="group">
+      {#if occurrence.location}
+        <div>
+          <dt>{m.calendar_field_location()}</dt>
+          <dd>{occurrence.location}</dd>
+        </div>
+      {/if}
+      {#if occurrence.description}
+        <div>
+          <dt>{m.calendar_field_notes()}</dt>
+          <dd class="notes">{occurrence.description}</dd>
+        </div>
+      {/if}
+      {#if occurrence.reminders.length > 0}
+        <div>
+          <dt>{m.calendar_field_reminder()}</dt>
+          <dd>{occurrence.reminders.map(reminderLabel).join(", ")}</dd>
+        </div>
+      {/if}
+      {#if occurrence.organizer}
+        <div>
+          <dt>{m.calendar_organizer()}</dt>
+          <dd>{occurrence.organizer.name || occurrence.organizer.email}</dd>
+        </div>
+      {/if}
+      {#if occurrence.attendees.length > 0}
+        <div>
+          <dt>{m.calendar_attendees()}</dt>
+          <dd>
+            <ul>
+              {#each occurrence.attendees as person (person.email)}
+                <li>
+                  {person.name || person.email}
+                  <span class="reply">{rsvpText(person.partstat)}</span>
+                </li>
+              {/each}
+            </ul>
+          </dd>
+        </div>
+      {/if}
+    </dl>
   {/if}
 
   <div class="task">
@@ -103,38 +163,6 @@
             : ""}</span
     >
   </div>
-
-  <dl>
-    {#if occurrence.location}
-      <dt>{m.calendar_field_location()}</dt>
-      <dd>{occurrence.location}</dd>
-    {/if}
-    {#if occurrence.description}
-      <dt>{m.calendar_field_notes()}</dt>
-      <dd class="notes">{occurrence.description}</dd>
-    {/if}
-    {#if occurrence.reminders.length > 0}
-      <dt>{m.calendar_field_reminder()}</dt>
-      <dd>{occurrence.reminders.map(reminderLabel).join(", ")}</dd>
-    {/if}
-    {#if occurrence.organizer}
-      <dt>{m.calendar_organizer()}</dt>
-      <dd>{occurrence.organizer.name || occurrence.organizer.email}</dd>
-    {/if}
-    {#if occurrence.attendees.length > 0}
-      <dt>{m.calendar_attendees()}</dt>
-      <dd>
-        <ul>
-          {#each occurrence.attendees as person (person.email)}
-            <li>
-              {person.name || person.email}
-              <span class="reply">{rsvpText(person.partstat)}</span>
-            </li>
-          {/each}
-        </ul>
-      </dd>
-    {/if}
-  </dl>
 
   {#if policy === "read-only"}
     <p class="note">{m.calendar_read_only_note()}</p>
@@ -173,6 +201,9 @@
 </section>
 
 <style>
+  /* The same frame as the editor (EventEditor): 16px from the panel's edges,
+     a title row as wide as the cards, and the cards' own corner, fill and
+     edge, so details and editor read as one panel. */
   .details {
     display: grid;
     align-content: start;
@@ -185,6 +216,17 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    min-block-size: 28px;
+  }
+
+  .group {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-fill);
   }
 
   .reply {
@@ -197,13 +239,13 @@
   }
 
   .kind {
-    margin: 0;
     color: var(--color-muted);
     font-size: var(--text-label);
   }
 
   h2 {
     flex: 1;
+    min-inline-size: 0;
     margin: 0;
     font-size: var(--text-title);
     font-weight: 600;
@@ -232,16 +274,21 @@
     font-size: var(--text-label);
   }
 
-  dl {
+  .join {
+    display: flex;
+  }
+
+  /* Each fact is a field label over its value, as in the editor. */
+  dl > div {
     display: grid;
-    gap: 2px 12px;
-    margin: 0;
+    gap: 2px;
+    min-inline-size: 0;
   }
 
   dt {
-    margin-block-start: 8px;
     color: var(--color-muted);
-    font-size: var(--text-caption);
+    font-size: var(--text-label);
+    font-weight: 500;
   }
 
   dd {

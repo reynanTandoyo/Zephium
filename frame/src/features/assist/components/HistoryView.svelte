@@ -1,37 +1,78 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
   import { commands, type PageAssistPastV1, type WorkModelProvider } from "$shared/ipc/bindings";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
   import ProviderMark from "$shared/ui/ProviderMark";
+  import SegmentedControl from "$shared/ui/SegmentedControl";
+  import { tooltip } from "$shared/ui/Tooltip";
   import { providerName } from "$domain/ai";
-  import { getLocale } from "$shared/i18n/runtime";
   import type { AssistSession } from "../lib/assist-session.svelte";
-  import { ago } from "../lib/format";
-  import { ArrowLeft01Icon, Delete02Icon, PencilEdit02Icon } from "../lib/icons";
+  import { chatAge } from "../lib/format";
+  import { TwoStep } from "../lib/two-step.svelte";
+  import {
+    Archive01Icon,
+    ArchiveArrowUpIcon,
+    ArrowLeft01Icon,
+    Delete02Icon,
+    PencilEdit02Icon,
+  } from "../lib/icons";
   // Only the history sheet uses these; imported by module like the panel's own set.
   import Edit02Icon from "@hugeicons/core-free-icons/Edit02Icon";
   import PinIcon from "@hugeicons/core-free-icons/PinIcon";
   import PinOffIcon from "@hugeicons/core-free-icons/PinOffIcon";
   import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 
-  let { session, onback }: { session: AssistSession; onback: () => void } = $props();
+  let {
+    session,
+    onback,
+    docked = false,
+  }: {
+    session: AssistSession;
+    onback: () => void;
+    /** Shown beside the chat (Ask in full, T-793): a column, not a sheet to go back from. */
+    docked?: boolean;
+  } = $props();
 
   /** The longest own title Rust keeps, in characters. */
   const MAX_TITLE = 60;
 
+  // Read when shown, and again for another Space. Docked beside the chat it
+  // stays open, so it also reads again when the chat changes, a chat tab comes
+  // or goes, and an answer is done (a new chat gets its title then).
+  const chat = $derived(session.conversation.id);
+  const settled = $derived(!session.busy);
   $effect(() => {
-    void session.history();
+    void session.space;
+    if (docked) {
+      void chat;
+      void settled;
+      void session.tabs;
+    }
+    untrack(() => void session.history());
   });
 
-  const now = Date.now();
+  // The ages move on while the sheet is open.
+  let now = $state(Date.now());
+  $effect(() => {
+    const clock = setInterval(() => (now = Date.now()), 60_000);
+    return () => clearInterval(clock);
+  });
   let query = $state("");
-  /** The row being renamed, its draft, and the row whose delete waits for a second press. */
+  /** The open chats, or the archived ones (T-792). */
+  let shelf = $state<"chats" | "archived">("chats");
+  /** The row being renamed and its draft. */
   let renaming = $state<string | null>(null);
   let draft = $state("");
-  let armed = $state<string | null>(null);
   let field = $state<HTMLInputElement>();
+  /** The row whose delete waits for a second press (shared with the start view). */
+  const deleting = new TwoStep(".row[data-armed]");
+  $effect(() => deleting.watch());
+  const shelves = [
+    { value: "chats", label: m.assist_history_filter_chats() },
+    { value: "archived", label: m.assist_history_filter_archived() },
+  ];
 
   /** The app a conversation was answered by, when it is one this build knows. */
   function appOf(app: string): WorkModelProvider | null {
@@ -41,9 +82,14 @@
 
   const titleOf = (entry: PageAssistPastV1) => entry.title || m.assist_history_untitled();
 
+  /** The chats on the chosen shelf, before the search. */
+  const kept = $derived(
+    (session.past ?? []).filter((entry) => Boolean(entry.archived) === (shelf === "archived")),
+  );
+
   const rows = $derived.by(() => {
     const words = query.trim().toLocaleLowerCase();
-    const all = session.past ?? [];
+    const all = kept;
     const shown = words
       ? all.filter((entry) => {
           const app = appOf(entry.app ?? "");
@@ -52,17 +98,19 @@
             .includes(words);
         })
       : all;
-    // Pinned first; otherwise Rust's order (newest first) stays.
+    // Pinned first; otherwise Rust's order (newest first) stays. The archive
+    // keeps Rust's order: a pin does not lift an archived chat.
+    if (shelf === "archived") return shown;
     return [...shown].sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false));
   });
 
   async function open(id: string) {
-    if (await session.openPast(id)) onback();
+    if ((await session.openPast(id)) && !docked) onback();
   }
 
   async function fresh() {
     await session.newConversation();
-    onback();
+    if (!docked) onback();
   }
 
   async function pin(entry: PageAssistPastV1) {
@@ -74,7 +122,7 @@
   }
 
   async function startRename(entry: PageAssistPastV1, trigger: HTMLElement | null) {
-    armed = null;
+    deleting.disarm();
     renaming = entry.id;
     draft = Array.from(entry.title).slice(0, MAX_TITLE).join("");
     returnTo = trigger;
@@ -115,44 +163,29 @@
   }
 
   function remove(entry: PageAssistPastV1) {
-    if (armed !== entry.id) {
-      armed = entry.id;
-      return;
-    }
-    armed = null;
-    void session.deletePast(entry.id);
+    if (deleting.press(entry.id)) void session.deletePast(entry.id);
   }
 
-  // An armed delete backs out on Escape (which then goes no further) and when
-  // focus or a press lands outside its row.
-  $effect(() => {
-    if (!armed) return;
-    const outside = (event: Event) => {
-      if (!(event.target instanceof Element) || !event.target.closest(".row[data-armed]"))
-        armed = null;
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return;
-      event.stopPropagation();
-      event.preventDefault();
-      armed = null;
-    };
-    document.addEventListener("focusin", outside);
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape, true);
-    return () => {
-      document.removeEventListener("focusin", outside);
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape, true);
-    };
-  });
+  /** Archiving waits for Rust's yes; the row leaves when the list is read again. */
+  function archive(entry: PageAssistPastV1) {
+    deleting.disarm();
+    void session.archive(entry.id, true, entry.title);
+  }
+
+  function unarchive(entry: PageAssistPastV1) {
+    deleting.disarm();
+    void session.archive(entry.id, false);
+  }
 </script>
 
-<section class="sheet" aria-label={m.assist_history()}>
+<section class="sheet" aria-label={m.assist_history()} data-docked={docked || undefined}>
   <header>
-    <button type="button" class="back" onclick={onback}
-      ><Icon icon={ArrowLeft01Icon} size={15} strokeWidth={1.9} />{m.assist_history()}</button
-    >
+    {#if docked}<h2 class="heading">{m.assist_history()}</h2>{:else}<button
+        type="button"
+        class="back"
+        onclick={onback}
+        ><Icon icon={ArrowLeft01Icon} size={15} strokeWidth={1.9} />{m.assist_history()}</button
+      >{/if}
     <IconButton
       icon={PencilEdit02Icon}
       size={15}
@@ -172,25 +205,43 @@
       spellcheck="false"
     />
   </label>
+  <div class="shelf">
+    <SegmentedControl
+      label={m.assist_history_filter()}
+      size="compact"
+      full
+      options={shelves}
+      value={shelf}
+      onchange={(value) => {
+        deleting.disarm();
+        shelf = value === "archived" ? "archived" : "chats";
+      }}
+    />
+  </div>
   {#if session.past !== null}
     <p class="retention">{m.assist_history_retention()}</p>
   {/if}
   {#if session.past === null}
     <span class="sr-only" role="status">{m.panel_loading()}</span>
-  {:else if session.past.length === 0}
-    <p class="empty">{m.assist_history_empty()}</p>
+  {:else if kept.length === 0}
+    <p class="empty">
+      {shelf === "archived" ? m.assist_history_archived_empty() : m.assist_history_empty()}
+    </p>
   {:else if rows.length === 0}
     <p class="empty" role="status">{m.assist_history_empty_search()}</p>
   {:else}
     <ul class="rows">
       {#each rows as entry (entry.id)}
         {@const app = appOf(entry.app ?? "")}
-        {@const pinned = entry.pinned ?? false}
+        {@const archived = shelf === "archived"}
+        {@const pinned = !archived && (entry.pinned ?? false)}
+        {@const armed = deleting.armed === entry.id}
+        {@const age = chatAge(entry.updated_ms ?? now, now)}
         <li
           class="row"
           data-current={entry.id === session.conversation.id || undefined}
           data-pinned={pinned || undefined}
-          data-armed={armed === entry.id || undefined}
+          data-armed={armed || undefined}
         >
           {#if renaming === entry.id}
             <input
@@ -208,34 +259,57 @@
               <span class="meta">
                 {#if app}<ProviderMark provider={app} size={12} />{/if}
                 {#if entry.model}<span class="model">{entry.model}</span>{/if}
-                <span class="when">{ago(entry.updated_ms ?? now, now, getLocale())}</span>
+                <time class="when" datetime={age.iso || undefined} use:tooltip={{ label: age.full }}
+                  >{age.short}</time
+                >
               </span>
             </button>
           {/if}
           <span class="actions">
-            <IconButton
-              class="pin"
-              icon={pinned ? PinOffIcon : PinIcon}
-              size={14}
-              buttonSize={26}
-              active={pinned}
-              label={pinned ? m.assist_history_unpin() : m.assist_history_pin()}
-              onclick={() => void pin(entry)}
-            />
-            <IconButton
-              icon={Edit02Icon}
-              size={14}
-              buttonSize={26}
-              label={m.assist_history_rename()}
-              onclick={(event) => void startRename(entry, event.currentTarget as HTMLElement)}
-            />
+            {#if archived}
+              <IconButton
+                class="unarchive"
+                icon={ArchiveArrowUpIcon}
+                size={14}
+                buttonSize={26}
+                label={m.assist_history_unarchive({ title: titleOf(entry) })}
+                onclick={() => unarchive(entry)}
+              />
+            {:else}
+              <IconButton
+                class="pin"
+                icon={pinned ? PinOffIcon : PinIcon}
+                size={14}
+                buttonSize={26}
+                active={pinned}
+                label={pinned ? m.assist_history_unpin() : m.assist_history_pin()}
+                onclick={() => void pin(entry)}
+              />
+              <IconButton
+                class="edit"
+                icon={Edit02Icon}
+                size={14}
+                buttonSize={26}
+                label={m.assist_history_rename()}
+                onclick={(event) => void startRename(entry, event.currentTarget as HTMLElement)}
+              />
+              <IconButton
+                class="archive"
+                icon={Archive01Icon}
+                size={14}
+                buttonSize={26}
+                label={m.assist_history_archive({ title: titleOf(entry) })}
+                onclick={() => archive(entry)}
+              />
+            {/if}
             <IconButton
               class="delete"
               icon={Delete02Icon}
               size={14}
               buttonSize={26}
-              active={armed === entry.id}
-              label={m.assist_history_delete({ title: titleOf(entry) })}
+              label={armed
+                ? m.assist_history_delete_confirm({ title: titleOf(entry) })
+                : m.assist_history_delete({ title: titleOf(entry) })}
               onclick={() => remove(entry)}
             />
           </span>
@@ -246,13 +320,18 @@
 </section>
 
 <style>
+  /* The history follows the text size like the rest of the panel (T-804,
+     DEC-092): at the default 13 these are the sizes it always had (13.5px
+     titles, 11.5px details); at 18 a row's two lines still fit its 44px. */
   .sheet {
+    --history-title: calc(var(--text-body) + 0.5px);
+
     display: flex;
     flex: 1;
     flex-direction: column;
     min-block-size: 0;
     overflow: auto;
-    padding: 0 10px 12px;
+    padding: 0 calc(10px + var(--assist-inset, 0px)) 12px;
   }
 
   header {
@@ -273,13 +352,25 @@
     background: transparent;
     color: var(--color-text);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-body);
     font-weight: 550;
     cursor: default;
   }
 
   .back:hover {
     background: var(--color-fill-hover);
+  }
+
+  /* The column's title stands where the sheet's back button does, in the same box. */
+  .heading {
+    display: flex;
+    align-items: center;
+    block-size: 28px;
+    margin: 0;
+    padding: 0 10px 0 6px;
+    color: var(--color-text);
+    font-size: var(--text-body);
+    font-weight: 550;
   }
 
   .back:focus-visible {
@@ -312,14 +403,18 @@
     background: transparent;
     color: var(--color-text);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-body);
+  }
+
+  .shelf {
+    margin: 0 2px 4px;
   }
 
   .empty {
     margin: 0;
     padding: 18px 8px;
     color: var(--color-muted);
-    font-size: 13px;
+    font-size: var(--text-body);
   }
 
   .rows {
@@ -334,7 +429,7 @@
   .retention {
     margin: 6px 8px 12px;
     color: var(--color-muted);
-    font-size: 12px;
+    font-size: var(--text-label);
   }
 
   /* One fixed height in every state: normal, hover, renaming, pinned, armed. */
@@ -364,16 +459,24 @@
     align-items: center;
   }
 
-  /* The actions appear on hover and focus without taking or giving up space. */
-  .actions :global(button) {
+  /* Pin and Rename appear on hover and focus without taking or giving up
+     space; Archive, Unarchive and Delete are always there, quiet (T-792). */
+  .actions :global(:is(.pin, .edit)) {
     opacity: 0;
   }
 
-  .row:hover .actions :global(button),
-  .row:focus-within .actions :global(button),
-  .row[data-pinned] .actions :global(.pin),
-  .row[data-armed] .actions :global(.delete) {
+  .row:hover .actions :global(:is(.pin, .edit)),
+  .row:focus-within .actions :global(:is(.pin, .edit)),
+  .row[data-pinned] .actions :global(.pin) {
     opacity: 1;
+  }
+
+  .actions :global(:is(.archive, .unarchive, .delete)) {
+    color: var(--color-faint);
+  }
+
+  .actions :global(:is(.archive, .unarchive, .delete):is(:hover, :focus-visible)) {
+    color: var(--color-text);
   }
 
   .row[data-pinned] .actions :global(.pin) {
@@ -422,7 +525,7 @@
     box-shadow: inset 0 0 0 1.5px var(--color-ring);
     color: var(--color-text);
     font: inherit;
-    font-size: 13.5px;
+    font-size: var(--history-title);
   }
 
   .title,
@@ -435,8 +538,8 @@
 
   .title {
     max-inline-size: 100%;
-    font-size: 13.5px;
-    line-height: 18px;
+    font-size: var(--history-title);
+    line-height: calc(1em + 4.5px);
   }
 
   .meta {
@@ -445,8 +548,8 @@
     gap: 5px;
     max-inline-size: 100%;
     color: var(--color-faint);
-    font-size: 11.5px;
-    line-height: 16px;
+    font-size: calc(var(--text-label) - 0.5px);
+    line-height: calc(1em + 4.5px);
   }
 
   .model {

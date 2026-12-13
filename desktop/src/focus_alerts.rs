@@ -327,6 +327,7 @@ mod windows {
         snooze: Option<super::ToastSnooze>,
     ) {
         let Some(app) = APP_ID.get() else {
+            crate::write_diagnostic(format_args!("notifications: no app id, toast skipped"));
             return;
         };
         let labels: Vec<&str> = actions.iter().map(|action| action.label.as_str()).collect();
@@ -334,9 +335,12 @@ mod windows {
             super::toast_tag(identifier),
             super::toast_xml_with_actions(title, body, &labels, snooze.as_ref()),
         );
-        let show = move || -> windows::core::Result<()> {
+        let show = move || -> windows::core::Result<bool> {
             if !installed(app) {
-                return Ok(());
+                crate::write_diagnostic(format_args!(
+                    "notifications: app id not known to Start, toast skipped"
+                ));
+                return Ok(false);
             }
             let document = XmlDocument::new()?;
             document.LoadXml(&HSTRING::from(xml))?;
@@ -370,7 +374,8 @@ mod windows {
             if let Ok(mut kept) = SHOWN.lock() {
                 kept.keep(tag, toast.clone());
             }
-            ToastNotificationManager::CreateToastNotifierWithId(app)?.Show(&toast)
+            ToastNotificationManager::CreateToastNotifierWithId(app)?.Show(&toast)?;
+            Ok(true)
         };
         // The Apps folder lookup needs COM, which the caller's thread may not
         // have; a short-lived thread owns its own apartment.
@@ -379,8 +384,14 @@ mod windows {
             .spawn(move || {
                 // SAFETY: balanced below on this same thread.
                 let joined = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
-                if let Err(error) = show() {
-                    eprintln!("notifications: the toast was not shown: {error}");
+                match show() {
+                    // The HRESULT only: never the toast's text.
+                    Err(error) => crate::write_diagnostic(format_args!(
+                        "notifications: toast refused hr={:#010x}",
+                        error.code().0
+                    )),
+                    Ok(true) => crate::write_diagnostic(format_args!("notifications: toast shown")),
+                    Ok(false) => {}
                 }
                 if joined {
                     // SAFETY: pairs the successful CoInitializeEx above.
@@ -388,7 +399,7 @@ mod windows {
                 }
             });
         if spawned.is_err() {
-            eprintln!("notifications: the toast was not shown");
+            crate::write_diagnostic(format_args!("notifications: toast thread not started"));
         }
     }
 
@@ -586,8 +597,12 @@ pub(crate) fn mail_notify_new(
         return;
     }
     let Some((title, body)) = mail_toast(&title, &body) else {
+        crate::write_diagnostic(format_args!("notifications: mail toast text refused"));
         return;
     };
+    crate::write_diagnostic(format_args!(
+        "notifications: mail toast requested count={count}"
+    ));
     let batch = crate::mail::take_arrivals(count);
     let action = (!batch.is_empty()).then(|| ToastAction {
         label: mark_read_label(&crate::menu_text::message(

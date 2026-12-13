@@ -1,6 +1,8 @@
 //! The mail engine: one reusable IMAP connection per account with bounded
 //! timeouts and a single reconnect, SMTP submission with an optional copy
-//! into Sent, and a separate IDLE connection for `watch_inbox`.
+//! into Sent, and a separate IDLE connection for `watch_inbox`. Opening a
+//! message and searching each have their own connection too, so neither a
+//! slow body nor a slow server search holds up the list (T-777).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -47,6 +49,29 @@ struct Cached {
 
 type Slot = Arc<AsyncMutex<Cached>>;
 
+/// How long a list or message read waits its turn on the account's
+/// connection before it answers [`MailError::Busy`] (T-777). A wait in
+/// Zephium's own queue is "busy", never a server timeout that would read as
+/// offline.
+pub const QUEUE_WAIT: Duration = Duration::from_secs(15);
+
+/// The longest one folder's server search may work, connecting included
+/// (T-777). The frame waits a little longer, so it always hears the answer.
+pub const SEARCH_DEADLINE: Duration = Duration::from_secs(75);
+
+/// How long an unused search connection stays open before
+/// [`MailEngine::keep_alive`] logs it out (T-777).
+pub const SEARCH_IDLE: Duration = Duration::from_secs(60);
+
+/// One account's search connection (T-777). Searches run here, one at a
+/// time, never on the connection the list, flags and moves share.
+#[derive(Default)]
+struct SearchSlot {
+    cached: AsyncMutex<Cached>,
+    /// Woken by [`MailEngine::stop_search`]: a running or waiting search ends.
+    stop: Notify,
+}
+
 /// Result of sending: the message went out; `saved_copy` says whether the
 /// copy in Sent was also stored.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -83,6 +108,8 @@ pub struct MailEngine {
     /// Dedicated interactive connection for `message()` so body loads never
     /// queue behind folder syncs or background label counting.
     read_slots: Mutex<HashMap<String, Slot>>,
+    /// At most one search connection per account (T-777).
+    search_slots: Mutex<HashMap<String, Arc<SearchSlot>>>,
     /// OpenPGP and S/MIME (T-712); without tools every protected message
     /// reads as it came, marked as such.
     crypto: Arc<dyn Crypto>,
@@ -115,9 +142,9 @@ impl std::fmt::Debug for MailEngine {
 }
 
 macro_rules! with_slot {
-    ($pool:expr, $engine:expr, $account:expr, |$session:ident| $operation:expr) => {{
+    (wait $wait:expr, $pool:expr, $engine:expr, $account:expr, |$session:ident| $operation:expr) => {{
         let slot = MailEngine::slot_from($pool, &$account.id)?;
-        let mut cached = slot.lock().await;
+        let mut cached = MailEngine::lock_within(&slot, $wait).await?;
         cached.used = Some(Instant::now());
         let mut retried = false;
         loop {
@@ -148,6 +175,9 @@ macro_rules! with_slot {
             }
         }
     }};
+    ($pool:expr, $engine:expr, $account:expr, |$session:ident| $operation:expr) => {
+        with_slot!(wait None, $pool, $engine, $account, |$session| $operation)
+    };
 }
 
 macro_rules! with_session {
@@ -240,6 +270,7 @@ impl MailEngine {
             tokens: None,
             slots: Mutex::new(HashMap::new()),
             read_slots: Mutex::new(HashMap::new()),
+            search_slots: Mutex::new(HashMap::new()),
             crypto: Arc::new(crypto::gnupg::GnuPg::default()),
             accepted_keys: Mutex::new(HashSet::new()),
             protected: Mutex::new(VecDeque::new()),
@@ -430,6 +461,31 @@ impl MailEngine {
         Ok(slots.entry(account_id.to_owned()).or_default().clone())
     }
 
+    /// Locks a connection slot, waiting at most `wait` when given: a longer
+    /// wait in our own queue is [`MailError::Busy`] (T-777).
+    async fn lock_within(
+        slot: &Slot,
+        wait: Option<Duration>,
+    ) -> Result<tokio::sync::MutexGuard<'_, Cached>> {
+        match wait {
+            None => Ok(slot.lock().await),
+            Some(wait) => tokio::time::timeout(wait, slot.lock())
+                .await
+                .map_err(|_| MailError::Busy),
+        }
+    }
+
+    fn search_slot(&self, account_id: &str) -> Result<Arc<SearchSlot>> {
+        let mut slots = self
+            .search_slots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !slots.contains_key(account_id) && slots.len() >= MAX_ACCOUNTS {
+            return Err(MailError::Busy);
+        }
+        Ok(Arc::clone(slots.entry(account_id.to_owned()).or_default()))
+    }
+
     async fn connect(&self, account: &Account) -> Result<ImapSession> {
         account.validate()?;
         let credential = self.credential(account).await?;
@@ -444,6 +500,11 @@ impl MailEngine {
 
     /// Drops the account's cached connection (after removal or a password change).
     pub async fn forget(&self, account_id: &str) {
+        self.stop_search(account_id).await;
+        self.search_slots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(account_id);
         for pool in [&self.slots, &self.read_slots] {
             let slot = pool
                 .lock()
@@ -460,8 +521,9 @@ impl MailEngine {
     /// Sends a NOOP on the account's cached connection once it has been idle
     /// for [`KEEP_ALIVE_IDLE`], so the server keeps the session open (T-406).
     /// Never waits for a connection in use. A connection that fails the NOOP
-    /// is dropped, so the next command connects again. Returns whether a NOOP
-    /// was sent.
+    /// is dropped, so the next command connects again. A search connection
+    /// unused for [`SEARCH_IDLE`] is logged out instead (T-777). Returns
+    /// whether a NOOP was sent.
     pub async fn keep_alive(&self, account_id: &str) -> bool {
         self.keep_alive_at(account_id, Instant::now()).await
     }
@@ -469,6 +531,7 @@ impl MailEngine {
     /// [`MailEngine::keep_alive`] at the given instant, so the idle time can be
     /// tested.
     pub async fn keep_alive_at(&self, account_id: &str, now: Instant) -> bool {
+        self.release_idle_search(account_id, now).await;
         let mut sent = false;
         for pool in [&self.slots, &self.read_slots] {
             let slot = pool
@@ -507,6 +570,36 @@ impl MailEngine {
             sent = true;
         }
         sent
+    }
+
+    /// Logs out the account's search connection once it has been unused for
+    /// [`SEARCH_IDLE`]; one in use is never waited for.
+    async fn release_idle_search(&self, account_id: &str, now: Instant) {
+        let slot = self
+            .search_slots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(account_id)
+            .cloned();
+        let Some(slot) = slot else {
+            return;
+        };
+        let idle = {
+            let Ok(mut cached) = slot.cached.try_lock() else {
+                return;
+            };
+            let unused = cached
+                .used
+                .is_none_or(|used| now.saturating_duration_since(used) > SEARCH_IDLE);
+            if unused {
+                cached.session.take()
+            } else {
+                None
+            }
+        };
+        if let Some(session) = idle {
+            session.logout().await;
+        }
     }
 
     /// Tests both servers with a password that is not stored yet.
@@ -579,7 +672,8 @@ impl MailEngine {
         before_uid: Option<u32>,
         limit: u32,
     ) -> Result<(HeaderPage, crate::imap::Timings)> {
-        with_session!(self, account, |session| async move {
+        // A list read waits its turn only so long: then it is busy (T-777).
+        with_slot!(wait Some(QUEUE_WAIT), &self.slots, self, account, |session| async move {
             let page = session.headers(folder, before_uid, limit).await?;
             Ok::<_, MailError>((page, session.last_timings()))
         })
@@ -600,14 +694,24 @@ impl MailEngine {
 
     /// One message with its body.
     pub async fn message(&self, account: &Account, folder: &str, uid: u32) -> Result<MessageBody> {
-        let body = with_slot!(&self.read_slots, self, account, |session| session
-            .fetch_message(folder, uid))?;
+        let body = with_slot!(
+            wait Some(QUEUE_WAIT),
+            &self.read_slots,
+            self,
+            account,
+            |session| session.fetch_message(folder, uid)
+        )?;
         if !crypto::mime::looks_protected(&body) {
             return Ok(body);
         }
         // Signed or encrypted (T-712): read it whole and open it.
-        let raw = with_slot!(&self.read_slots, self, account, |session| session
-            .fetch_raw(folder, uid))?;
+        let raw = with_slot!(
+            wait Some(QUEUE_WAIT),
+            &self.read_slots,
+            self,
+            account,
+            |session| session.fetch_raw(folder, uid)
+        )?;
         let Some(opened) = self.open_protected(raw).await? else {
             return Ok(body);
         };
@@ -772,14 +876,125 @@ impl MailEngine {
         }
     }
 
-    /// Searches subject, sender and text of one folder.
+    /// Searches subject, sender and text of one folder, on the account's own
+    /// search connection (T-777): a slow server search never holds up the
+    /// list, flags, moves or opening a message. Searches of one account run
+    /// one at a time; each works at most [`SEARCH_DEADLINE`] and waits its
+    /// turn at most [`QUEUE_WAIT`] ([`MailError::Busy`]). A search ended by
+    /// [`Self::stop_search`] is [`MailError::Busy`] too.
     pub async fn search(
         &self,
         account: &Account,
         folder: &str,
         query: &str,
     ) -> Result<Vec<MessageHeader>> {
-        with_session!(self, account, |session| session.search(folder, query))
+        // A query the server would never be sent is refused before any wait.
+        crate::imap::search_command(query)?;
+        let slot = self.search_slot(&account.id)?;
+        // Made before the turn is taken: `notify_waiters` reaches it from
+        // here on, waiting or working.
+        let stopped = slot.stop.notified();
+        tokio::pin!(stopped);
+        tokio::select! {
+            biased;
+            () = &mut stopped => Err(MailError::Busy),
+            outcome = self.search_turn(&slot, account, folder, query) => outcome,
+        }
+    }
+
+    /// One search on the search connection. The connection is taken out of
+    /// the slot while it works: a search cut short (stopped or past its
+    /// deadline) drops it with its future, so a connection out of step is
+    /// never used again.
+    async fn search_turn(
+        &self,
+        slot: &SearchSlot,
+        account: &Account,
+        folder: &str,
+        query: &str,
+    ) -> Result<Vec<MessageHeader>> {
+        let mut cached = tokio::time::timeout(QUEUE_WAIT, slot.cached.lock())
+            .await
+            .map_err(|_| MailError::Busy)?;
+        cached.used = Some(Instant::now());
+        let taken = cached.session.take();
+        let worked = tokio::time::timeout(
+            SEARCH_DEADLINE,
+            self.search_on(taken, account, folder, query),
+        )
+        .await;
+        cached.used = Some(Instant::now());
+        let Ok((session, outcome)) = worked else {
+            return Err(MailError::Timeout);
+        };
+        let keep = match &outcome {
+            Ok(_) => true,
+            Err(error) => !error.is_connection(),
+        };
+        if keep {
+            cached.session = session.filter(|session| !session.is_poisoned());
+        }
+        outcome
+    }
+
+    /// Searches on `session`, or on a new connection. A kept connection the
+    /// server closed meanwhile gets one fresh try; a slow server (a timeout)
+    /// never does, so a search is not sent twice.
+    async fn search_on(
+        &self,
+        session: Option<ImapSession>,
+        account: &Account,
+        folder: &str,
+        query: &str,
+    ) -> (Option<ImapSession>, Result<Vec<MessageHeader>>) {
+        let reused = session.is_some();
+        let mut session = match session {
+            Some(session) => session,
+            None => match self.connect(account).await {
+                Ok(session) => session,
+                Err(error) => return (None, Err(error)),
+            },
+        };
+        match session.search(folder, query).await {
+            Err(MailError::Offline | MailError::Protocol) if reused => {
+                drop(session);
+                match self.connect(account).await {
+                    Ok(mut fresh) => {
+                        let outcome = fresh.search(folder, query).await;
+                        (Some(fresh), outcome)
+                    }
+                    Err(error) => (None, Err(error)),
+                }
+            }
+            outcome => (Some(session), outcome),
+        }
+    }
+
+    /// Stops the account's server search (T-777), when the person leaves or
+    /// replaces it: the search running now and those waiting their turn end
+    /// at once with [`MailError::Busy`], and the search connection is
+    /// released (logged out when idle, closed with a search cut short).
+    /// Searches started afterwards are not affected.
+    pub async fn stop_search(&self, account_id: &str) {
+        let slot = self
+            .search_slots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(account_id)
+            .cloned();
+        let Some(slot) = slot else {
+            return;
+        };
+        slot.stop.notify_waiters();
+        // A connection in use goes with the search it was cut from.
+        let idle = slot
+            .cached
+            .try_lock()
+            .ok()
+            .and_then(|mut cached| cached.session.take());
+        if let Some(session) = idle {
+            session.logout().await;
+        }
     }
 
     /// Creates the folder `name` at the top level or under `parent`, and

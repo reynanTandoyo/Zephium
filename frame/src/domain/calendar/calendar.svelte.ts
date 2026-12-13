@@ -36,6 +36,7 @@ let listsFault = $state<CalendarFault | null>(null);
 let eventsFault = $state<CalendarFault | null>(null);
 let working = $state<Busy>(null);
 let syncFaults = $state.raw<string[]>([]);
+let refusedAccounts = $state.raw<string[]>([]);
 
 let range: { from: string; to: string } | null = null;
 let listsToken = 0;
@@ -78,6 +79,8 @@ export const eventFault = (): CalendarFault | null => eventsFault;
 export const busy = (): Busy => working;
 /** Calendars the last sync could not refresh. */
 export const syncFailures = (): readonly string[] => syncFaults;
+/** Accounts whose server refused the sign-in (T-779): they need a new sign-in. */
+export const signInFailed = (): readonly string[] => refusedAccounts;
 
 const fault = (error: unknown): CalendarFault =>
   typeof error === "string" ? (error as CalendarError) : "unavailable";
@@ -98,12 +101,15 @@ async function call<T>(
 async function loadLists(): Promise<void> {
   const token = ++listsToken;
   if (listsState !== "ready") listsState = "loading";
-  const [accountResult, calendarResult] = await Promise.all([
+  const [accountResult, calendarResult, refusedResult] = await Promise.all([
     call(() => commands.calendarAccounts()),
     call(() => commands.calendarCalendars()),
+    call(() => commands.calendarSignInFailed()),
   ]);
   // A newer read, or a disposal, outranks this one.
   if (token !== listsToken) return;
+  // The sign-in marks are extra: a failed read keeps the last ones.
+  if (refusedResult.ok) refusedAccounts = refusedResult.value;
   if (accountResult.ok && calendarResult.ok) {
     accountList = accountResult.value;
     calendarList = calendarResult.value;
@@ -155,6 +161,8 @@ async function run<T>(kind: Exclude<Busy, null>, action: () => Promise<CalendarR
     const result = await action();
     // Nothing is shown as saved until the backend says so; then read it back.
     if (result.ok) await refresh();
+    // A refused sign-in marks the account natively (T-779): show the mark.
+    else if (result.error === "unauthorized") await loadLists();
     return result;
   } finally {
     working = null;
@@ -175,6 +183,14 @@ export const addAccount = (
   run("account", () =>
     call(() => commands.calendarAddAccount(serverUrl.trim(), username.trim(), password, name)),
   );
+
+/**
+ * Replaces a CalDAV account's password (T-779). The server must accept it
+ * first; the account, its calendars and their events stay. The password is
+ * passed through and kept nowhere.
+ */
+export const updateCaldavPassword = (account: string, password: string) =>
+  run("account", () => call(() => commands.calendarUpdateCaldavPassword(account, password)));
 
 export const addSubscription = (url: string, name: string) =>
   run("account", () => call(() => commands.calendarAddSubscription(url.trim(), name.trim())));
@@ -347,4 +363,5 @@ export function dispose() {
   eventsFault = null;
   working = null;
   syncFaults = [];
+  refusedAccounts = [];
 }

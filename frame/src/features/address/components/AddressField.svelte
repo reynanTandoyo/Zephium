@@ -122,7 +122,17 @@
   );
   let zoom = $derived(tabs.activeTab()?.zoom ?? null);
   let standardZoom = $derived(Number(preferences.value("zoom.default")));
-  let authoritativeValue = $derived(restingAddress(failedUrl ?? activeUrl));
+  // An extension's own page is named by its extension; a failure filling the
+  // pane names its own address (T-778).
+  let extensionName = $derived(
+    failedUrl === null ? (tabs.activeTab()?.extension_name ?? null) : null,
+  );
+  let authoritativeValue = $derived(restingAddress(failedUrl ?? activeUrl, extensionName));
+  // An extension's name reads from its start, so its scheme always shows; only
+  // a host gives up its start to keep its site.
+  let named = $derived(
+    extensionName !== null && authoritativeValue === `chrome-extension://${extensionName}`,
+  );
   let value = $derived(editing ? draft : authoritativeValue);
   let security = $derived(
     failedUrl === null
@@ -383,7 +393,7 @@
         onfocus={beginEditing}
         onblur={endEditing}
         style:text-align={editing ? "start" : "center"}
-        style:direction={editing ? null : "rtl"}
+        style:direction={editing || named ? null : "rtl"}
         style:padding-left={editing ? "0" : "var(--address-centering)"}
         class="min-w-0 flex-1 bg-transparent text-[13.5px] text-ellipsis text-label-secondary outline-none placeholder:text-faint focus:text-text"
       />

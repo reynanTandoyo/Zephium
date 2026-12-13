@@ -241,9 +241,9 @@ test("browser chrome buttons, AI panel menus, and context popover open and settl
       )
       .not.toBeNull();
 
-    // Permission toggle menu ("Always ask")
+    // Permission toggle menu ("Ask" in the bar, named "Permissions: Always ask")
     const permBtn = Array.from(screen.container.querySelectorAll("button")).find((b) =>
-      b.textContent?.includes("Always ask"),
+      b.getAttribute("aria-label")?.includes("Always ask"),
     );
     expect(permBtn).toBeDefined();
     await userEvent.click(permBtn!);

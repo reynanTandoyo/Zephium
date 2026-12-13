@@ -79,6 +79,7 @@ pub const KEYS: &[&str] = &[
     "assist.auto_compact_tokens",
     "assist.sandbox_python",
     "assist.auto_send_email",
+    "assist.font-size",
     "calendar.reminders",
     "calendar.quick_create",
     "calendar.default_reminder",
@@ -580,6 +581,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         // Seconds Send waits before the message goes out (T-706); 0 is off.
         "mail.undo_send" => matches!(value, "0" | "5" | "10" | "20" | "30"),
         "assist.permission_mode" => matches!(value, "always_ask" | "always_allow"),
+        // Ask Zephium's own text size (T-805): the app's size, or one of its steps.
+        "assist.font-size" => value == "app" || INTERFACE_SIZES.contains(&value),
         // Digits only, no leading zero, 5 to 7 characters (so full-width digits
         // and signs fail), inside the allowed compaction range.
         "assist.auto_compact_tokens" => {
@@ -634,8 +637,15 @@ mod tests {
             "assist.auto_compact_tokens",
             "assist.sandbox_python",
             "assist.auto_send_email",
+            "assist.font-size",
         ] {
             assert!(KEYS.contains(&key), "{key} is not a known key");
+        }
+        for value in ["app", "12", "13", "18"] {
+            assert!(value_allowed("assist.font-size", value), "{value:?}");
+        }
+        for value in ["App", "11", "19", "013", "15.5", " 15"] {
+            assert!(!value_allowed("assist.font-size", value), "{value:?}");
         }
         assert!(value_allowed("assist.permission_mode", "always_ask"));
         assert!(value_allowed("assist.permission_mode", "always_allow"));
@@ -674,6 +684,7 @@ mod tests {
             assert!(!value_allowed("assist.auto_compact", value), "{value:?}");
             assert!(!value_allowed("assist.sandbox_python", value), "{value:?}");
             assert!(!value_allowed("assist.auto_send_email", value), "{value:?}");
+            assert!(!value_allowed("assist.font-size", value), "{value:?}");
             assert!(
                 !value_allowed("assist.auto_compact_tokens", value),
                 "{value:?}"

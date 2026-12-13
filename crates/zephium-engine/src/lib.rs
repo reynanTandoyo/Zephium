@@ -2531,6 +2531,30 @@ impl Engine for WebviewEngine {
             let _ = host::try_with(move |host| host.set_download_sites(profile, sites));
         });
     }
+    // Fork (T-787): only WebView2 needs Zephium to choose a capture device.
+    #[cfg(target_os = "windows")]
+    fn set_media_device_sites(
+        &self,
+        profile: ProfileId,
+        sites: zephium_core::media_devices::MediaDeviceSites,
+    ) {
+        let _ = self.run(move || {
+            let _ = host::try_with(move |host| host.set_media_device_sites(profile, sites));
+        });
+    }
+    #[cfg(target_os = "windows")]
+    fn media_devices(
+        &self,
+        item: ItemId,
+        origin: zephium_core::permissions::PageOrigin,
+        done: zephium_core::media_devices::MediaDevicesDone,
+    ) {
+        self.answer_on_host(
+            done,
+            |done| done(None),
+            move |host, done| host.media_devices(item, origin, done),
+        );
+    }
     fn site_permissions(
         &self,
         profile: ProfileId,
@@ -3190,11 +3214,12 @@ impl Engine for WebviewEngine {
         id: ItemId,
         navigation: zephium_core::ports::engine::NavigationPresentationId,
     ) -> NativeDispatch {
-        #[cfg(target_os = "macos")]
+        // Fork (T-781): Windows stops the tracks its page tracker holds.
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
             self.run_for_active_item(id, move |host| host.stop_media_capture(id, navigation))
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
             let _ = (id, navigation);
             NativeDispatch::Unsupported

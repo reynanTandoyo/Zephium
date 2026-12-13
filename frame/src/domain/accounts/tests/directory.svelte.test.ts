@@ -9,6 +9,7 @@ const host = vi.hoisted(() => ({
   calendarAccounts: vi.fn(),
   mailRemove: vi.fn(),
   calendarRemove: vi.fn(),
+  signInFailed: vi.fn(),
 }));
 
 vi.mock("$shared/ipc/bindings", async () => {
@@ -18,6 +19,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     calendarAccounts: host.calendarAccounts,
     mailRemoveAccount: host.mailRemove,
     calendarRemoveAccount: host.calendarRemove,
+    calendarSignInFailed: host.signInFailed,
   });
 });
 vi.mock("$shared/ipc/native-events", () => ({
@@ -81,6 +83,7 @@ afterEach(() => {
     host.calendarAccounts,
     host.mailRemove,
     host.calendarRemove,
+    host.signInFailed,
   ])
     mock.mockReset();
 });
@@ -192,4 +195,54 @@ test("disposing stops listening and drops the lists", async () => {
   expect(host.calendarChanged).toBeNull();
   expect(list.entries).toEqual([]);
   expect(list.state).toBe("idle");
+});
+
+// T-790: Settings > Accounts offers Sign in again only when native code
+// reports that the entry's mailbox or calendar sign-in failed.
+test("an entry's sign-in failed when its mailbox says so or its calendar was refused", async () => {
+  const other: CalendarAccountV1 = { ...calendar, id: "c2", username: "you@gmail.com" };
+  host.mailAccounts.mockReturnValue(ok([mail]));
+  host.calendarAccounts.mockReturnValue(ok([calendar, other]));
+  host.signInFailed.mockReturnValue(ok([]));
+  const list = await started();
+  expect(list.entries.map((entry) => list.signInFailed(entry))).toEqual([false, false]);
+
+  // The calendar of the Google entry was refused: the whole entry needs a new sign-in.
+  host.signInFailed.mockReturnValue(ok(["c1"]));
+  host.calendarChanged?.();
+  await vi.waitFor(() => expect(list.refusedCalendars).toEqual(["c1"]));
+  expect(list.entries.map((entry) => list.signInFailed(entry))).toEqual([true, false]);
+
+  // The mailbox's own mark counts as well.
+  host.signInFailed.mockReturnValue(ok([]));
+  host.mailAccounts.mockReturnValue(ok([{ ...mail, sign_in_failed: true }]));
+  host.mailChanged?.();
+  await vi.waitFor(() => expect(list.entries[0]!.mail?.sign_in_failed).toBe(true));
+  expect(list.signInFailed(list.entries[0]!)).toBe(true);
+  expect(list.signInFailed(list.entries[1]!)).toBe(false);
+});
+
+test("a failed read of the sign-in marks keeps the last ones and is no fault", async () => {
+  host.mailAccounts.mockReturnValue(ok([]));
+  host.calendarAccounts.mockReturnValue(ok([calendar]));
+  host.signInFailed.mockReturnValue(ok(["c1"]));
+  const list = await started();
+  expect(list.signInFailed(list.entries[0]!)).toBe(true);
+  host.signInFailed.mockReturnValue(err("storage"));
+  host.calendarChanged?.();
+  await vi.waitFor(() => expect(host.signInFailed).toHaveBeenCalledTimes(2));
+  // Let that read settle before looking.
+  await new Promise((done) => setTimeout(done, 0));
+  expect(list.refusedCalendars).toEqual(["c1"]);
+  expect(list.calendarFault).toBeNull();
+  expect(list.state).toBe("ready");
+});
+
+test("with Calendar off the sign-in marks are not asked and none are kept", async () => {
+  host.off.add("calendar");
+  host.mailAccounts.mockReturnValue(ok([mail]));
+  const list = await started();
+  expect(host.signInFailed).not.toHaveBeenCalled();
+  expect(list.refusedCalendars).toEqual([]);
+  expect(list.signInFailed(list.entries[0]!)).toBe(false);
 });

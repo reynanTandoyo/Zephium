@@ -12,6 +12,8 @@ import { SPACE, TAB, person, reply, resetSeq, status, text } from "./fixtures";
 
 // The history sheet (T-442): search, app and model, rename, pin and a
 // two-press delete, with rows that keep one size in every state (DEC-022).
+// T-792: Archive with Undo on every row, an Archived shelf with Unarchive and
+// Delete, and compact ages with the full date as a tooltip.
 
 const server = vi.hoisted(() => ({
   status: null as PageAssistStatusV1 | null,
@@ -30,6 +32,13 @@ const server = vi.hoisted(() => ({
   }),
   remove: vi.fn(async (_space: string, id: string) => {
     server.list = server.list.filter((past) => past.id !== id);
+    return true;
+  }),
+  refuseArchive: false,
+  archive: vi.fn(async (_space: string, id: string, archived: boolean) => {
+    const entry = server.list.find((past) => past.id === id);
+    if (!entry || server.refuseArchive) return false;
+    entry.archived = archived;
     return true;
   }),
   fresh: vi.fn(async () => true),
@@ -51,6 +60,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     pageAssistDelete: server.remove,
     pageAssistRename: server.rename,
     pageAssistPin: server.pin,
+    pageAssistArchive: server.archive,
     pageAssistNew: server.fresh,
     workModels: async () => {
       const view = models({ apps: { claude_code: "ready" }, lead: "claude-code/sonnet" });
@@ -89,6 +99,7 @@ const rect = (el: Element) => {
 beforeEach(() => {
   vi.clearAllMocks();
   resetSeq();
+  server.refuseArchive = false;
   server.status = status([person(1, "Hi"), reply(2, [text("Hello.")])]);
   server.list = [
     past("c0", "Pricing on the Pro plan"),
@@ -105,6 +116,7 @@ beforeEach(() => {
 afterEach(async () => {
   await applyLanguage("en");
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.fontSize;
 });
 
 async function openHistory() {
@@ -116,7 +128,9 @@ async function openHistory() {
   await expect
     .element(screen.getByRole("searchbox", { name: m.assist_history_search() }))
     .toBeVisible();
-  await expect.poll(() => document.querySelectorAll(".sheet .row").length).toBe(server.list.length);
+  await expect
+    .poll(() => document.querySelectorAll(".sheet .row").length)
+    .toBe(server.list.filter((past) => !past.archived).length);
   return screen;
 }
 
@@ -220,18 +234,102 @@ test("pin moves a row first and marks it; unpin puts it back", async () => {
 test("delete needs a second press; Escape or leaving the row backs out", async () => {
   const screen = await openHistory();
   const remove = screen.getByRole("button", { name: "Delete “Trip to Lisbon”" });
+  const confirm = screen.getByRole("button", { name: "Click again to delete “Trip to Lisbon”" });
   await remove.click();
   expect(server.remove).not.toHaveBeenCalled();
+  // Armed, the button says what the next press does and turns red.
+  await expect.element(confirm).toBeVisible();
+  const quiet = getComputedStyle(
+    screen.getByRole("button", { name: "Delete “Garden plan”" }).element(),
+  ).color;
+  // The colour eases in over the control's short colour transition.
+  await expect.poll(() => getComputedStyle(confirm.element()).color).not.toBe(quiet);
   await userEvent.keyboard("{Escape}");
   // The panel did not take that Escape: the sheet is still open.
   await expect.element(screen.getByRole("searchbox")).toBeVisible();
+  await expect.element(remove).toBeVisible();
   await remove.click();
   await screen.getByRole("searchbox").click();
   expect(rowOf("Trip to Lisbon").dataset.armed).toBeUndefined();
   await remove.click();
-  await remove.click();
+  await confirm.click();
   await expect.poll(() => server.remove.mock.calls.at(-1)).toEqual([SPACE, "c1"]);
   await expect.poll(titles).not.toContain("Trip to Lisbon");
+});
+
+test("archive takes a chat off the list after Rust's yes, with an Undo that brings it back", async () => {
+  const screen = await openHistory();
+  const before = frame();
+  await screen.getByRole("button", { name: "Archive “Trip to Lisbon”" }).click();
+  await expect.poll(() => server.archive.mock.calls.at(-1)).toEqual([SPACE, "c1", true]);
+  await expect.poll(titles).toEqual(["Pricing on the Pro plan", "Garden plan"]);
+  const notice = screen.getByRole("status").filter({ hasText: "Archived “Trip to Lisbon”" });
+  await expect.element(notice).toBeVisible();
+  expect(frame()).toEqual(before);
+  await notice.getByRole("button", { name: m.assist_undo() }).click();
+  await expect.poll(() => server.archive.mock.calls.at(-1)).toEqual([SPACE, "c1", false]);
+  await expect.poll(titles).toContain("Trip to Lisbon");
+  await expect.element(notice).not.toBeInTheDocument();
+});
+
+test("a refused archive leaves the row where it is and shows no Undo", async () => {
+  server.refuseArchive = true;
+  const screen = await openHistory();
+  await screen.getByRole("button", { name: "Archive “Garden plan”" }).click();
+  await expect.poll(() => server.archive.mock.calls.length).toBe(1);
+  expect(titles()).toContain("Garden plan");
+  expect(document.querySelector("[data-archive-notice]")).toBeNull();
+});
+
+test("the Archived shelf lists archived chats with Unarchive and Delete only", async () => {
+  server.list[2]!.archived = true;
+  const screen = await openHistory();
+  expect(titles()).toEqual(["Pricing on the Pro plan", "Trip to Lisbon"]);
+  const before = frame();
+  await screen.getByRole("radio", { name: m.assist_history_filter_archived() }).click();
+  await expect.poll(titles).toEqual(["Garden plan"]);
+  expect(frame()).toEqual(before);
+  const row = page.elementLocator(rowOf("Garden plan"));
+  await expect.element(row.getByRole("button", { name: "Unarchive “Garden plan”" })).toBeVisible();
+  await expect.element(row.getByRole("button", { name: "Delete “Garden plan”" })).toBeVisible();
+  for (const absent of [m.assist_history_pin(), m.assist_history_rename()])
+    await expect.element(row.getByRole("button", { name: absent })).not.toBeInTheDocument();
+  // Exact: "Unarchive “Garden plan”" also contains this name.
+  await expect
+    .element(row.getByRole("button", { name: "Archive “Garden plan”", exact: true }))
+    .not.toBeInTheDocument();
+
+  await row.getByRole("button", { name: "Unarchive “Garden plan”" }).click();
+  await expect.poll(() => server.archive.mock.calls.at(-1)).toEqual([SPACE, "c2", false]);
+  await expect.element(screen.getByText(m.assist_history_archived_empty())).toBeVisible();
+  await screen.getByRole("radio", { name: m.assist_history_filter_chats() }).click();
+  await expect.poll(titles).toContain("Garden plan");
+
+  // An archived chat is deleted with the same two presses.
+  await screen.getByRole("button", { name: "Archive “Pricing on the Pro plan”" }).click();
+  await expect.poll(titles).not.toContain("Pricing on the Pro plan");
+  await screen.getByRole("radio", { name: m.assist_history_filter_archived() }).click();
+  await expect.poll(titles).toEqual(["Pricing on the Pro plan"]);
+  await screen.getByRole("button", { name: "Delete “Pricing on the Pro plan”" }).click();
+  await screen
+    .getByRole("button", { name: "Click again to delete “Pricing on the Pro plan”" })
+    .click();
+  await expect.poll(() => server.remove.mock.calls.at(-1)).toEqual([SPACE, "c0"]);
+  await expect.element(screen.getByText(m.assist_history_archived_empty())).toBeVisible();
+});
+
+test("a row's age is compact and its full date and time is its tooltip", async () => {
+  server.list = [
+    past("c0", "Fresh", { updated_ms: Date.now() - 20_000 }),
+    past("c1", "Minutes", { updated_ms: Date.now() - 15 * 60_000 - 5_000 }),
+    past("c2", "Hours", { updated_ms: Date.now() - 8 * 3_600_000 - 5_000 }),
+    past("c3", "Days", { updated_ms: Date.now() - 2 * 86_400_000 - 5_000 }),
+  ];
+  await openHistory();
+  const ages = () => rows().map((row) => row.querySelector("time")?.textContent?.trim());
+  await expect.poll(ages).toEqual(["now", "15m", "8h", "2d"]);
+  for (const time of document.querySelectorAll<HTMLTimeElement>(".sheet .row time"))
+    expect(Number.isNaN(Date.parse(time.dateTime))).toBe(false);
 });
 
 test("New conversation starts a fresh chat and leaves the history", async () => {
@@ -246,6 +344,10 @@ test("the keyboard reaches every row action with visible focus", async () => {
   const screen = await openHistory();
   const search = screen.getByRole("searchbox", { name: m.assist_history_search() });
   await search.click();
+  await userEvent.tab();
+  // The shelf (Chats, Archived) is one stop, on the chosen shelf.
+  expect(document.activeElement?.getAttribute("role")).toBe("radio");
+  expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
   await userEvent.tab();
   const first = document.activeElement as HTMLElement;
   expect(first.classList.contains("open")).toBe(true);
@@ -265,11 +367,17 @@ test("the keyboard reaches every row action with visible focus", async () => {
   expect(document.activeElement?.getAttribute("aria-label")).toBe(m.assist_history_rename());
   await userEvent.tab();
   expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "Archive “Pricing on the Pro plan”",
+  );
+  await userEvent.tab();
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
     "Delete “Pricing on the Pro plan”",
   );
   expect(sheet().contains(document.activeElement)).toBe(true);
   await userEvent.tab({ shift: true });
-  expect(document.activeElement?.getAttribute("aria-label")).toBe(m.assist_history_rename());
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "Archive “Pricing on the Pro plan”",
+  );
 });
 
 test("German and Russian, dark and light: long titles and models end in an ellipsis inside the row", async () => {
@@ -311,4 +419,33 @@ test("German and Russian, dark and light: long titles and models end in an ellip
   }
   expect(colours["de/dark"]).not.toBe(colours["de/light"]);
   expect(colours["ru/dark"]).not.toBe(colours["ru/light"]);
+});
+
+test("the history follows the text size, and Ask Zephium's own size over it (T-804, T-805)", async () => {
+  document.documentElement.dataset.fontSize = "18";
+  await openHistory();
+  const host = document.querySelector<HTMLElement>(".assist-host")!;
+  // Same as app until the person picks a size of its own.
+  expect(host.dataset.assistSize).toBe("app");
+  const row = rows()[0]!;
+  const size = (selector: string) => getComputedStyle(sheet().querySelector(selector)!).fontSize;
+  expect(size(".row .title")).toBe("18.5px");
+  expect(size(".row .meta")).toBe("14px");
+  expect(size(".search input")).toBe("18px");
+  // The Chats/Archived switch above the rows reads the same body size.
+  expect(size(".shelf .segment")).toBe("18px");
+  // Two lines still fit the row's one fixed height.
+  const open = row.querySelector<HTMLElement>(".open")!;
+  expect(open.scrollHeight).toBeLessThanOrEqual(open.clientHeight);
+  expect(rect(row).height).toBe(48);
+
+  // Ask Zephium's own size wins inside the panel only.
+  host.dataset.assistSize = "13";
+  expect(size(".row .title")).toBe("13.5px");
+  expect(size(".row .meta")).toBe("11.5px");
+  host.dataset.assistSize = "16";
+  expect(size(".row .title")).toBe("16.5px");
+  expect(getComputedStyle(document.documentElement).getPropertyValue("--text-body").trim()).toBe(
+    "18px",
+  );
 });

@@ -454,19 +454,23 @@ fn all_queued_import_kinds_and_icons_keep_one_destination_after_focus_moves() {
             done: crate::ImportCompletion::new(|added| assert!(added.is_some())),
         });
     }
+    // Every kind was admitted: a refused import finishes at once with None,
+    // which the completion above rejects.
+    assert_eq!(queue.pending_surface_calls_for_test(), 3);
     let (send, receive) = std::sync::mpsc::channel();
     let worker_queue = queue.clone();
     let worker_store: SharedStore = store.clone();
     let worker = std::thread::spawn(move || {
         crate::store_reads::run_for_test(worker_store, worker_queue, send)
     });
-    let results: Vec<_> = (0..3)
-        .map(|_| {
-            receive
-                .recv_timeout(std::time::Duration::from_secs(10))
-                .unwrap()
-        })
-        .collect();
+    // Wait for the worker's deliveries, not for a wall clock. The worker
+    // answers each admitted import exactly once, and each store import is
+    // bounded by the store's own import RPC budget; if the worker dies, its
+    // sender drops and recv fails. Each import is a write transaction on a
+    // real SQLite store (the first may also open and migrate the profile's
+    // database); under a parallel test run that outlasted the fixed 10 s per
+    // result this test used to impose, a latency the product never promised.
+    let results: Vec<_> = (0..3).map(|_| receive.recv().unwrap()).collect();
     queue.stop();
     worker.join().unwrap();
     for result in results {

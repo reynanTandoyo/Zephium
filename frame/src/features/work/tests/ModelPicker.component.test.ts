@@ -49,6 +49,13 @@ const view = (lead: string, chosen: string | null = null, effort?: WorkModelReas
     effort,
   });
 
+/**
+ * The effort pill on the open menu's card, in the provider's pane. The bar
+ * keeps a second effort dropdown with the same name beside the chip.
+ */
+const cardEffort = (provider: string, name: string) =>
+  page.getByRole("tabpanel", { name: provider }).getByRole("button", { name });
+
 const ready = (value: boolean) => async (profile: string) => ({
   version: 1,
   profile,
@@ -330,7 +337,7 @@ test("the effort shows in a word, and opens a dropdown to set it", async () => {
   const screen = await render(ModelPicker, { profile: PROFILE, onsettings: vi.fn() });
   await screen.getByRole("button", { name: /Model: Claude Code · Sonnet, Medium effort/u }).click();
 
-  const pill = page.getByRole("button", { name: "Effort: Medium" });
+  const pill = cardEffort("Claude Code", "Effort: Medium");
   await expect.element(pill).toHaveAttribute("aria-expanded", "false");
 
   await pill.click();
@@ -351,13 +358,13 @@ test("Escape closes the open effort dropdown first, and only then closes the men
   const screen = await render(ModelPicker, { profile: PROFILE, onsettings: vi.fn() });
   const trigger = screen.getByRole("button", { name: /Model: Claude Code · Sonnet/u });
   await trigger.click();
-  await page.getByRole("button", { name: "Effort: Medium" }).click();
+  await cardEffort("Claude Code", "Effort: Medium").click();
   await expect
     .element(page.getByRole("menuitemradio", { name: "High", exact: true }))
     .toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect
-    .element(page.getByRole("button", { name: "Effort: Medium" }))
+    .element(cardEffort("Claude Code", "Effort: Medium"))
     .toHaveAttribute("aria-expanded", "false");
   await expect.element(page.getByRole("region", { name: "Claude Code · Sonnet" })).toBeVisible();
   await userEvent.keyboard("{Escape}");
@@ -479,7 +486,7 @@ test("provider thinking-level variants group under one base model with a dropdow
 
   await expect.element(page.getByRole("option", { name: "Gemini 4 Neon" })).toBeVisible();
   expect(page.getByRole("option", { name: "Gemini 4 Neon" }).elements().length).toBe(1);
-  await page.getByRole("button", { name: "Effort: Medium" }).click();
+  await cardEffort("Antigravity", "Effort: Medium").click();
   await page.getByRole("menuitemradio", { name: "High", exact: true }).click();
   expect(native.choose).toHaveBeenCalledWith(PROFILE, "lead", "antigravity/gemini-4-neon-high");
 });

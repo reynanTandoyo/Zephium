@@ -1,6 +1,7 @@
 //! Actor ownership, worker lifetime, and terminal shutdown.
 
 mod mailbox;
+mod site_media_devices;
 #[cfg(test)]
 mod tests;
 
@@ -1247,6 +1248,12 @@ fn finish_unprocessed_command(command: Command, outcome: ShutdownOutcome) {
         }
         Command::SitePermissions { reply, .. } => {
             let _ = reply.try_send(None);
+        }
+        Command::SiteMediaDevices { reply, .. } => {
+            let _ = reply.try_send(None);
+        }
+        Command::SetSiteMediaDevice { reply, .. } => {
+            let _ = reply.try_send(false);
         }
         Command::FocusedContentPolicyStatus { reply } => {
             let _ = reply.send(BlockerStatusView::unavailable());

@@ -65,7 +65,7 @@
 
   // A tab with no page yet is a different thing from a page whose site simply
   // supplies no icon, and the row should say which.
-  let fallback = $derived(tabFallbackIcon(tab.content));
+  let fallback = $derived(tabFallbackIcon(tab.content, tab.url));
   // A page the engine has let go of or frozen. The current tab is never drawn
   // this way: it is the one in front, so whatever else is said of it, it is
   // not asleep.

@@ -3,6 +3,7 @@ import { getLocale } from "$shared/i18n/runtime";
 import { formatCompactTokens } from "$shared/lib/tokens";
 import { timeOptions } from "$domain/time";
 import { TIME_ZONES, zoneLabel } from "$shared/lib/time-zones";
+import { sleepAfterHelp, sleepHelp } from "./sleep-help";
 
 /** Half-hour steps from 00:00 to 23:30 for the Calendar working hours, labelled
  *  in the chosen time format. The end list is narrowed to later times by the page. */
@@ -577,13 +578,13 @@ export const fields = {
   "performance.sleep": {
     section: "performance",
     label: m.pref_performance_sleep,
-    description: m.pref_performance_sleep_help,
+    description: sleepHelp,
     initial: true,
   },
   "performance.after": {
     section: "performance",
     label: m.pref_performance_after,
-    description: m.pref_performance_after_help,
+    description: sleepAfterHelp,
     initial: "15",
     options: [
       { value: "5", label: m.pref_performance_after_option_0 },
@@ -595,12 +596,28 @@ export const fields = {
   "performance.memory": {
     section: "performance",
     label: m.pref_performance_memory,
+    // The row shows the picked choice's own description (T-800); this summary
+    // is what settings search matches and lists.
     description: m.pref_performance_memory_help,
     initial: "balanced",
+    // Each description states what the choice does natively
+    // (zephium-app shell/view_lifecycle.rs, `apply_setting`).
     options: [
-      { value: "balanced", label: m.pref_performance_memory_option_0 },
-      { value: "save-memory", label: m.pref_performance_memory_option_1 },
-      { value: "keep-ready", label: m.pref_performance_memory_option_2 },
+      {
+        value: "balanced",
+        label: m.pref_performance_memory_option_0,
+        description: m.pref_performance_memory_option_0_help,
+      },
+      {
+        value: "save-memory",
+        label: m.pref_performance_memory_option_1,
+        description: m.pref_performance_memory_option_1_help,
+      },
+      {
+        value: "keep-ready",
+        label: m.pref_performance_memory_option_2,
+        description: m.pref_performance_memory_option_2_help,
+      },
     ],
   },
   "performance.exceptions": {
@@ -670,6 +687,21 @@ export const fields = {
     label: m.ask2_settings_autosend,
     description: m.ask2_settings_autosend_desc,
     initial: false,
+  },
+  // Ask Zephium's own text size (T-805): the app's Interface size, or one of
+  // its steps (the same list as `fonts.FONT_SIZES` and Rust's INTERFACE_SIZES).
+  "assist.font-size": {
+    section: "ai",
+    label: m.ask2_settings_text_size,
+    description: m.ask2_settings_text_size_desc,
+    initial: "app",
+    options: [
+      { value: "app", label: m.ask2_text_size_app },
+      ...["12", "13", "14", "15", "16", "17", "18"].map((size) => ({
+        value: size,
+        label: () => size,
+      })),
+    ],
   },
   "ai.enabled": {
     section: "features",

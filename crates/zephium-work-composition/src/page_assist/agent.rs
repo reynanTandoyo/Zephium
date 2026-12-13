@@ -854,6 +854,7 @@ async fn body(reply: &Reply) -> End {
         &reply.conversation,
         model_app(model.entry.model.provider),
         model.entry.model.model.clone(),
+        model.entry.context_window,
     );
     reply.note(format_args!(
         "start model={} effort={:?} tools={} attachments={} suggestion={:?}",

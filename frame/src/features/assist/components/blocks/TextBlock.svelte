@@ -99,7 +99,10 @@
     {#if node.kind === "paragraph"}<p>{@render inline(node.children)}</p>
     {:else if node.kind === "heading"}<p class="heading">{@render inline(node.children)}</p>
     {:else if node.kind === "list"}
-      {#if node.ordered}<ol start={node.start}>
+      {#if node.ordered}<ol
+          start={node.start}
+          style:--marker-digits={String(node.start + node.items.length - 1).length}
+        >
           {#each node.items as item, at (at)}<li>{@render blocks(item)}</li>{/each}
         </ol>
       {:else}<ul>
@@ -169,9 +172,21 @@
     margin-block-start: 0;
   }
 
-  ul,
-  ol {
+  /* The app's Tailwind preflight strips list markers (`ol, ul { list-style: none }`
+     in its base layer); an answer's lists keep their numbers and bullets. */
+  ul {
     padding-inline-start: 18px;
+    list-style: disc outside;
+  }
+
+  li :global(ul) {
+    list-style-type: circle;
+  }
+
+  /* Room for the widest number, so "40." is not pushed out of the column. */
+  ol {
+    padding-inline-start: calc(var(--marker-digits, 1) * 1ch + 11px);
+    list-style: decimal outside;
   }
 
   li {

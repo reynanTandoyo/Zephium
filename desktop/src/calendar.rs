@@ -601,6 +601,40 @@ pub(crate) async fn calendar_add_account(
     Ok(account)
 }
 
+/// Replaces the password of a CalDAV account (T-779). The server must
+/// accept it before it replaces the one in the OS vault; the account, its
+/// calendars and their stored events stay. Events load again in the
+/// background and `zephium:calendar-changed` follows. The password is never
+/// logged.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn calendar_update_caldav_password(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    account: String,
+    password: String,
+) -> Result<CalendarAccountV1, CalendarError> {
+    let service = service(&app, &caller, "calendar_update_caldav_password")?;
+    let password = Secret::new(password);
+    if !caldav_password_input_ok(&account, &password) {
+        return Err(CalendarError::InvalidInput);
+    }
+    let account = service.update_caldav_password(&account, password).await?;
+    changed(&app);
+    tauri::async_runtime::spawn(async move {
+        service.sync_all().await;
+        changed(&app);
+    });
+    Ok(account)
+}
+
+/// An account id the vault takes and a password within bounds.
+fn caldav_password_input_ok(account: &str, password: &Secret) -> bool {
+    zephium_calendar::store::vault_target(account).is_ok()
+        && !password.expose().is_empty()
+        && password.expose().len() <= zephium_calendar::service::MAX_PASSWORD_BYTES
+}
+
 /// Adds a Google Calendar or Microsoft 365 account from a finished
 /// `oauth_sign_in` (the grant handle it returned; the sign-in must have asked
 /// for the calendar purpose). The handle is consumed: the refresh token goes
@@ -625,6 +659,42 @@ pub(crate) async fn calendar_add_oauth_account(
         changed(&app);
     });
     Ok(account)
+}
+
+/// Signs a Google Calendar or Microsoft 365 account that exists in again
+/// (T-779) from a finished `oauth_sign_in_again` (or `oauth_sign_in`) that
+/// asked for the calendar purpose. The handle's calendar share is consumed;
+/// a grant of another provider or another address is refused. Events load
+/// again in the background and `zephium:calendar-changed` follows.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn calendar_sign_in_again(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    account: String,
+    grant: String,
+) -> Result<CalendarAccountV1, CalendarError> {
+    let service = service(&app, &caller, "calendar_sign_in_again")?;
+    let grant = crate::oauth::take_grant_for(&grant, zephium_oauth::provider::Purpose::Calendar)
+        .ok_or(CalendarError::InvalidInput)?;
+    let account = service.sign_in_again(&account, &grant).await?;
+    changed(&app);
+    tauri::async_runtime::spawn(async move {
+        service.sync_all().await;
+        changed(&app);
+    });
+    Ok(account)
+}
+
+/// The accounts whose server refused the sign-in on the last refresh or
+/// change (T-779): they need a new sign-in. Ids only.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn calendar_sign_in_failed(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+) -> Result<Vec<String>, CalendarError> {
+    Ok(service(&app, &caller, "calendar_sign_in_failed")?.sign_in_failed())
 }
 
 /// Adds a read-only calendar from an `https://` or `webcal://` address.
@@ -1395,6 +1465,28 @@ mod invitation_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_caldav_password_needs_a_vault_id_and_a_bounded_password() {
+        let secret = |text: &str| Secret::new(text.to_owned());
+        let limit = zephium_calendar::service::MAX_PASSWORD_BYTES;
+        assert!(caldav_password_input_ok("abc123", &secret("hunter2")));
+        assert!(caldav_password_input_ok(
+            "abc123",
+            &secret(&"x".repeat(limit))
+        ));
+        assert!(!caldav_password_input_ok("abc123", &secret("")));
+        assert!(!caldav_password_input_ok(
+            "abc123",
+            &secret(&"x".repeat(limit + 1))
+        ));
+        assert!(!caldav_password_input_ok("", &secret("hunter2")));
+        assert!(!caldav_password_input_ok("../other", &secret("hunter2")));
+        assert!(!caldav_password_input_ok(
+            &"a".repeat(65),
+            &secret("hunter2")
+        ));
+    }
 
     fn reminder(key: &str) -> Reminder {
         Reminder {

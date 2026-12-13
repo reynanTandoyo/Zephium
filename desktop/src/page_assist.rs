@@ -1155,6 +1155,7 @@ mod product {
                     model: label.model,
                     pinned: label.pinned,
                     title: label.title,
+                    archived: label.archived,
                 })
                 .collect()
         }
@@ -1171,6 +1172,16 @@ mod product {
             self.0
                 .with_assist_meta(move |conn| {
                     zephium_store::assist_meta::set_pinned(conn, &key, &chat, pinned)
+                        .unwrap_or(false)
+                })
+                .unwrap_or(false)
+        }
+        fn archive(&self, profile: &ProfileId, chat: &str, archived: bool) -> bool {
+            let key = profile.to_string();
+            let chat = chat.to_owned();
+            self.0
+                .with_assist_meta(move |conn| {
+                    zephium_store::assist_meta::set_archived(conn, &key, &chat, archived)
                         .unwrap_or(false)
                 })
                 .unwrap_or(false)
@@ -1522,6 +1533,29 @@ mod product {
             assert!(!labels.pin(&profile, "bad id", true));
             labels.forget(&profile, "c1-1");
             assert!(labels.meta(&profile, &ids).is_empty());
+        }
+
+        #[test]
+        fn chat_labels_archive_survives_reopening_the_store() {
+            let dir = tempfile::tempdir().unwrap();
+            let profile = ProfileId::generate();
+            let ids = vec!["c1-1".to_owned()];
+            {
+                let store = Arc::new(zephium_store::SqliteStore::open(dir.path()).unwrap());
+                let labels = ChatLabels(store);
+                labels.record(&profile, "c1-1", "claude_code", "sonnet");
+                assert!(!labels.meta(&profile, &ids)[0].archived);
+                assert!(labels.archive(&profile, "c1-1", true));
+                assert!(!labels.archive(&profile, "bad id", true));
+            }
+            // A restart reads the flag back from fork.sqlite.
+            let store = Arc::new(zephium_store::SqliteStore::open(dir.path()).unwrap());
+            let labels = ChatLabels(store);
+            let found = labels.meta(&profile, &ids);
+            assert!(found[0].archived);
+            assert_eq!(found[0].app, "claude_code");
+            assert!(labels.archive(&profile, "c1-1", false));
+            assert!(!labels.meta(&profile, &ids)[0].archived);
         }
     }
 }
@@ -1962,6 +1996,29 @@ pub(crate) async fn page_assist_pin(
             &conversation,
         )
         && with_service!(false, |service| service.pin(&space, &conversation, pinned))
+}
+
+/// Archives or unarchives a saved conversation (T-792). Archiving closes its
+/// tab; it stays in History under Archived until unarchived or deleted.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn page_assist_archive(
+    caller: WebviewWindow,
+    space: String,
+    conversation: String,
+    archived: bool,
+) -> bool {
+    allowed(&caller, "page_assist_archive")
+        && history_edit_admitted(
+            crate::private_window::private_in_front(),
+            &space,
+            &conversation,
+        )
+        && with_service!(false, |service| service.archive(
+            &space,
+            &conversation,
+            archived
+        ))
 }
 
 /// The person picks an element on the tab; resolves when they pick or cancel.

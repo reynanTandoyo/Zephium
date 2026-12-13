@@ -1,7 +1,8 @@
 //! Fork-owned (T-436): the labels of a saved Ask Zephium conversation that the
 //! upstream `chats` table does not hold: the AI app and model that answered, a
 //! pin and a custom title. They live in `assist_chat_meta` in `fork.sqlite`
-//! (`FORK_META` v6), keyed by profile and chat id.
+//! (`FORK_META` v6), keyed by profile and chat id. The archived flag (T-792)
+//! joined them in `FORK_META` v13.
 //!
 //! Plain functions on a `Connection`, like the mail cache: every input is
 //! bounded here, a refused input returns `false` or an empty answer and changes
@@ -35,6 +36,9 @@ pub struct AssistChatMeta {
     pub pinned: bool,
     /// The person's own title; empty keeps the title made from the first message.
     pub title: String,
+    /// Archived (T-792): out of the history lists and the open chat tabs,
+    /// listed under Archived until it is unarchived or deleted.
+    pub archived: bool,
 }
 
 fn valid_profile(profile: &str) -> bool {
@@ -91,6 +95,25 @@ pub fn set_pinned(conn: &Connection, profile: &str, chat: &str, pinned: bool) ->
     Ok(true)
 }
 
+/// Archives or unarchives a conversation (T-792). False when an input is out
+/// of bounds.
+pub fn set_archived(
+    conn: &Connection,
+    profile: &str,
+    chat: &str,
+    archived: bool,
+) -> CacheResult<bool> {
+    if !valid_profile(profile) || !valid_chat(chat) {
+        return Ok(false);
+    }
+    conn.prepare_cached(
+        "INSERT INTO assist_chat_meta(profile_id, chat_id, archived) VALUES (?1, ?2, ?3)
+         ON CONFLICT(profile_id, chat_id) DO UPDATE SET archived = excluded.archived",
+    )?
+    .execute(params![profile, chat, i64::from(archived)])?;
+    Ok(true)
+}
+
 /// Sets the person's own title (empty clears it). False when an input is out
 /// of bounds or the title holds a control character.
 pub fn set_title(conn: &Connection, profile: &str, chat: &str, title: &str) -> CacheResult<bool> {
@@ -129,7 +152,7 @@ pub fn meta_for(
         return Ok(Vec::new());
     }
     let mut query = conn.prepare_cached(
-        "SELECT app, model, pinned, title FROM assist_chat_meta
+        "SELECT app, model, pinned, title, archived FROM assist_chat_meta
          WHERE profile_id = ?1 AND chat_id = ?2",
     )?;
     let mut found = Vec::with_capacity(ids.len());
@@ -141,6 +164,7 @@ pub fn meta_for(
                 model: row.get(1)?,
                 pinned: row.get::<_, i64>(2)? == 1,
                 title: row.get(3)?,
+                archived: row.get::<_, i64>(4)? == 1,
             })
         });
         match row {
@@ -228,6 +252,71 @@ mod tests {
         );
         assert!(meta.pinned);
         assert_eq!(meta.title, "Pricing");
+    }
+
+    #[test]
+    fn archive_toggles_and_keeps_the_other_labels() {
+        let conn = store();
+        upsert_meta(&conn, "p1", "c1", "claude_code", "sonnet").unwrap();
+        set_pinned(&conn, "p1", "c1", true).unwrap();
+        set_title(&conn, "p1", "c1", "Pricing").unwrap();
+        assert!(!meta_for(&conn, "p1", &ids(&["c1"])).unwrap()[0].archived);
+        assert!(set_archived(&conn, "p1", "c1", true).unwrap());
+        let meta = &meta_for(&conn, "p1", &ids(&["c1"])).unwrap()[0];
+        assert!(meta.archived);
+        assert!(meta.pinned);
+        assert_eq!(meta.title, "Pricing");
+        assert_eq!(meta.app, "claude_code");
+        // A new answer records the app and keeps the archive flag.
+        upsert_meta(&conn, "p1", "c1", "antigravity", "gemini").unwrap();
+        assert!(meta_for(&conn, "p1", &ids(&["c1"])).unwrap()[0].archived);
+        assert!(set_archived(&conn, "p1", "c1", false).unwrap());
+        assert!(!meta_for(&conn, "p1", &ids(&["c1"])).unwrap()[0].archived);
+        // A chat with no labels yet gets a row of its own.
+        assert!(set_archived(&conn, "p1", "c2", true).unwrap());
+        assert!(meta_for(&conn, "p1", &ids(&["c2"])).unwrap()[0].archived);
+        // Another profile's chat of the same id stays as it was.
+        upsert_meta(&conn, "p2", "c2", "a", "m").unwrap();
+        assert!(!meta_for(&conn, "p2", &ids(&["c2"])).unwrap()[0].archived);
+    }
+
+    #[test]
+    fn archive_refuses_out_of_bounds_input_and_changes_nothing() {
+        let conn = store();
+        assert!(!set_archived(&conn, "", "c1", true).unwrap());
+        assert!(!set_archived(&conn, &"p".repeat(65), "c1", true).unwrap());
+        assert!(!set_archived(&conn, "p1", "", true).unwrap());
+        assert!(!set_archived(&conn, "p1", "bad id", true).unwrap());
+        assert!(!set_archived(&conn, "p1", &"c".repeat(41), true).unwrap());
+        let count: i64 = conn
+            .query_row("SELECT count(*) FROM assist_chat_meta", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+        // The column itself refuses anything but 0 and 1.
+        assert!(conn
+            .execute(
+                "INSERT INTO assist_chat_meta(profile_id, chat_id, archived) VALUES ('p1', 'c1', 2)",
+                [],
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn the_migration_from_version_twelve_keeps_labels_and_starts_unarchived() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply(&mut conn, &FORK_META[..12]).unwrap();
+        conn.execute(
+            "INSERT INTO assist_chat_meta(profile_id, chat_id, app, model, pinned, title)
+             VALUES ('p1', 'c1', 'claude_code', 'sonnet', 1, 'Plan')",
+            [],
+        )
+        .unwrap();
+        apply(&mut conn, FORK_META).unwrap();
+        let meta = &meta_for(&conn, "p1", &ids(&["c1"])).unwrap()[0];
+        assert_eq!(meta.title, "Plan");
+        assert!(meta.pinned);
+        assert!(!meta.archived);
+        assert!(set_archived(&conn, "p1", "c1", true).unwrap());
     }
 
     #[test]

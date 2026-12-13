@@ -250,6 +250,9 @@ impl Shell {
         self.app_link_sites.remove(&profile);
         self.popup_sites.remove(&profile);
         self.download_sites.remove(&profile);
+        if self.media_device_sites.remove(&profile).is_some() {
+            self.engine.set_media_device_sites(profile, Vec::new());
+        }
         self.extension_browser_surfaces.retire_profile(profile);
         self.extension_actions.retire_profile(profile);
         // Retire compiler admission and erase any callback result before the
