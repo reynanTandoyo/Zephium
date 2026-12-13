@@ -596,6 +596,29 @@ test("dismissing an unedited address does not carry it into the next launcher se
   expect(native.search.mock.calls.at(-1)?.[0]).toBe("");
 });
 
+test("an unedited address is not offered as a task", async () => {
+  const onCapture = vi.fn(async (text: string) => text);
+  const screen = await render(LauncherPanel, {
+    props: {
+      context: {
+        ...context,
+        seed: "https://example.com/",
+        seed_tab: "tab-1",
+      },
+      destinations,
+      onCapture,
+    },
+  });
+  await vi.waitFor(() => expect(native.search).toHaveBeenCalled());
+  await reply("https://example.com/", [visit("Example", "https://example.com/")]);
+  // The address is what the launcher opened on, not something typed, so
+  // neither its row nor Option+Enter may turn it into a task.
+  await expect.element(screen.getByRole("option", { name: /to Tasks/u })).not.toBeInTheDocument();
+  await userEvent.keyboard("{Alt>}{Enter}{/Alt}");
+  await new Promise((done) => setTimeout(done, 50));
+  expect(onCapture).not.toHaveBeenCalled();
+});
+
 test("switching profiles clears any resumed query and home list from the previous profile", async () => {
   const tab: SearchResult = {
     kind: "tab",
@@ -885,6 +908,40 @@ test("the sheet stops where a short display lets the window stop", async () => {
   } finally {
     available.mockRestore();
   }
+});
+
+test("a completion the hidden current-page row offered is not put in the field", async () => {
+  // Editing a page's address hides that page's own row, but native still
+  // completes a host from it. The field would then read a destination the
+  // list cannot open, and Enter would run the first row instead.
+  const screen = await render(LauncherPanel, {
+    props: {
+      context: { ...context, seed: "https://notion.so/", seed_tab: "tab-1" },
+      destinations,
+    },
+  });
+  const input = screen.getByRole("combobox");
+  await input.fill("not");
+  const owner = await reply(
+    "not",
+    [
+      search("not"),
+      {
+        kind: "tab",
+        title: "Notion",
+        detail: "notion.so",
+        icon: null,
+        action: { type: "ActivateTab", id: "tab-1" },
+      },
+    ],
+    "notion.so",
+  );
+  // Nothing on screen leads to notion.so, so the field must not read it.
+  await expect.element(input).toHaveValue("not");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() =>
+    expect(native.run).toHaveBeenCalledExactlyOnceWith(search("not").action, owner, false),
+  );
 });
 
 test("launcher exposes the prefix shortcut and clears it with empty Backspace", async () => {

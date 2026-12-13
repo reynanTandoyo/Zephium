@@ -302,6 +302,18 @@ test("Escape puts the space back as it was", async () => {
   await expect.element(screen.getByRole("menuitemradio").first()).toBeVisible();
 });
 
+test("stepping back from the editor returns focus to its row", async () => {
+  const screen = await mount();
+  await screen.getByRole("button", { name: "Spaces — Home" }).click();
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "Studio" }), {
+    button: "right",
+  });
+  await expect.element(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  // The editor gave up the focus it took: the row that opened it takes it back.
+  await expect.element(screen.getByRole("menuitemradio", { name: "Studio" })).toHaveFocus();
+});
+
 test("an IME Escape leaves the space editor open", async () => {
   const screen = await mount();
   await screen.getByRole("button", { name: "Spaces — Home" }).click();
@@ -324,6 +336,19 @@ test("an IME Escape leaves the space editor open", async () => {
 
   await userEvent.keyboard("{Escape}");
   await expect.element(screen.getByRole("menuitemradio", { name: "Studio" })).toBeVisible();
+});
+
+test("a space deleted under its editor closes the flow and gives focus back", async () => {
+  const screen = await mount();
+  await screen.getByRole("button", { name: "Spaces — Home" }).click();
+  await screen.getByRole("button", { name: "Edit Studio" }).click();
+  await expect.element(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Studio");
+  // Another surface deleted the space being edited: the editor has no space
+  // left to save to, so the flow leaves and the chip takes the focus back.
+  project({ spaces: [HOME], active_space_id: "home" });
+  const chip = screen.getByRole("button", { name: "Spaces — Home" });
+  await expect.element(chip).toHaveFocus();
+  await expect.element(chip).toHaveAttribute("aria-expanded", "false");
 });
 
 test("deleting asks first and says how many tabs will close", async () => {
@@ -467,25 +492,67 @@ test("a swipe the native side refuses brings the sheet back", async () => {
   await expect.poll(() => sheetOf(screen).style.transform, { timeout: 2000 }).toBe("");
 });
 
+test("an early wheel flick waits for quiet before another switch", async () => {
+  const screen = await mount();
+  const list = screen.container.querySelector<HTMLElement>(".tab-scroller")!;
+  const spaces = [HOME, STUDIO, spaceFixture("reading", "Reading")];
+  project({ spaces });
+  await frame();
+
+  let time = performance.now();
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => time);
+  const wheel = (delta: number) => {
+    time += 16;
+    swipe(list, delta, 1);
+  };
+  try {
+    [9, 12, 14].forEach(wheel);
+    expect(native.step).toHaveBeenCalledExactlyOnceWith(1);
+
+    // The stream outlasts the quiet interval while the first switch is pending.
+    for (let index = 0; index < 8; index += 1) wheel(14);
+    project({ spaces, active_space_id: "studio" });
+    await frame();
+    [14, 14, 14, 40, 40].forEach(wheel);
+    expect(native.step).toHaveBeenCalledExactlyOnceWith(1);
+
+    time += 100;
+    [9, 12, 14].forEach(wheel);
+    expect(native.step.mock.calls).toEqual([[1], [1]]);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 test("reduced motion admits only one swipe until the space arrives", async () => {
   const screen = await mount();
   const root = document.documentElement;
   const previous = root.dataset.reduceMotion;
+  const start = performance.now();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(start);
   root.dataset.reduceMotion = "true";
   try {
     const list = screen.container.querySelector<HTMLElement>(".tab-scroller")!;
-    swipe(list, 30);
-    // The wheel fallback can recognize a sharp increase as a fresh gesture.
-    swipe(list, 100);
+    swipe(list, 100, 1);
+    // Even a fresh gesture after a quiet interval must wait for the pending switch.
+    clock.mockReturnValue(start + 150);
+    swipe(list, 100, 1);
     expect(native.step).toHaveBeenCalledExactlyOnceWith(1);
     expect(sheetOf(screen).style.transform).toBe("");
 
     project({ active_space_id: "studio" });
     await frame();
-    swipe(list, -100);
+    // Arrival releases the request, but the wheel's momentum still belongs to it.
+    clock.mockReturnValue(start + 166);
+    swipe(list, -100, 1);
+    expect(native.step).toHaveBeenCalledExactlyOnceWith(1);
+
+    clock.mockReturnValue(start + 300);
+    swipe(list, -100, 1);
     expect(native.step.mock.calls).toEqual([[1], [-1]]);
     expect(sheetOf(screen).style.transform).toBe("");
   } finally {
+    clock.mockRestore();
     if (previous === undefined) delete root.dataset.reduceMotion;
     else root.dataset.reduceMotion = previous;
   }
