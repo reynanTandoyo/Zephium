@@ -7,6 +7,7 @@
   import ColourForm from "$shared/ui/ColourForm";
   import IconButton from "$shared/ui/IconButton";
   import SettingsGroup from "$shared/ui/SettingsGroup";
+  import { recolour } from "../../lib/recolour";
 
   type Editing = { hex: string; mode: "rename" | "delete" } | null;
 
@@ -39,8 +40,10 @@
   }
 
   async function remove(hex: string) {
-    await colours.removeCustom(hex);
+    const target = colours.nearestDefault(hex).hex;
+    const refusal = await colours.removeCustom(hex);
     editing = null;
+    if (refusal === null) void recolour(hex, target);
     await tick();
     addButton?.focus();
   }
