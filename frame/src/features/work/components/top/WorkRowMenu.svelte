@@ -1,10 +1,8 @@
 <script lang="ts">
-  import { DropdownMenu } from "bits-ui";
   import type { Snippet } from "svelte";
-  import Icon from "$shared/ui/Icon";
+  import { ContextMenu, type MenuEntry } from "$shared/ui/Menu";
   import { Archive01Icon, ArrowReloadHorizontalIcon, PencilEdit02Icon } from "../../lib/icons";
   import * as m from "$shared/i18n/messages";
-  import "$shared/ui/Menu/popover.css";
 
   let {
     archived,
@@ -22,13 +20,25 @@
     onarchive: () => void;
     onrestore: () => void;
   } = $props();
-  let open = $state(false);
-  let point = { x: 0, y: 0 };
-  const anchor = { getBoundingClientRect: () => new DOMRect(point.x, point.y, 0, 0) };
+
+  let menu = $state<ReturnType<typeof ContextMenu> | undefined>();
+
+  const entries = $derived<MenuEntry[]>([
+    { kind: "item", id: "rename", label: m.work_rename(), icon: PencilEdit02Icon },
+    archived
+      ? { kind: "item", id: "restore", label: m.work_restore(), icon: ArrowReloadHorizontalIcon }
+      : { kind: "item", id: "archive", label: m.work_archive(), icon: Archive01Icon },
+  ]);
+
   function openAt(x: number, y: number) {
     if (disabled) return;
-    point = { x, y };
-    open = true;
+    menu?.open({ x, y });
+  }
+
+  function choose(id: string) {
+    if (id === "rename") onrename();
+    else if (id === "restore") onrestore();
+    else if (id === "archive") onarchive();
   }
 </script>
 
@@ -42,38 +52,13 @@
 >
   {@render children(openAt)}
 </div>
-<DropdownMenu.Root bind:open>
-  <DropdownMenu.Portal>
-    <DropdownMenu.Content
-      class="ui-menu"
-      customAnchor={anchor}
-      side="bottom"
-      align="start"
-      sideOffset={2}
-      collisionPadding={10}
-      onCloseAutoFocus={(event) => event.preventDefault()}
-    >
-      <DropdownMenu.Item class="ui-menu-item" onSelect={onrename}>
-        <span class="ui-menu-icon" aria-hidden="true"
-          ><Icon icon={PencilEdit02Icon} size={15} /></span
-        >{m.work_rename()}
-      </DropdownMenu.Item>
-      {#if archived}
-        <DropdownMenu.Item class="ui-menu-item" onSelect={onrestore}>
-          <span class="ui-menu-icon" aria-hidden="true"
-            ><Icon icon={ArrowReloadHorizontalIcon} size={15} /></span
-          >{m.work_restore()}
-        </DropdownMenu.Item>
-      {:else}
-        <DropdownMenu.Item class="ui-menu-item" onSelect={onarchive}>
-          <span class="ui-menu-icon" aria-hidden="true"
-            ><Icon icon={Archive01Icon} size={15} /></span
-          >{m.work_archive()}
-        </DropdownMenu.Item>
-      {/if}
-    </DropdownMenu.Content>
-  </DropdownMenu.Portal>
-</DropdownMenu.Root>
+<ContextMenu
+  bind:this={menu}
+  label={m.work_rename()}
+  {entries}
+  returnFocus={() => false}
+  onselect={choose}
+/>
 
 <style>
   .row-trigger {
