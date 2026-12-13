@@ -41,7 +41,7 @@
     /** Beside a tool the rail keeps only the current tab, and this opens the
      *  switcher onto all of them in place of the new tab row. */
     switcher?: () => void;
-    /** Work has no spaces of its own; Browse leads with them. */
+    /** Whether the rail leads with the spaces button (every caller does now). */
     spaces?: boolean;
     /** With room beside it, the spaces open as a menu that names them. */
     roomy?: boolean;

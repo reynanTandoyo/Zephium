@@ -527,13 +527,15 @@
            new list settles in where the old one was. -->
       {#key mode}<div class="sidebar-mode-body" data-arriving={modeSwitched}>
           {#if compact}
+            <!-- Mail, Calendar and Work keep the spaces at the head of their
+                 rail, and its button can fold the tab icons away (T-821). -->
             <TabRail
               entries={besideRail && !inMode ? railCurrent : railTabs}
               closable={railClosable}
               onSelect={selectTab}
               switcher={besideRail && !inMode ? openSwitcher : undefined}
-              spaces={!inMode}
               roomy={besideRail || inMode}
+              foldable={inMode}
             />
           {:else}
             <!--
