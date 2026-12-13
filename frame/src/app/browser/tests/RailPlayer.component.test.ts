@@ -47,6 +47,7 @@ function view(over: Partial<MediaPlayerView> = {}): MediaPlayerView {
     title: "Night Drive",
     artist: "Neon Coast",
     icon: null,
+    cover: null,
     duration: 200,
     position: 50,
     rate: 1,
@@ -75,6 +76,13 @@ async function rail() {
   const query = <T extends Element>(selector: string) =>
     screen.container.querySelector<T>(selector)!;
   return { screen, query };
+}
+
+/** A 64x64 cover of one colour, as native sends it. */
+function coverOf(rgba: number[]): string {
+  let binary = "";
+  for (let index = 0; index < 64 * 64; index += 1) binary += String.fromCharCode(...rgba);
+  return btoa(binary);
 }
 
 const box = (element: Element) => element.getBoundingClientRect();
@@ -181,4 +189,27 @@ test("it plays or pauses, with a ring on the keyboard", async () => {
   expect(disc.matches(":focus-visible")).toBe(true);
   expect(getComputedStyle(disc).outlineStyle).toBe("solid");
   await screen.getByRole("button", { name: "Play: Night Drive" }).click();
+});
+
+test("the rail disc paints the cover in place of the site icon and keeps its size (T-826)", async () => {
+  const { screen, query } = await rail();
+  const disc = query<HTMLElement>(".media-disc");
+  const before = box(disc);
+  expect(query(".media-disc-icon [data-media-cover]")).toBeNull();
+  emitNativeEvent(
+    "mediaPlayerChanged",
+    view({ playing: false, cover: coverOf([30, 120, 200, 255]) }),
+  );
+  await expect
+    .poll(() => screen.container.querySelector(".media-disc-icon [data-media-cover]"))
+    .not.toBeNull();
+  expect(query(".media-disc-icon [data-favicon]")).toBeNull();
+  expect(box(disc)).toEqual(before);
+  expect([box(disc).width, box(disc).height]).toEqual([36, 36]);
+  const cover = query<HTMLElement>(".media-disc-icon [data-media-cover]");
+  near(centre(cover).x, centre(disc).x);
+  near(centre(cover).y, centre(disc).y);
+  emitNativeEvent("mediaPlayerChanged", view({ playing: false, cover: null }));
+  await expect.poll(() => screen.container.querySelector("[data-media-cover]")).toBeNull();
+  expect(box(disc)).toEqual(before);
 });

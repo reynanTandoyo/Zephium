@@ -22,6 +22,7 @@ function view(overrides: Partial<MediaPlayerView> = {}): MediaPlayerView {
     title: "Night Drive",
     artist: "Neon Coast",
     icon: null,
+    cover: null,
     duration: 200,
     position: 65,
     rate: 1,
@@ -35,6 +36,13 @@ function view(overrides: Partial<MediaPlayerView> = {}): MediaPlayerView {
     can_mute: true,
     ...overrides,
   };
+}
+
+/** A 64x64 cover of one colour, as native sends it. */
+function coverOf(rgba: number[]): string {
+  let binary = "";
+  for (let index = 0; index < 64 * 64; index += 1) binary += String.fromCharCode(...rgba);
+  return btoa(binary);
 }
 
 beforeEach(async () => {
@@ -208,4 +216,34 @@ test("the card sits flush with the column's edges, which the window already inse
   const column = screen.container.getBoundingClientRect();
   expect(edges.left).toBe(column.left);
   expect(edges.right).toBe(column.right);
+});
+
+test("the cover paints in the card in place of the site icon and goes back to it (T-826)", async () => {
+  const screen = await render(MediaPlayer);
+  emitNativeEvent("mediaPlayerChanged", view({ cover: null }));
+  const card = screen.getByRole("region", { name: "Now playing" });
+  await expect.element(card).toBeInTheDocument();
+  const root = card.element() as HTMLElement;
+  expect(root.querySelector("[data-media-cover]")).toBeNull();
+  expect(root.querySelector(".media-site [data-favicon]")).not.toBeNull();
+
+  emitNativeEvent("mediaPlayerChanged", view({ cover: coverOf([200, 30, 30, 255]) }));
+  await expect.poll(() => root.querySelectorAll("[data-media-cover]").length).toBe(2);
+  const site = root.querySelector<HTMLElement>(".media-site")!;
+  expect(site.querySelector("[data-media-cover]")).not.toBeNull();
+  expect(root.querySelector(".media-ambient [data-media-cover]")).not.toBeNull();
+  expect(site.querySelector("[data-favicon]")).toBeNull();
+  // Nothing changes size when the cover arrives.
+  const { width, height } = site.getBoundingClientRect();
+  expect([width, height]).toEqual([30, 30]);
+  const canvas = site.querySelector<HTMLCanvasElement>("[data-media-cover]")!;
+  expect([canvas.width, canvas.height]).toEqual([64, 64]);
+  const pixel = canvas.getContext("2d")!.getImageData(10, 10, 1, 1).data;
+  expect([pixel[0], pixel[1], pixel[2], pixel[3]]).toEqual([200, 30, 30, 255]);
+
+  // A malformed cover is no cover: the icon stands in.
+  emitNativeEvent("mediaPlayerChanged", view({ cover: "AAAA" }));
+  await expect.poll(() => root.querySelector("[data-media-cover]")).toBeNull();
+  expect(root.querySelector(".media-site [data-favicon]")).not.toBeNull();
+  expect(site.getBoundingClientRect().width).toBe(30);
 });
