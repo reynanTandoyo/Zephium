@@ -770,6 +770,11 @@
 
   function keydown(event: KeyboardEvent) {
     if (event.defaultPrevented) return;
+    if (event.key === "Escape" && quick && !isComposing(event)) {
+      event.preventDefault();
+      closeQuick();
+      return;
+    }
     if (event.key === "Escape" && panel && !isComposing(event)) {
       event.preventDefault();
       close();
