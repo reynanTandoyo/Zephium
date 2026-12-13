@@ -906,6 +906,7 @@
             go(day);
             calendar.setView("day");
           }}
+          oncontext={openContext}
         />
       {:else if view === "year"}
         <!-- The year, the shortcut list and a calendar's look load when first shown. -->
@@ -930,7 +931,13 @@
             />{/snippet}
         </LazyView>
       {:else if view === "agenda"}
-        <AgendaList {days} events={placed} selected={selectedId} onselect={show} />
+        <AgendaList
+          {days}
+          events={placed}
+          selected={selectedId}
+          onselect={show}
+          oncontext={openContext}
+        />
       {:else}
         <TimeGrid
           {days}

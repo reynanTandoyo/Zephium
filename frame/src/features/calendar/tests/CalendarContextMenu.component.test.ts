@@ -201,3 +201,33 @@ test("right-clicking an empty slot opens New event here and Open this day (T-904
   await vi.waitFor(() => expect(calendar.view()).toBe("day"));
   screen.unmount();
 });
+
+test("month view: right-click an event bar or empty day cell opens the calendar menus (T-905)", async () => {
+  const { host, screen } = await mount("month");
+  await vi.waitFor(() => expect(host.querySelectorAll("button.bar").length).toBeGreaterThan(0));
+
+  const bar = Array.from(host.querySelectorAll<HTMLButtonElement>("button.bar")).find((b) =>
+    b.textContent?.includes("Design review"),
+  )!;
+  rightClick(bar);
+  await expect.element(page.getByRole("menuitem", { name: m.calendar_edit() })).toBeVisible();
+
+  const emptyCell = host.querySelector<HTMLElement>('.cell[data-day="2026-06-12"]')!;
+  rightClick(emptyCell);
+  await page.getByRole("menuitem", { name: m.calendar_menu_new_here() }).click();
+  await expect.element(screen.getByRole("form", { name: m.calendar_new_title() })).toBeVisible();
+  screen.unmount();
+});
+
+test("agenda view: right-click a row opens the event menu and Open shows details (T-905)", async () => {
+  const { host, screen } = await mount("agenda");
+  await vi.waitFor(() => expect(host.querySelectorAll("button.row").length).toBe(2));
+
+  const row = Array.from(host.querySelectorAll<HTMLButtonElement>("button.row")).find((b) =>
+    b.textContent?.includes("Design review"),
+  )!;
+  rightClick(row);
+  await page.getByRole("menuitem", { name: m.calendar_menu_open() }).click();
+  await expect.element(screen.getByRole("heading", { name: "Design review" })).toBeVisible();
+  screen.unmount();
+});
