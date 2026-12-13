@@ -912,12 +912,25 @@ export const commands = {
 } | null, null>(__TAURI_INVOKE("blocker_picker", { context, action })),
 	blockerRetry: (failedGeneration: string) => __TAURI_INVOKE<OperationAdmission>("blocker_retry", { failedGeneration }),
 	blockerRefreshSources: () => __TAURI_INVOKE<OperationAdmission>("blocker_refresh_sources"),
-	pdfOpenDialog: () => typedError<{
+	/**
+	 *  Fork (T-815): asks the person for a PDF on this computer and opens it in
+	 *  a reader tab of the main window. `Ok(false)` when they cancelled.
+	 */
+	pdfOpenFile: () => typedError<boolean, string>(__TAURI_INVOKE("pdf_open_file")),
+	/**
+	 *  Fork (T-812, T-815): the PDF the reader shows for a tab of the focused
+	 *  window, registered here so the reader can read it in bounded chunks and
+	 *  save it. Each call registers it afresh; the reader closes what it opened.
+	 */
+	pdfTabDocument: (tab: string) => __TAURI_INVOKE<{
 	document_id: string,
 	filename: string,
 	byte_len: number,
+	/**  Save writes without asking: the person already chose where. */
 	can_save_in_place: boolean,
-} | null, string>(__TAURI_INVOKE("pdf_open_dialog")),
+	/**  Opened in a private window: the reader keeps nothing about it. */
+	private?: boolean,
+} | null>("pdf_tab_document", { tab }),
 	pdfReadChunk: (documentId: string, offset: number, len: number) => __TAURI_INVOKE<{
 	document_id: string,
 	offset: number,
@@ -925,8 +938,16 @@ export const commands = {
 	base64: string,
 	done: boolean,
 } | null>("pdf_read_chunk", { documentId, offset, len }),
-	pdfSave: (documentId: string, base64Bytes: string) => typedError<boolean, string>(__TAURI_INVOKE("pdf_save", { documentId, base64Bytes })),
-	pdfSaveAs: (filename: string, base64Bytes: string) => typedError<boolean, string>(__TAURI_INVOKE("pdf_save_as", { filename, base64Bytes })),
+	/**
+	 *  Saves a document where the person last chose for it, asking where the
+	 *  first time. `Ok(false)` when they cancelled.
+	 */
+	pdfSave: (documentId: string) => typedError<boolean, string>(__TAURI_INVOKE("pdf_save", { documentId })),
+	/**
+	 *  Saves a copy of a document where the person chooses. `Ok(false)` when
+	 *  they cancelled.
+	 */
+	pdfSaveAs: (documentId: string) => typedError<boolean, string>(__TAURI_INVOKE("pdf_save_as", { documentId })),
 	pdfClose: (documentId: string) => __TAURI_INVOKE<boolean>("pdf_close", { documentId }),
 	pdfExtractText: (documentId: string) => __TAURI_INVOKE<{
 	document_id: string,
@@ -4341,7 +4362,10 @@ export type PdfDocumentMetaView = {
 	document_id: string,
 	filename: string,
 	byte_len: number,
+	/**  Save writes without asking: the person already chose where. */
 	can_save_in_place: boolean,
+	/**  Opened in a private window: the reader keeps nothing about it. */
+	private?: boolean,
 };
 
 export type PdfTextExtractView = {
@@ -5022,7 +5046,9 @@ export type TabChanged = TabView;
  *  Browser chrome's bounded tab renderer choice. Future extension-owned
  *  documents can add a separate variant without treating them as page URLs.
  */
-export type TabContentView = "web" | "settings" | "extensions" | "extension_owned" | "source";
+export type TabContentView = "web" | "settings" | "extensions" | "extension_owned" | "source" |
+/**  Fork (T-815): a PDF from this computer in Zephium's reader. */
+"pdf";
 
 export type TabFailure = {
 	url: string,
@@ -5162,6 +5188,12 @@ export type TabView = {
 	 *  extension's id; absent for every other page.
 	 */
 	extension_name?: string | null,
+	/**
+	 *  Fork (T-812): Zephium's PDF reader shows this tab's committed PDF in
+	 *  place of its view; the number names the document the shell holds, so
+	 *  a reload of the same address brings a fresh one.
+	 */
+	pdf?: number | null,
 };
 
 /**
