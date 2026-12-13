@@ -104,7 +104,7 @@ const rowEl = (uid: number) =>
   rows().find((row) => row.querySelector(".subject")?.textContent?.trim() === `Subject ${uid}`)!;
 const chosenSubjects = () =>
   [...document.querySelectorAll<HTMLElement>('li[aria-selected="true"] .subject')].map((el) =>
-    el.textContent?.trim(),
+    el.getAttribute("aria-label") || el.textContent?.trim(),
   );
 // The menu is named in the interface language, so the name is read when it is asked for.
 const menu = () => page.getByRole("menu", { name: m.mail_actions() });
@@ -160,6 +160,7 @@ test("a right click on a row chooses only that row and opens the message menu, a
 
   await openMenuOn(2);
   expect(chosenSubjects()).toEqual(["Subject 2"]);
+  expect(document.querySelectorAll(".ui-menu-actions .ui-menu-action")).toHaveLength(5);
   expect(frameRects()).toEqual(before);
 
   await userEvent.keyboard("{Escape}");
@@ -461,7 +462,7 @@ const folderEl = (name: string) =>
 const folderMenu = (name: string) => page.getByRole("menu", { name });
 const menuLabels = () =>
   [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((el) =>
-    el.textContent?.trim(),
+    el.getAttribute("aria-label") || el.textContent?.trim(),
   );
 const openLabels = () => page.getByRole("button", { name: m.mail_labels_group() }).click();
 const promptField = () => page.getByLabelText(m.mail_folder_prompt_name(), { exact: true });
@@ -479,8 +480,8 @@ test("a user folder's menu offers the folder actions; a system folder's menu lea
     "Mark all as read",
     "Check for new mail",
     "New folder",
-    "New subfolder",
     "Rename",
+    "New subfolder",
     "Move",
     "Delete folder",
   ]);
@@ -758,14 +759,14 @@ test("the account menu offers rename, colour, refresh, collapse, settings and re
 
   rightClick(accountHeader());
   await expect.element(accountMenu("Work")).toBeVisible();
-  // DEC-046 put rename and colour first.
+  // Quick actions on top; DEC-046 puts rename and colour first in the list.
   expect(menuLabels()).toEqual([
+    "Check for new mail",
+    "Account settings",
     "Rename account",
     "Account colour",
-    "Check for new mail",
     "Collapse Work",
     "Filter rules",
-    "Account settings",
     "Remove account",
   ]);
   await userEvent.keyboard("{Escape}");

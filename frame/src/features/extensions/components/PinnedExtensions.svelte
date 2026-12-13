@@ -1,13 +1,16 @@
 <script lang="ts">
   import { extensions } from "$domain/extensions";
   import { pageSite } from "$domain/site-data";
+  import { surface as browserPage } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import { webext } from "$domain/webext";
-  import type { ExtensionActionView } from "$shared/ipc/bindings";
+  import type { ExtensionActionView, ExtensionButtonChoice } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
+  import { IS_MAC } from "$shared/platform";
+  import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
   import ExtensionActionIcon from "./ExtensionActionIcon.svelte";
   import { holdWhilePopupOpen } from "$session/popup-hold";
-  import { openButtonMenu } from "../lib/button-menu";
+  import { actOnButtonChoice, buttonMenu, openButtonMenu } from "../lib/button-menu";
 
   // `compact` is the rail: the same buttons stacked in a column.
   let { compact = false }: { compact?: boolean } = $props();
@@ -38,6 +41,12 @@
     void extensions.invoke(profileId, tabId, action, target.getBoundingClientRect());
   }
 
+  let menu = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let menuLabel = $state("");
+  let menuActions = $state.raw<MenuAction[]>([]);
+  let menuEntries = $state.raw<MenuEntry[]>([]);
+  let menuInstall: string | null = null;
+
   function openMenu(event: MouseEvent, action: ExtensionActionView | null) {
     if (action === null) return;
     event.preventDefault();
@@ -45,7 +54,24 @@
     if (profileId === null || !(target instanceof HTMLElement)) return;
     // The page's host lets a password manager be chosen for this site (T-617).
     const site = pageSite(tabs.activeTab()?.url)?.host ?? null;
-    openButtonMenu(profileId, action, target.getBoundingClientRect(), site);
+    if (IS_MAC) {
+      openButtonMenu(profileId, action, target.getBoundingClientRect(), site);
+      return;
+    }
+    const built = buttonMenu(action, site);
+    if (!built) return;
+    menuInstall = action.runtime.install_id;
+    menuLabel = built.label;
+    menuActions = built.actions;
+    menuEntries = built.entries;
+    menu?.open(event);
+  }
+
+  function handleMenuSelect(choice: string) {
+    if (!menuInstall) return;
+    actOnButtonChoice(choice as ExtensionButtonChoice, menuInstall, () => {
+      void browserPage.open("extensions");
+    });
   }
 </script>
 
@@ -95,6 +121,15 @@
       </button>
     {/each}
   </div>
+{/if}
+{#if !IS_MAC}
+  <ContextMenu
+    bind:this={menu}
+    label={menuLabel}
+    actions={menuActions}
+    entries={menuEntries}
+    onselect={handleMenuSelect}
+  />
 {/if}
 
 <style>

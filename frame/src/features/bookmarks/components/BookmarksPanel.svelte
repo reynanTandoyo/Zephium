@@ -4,11 +4,14 @@
   import {
     ArrowLeft01Icon,
     ArrowRight01Icon,
+    ArrowRight02Icon,
     Bookmark02Icon,
     Delete02Icon,
     Folder01Icon,
     Globe02Icon,
+    Link01Icon,
     PencilEdit02Icon,
+    SquareArrowUpRightIcon,
   } from "@hugeicons/core-free-icons";
   import type { BookmarkView } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
@@ -24,6 +27,7 @@
   import FavIcon from "$shared/ui/FavIcon";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
+  import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
   import * as m from "$shared/i18n/messages";
   import { BookmarksSession } from "../lib/bookmarks-session.svelte";
   import * as compose from "../lib/compose.svelte";
@@ -44,8 +48,37 @@
     pending: boolean;
     problem: "invalid" | "failed" | null;
   } | null>(null);
-  /** The row a native menu was opened on; the menu is modal, so one at a time. */
-  let menuTarget: BookmarkView | null = null;
+  /** The row the right-click menu was opened on. */
+  let menu = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let menuTarget = $state.raw<BookmarkView | null>(null);
+  let menuKeepsFocus = false;
+  let menuLabel = $derived(menuTarget?.title || menuTarget?.url || "");
+  let menuActions = $derived.by((): MenuAction[] => {
+    if (!menuTarget) return [];
+    if (menuTarget.url === null) {
+      return [
+        { id: "rename", label: m.native_rename(), icon: PencilEdit02Icon },
+        { id: "removeFolder", label: m.native_delete_folder(), icon: Delete02Icon, danger: true },
+      ];
+    }
+    return [
+      { id: "openNewTab", label: m.native_open_in_new_tab(), icon: SquareArrowUpRightIcon },
+      { id: "copyLink", label: m.native_copy_link(), icon: Link01Icon },
+      { id: "rename", label: m.native_rename(), icon: PencilEdit02Icon },
+      { id: "remove", label: m.native_delete(), icon: Delete02Icon, danger: true },
+    ];
+  });
+  let menuEntries = $derived.by((): MenuEntry[] => {
+    if (!menuTarget) return [];
+    return [
+      {
+        kind: "item",
+        id: "open",
+        label: m.native_open(),
+        icon: menuTarget.url === null ? Folder01Icon : ArrowRight02Icon,
+      },
+    ];
+  });
   /** A link just deleted, kept long enough to put it back. */
   let deleted = $state<{
     item: { title: string; url: string; parent: string | null };
@@ -253,15 +286,15 @@
     event.preventDefault();
     if (renaming !== null) return;
     menuTarget = item;
-    void commands.bookmarkMenuPopup(event.clientX, event.clientY, item.url === null).catch(() => {
-      menuTarget = null;
-    });
+    menuKeepsFocus = false;
+    menu?.open(event);
   }
 
   function runMenu(action: string) {
     const item = menuTarget;
     menuTarget = null;
     if (!item) return;
+    menuKeepsFocus = action === "rename";
     switch (action) {
       case "open":
         if (item.url === null) void session.open(item.id);
@@ -285,6 +318,14 @@
         void remove(item);
         break;
     }
+  }
+
+  function handleMenuOpenChange(open: boolean) {
+    if (open) return;
+    const closed = menuTarget;
+    void tick().then(() => {
+      if (menuTarget === closed) menuTarget = null;
+    });
   }
 
   // Only commands that arrive while the panel is open are its own.
@@ -595,6 +636,15 @@
     ><span class="ghost-title">{carried.title}</span>
   </div>
 {/if}
+<ContextMenu
+  bind:this={menu}
+  label={menuLabel}
+  actions={menuActions}
+  entries={menuEntries}
+  returnFocus={() => !menuKeepsFocus}
+  onselect={runMenu}
+  onopenchange={handleMenuOpenChange}
+/>
 
 <style>
   .bookmarks {

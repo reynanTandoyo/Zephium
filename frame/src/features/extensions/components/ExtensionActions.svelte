@@ -1,13 +1,17 @@
 <script lang="ts">
   import { PinIcon, PinOffIcon } from "@hugeicons/core-free-icons";
   import { extensions } from "$domain/extensions";
+  import { surface as browserPage } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import { webext } from "$domain/webext";
+  import type { ExtensionButtonChoice } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
+  import { IS_MAC } from "$shared/platform";
   import Icon from "$shared/ui/Icon";
+  import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
   import ExtensionActionIcon from "./ExtensionActionIcon.svelte";
   import { holdWhilePopupOpen } from "$session/popup-hold";
-  import { openButtonMenu } from "../lib/button-menu";
+  import { actOnButtonChoice, buttonMenu, openButtonMenu } from "../lib/button-menu";
 
   let profileId = $derived(tabs.profile()?.id ?? null);
   let tabId = $derived(tabs.activeId());
@@ -34,12 +38,35 @@
     void extensions.invoke(profileId, tabId, action, anchor(target));
   }
 
+  let menu = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let menuLabel = $state("");
+  let menuActions = $state.raw<MenuAction[]>([]);
+  let menuEntries = $state.raw<MenuEntry[]>([]);
+  let menuInstall: string | null = null;
+
   function openMenu(event: MouseEvent, action: (typeof actions)[number]) {
     event.preventDefault();
     event.stopPropagation();
     const target = event.currentTarget;
     if (profileId === null || !(target instanceof HTMLElement)) return;
-    openButtonMenu(profileId, action, target.getBoundingClientRect());
+    if (IS_MAC) {
+      openButtonMenu(profileId, action, target.getBoundingClientRect());
+      return;
+    }
+    const built = buttonMenu(action);
+    if (!built) return;
+    menuInstall = action.runtime.install_id;
+    menuLabel = built.label;
+    menuActions = built.actions;
+    menuEntries = built.entries;
+    menu?.open(event);
+  }
+
+  function handleMenuSelect(choice: string) {
+    if (!menuInstall) return;
+    actOnButtonChoice(choice as ExtensionButtonChoice, menuInstall, () => {
+      void browserPage.open("extensions");
+    });
   }
 
   $effect(() => {
@@ -118,6 +145,15 @@
     </div>
   {/each}
 </div>
+{#if !IS_MAC}
+  <ContextMenu
+    bind:this={menu}
+    label={menuLabel}
+    actions={menuActions}
+    entries={menuEntries}
+    onselect={handleMenuSelect}
+  />
+{/if}
 
 <style>
   .actions {
