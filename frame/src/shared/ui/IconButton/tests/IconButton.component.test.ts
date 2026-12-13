@@ -147,3 +147,32 @@ test("shows the tooltip on a disabled button without changing the button rect", 
   expect(tip.textContent).toContain("Back");
   expect(tip.querySelector("kbd")?.textContent).toBe("B");
 });
+
+test("tip={false} keeps the accessible name but never shows a tooltip", async () => {
+  const screen = await render(IconButton, props({ keys: "Alt+Left", tip: false }));
+  const button = screen.getByRole("button", { name: "Back" }).element() as HTMLButtonElement;
+  expect(button.getAttribute("aria-label")).toBe("Back");
+  expect(button.getAttribute("title")).toBeNull();
+
+  // Hover: no tooltip after the 400ms delay has passed.
+  vi.useFakeTimers();
+  button.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+  vi.advanceTimersByTime(450);
+  const hovered = document.querySelector('[role="tooltip"]') as HTMLElement | null;
+  expect(hovered?.hidden).not.toBe(false);
+  vi.useRealTimers();
+
+  // Keyboard focus: still no tooltip.
+  await userEvent.tab();
+  expect(document.activeElement).toBe(button);
+  await new Promise((done) => setTimeout(done, 600));
+  const focused = document.querySelector('[role="tooltip"]') as HTMLElement | null;
+  expect(focused?.hidden).not.toBe(false);
+});
+
+test("tip={false} on a disabled button drops the tooltip wrapper and keeps the name", async () => {
+  const screen = await render(IconButton, props({ disabled: true, keys: "B", tip: false }));
+  const button = screen.getByRole("button", { name: "Back" }).element() as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  expect(button.closest(".icon-button-tip")).toBeNull();
+});

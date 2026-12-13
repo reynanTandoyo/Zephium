@@ -12,7 +12,7 @@
    * Ask Zephium in full (T-793): the frame the panel is drawn in when it has a
    * page of its own. The toolbar matches the other tools' pages (Back, the
    * name, Side panel); below it History stands as a column while there is
-   * room, and the chat keeps a readable lane centred in the rest.
+   * room, and the chat uses the rest, centred, up to a wide lane (T-835).
    */
   let {
     onclose,
@@ -130,10 +130,11 @@
     border-inline-end: 1px solid var(--color-hairline);
   }
 
-  /* The chat's parts read this inset to keep one readable lane, centred, while
-     the thread still scrolls from edge to edge. */
+  /* The chat's parts read this inset to use the space beside History: centred,
+     at least 16px from each edge, up to a 1400px lane (T-835). The thread
+     still scrolls from edge to edge. */
   .main {
-    --assist-inset: max(0px, calc((100cqi - 760px) / 2));
+    --assist-inset: max(16px, calc((100cqi - 1400px) / 2));
 
     position: relative;
     display: flex;

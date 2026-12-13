@@ -20,12 +20,15 @@
     onmenu,
     pending = false,
     shape = "rounded",
+    tip = true,
   }: {
     icon: IconSvgElement;
     shape?: "rounded" | "circle";
     variant?: "ghost" | "glass";
     label: string;
     keys?: string;
+    /** false: no hover or focus tooltip; the aria-label stays (T-833). */
+    tip?: boolean;
     size?: number;
     buttonSize?: number;
     active?: boolean;
@@ -113,12 +116,12 @@
   </button>
 {/snippet}
 
-{#if isDisabled}
+{#if isDisabled && tip}
   <span class="icon-button-tip" use:tooltip={{ label, keys }}>
     {@render buttonEl(false)}
   </span>
 {:else}
-  {@render buttonEl(true)}
+  {@render buttonEl(tip)}
 {/if}
 
 <style>
