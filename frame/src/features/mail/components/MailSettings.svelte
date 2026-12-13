@@ -276,11 +276,12 @@
     border-radius: var(--radius-card);
   }
 
-  /* Title and help text match every other settings row (SettingsRow). */
+  /* Titled like the Rules, Contacts and Encryption cards beside them; the
+     help text has a settings row's description size. */
   .cache h3 {
     margin: 0;
     font-size: var(--text-page-title);
-    font-weight: 500;
+    font-weight: 600;
   }
 
   .explain,
