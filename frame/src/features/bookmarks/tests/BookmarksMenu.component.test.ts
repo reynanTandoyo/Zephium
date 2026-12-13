@@ -23,7 +23,7 @@ const top = [
 const native = vi.hoisted(() => ({
   call: vi.fn(),
   open: vi.fn(async () => ({ operation_id: null, accepted: true })),
-  popup: vi.fn(async () => null),
+  popup: vi.fn(async () => true),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
