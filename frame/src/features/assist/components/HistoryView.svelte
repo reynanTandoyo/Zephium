@@ -272,6 +272,7 @@
                 icon={ArchiveArrowUpIcon}
                 size={14}
                 buttonSize={26}
+                tip={false}
                 label={m.assist_history_unarchive({ title: titleOf(entry) })}
                 onclick={() => unarchive(entry)}
               />
@@ -298,6 +299,7 @@
                 icon={Archive01Icon}
                 size={14}
                 buttonSize={26}
+                tip={false}
                 label={m.assist_history_archive({ title: titleOf(entry) })}
                 onclick={() => archive(entry)}
               />
@@ -307,6 +309,7 @@
               icon={Delete02Icon}
               size={14}
               buttonSize={26}
+              tip={false}
               label={armed
                 ? m.assist_history_delete_confirm({ title: titleOf(entry) })
                 : m.assist_history_delete({ title: titleOf(entry) })}
