@@ -99,6 +99,35 @@ const CHOOSE_JS: &str = r#"
     if (!match) return null;
     return (Number(match[1] || 0) * 60 + Number(match[2])) * 60 + Number(match[3]);
   }
+  // The cover's https address from the page's Media Session: the smallest
+  // artwork at least 128 px on its short side, else the largest declared, else
+  // the first; on a YouTube watch page without one, the video's thumbnail.
+  // Only the address leaves the page (T-826); '' on any failure.
+  function artwork(meta) {
+    try {
+      var list = meta && meta.artwork, best = null, bestSide = -1, wide = null, wideSide = -1;
+      var count = list && typeof list.length === 'number' ? Math.min(list.length, 16) : 0;
+      for (var i = 0; i < count; i++) {
+        var art = list[i];
+        if (!art || !art.src) continue;
+        var found = /(\d{1,5})x(\d{1,5})/i.exec(String(art.sizes || ''));
+        var side = found ? Math.min(Number(found[1]), Number(found[2])) : 0;
+        if (side >= 128 && (best === null || side < bestSide)) { best = art; bestSide = side; }
+        if (wide === null || side > wideSide) { wide = art; wideSide = side; }
+      }
+      var chosen = best || wide;
+      if (chosen && typeof URL === 'function') {
+        var address = new URL(String(chosen.src), document.baseURI || location.href).href;
+        if (address.indexOf('https://') === 0 && address.length <= 2048) return address;
+      }
+      var host = String(location.hostname || '');
+      if (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') {
+        var id = /[?&]v=([A-Za-z0-9_-]{11})(?:&|$)/.exec(String(location.search || ''));
+        if (id) return 'https://i.ytimg.com/vi/' + id[1] + '/mqdefault.jpg';
+      }
+    } catch (_) {}
+    return '';
+  }
   function sessionPlaying() {
     try {
       var state = navigator.mediaSession && navigator.mediaSession.playbackState;
@@ -109,7 +138,7 @@ const CHOOSE_JS: &str = r#"
 
 /// Waits for the page's media to change and answers with a JSON report
 /// `{"k": token, "m": null | {"t", "a", "d", "p", "r", "s", "w", "e", "q",
-/// "i", "n", "b", "f"}}` (see `zephium_core::media::parse_report`).
+/// "i", "n", "b", "f", "c"}}` (see `zephium_core::media::parse_report`).
 ///
 /// It answers at once when the state differs from `last` (the token of the
 /// previous answer), and otherwise on the first media event that changes it,
@@ -152,15 +181,16 @@ pub(super) const MEDIA_WATCH_JS: &str = r#"(function(last){
          (typeof el.webkitSupportsPresentationMode === 'function' &&
           el.webkitSupportsPresentationMode('picture-in-picture')));
     var item = hash(String(el.currentSrc || '').slice(0, 2048) + '\n' + title + '\n' + artist);
+    var art = artwork(meta);
     var media = {
       t: title, a: artist, d: duration, p: Number(el.currentTime) || 0,
       r: Number(el.playbackRate) || 0, s: playing ? 1 : 0,
       w: playing && el.readyState < 3 ? 1 : 0, e: el.ended ? 1 : 0,
       q: canPip ? 1 : 0, i: pip ? 1 : 0, n: item,
-      b: skipControl(false) ? 1 : 0, f: skipControl(true) ? 1 : 0
+      b: skipControl(false) ? 1 : 0, f: skipControl(true) ? 1 : 0, c: art
     };
     var state = [title, artist, duration === null ? null : Math.round(duration), media.r,
-        media.s, media.w, media.e, media.q, media.i, item, media.b, media.f];
+        media.s, media.w, media.e, media.q, media.i, item, media.b, media.f, art];
     return {k: hash(JSON.stringify(state)), m: media};
   }
   // Spotify's bar: playing while its time moves, or, once the button's label
@@ -207,13 +237,14 @@ pub(super) const MEDIA_WATCH_JS: &str = r#"(function(last){
     var title = meta ? String(meta.title || '').slice(0, 512) : '';
     var artist = meta ? String(meta.artist || '').slice(0, 512) : '';
     var item = hash('spotify\n' + title + '\n' + artist);
+    var art = artwork(meta);
     var media = {
       t: title, a: artist, d: duration !== null && duration > 0 ? duration : null,
       p: position || 0, r: 1, s: playing ? 1 : 0, w: 0, e: 0, q: 0, i: 0, n: item,
-      b: skipControl(false) ? 1 : 0, f: skipControl(true) ? 1 : 0
+      b: skipControl(false) ? 1 : 0, f: skipControl(true) ? 1 : 0, c: art
     };
     var state = [title, artist, media.d === null ? null : Math.round(media.d), 1, media.s,
-        0, 0, 0, 0, item, media.b, media.f, memo.jumps || 0];
+        0, 0, 0, 0, item, media.b, media.f, memo.jumps || 0, art];
     return {k: hash(JSON.stringify(state)), m: media};
   }
   function read() {
@@ -523,6 +554,14 @@ mod tests {
     }
 
     #[test]
+    fn the_watch_reports_artwork_from_the_shared_prelude() {
+        let script = watch_expression(None);
+        assert!(script.contains("function artwork(meta)"));
+        assert!(script.contains("c: art"));
+        assert_eq!(script.matches("c: art").count(), 2);
+    }
+
+    #[test]
     fn the_watch_resumes_only_from_a_short_hex_token() {
         assert!(watch_expression(None).ends_with("})(null)"));
         assert!(watch_expression(Some("1a2b")).ends_with("})(\"1a2b\")"));
@@ -597,6 +636,7 @@ mod tests {
             can_previous: true,
             can_next: true,
             item: "1a".into(),
+            artwork: String::new(),
         });
         zephium_core::media::MediaReport {
             token: token.into(),

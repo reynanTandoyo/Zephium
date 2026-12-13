@@ -13,7 +13,10 @@ use crate::ids::ItemId;
 
 /// Longest title or artist kept, in characters.
 pub const MAX_MEDIA_TEXT: usize = 200;
-const MAX_REPORT_BYTES: usize = 4096;
+/// Longest cover art address kept, in bytes.
+pub const MAX_ARTWORK_BYTES: usize = 2048;
+/// Two 512-character titles and a 2 KB cover address.
+const MAX_REPORT_BYTES: usize = 8192;
 /// Longest stretch of media treated as finite: a day.
 const MAX_DURATION: f64 = 86_400.0;
 
@@ -39,6 +42,8 @@ pub struct MediaSnapshot {
     /// Names what is playing, so a report that starts a different item counts
     /// as a new start.
     pub item: String,
+    /// The page's cover art address (https, at most MAX_ARTWORK_BYTES); empty when it names none.
+    pub artwork: String,
 }
 
 impl MediaSnapshot {
@@ -78,9 +83,34 @@ fn text(value: &str) -> String {
     clean.chars().take(MAX_MEDIA_TEXT).collect()
 }
 
+/// A cover art address the page named: plain https with a host and no
+/// credentials, within bounds; anything else is empty.
+fn artwork(value: &str) -> String {
+    if value.len() > MAX_ARTWORK_BYTES {
+        return String::new();
+    }
+    let Ok(url) = url::Url::parse(value) else {
+        return String::new();
+    };
+    if url.scheme() != "https"
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return String::new();
+    }
+    let address = url.to_string();
+    if address.len() <= MAX_ARTWORK_BYTES {
+        address
+    } else {
+        String::new()
+    }
+}
+
 /// Reads the page's report: `{"k": token, "m": null | {"t", "a", "d", "p",
-/// "r", "s", "w", "e", "q", "i", "n", "b", "f"}}`; `b` and `f` (previous and
-/// next) may be left out. Page script wrote it, so anything malformed is
+/// "r", "s", "w", "e", "q", "i", "n", "b", "f", "c"}}`; `b` and `f` (previous
+/// and next) and `c` (the cover art address) may be left out; an address that
+/// is not a plain https one becomes empty without refusing the report. Page script wrote it, so anything malformed is
 /// refused whole and every value is bounded.
 pub fn parse_report(json: &str) -> Option<MediaReport> {
     #[derive(serde::Deserialize)]
@@ -101,6 +131,8 @@ pub fn parse_report(json: &str) -> Option<MediaReport> {
         b: u8,
         #[serde(default)]
         f: u8,
+        #[serde(default)]
+        c: String,
     }
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -145,6 +177,7 @@ pub fn parse_report(json: &str) -> Option<MediaReport> {
                 can_previous: m.b == 1,
                 can_next: m.f == 1,
                 item: m.n,
+                artwork: artwork(&m.c),
             })
         }
     };
@@ -275,6 +308,7 @@ mod tests {
             can_previous: false,
             can_next: false,
             item: item.into(),
+            artwork: String::new(),
         }
     }
 
@@ -319,6 +353,27 @@ mod tests {
         .unwrap();
         assert_eq!(live.duration, None);
         assert!(live.waiting);
+        let covered = parse_report(
+            r#"{"k":"1","m":{"t":"","a":"","d":1,"p":0,"r":1,"s":1,"w":0,"e":0,"q":0,"i":0,"n":"2","c":"https://i.scdn.co/image/ab67"}}"#,
+        )
+        .unwrap()
+        .media
+        .unwrap();
+        assert_eq!(covered.artwork, "https://i.scdn.co/image/ab67");
+        assert_eq!(skips.artwork, "");
+        let far = "a".repeat(3000);
+        for bad in [
+            "http://x.example/a.jpg".to_owned(),
+            "https://user:pw@x.example/a.jpg".to_owned(),
+            "javascript:alert(1)".to_owned(),
+            format!("https://x.example/{far}"),
+        ] {
+            let report = parse_report(&format!(
+                r#"{{"k":"1","m":{{"t":"","a":"","d":1,"p":0,"r":1,"s":1,"w":0,"e":0,"q":0,"i":0,"n":"2","c":"{bad}"}}}}"#
+            ))
+            .unwrap_or_else(|| panic!("the report still parses: {bad}"));
+            assert_eq!(report.media.unwrap().artwork, "", "{bad}");
+        }
         let long = "x".repeat(1000);
         let titled = parse_report(&format!(
             r#"{{"k":"1","m":{{"t":"{long}","a":"","d":1e300,"p":-4,"r":99,"s":0,"w":0,"e":0,"q":0,"i":0,"n":"2"}}}}"#

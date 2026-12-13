@@ -34,6 +34,7 @@ fn media(item: &str, playing: bool) -> MediaSnapshot {
         can_previous: false,
         can_next: false,
         item: item.into(),
+        artwork: String::new(),
     }
 }
 
