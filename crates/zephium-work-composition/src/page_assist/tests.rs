@@ -1721,7 +1721,11 @@ async fn stored_redesigns_are_applied_again_after_a_restart() {
     h.service.restore_styles(&profile());
     assert_eq!(h.page.lock().applied.len(), 2);
     let log = h.notes.0.lock().unwrap().join("\n");
-    assert_eq!(log.matches("page styles: restored 1 site redesign(s)").count(), 2);
+    assert_eq!(
+        log.matches("page styles: restored 1 site redesign(s)")
+            .count(),
+        2
+    );
     assert!(!log.contains("youtube"), "{log}");
 }
 
