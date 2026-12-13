@@ -87,7 +87,7 @@ const allSections = [
   },
   {
     id: "profiles",
-    group: "app",
+    group: "profiles",
     title: m.section_profiles,
     description: m.section_profiles_description,
     icon: UserMultiple02Icon,
@@ -228,9 +228,11 @@ export const effectiveSection = (wanted: SettingsSection) => {
     offered[0]!
   );
 };
-/** Groups in navigation order. Features has no heading: it sits on top,
- *  followed by App-level settings and then Browser-specific settings (T-251). */
+/** Groups in navigation order. Profiles leads the list (T-823), then Features,
+ *  both without a heading, followed by App-level settings and then
+ *  Browser-specific settings (T-251). */
 export const groups = [
+  { id: "profiles", label: null },
   { id: "features", label: null },
   { id: "app", label: m.settings_application },
   { id: "browser", label: m.settings_browser },

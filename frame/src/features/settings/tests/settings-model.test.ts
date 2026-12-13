@@ -42,11 +42,12 @@ it("has no Account page: every section belongs to a group", async () => {
   );
 });
 
-it("groups sections as Features, App, Browser, AI, Work, Mail, Calendar and Tools with stable ids", async () => {
+it("groups sections as Profiles, Features, App, Browser, AI, Work, Mail, Calendar and Tools with stable ids", async () => {
   const { groups, sections } = await import("../lib/settings-model");
   const listed = (group: string) =>
     sections.filter((section) => section.group === group).map((section) => section.id);
   expect(groups.map((group) => group.id)).toEqual([
+    "profiles",
     "features",
     "app",
     "browser",
@@ -58,13 +59,13 @@ it("groups sections as Features, App, Browser, AI, Work, Mail, Calendar and Tool
   ]);
   expect(listed("mail")).toEqual(["mail"]);
   expect(listed("calendar")).toEqual(["calendar"]);
+  expect(listed("profiles")).toEqual(["profiles"]);
   expect(listed("features")).toEqual(["features", "notifications", "permissions", "accounts"]);
   expect(listed("app")).toEqual([
     "general",
     "appearance",
     "privacy",
     "performance",
-    "profiles",
     "shortcuts",
     "about",
   ]);
@@ -114,8 +115,9 @@ it("takes each feature's pages out of navigation and search while its switch is 
   const shown = () => shownSections().map((section) => section.id);
   const tree = () => shownGroups().map((group) => [group.id, group.items.map((item) => item.id)]);
   expect(tree()).toEqual([
+    ["profiles", ["profiles"]],
     ["features", ["features", "notifications", "permissions", "accounts"]],
-    ["app", ["general", "appearance", "privacy", "performance", "profiles", "shortcuts", "about"]],
+    ["app", ["general", "appearance", "privacy", "performance", "shortcuts", "about"]],
     ["browser", ["tabs", "newtab", "search"]],
     ["ai", ["ai", "skills", "memory", "sites"]],
     ["work", ["work", "mcp"]],
@@ -146,8 +148,9 @@ it("takes each feature's pages out of navigation and search while its switch is 
   off.add("ai");
   off.add("time");
   expect(tree()).toEqual([
+    ["profiles", ["profiles"]],
     ["features", ["features", "notifications", "permissions", "accounts"]],
-    ["app", ["general", "appearance", "privacy", "performance", "profiles", "shortcuts", "about"]],
+    ["app", ["general", "appearance", "privacy", "performance", "shortcuts", "about"]],
     ["browser", ["tabs", "newtab", "search"]],
     ["mail", ["mail"]],
     ["calendar", ["calendar"]],
@@ -170,7 +173,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
     searchSettings("notifications").some((result) => result.target === "mail.notifications"),
   ).toBe(false);
   expect(searchSettings("calendar").map((result) => result.target)).toContain("calendar.enabled");
-  expect(tree().map(([id]) => id)).toEqual(["features", "app", "browser"]);
+  expect(tree().map(([id]) => id)).toEqual(["profiles", "features", "app", "browser"]);
   expect(effectiveSection("mail").id).toBe("features");
   expect(effectiveSection("calendar").id).toBe("features");
   expect(searchSections("accounts").some((s) => s.id === "mail" || s.id === "calendar")).toBe(
@@ -181,12 +184,12 @@ it("takes each feature's pages out of navigation and search while its switch is 
   expect(effectiveSection("accounts").id).toBe("features");
   expect(searchSections("accounts").some((section) => section.id === "accounts")).toBe(false);
   off.delete("mail");
-  expect(tree().map(([id]) => id)).toEqual(["features", "app", "browser", "mail"]);
+  expect(tree().map(([id]) => id)).toEqual(["profiles", "features", "app", "browser", "mail"]);
   expect(effectiveSection("mail").id).toBe("mail");
   expect(effectiveSection("accounts").id).toBe("accounts");
   off.add("mail");
   off.delete("calendar");
-  expect(tree().map(([id]) => id)).toEqual(["features", "app", "browser", "calendar"]);
+  expect(tree().map(([id]) => id)).toEqual(["profiles", "features", "app", "browser", "calendar"]);
   off.delete("mail");
   off.add("calendar");
   vi.doUnmock("$domain/preferences");

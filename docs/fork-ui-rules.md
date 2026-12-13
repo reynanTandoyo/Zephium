@@ -43,10 +43,11 @@ person has not had to ask (DEC-023).
 ## Settings only show what is switched on
 
 The settings navigation follows the feature switches (**Settings > Features**,
-listed first). A feature that is switched off has no group, page or entry in
-the navigation and no result in settings search; switching it on brings them
-back at once. Settings are grouped by what they configure (Browser, AI, Work,
-Mail, Calendar, Tools, App), not by where they were added (DEC-023).
+listed right after Profiles, which leads the list since T-823). A feature that
+is switched off has no group, page or entry in the navigation and no result in
+settings search; switching it on brings them back at once. Settings are grouped
+by what they configure (Browser, AI, Work, Mail, Calendar, Tools, App), not by
+where they were added (DEC-023).
 
 ## Notices over the list, not before it
 
