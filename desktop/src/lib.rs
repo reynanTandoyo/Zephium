@@ -2314,6 +2314,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             menu_popup,
             add_menu_popup,
             tab_menu_popup,
+            tab_menu_run,
             bookmark_menu_popup,
             profile_menu_popup,
             sidebar_menu_popup,
@@ -6063,6 +6064,49 @@ fn tab_menu_popup(
         return false;
     };
     caller.popup_menu_at(&menu, anchor).is_ok()
+}
+
+#[tauri::command]
+#[specta::specta]
+fn tab_menu_run(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    id: String,
+    action: String,
+    capture: Option<String>,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "tab_menu_run")
+        || !bounded(&id, MAX_ITEM_ID_BYTES)
+        || !bounded(&action, MAX_COMMAND_ID_BYTES)
+    {
+        return rejected_operation();
+    }
+    let Some(item) = ItemId::parse(&id) else {
+        return rejected_operation();
+    };
+    let is_known_action = TAB_MENU_ACTION_IDS.contains(&format!("tabmenu.{action}").as_str())
+        || action
+            .strip_prefix(spaces::TAB_MENU_MOVE)
+            .is_some_and(|rest| !rest.is_empty());
+    if !is_known_action {
+        return rejected_operation();
+    }
+    let capture = match capture.as_deref() {
+        Some(navigation) => match fixed_nonzero_hex(navigation)
+            .map(zephium_core::ports::engine::NavigationPresentationId::from_raw)
+        {
+            Some(navigation) => Some(navigation),
+            None => return rejected_operation(),
+        },
+        None => None,
+    };
+    let Some(target) = app.try_state::<TabMenuTarget>() else {
+        return rejected_operation();
+    };
+    if !target.arm(item, capture) {
+        return rejected_operation();
+    }
+    execute_tab_menu_action(&app, &action)
 }
 
 #[tauri::command]
@@ -10353,6 +10397,27 @@ mod tests {
         assert!(command.contains("caller.popup_menu_at(&menu, anchor)"));
         assert!(!command.contains("cursor_position"));
         assert!(!command.contains("popup_menu(&menu)"));
+    }
+
+    #[test]
+    fn tab_menu_run_is_main_only_and_accepts_only_known_actions() {
+        let source = include_str!("lib.rs");
+        let command = source
+            .split("fn tab_menu_run(")
+            .nth(1)
+            .expect("tab menu run command")
+            .split("fn bookmark_menu_popup")
+            .next()
+            .expect("bounded tab menu run command");
+
+        assert!(command.contains(r#"CallerPolicy::Main, "tab_menu_run""#));
+        assert!(command.contains("bounded(&id, MAX_ITEM_ID_BYTES)"));
+        assert!(command.contains("bounded(&action, MAX_COMMAND_ID_BYTES)"));
+        assert!(command.contains("ItemId::parse(&id)"));
+        assert!(command.contains("TAB_MENU_ACTION_IDS"));
+        assert!(command.contains("spaces::TAB_MENU_MOVE"));
+        assert!(command.contains("target.arm(item, capture)"));
+        assert!(command.contains("execute_tab_menu_action(&app, &action)"));
     }
 
     #[test]
