@@ -30,6 +30,9 @@ fn restored_tab_matches_snapshot(old: &TabView, tab: &TabState) -> bool {
                 zephium_core::item::BrowserOwnedTab::Source
             )
         ) | (
+            zephium_ipc::TabContentView::Pdf,
+            zephium_core::item::TabContent::BrowserOwned(zephium_core::item::BrowserOwnedTab::Pdf)
+        ) | (
             zephium_ipc::TabContentView::ExtensionOwned,
             zephium_core::item::TabContent::ExtensionOwned
         )
@@ -60,6 +63,9 @@ impl Shell {
                         zephium_core::item::TabContent::BrowserOwned(
                             zephium_core::item::BrowserOwnedTab::Source,
                         ) => Some(crate::BrowserPage::Source),
+                        zephium_core::item::TabContent::BrowserOwned(
+                            zephium_core::item::BrowserOwnedTab::Pdf,
+                        ) => Some(crate::BrowserPage::Pdf),
                         zephium_core::item::TabContent::Web
                         | zephium_core::item::TabContent::ExtensionOwned => None,
                     })
@@ -180,7 +186,10 @@ impl Shell {
             return self.open_extensions_tab();
         }
         // A source tab brings its own page; nothing opens it by name.
-        if page == Some(crate::BrowserPage::Source) {
+        if matches!(
+            page,
+            Some(crate::BrowserPage::Source | crate::BrowserPage::Pdf)
+        ) {
             return operation_result(
                 OperationOutcome::Rejected,
                 OperationReason::UnsupportedCommand,

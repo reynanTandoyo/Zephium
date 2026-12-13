@@ -2061,6 +2061,15 @@ pub enum EngineEvent {
         html: String,
         truncated: bool,
     },
+    /// Fork (T-812): the main frame's current navigation received a PDF,
+    /// whose bounded bytes the engine read from the response it already has
+    /// (with the page's own cookies). `url` is the address it was fetched
+    /// from. Zephium's reader shows it once that address is committed.
+    PdfDocument {
+        id: ItemId,
+        url: String,
+        bytes: crate::pdf::PdfBytes,
+    },
     /// Where a find in `id` landed. `query` names the search it answers, so a
     /// result for text since replaced can be told apart.
     FindResult {

@@ -606,6 +606,21 @@ impl NavigationEpochTracker {
             .then(|| (current.epoch, current.target.clone()))
     }
 
+    /// Fork (T-812): the newest main-frame navigation and the address it
+    /// is going to (or has committed), in any phase.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub(crate) fn current_target(&self) -> Option<(NavigationEpoch, String)> {
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if state.revoked {
+            return None;
+        }
+        let current = state.current.as_ref()?;
+        Some((current.epoch, current.target.clone()))
+    }
+
     pub(crate) fn matches_committed_snapshot(&self, epoch: NavigationEpoch, target: &str) -> bool {
         let state = self
             .state

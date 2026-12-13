@@ -28,6 +28,8 @@ pub mod media_devices;
 pub mod navigation;
 /// Markdown notes the person owns, described by an index built from the files.
 pub mod notes;
+/// Fork (T-812): bounded PDF bytes for Zephium's own reader.
+pub mod pdf;
 pub mod permissions;
 pub mod ports;
 pub mod profiles;

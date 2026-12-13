@@ -54,6 +54,9 @@ mod platform;
 pub use platform::windows::{
     bridge_caption_keys, forget_window_caption_offset, set_window_caption_offset,
 };
+// Fork (T-812): where the PDF observer's facts go.
+#[cfg(target_os = "windows")]
+pub use platform::windows::set_pdf_diagnostics;
 #[cfg(all(feature = "agentic-browser", any(target_os = "windows", test)))]
 mod work_site_session;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -1216,6 +1219,7 @@ impl RetirementGate {
             | event @ EngineEvent::DownloadRequested { id, .. }
             | event @ EngineEvent::Captured { id, .. }
             | event @ EngineEvent::HtmlExtracted { id, .. }
+            | event @ EngineEvent::PdfDocument { id, .. }
             | event @ EngineEvent::FindResult { id, .. }
             | event @ EngineEvent::StoreButtonClicked { id, .. }
             | event @ EngineEvent::ShortcutPressed { item: id, .. } => item_token
@@ -5173,6 +5177,11 @@ mod tests {
                 id,
                 html: "<p>late</p>".into(),
                 truncated: false,
+            },
+            EngineEvent::PdfDocument {
+                id,
+                url: "https://late.invalid/late.pdf".into(),
+                bytes: zephium_core::pdf::PdfBytes::new(b"%PDF-1.7\n".to_vec()).unwrap(),
             },
             EngineEvent::SplitChanged {
                 window: 1,

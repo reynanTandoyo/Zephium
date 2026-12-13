@@ -236,6 +236,7 @@ pub fn classify_command(id: &str) -> Option<CommandRisk> {
         | "settings.clearData"
         | "page.save"
         | "page.print"
+        | "pdf.open"
         | "work.dictate"
         | "launcher.toggle" => CommandRisk::Denied,
 
@@ -319,6 +320,10 @@ pub const REGISTRY: &[CommandSpec] = &[
         Group::File,
     ),
     command("split.choose", "Split View…", Keys::NONE, Group::File),
+    // Fork (T-815): a PDF from this computer, in Zephium's own reader. Its
+    // key is Ctrl+O, which a mini window in front keeps for its own use
+    // (`mini.openInMain`); with none in front the desktop opens a PDF.
+    command("pdf.open", "Open PDF…", Keys::NONE, Group::File),
     command(
         "page.save",
         "Save Page As…",

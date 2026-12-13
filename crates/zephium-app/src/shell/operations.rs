@@ -1051,6 +1051,17 @@ impl Shell {
             Some(_) => None,
             None => self.windows.focused().and_then(|window| window.active),
         };
+        // Fork (T-812): Zephium's PDF reader answers the page keys for the
+        // document it shows; the view under it is not what the person sees.
+        if let Some(command) = super::pdf_documents::reader_command(id) {
+            if self.pdf_reader_in_front() {
+                (self.emit)(Projection::UiCommand(command.into()));
+                return operation_result(
+                    OperationOutcome::Applied,
+                    OperationReason::MutationApplied,
+                );
+            }
+        }
         match id {
             "tab.new" => self.operation_open(),
             "window.newPrivate" => self.operation_enter_private(),
