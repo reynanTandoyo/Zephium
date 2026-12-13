@@ -304,6 +304,11 @@
     } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       send();
+    } else if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+      // Enter in a one-line field (To, Cc, Bcc, Subject, the Send later
+      // day and time) must not send the message the way a form's implicit
+      // submit would; only Send or Ctrl+Enter sends.
+      event.preventDefault();
     }
   }}
 >

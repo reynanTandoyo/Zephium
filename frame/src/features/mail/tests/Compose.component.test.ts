@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
 import { mailtoInbox } from "$domain/mail";
 import { preferences } from "$domain/preferences";
@@ -120,6 +120,23 @@ test("a missing recipient or a bad address is refused before any request", async
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.element(page.getByText("Not a valid address: not-an-address")).toBeVisible();
   expect(native.send).not.toHaveBeenCalled();
+});
+
+test("Enter in the To or Subject field does not send; Ctrl+Enter does", async () => {
+  start();
+  native.send.mockResolvedValue(ok({ sent: true, saved_copy: true }));
+  render(MailPage);
+  await page.getByRole("button", { name: /New message/u }).click();
+  const to = page.getByLabelText("To", { exact: true });
+  await to.fill("ann@example.org");
+  await userEvent.keyboard("{Enter}");
+  const subject = page.getByLabelText("Subject");
+  await subject.fill("Hello");
+  await userEvent.keyboard("{Enter}");
+  expect(native.send).not.toHaveBeenCalled();
+  await expect.element(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+  await userEvent.keyboard("{Control>}{Enter}{/Control}");
+  await expect.poll(() => native.send.mock.calls.length).toBe(1);
 });
 
 test("save draft stores it through the draft command", async () => {
