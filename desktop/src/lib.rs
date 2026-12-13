@@ -141,6 +141,8 @@ mod relaunch;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 mod renderer_recovery;
 mod resource_close;
+// Fork (T-837): Zephium's own CPU, memory and GPU use.
+mod resources;
 mod search_providers;
 mod site_media_devices;
 mod spaces;
@@ -2270,6 +2272,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             pdf::pdf_save_as,
             pdf::pdf_close,
             pdf::pdf_extract_text,
+            resources::resources_sample,
+            resources::resources_stop,
             profiles_delete,
             profiles::profiles_get,
             profiles::profiles_create,
@@ -4695,11 +4699,11 @@ fn execute_command_or(
             | "tool.tasks"
             | "tool.ai"
             | "tool.time"
+            | "tool.resources"
             | "tool.history"
             | "tool.downloads"
             | "tool.bookmarks"
             | "extensions.manage"
-            | "tool.resources"
     ) {
         return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
             accepted_ui_operation()
@@ -4720,11 +4724,11 @@ fn execute_command_or(
             "notes" => Some(zephium_app::BrowserPage::Notes),
             "time" => Some(zephium_app::BrowserPage::Time),
             "ask" => Some(zephium_app::BrowserPage::Ask),
+            "resources" => Some(zephium_app::BrowserPage::Resources),
             "return" => None,
             _ => return rejected_operation(),
         };
         return app
-            "resources" => Some(zephium_app::BrowserPage::Resources),
             .try_state::<Handle>()
             .map_or_else(rejected_operation, |shell| {
                 dispatch_operation(app, &shell, Command::ShowBrowserPage(page))
@@ -7047,11 +7051,11 @@ fn build_menu(
         .item(&item("tool.notes")?)
         .item(&item("tool.tasks")?)
         .item(&item("tool.time")?)
+        .item(&item("tool.resources")?)
         .item(&item("tool.history")?)
         .item(&item("tool.downloads")?)
         .separator()
         .item(&item("browser.notes")?)
-        .item(&item("tool.resources")?)
         .item(&item("browser.tasks")?)
         .build()?;
     let help = help::build_menu(handle, &item("settings.shortcuts")?)?;
@@ -7538,11 +7542,11 @@ fn build_tools_menu(
     let notes = item("tool.notes")?;
     let tasks = item("tool.tasks")?;
     let activity = item("tool.time")?;
+    let resources = item("tool.resources")?;
     let first = PredefinedMenuItem::separator(handle)?;
     let history = item("tool.history")?;
     let downloads = item("tool.downloads")?;
     let bookmarks = item("tool.bookmarks")?;
-    let resources = item("tool.resources")?;
     let second = PredefinedMenuItem::separator(handle)?;
     // The panel is the quick way in; the full destination is its own entry, the
     // same shape as Show All History.
@@ -7577,11 +7581,11 @@ fn build_profile_menu(
     let notes = item("tool.notes")?;
     let tasks = item("tool.tasks")?;
     let time = item("tool.time")?;
+    let resources = item("tool.resources")?;
     let history = item("tool.history")?;
     let downloads = item("tool.downloads")?;
     let bookmarks = item("tool.bookmarks")?;
     let extensions = MenuItemBuilder::with_id("extensions.manage", menu_text::label("Extensions…"))
-    let resources = item("tool.resources")?;
         .build(handle)?;
     let third = PredefinedMenuItem::separator(handle)?;
     let settings = item("browser.settings")?;
@@ -7595,11 +7599,11 @@ fn build_profile_menu(
         &notes,
         &tasks,
         &time,
+        &resources,
         &history,
         &downloads,
         &bookmarks,
         &extensions,
-        &resources,
         &third,
         &settings,
         &quit,
@@ -8598,6 +8602,7 @@ fn finish_browser_setup(
     page_assist::install(app, engine.clone(), store.clone());
     #[cfg(feature = "work-product")]
     assist_sandbox::install(&data_dir, store.clone());
+    resources::install(app, engine.clone());
     mini::install(
         app,
         engine.clone(),
@@ -9919,12 +9924,12 @@ mod tests {
             "tool.notes",
             "tool.tasks",
             "tool.time",
+            "tool.resources",
             "tool.history",
             "tool.downloads",
             "browser.notes",
             "browser.tasks",
         ] {
-            "tool.resources",
             assert_eq!(menu.matches(&format!("item(\"{id}\")")).count(), 1, "{id}");
         }
     }

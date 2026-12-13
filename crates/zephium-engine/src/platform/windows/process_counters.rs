@@ -208,6 +208,11 @@ struct GpuQuery {
     memory: PDH_HCOUNTER,
 }
 
+// SAFETY: a PDH query and its counters are opaque handles that PDH lets any
+// thread use, one at a time. The sampler lives behind a mutex in the caller, so
+// no two threads use it together, and it is closed once on drop.
+unsafe impl Send for GpuQuery {}
+
 impl GpuQuery {
     /// `None` when this system has no such counters or PDH refuses them.
     fn open() -> Option<Self> {
