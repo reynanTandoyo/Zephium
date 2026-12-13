@@ -14,6 +14,7 @@
   import SentIcon from "@hugeicons/core-free-icons/SentIcon";
   import SpamIcon from "@hugeicons/core-free-icons/SpamIcon";
   import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
+  import PaintBrush01Icon from "@hugeicons/core-free-icons/PaintBrush01Icon";
   import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
   import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
   import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
@@ -24,7 +25,7 @@
   import { colours } from "$domain/colours";
   import { SwatchGrid } from "$shared/ui/SwatchPicker";
   import Icon from "$shared/ui/Icon";
-  import { ContextMenu, contextMenuTrigger, type MenuEntry } from "$shared/ui/Menu";
+  import { ContextMenu, contextMenuTrigger, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
   import { SignInAgain, type RetryResult } from "$features/accounts";
   import { splitFolders } from "../lib/folder-groups";
   import { accountMenu, folderMenu } from "../lib/menus";
@@ -233,6 +234,7 @@
 
   // The folder menu (T-365): right-click, the Menu key or Shift+F10 on a folder.
   let menu = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let menuActions = $state.raw<MenuAction[]>([]);
   let menuEntries = $state.raw<MenuEntry[]>([]);
   let menuLabel = $state("");
   let menuTarget: { account: string; folder: MailFolderV1; anchor: HTMLElement } | null = null;
@@ -242,13 +244,16 @@
     ["folder.new", "folder.new_sub", "folder.rename", "folder.delete", "folder.empty"].includes(id);
 
   /** The folder menu; Move to is a submenu of the account's user folders and the top level. */
-  function entriesFor(account: string, folder: MailFolderV1): MenuEntry[] {
+  function menuFor(account: string, folder: MailFolderV1): {
+    actions: MenuAction[];
+    entries: MenuEntry[];
+  } {
     const delimiter = folder.delimiter || "/";
     // A folder cannot move under itself or under one of its own subfolders.
     const inside = (path: string) =>
       path === folder.path || path.startsWith(folder.path + delimiter);
     const targets: MenuEntry[] = [
-      { kind: "item", id: "folder.move:", label: m.mail_folder_top_level() },
+      { kind: "item", id: "folder.move:", label: m.mail_folder_top_level(), icon: Folder01Icon },
       ...store
         .foldersOf(account)
         .filter((candidate) => candidate.role === "other" && !inside(candidate.path))
@@ -256,18 +261,23 @@
           kind: "item",
           id: `folder.move:${candidate.path}`,
           label: folderLabel(candidate),
+          icon: Folder01Icon,
         })),
     ];
-    return folderMenu({
+    const built = folderMenu({
       role: folder.role,
       protected: store.isProtected(folder),
       unread: folder.unread,
-    }).map((entry): MenuEntry => {
-      if (entry.kind === "item" && entry.id === "folder.move") {
-        return { kind: "submenu", label: entry.label, entries: targets };
-      }
-      return entry;
     });
+    return {
+      actions: built.actions,
+      entries: built.entries.map((entry): MenuEntry => {
+        if (entry.kind === "item" && entry.id === "folder.move") {
+          return { kind: "submenu", label: entry.label, icon: entry.icon, entries: targets };
+        }
+        return entry;
+      }),
+    };
   }
 
   function openFolderMenu(
@@ -279,7 +289,9 @@
     if (!anchor) return;
     menuTarget = { account, folder, anchor };
     menuLabel = folderLabel(folder);
-    menuEntries = entriesFor(account, folder);
+    const built = menuFor(account, folder);
+    menuActions = built.actions;
+    menuEntries = built.entries;
     menuKeepsFocus = false;
     menu?.open(event);
   }
@@ -295,7 +307,7 @@
   let searchMenuLabel = $state("");
   let searchTarget: string | null = null;
   const searchEntries: MenuEntry[] = [
-    { kind: "item", id: "search.remove", label: m.mail_saved_search_remove() },
+    { kind: "item", id: "search.remove", label: m.mail_saved_search_remove(), icon: Delete02Icon },
   ];
 
   function openSearchMenu(event: MouseEvent | KeyboardEvent, id: string, name: string) {
@@ -310,6 +322,7 @@
 
   // The account menu (T-366): right-click, the Menu key or Shift+F10 on an account header.
   let accountMenuRef = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let accountActions = $state.raw<MenuAction[]>([]);
   let accountEntries = $state.raw<MenuEntry[]>([]);
   let accountLabel = $state("");
   let accountTarget: { account: MailAccountV1; anchor: HTMLElement } | null = null;
@@ -321,14 +334,16 @@
     if (!anchor) return;
     accountTarget = { account, anchor };
     accountLabel = account.display_name;
+    const built = accountMenu({
+      name: account.display_name,
+      collapsed: folderFold.isCollapsed(account.id),
+    });
+    accountActions = built.actions;
     accountEntries = [
-      { kind: "item", id: "account.rename", label: m.mail_account_rename() },
-      { kind: "item", id: "account.colour", label: m.mail_account_colour() },
+      { kind: "item", id: "account.rename", label: m.mail_account_rename(), icon: PencilEdit02Icon },
+      { kind: "item", id: "account.colour", label: m.mail_account_colour(), icon: PaintBrush01Icon },
       { kind: "separator" },
-      ...accountMenu({
-        name: account.display_name,
-        collapsed: folderFold.isCollapsed(account.id),
-      }),
+      ...built.entries,
     ];
     accountKeepsFocus = false;
     accountMenuRef?.open(event);
@@ -583,6 +598,7 @@
 <ContextMenu
   bind:this={menu}
   label={menuLabel}
+  actions={menuActions}
   entries={menuEntries}
   returnFocus={() => !menuKeepsFocus}
   onselect={menuChose}
@@ -596,6 +612,7 @@
 <ContextMenu
   bind:this={accountMenuRef}
   label={accountLabel}
+  actions={accountActions}
   entries={accountEntries}
   returnFocus={() => !accountKeepsFocus}
   onselect={accountChose}
