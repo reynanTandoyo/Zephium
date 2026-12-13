@@ -1,10 +1,10 @@
 <!--
   One account in Mail's settings, as its own section (T-791, DEC-086).
 
-  The header row is always there: a drag handle to change the order (with
-  Move up and Move down in its menu for the keyboard, DEC-046), the account's
-  colour, name, address and provider, a badge while its sign-in failed, and
-  the chevron. The whole row opens and closes the section; sections start
+  The header row is always there: two small arrows to move the account one
+  place up or down (T-841; the Mail sidebar keeps its own drag, DEC-046), the
+  account's colour, name, address and provider, a badge while its sign-in
+  failed, and the chevron. The whole row opens and closes the section; sections start
   closed and stay as left for the session (ASM-015).
 
   Inside, the settings are grouped: Name and colour; Signature (plain text,
@@ -19,8 +19,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
-  import DragDropVerticalIcon from "@hugeicons/core-free-icons/DragDropVerticalIcon";
-  import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
+  import ArrowUp01Icon from "@hugeicons/core-free-icons/ArrowUp01Icon";
   import * as m from "$shared/i18n/messages";
   import type { MailAccountV1, MailSignatureFormatV1 } from "$shared/ipc/bindings";
   import { defaultDisplayName } from "$domain/account-setup";
@@ -29,12 +28,11 @@
   import Badge from "$shared/ui/Badge";
   import Button from "$shared/ui/Button";
   import ColorWell from "$shared/ui/ColorWell";
-  import Disclosure from "$shared/ui/Disclosure";
   import Field from "$shared/ui/Field";
   import Icon from "$shared/ui/Icon";
+  import IconButton from "$shared/ui/IconButton";
   import SegmentedControl from "$shared/ui/SegmentedControl";
   import TextArea from "$shared/ui/TextArea";
-  import { tooltip } from "$shared/ui/Tooltip";
   import { accountSections } from "../lib/settings-sections.svelte";
   import { reasonText } from "../lib/text";
 
@@ -43,20 +41,11 @@
     account,
     index,
     count,
-    dragging = false,
-    dropTarget = false,
-    ondragstart,
   }: {
     store: MailStore;
     account: MailAccountV1;
     index: number;
     count: number;
-    /** This section is being carried to a new place. */
-    dragging?: boolean;
-    /** A carried section would land here. */
-    dropTarget?: boolean;
-    /** The drag handle was pressed; the list follows the pointer. */
-    ondragstart?: (event: PointerEvent) => void;
   } = $props();
 
   const uid = $props.id();
@@ -84,14 +73,13 @@
     moving = true;
     await store.moveAccount(account.id, step);
     moving = false;
-    // The menu hands the focus to its trigger as it closes, but moving a
-    // section takes it out of the list for a moment, and the focus with it:
-    // the trigger takes it back unless the person put it somewhere else.
+    // The row is now one place further on: its arrow keeps the focus, or the
+    // other arrow when this one is disabled (the row reached the top or bottom).
     await tick();
-    const active = document.activeElement;
-    if (active === null || active === document.body) {
-      orderBox?.querySelector<HTMLButtonElement>(".order-trigger")?.focus();
-    }
+    const arrow = (s: number) =>
+      orderBox?.querySelector<HTMLButtonElement>(`[data-step="${s}"] button`);
+    const same = arrow(step);
+    (same && !same.disabled ? same : arrow(-step))?.focus();
   }
 
   // The form starts from the account and is the person's own until saved.
@@ -263,25 +251,31 @@
   }
 </script>
 
-<li
-  class="account"
-  data-account-id={account.id}
-  class:dragging
-  class:drop-target={dropTarget}
-  class:open
->
+<li class="account" data-account-id={account.id} data-motion-key={account.id} class:open>
   <div class="header">
     {#if count > 1}
-      <!-- Pointer only; the menu beside the chevron moves it by keyboard. -->
-      <span
-        class="handle"
-        role="presentation"
-        aria-hidden="true"
-        onpointerdown={(event) => ondragstart?.(event)}
-        use:tooltip={{ label: m.mail_settings_drag() }}
-      >
-        <Icon icon={DragDropVerticalIcon} size={16} />
-      </span>
+      <div class="order" bind:this={orderBox}>
+        <span data-step="-1">
+          <IconButton
+            icon={ArrowUp01Icon}
+            label={m.mail_settings_move_account_up({ email: account.email })}
+            size={14}
+            buttonSize={22}
+            disabled={index === 0 || moving}
+            onclick={() => void move(-1)}
+          />
+        </span>
+        <span data-step="1">
+          <IconButton
+            icon={ArrowDown01Icon}
+            label={m.mail_settings_move_account_down({ email: account.email })}
+            size={14}
+            buttonSize={22}
+            disabled={index === count - 1 || moving}
+            onclick={() => void move(1)}
+          />
+        </span>
+      </div>
     {/if}
     <h3 class="title">
       <!-- Its hit area covers the whole row (see .toggle::after). -->
@@ -302,33 +296,6 @@
         {/if}
       </button>
     </h3>
-    {#if count > 1}
-      <div class="order" bind:this={orderBox}>
-        <Disclosure
-          label={m.mail_settings_order({ email: account.email })}
-          menu
-          align="end"
-          triggerClass="order-trigger"
-          panelClass="order-menu"
-        >
-          {#snippet trigger()}<Icon icon={MoreHorizontalIcon} size={16} />{/snippet}
-          <button
-            type="button"
-            role="menuitem"
-            class="ui-menu-item order-item"
-            disabled={index === 0 || moving}
-            onclick={() => void move(-1)}>{m.mail_settings_move_up()}</button
-          >
-          <button
-            type="button"
-            role="menuitem"
-            class="ui-menu-item order-item"
-            disabled={index === count - 1 || moving}
-            onclick={() => void move(1)}>{m.mail_settings_move_down()}</button
-          >
-        </Disclosure>
-      </div>
-    {/if}
     <span class="chevron" aria-hidden="true"><Icon icon={ArrowDown01Icon} size={16} /></span>
   </div>
 
@@ -506,17 +473,6 @@
     transition: opacity var(--motion-fast) var(--ease-out);
   }
 
-  /* Carried: the section dims where it was and the place it would land is
-     marked, as in the Mail sidebar. Nothing moves until it is dropped. */
-  .account.dragging {
-    opacity: 0.6;
-  }
-
-  .account.drop-target {
-    outline: 1.5px solid var(--color-accent);
-    background: var(--color-accent-soft);
-  }
-
   /* One row, one height, open or closed: only the chevron turns. */
   .header {
     position: relative;
@@ -568,8 +524,8 @@
     outline: none;
   }
 
-  /* The whole row opens and closes the section; the handle and the order
-     menu sit above this layer and keep their own presses. */
+  /* The whole row opens and closes the section; the order arrows sit above
+     this layer and keep their own presses. */
   .toggle::after {
     content: "";
     position: absolute;
@@ -577,36 +533,19 @@
     border-radius: inherit;
   }
 
-  .handle,
+  /* Two small arrows side by side: the row keeps its height (DEC-022). */
   .order {
     position: relative;
     z-index: 1;
-  }
-
-  /* An open order menu hangs over the next sections, their handles included. */
-  .order:has(:global(.ui-disclosure-panel[data-open="true"])) {
-    z-index: 3;
-  }
-
-  .handle {
-    display: inline-grid;
+    display: inline-flex;
     flex: none;
-    place-items: center;
-    inline-size: 20px;
-    block-size: var(--control-height);
+    gap: 2px;
     margin-inline-start: -4px;
-    color: var(--color-faint);
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
+    color: var(--color-text-muted);
   }
 
-  .handle:hover {
-    color: var(--color-muted);
-  }
-
-  .account.dragging .handle {
-    cursor: grabbing;
+  .order > span {
+    display: inline-flex;
   }
 
   .dot {
@@ -643,57 +582,6 @@
   .badge {
     display: inline-flex;
     flex: none;
-  }
-
-  .order :global(.order-trigger) {
-    display: grid;
-    place-items: center;
-    inline-size: var(--control-height);
-    block-size: var(--control-height);
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-control-compact);
-    background: transparent;
-    color: var(--color-muted);
-    cursor: default;
-    outline: none;
-  }
-
-  .order :global(.order-trigger:hover),
-  .order :global(.order-trigger[data-state="open"]) {
-    background: var(--color-fill-hover);
-    color: var(--color-text);
-  }
-
-  .order :global(.order-trigger:focus-visible) {
-    outline: 2px solid var(--color-ring);
-    outline-offset: -2px;
-  }
-
-  .order :global(.ui-disclosure-panel.order-menu) {
-    inline-size: max-content;
-    min-inline-size: 160px;
-  }
-
-  .order-item {
-    inline-size: 100%;
-    border: 0;
-    background: transparent;
-    font-family: inherit;
-    text-align: start;
-    white-space: nowrap;
-  }
-
-  .order-item:disabled {
-    opacity: 0.45;
-  }
-
-  .order-item:focus-visible {
-    background: var(--row-active);
-  }
-
-  .order-item:hover:not(:disabled) {
-    background: var(--row-active);
   }
 
   /* Its turn paints it above the row's press layer: presses pass through it
@@ -899,12 +787,6 @@
 
     .body > * {
       animation: none;
-    }
-  }
-
-  @media (forced-colors: active) {
-    .account.drop-target {
-      outline-color: Highlight;
     }
   }
 </style>

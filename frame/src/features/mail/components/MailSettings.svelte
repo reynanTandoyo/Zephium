@@ -1,15 +1,18 @@
 <!--
   Mail settings: one collapsible section per account (T-791, DEC-086) with its
   display name, colour, signature, other addresses and sign-in, their order
-  (drag a section's handle, or Move up / Move down in its menu), removing one
-  after a confirmation, clearing stored mail on this device, and the keys for
-  signing and encrypting (T-712). The server is not edited here; removing and
-  adding the account again changes it.
+  (small up and down arrows on each header, T-841), removing one
+  after a confirmation, the account new messages start from, and clearing
+  stored mail on this device. Rules, contacts and encryption have their own
+  Settings pages (T-916). The server is not edited here; removing and adding
+  the account again changes it.
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
   import type { MailFailure, MailStore } from "$domain/mail";
   import { preferences } from "$domain/preferences";
+  import { ListMotion } from "$shared/lib/list-motion";
   import Button from "$shared/ui/Button";
   import Select from "$shared/ui/Select";
   import { reasonText } from "../lib/text";
@@ -33,73 +36,19 @@
     ...store.accounts.map((a) => ({ value: a.id, label: a.display_name || a.email })),
   ]);
 
-  // Dragging a section by its handle (as the Mail sidebar's headers, DEC-046):
-  // the carried section dims, the one under the pointer is marked, and the
-  // order is saved once on release. Escape or a lost pointer changes nothing.
-  let drag = $state<{ id: string; startY: number; active: boolean; over: string | null } | null>(
-    null,
-  );
+  // Moving an account slides the rows to their new places (reduced motion: at
+  // once); the order itself is saved by the store, once per move.
   let list = $state<HTMLElement | undefined>();
-  let stopDrag: (() => void) | null = null;
-  $effect(() => () => stopDrag?.());
-
-  function sectionAt(clientY: number): string | null {
-    const sections = [
-      ...(list?.querySelectorAll<HTMLElement>(":scope > li.account[data-account-id]") ?? []),
-    ];
-    if (sections.length === 0) return null;
-    for (const section of sections) {
-      const box = section.getBoundingClientRect();
-      if (clientY >= box.top && clientY <= box.bottom) return section.dataset.accountId ?? null;
-    }
-    const first = sections[0]!.getBoundingClientRect();
-    return (clientY < first.top ? sections[0]! : sections.at(-1)!).dataset.accountId ?? null;
-  }
-
-  function startDrag(event: PointerEvent, id: string) {
-    if (event.button !== 0 || store.accounts.length < 2) return;
-    // The press holds the handle: no text selection follows the pointer.
-    event.preventDefault();
-    stopDrag?.();
-    drag = { id, startY: event.clientY, active: false, over: null };
-
-    const onMove = (moveEvent: PointerEvent) => {
-      if (!drag) return;
-      if (!drag.active) {
-        if (Math.abs(moveEvent.clientY - drag.startY) < 5) return;
-        drag.active = true;
-      }
-      drag.over = sectionAt(moveEvent.clientY);
-    };
-    const finish = (commit: boolean) => {
-      cleanup();
-      const current = drag;
-      drag = null;
-      if (!commit || !current?.active || !current.over || current.over === current.id) return;
-      const to = store.accounts.findIndex((account) => account.id === current.over);
-      if (to >= 0) void store.placeAccount(current.id, to);
-    };
-    const onUp = () => finish(true);
-    const onCancel = () => finish(false);
-    const onKey = (keyEvent: KeyboardEvent) => {
-      if (keyEvent.key !== "Escape" || !drag?.active) return;
-      keyEvent.preventDefault();
-      keyEvent.stopPropagation();
-      finish(false);
-    };
-    const cleanup = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onCancel);
-      window.removeEventListener("keydown", onKey, true);
-      stopDrag = null;
-    };
-    stopDrag = cleanup;
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onCancel);
-    window.addEventListener("keydown", onKey, true);
-  }
+  const motion = new ListMotion();
+  const order = $derived(store.accounts.map((a) => a.id).join(" "));
+  $effect.pre(() => {
+    void order;
+    untrack(() => motion.capture(list));
+  });
+  $effect(() => {
+    void order;
+    untrack(() => motion.play(list));
+  });
 
   let confirmingClear = $state(false);
   let clearing = $state(false);
@@ -133,15 +82,7 @@
 
   <ul class="accounts" bind:this={list}>
     {#each store.accounts as account, index (account.id)}
-      <AccountEditor
-        {store}
-        {account}
-        {index}
-        count={store.accounts.length}
-        dragging={drag?.active === true && drag.id === account.id}
-        dropTarget={drag?.active === true && drag.over === account.id && drag.id !== account.id}
-        ondragstart={(event) => startDrag(event, account.id)}
-      />
+      <AccountEditor {store} {account} {index} count={store.accounts.length} />
     {/each}
   </ul>
 
@@ -196,19 +137,6 @@
       </div>
     {/if}
   </section>
-
-  <!-- Loaded when settings open: most people never edit rules, and it keeps Mail's first load small. -->
-  {#if store.accounts.length}
-    {#await import("./RuleEditor.svelte") then { default: RuleEditor }}
-      <RuleEditor {store} />
-    {/await}
-  {/if}
-  {#await import("./ContactsEditor.svelte") then { default: ContactsEditor }}
-    <ContactsEditor />
-  {/await}
-  {#await import("./EncryptionSettings.svelte") then { default: EncryptionSettings }}
-    <EncryptionSettings />
-  {/await}
 </section>
 
 <style>
@@ -276,8 +204,8 @@
     border-radius: var(--radius-card);
   }
 
-  /* Titled like the Rules, Contacts and Encryption cards beside them; the
-     help text has a settings row's description size. */
+  /* Cards titled like the other Settings cards; the help text has a settings
+     row's description size. */
   .cache h3 {
     margin: 0;
     font-size: var(--text-page-title);

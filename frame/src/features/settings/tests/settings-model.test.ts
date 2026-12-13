@@ -57,8 +57,19 @@ it("groups sections as Profiles, Features, App, Browser, AI, Work, Mail, Calenda
     "calendar",
     "tools",
   ]);
-  expect(listed("mail")).toEqual(["mail"]);
-  expect(listed("calendar")).toEqual(["calendar"]);
+  expect(listed("mail")).toEqual([
+    "mail",
+    "mail-general",
+    "mail-rules",
+    "mail-contacts",
+    "mail-encryption",
+  ]);
+  expect(listed("calendar")).toEqual([
+    "calendar",
+    "calendar-time",
+    "calendar-reminders",
+    "calendar-meetings",
+  ]);
   expect(listed("profiles")).toEqual(["profiles"]);
   expect(listed("features")).toEqual(["features", "notifications", "permissions", "accounts"]);
   expect(listed("app")).toEqual([
@@ -121,8 +132,8 @@ it("takes each feature's pages out of navigation and search while its switch is 
     ["browser", ["tabs", "newtab", "search"]],
     ["ai", ["ai", "skills", "memory", "sites"]],
     ["work", ["work", "mcp"]],
-    ["mail", ["mail"]],
-    ["calendar", ["calendar"]],
+    ["mail", ["mail", "mail-general", "mail-rules", "mail-contacts", "mail-encryption"]],
+    ["calendar", ["calendar", "calendar-time", "calendar-reminders", "calendar-meetings"]],
     ["tools", ["focus"]],
   ]);
 
@@ -152,8 +163,8 @@ it("takes each feature's pages out of navigation and search while its switch is 
     ["features", ["features", "notifications", "permissions", "accounts"]],
     ["app", ["general", "appearance", "privacy", "performance", "shortcuts", "about"]],
     ["browser", ["tabs", "newtab", "search"]],
-    ["mail", ["mail"]],
-    ["calendar", ["calendar"]],
+    ["mail", ["mail", "mail-general", "mail-rules", "mail-contacts", "mail-encryption"]],
+    ["calendar", ["calendar", "calendar-time", "calendar-reminders", "calendar-meetings"]],
   ]);
   expect(effectiveSection("focus").id).toBe("features");
   expect(effectiveSection("general").id).toBe("general");
@@ -164,6 +175,13 @@ it("takes each feature's pages out of navigation and search while its switch is 
   expect(searchSettings("reminder").some((result) => result.target === "calendar.reminders")).toBe(
     true,
   );
+  expect(
+    searchSettings("notifications").find((result) => result.target === "mail.notifications")
+      ?.section,
+  ).toBe("mail-general");
+  expect(
+    searchSettings("reminder").find((result) => result.target === "calendar.reminders")?.section,
+  ).toBe("calendar-reminders");
   off.add("calendar");
   off.add("mail");
   expect(searchSettings("reminder").some((result) => result.target === "calendar.reminders")).toBe(
@@ -172,9 +190,14 @@ it("takes each feature's pages out of navigation and search while its switch is 
   expect(
     searchSettings("notifications").some((result) => result.target === "mail.notifications"),
   ).toBe(false);
+  // The mail switches' own rows moved to Reading and sending (T-917).
+  expect(searchSettings("notifications").some((result) => result.section === "mail-general")).toBe(
+    false,
+  );
   expect(searchSettings("calendar").map((result) => result.target)).toContain("calendar.enabled");
   expect(tree().map(([id]) => id)).toEqual(["profiles", "features", "app", "browser"]);
   expect(effectiveSection("mail").id).toBe("features");
+  expect(effectiveSection("mail-rules").id).toBe("features");
   expect(effectiveSection("calendar").id).toBe("features");
   expect(searchSections("accounts").some((s) => s.id === "mail" || s.id === "calendar")).toBe(
     false,

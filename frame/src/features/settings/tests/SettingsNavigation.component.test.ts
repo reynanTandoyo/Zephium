@@ -74,6 +74,8 @@ const entries = (root: HTMLElement) =>
   }));
 // The pages that are always there, under Features; Accounts joins them while Mail or Calendar is on.
 const FEATURES = ["Features", "Notifications", "Permissions"];
+const MAIL = ["Mailboxes", "Reading and sending", "Rules", "Contacts", "Encryption"];
+const CALENDAR = ["Calendars", "Time zones and hours", "Reminders and invitations", "Meetings"];
 const flip = (feature: string, on: boolean) => {
   emitNativeEvent("uiCommand", `preference.${feature}.enabled=${on}`);
   flushSync();
@@ -134,13 +136,13 @@ test("each feature's pages come and go with its switch, the frame staying put", 
   await expect
     .poll(() => entries(root).map((group) => group.heading))
     .toEqual([null, null, "App", "Browser", "Mail", "Calendar"]);
-  expect(labels("Mail")).toEqual(["Mail"]);
-  expect(labels("Calendar")).toEqual(["Calendar"]);
+  expect(labels("Mail")).toEqual(MAIL);
+  expect(labels("Calendar")).toEqual(CALENDAR);
   expect(frame()).toEqual(before);
 
   flip("mail", false);
   await expect.poll(() => labels("Mail")).toBeUndefined();
-  expect(labels("Calendar")).toEqual(["Calendar"]);
+  expect(labels("Calendar")).toEqual(CALENDAR);
   // Calendar alone keeps the accounts list.
   expect(featureLabels()).toEqual([...FEATURES, "Accounts"]);
   flip("calendar", false);
@@ -150,7 +152,7 @@ test("each feature's pages come and go with its switch, the frame staying put", 
   expect(featureLabels()).toEqual(FEATURES);
   expect(frame()).toEqual(before);
   flip("mail", true);
-  await expect.poll(() => labels("Mail")).toEqual(["Mail"]);
+  await expect.poll(() => labels("Mail")).toEqual(MAIL);
   expect(featureLabels()).toEqual([...FEATURES, "Accounts"]);
   expect(frame()).toEqual(before);
   await screen.unmount();

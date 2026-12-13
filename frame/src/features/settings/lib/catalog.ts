@@ -722,7 +722,7 @@ export const fields = {
     initial: true,
   },
   "mail.notifications": {
-    section: "mail",
+    section: "mail-general",
     label: m.mail_notifications_title,
     description: m.mail_notifications_on,
     initial: true,
@@ -914,7 +914,7 @@ export const fields = {
     initial: false,
   },
   "mail.remote_images": {
-    section: "mail",
+    section: "mail-general",
     label: m.mail_remote_images_title,
     description: m.mail_remote_images_help,
     initial: "ask",
@@ -925,7 +925,7 @@ export const fields = {
     ],
   },
   "mail.undo_send": {
-    section: "mail",
+    section: "mail-general",
     label: m.mail_undo_send_title,
     description: m.mail_undo_send_help,
     initial: "5",
@@ -938,7 +938,7 @@ export const fields = {
     ],
   },
   "calendar.time_zone": {
-    section: "calendar",
+    section: "calendar-time",
     label: m.calendar_time_zone_title,
     description: m.calendar_time_zone_help,
     initial: "",
@@ -948,7 +948,7 @@ export const fields = {
     ],
   },
   "calendar.secondary_time_zone": {
-    section: "calendar",
+    section: "calendar-time",
     label: m.calendar_secondary_zone_title,
     description: m.calendar_secondary_zone_help,
     initial: "",
@@ -958,20 +958,20 @@ export const fields = {
     ],
   },
   "calendar.work_days": {
-    section: "calendar",
+    section: "calendar-time",
     label: m.calendar_work_days,
     description: m.calendar_working_hours_help,
     initial: "1,2,3,4,5",
   },
   "calendar.work_start": {
-    section: "calendar",
+    section: "calendar-time",
     label: m.calendar_work_start,
     description: m.calendar_working_hours_help,
     initial: "09:00",
     options: workTimeOptions(),
   },
   "calendar.work_end": {
-    section: "calendar",
+    section: "calendar-time",
     label: m.calendar_work_end,
     description: m.calendar_working_hours_help,
     initial: "17:00",
@@ -984,13 +984,13 @@ export const fields = {
     initial: true,
   },
   "calendar.reminders": {
-    section: "calendar",
+    section: "calendar-reminders",
     label: m.calendar_reminders_title,
     description: m.calendar_reminders_on,
     initial: true,
   },
   "calendar.default_reminder": {
-    section: "calendar",
+    section: "calendar-reminders",
     label: m.calendar_default_reminder_title,
     description: m.calendar_default_reminder_help,
     initial: "none",
@@ -1003,13 +1003,13 @@ export const fields = {
     ],
   },
   "calendar.quick_create": {
-    section: "calendar",
+    section: "calendar-time",
     label: m.calendar_quick_create_title,
     description: m.calendar_quick_create_on,
     initial: true,
   },
   "calendar.custom_days": {
-    section: "calendar",
+    section: "calendar-time",
     label: m.calendar_custom_days_title,
     description: m.calendar_custom_days_help,
     initial: "4",
@@ -1019,7 +1019,7 @@ export const fields = {
     })),
   },
   "calendar.invitation_decline": {
-    section: "calendar",
+    section: "calendar-reminders",
     label: m.calendar_invitation_decline_title,
     description: m.calendar_invitation_decline_help,
     initial: "keep",
@@ -1029,7 +1029,7 @@ export const fields = {
     ],
   },
   "calendar.invitation_cancel": {
-    section: "calendar",
+    section: "calendar-reminders",
     label: m.calendar_invitation_cancel_title,
     description: m.calendar_invitation_cancel_help,
     initial: "mark",
@@ -1039,7 +1039,7 @@ export const fields = {
     ],
   },
   "calendar.teams_join_target": {
-    section: "calendar",
+    section: "calendar-meetings",
     label: m.calendar_teams_join_title,
     description: m.calendar_teams_join_help,
     initial: "essential",
@@ -1050,7 +1050,7 @@ export const fields = {
     ],
   },
   "calendar.meeting_url": {
-    section: "calendar",
+    section: "calendar-meetings",
     label: m.calendar_meeting_url_title,
     description: m.calendar_meeting_url_help,
     initial: "",
