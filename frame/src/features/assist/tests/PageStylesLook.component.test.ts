@@ -62,9 +62,13 @@ test("a profile's page styles list by site, switch and go", async () => {
       .elementLocator(screen.container)
       .screenshot({ path: `../../../../../target/look/assist/settings-styles-${theme}.png` });
   }
-  await screen.getByRole("switch", { name: m.assist_styles_toggle({ site: "wikipedia.org" }) }).click();
+  await screen
+    .getByRole("switch", { name: m.assist_styles_toggle({ site: "wikipedia.org" }) })
+    .click();
   expect(native.toggle).toHaveBeenCalledWith("wikipedia.org", "b", true);
-  await screen.getByRole("button", { name: m.assist_styles_remove({ site: "nytimes.com" }) }).click();
+  await screen
+    .getByRole("button", { name: m.assist_styles_remove({ site: "nytimes.com" }) })
+    .click();
   expect(native.remove).toHaveBeenCalledWith("nytimes.com", "a");
   await expect.element(screen.getByText("nytimes.com", { exact: true })).not.toBeInTheDocument();
 });

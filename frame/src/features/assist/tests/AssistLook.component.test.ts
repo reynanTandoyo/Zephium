@@ -341,7 +341,9 @@ test("style: a proposal, then the applied badge with its switches", async () => 
     ),
   );
   await expect.element(screen.getByRole("button", { name: "Apply" })).toBeVisible();
-  await expect.element(screen.getByText(m.assist_style_on({ site: "ycombinator.com" }))).toBeVisible();
+  await expect
+    .element(screen.getByText(m.assist_style_on({ site: "ycombinator.com" })))
+    .toBeVisible();
   await capture(screen.container, "style");
 });
 
