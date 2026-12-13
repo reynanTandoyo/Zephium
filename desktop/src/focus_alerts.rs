@@ -261,13 +261,101 @@ mod windows {
 
     static APP_ID: OnceLock<HSTRING> = OnceLock::new();
     static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
-    static SHOWN: Mutex<super::Retained<ToastNotification>> = Mutex::new(super::Retained::new());
+    static SHOWN: Mutex<super::Retained<Shown>> = Mutex::new(super::Retained::new());
+    /// Fork (T-817): the last click handled, so the same click reported by
+    /// both the banner and the activator runs once.
+    static LAST_CLICK: Mutex<Option<(String, std::time::Instant)>> = Mutex::new(None);
+    const SAME_CLICK: std::time::Duration = std::time::Duration::from_secs(3);
+
+    /// A toast kept with what its clicks run.
+    struct Shown {
+        _toast: ToastNotification,
+        handlers: std::sync::Arc<Handlers>,
+    }
+
+    struct Handlers {
+        on_click: Option<super::OnClick>,
+        actions: Vec<super::ToastAction>,
+        snooze: Option<super::ToastSnooze>,
+    }
 
     pub fn install(app: &tauri::AppHandle) {
         if APP.set(app.clone()).is_ok() {
             // SAFETY: keeps the process MTA alive so toasts kept for their
             // click handler stay valid after the toast thread uninitializes COM.
             let _ = unsafe { CoIncrementMTAUsage() };
+            if let Some(id) = APP_ID.get() {
+                crate::toast_activator::register(&id.to_string(), from_center);
+            }
+        }
+    }
+
+    /// False when this click was already handled moments ago.
+    fn first_report(arguments: &str) -> bool {
+        let Ok(mut last) = LAST_CLICK.lock() else {
+            return true;
+        };
+        let now = std::time::Instant::now();
+        if last
+            .as_ref()
+            .is_some_and(|(seen, at)| seen == arguments && now.duration_since(*at) < SAME_CLICK)
+        {
+            return false;
+        }
+        *last = Some((arguments.to_owned(), now));
+        true
+    }
+
+    /// Runs what a click on a toast asks for: Snooze with the picked minutes,
+    /// a button, or the body.
+    fn dispatch(argument: &str, picked: Option<String>, handlers: &Handlers) {
+        if argument == super::SNOOZE_ARGUMENT {
+            // Snoozing stays in the background.
+            let minutes = handlers.snooze.as_ref().and_then(|snooze| {
+                super::snooze_minutes(snooze, picked.as_deref())
+                    .map(|minutes| (snooze.on_snooze.clone(), minutes))
+            });
+            if let Some((on_snooze, minutes)) = minutes {
+                let click: super::OnClick = std::sync::Arc::new(move |app| on_snooze(app, minutes));
+                clicked(Some(click), false);
+            }
+            return;
+        }
+        let click = super::pick_click(argument, handlers.on_click.as_ref(), &handlers.actions);
+        let quiet = super::action_index(argument)
+            .and_then(|index| handlers.actions.get(index))
+            .is_some_and(|action| action.quiet);
+        clicked(click.cloned(), !quiet);
+    }
+
+    /// Fork (T-817): a click Windows handed over through the activator, from
+    /// the notification center or a banner. The toast's handlers are found by
+    /// its tag; a toast from an earlier session has none, and a click on its
+    /// body only brings Zephium forward.
+    fn from_center(arguments: &str, inputs: Vec<(String, String)>) {
+        if !first_report(arguments) {
+            return;
+        }
+        let (argument, tag) = super::split_tag(arguments);
+        let handlers = tag.and_then(|tag| {
+            SHOWN.lock().ok().and_then(|shown| {
+                shown
+                    .items
+                    .iter()
+                    .find(|(kept, _)| kept == tag)
+                    .map(|(_, shown)| shown.handlers.clone())
+            })
+        });
+        match handlers {
+            Some(handlers) => {
+                let picked = inputs
+                    .into_iter()
+                    .find(|(key, _)| key == super::SNOOZE_INPUT)
+                    .map(|(_, value)| value);
+                dispatch(argument, picked, &handlers);
+            }
+            None if argument.is_empty() => clicked(None, true),
+            None => {}
         }
     }
 
@@ -331,10 +419,13 @@ mod windows {
             return;
         };
         let labels: Vec<&str> = actions.iter().map(|action| action.label.as_str()).collect();
-        let (tag, xml) = (
-            super::toast_tag(identifier),
-            super::toast_xml_with_actions(title, body, &labels, snooze.as_ref()),
-        );
+        let tag = super::toast_tag(identifier);
+        let xml = super::toast_xml_tagged(title, body, &labels, snooze.as_ref(), Some(&tag));
+        let handlers = std::sync::Arc::new(Handlers {
+            on_click,
+            actions,
+            snooze,
+        });
         let show = move || -> windows::core::Result<bool> {
             if !installed(app) {
                 crate::write_diagnostic(format_args!(
@@ -346,33 +437,27 @@ mod windows {
             document.LoadXml(&HSTRING::from(xml))?;
             let toast = ToastNotification::CreateToastNotification(&document)?;
             toast.SetTag(&HSTRING::from(&tag))?;
+            let on_banner = handlers.clone();
             toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
                 move |_, args| {
                     let arguments = launch_arguments(args.as_ref());
-                    if arguments == super::SNOOZE_ARGUMENT {
-                        // Snoozing stays in the background.
-                        let picked = user_input(args.as_ref(), super::SNOOZE_INPUT);
-                        let minutes = snooze.as_ref().and_then(|snooze| {
-                            super::snooze_minutes(snooze, picked.as_deref())
-                                .map(|minutes| (snooze.on_snooze.clone(), minutes))
-                        });
-                        if let Some((on_snooze, minutes)) = minutes {
-                            let click: super::OnClick =
-                                std::sync::Arc::new(move |app| on_snooze(app, minutes));
-                            clicked(Some(click), false);
-                        }
+                    if !first_report(&arguments) {
                         return Ok(());
                     }
-                    let click = super::pick_click(&arguments, on_click.as_ref(), &actions);
-                    let quiet = super::action_index(&arguments)
-                        .and_then(|index| actions.get(index))
-                        .is_some_and(|action| action.quiet);
-                    clicked(click.cloned(), !quiet);
+                    let (argument, _) = super::split_tag(&arguments);
+                    let picked = user_input(args.as_ref(), super::SNOOZE_INPUT);
+                    dispatch(argument, picked, &on_banner);
                     Ok(())
                 },
             ))?;
             if let Ok(mut kept) = SHOWN.lock() {
-                kept.keep(tag, toast.clone());
+                kept.keep(
+                    tag,
+                    Shown {
+                        _toast: toast.clone(),
+                        handlers,
+                    },
+                );
             }
             ToastNotificationManager::CreateToastNotifierWithId(app)?.Show(&toast)?;
             Ok(true)
@@ -439,12 +524,53 @@ fn toast_xml_with_action(title: &str, body: &str, action: Option<&str>) -> Strin
 /// [`action_argument`]) and, with `snooze`, a choice of minutes and a Snooze
 /// button after them. Labels are escaped text; nothing else a toast could
 /// fetch or launch is added.
-#[cfg(any(test, target_os = "windows"))]
+#[cfg(test)]
 fn toast_xml_with_actions(
     title: &str,
     body: &str,
     labels: &[&str],
     snooze: Option<&ToastSnooze>,
+) -> String {
+    toast_xml_tagged(title, body, labels, snooze, None)
+}
+
+/// Fork (T-817): what separates an argument from the toast's tag.
+#[cfg(any(test, target_os = "windows"))]
+const TAG_MARK: char = '#';
+
+/// An argument that also names its toast, so a click Windows hands over from
+/// the notification center (with no toast object) finds that toast's handlers.
+/// The tag is an opaque hash of the alert's identifier: nothing readable.
+#[cfg(any(test, target_os = "windows"))]
+fn tagged(argument: &str, tag: Option<&str>) -> String {
+    match tag {
+        Some(tag) => format!("{argument}{TAG_MARK}{tag}"),
+        None => argument.to_owned(),
+    }
+}
+
+/// The argument and the toast tag a click reports; an argument without a
+/// tag (an older toast) has none.
+#[cfg(any(test, target_os = "windows"))]
+fn split_tag(arguments: &str) -> (&str, Option<&str>) {
+    match arguments.rsplit_once(TAG_MARK) {
+        Some((argument, tag))
+            if tag.len() == 16 && tag.bytes().all(|byte| byte.is_ascii_hexdigit()) =>
+        {
+            (argument, Some(tag))
+        }
+        _ => (arguments, None),
+    }
+}
+
+/// [`toast_xml_with_actions`] whose body click and buttons also carry `tag`.
+#[cfg(any(test, target_os = "windows"))]
+fn toast_xml_tagged(
+    title: &str,
+    body: &str,
+    labels: &[&str],
+    snooze: Option<&ToastSnooze>,
+    tag: Option<&str>,
 ) -> String {
     let mut inner = String::new();
     if let Some(snooze) = snooze {
@@ -464,13 +590,14 @@ fn toast_xml_with_actions(
         inner.push_str(&format!(
             "<action content=\"{}\" arguments=\"{}\" activationType=\"foreground\"/>",
             xml_text(label),
-            action_argument(index)
+            xml_text(&tagged(&action_argument(index), tag))
         ));
     }
     if let Some(snooze) = snooze {
         inner.push_str(&format!(
-            "<action content=\"{}\" arguments=\"{SNOOZE_ARGUMENT}\" hint-inputId=\"{SNOOZE_INPUT}\" activationType=\"foreground\"/>",
-            xml_text(&snooze.label)
+            "<action content=\"{}\" arguments=\"{}\" hint-inputId=\"{SNOOZE_INPUT}\" activationType=\"foreground\"/>",
+            xml_text(&snooze.label),
+            xml_text(&tagged(SNOOZE_ARGUMENT, tag))
         ));
     }
     let actions = if inner.is_empty() {
@@ -478,8 +605,11 @@ fn toast_xml_with_actions(
     } else {
         format!("<actions>{inner}</actions>")
     };
+    let launch = tag
+        .map(|tag| format!(" launch=\"{}\"", xml_text(&tagged("", Some(tag)))))
+        .unwrap_or_default();
     format!(
-        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual>{actions}</toast>",
+        "<toast{launch}><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual>{actions}</toast>",
         xml_text(title),
         xml_text(body)
     )
@@ -896,6 +1026,39 @@ mod tests {
                 "activationType=\"foreground\"/></actions></toast>"
             )
         );
+    }
+
+    #[test]
+    fn a_shown_toast_names_its_tag_on_the_body_and_every_button() {
+        let tag = toast_tag("app.zephium.calendar.reminder");
+        let xml = toast_xml_tagged("Standup", "10:00", &["Join"], Some(&snooze()), Some(&tag));
+        assert!(xml.starts_with(&format!("<toast launch=\"#{tag}\">")));
+        assert!(xml.contains(&format!("arguments=\"action#{tag}\"")));
+        assert!(xml.contains(&format!("arguments=\"snooze#{tag}\"")));
+        // The tag is an opaque hash: no title, time or address in it.
+        assert!(tag.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn a_click_is_split_into_its_argument_and_tag() {
+        let tag = toast_tag("app.zephium.mail");
+        assert_eq!(split_tag(&tagged("", Some(&tag))), ("", Some(tag.as_str())));
+        assert_eq!(
+            split_tag(&tagged("action1", Some(&tag))),
+            ("action1", Some(tag.as_str()))
+        );
+        assert_eq!(
+            split_tag(&tagged(SNOOZE_ARGUMENT, Some(&tag))),
+            (SNOOZE_ARGUMENT, Some(tag.as_str()))
+        );
+        // Untagged (older toasts) and malformed tags keep the whole argument.
+        for plain in ["", "action", "snooze", "action#xyz", "action#0123", "#"] {
+            assert_eq!(split_tag(plain), (plain, None), "{plain:?}");
+        }
+        // A split argument still runs only what pick_click allows.
+        let body: OnClick = std::sync::Arc::new(|_| {});
+        let (argument, _) = split_tag("action9#0123456789abcdef");
+        assert!(pick_click(argument, Some(&body), &[]).is_none());
     }
 
     #[test]

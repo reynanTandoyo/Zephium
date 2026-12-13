@@ -522,7 +522,28 @@ fn service(
     caller: &WebviewWindow,
     command: &str,
 ) -> Result<Arc<CalendarService>, CalendarError> {
-    if !authorize(caller, CallerPolicy::Main, command) {
+    service_for(app, caller, command, CallerPolicy::Main)
+}
+
+/// Fork (T-818): the calendar service for the commands an invitation card in
+/// a mail message needs (read the calendars, parse, answer, apply). A
+/// popped-out mail window (T-714) shows the same card as the main window, so
+/// these also take that window; every other calendar command stays main-only.
+fn invitation_service(
+    app: &tauri::AppHandle,
+    caller: &WebviewWindow,
+    command: &str,
+) -> Result<Arc<CalendarService>, CalendarError> {
+    service_for(app, caller, command, CallerPolicy::MainOrMail)
+}
+
+fn service_for(
+    app: &tauri::AppHandle,
+    caller: &WebviewWindow,
+    command: &str,
+    policy: CallerPolicy,
+) -> Result<Arc<CalendarService>, CalendarError> {
+    if !authorize(caller, policy, command) {
         return Err(CalendarError::Forbidden);
     }
     if !enabled() {
@@ -720,7 +741,7 @@ pub(crate) async fn calendar_accounts(
     caller: WebviewWindow,
     app: tauri::AppHandle,
 ) -> Result<Vec<CalendarAccountV1>, CalendarError> {
-    Ok(service(&app, &caller, "calendar_accounts")?.accounts())
+    Ok(invitation_service(&app, &caller, "calendar_accounts")?.accounts())
 }
 
 /// Removes an account with its calendars, cached events and saved password.
@@ -745,7 +766,7 @@ pub(crate) async fn calendar_calendars(
     caller: WebviewWindow,
     app: tauri::AppHandle,
 ) -> Result<Vec<CalendarV1>, CalendarError> {
-    let mut calendars = service(&app, &caller, "calendar_calendars")?.calendars();
+    let mut calendars = invitation_service(&app, &caller, "calendar_calendars")?.calendars();
     display::apply_calendars(&mut calendars);
     Ok(calendars)
 }
@@ -1063,7 +1084,7 @@ pub(crate) async fn calendar_invitation_parse(
     message: Option<crate::mail::dkim::CalendarInvitationMessageV1>,
 ) -> Result<CalendarInvitationV1, CalendarError> {
     use base64::Engine;
-    let service = service(&app, &caller, "calendar_invitation_parse")?;
+    let service = invitation_service(&app, &caller, "calendar_invitation_parse")?;
     if bytes_b64.len() > INVITATION_B64_MAX {
         return Err(CalendarError::TooLarge);
     }
@@ -1099,7 +1120,7 @@ pub(crate) async fn calendar_invitation_respond(
     response: Response,
     calendar: Option<String>,
 ) -> Result<CalendarItipReplyV1, CalendarError> {
-    let service = service(&app, &caller, "calendar_invitation_respond")?;
+    let service = invitation_service(&app, &caller, "calendar_invitation_respond")?;
     let (invitation, own) = known_invitation(&invitation_id)?;
     let calendar = match calendar {
         Some(id) => Some(id),
@@ -1140,7 +1161,7 @@ pub(crate) async fn calendar_invitation_apply_cancel(
     app: tauri::AppHandle,
     invitation_id: String,
 ) -> Result<CalendarInvitationActionV1, CalendarError> {
-    let service = service(&app, &caller, "calendar_invitation_apply_cancel")?;
+    let service = invitation_service(&app, &caller, "calendar_invitation_apply_cancel")?;
     let (invitation, _) = known_invitation(&invitation_id)?;
     let mode = cancel_mode(app_setting(CANCEL_SETTING).as_deref());
     let action = service.apply_cancel(&invitation, mode).await?;
@@ -1160,7 +1181,7 @@ pub(crate) async fn calendar_invitation_apply_reply(
     app: tauri::AppHandle,
     invitation_id: String,
 ) -> Result<CalendarInvitationActionV1, CalendarError> {
-    let service = service(&app, &caller, "calendar_invitation_apply_reply")?;
+    let service = invitation_service(&app, &caller, "calendar_invitation_apply_reply")?;
     let (invitation, own) = known_invitation(&invitation_id)?;
     let action = service.apply_reply(&invitation, &own).await?;
     if action != CalendarInvitationActionV1::None {

@@ -14803,6 +14803,47 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A PDF picked from disk opens in the own reader; file:// navigation stays refused.
 - note (2026-12-13, reynan-claude): added
 
+### T-816 · Mail compose: Enter in the To or Subject field sends the message at once
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 1 · type: bug · area: mail
+- why: Live QA 2026-12-13: pressing Enter after typing an address sent an empty mail straight away (the form's implicit submit).
+- summary: Enter in a one-line compose field must not send; only Send or Ctrl+Enter sends.
+- files: frame/src/features/mail/components/ComposePane.svelte, frame/src/features/mail/tests/Compose.component.test.ts
+- accept: Enter in To, Cc, Bcc, Subject or the Send later fields never sends; Ctrl+Enter still sends; a component test covers it.
+- commit: 09423b9e4
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): done — Enter in a one-line compose input is ignored; Send/Ctrl+Enter send. Verified: Compose.component.test.ts 19/19 (new test fails without the fix). Live typing check not done: PC locked.
+
+### T-817 · Clicking a Zephium notification in the Windows notification center does nothing
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 3 · type: bug · area: desktop
+- why: Live QA 2026-12-13 (T-097): after the banner hid, clicking Zephium's reminder in the notification center removed it, but Zephium did not come forward and logged nothing. Unpackaged apps need a registered COM toast activator (ToastActivatorCLSID on the Start shortcut + INotificationActivationCallback) for clicks outside the live banner.
+- summary: Register a toast activator so clicks from the notification center open Zephium on the right place, like a banner click.
+- files: desktop/src/focus_alerts.rs
+- accept: On Windows, a mail or reminder toast clicked from the notification center brings Zephium forward on Mail or on the event; banner clicks keep working; unit tests cover the launch-argument mapping.
+- commit: 10289a33b
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): forced done outside files: Cargo.lock, desktop/Cargo.toml, desktop/src/lib.rs, desktop/src/toast_activator.rs
+- note (2026-12-13, reynan-claude): done — COM toast activator (new toast_activator.rs; Cargo deps) + tagged toasts. Verified: clippy, fmt, 17 focus_alerts/toast_activator unit tests (Windows). Live on installed build: log 'activator served registered=true named=1'; calling INotificationActivationCallback::Activate on the registered CLSID from another process restored the minimized Zephium window. A real click in the notification center still needs the PC unlocked.
+
+### T-818 · Mail pop-out window: a calendar invitation shows 'could not be read'
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 2 · type: bug · area: mail
+- milestone: T-788
+- summary: In a mail opened in its own window, a meeting invitation cannot be read or answered.
+- files: desktop/src/calendar.rs
+- problem: Live QA 13.12: the reading pop-out (mailwin-1) of an invitation mail shows 'This calendar invitation could not be read.'; log: security: blocked calendar_invitation_parse from privileged webview mailwin-1. The calendar commands the invitation card uses accepted only the main window.
+- fix: The six calendar commands the invitation card uses (accounts, calendars, invitation parse/respond/apply cancel/apply reply) also accept a popped-out mail window; all other calendar commands stay main-only.
+- commit: 2c44b9a4c
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): done — Six invitation-card calendar commands accept the mail pop-out (MainOrMail). Verified: clippy -p zephium-desktop -D warnings, fmt check, cargo test calendar:: 17 passed (Windows). Live on installed build 18:27: popped-out invitation mail shows Meeting invitation with Accept/Tentative/Decline; no 'blocked calendar_invitation_parse' in the log. No unit test for the caller policy (needs a real WebviewWindow).
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)

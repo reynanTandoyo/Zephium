@@ -83,12 +83,14 @@ mod external_links;
 #[cfg(feature = "work-product")]
 mod favicon_probe;
 mod focus_alerts;
+// Fork (T-817): toast clicks from the Windows notification center.
 mod haptics;
 mod help;
 mod history_menu;
 mod intro_sound;
 mod keymap;
 mod launcher_trigger;
+mod toast_activator;
 // Fork (T-0008): AI apps on this computer as model backends.
 mod ai_apps;
 mod assist_sandbox;
