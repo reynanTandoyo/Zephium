@@ -4498,6 +4498,16 @@ fn shell_command_id(id: &str) -> &str {
 }
 
 fn execute_command(app: &tauri::AppHandle, id: &str) -> zephium_ipc::OperationAdmission {
+    // Fork (T-888): name what asked for page DevTools. Without a line like
+    // this one, a DevTools window came from right-click > Inspect.
+    if shell_command_id(id) == "page.devtools" {
+        let trigger = if id == "page.devtools.alt" {
+            "F12"
+        } else {
+            "Ctrl+Shift+I or the View menu"
+        };
+        diagnostic!("page devtools: requested by {trigger}");
+    }
     let id = shell_command_id(id);
     execute_command_or(app, id, || {
         app.try_state::<Handle>()

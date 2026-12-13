@@ -248,6 +248,10 @@ mod product {
         }) else {
             return;
         };
+        if let Some(service) = service() {
+            // Once per profile: the engine keeps site redesigns in memory only.
+            service.restore_styles(&profile);
+        }
         let space = state.active_space_id.as_deref();
         if let Some(space) = space {
             with_spaces(|spaces| {

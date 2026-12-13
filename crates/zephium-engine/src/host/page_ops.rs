@@ -14,6 +14,37 @@ fn settled_zoom_scale(previous: f64, requested: f64, succeeded: bool) -> f64 {
     }
 }
 
+fn devtools_flag(flag: Option<bool>) -> String {
+    flag.map_or_else(|| "unknown".to_owned(), |flag| flag.to_string())
+}
+
+fn devtools_opened_line(visible: Option<bool>, suspended: Option<bool>) -> String {
+    format!(
+        "page devtools: opened (visible={}, suspended={})",
+        devtools_flag(visible),
+        devtools_flag(suspended)
+    )
+}
+
+/// One diagnostics line: the app's log when the page reader's sink is built,
+/// else stderr like the rest of the engine.
+fn devtools_note(line: &str) {
+    #[cfg(feature = "agentic-browser")]
+    crate::page_reader::note(format_args!("{line}"));
+    #[cfg(not(feature = "agentic-browser"))]
+    eprintln!("{line}");
+}
+
+/// Whether the view must be resumed before DevTools opens on it.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn devtools_needs_resume(suspended: Option<bool>) -> bool {
+    suspended == Some(true)
+}
+
+fn devtools_missing_line() -> &'static str {
+    "page devtools: no view for the tab"
+}
+
 fn report_find_refusal(
     accepted: bool,
     request: Option<FindRequest>,
@@ -322,15 +353,57 @@ impl EngineHost {
         }
     }
 
+    /// Opens the DevTools window of a page view and logs the outcome, with the
+    /// view's state, never its URL or title. Right-click > Inspect is
+    /// WebView2's own menu item (`page_open.rs` allows "inspectElement"), so a
+    /// DevTools window with no "page devtools:" line came from there.
     pub(crate) fn open_devtools(&self, id: ItemId) {
-        if let Some(view) = self.views.get(&id) {
-            view.open_devtools();
+        let Some(view) = self.views.get(&id) else {
+            devtools_note(devtools_missing_line());
+            return;
+        };
+        // Off-screen views are only tracked on Windows; dormancy on both.
+        #[cfg(target_os = "windows")]
+        let visible = Some(!self.hidden.contains(&id));
+        #[cfg(not(target_os = "windows"))]
+        let visible = None;
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        let suspended = Some(self.dormant.contains(&id));
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let suspended = None;
+        // A sleeping view (tab sleep) is woken before its DevTools window
+        // attaches, so the window never opens on a frozen page.
+        #[cfg(target_os = "windows")]
+        if devtools_needs_resume(suspended) {
+            crate::platform::imp::resume(view);
+            devtools_note("page devtools: woke the sleeping view first");
         }
+        view.open_devtools();
+        devtools_note(&devtools_opened_line(visible, suspended));
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn devtools_lines_name_the_view_state_and_never_a_page() {
+        assert_eq!(
+            super::devtools_opened_line(Some(true), Some(false)),
+            "page devtools: opened (visible=true, suspended=false)"
+        );
+        assert_eq!(
+            super::devtools_opened_line(None, Some(true)),
+            "page devtools: opened (visible=unknown, suspended=true)"
+        );
+        assert!(super::devtools_needs_resume(Some(true)));
+        assert!(!super::devtools_needs_resume(Some(false)));
+        assert!(!super::devtools_needs_resume(None));
+        assert_eq!(
+            super::devtools_missing_line(),
+            "page devtools: no view for the tab"
+        );
+    }
+
     #[test]
     fn refused_find_reports_no_results_but_accepted_find_waits_for_native() {
         for accepted in [false, true] {
