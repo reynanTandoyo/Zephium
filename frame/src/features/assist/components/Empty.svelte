@@ -30,6 +30,7 @@
     onsuggest,
     onhistory,
     onexit,
+    showRecent = true,
   }: {
     session?: AssistSession;
     status: PageAssistStatusV1;
@@ -37,6 +38,8 @@
     onhistory?: () => void;
     /** Arrow Down past the last start: back to the field. */
     onexit: () => void;
+    /** False in Ask in full while History stands beside the chat (T-834). */
+    showRecent?: boolean;
   } = $props();
 
   // Read again whenever Rust reports a change to the chat strip, so a chat that
@@ -113,7 +116,7 @@
 </script>
 
 <div class="start">
-  {#if session && recent.length > 0}
+  {#if session && showRecent && recent.length > 0}
     <section class="recent" aria-label={m.assist_history()}>
       <div class="recent-head">
         <span class="recent-title">{m.assist_history()}</span>

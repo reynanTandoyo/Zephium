@@ -14,12 +14,15 @@
     onwork,
     onhistory,
     onexit,
+    showRecent = true,
   }: {
     session: AssistSession;
     onwork: (work: string) => void;
     onhistory?: () => void;
     /** Leaves the starts for the field below. */
     onexit: () => void;
+    /** False in Ask in full while History stands beside the chat (T-834). */
+    showRecent?: boolean;
   } = $props();
 
   let scroller = $state<HTMLElement>();
@@ -160,6 +163,7 @@
           onsuggest={(suggestion) => void session.ask("", suggestion)}
           {onhistory}
           {onexit}
+          {showRecent}
         />
       {:else}
         <div class="messages" role="log" aria-label={m.assist_thread_label()} bind:this={list}>

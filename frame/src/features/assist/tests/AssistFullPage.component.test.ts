@@ -235,6 +235,25 @@ test("a wide page keeps History as a column beside the chat; a narrow one keeps 
   expect(side()).toBeNull();
 });
 
+test("the start view leaves out History while the column shows it; a narrow page and the panel keep it", async () => {
+  const side = () => document.querySelector<HTMLElement>("[data-assist-side]");
+  const starts = () => thread().querySelector<HTMLElement>(".recent")?.textContent ?? "";
+
+  const wide = await show("page", status([]), { width: 1200, height: 760 });
+  await expect.poll(() => side()?.textContent ?? "").toContain("Trip to Lisbon");
+  expect(thread().querySelector(".recent")).toBeNull();
+  wide.unmount();
+
+  const narrow = await show("page", status([]), { width: 760, height: 700 });
+  await expect.poll(starts).toContain("Trip to Lisbon");
+  expect(side()).toBeNull();
+  narrow.unmount();
+
+  const panel = await show("panel", status([]), { width: 1100, height: 700 });
+  await expect.poll(starts).toContain("Trip to Lisbon");
+  panel.unmount();
+});
+
 test("the chat keeps a readable lane centred on a wide page, edge to edge in the panel", async () => {
   const screen = await show("page", status(LONG), { width: 1600, height: 760 });
   await expect.poll(() => document.querySelector("[data-assist-side]")).not.toBeNull();

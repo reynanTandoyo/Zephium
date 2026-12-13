@@ -284,6 +284,7 @@
           onwork={(work) => void openWork(work)}
           onhistory={() => (view = "history")}
           onexit={() => composer?.focus()}
+          showRecent={!docked}
         />
       {/if}
       <!-- Zero-height layers: a notice hangs over the end of the thread, so
