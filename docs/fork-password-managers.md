@@ -1,8 +1,8 @@
 # Fork guide: password managers (T-173)
 
 Status: **implemented** for choosing and adding a manager (setup step and
-Settings). Whether each one works end to end on Windows is not qualified yet
-(T-180). Owner: fork `reynanTandoyo/Zephium`.
+Settings). Bitwarden is checked end to end on Windows (see Results below); the
+other managers are not. Owner: fork `reynanTandoyo/Zephium`.
 
 This page says which password managers Zephium Custom offers, how a person
 gets one, and what does and does not work on Windows. Nothing is built into
@@ -58,6 +58,29 @@ moves. There is no Open button: the manager is opened from its sidebar button
 (an Open button here froze the app). Below that, a list of the
 managers that are not installed with an **Add** button, which opens the store
 page in a new tab and closes Settings. The review is the same as in setup.
+
+## Results on Windows (T-180)
+
+Checked on the installed Zephium Custom on Windows 11, 2026-12-11 to
+2026-12-13, with the person's own Bitwarden account (unlocked by the person;
+agents never type a master password). macOS was not checked.
+
+| Bitwarden function                          | Result                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------ |
+| Sidebar button and popup                    | works: lock screen, then the vault with autofill suggestions       |
+| Unlock in the popup                         | works (done by the person)                                         |
+| Inline autofill menu in a login field       | works: lists the site's logins; picking one fills name and password |
+| Right-click menu                            | works: Bitwarden submenu                                           |
+| Password generator                          | works                                                              |
+| Save a new login                            | works: the "Save login" card appears                               |
+| Passkey sign-in                             | works since T-769; Windows' own passkey dialog is never used (DEC-082) |
+| Extension and account after a restart       | works: the vault comes back locked for the same account            |
+| Two-factor codes (TOTP)                     | not checked: the person keeps 2FA on the phone (DEC-079)           |
+
+The other ten managers are offered but were not checked: the person uses only
+Bitwarden and has no account with them. KeePass 2 with Kee is left for later
+(DEC-071); KeePassXC cannot connect on Windows (below). Two managers side by
+side (T-514) was not checked for the same reason.
 
 ## KeePassXC
 

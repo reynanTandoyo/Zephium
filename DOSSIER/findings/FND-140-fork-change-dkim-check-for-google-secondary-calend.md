@@ -12,10 +12,11 @@
 - topic: upstream-sync
 - history: 2026-12-12T02:09:00+01:00 reynan via reynan-claude: created
 - history: 2026-12-12T02:09:00+01:00 reynan via reynan-claude: approved
+- history: 2026-12-13T21:39:28+01:00 reynan via reynan-claude: changed — section Observation
 
 ## Observation
 
-Fork-only crates/zephium-mail/src/dkim.rs (ring verification) and desktop/src/mail_dkim.rs (DnsQuery_UTF8 TXT lookup on Windows, dig on macOS). Edits: CalendarInvitationV1.sender_verified, calendar_invitation_parse takes the message (desktop/src/calendar.rs, crates/zephium-calendar invite files, frame mail-invitation store). Upstream edits: desktop/Cargo.toml adds the windows feature Win32_NetworkManagement_Dns; desktop/src/lib.rs registers the module.
+Fork-only crates/zephium-mail/src/dkim.rs (ring verification, Failure::code, signers() for closed diagnostics), mime::calendar_parts (every calendar part of a raw message, no part numbers), and desktop/src/mail_dkim.rs (DnsQuery_UTF8 TXT lookup on Windows, dig on macOS; compares every signed calendar part with the shown invitation; one diagnostics line per refusal reason). Edits: CalendarInvitationV1.sender_verified, calendar_invitation_parse takes the message (desktop/src/calendar.rs, crates/zephium-calendar invite files, frame mail-invitation store). Upstream edits: desktop/Cargo.toml adds the windows feature Win32_NetworkManagement_Dns; desktop/src/lib.rs registers the module.
 
 ## Evidence
 

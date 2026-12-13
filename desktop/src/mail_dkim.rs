@@ -27,14 +27,16 @@ pub(crate) struct CalendarInvitationMessageV1 {
     pub(crate) account: String,
     pub(crate) folder: String,
     pub(crate) uid: u32,
-    /// The calendar part, as for `mail_invitation_bytes`.
+    /// The calendar part, as for `mail_invitation_bytes`. The signature
+    /// check does not use it: the server's part numbers (BODYSTRUCTURE) are
+    /// not this parser's, so every signed calendar part is compared instead.
     pub(crate) part: u32,
 }
 
-/// What Google signed: the calendar part's bytes and the signed To/Cc
-/// addresses.
+/// What Google signed: the bytes of the message's calendar parts and the
+/// signed To/Cc addresses.
 pub(crate) struct GoogleSigned {
-    pub(crate) calendar_part: Vec<u8>,
+    pub(crate) calendar_parts: Vec<Vec<u8>>,
     pub(crate) recipients: Vec<String>,
 }
 
@@ -51,9 +53,7 @@ pub(crate) async fn google_vouches(
     if !invitation.google_group_calendar_organizer() {
         return false;
     }
-    let Some(signed) =
-        google_signed(&message.account, &message.folder, message.uid, message.part).await
-    else {
+    let Some(signed) = google_signed(&message.account, &message.folder, message.uid).await else {
         return false;
     };
     vouched(invitation, own, &signed)
@@ -64,50 +64,61 @@ fn vouched(
     own: &[String],
     signed: &GoogleSigned,
 ) -> bool {
-    zephium_calendar::invite::parse(&signed.calendar_part)
-        .is_ok_and(|from_signed| from_signed == *invitation)
-        && invitation.vouched_by_google(&signed.recipients, own)
+    signed.calendar_parts.iter().any(|part| {
+        zephium_calendar::invite::parse(part).is_ok_and(|from_signed| from_signed == *invitation)
+    }) && invitation.vouched_by_google(&signed.recipients, own)
 }
 
-/// Reads message `uid` of `folder` and returns its calendar part `part` when
+/// Reads message `uid` of `folder` and returns its calendar parts when
 /// the message carries a valid DKIM signature by `google.com`. `None` for
 /// every refusal (no or failed signature, other signer, no such part, Mail
 /// off, timeout); only a closed outcome is logged.
-pub(crate) async fn google_signed(
-    account: &str,
-    folder: &str,
-    uid: u32,
-    part: u32,
-) -> Option<GoogleSigned> {
+pub(crate) async fn google_signed(account: &str, folder: &str, uid: u32) -> Option<GoogleSigned> {
     let outcome = tokio::time::timeout(CHECK_TIMEOUT, async {
         if !enabled() {
             return None;
         }
         let account = load_account(account).await.ok()?;
-        let raw = runtime()
-            .engine
-            .raw_message(&account, folder, uid)
-            .await
-            .ok()?;
-        tokio::task::spawn_blocking(move || check(&raw, part, &SystemDns))
-            .await
-            .ok()?
+        let Ok(raw) = runtime().engine.raw_message(&account, folder, uid).await else {
+            write_diagnostic(format_args!("mail: invitation_dkim reason=fetch_failed"));
+            return None;
+        };
+        tokio::task::spawn_blocking(move || {
+            let checked = check(&raw, &SystemDns);
+            if let Err(reason) = &checked {
+                let (signatures, google, gmail) = dkim::signers(&raw);
+                // Closed codes and counts only: never an address or domain
+                // other than the two named.
+                write_diagnostic(format_args!(
+                    "mail: invitation_dkim reason={reason} signatures={signatures} \
+                     google={google} gmail={gmail} bytes={}",
+                    raw.len()
+                ));
+            }
+            checked.ok()
+        })
+        .await
+        .ok()?
     })
     .await
-    .ok()
-    .flatten();
+    .unwrap_or_else(|_| {
+        write_diagnostic(format_args!("mail: invitation_dkim reason=timeout"));
+        None
+    });
     log("invitation_dkim", outcome.is_some());
     outcome
 }
 
-fn check(raw: &[u8], part: u32, lookup: &dyn TxtLookup) -> Option<GoogleSigned> {
-    let (info, calendar_part) = zephium_mail::mime::attachment_bytes(raw, part).ok()?;
-    if !info.is_calendar() || calendar_part.len() > zephium_mail::limits::MAX_INVITATION_BYTES {
-        return None;
+/// Why it was refused is a closed code (`dkim::Failure::code` or a part
+/// problem), for the diagnostics line.
+fn check(raw: &[u8], lookup: &dyn TxtLookup) -> Result<GoogleSigned, &'static str> {
+    let calendar_parts = zephium_mail::mime::calendar_parts(raw);
+    if calendar_parts.is_empty() {
+        return Err("no_calendar_part");
     }
-    let verified = dkim::verify_domain(raw, GOOGLE, lookup).ok()?;
-    Some(GoogleSigned {
-        calendar_part,
+    let verified = dkim::verify_domain(raw, GOOGLE, lookup).map_err(dkim::Failure::code)?;
+    Ok(GoogleSigned {
+        calendar_parts,
         recipients: verified.signed_recipients(),
     })
 }
@@ -241,7 +252,7 @@ END:VCALENDAR\r\n\
 --b--\r\n";
 
     fn any_part(raw: &str) -> bool {
-        (0..4).any(|part| check(raw.as_bytes(), part, &NoDns).is_some())
+        check(raw.as_bytes(), &NoDns).is_ok()
     }
 
     #[test]
@@ -280,7 +291,7 @@ SEQUENCE:0\r\nSTATUS:CONFIRMED\r\nSUMMARY:{summary}\r\nEND:VEVENT\r\nEND:VCALEND
         let own = vec!["me@example.org".to_owned()];
         let shown = zephium_calendar::invite::parse(group_calendar("Sync").as_bytes()).unwrap();
         let signed = |summary: &str, to: &str| GoogleSigned {
-            calendar_part: group_calendar(summary).into_bytes(),
+            calendar_parts: vec![group_calendar(summary).into_bytes()],
             recipients: vec![to.to_owned()],
         };
         assert!(vouched(&shown, &own, &signed("Sync", "me@example.org")));
@@ -290,9 +301,25 @@ SEQUENCE:0\r\nSTATUS:CONFIRMED\r\nSUMMARY:{summary}\r\nEND:VEVENT\r\nEND:VCALEND
         assert!(!vouched(&shown, &own, &signed("Sync", "else@example.net")));
         // A signed part that is no invitation.
         let broken = GoogleSigned {
-            calendar_part: b"BEGIN:VCALENDAR".to_vec(),
+            calendar_parts: vec![b"BEGIN:VCALENDAR".to_vec()],
             recipients: vec!["me@example.org".to_owned()],
         };
         assert!(!vouched(&shown, &own, &broken));
+        // Google sends the invitation twice (inline text/calendar and an
+        // attached invite.ics); either one that matches is enough.
+        let both = GoogleSigned {
+            calendar_parts: vec![
+                group_calendar("Other").into_bytes(),
+                group_calendar("Sync").into_bytes(),
+            ],
+            recipients: vec!["me@example.org".to_owned()],
+        };
+        assert!(vouched(&shown, &own, &both));
+        // No signed part at all.
+        let none = GoogleSigned {
+            calendar_parts: Vec::new(),
+            recipients: vec!["me@example.org".to_owned()],
+        };
+        assert!(!vouched(&shown, &own, &none));
     }
 }
