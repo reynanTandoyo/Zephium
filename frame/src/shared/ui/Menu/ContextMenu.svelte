@@ -1,4 +1,15 @@
 <script lang="ts" module>
+  import type { IconSvgElement } from "@hugeicons/svelte";
+
+  /** One of the icon-only quick actions drawn in a row above the list. */
+  export type MenuAction = {
+    id: string;
+    label: string;
+    icon: IconSvgElement;
+    disabled?: boolean;
+    danger?: boolean;
+  };
+
   export function contextMenuTrigger(
     node: HTMLElement,
     openFn: (event: MouseEvent | KeyboardEvent) => void,
@@ -43,11 +54,15 @@
   import MenuStep from "./MenuStep.svelte";
   import type { MenuEntry } from "./Menu.svelte";
   import "./popover.css";
+  import "./context-menu.css";
   import { menuMaterialFor } from "./material";
+  import { reportMenuRects, type MenuRect } from "./float";
+  import { tooltip } from "../Tooltip";
 
   let {
     label,
     entries,
+    actions = [],
     contentClass = "",
     returnFocus,
     onselect,
@@ -55,6 +70,8 @@
   }: {
     label: string;
     entries: MenuEntry[];
+    /** Icon-only quick actions for the top row; named by their label. */
+    actions?: MenuAction[];
     contentClass?: string;
     returnFocus?: () => boolean;
     onselect: (id: string) => void;
@@ -72,6 +89,82 @@
     list.some((entry) => entry.kind === "item" && "checked" in entry);
 
   let contentClasses = $derived(["ui-menu ui-menu-scroll", contentClass].filter(Boolean).join(" "));
+
+  const MAX_SURFACES = 4;
+
+  // While open, the rectangles of the menu and its open submenus go to the
+  // float handler, so native can bring the chrome over a page for them. A
+  // frame loop, because positioning and the open animation move them.
+  $effect(() => {
+    if (!isOpen) return;
+    let frame = 0;
+    let last = "";
+    const sample = () => {
+      const rects: MenuRect[] = [];
+      for (const node of document.querySelectorAll<HTMLElement>(
+        '[data-context-menu][data-state="open"]',
+      )) {
+        if (rects.length >= MAX_SURFACES) break;
+        const box = node.getBoundingClientRect();
+        const x = Math.floor(box.left);
+        const y = Math.floor(box.top);
+        rects.push({
+          x,
+          y,
+          width: Math.ceil(box.right) - x,
+          height: Math.ceil(box.bottom) - y,
+        });
+      }
+      const key = JSON.stringify(rects);
+      if (key !== last) {
+        last = key;
+        reportMenuRects(rects);
+      }
+      frame = requestAnimationFrame(sample);
+    };
+    frame = requestAnimationFrame(sample);
+    return () => {
+      cancelAnimationFrame(frame);
+      reportMenuRects([]);
+    };
+  });
+
+  // A click on a page takes the keyboard from the chrome on Windows and never
+  // reaches this document, so losing the window's focus closes the menu.
+  $effect(() => {
+    if (!isOpen) return;
+    const close = () => {
+      isOpen = false;
+    };
+    window.addEventListener("blur", close);
+    return () => window.removeEventListener("blur", close);
+  });
+
+  /** ArrowLeft and ArrowRight walk the quick-action row; the rest is bits-ui's. */
+  function rowKeys(event: KeyboardEvent) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const row =
+      event.currentTarget instanceof HTMLElement
+        ? event.currentTarget.closest(".ui-menu-actions")
+        : null;
+    if (!row) return;
+    const buttons = [...row.querySelectorAll<HTMLElement>(".ui-menu-action")].filter(
+      (button) =>
+        button.getAttribute("aria-disabled") !== "true" && !button.hasAttribute("data-disabled"),
+    );
+    if (buttons.length === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const here = buttons.findIndex((button) => button === document.activeElement);
+    const step = event.key === "ArrowRight" ? 1 : -1;
+    const next =
+      here < 0
+        ? step > 0
+          ? 0
+          : buttons.length - 1
+        : (here + step + buttons.length) % buttons.length;
+    buttons[next]?.focus();
+  }
 
   export function open(event: MouseEvent | KeyboardEvent | { x: number; y: number }) {
     if ("x" in event && "y" in event) {
@@ -122,6 +215,8 @@
     >
   {:else if entry.icon}
     <span class="ui-menu-icon" aria-hidden="true"><Icon icon={entry.icon} size={15} /></span>
+  {:else}
+    <span class="ui-menu-icon" aria-hidden="true"></span>
   {/if}
 {/snippet}
 
@@ -143,6 +238,7 @@
         </DropdownMenu.SubTrigger>
         <DropdownMenu.Portal>
           <DropdownMenu.SubContent
+            data-context-menu=""
             data-menu-material={material}
             class={`${contentClasses} ui-menu-sub`}
             sideOffset={4}
@@ -181,6 +277,7 @@
 >
   <DropdownMenu.Portal>
     <DropdownMenu.Content
+      data-context-menu=""
       data-menu-material={material}
       class={contentClasses}
       aria-label={label}
@@ -197,6 +294,26 @@
       }}
     >
       <MenuStep dir="up" />
+      {#if actions.length > 0}
+        <div class="ui-menu-actions" role="group" aria-label={label}>
+          {#each actions as action (action.id)}
+            <DropdownMenu.Item
+              class="ui-menu-action"
+              aria-label={action.label}
+              textValue={action.label}
+              disabled={action.disabled}
+              data-danger={action.danger || undefined}
+              onkeydown={rowKeys}
+              onSelect={() => onselect(action.id)}
+            >
+              <span use:tooltip={{ label: action.label }} class="ui-menu-action-glyph">
+                <Icon icon={action.icon} size={16} />
+              </span>
+            </DropdownMenu.Item>
+          {/each}
+        </div>
+        {#if entries.length > 0}<DropdownMenu.Separator class="ui-menu-separator" />{/if}
+      {/if}
       {@render list(entries)}
       <MenuStep dir="down" />
     </DropdownMenu.Content>

@@ -439,6 +439,10 @@ pub struct StageIvars {
     /// notes it.
     input_at: Cell<Option<Instant>>,
     input_monitor: RefCell<Option<Retained<AnyObject>>>,
+    /// Whether the hidden sidebar's card, or an open context menu, asks for
+    /// the chrome over the pages.
+    card_up: Cell<bool>,
+    menu_up: Cell<bool>,
 }
 
 define_class!(
@@ -1121,6 +1125,19 @@ impl ContentStage {
     /// out of the window, so no page sees itself leave it; and the pages stop
     /// setting the cursor while the chrome is over them.
     pub fn raise_chrome(&self, raised: bool) {
+        self.ivars().card_up.set(raised);
+        self.stack_chrome(raised || self.ivars().menu_up.get());
+    }
+
+    /// Keeps the chrome over this stage while a chrome context menu is open,
+    /// whole rather than cut to the menu. It goes back beneath the pages once
+    /// neither the menu nor the hidden sidebar's card needs it.
+    pub fn float_menus(&self, open: bool) {
+        self.ivars().menu_up.set(open);
+        self.stack_chrome(open || self.ivars().card_up.get());
+    }
+
+    fn stack_chrome(&self, raised: bool) {
         // SAFETY: retained parent access on the AppKit main thread.
         let Some(parent) = (unsafe { self.superview() }) else {
             return;

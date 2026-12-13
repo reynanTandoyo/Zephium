@@ -1007,6 +1007,13 @@ pub trait Engine {
     ) -> NativeDispatch {
         NativeDispatch::Unsupported
     }
+    /// Chrome context menus open over the pages: `menus` are their
+    /// rectangles (a menu and its open submenus) in window coordinates, and
+    /// empty when none is open. A platform whose chrome sits beneath the
+    /// pages brings it over them for these rectangles alone.
+    fn float_menus(&self, _window: WindowId, _menus: Vec<Rect>) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
     /// Asks the next content layout applied to `window` to move rather than
     /// jump, because it follows a deliberate change of the window's shape
     /// and not a resize. Consumed by that layout whether or not it moved

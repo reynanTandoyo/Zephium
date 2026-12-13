@@ -26,6 +26,9 @@ pub struct Window {
     pub metrics: Metrics,
     /// An admitted request to keep the hidden card raised, not native completion.
     pub sidebar_peek: bool,
+    /// Whether the frame's context menus were last reported open over the
+    /// pages, so a hide or reload can take the chrome back beneath them.
+    pub menus_floating: bool,
     pub active: Option<ItemId>,
     pub splits: Option<Pane>,
 }
@@ -59,6 +62,7 @@ impl Windows {
                 size,
                 metrics: Metrics::default(),
                 sidebar_peek: false,
+                menus_floating: false,
                 active: None,
                 splits: None,
             },

@@ -396,6 +396,18 @@ impl EngineHost {
         }
     }
 
+    /// Keeps the chrome over the pages while a chrome context menu is open:
+    /// cut to the menus' rectangles on Windows, whole on macOS.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    pub(crate) fn float_menus(&mut self, window: WindowId, menus: Vec<Rect>) {
+        if let Some(stage) = self.stages.get(&window) {
+            #[cfg(target_os = "macos")]
+            stage.float_menus(!menus.is_empty());
+            #[cfg(target_os = "windows")]
+            stage.float_menus(menus);
+        }
+    }
+
     #[cfg(not(target_os = "macos"))]
     fn apply_content(
         &mut self,

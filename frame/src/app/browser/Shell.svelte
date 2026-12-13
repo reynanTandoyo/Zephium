@@ -72,6 +72,7 @@
   import { IS_WINDOWS } from "$shared/platform";
   import { CAPTION_HEIGHT } from "$shared/lib/caption";
   import { installChromeMenu } from "$shared/lib/chrome-menu";
+  import { installMenuFloat } from "./menu-float";
   import { tabs } from "$domain/tabs";
   /** The new tab field's menu, kept out of the graph the launcher shares. */
   const loadMenu = () => import("$shared/ui/Menu");
@@ -123,6 +124,19 @@
     }
     const id = window.setTimeout(warm, 1500);
     return () => window.clearTimeout(id);
+  });
+  onMount(installMenuFloat);
+  onMount(() => {
+    if (!import.meta.env.DEV) return;
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void import("./menu-probe").then((probe) => {
+      if (!gone) stop = probe.installMenuProbe();
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
   });
   onMount(() =>
     installChromeMenu((event) => {

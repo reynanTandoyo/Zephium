@@ -603,6 +603,9 @@ pub enum Command {
         peek: bool,
         slide: bool,
     },
+    /// The frame's open context menu and submenu, in window coordinates;
+    /// empty when closed. The chrome comes over the pages for them.
+    FloatChromeMenus(Vec<Rect>),
     /// Transient Windows resize feedback only; no width or layout mutation.
     SidebarResizeGuide(Option<f64>),
     /// Whether the expanded sidebar is on screen to show a page-permission
