@@ -254,7 +254,7 @@ test("the start view leaves out History while the column shows it; a narrow page
   panel.unmount();
 });
 
-test("the chat keeps a readable lane centred on a wide page, edge to edge in the panel", async () => {
+test("the chat uses the width beside History on a wide page", async () => {
   const screen = await show("page", status(LONG), { width: 1600, height: 760 });
   await expect.poll(() => document.querySelector("[data-assist-side]")).not.toBeNull();
   const main = document.querySelector<HTMLElement>("[data-assist-page] .main")!;
@@ -264,13 +264,31 @@ test("the chat keeps a readable lane centred on a wide page, edge to edge in the
     .closest("form, .composer")!;
   const lane = composer.getBoundingClientRect();
   const room = main.getBoundingClientRect();
-  expect(lane.width).toBeLessThanOrEqual(760);
-  expect(lane.width).toBeGreaterThan(600);
+  expect(lane.width).toBeGreaterThan(room.width - 80);
+  expect(lane.width).toBeLessThanOrEqual(1400);
   expect(Math.abs(lane.left + lane.width / 2 - (room.left + room.width / 2))).toBeLessThan(2);
-  // The thread still scrolls from the column's edge, not inside the lane.
+  // The thread spans the column, and the message list fills it too.
   expect(Math.abs(thread().getBoundingClientRect().width - room.width)).toBeLessThan(2);
-  const message = thread().querySelector('[role="log"] > *')!.getBoundingClientRect();
-  expect(message.width).toBeLessThanOrEqual(760);
+  const log = thread().querySelector<HTMLElement>('[role="log"]')!.getBoundingClientRect();
+  expect(log.width).toBeGreaterThan(room.width - 100);
+  screen.unmount();
+
+  // Past the lane's 1400px cap the chat stays centred in the room.
+  const wider = await show("page", status(LONG), { width: 2000, height: 760 });
+  await expect.poll(() => document.querySelector("[data-assist-side]")).not.toBeNull();
+  const roomWide = document
+    .querySelector<HTMLElement>("[data-assist-page] .main")!
+    .getBoundingClientRect();
+  const laneWide = wider
+    .getByRole("textbox", { name: "Ask Zephium…" })
+    .element()
+    .closest("form, .composer")!
+    .getBoundingClientRect();
+  expect(laneWide.width).toBeGreaterThanOrEqual(1300);
+  expect(laneWide.width).toBeLessThanOrEqual(1400);
+  expect(
+    Math.abs(laneWide.left + laneWide.width / 2 - (roomWide.left + roomWide.width / 2)),
+  ).toBeLessThan(2);
 });
 
 test("the place in the thread carries over to the page and back", async () => {
