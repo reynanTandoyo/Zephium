@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import type { PageAssistMessageV1, PageAssistStatusV1 } from "$shared/ipc/bindings";
+import * as m from "$shared/i18n/messages";
 import { PROFILE } from "$shared/testing/work-models";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import PanelStage from "./PanelStage.svelte";
@@ -340,7 +341,7 @@ test("style: a proposal, then the applied badge with its switches", async () => 
     ),
   );
   await expect.element(screen.getByRole("button", { name: "Apply" })).toBeVisible();
-  await expect.element(screen.getByText("Style on for ycombinator.com")).toBeVisible();
+  await expect.element(screen.getByText(m.assist_style_on({ site: "ycombinator.com" }))).toBeVisible();
   await capture(screen.container, "style");
 });
 

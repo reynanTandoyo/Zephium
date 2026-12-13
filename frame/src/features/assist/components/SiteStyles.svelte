@@ -24,10 +24,14 @@
       })}</button
     >
   </header>
+  {#if view?.site}
+    <p class="help">{m.assist_styles_site_help({ site: view.site })}</p>
+  {/if}
   {#if view && !view.site}
     <p class="empty">{m.assist_styles_none_here()}</p>
   {:else if view && view.styles.length === 0}
     <p class="empty">{m.assist_styles_site_empty({ site: view.site ?? "" })}</p>
+    <p class="example">{m.assist_styles_example()}</p>
   {:else if view}
     <ul class="rows">
       {#each view.styles as style (style.id)}
@@ -93,10 +97,26 @@
 
   .empty {
     margin: 0;
-    padding: 18px 8px;
+    padding: 18px 8px 6px;
     color: var(--color-muted);
     font-size: 13px;
     line-height: 1.45;
+  }
+
+  .help,
+  .example {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .help {
+    padding: 0 8px 10px;
+  }
+
+  .example {
+    padding: 0 8px 18px;
   }
 
   .rows {

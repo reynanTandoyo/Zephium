@@ -3,6 +3,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import type { PageSiteStylesV1 } from "$shared/ipc/bindings";
+import * as m from "$shared/i18n/messages";
 import PageStyles from "../components/PageStyles.svelte";
 
 const native = vi.hoisted(() => ({
@@ -61,9 +62,9 @@ test("a profile's page styles list by site, switch and go", async () => {
       .elementLocator(screen.container)
       .screenshot({ path: `../../../../../target/look/assist/settings-styles-${theme}.png` });
   }
-  await screen.getByRole("switch", { name: "Page style for wikipedia.org" }).click();
+  await screen.getByRole("switch", { name: m.assist_styles_toggle({ site: "wikipedia.org" }) }).click();
   expect(native.toggle).toHaveBeenCalledWith("wikipedia.org", "b", true);
-  await screen.getByRole("button", { name: "Remove the style for nytimes.com" }).click();
+  await screen.getByRole("button", { name: m.assist_styles_remove({ site: "nytimes.com" }) }).click();
   expect(native.remove).toHaveBeenCalledWith("nytimes.com", "a");
   await expect.element(screen.getByText("nytimes.com", { exact: true })).not.toBeInTheDocument();
 });
