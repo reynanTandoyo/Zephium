@@ -1952,6 +1952,7 @@ async fn watch_loop(
 ) {
     const POLL: Duration = Duration::from_secs(120);
     let mut backoff = 5u64;
+    let mut recheck = false;
     loop {
         // Switched off or shutting down: end without touching the server.
         if shutdown_started(app) || !enabled() {
@@ -1960,7 +1961,13 @@ async fn watch_loop(
         let Ok(account) = load_account(account_id).await else {
             break;
         };
-        let pause = match watch_target(runtime, &account, folder, stop).await {
+        if recheck {
+            // Mail that came while no IDLE was listening (T-811).
+            read_after_watch(app, runtime, &account, folder, false).await;
+        }
+        let outcome = watch_target(runtime, &account, folder, stop).await;
+        recheck = recheck_after_watch(&outcome);
+        let pause = match outcome {
             Ok(WatchOutcome::Stopped) => break,
             Ok(WatchOutcome::Changed) => {
                 backoff = 5;
@@ -1976,16 +1983,23 @@ async fn watch_loop(
                 read_after_watch(app, runtime, &account, folder, false).await;
                 Some(POLL)
             }
-            Err(error) => match watch_failure(error, backoff) {
-                WatchStep::StopSignIn => {
-                    set_sign_in_failed(app, runtime, account_id, true);
-                    break;
+            Err(error) => {
+                // Only the error's short kind, never the account or server.
+                write_diagnostic(format_args!(
+                    "mail: watch failed kind={error} extra={}",
+                    folder.is_some()
+                ));
+                match watch_failure(error, backoff) {
+                    WatchStep::StopSignIn => {
+                        set_sign_in_failed(app, runtime, account_id, true);
+                        break;
+                    }
+                    WatchStep::Retry { wait, next } => {
+                        backoff = next;
+                        Some(wait)
+                    }
                 }
-                WatchStep::Retry { wait, next } => {
-                    backoff = next;
-                    Some(wait)
-                }
-            },
+            }
         };
         if let Some(wait) = pause {
             tokio::select! {
@@ -2103,6 +2117,19 @@ enum WatchStep {
     StopSignIn,
     /// Any other failure: wait, doubling up to an hour.
     Retry { wait: Duration, next: u64 },
+}
+
+/// Whether the watcher reads the folder again before its next wait (T-811).
+/// A renewal or a failed wait leaves a gap with no IDLE listening, and a
+/// connection a VPN or router dropped silently hears nothing at all, so mail
+/// may have come unannounced. A change is read at once; no IDLE polls anyway.
+fn recheck_after_watch(outcome: &Result<WatchOutcome, MailError>) -> bool {
+    match outcome {
+        Ok(WatchOutcome::Idle) => true,
+        Ok(WatchOutcome::Changed | WatchOutcome::Stopped) => false,
+        Err(MailError::Unsupported) => false,
+        Err(_) => true,
+    }
 }
 
 fn watch_failure(error: MailError, backoff: u64) -> WatchStep {
@@ -6007,6 +6034,28 @@ mod tests {
         for error in [MailError::Timeout, MailError::Tls, MailError::Protocol] {
             assert!(matches!(watch_failure(error, 5), WatchStep::Retry { .. }));
         }
+    }
+
+    #[test]
+    fn a_renewal_or_failed_wait_reads_the_folder_again_before_the_next_wait() {
+        // T-811: mail that came while no IDLE listened must still be found.
+        assert!(recheck_after_watch(&Ok(WatchOutcome::Idle)));
+        for error in [
+            MailError::Offline,
+            MailError::Timeout,
+            MailError::Protocol,
+            MailError::AuthFailed,
+        ] {
+            assert!(recheck_after_watch(&Err(error)));
+        }
+        // A change is read at once, a stop ends the watcher, and a server
+        // without IDLE is polled after every read anyway.
+        assert!(!recheck_after_watch(&Ok(WatchOutcome::Changed)));
+        assert!(!recheck_after_watch(&Ok(WatchOutcome::Stopped)));
+        assert!(!recheck_after_watch(&Err(MailError::Unsupported)));
+        // A silently dropped connection is noticed within minutes, not the
+        // half hour a server allows.
+        assert!(zephium_mail::limits::IDLE_RENEW <= Duration::from_secs(5 * 60));
     }
 
     #[test]

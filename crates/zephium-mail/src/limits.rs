@@ -8,8 +8,12 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 pub const COMMAND_TIMEOUT: Duration = Duration::from_secs(45);
 /// Time one SMTP submission may take.
 pub const SEND_TIMEOUT: Duration = Duration::from_secs(90);
-/// Longest IDLE before it is renewed (servers drop it near 30 minutes).
-pub const IDLE_RENEW: Duration = Duration::from_secs(25 * 60);
+/// Longest IDLE before it is renewed. Servers drop it near 30 minutes, but a
+/// VPN or home router can drop the connection silently much sooner; the
+/// server's news then never arrives. Renewing often bounds how late a new
+/// mail is noticed, since the watcher checks the folder after each renewal
+/// (T-811).
+pub const IDLE_RENEW: Duration = Duration::from_secs(4 * 60);
 
 /// Bytes a server may send in answer to one ordinary IMAP command.
 pub const MAX_REPLY_BYTES: u64 = 4 * 1024 * 1024;
