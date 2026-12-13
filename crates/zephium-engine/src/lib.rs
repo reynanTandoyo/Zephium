@@ -50,6 +50,8 @@ pub mod page_reader;
 pub use platform::macos::qa_capture::capture_window_png;
 mod pane_geometry;
 mod platform;
+// Fork (T-837): Zephium's own CPU, memory and GPU use.
+pub mod process_use;
 #[cfg(target_os = "windows")]
 pub use platform::windows::{
     bridge_caption_keys, forget_window_caption_offset, set_window_caption_offset,
@@ -1929,6 +1931,22 @@ impl WebviewEngine {
         (self.sink)(EngineEventIngress::global(
             EngineEvent::RuntimeRestartRequired,
         ));
+    }
+
+    /// Fork (T-837): every process of every page environment, with its role
+    /// and the tabs (id and title) its renderers host. `done` runs once on the
+    /// main thread, with an empty list where the platform cannot say, and is
+    /// dropped unrun when the engine is gone or an environment never answers,
+    /// so a caller must time out. Nothing is read until this is called.
+    pub fn process_owners(
+        &self,
+        done: impl FnOnce(Vec<process_use::ProcessOwner>) + Send + 'static,
+    ) {
+        self.answer_on_host(
+            Box::new(done) as Box<dyn FnOnce(Vec<process_use::ProcessOwner>) + Send>,
+            |done| done(Vec::new()),
+            |host, done| host.process_owners(done),
+        );
     }
 
     /// Registers a host callback invoked on non-private Windows network blocks.

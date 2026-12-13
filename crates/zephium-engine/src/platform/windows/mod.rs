@@ -83,6 +83,12 @@ pub use app_links::ExternalUriSource;
 pub(crate) use apps::{external_app_name, open_external_app};
 mod page_memory;
 mod paint;
+// Fork (T-837): process counters for the Resources tool.
+mod process_counters;
+// Fork (T-837): the processes of a page environment, by role and tab.
+mod process_owners;
+pub use process_counters::{process_tree, ProcessCounters};
+pub(crate) use process_owners::{list_processes, tab_title};
 mod refused_frames;
 pub(crate) use page_memory::{main_frame_id, sample_renderers};
 #[cfg(feature = "agentic-browser")]
