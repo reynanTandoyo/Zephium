@@ -165,7 +165,7 @@ test("the words the latest deltas brought are split off the end to ink in", () =
   ]);
 });
 
-test("a single newline in an answer is a line break; lists, code and tables keep their shape", () => {
+test("a single newline in an answer is a line break; lists and code keep their shape, tables read as rows", () => {
   expect(parse("One\nTwo\nThree")).toEqual([
     {
       kind: "paragraph",
@@ -182,17 +182,25 @@ test("a single newline in an answer is a line break; lists, code and tables keep
   expect(ordered).toMatchObject({ kind: "list", ordered: true, start: 3 });
   expect(ordered?.kind === "list" && ordered.items).toHaveLength(2);
   expect(parse("```\na\nb\n```")).toEqual([{ kind: "code", text: "a\nb" }]);
-  const [table] = parse("| a | b |\n| - | - |\n| 1 | 2 |");
-  expect(table).toEqual({
-    kind: "paragraph",
-    children: [
-      { kind: "text", text: "| a | b |" },
-      { kind: "break" },
-      { kind: "text", text: "| - | - |" },
-      { kind: "break" },
-      { kind: "text", text: "| 1 | 2 |" },
-    ],
-  });
+  // A table reads as one line per row, its cells apart, without pipes or the delimiter row.
+  expect(parse("| a | b |\n| - | - |\n| 1 | 2 |")).toEqual([
+    {
+      kind: "paragraph",
+      children: [
+        { kind: "text", text: "a" },
+        { kind: "text", text: " · " },
+        { kind: "text", text: "b" },
+      ],
+    },
+    {
+      kind: "paragraph",
+      children: [
+        { kind: "text", text: "1" },
+        { kind: "text", text: " · " },
+        { kind: "text", text: "2" },
+      ],
+    },
+  ]);
 });
 
 test("a link definition names a link without becoming words of its own", () => {
