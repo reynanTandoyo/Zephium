@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
 import { preferences } from "$domain/preferences";
 import MailPage from "../components/MailPage.svelte";
@@ -95,6 +95,25 @@ test("html mail is sanitised into a sandboxed frame with no script and a no-netw
   await vi.waitFor(() => expect(frameDoc()).toContain("<p>Hi</p>"));
   const doc = frameDoc();
   expect(doc).not.toMatch(/<script|onclick|javascript:|<base/iu);
+});
+
+test("text dragged over in an html mail shows its selection on the white sheet, in a dark theme too (T-808)", async () => {
+  document.documentElement.dataset.theme = "dark";
+  try {
+    await openWith({ html: "<p>Enter this code</p><p><b>914367</b> is valid</p>" });
+    await vi.waitFor(() => expect(frame()?.shadowRoot?.querySelectorAll("p")).toHaveLength(2));
+    const [first, second] = frame()!.shadowRoot!.querySelectorAll<HTMLElement>("p");
+    await userEvent.dragAndDrop(page.elementLocator(first!), page.elementLocator(second!));
+    expect(document.getSelection()?.toString()).toContain("914367");
+    // The app's own highlight is a near-white wash in a dark theme; the sheet
+    // keeps a blue one that reads on white.
+    const highlight = getComputedStyle(second!, "::selection").backgroundColor;
+    expect(highlight).toMatch(
+      /^rgba\(26, 86, 196, 0\.28\)$|26 86 196|0\.101961 0\.337255 0\.768627/u,
+    );
+  } finally {
+    delete document.documentElement.dataset.theme;
+  }
 });
 
 const PIXEL = "data:image/png;base64,iVBORw0KGgo=";

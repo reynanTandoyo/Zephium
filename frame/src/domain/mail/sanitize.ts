@@ -523,7 +523,11 @@ const FRAME_STYLE =
   "font:14px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}img{max-width:100%;height:auto}" +
   "table{max-width:100%}a[data-zephium-link]{color:#1a56c4;text-decoration:underline;cursor:pointer}" +
   "img[data-zephium-blocked]{display:inline-block;min-width:16px;min-height:16px;background:#ececf0}" +
-  "blockquote{margin:8px 0;padding-left:12px;border-left:3px solid #c9c9d1}pre{white-space:pre-wrap}";
+  "blockquote{margin:8px 0;padding-left:12px;border-left:3px solid #c9c9d1}pre{white-space:pre-wrap}" +
+  // The sheet is always white, so it has its own highlight: the app's is made
+  // from the theme's text colour and, inherited into the shadow root, a dark
+  // theme's near-white wash cannot be seen on it (T-808).
+  "::selection{background:rgb(26 86 196 / 28%);color:inherit}";
 
 /** A complete `srcdoc` for a sandboxed frame around already sanitised markup. */
 export function mailFrameDocument(sanitizedBody: string): string {
