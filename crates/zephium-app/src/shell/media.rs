@@ -48,9 +48,9 @@ impl Shell {
             return;
         };
         if self.proxy.server().is_some()
-            || !self
+            || self
                 .profile_of_item(id)
-                .is_some_and(|profile| !self.incognito_profile(profile))
+                .is_none_or(|profile| self.incognito_profile(profile))
         {
             return;
         }
