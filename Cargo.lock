@@ -7960,6 +7960,7 @@ dependencies = [
  "webview2-com",
  "window-vibrancy 0.8.1",
  "windows",
+ "windows-core 0.61.2",
  "windows-version",
  "x11rb",
  "xkeysym",
