@@ -3087,7 +3087,7 @@
   "media_pip": "Картинка в картинці",
   "media_previous": "Назад",
   "media_next": "Далі",
-  "media_close": "Закрити плеєр",
+  "media_close": "Призупинити й закрити плеєр",
   "media_show_tab": "Перейти до вкладки, де грає {title}",
   "page_permission_applying": "Зберігаємо…",
   "page_permission_deny": "Не дозволяти",

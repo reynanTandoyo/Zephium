@@ -3087,7 +3087,7 @@
   "media_pip": "Image dans l’image",
   "media_previous": "Précédent",
   "media_next": "Suivant",
-  "media_close": "Fermer le lecteur",
+  "media_close": "Mettre en pause et fermer le lecteur",
   "media_show_tab": "Aller à l’onglet qui lit {title}",
   "page_permission_applying": "Enregistrement…",
   "page_permission_deny": "Ne pas autoriser",

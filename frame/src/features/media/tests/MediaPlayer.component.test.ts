@@ -154,7 +154,7 @@ test("the rest opens under the pointer: progress, times, picture in picture and 
   await expect.element(screen.getByText("-2:15")).toBeInTheDocument();
   await screen.getByRole("button", { name: "Picture in picture" }).click();
   expect(native.player).toHaveBeenLastCalledWith("tab-1", { kind: "picture_in_picture" });
-  await screen.getByRole("button", { name: "Close player" }).click();
+  await screen.getByRole("button", { name: "Pause and close player" }).click();
   expect(native.player).toHaveBeenLastCalledWith("tab-1", { kind: "close" });
 });
 

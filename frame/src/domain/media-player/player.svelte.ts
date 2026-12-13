@@ -61,7 +61,7 @@ export const pictureInPicture = () => act({ kind: "picture_in_picture" });
 /** Presses the site's own previous or next button (T-693). */
 export const previous = () => act({ kind: "previous" });
 export const next = () => act({ kind: "next" });
-/** Puts the player away until its tab plays something else. */
+/** Pauses what plays and puts the player away until its tab is visited or plays again (T-829). */
 export const close = () => act({ kind: "close" });
 /** Brings the player's tab to front, in its own space. */
 export const show = () => act({ kind: "show" });

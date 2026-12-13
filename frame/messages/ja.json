@@ -3087,7 +3087,7 @@
   "media_pip": "ピクチャ・イン・ピクチャ",
   "media_previous": "前へ",
   "media_next": "次へ",
-  "media_close": "プレーヤーを閉じる",
+  "media_close": "一時停止してプレーヤーを閉じる",
   "media_show_tab": "{title} を再生中のタブへ移動",
   "page_permission_applying": "保存しています…",
   "page_permission_deny": "許可しない",
