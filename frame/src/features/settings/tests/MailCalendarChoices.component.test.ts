@@ -77,7 +77,7 @@ test("remote images default to asking and can be set to never or always", async 
   await page.viewport(1280, 860);
   await preferences.init();
   expect(preferences.value("mail.remote_images")).toBe("ask");
-  settings.select("mail");
+  settings.select("mail-general");
   const screen = await render(SettingsLookStage);
   const trigger = screen.getByRole("button", { name: "Remote images" });
   await expect.element(trigger).toHaveTextContent("Ask for each message");

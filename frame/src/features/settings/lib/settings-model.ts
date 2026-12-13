@@ -25,6 +25,10 @@ import {
   DashboardSquare02Icon,
   Notification01Icon,
   UserAccountIcon,
+  SlidersHorizontalIcon,
+  FilterIcon,
+  ContactBookIcon,
+  SquareLock02Icon,
 } from "@hugeicons/core-free-icons";
 /** Navigation order: groups in `groups` order, sections within a group as
  *  listed here. Ids are deep-link targets, so a rename changes titles only. */
@@ -130,9 +134,37 @@ const allSections = [
   {
     id: "mail",
     group: "mail",
-    title: m.section_mail,
-    description: m.section_mail_description,
+    title: m.section_mail_mailboxes,
+    description: m.section_mail_mailboxes_description,
     icon: Mail01Icon,
+  },
+  {
+    id: "mail-general",
+    group: "mail",
+    title: m.section_mail_general,
+    description: m.section_mail_general_description,
+    icon: SlidersHorizontalIcon,
+  },
+  {
+    id: "mail-rules",
+    group: "mail",
+    title: m.section_mail_rules,
+    description: m.section_mail_rules_description,
+    icon: FilterIcon,
+  },
+  {
+    id: "mail-contacts",
+    group: "mail",
+    title: m.section_mail_contacts,
+    description: m.section_mail_contacts_description,
+    icon: ContactBookIcon,
+  },
+  {
+    id: "mail-encryption",
+    group: "mail",
+    title: m.section_mail_encryption,
+    description: m.section_mail_encryption_description,
+    icon: SquareLock02Icon,
   },
   {
     id: "calendar",
@@ -207,6 +239,10 @@ const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
   work: () => preferences.enabled("work"),
   mcp: () => preferences.enabled("work"),
   mail: () => preferences.enabled("mail"),
+  "mail-general": () => preferences.enabled("mail"),
+  "mail-rules": () => preferences.enabled("mail"),
+  "mail-contacts": () => preferences.enabled("mail"),
+  "mail-encryption": () => preferences.enabled("mail"),
   calendar: () => preferences.enabled("calendar"),
   // One list for both, so it stays while either one is switched on (T-234).
   accounts: () => preferences.enabled("mail") || preferences.enabled("calendar"),

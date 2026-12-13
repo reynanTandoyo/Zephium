@@ -722,7 +722,7 @@ export const fields = {
     initial: true,
   },
   "mail.notifications": {
-    section: "mail",
+    section: "mail-general",
     label: m.mail_notifications_title,
     description: m.mail_notifications_on,
     initial: true,
@@ -914,7 +914,7 @@ export const fields = {
     initial: false,
   },
   "mail.remote_images": {
-    section: "mail",
+    section: "mail-general",
     label: m.mail_remote_images_title,
     description: m.mail_remote_images_help,
     initial: "ask",
@@ -925,7 +925,7 @@ export const fields = {
     ],
   },
   "mail.undo_send": {
-    section: "mail",
+    section: "mail-general",
     label: m.mail_undo_send_title,
     description: m.mail_undo_send_help,
     initial: "5",
