@@ -24,6 +24,14 @@ describe("launcher settings search", () => {
     expect(sections("undo send")).toContain("mail-general");
   });
 
+  it("finds the Calendar pages by their words (T-920)", () => {
+    expect(sections("working hours")).toContain("calendar-time");
+    expect(sections("decline")).toContain("calendar-reminders");
+    expect(sections("teams")).toContain("calendar-meetings");
+    off.add("calendar");
+    expect(sections("working hours")).toEqual([]);
+  });
+
   it("opens the account page for a plain mail search too", () => {
     expect(sections("mail")).toEqual(
       expect.arrayContaining(["mail", "mail-general", "mail-rules", "mail-contacts"]),

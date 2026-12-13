@@ -63,7 +63,12 @@ it("groups sections as Features, App, Browser, AI, Work, Mail, Calendar and Tool
     "mail-contacts",
     "mail-encryption",
   ]);
-  expect(listed("calendar")).toEqual(["calendar"]);
+  expect(listed("calendar")).toEqual([
+    "calendar",
+    "calendar-time",
+    "calendar-reminders",
+    "calendar-meetings",
+  ]);
   expect(listed("features")).toEqual(["features", "notifications", "permissions", "accounts"]);
   expect(listed("app")).toEqual([
     "general",
@@ -126,7 +131,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
     ["ai", ["ai", "skills", "memory", "sites"]],
     ["work", ["work", "mcp"]],
     ["mail", ["mail", "mail-general", "mail-rules", "mail-contacts", "mail-encryption"]],
-    ["calendar", ["calendar"]],
+    ["calendar", ["calendar", "calendar-time", "calendar-reminders", "calendar-meetings"]],
     ["tools", ["focus"]],
   ]);
 
@@ -156,7 +161,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
     ["app", ["general", "appearance", "privacy", "performance", "profiles", "shortcuts", "about"]],
     ["browser", ["tabs", "newtab", "search"]],
     ["mail", ["mail", "mail-general", "mail-rules", "mail-contacts", "mail-encryption"]],
-    ["calendar", ["calendar"]],
+    ["calendar", ["calendar", "calendar-time", "calendar-reminders", "calendar-meetings"]],
   ]);
   expect(effectiveSection("focus").id).toBe("features");
   expect(effectiveSection("general").id).toBe("general");
@@ -171,6 +176,9 @@ it("takes each feature's pages out of navigation and search while its switch is 
     searchSettings("notifications").find((result) => result.target === "mail.notifications")
       ?.section,
   ).toBe("mail-general");
+  expect(
+    searchSettings("reminder").find((result) => result.target === "calendar.reminders")?.section,
+  ).toBe("calendar-reminders");
   off.add("calendar");
   off.add("mail");
   expect(searchSettings("reminder").some((result) => result.target === "calendar.reminders")).toBe(

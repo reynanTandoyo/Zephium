@@ -110,13 +110,13 @@ test("Calendar chooses where Teams meetings open, defaulting to the Teams Essent
   await page.viewport(1280, 860);
   await preferences.init();
   expect(preferences.value("calendar.teams_join_target")).toBe("essential");
-  settings.select("calendar");
+  settings.select("calendar-meetings");
   const screen = await render(SettingsLookStage);
   const trigger = screen.getByRole("button", { name: "Open Teams meetings in", exact: true });
   await expect.element(trigger).toHaveTextContent("Teams Essential");
   const heading = screen.getByText("Open Teams meetings in", { exact: true }).first();
-  const anchor = screen.getByRole("button", { name: "Time zone", exact: true });
-  // Relative to the Time zone control above, so the pane's own scrolling does not count.
+  const anchor = screen.getByRole("textbox", { name: "Personal meeting room" });
+  // Relative to the personal meeting room field beside it, so the pane's own scrolling does not count.
   // Rounded to Chromium's 1/64 px layout unit: a fractional scroll leaves float noise
   // in the subtraction, while any real shift is at least one unit.
   const unit = (value: number) => Math.round(value * 64) / 64;
@@ -142,7 +142,7 @@ test("Calendar chooses where Teams meetings open, defaulting to the Teams Essent
 test("Calendar offers a bounded time zone list, empty meaning this computer", async () => {
   await page.viewport(1280, 860);
   await preferences.init();
-  settings.select("calendar");
+  settings.select("calendar-time");
   const screen = await render(SettingsLookStage);
   const trigger = screen.getByRole("button", { name: "Time zone", exact: true });
   await expect.element(trigger).toHaveTextContent("This computer’s time zone");

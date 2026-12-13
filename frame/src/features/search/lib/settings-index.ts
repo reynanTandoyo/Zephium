@@ -103,6 +103,27 @@ const ENTRIES: readonly {
     enabled: () => preferences.enabled("calendar"),
   },
   {
+    id: "calendar-time",
+    section: "calendar-time",
+    label: m.section_calendar_time,
+    keywords: "calendar time zone working hours days",
+    enabled: () => preferences.enabled("calendar"),
+  },
+  {
+    id: "calendar-reminders",
+    section: "calendar-reminders",
+    label: m.section_calendar_reminders,
+    keywords: "calendar reminders invitations decline cancel",
+    enabled: () => preferences.enabled("calendar"),
+  },
+  {
+    id: "calendar-meetings",
+    section: "calendar-meetings",
+    label: m.section_calendar_meetings,
+    keywords: "calendar teams meeting room link",
+    enabled: () => preferences.enabled("calendar"),
+  },
+  {
     id: "focus",
     section: "focus",
     label: m.section_focus,

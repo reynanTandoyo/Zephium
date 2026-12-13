@@ -29,6 +29,8 @@ import {
   FilterIcon,
   ContactBookIcon,
   SquareLock02Icon,
+  Notification03Icon,
+  Video01Icon,
 } from "@hugeicons/core-free-icons";
 /** Navigation order: groups in `groups` order, sections within a group as
  *  listed here. Ids are deep-link targets, so a rename changes titles only. */
@@ -169,9 +171,30 @@ const allSections = [
   {
     id: "calendar",
     group: "calendar",
-    title: m.section_calendar,
-    description: m.section_calendar_description,
+    title: m.section_calendar_calendars,
+    description: m.section_calendar_calendars_description,
     icon: Calendar01Icon,
+  },
+  {
+    id: "calendar-time",
+    group: "calendar",
+    title: m.section_calendar_time,
+    description: m.section_calendar_time_description,
+    icon: Clock01Icon,
+  },
+  {
+    id: "calendar-reminders",
+    group: "calendar",
+    title: m.section_calendar_reminders,
+    description: m.section_calendar_reminders_description,
+    icon: Notification03Icon,
+  },
+  {
+    id: "calendar-meetings",
+    group: "calendar",
+    title: m.section_calendar_meetings,
+    description: m.section_calendar_meetings_description,
+    icon: Video01Icon,
   },
   {
     id: "mcp",
@@ -244,6 +267,9 @@ const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
   "mail-contacts": () => preferences.enabled("mail"),
   "mail-encryption": () => preferences.enabled("mail"),
   calendar: () => preferences.enabled("calendar"),
+  "calendar-time": () => preferences.enabled("calendar"),
+  "calendar-reminders": () => preferences.enabled("calendar"),
+  "calendar-meetings": () => preferences.enabled("calendar"),
   // One list for both, so it stays while either one is switched on (T-234).
   accounts: () => preferences.enabled("mail") || preferences.enabled("calendar"),
   focus: () => preferences.enabled("time"),

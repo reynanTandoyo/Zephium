@@ -40,6 +40,9 @@
     "mail-contacts": () => import("./sections/MailContactsPage.svelte"),
     "mail-encryption": () => import("./sections/MailEncryptionPage.svelte"),
     calendar: () => import("./sections/CalendarPage.svelte"),
+    "calendar-time": () => import("./sections/CalendarTimePage.svelte"),
+    "calendar-reminders": () => import("./sections/CalendarRemindersPage.svelte"),
+    "calendar-meetings": () => import("./sections/CalendarMeetingsPage.svelte"),
     performance: () => import("./sections/PerformancePage.svelte"),
     about: () => import("./sections/AboutPage.svelte"),
   };
