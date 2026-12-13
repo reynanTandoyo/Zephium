@@ -4400,6 +4400,7 @@
   "mail_offline_hint": "Showing saved mail. Anything that needs the server fails until you are back online.",
   "mail_suggestions": "Suggestions for {field}",
   "mail_rules_title": "Rules",
+  "mail_rules_need_account": "Add a mail account first; rules belong to an account.",
   "mail_rules_hint": "Rules run in this order on new Inbox mail after each sync, and only on this account's own messages.",
   "mail_rules_account": "Account",
   "mail_rules_empty": "No rules yet.",

@@ -156,8 +156,6 @@ test("an account whose sign-in was refused says so on its header, and the others
   expect(sectionOf("b").querySelector<HTMLElement>(".body")!.hidden).toBe(true);
   expect(document.querySelectorAll("li.account .header .badge")).toHaveLength(1);
   expect(sectionOf("b").querySelector(".badge")).not.toBeNull();
-  // Let the rule lists finish loading before the mocks are reset.
-  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
 
 test("stored mail is cleared only after confirming", async () => {
@@ -168,7 +166,6 @@ test("stored mail is cleared only after confirming", async () => {
   await page.getByRole("alertdialog").getByRole("button", { name: "Clear stored mail" }).click();
   expect(native.clear).toHaveBeenCalledOnce();
   await expect.element(page.getByText("Stored mail removed.")).toBeVisible();
-  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
 
 test("the stored-mail card's help text has the settings row description size (T-802)", async () => {
@@ -189,7 +186,6 @@ test("a refused clear says why", async () => {
   await page.getByRole("button", { name: "Clear stored mail" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Clear stored mail" }).click();
   await expect.element(page.getByRole("alert")).toHaveTextContent(/busy/iu);
-  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
 
 test("the private reason is named", async () => {
@@ -198,7 +194,6 @@ test("the private reason is named", async () => {
   await expect
     .element(page.getByRole("alert"))
     .toHaveTextContent("Mail is not available in a private window.");
-  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
 
 test("aliases are saved one per line", async () => {
@@ -219,7 +214,6 @@ test("aliases are saved one per line", async () => {
       aliases: ["team@example.com", "sales@example.org"],
     }),
   );
-  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
 
 test("an HTML signature is previewed cleaned and saved with its format", async () => {
@@ -256,7 +250,6 @@ test("an HTML signature is previewed cleaned and saved with its format", async (
       signature_format: "markdown",
     }),
   );
-  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
 
 test("stored mail is cleared only after confirming", async () => {
@@ -267,7 +260,6 @@ test("stored mail is cleared only after confirming", async () => {
   await page.getByRole("alertdialog").getByRole("button", { name: "Clear stored mail" }).click();
   expect(native.clear).toHaveBeenCalledOnce();
   await expect.element(page.getByText("Stored mail removed.")).toBeVisible();
-  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
 
 test("a refused clear says why", async () => {
@@ -276,7 +268,6 @@ test("a refused clear says why", async () => {
   await page.getByRole("button", { name: "Clear stored mail" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Clear stored mail" }).click();
   await expect.element(page.getByRole("alert")).toHaveTextContent(/busy/iu);
-  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });
 
 test("the private reason is named", async () => {
@@ -285,5 +276,4 @@ test("the private reason is named", async () => {
   await expect
     .element(page.getByRole("alert"))
     .toHaveTextContent("Mail is not available in a private window.");
-  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
 });

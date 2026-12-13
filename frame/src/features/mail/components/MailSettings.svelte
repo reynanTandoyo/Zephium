@@ -2,9 +2,10 @@
   Mail settings: one collapsible section per account (T-791, DEC-086) with its
   display name, colour, signature, other addresses and sign-in, their order
   (small up and down arrows on each header, T-841), removing one
-  after a confirmation, clearing stored mail on this device, and the keys for
-  signing and encrypting (T-712). The server is not edited here; removing and
-  adding the account again changes it.
+  after a confirmation, the account new messages start from, and clearing
+  stored mail on this device. Rules, contacts and encryption have their own
+  Settings pages (T-916). The server is not edited here; removing and adding
+  the account again changes it.
 -->
 <script lang="ts">
   import { untrack } from "svelte";
@@ -136,19 +137,6 @@
       </div>
     {/if}
   </section>
-
-  <!-- Loaded when settings open: most people never edit rules, and it keeps Mail's first load small. -->
-  {#if store.accounts.length}
-    {#await import("./RuleEditor.svelte") then { default: RuleEditor }}
-      <RuleEditor {store} />
-    {/await}
-  {/if}
-  {#await import("./ContactsEditor.svelte") then { default: ContactsEditor }}
-    <ContactsEditor />
-  {/await}
-  {#await import("./EncryptionSettings.svelte") then { default: EncryptionSettings }}
-    <EncryptionSettings />
-  {/await}
 </section>
 
 <style>
@@ -216,8 +204,8 @@
     border-radius: var(--radius-card);
   }
 
-  /* Titled like the Rules, Contacts and Encryption cards beside them; the
-     help text has a settings row's description size. */
+  /* Cards titled like the other Settings cards; the help text has a settings
+     row's description size. */
   .cache h3 {
     margin: 0;
     font-size: var(--text-page-title);

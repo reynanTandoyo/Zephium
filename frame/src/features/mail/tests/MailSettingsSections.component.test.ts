@@ -52,7 +52,6 @@ async function shown(accounts: MailAccountV1[], width?: number) {
   const screen = await render(MailSettings, { store, onadd: vi.fn(), embedded: true });
   if (width) screen.container.style.cssText = `inline-size:${width}px`;
   await expect.element(page.getByText(accounts[0]!.email).first()).toBeVisible();
-  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
   return { store, screen };
 }
 
@@ -239,4 +238,12 @@ test("Remove asks over the footer, takes the focus, and Cancel gives it back wit
   await expect.element(question).not.toBeInTheDocument();
   await expect.element(removeButton).toHaveFocus();
   expect(box(section("c"))).toEqual(before);
+});
+
+test("Rules, Contacts and Encryption are not part of the accounts view (T-916)", async () => {
+  await shown([google]);
+  for (const name of ["Rules", "Contacts", "Encryption"]) {
+    expect(page.getByRole("heading", { name, exact: true }).elements()).toHaveLength(0);
+  }
+  expect(native.rules).not.toHaveBeenCalled();
 });
