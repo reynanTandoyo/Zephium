@@ -13647,12 +13647,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-10, reynan-claude): done — Tests follow DEC-046/055/056; all Mail component tests 233 passed (Windows Chromium).
 
 ### T-733 · Hand-check previous/next in the sidebar player on live YouTube, YouTube Music and Spotify (Windows)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-13T00:06+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 1 · type: chore · area: media
 - accept: On Windows, with a playlist playing in a background tab on each site, the sidebar player shows previous/next and both change the track.
+- commit: 4ba0a895c
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
@@ -13661,6 +13661,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): QA 2026-12-12: Spotify not checked: the Spotify Essential is not signed in (shows Log in); playing needs reynan's sign-in.
 - note (2026-12-13, reynan-claude): YouTube PASS live (Windows 11, installed build): playlist in a background tab, sidebar Now playing shows title/artist, Next changed tracks 3 times, Previous restarts then goes back a track when pressed twice (same as YouTube's own button). YouTube Music passed in batch15. Spotify not checked: it would play on reynan's own account; needs reynan's OK or hands.
 - note (2026-12-13, reynan-claude): reynan 2026-12-13, Spotify web: Next works; Previous works but hides the player; Play/Pause broken; time bar wrong. Filed as T-806.
+- note (2026-12-13, reynan-claude): done — All three checked live on Windows: YouTube and YouTube Music earlier; Spotify passed 2026-12-13 after T-806 (Pause/Play, Next, Previous restart and back a track, player stays, real length).
 
 ### T-734 · QA: pop out Mail compose and reading into a window on the installed app
 - status: open
@@ -14329,14 +14330,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): done — Sign in again and Try again under a failed Mail account (Google/Microsoft through the OAuth again flow, CalDAV/password accounts through a password request), calendar_sign_in_again/failed IPC (39f4e003a, dfb6a02be). Live on installed Zephium Custom 1.0.5 batch17 (Windows 11, 2026-12-12): reynanhenry@gmail.com showed 'Sign-in failed' with Sign in again / Try again; reynan signed in through it; the error cleared and new mail arrived. Layout follow-ups: T-789, T-790, T-791.
 
 ### T-780 · Passkeys: never open the Windows 'Choose a passkey' dialog; leave passkeys to the password manager extension (Bitwarden or another)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: feature · area: crates/zephium-engine
 - milestone: T-788
+- commit: 003a7a6ec
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
 - note (2026-12-12, reynan-claude): Found in QA 2026-12-12 on the installed batch16 build: on github.com/login, Sign in with a passkey opened the Bitwarden passkey popout (T-769 fixed). Closing that popout made Bitwarden fall back to the browser's own WebAuthn (its popout URL carries fallbackSupported=true), and WebView2 showed the Windows Security 'Choose a passkey' dialog (CredentialUIBroker). That dialog stayed open after the GitHub tab was closed and kept Zephium's main window disabled (modal); agents cannot cancel it (synthetic input refused, process protected). reynan wants Windows never to open it: passkeys always go through the password manager extension. Plan: a page-world document-start guard next to WINDOWS_PASSKEY_UPGRADE_GUARD_JS (crates/zephium-engine/src/host/scripts.rs) that makes the native navigator.credentials.get/create reject with NotAllowedError, installed before extension content scripts so their fallback hits the guard; a setting in Settings > Password manager ('Use passkeys only from the password manager', on by default) so a person with a hardware key or a Windows Hello passkey can switch native passkeys back on. Also: when a tab that started a native passkey request closes, cancel the request so the Windows dialog closes. Tests: guard rejects get/create, leaves the extension's own path working, setting off restores native WebAuthn, existing passkey-upgrade guard test still passes. Hand check on Windows with Bitwarden on github.com.
+- note (2026-12-13, reynan-claude): done — Verified by reynan on the installed batch17 build 2026-12-13 (T-796 check): closing Bitwarden's passkey popout on GitHub gave 'Authentication failed' with Retry passkey; the Windows 'Choose a passkey' dialog did not open.
 
 ### T-781 · Windows: a tab's camera/microphone use is never reported, so the live-call badge on tabs and Essentials (T-611) never shows
 - status: done
@@ -14397,10 +14399,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom (Windows 11, session 31056), Sleep after 5 min: the RFC search tab, holding typed text in two fields, froze at 23:56:34 when it left the 2 warm tabs, stayed frozen and dimmed for 7 minutes with no flipping (one 'sleep: 1 tabs frozen' line, no change until click), and woke on click at 00:03:43 with both texts intact. Earlier 1->0 pairs within 30-100 ms are discard probes of other tabs, not flips.
 
 ### T-786 · Fix the Sleeping tabs text on the Performance page for Windows frozen tabs
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: bug · area: settings
 - milestone: T-788
 - why: On Windows sleeping tabs are frozen in place (DEC-080), but the page says they 'reload when you return' and that tabs 'holding unsaved input never sleep'. In QA a tab with typed search text was frozen (and kept the text), so both sentences are wrong on Windows.
@@ -14408,20 +14408,25 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: frame/src/features/settings/components/sections/PerformancePage.svelte, frame message catalogs
 - read: docs/fork-ui-rules.md, DEC-080
 - accept: The texts say what each platform really does; i18n regenerated, frame check passes.
+- commit: c20db1834
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): forced done outside files: frame/src/features/settings/lib/catalog.ts, frame/src/features/settings/lib/sleep-help.ts, frame/src/features/settings/tests/PerformanceSleepHelpMac.component.test.ts, frame/src/features/settings/tests/PerformanceSleepHelpWindows.component.test.ts
+- note (2026-12-13, reynan-claude): done — Windows texts say tabs are frozen as left (history, scroll, typed text) and media/camera tabs never sleep; i18n regenerated; pnpm --dir frame run check passed in batch17.
 
 ### T-787 · Let the person choose which camera and microphone a site gets on Windows
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T13:38+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: feature · area: permissions
 - milestone: T-788
 - why: In the Teams Essential call (QA 2026-12-12) the video came from reynan's phone, not the laptop camera. Windows offers the phone as a second camera (Phone Link 'connected camera': Windows Virtual Camera Device next to HP True Vision FHD Camera). Zephium's camera prompt only says allow or block, and nothing in Zephium picks or remembers a device, so the site takes whichever camera it likes.
 - summary: Add a device choice for camera and microphone (in the permission prompt or the site's permission settings, as Edge does) and remember it per site; decide which camera is preselected.
 - read: frame permission prompt and site permission settings; zephium-engine WebView2 permission handling
 - accept: A site asking for the camera gets the camera the person chose, also on the next visit; checked live with Teams on Windows.
+- commit: 9d14f2a8d
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): done — Live on Windows: 2026-12-12 the WebRTC sample got the built-in HP camera (Automatic) and a picked camera was kept after reload; 2026-12-13 Teams Meet now preview got the built-in camera, site panel lists Automatic and HP True Vision FHD Camera. Only one camera was connected (phone camera not linked).
 
 ### T-788 · Batch17: fix the bugs found in the 2026-12-12 QA on batch16
 - status: open
@@ -14571,10 +14576,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): Claude Code Sonnet: Compacts at 170K, Model holds 200K, Free 170K; Haiku showed 500K/1M and the popup followed the switch. Model restored to Haiku.
 
 ### T-798 · Windows shows no new-mail toast
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T22:30+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 3 · type: bug · area: mail
 - milestone: T-788
 - summary: New mail arrived and the Mail badge counted it, but Windows never showed Zephium's new-mail notification.
@@ -14582,7 +14585,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: QA 2026-12-12 22:13: mail Gmail -> company address arrived (badge 'Mail, 1 unread' while in Browse, Explorer in front) but no Zephium toast and no Notifications\Settings\app.zephium.custom key. A toast posted under app.zephium.custom from PowerShell shows; the Apps-folder lookup resolves in MTA and STA. Toast failures go to eprintln (lost in a release build) and nothing logs a NewMail or a toast request, so the cause cannot be seen.
 - fix: Count-only diagnostics in zephium.log: new mail classified, toast requested, toast skipped or refused (HRESULT). Retest and fix the cause found.
 - accept: A new mail arriving while Zephium is not on Mail in front shows one Windows toast; zephium.log shows the request.
+- commit: 3b6e9914c
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): forced done outside files: crates/zephium-mail/src/limits.rs
+- note (2026-12-13, reynan-claude): done — Windows new-mail toast seen live 2026-12-13 10:28 after the T-811 watcher fix (log: new_mail arrived=1, toast shown; screen shows 'New mail, 1 new message, Mark all read'). The earlier miss was the watcher, not the toast path.
 
 ### T-799 · Mail conversation (thread) view looks broken: redesign the chain
 - status: done
@@ -14738,6 +14745,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: On the installed build, Open camera on the WebRTC getUserMedia sample shows Zephium's camera prompt; Allow shows the picture, Block shows the page's NotAllowedError; checked with a saved camera choice and with Automatic.
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): dropped — Not a bug. On Windows the camera question is WebView2's own popup window, which the Orca window screenshots do not show. A full-screen capture on the installed build showed 'mozilla.github.io wants to use your cameras' with Block/Allow; Block gave the page NotAllowedError. Teams (already allowed) gets the camera. QA lesson: capture the screen, not the window, for camera prompts.
+
+### T-811 · Mail's inbox watcher misses new mail for a whole session, so no new-mail toast appears
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 3 · type: bug · area: mail
+- milestone: T-788
+- why: Found in batch17 live QA (2026-12-13): a test mail sent from the person's Gmail to itself at 09:48 sat unread in the Gmail Inbox for 5+ minutes while Zephium was on Browse; no 'mail: new_mail arrived' and no toast in the session started 09:01. The earlier session (07:56-08:38) did log new_mail arrived=1, 'mail toast requested' and 'toast shown' for the Spotify mails.
+- summary: Find why the inbox watcher stops noticing new mail in some sessions and fix it, so every new mail gives its toast.
+- files: desktop/src/mail.rs,crates/zephium-mail/src
+- accept: On the installed build, a mail sent to the person's own address while Zephium is on Browse logs 'mail: new_mail arrived' and shows one Windows toast within a minute; also after closing and reopening Zephium.
+- commit: 3b6e9914c
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): Fix written: IDLE renewal 25 -> 4 min (zephium-mail limits.rs), re-read the folder after a renewal or a failed wait (desktop/src/mail.rs recheck_after_watch), log watcher failures by short kind. cargo test -p zephium-desktop --lib mail:: 77 passed (new test a_renewal_or_failed_wait_reads_the_folder_again_before_the_next_wait); cargo test -p zephium-mail all passed; clippy zephium-mail + zephium-desktop --all-targets clean; fmt clean. Installer building for the live check.
+- note (2026-12-13, reynan-claude): forced done outside files: crates/zephium-mail/src/limits.rs
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom (Windows 11): a scheduled test mail to the own Gmail sent 10:27:08 while Browse was in front; log 10:27:58 mail: new_mail arrived=1, mail toast requested count=1, toast shown; screen capture shows the Windows toast 'New mail / 1 new message / Mark all read'. A send with Mail open was noticed 0.2 s after sending. The scheduled mail was noticed 50 s after sending (Gmail IDLE can lag), within the 4-minute bound. Tests: desktop mail:: 77 passed, zephium-mail all passed, clippy and fmt clean. limits.rs (IDLE_RENEW) is part of the fix.
 
 ## Done
 

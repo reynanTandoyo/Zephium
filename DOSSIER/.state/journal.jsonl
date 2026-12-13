@@ -673,3 +673,5 @@
 {"time":"2026-12-13T09:42:44+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-093","event":"created","detail":"approved"}
 {"time":"2026-12-13T09:44:58+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-169","event":"changed","detail":"section Resolution"}
 {"time":"2026-12-13T09:44:58+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-018","event":"created","detail":"draft"}
+{"time":"2026-12-13T10:02:38+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"add","id":"FND-170","event":"created","detail":"approved"}
+{"time":"2026-12-13T10:03:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-064","event":"changed","detail":"section Observation"}
