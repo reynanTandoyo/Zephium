@@ -21,6 +21,8 @@
   import type { MailAccountV1, MailFolderRoleV1, MailFolderV1 } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import { ALL_INBOXES, folderFold, type MailStore } from "$domain/mail";
+  import { colours } from "$domain/colours";
+  import { SwatchGrid } from "$shared/ui/SwatchPicker";
   import Icon from "$shared/ui/Icon";
   import { ContextMenu, contextMenuTrigger, type MenuEntry } from "$shared/ui/Menu";
   import { SignInAgain, type RetryResult } from "$features/accounts";
@@ -75,16 +77,6 @@
   let suppressNextAccountClick = false;
   let treeEl = $state<HTMLElement | undefined>();
   let editingAccount = $state<{ id: string; mode: "rename" | "colour"; name: string } | null>(null);
-  const ACCOUNT_COLOURS = [
-    "#3b82f6",
-    "#10b981",
-    "#f59e0b",
-    "#ef4444",
-    "#8b5cf6",
-    "#ec4899",
-    "#06b6d4",
-    "#64748b",
-  ];
   const uid = $props.id();
 
   function reorderAccounts(draggedId: string, targetId: string) {
@@ -481,17 +473,22 @@
             />
           </form>
         {:else}
-          <div class="account-swatches" role="group" aria-label={m.mail_account_colour()}>
-            {#each ACCOUNT_COLOURS as swatch (swatch)}
-              <button
-                type="button"
-                class="account-swatch"
-                class:active={account.colour.toLowerCase() === swatch}
-                style:background={swatch}
-                aria-label={swatch}
-                onclick={() => void saveAccountEdit(account, { colour: swatch })}
-              ></button>
-            {/each}
+          <!-- Escape closes the colour choice, as it does the rename field. -->
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="account-swatches"
+            onkeydown={(event) => {
+              if (event.key === "Escape") editingAccount = null;
+            }}
+          >
+            <SwatchGrid
+              label={m.mail_account_colour()}
+              columns={6}
+              colours={colours.all()}
+              value={account.colour}
+              onpick={(hex) => void saveAccountEdit(account, { colour: hex })}
+              onadd={(hex, name) => colours.addCustom(hex, name)}
+            />
           </div>
         {/if}
       {/if}
@@ -695,23 +692,8 @@
   }
 
   .account-swatches {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+    min-inline-size: 0;
     padding: 4px 8px 6px;
-  }
-
-  .account-swatch {
-    inline-size: 16px;
-    block-size: 16px;
-    padding: 0;
-    border: 2px solid transparent;
-    border-radius: 999px;
-    cursor: pointer;
-  }
-
-  .account-swatch.active {
-    border-color: var(--color-text);
   }
 
   .account-toggle:hover {
