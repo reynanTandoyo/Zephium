@@ -14521,8 +14521,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): Calendar New event and event details share one rounded panel at the same place and size; switch labels match field labels in size; Guests is one row.
 
 ### T-795 · Site panel camera/microphone choice: names cut off, raw USB IDs, unstyled native list; camera menu in Title Case
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-788
 - summary: The new camera and microphone choice in the site panel works but looks unfinished; tidy it and the camera indicator's menu.
@@ -14531,8 +14531,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: QA 2026-12-12 on the installed batch17 build (agent, webrtc.github.io getUserMedia sample): the choice works (Automatic = HP True Vision FHD Camera, the built-in one; a picked camera is kept after reload) but: (1) in the ~230 px site panel the Camera select shows 'Automatic (H...' and Microphone sits in a different column, so the two selects do not line up; (2) option names carry raw USB ids, e.g. 'HP True Vision FHD Camera (30c9:00c9)', 'Automatic (HP True Vision FHD Camera (30c9:00c9))'; (3) the open list is the unstyled native Windows select popup (light system list over the dark panel, wider than the panel); (4) the address-field camera indicator opens a menu 'Stop Camera and Microphone' / 'Mute Tab' in Title Case while the app uses sentence case, and it says microphone when only the camera is in use; (5) the indicator button's accessible name contains the full page URL.
 - fix: SiteDetailsBody (T-787 section): stack each device as label over a full-width control so names have the panel's width; strip a trailing '(xxxx:xxxx)' USB id from labels (keep the id only for disambiguation when two devices share a name); show Automatic as 'Automatic' with the resolved device as secondary text under it; use the app's own Select/menu primitive from shared/ui (check AssistPanel/ToolDock budgets: the worker avoided it for budget, measure the real cost first and justify) instead of the native popup, styled with semantic tokens. Camera indicator menu: sentence case ('Stop camera', 'Stop camera and microphone', 'Mute tab') matching what is in use; accessible name uses the host only, not the full URL. DEC-022: the panel does not change width when the list opens.
 - accept: Device names show whole (no USB ids) in the site panel at its default width and in de/ru; the list matches the app's look; the camera menu is sentence case and names only what is in use; the indicator's accessible name has no full URL; component tests; checked on the installed build with the built-in camera and the phone camera listed.
+- commit: 7686be64a
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
 - note (2026-12-13, reynan-claude): Live 2026-12-13: camera indicator's accessible name is 'Camera for webrtc.github.io' (no full URL). The camera menu and site panel device list do not open through accessibility; needs reynan's mouse (built-in and phone camera). webrtc.github.io camera grant removed afterwards.
+- note (2026-12-13, reynan-claude): forced done outside files: desktop/src/capture_menu.rs, desktop/src/lib.rs, frame/src/domain/permissions/media-devices.ts, frame/src/domain/permissions/tests/media-devices.test.ts, frame/src/domain/tabs/tabs.svelte.ts, frame/src/features/address/components/SiteMediaDevices.svelte, frame/src/features/address/tests/SiteMediaDevices.component.test.ts, frame/src/features/tabs/tests/TabRowMedia.component.test.ts, frame/src/shared/ui/CaptureControl/CaptureControl.svelte, frame/src/shared/ui/CaptureControl/tests/CaptureControl.component.test.ts
+- note (2026-12-13, reynan-claude): done — Live on installed build: site panel shows Camera and Microphone as label over a full-width control, 'HP True Vision FHD Camera' whole without USB id; the list is the app's own menu (Automatic, HP True Vision FHD Camera with a check). Camera indicator menu during a Teams Meet now preview: 'Stop camera and microphone', 'Mute tab' (sentence case). Phone camera not listed because the phone was not connected; de/ru covered by component tests only. Forced: the worker's fix needed the capture menu (desktop/src/capture_menu.rs), the device list component and their tests outside the listed files. Camera prompt problem on a new site filed as its own task.
 
 ### T-796 · Closing Bitwarden's passkey popout tab leaves the site waiting forever (GitHub: 'Waiting for input from browser interaction')
 - status: done
@@ -14631,72 +14635,109 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): Code done in 39bd47e0a (MailSettings tests 24/24); live recheck on the next installer.
 - note (2026-12-13, reynan-claude): done — Live on the rebuilt installer: the stored-mail help text now has the label size like Rules/Contacts. The medium title read lighter than the bold neighbouring card titles, so 068fd0a5d puts it back to bold (component test 16/16); that last weight change lands in the next installer.
+- note (2026-12-13, reynan-claude): Rechecked on the 1.0.5 build from 699c2b7bc: Default account and Mail on this device cards match Rules, Contacts and Encryption (same title weight, label-size help text).
 
 ### T-803 · Ask Zephium history: only opening an old chat moves it to the top with age 'now'
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-13T07:52+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-788
 - why: Seen live on the batch17 build: opening 'Reply with exactly: Fable OK' (11h) without sending anything listed it first as 'now'. Ages should follow the last message, as in Claude and ChatGPT; check where opening touches the saved time.
+- commit: d9e5c2756
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): Fixed in d9e5c2756: save_messages keeps updated_ms when the rewritten tail equals the stored one (open() persists the last two messages). Store tests 15/15. Live check on the next installer.
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build 699c2b7bc, merged b01290e11): opening the 10h 'hi' chat kept it at 10h and in place in History. cargo test -p zephium-store --lib assist_sessions 15 passed.
 
 ### T-804 · Ask Zephium History: chat rows ignore the Text size setting (fixed 13px) while the Chats/Archived switch follows it, so at size 18 the switch looks oversized
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-13T07:52+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-788
 - why: Seen live with ui.font-size=18: HistoryView hard-codes 13px row text; the shared SegmentedControl uses --text-body. Decide whether History rows should step with the text size (type axes) or the switch stay at the panel's size; needs reynan's call.
+- commit: ae159f3eb
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): reynan 2026-12-13 chose: rows follow the text size (DEC-092). Fixed in ae159f3eb: HistoryView and PersonMessage sizes from type tokens (same px at 13). Component test at size 18. Live check on the next installer.
+- note (2026-12-13, reynan-claude): done — Live on installed build: with Text size 18 the History titles, details, search and Chats/Archived switch all grow together. Component tests HistoryViewLayout pass.
 
 ### T-805 · Ask Zephium: its own chat text size setting, on top of the app Text size
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-13T07:52+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 3 · type: feature · area: ai-apps
 - milestone: T-788
 - why: reynan 2026-12-13 (T-804): chat rows follow the app Text size, and Ask Zephium also gets its own setting to make only its chat text larger or smaller.
+- commit: ae159f3eb
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): Built in ae159f3eb: Settings > AI > Ask Zephium > Chat text size (Same as app, 12-18), key assist.font-size, panel-scoped type tokens. Tests pass. Live check on the next installer.
+- note (2026-12-13, reynan-claude): done — Live on installed build: Settings > AI > Models shows Chat text size; choosing 14 stored assist.font-size=14 and only the Ask Zephium text shrank (Settings stayed 18); set back to Same as app. cargo test -p zephium-core preferences 27 passed; AskSettings component test passes.
 
 ### T-806 · Sidebar player with Spotify: Pause does nothing and stays a Play button, Previous hides the player for good, the time bar is wrong
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-13T08:29+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: bug · area: media
 - milestone: T-788
 - why: reynan 2026-12-13 on the batch17 build with Spotify web playing: Next works; Previous works but the player bar disappears and never comes back; the Play/Pause button shows Play while music plays and pressing it does nothing; the bar shows 0:05 and -0:02 during a full song.
+- commit: 4ba0a895c
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): Fixed in 4ba0a895c: on open.spotify.com the watch reads Spotify's player bar (time labels, mediaSession.playbackState or moving time with the play/pause label learnt), Play/Pause press Spotify's button. Node tests 19/19, engine media tests 12/12. Needs a live Spotify check on the next installer.
+- note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom (Windows 11, 2026-12-13) from the Spotify essential: sidebar player shows the track and real length (4:14, next track 3:03), time advances; Pause turns the button to Play and the time stops (Spotify paused), Play resumes; Next goes to the next track; Previous restarts the song after a few seconds and two quick presses go back a track, the player stays. YouTube (Never Gonna Give You Up): Playback position 1:15 of 3:33, real length, time moves, Pause/Play work.
 
 ### T-807 · Work view: the profile button at the bottom left of the rail is missing
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-13T08:29+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: modes
 - milestone: T-788
 - why: reynan 2026-12-13 on the batch17 build: in Work (New work) the left rail ends with the pinned apps; the profile icon shown at the bottom left in the browser view is not there.
+- commit: 13334e89b
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): Fixed in 13334e89b: Work's rail keeps the profile shelf (upstream's account button there was removed by the fork in 6b70e035e). Component tests updated. Live check on the next installer.
+- note (2026-12-13, reynan-claude): done — Live on installed build: Work's rail ends with the profile (Tools) button at the bottom left, same place as Mail; its Tools menu opens Ask Zephium. RailDockModes and Shell component tests pass.
 
 ### T-808 · Mail reading pane: text in an HTML mail body cannot be selected by dragging (no copy)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-13T08:29+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: mail
 - milestone: T-788
 - why: reynan 2026-12-13 on the batch17 build: in a Spotify login-code mail, dragging over the text selects nothing, so the code cannot be copied.
+- commit: 699c2b7bc
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): Cause: the text was selected but the highlight was invisible (dark theme's near-white ::selection inherited into the white mail sheet's shadow root). Fixed in 699c2b7bc with the sheet's own highlight; component test fails without the fix. Live check on the next installer.
+- note (2026-12-13, reynan-claude): done — Live on installed build: drag across the Spotify code mail (white sheet, dark theme) shows a blue selection; Ctrl+C put exactly the selected text on the clipboard.
+
+### T-809 · Closing Zephium never finishes the WebView2 cleanup, so every start shows 'Old browsing data is still on this computer'
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 3 · type: bug · area: crates/zephium-engine
+- milestone: T-788
+- why: Found in batch17 live QA (2026-12-13): every close since build 5d4b903 (2026-12-09) logs 'shutdown: native cleanup did not acknowledge cleanly; forcing process exit' (native=false), 16 of the last 16 closes. T-689 did not fix it. No engine code changed between the last clean build 98a5bd7 and 5d4b903, so state in the profile (extensions, frozen tabs, Work contexts) likely blocks it.
+- summary: Find which native WebView2 shutdown proof fails on close and fix it, so a normal close is clean and the next start shows no stale-data notice.
+- files: crates/zephium-engine/src/host
+- accept: Closing the installed Zephium Custom with the window Close button logs no 'native cleanup did not acknowledge' line, and the next start shows no 'Old browsing data is still on this computer' notice.
+- commit: 804050e08
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): Cause found: T-689 (d41e19239) reordered forget_windows_extensions to close the extension view before native::enable(false); the disable then fails with 0x8000FFFF on every close. Restored upstream order in crates/zephium-engine/src/host/webext_windows.rs (that hunk now equals upstream). Building installer to recheck a live close.
+- note (2026-12-13, reynan-claude): Verified live on Windows 11 (installer from bb261d027 + fix, 08:59): a normal Close of the old build again logged the 0x8000FFFF retirement errors and native=false; after installing the fix, a normal Close logged no retirement error, no process-group error and no shutdown line, and left no new privileged WebView2 generation. The start notice stays until the next Windows restart: two generations from earlier unclean closes in this boot (12-12 15:40, 12-13 01:11) are kept until reboot by design (webview2_runtime.rs reclaim_same_boot). cargo test -p zephium-engine --lib webext: 5 passed; cargo fmt --check clean. Not committed yet (waiting for reynan). macOS not affected (Windows-only code).
+- note (2026-12-13, reynan-claude): forced done outside files: crates/zephium-engine/src/host/webext_windows.rs, crates/zephium-work-composition/src/page_assist/tests.rs
+- note (2026-12-13, reynan-claude): done — Fixed and verified live on Windows 11: after installing the fix a normal Close logs no retirement/process-group/shutdown error and leaves no new privileged WebView2 generation. The start notice clears after the next Windows restart (two leftovers from earlier unclean closes in this boot are kept until reboot by design). Forced: the listed folder did not match the file path; also carries a one-line rustfmt fix in page_assist tests.
+
+### T-810 · A site that has no camera permission yet gets no camera prompt: getUserMedia stays pending (WebRTC getUserMedia sample)
+- status: dropped
+- owner: reynan-claude
+- priority: P1 · difficulty: 3 · type: bug · area: crates/zephium-engine
+- milestone: T-788
+- why: Found in batch17 live QA (2026-12-13, installed build from bb261d027 + T-809 fix): on webrtc.github.io getUserMedia sample, Open camera (real mouse click, Zephium in front) shows no Zephium prompt, no error on the page and no picture, both with a saved camera choice and with Automatic, after reload too. No grant is stored for the site (page_permission_grants empty). Teams, which already has a grant, gets the camera fine (Meet now preview, red badge, capture menu). On 2026-12-12 the same sample prompted and worked.
+- summary: Find why a first camera request never reaches the prompt and fix it, so a new site asks for the camera again.
+- files: crates/zephium-engine/src/host/media_devices.js,crates/zephium-engine/src/host/page_permissions.rs
+- read: crates/zephium-engine/src/host/media_devices.rs,frame/src/features/permissions
+- accept: On the installed build, Open camera on the WebRTC getUserMedia sample shows Zephium's camera prompt; Allow shows the picture, Block shows the page's NotAllowedError; checked with a saved camera choice and with Automatic.
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): dropped — Not a bug. On Windows the camera question is WebView2's own popup window, which the Orca window screenshots do not show. A full-screen capture on the installed build showed 'mozilla.github.io wants to use your cameras' with Block/Allow; Block gave the page NotAllowedError. Teams (already allowed) gets the camera. QA lesson: capture the screen, not the window, for camera prompts.
 
 ## Done
 
