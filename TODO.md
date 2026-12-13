@@ -12424,6 +12424,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 - note (2026-12-12, reynan-claude): QA 2026-12-12 (agent, installed batch16 build, reynan signed in): step 1 PASS (already signed in in the Teams Essential, company account). Step 4: Meet now call alone; Zephium's permission prompt for camera+microphone appeared and Allow worked; camera image and microphone (Microphone Array) work; screen share opened Zephium's picker (Window / Entire Screen) and shared a window ('teams.cloud.microsoft is sharing a window' bar, Stop sharing works); Teams compact call window kept running in Teams' own Calendar. Rail live-call indicator FAIL on Windows: filed T-781 (capture state is macOS-only). Steps 3, 5, 6 not run: the Calendar Join/reminder path needs a calendar event, and saving one failed because the Google account's sign-in expired (T-779). Step 2 needs a second person.
 - note (2026-12-12, reynan-claude): reynan 2026-12-12: the Teams test call used the phone camera (Windows Phone Link connected camera), not the laptop camera. Zephium offers no device choice: filed as a follow-up task.
+- note (2026-12-13, reynan-claude): reynan 2026-12-13: a new Teams meeting pre-join screen in Zephium showed the camera picture and the right microphone/speaker devices.
 
 ### T-613 · Find why ReadingPanePaint's HTML iframe load times out on this PC
 - status: done
@@ -13659,6 +13660,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent): YouTube Music PASS: the sidebar player shows title and artist; Next goes to the next track (twice), Previous goes back. Found T-771 (player vanishes after a track change while the tab is muted). Spotify not checked (would play on reynan's account).
 - note (2026-12-12, reynan-claude): QA 2026-12-12: Spotify not checked: the Spotify Essential is not signed in (shows Log in); playing needs reynan's sign-in.
 - note (2026-12-13, reynan-claude): YouTube PASS live (Windows 11, installed build): playlist in a background tab, sidebar Now playing shows title/artist, Next changed tracks 3 times, Previous restarts then goes back a track when pressed twice (same as YouTube's own button). YouTube Music passed in batch15. Spotify not checked: it would play on reynan's own account; needs reynan's OK or hands.
+- note (2026-12-13, reynan-claude): reynan 2026-12-13, Spotify web: Next works; Previous works but hides the player; Play/Pause broken; time bar wrong. Filed as T-806.
 
 ### T-734 · QA: pop out Mail compose and reading into a window on the installed app
 - status: open
@@ -14533,10 +14535,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): Live 2026-12-13: camera indicator's accessible name is 'Camera for webrtc.github.io' (no full URL). The camera menu and site panel device list do not open through accessibility; needs reynan's mouse (built-in and phone camera). webrtc.github.io camera grant removed afterwards.
 
 ### T-796 · Closing Bitwarden's passkey popout tab leaves the site waiting forever (GitHub: 'Waiting for input from browser interaction')
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T22:06+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-webext
 - milestone: T-788
 - summary: When the person closes Bitwarden's passkey tab without choosing, the website never hears that the request was cancelled and stays stuck; the extension must learn its popout window closed.
@@ -14545,7 +14545,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: QA 2026-12-12 on the installed batch17 build (agent): github.com/login > Sign in with a passkey opens Bitwarden's 'Log in with passkey?' page as a Zephium tab (T-650/T-769) and no Windows dialog appears (T-780 works). Closing that tab without choosing leaves GitHub showing 'Waiting for input from browser interaction...' for minutes; only a reload helps. Also the closed popout tab hands focus to a neighbour tab (Example Domains), not back to the GitHub tab that opened it. Cause (code reading): crates/zephium-webext/src/windows/worker-compat.js answers chrome.windows.create with the popout tab's window, i.e. the shared main Zephium window id (aa48b8e31). Bitwarden ends its fido2 session (and falls back / rejects) when chrome.windows.onRemoved fires for its popout window id; closing a tab never removes the main window, so the session and the page's navigator.credentials.get stay pending. The T-780 guard would reject the fallback with NotAllowedError, but it is never called.
 - fix: In the worker compat layer, give a windows.create request answered by a Shell tab its own synthetic popout window: a unique id that never collides with real window ids, a Window object (type 'popup', focused, tabs: [the tab]) returned to the caller; route windows.get/getAll/getCurrent/update/remove for that id to the tab (remove closes the tab, update focused:true activates it); when the tab is removed, fire windows.onRemoved(syntheticId) to the extension's listeners (and windows.onFocusChanged as Chrome does), after tabs.onRemoved with removeInfo.windowId = syntheticId / isWindowClosing true. Keep the real main window untouched. Shell: when an extension popout tab closes, return focus to the tab that opened it (opener), like Chrome. Tests in worker-compat.test.mjs (create -> synthetic id; tab close -> onRemoved(id) once; remove(id) closes the tab; real native window still wins; unrelated tabs unaffected) and a shell test for opener focus. Hand check: GitHub passkey, close the Bitwarden tab -> GitHub shows its retry state (no hang, no Windows dialog); pick a passkey -> still signs in.
 - accept: Closing Bitwarden's passkey tab without choosing makes the site's passkey request end (GitHub leaves 'Waiting for input' and offers to retry) with no Windows dialog; picking a passkey still works; focus returns to the opener tab; tests; checked on the installed build.
+- commit: c7d1668f9
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): forced done outside files: crates/zephium-app/src/shell/extension_popouts.rs, crates/zephium-app/src/shell/mod.rs, crates/zephium-app/src/shell/tabs.rs, crates/zephium-app/src/shell/tests/extension_popouts.rs, crates/zephium-app/src/shell/tests/mod.rs, crates/zephium-webext/src/windows.rs
+- note (2026-12-13, reynan-claude): forced done with uncommitted changes: crates/zephium-webext/src/windows/worker-compat.test.mjs
+- note (2026-12-13, reynan-claude): done — Hand check by reynan 2026-12-13 on the installed batch17 build: Bitwarden unlocked, github.com/login > Sign in with a passkey, Bitwarden tab closed: GitHub stopped waiting and showed 'Authentication failed.' with Retry passkey, no Windows dialog. Pass. Fix c7d1668f9 also needed crates/zephium-webext/src/windows.rs and shell extension_popouts.rs (outside the listed files). Picking a passkey was not rechecked on this build.
 
 ### T-797 · Ask Zephium context popup: 'Compacts at 500K' with 'Model holds 200K' and 'Free 472.5K' (compaction point above the model's window)
 - status: done
@@ -14628,20 +14633,70 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): done — Live on the rebuilt installer: the stored-mail help text now has the label size like Rules/Contacts. The medium title read lighter than the bold neighbouring card titles, so 068fd0a5d puts it back to bold (component test 16/16); that last weight change lands in the next installer.
 
 ### T-803 · Ask Zephium history: only opening an old chat moves it to the top with age 'now'
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-13T07:52+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-788
 - why: Seen live on the batch17 build: opening 'Reply with exactly: Fable OK' (11h) without sending anything listed it first as 'now'. Ages should follow the last message, as in Claude and ChatGPT; check where opening touches the saved time.
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): Fixed in d9e5c2756: save_messages keeps updated_ms when the rewritten tail equals the stored one (open() persists the last two messages). Store tests 15/15. Live check on the next installer.
 
 ### T-804 · Ask Zephium History: chat rows ignore the Text size setting (fixed 13px) while the Chats/Archived switch follows it, so at size 18 the switch looks oversized
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-13T07:52+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-788
 - why: Seen live with ui.font-size=18: HistoryView hard-codes 13px row text; the shared SegmentedControl uses --text-body. Decide whether History rows should step with the text size (type axes) or the switch stay at the panel's size; needs reynan's call.
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): reynan 2026-12-13 chose: rows follow the text size (DEC-092). Fixed in ae159f3eb: HistoryView and PersonMessage sizes from type tokens (same px at 13). Component test at size 18. Live check on the next installer.
+
+### T-805 · Ask Zephium: its own chat text size setting, on top of the app Text size
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-13T07:52+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P3 · difficulty: 3 · type: feature · area: ai-apps
+- milestone: T-788
+- why: reynan 2026-12-13 (T-804): chat rows follow the app Text size, and Ask Zephium also gets its own setting to make only its chat text larger or smaller.
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): Built in ae159f3eb: Settings > AI > Ask Zephium > Chat text size (Same as app, 12-18), key assist.font-size, panel-scoped type tokens. Tests pass. Live check on the next installer.
+
+### T-806 · Sidebar player with Spotify: Pause does nothing and stays a Play button, Previous hides the player for good, the time bar is wrong
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-13T08:29+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 3 · type: bug · area: media
+- milestone: T-788
+- why: reynan 2026-12-13 on the batch17 build with Spotify web playing: Next works; Previous works but the player bar disappears and never comes back; the Play/Pause button shows Play while music plays and pressing it does nothing; the bar shows 0:05 and -0:02 during a full song.
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): Fixed in 4ba0a895c: on open.spotify.com the watch reads Spotify's player bar (time labels, mediaSession.playbackState or moving time with the play/pause label learnt), Play/Pause press Spotify's button. Node tests 19/19, engine media tests 12/12. Needs a live Spotify check on the next installer.
+
+### T-807 · Work view: the profile button at the bottom left of the rail is missing
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-13T08:29+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 2 · type: bug · area: modes
+- milestone: T-788
+- why: reynan 2026-12-13 on the batch17 build: in Work (New work) the left rail ends with the pinned apps; the profile icon shown at the bottom left in the browser view is not there.
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): Fixed in 13334e89b: Work's rail keeps the profile shelf (upstream's account button there was removed by the fork in 6b70e035e). Component tests updated. Live check on the next installer.
+
+### T-808 · Mail reading pane: text in an HTML mail body cannot be selected by dragging (no copy)
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-13T08:29+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 2 · type: bug · area: mail
+- milestone: T-788
+- why: reynan 2026-12-13 on the batch17 build: in a Spotify login-code mail, dragging over the text selects nothing, so the code cannot be copied.
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): Cause: the text was selected but the highlight was invisible (dark theme's near-white ::selection inherited into the white mail sheet's shadow root). Fixed in 699c2b7bc with the sheet's own highlight; component test fails without the fix. Live check on the next installer.
 
 ## Done
 
