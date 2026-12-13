@@ -8,7 +8,8 @@ import ExtensionsSection from "../components/ExtensionsSection.svelte";
 // from the catalog: a reason the component writes itself keeps its English
 // text in every locale.
 const native = vi.hoisted(() => ({ failure: "tab_discarded" as string | null }));
-vi.mock("$domain/extensions", () => ({
+vi.mock("$domain/extensions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$domain/extensions")>()),
   extensions: {
     activeActions: () => [],
     failureReason: () => native.failure,
