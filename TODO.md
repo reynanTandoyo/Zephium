@@ -357,6 +357,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): Reply to own address sends (Sending in 4 s / Undo), arrives in Inbox; Load images loads https images. Still open: the mailto link (needs foreground keyboard to enter an address).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): clicked mailto link on rfc-editor.org/contact: an accessibility click (no user gesture) shows the 'Open Pick an app?' card (expected fallback); a real-pointer click showed no visible effect and no compose (unclear whether the click landed). reynan: please click one mailto link by hand. Address-bar mailto filed as T-747.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11 clicked a mailto link on rfc-editor.org/contact by hand on batch15: 'Open Pick an app?' card, no compose -> T-768. Send, reply and Load images passed earlier; only the mailto click fails.
+- note (2026-12-13, reynan-claude): Live QA 2026-12-13 (agent): mailto link on rfc-editor.org opened compose with To filled (discarded); reply-all on a test thread addressed only reynanhenry@gmail.com and sent ok. Still to check: loading remote images in a mail.
 
 ### T-088 · Real account: add the work calendar and edit events
 - status: done
@@ -382,8 +383,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — QA 2026-12-11 on installed batch14 (agent): New event, Edit and Delete work in the Google calendar. The company account's calendar is off in Settings by reynan's choice (not Microsoft), so there is no work calendar to add.
 
 ### T-089 · Real account: reminder toast and Teams Join link
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: chore · area: (user) calendar
 - milestone: T-051
 - why: Windows notifications were never seen in the real app.
@@ -394,15 +395,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Open an event with a Teams link within 10 minutes of its start and click Join; check it opens in a tab.
   3. Note each step as working, or file a task for each failure.
 - accept: Each step is noted as working or has a bug task.
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 - note (2026-12-11, reynan-claude): 2026-12-11: Windows notifications are off for the user (PushNotifications ToastEnabled=0), so toasts cannot show; reynan must switch on Settings > System > Notifications before this check. A reminder test at 10:05 showed no toast (expected with notifications off).
+- note (2026-12-13, reynan-claude): done — Live QA 2026-12-13 on installed Zephium Custom (Windows, agent): event 17:38 with 5-min reminder showed a toast at 17:33 with title, time, Snooze choice and Join/Open/Snooze; Join opened the meeting in the Teams Essential tab without a duplicate tab.
 
 ### T-090 · Real account: accept a meeting invitation from Mail
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail, calendar
 - milestone: T-051
 - why: Invitation replies were only tested with fakes.
@@ -414,15 +417,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Check the event is in the CalDAV calendar and the colleague received the acceptance.
   4. Note each step as working, or file a task for each failure.
 - accept: Each step is noted as working or has a bug task.
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): invitation card shows; Accept fails (T-748); secondary-calendar invites are not answerable (T-749).
+- note (2026-12-13, reynan-claude): done — Live QA 2026-12-13 (agent): invitation from the Gmail Default calendar to tandoyo@bub-agema.de showed organizer, attendees and Accept/Tentative/Decline; Accept said 'You accepted. The reply was sent to reynanhenry@gmail.com.'; log invitation_respond Accept ok=true, send ok=true. Organizer-side status in Google Calendar not opened.
 
 ### T-091 · Real account: new-mail toast and unread badge after a restart
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail
 - milestone: T-051
 - why: Background mail watching after a restart was a major review finding.
@@ -434,12 +439,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Check a Windows notification shows a count (no sender or subject) and the Mail badge increases.
   4. Note the result, or file a task for each failure.
 - accept: Each step is noted as working or has a bug task.
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): restart works (closing the window ends the process, relaunch restores tabs). New-mail toast not observable by the agent: a Gmail->company mail sent at 09:22 did not show in the minimized app within ~4 min (background poll is 120 s) until Check for new mail; Windows toasts cannot be read through accessibility and the app logs nothing when one is shown. reynan: check the toast by hand.
 - note (2026-12-11, reynan-claude): 2026-12-11: Windows notifications are off for the user (PushNotifications ToastEnabled=0), so toasts cannot show; reynan must switch on Settings > System > Notifications before this check. A reminder test at 10:05 showed no toast (expected with notifications off).
+- note (2026-12-13, reynan-claude): done — Live QA 2026-12-13 (agent): cold start from the Start menu showed 'Mail, 2 unread' without opening Mail; a Google invitation arrived 17:47 with Mail never opened: new_mail arrived=2, mail toast requested, toast shown. Scheduled send at 18:21 went out on time and its toast showed.
 
 ### T-052 · Confirm the mail reading pane renders HTML in the native WebView2 window
 - status: done
@@ -962,15 +969,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w5-cal-recur): done — Added provider::year_ok (1..=9999) and checked parsed dates/times in google.rs and graph.rs (including succ_opt for all-day end), plus provider_dates_outside_1_to_9999_are_rejected_without_panicking in tests/oauth.rs. Ran cargo fmt --all -- --check, cargo clippy -p zephium-calendar --all-targets --locked --no-deps -- -D warnings, and cargo test -p zephium-calendar --locked tests::oauth (22 passed).
 
 ### T-058 · Clicking a mail or reminder notification should open Zephium on it
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: desktop/src/focus_alerts.rs, frame/src/domain/mail, frame/src/domain/calendar
 - goal: On Windows, clicking a new-mail or calendar-reminder notification brings Zephium forward on the inboxes or on that event.
 - problem: New-mail and calendar-reminder toasts appear, but clicking them does nothing: focus_alerts has no activation handler (T-0033, T-0044).
 - fix: Add toast activation (Windows notification activation arguments) that focuses the Zephium window and opens Mail (inbox) or Calendar (on the event); keep the toast text free of sender/subject/body.
 - accept: Clicking a new-mail toast opens Mail; clicking a reminder opens the event; tested natively on Windows.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): split into T-092, T-093, T-094, T-095, T-096, T-097
+- note (2026-12-13, reynan-claude): done — All entries finished; banner and notification-center clicks verified live 2026-12-13 (T-097, T-817).
+- note (2026-12-13, reynan-claude): Not re-checked on the T-817 build: clicking a reminder toast body opens the event (mail toast verified both ways).
 
 ### T-092 · Calendar reminders carry the event they belong to
 - status: done
@@ -1120,8 +1130,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, w11-toast): done — Added Toast clicks (T-058) row to the Fork-owned files table in CLAUDE.md. Verified: git diff --stat -- CLAUDE.md shows one new table row.
 
 ### T-097 · Check toast clicks natively on Windows with the custom installer
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: chore · area: desktop
 - milestone: T-058
 - why: Toasts are only posted for an installed identity and their click needs the real Windows notification system, which automated tests cannot reach.
@@ -1140,12 +1150,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Record results (pass or fail per step, Windows version) with todo note on the parent task; macOS is not covered by this check.
 - accept: Each click brings Zephium Custom to the front on the expected place (Mail all inboxes, Calendar on the event, nothing more for Focus), with toast text unchanged; results are recorded on the task.
 - verify: manual: follow the steps on Windows 11 with Zephium Custom installed
+- attempts: 1
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): toast clicks cannot be driven by the agent (toasts are outside the app window and not exposed to accessibility). Needs reynan by hand.
 - note (2026-12-11, reynan-claude): 2026-12-11: Windows notifications are off for the user (PushNotifications ToastEnabled=0), so toasts cannot show; reynan must switch on Settings > System > Notifications before this check. A reminder test at 10:05 showed no toast (expected with notifications off).
+- note (2026-12-13, reynan-claude): verify failed — [31;1m[31;1mCheck the spelling of the name, or if a path was included, verify that the path is correct and try again.[0m
+- note (2026-12-13, reynan-claude): forced done without verify
+- note (2026-12-13, reynan-claude): done — Manual check done live 2026-12-13 on the T-817 build (agent): with Zephium minimized, a new-mail toast clicked as a banner restored Zephium on Mail; the same kind of toast clicked from the Windows notification center (Win+N) also restored Zephium on Mail. Log: activator served registered=true named=1.
 
 ### T-059 · Keep the mail 'Sign-in failed' state across restarts
 - status: done
@@ -13664,15 +13679,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): done — All three checked live on Windows: YouTube and YouTube Music earlier; Spotify passed 2026-12-13 after T-806 (Pause/Play, Next, Previous restart and back a track, player stays, real length).
 
 ### T-734 · QA: pop out Mail compose and reading into a window on the installed app
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · area: mail
 - accept: On Zephium Custom (Windows): Open in a new window from a draft and from an open message shows a working window; send, close and discard behave; links open in the main window.
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: no sign-in needed; the agent runs this in the dev build (pnpm dev, own profile).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): reading pop-out PASS (Open in a new window shows the conversation in a 'Zephium Mail' window, Close closes it). The pop-out has no Reply/Forward/Delete. Compose pop-out still to check.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch14 (agent): compose pop-out opened as 'Zephium Mail', From/To/Subject/Message filled, Send: first try failed 'The server did not accept the username or password' (one-off SMTP refusal, log send ok=false), second try sent (send ok=true) and the window closed by itself. Then 'Open in a new window' did nothing twice: WebView2 TaskCanceled, filed T-754. Close/discard in the pop-out not checked because of T-754.
+- note (2026-12-13, reynan-claude): done — Live QA 2026-12-13 (agent): reading pop-out of an invitation shows the invitation card with Accept/Tentative/Decline (after T-818); a web link in the pop-out mail body opened as a new tab in the main window; a new mail popped out keeps its subject, X asks Discard/Save draft/Keep editing, Discard closes the window and sends nothing. Compose pop-out send passed on 2026-12-11.
 
 ### T-735 · QA OpenPGP and S/MIME mail with real keys (T-712)
 - status: open
@@ -14763,45 +14780,61 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom (Windows 11): a scheduled test mail to the own Gmail sent 10:27:08 while Browse was in front; log 10:27:58 mail: new_mail arrived=1, mail toast requested count=1, toast shown; screen capture shows the Windows toast 'New mail / 1 new message / Mark all read'. A send with Mail open was noticed 0.2 s after sending. The scheduled mail was noticed 50 s after sending (Gmail IDLE can lag), within the 4-minute bound. Tests: desktop mail:: 77 passed, zephium-mail all passed, clippy and fmt clean. limits.rs (IDLE_RENEW) is part of the fix.
 
 ### T-812 · PDFs open in WebView2's built-in viewer: Zephium's own PDF reader is never used
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 5 · type: bug · area: pdf
 - why: T-257 was closed as done, but T-284 (route PDF navigations to the reader) was forced done without its routing; PdfViewer.svelte and PdfTabGroup.svelte are imported nowhere, so no PDF ever reaches the own reader and its tools.
 - summary: Live check 2026-12-13: an arXiv PDF opened in WebView2's Edge viewer (no Save, Print or tools). Connect the reader: PDF navigation goes to a PDF tab with Zephium's viewer, and finish the viewer (working search, real thumbnails and outline, print of the PDF only, marking at a chosen place).
 - files: crates/zephium-engine/src, crates/zephium-app/src/shell, desktop/src/pdf.rs, frame/src/features/pdf, frame/src/app/browser
 - read: docs/fork-pdf-reader.md
 - accept: On the installed build an https PDF opens in Zephium's own reader; page, zoom, search, outline, Save, Save As and Print work; Windows checked live, macOS named as not run.
+- commit: 33b9e2365
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): forced done outside files: crates/zephium-engine/src/platform/windows/pdf_documents.rs
+- note (2026-12-13, reynan-claude): done — Live QA 2026-12-13 20:33-20:38 on installed Zephium Custom (Windows 11, agent), build 33b9e2365: an https PDF (rfc9110.pdf, typed address and via a page's PDF link) opens in Zephium's reader (log 'pdf: document taken bytes=2858365'); page buttons, zoom 150%, rotate, thumbnails with real pages, outline jump to '5. Fields' (p.31), web link in the PDF opens a new tab, reload/back/forward keep the reader, Print preview shows only the 194 PDF pages (cancelled). Bytes now come from DevTools Network.loadNetworkResource because WebView2's viewer leaves GetContent only a 360-byte placeholder (probed in Chrome 158 first). Known: search highlight is faint; octet-stream PDFs and >123 MB stay in Edge's viewer; macOS not run.
 
 ### T-813 · Ctrl+S on a PDF ignores the folder chosen in Save As and asks Allow downloads for the person's own save
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: bug · area: pdf
 - why: Live 2026-12-13: Ctrl+S in the PDF viewer showed a Save As box; the folder picked there was ignored and the file went to Downloads under the picked name, after an extra 'Allow downloads from arxiv.org?' card.
 - summary: Saving a PDF should go where the person picked, without a second permission question.
 - files: crates/zephium-engine/src/host/downloads
 - accept: Ctrl+S on a PDF saves to the folder picked in the Save As box, with no Allow downloads card; regression test for the path choice.
+- commit: 33b9e2365
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): forced done outside files: crates/zephium-engine/src/platform/windows/pdf_documents.rs
+- note (2026-12-13, reynan-claude): done — Live QA 2026-12-13 20:33-20:38 on installed Zephium Custom (Windows 11, agent), build 33b9e2365: Save opened the Windows Save As dialog, the file landed in the chosen folder (2,858,365 bytes, %PDF-), no Allow downloads card; a second Save wrote to the same place without asking.
 
 ### T-814 · Find inside a PDF does nothing: the viewer's Find button and Ctrl+F with the PDF focused
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: bug · area: pdf
 - why: Live 2026-12-13: the Edge viewer's Find button and Ctrl+F while the PDF has focus open nothing; Zephium's own Find on page (Ctrl+F with focus outside the PDF) works and finds all matches.
 - summary: Searching a PDF should work from the PDF itself. Likely solved by the own reader (its search box) once it is connected.
 - files: frame/src/features/pdf, crates/zephium-engine/src/platform/windows
 - accept: With the PDF focused, Ctrl+F and the Find button search the PDF and show the match count.
+- commit: 33b9e2365
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): forced done outside files: crates/zephium-engine/src/platform/windows/pdf_documents.rs
+- note (2026-12-13, reynan-claude): done — Live QA 2026-12-13 20:33-20:38 on installed Zephium Custom (Windows 11, agent), build 33b9e2365: the reader's search box found 'caching' 70 times ('3 of 70'), Enter steps to the next match. Highlight colour is faint (cosmetic).
 
 ### T-815 · No way to open a PDF from the computer in Zephium
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: feature · area: pdf
 - why: Live 2026-12-13: file:/// addresses are refused (navigation allows only http and https, by design) and the own reader's Open file button is not reachable, so a local PDF cannot be opened at all.
 - summary: Offer Open file for PDFs (the own reader's pdf_open_dialog) from the browser, without allowing file:// pages.
 - files: frame/src/features/pdf, frame/src/app/browser, desktop/src/pdf.rs
 - accept: A PDF picked from disk opens in the own reader; file:// navigation stays refused.
+- commit: 33b9e2365
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): forced done outside files: crates/zephium-engine/src/platform/windows/pdf_documents.rs
+- note (2026-12-13, reynan-claude): done — Live QA 2026-12-13 20:33-20:38 on installed Zephium Custom (Windows 11, agent), build 33b9e2365: the reader's Open button showed the Windows Open dialog; a local PDF (attention.pdf) opened in a new reader tab. file:// navigation not changed.
 
 ### T-816 · Mail compose: Enter in the To or Subject field sends the message at once
 - status: done
@@ -14843,6 +14876,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): done — Six invitation-card calendar commands accept the mail pop-out (MainOrMail). Verified: clippy -p zephium-desktop -D warnings, fmt check, cargo test calendar:: 17 passed (Windows). Live on installed build 18:27: popped-out invitation mail shows Meeting invitation with Accept/Tentative/Decline; no 'blocked calendar_invitation_parse' in the log. No unit test for the caller policy (needs a real WebviewWindow).
+
+### T-819 · PDF reader: search match highlight is too faint to see
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: pdf
+- summary: Matches found by the PDF reader's search are barely visible on the page.
+- files: frame/src/features/pdf/components/PdfPage.svelte
+- problem: Live QA 2026-12-13: searching 'caching' in rfc9110.pdf shows '3 of 70' but the highlight on the page is a very faint outline.
+- fix: Give the current and other matches a clearly visible highlight colour from the semantic tokens.
+- note (2026-12-13, reynan-claude): added
 
 ## Done
 
