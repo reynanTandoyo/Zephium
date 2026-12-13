@@ -1,7 +1,7 @@
 /** Most custom colours the person may keep. Mirrors `zephium_core::colours`. */
 export const MAX_CUSTOM_COLOURS = 24;
 /** Longest custom colour name, in characters. */
-export const MAX_COLOUR_NAME = 40;
+const MAX_COLOUR_NAME = 40;
 
 export type CustomColour = { hex: string; name: string };
 
