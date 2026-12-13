@@ -3423,7 +3423,10 @@ async fn archiving_closes_the_tab_keeps_the_chat_in_history_and_opening_unarchiv
     h.settle().await;
     let b = h.conversation().await;
     assert!(h.service.select_tab(SPACE, &a));
-    assert_eq!(tab_ids(&h.service.chats(SPACE).await), vec![a.clone(), b.clone()]);
+    assert_eq!(
+        tab_ids(&h.service.chats(SPACE).await),
+        vec![a.clone(), b.clone()]
+    );
 
     assert!(h.service.archive(SPACE, &a, true));
     // The shown chat moved to its neighbour; the archived one is no tab.
