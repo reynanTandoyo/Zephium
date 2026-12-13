@@ -322,15 +322,18 @@
     pointer-events: none;
   }
 
+  /* Find marks sit on the paper, not on the theme, so they use fixed
+     highlighter colours that read on light and dark paper alike; they stay
+     see-through so the words under them stay legible. */
   .mark {
     position: absolute;
     border-radius: 2px;
-    background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+    background: rgb(255 214 0 / 55%);
   }
 
   .mark.selected {
-    background: color-mix(in srgb, var(--color-accent) 55%, transparent);
-    outline: 2px solid var(--color-accent);
+    background: rgb(255 140 0 / 65%);
+    outline: 2px solid rgb(214 90 0);
   }
 
   .link {
