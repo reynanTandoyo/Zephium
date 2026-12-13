@@ -280,16 +280,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-01, claude-main): done — The installer was built from the tested main and is kept in C:\Project\Zephium-installer (rebuilt on 2026-12-01 after the build folder was cleaned); starting it is part of the user's check T-155.
 
 ### T-051 · Test mail, calendar and invitations with the real company account
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: (user) mail, calendar
 - goal: Mail, calendar and invitations are checked with the real company account, and every failure has its own task.
 - depends: T-050
 - problem: All mail/calendar code was tested only against fakes (fake IMAP server, fixture HTTP). Real server behaviour (IMAP of bub-agema.de, SMTP STARTTLS/SSL, CalDAV discovery, Windows Credential Manager, toasts) is unknown.
 - fix: In the installed Zephium Custom: add the IMAP account via automatic lookup (check servers shown), read, search, move, flag, delete (Trash), send and reply, save a draft, load images in an HTML mail, click a mailto: link on a web page; add the work calendar (CalDAV or ICS link), create/edit/move/delete an event incl. one occurrence of a repeating event, check a reminder toast, open a Teams link with Join, accept an invitation e-mail and confirm the organizer receives the reply; restart the app and check new-mail toast and unread badge still work. Note every failure as a new task.
 - accept: Each step above is noted as working or filed as a bug task with the exact message/behaviour.
+- by: Reynan Henry Tandoyo
 - note (2026-11-17, coordinator): added
 - note (2026-11-25, claude-main): split into T-085, T-086, T-087, T-088, T-089, T-090, T-091
+- note (2026-12-13, reynan-claude): done
 
 ### T-085 · Real account: add the company mail account and read mail
 - status: done
@@ -336,8 +338,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): done — QA 2026-12-11 on installed batch14 (agent): Flag/Remove flag, Archive, Move to Inbox, Delete to Trash and back, Save draft all work on the Tandoyo account (self-sent Test mail, restored afterwards). Reopening a saved draft does not work: T-743.
 
 ### T-087 · Real account: send, reply, load images and open a mailto link
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: chore · area: (user) mail
 - milestone: T-051
 - why: Sending (SMTP) was never tested against a real server.
@@ -350,6 +352,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. On a web page click a mailto: link and check Mail opens a new message with the address filled in.
   5. Note each step as working, or file a task for each failure.
 - accept: Each step is noted as working or has a bug task.
+- by: Reynan Henry Tandoyo
 - note (2026-11-25, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
@@ -358,6 +361,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): clicked mailto link on rfc-editor.org/contact: an accessibility click (no user gesture) shows the 'Open Pick an app?' card (expected fallback); a real-pointer click showed no visible effect and no compose (unclear whether the click landed). reynan: please click one mailto link by hand. Address-bar mailto filed as T-747.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11 clicked a mailto link on rfc-editor.org/contact by hand on batch15: 'Open Pick an app?' card, no compose -> T-768. Send, reply and Load images passed earlier; only the mailto click fails.
 - note (2026-12-13, reynan-claude): Live QA 2026-12-13 (agent): mailto link on rfc-editor.org opened compose with To filled (discarded); reply-all on a test thread addressed only reynanhenry@gmail.com and sent ok. Still to check: loading remote images in a mail.
+- note (2026-12-13, reynan-claude): done — Live QA 2026-12-13 (agent): send ok repeatedly, reply-all addressed only the sender and sent, mailto link opened compose with To filled, Spotify mail showed 'Remote images are blocked.' and Load images showed them ('Remote images are shown.', logo visible).
 
 ### T-088 · Real account: add the work calendar and edit events
 - status: done
@@ -2915,12 +2919,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-02, reynan-claude): 2026-12-02 (coordinator): checked again on the merged tree d5303c672 (task T-202): pnpm frame check, build, check:styles pass; test:component 314/316 with only the known flaky SemanticMedia failure (FND-027); cargo fmt, clippy --workspace -D warnings and cargo deny pass. Also cargo test -p zephium-app --lib kept_site and onboarding passed in the task; whole workspace tests pass apart from the FND-027 environment failures.
 
 ### T-173 · Password managers in Zephium Custom (Bitwarden, KeePass and others)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: frame/src/features/onboarding, frame/src/features/webext, crates/zephium-webext-windows, desktop
 - goal: People can pick any popular password manager during setup and in Settings, and it installs with the normal review and works in normal browsing (fill, save, generate, unlock with the master password). KeePassXC's connection to its desktop app is skipped for now (DEC-017).
 - summary: The user wants password managers integrated, chosen during setup, with all their functions working, KeePass most of all. Zephium already installs Chrome Web Store extensions on Windows (catalog in frame/src/features/webext/lib/catalog.ts lists Bitwarden, 1Password, KeePassXC-Browser, Dashlane, LastPass, NordPass, Proton Pass, Keeper, Enpass, RoboForm); upstream QA covered Bitwarden and 1Password sign-in and fill. Native messaging (an extension talking to a desktop app) is unavailable on Windows by upstream design, and KeePassXC-Browser, Bitwarden desktop unlock and 1Password desktop unlock need it.
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
+- note (2026-12-13, reynan-claude): done
 
 ### T-174 · Password managers: design and the user's decisions
 - status: done
@@ -3282,14 +3288,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): dropped — reynan 2026-12-11: leave KeePass 2 / Kee for the future; do not ask again.
 
 ### T-180 · Qualify the offered password managers in Zephium Custom on Windows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: chore · area: (user) qualification
 - milestone: T-173
 - why: The user needs all functions to work; agents cannot sign in to real accounts.
 - summary: Install each offered manager in Zephium Custom and check sign-in, unlock, fill, save, password generator, TOTP, right-click menu, popup, passkeys, and survival across a restart; record what works and what does not.
 - depends: T-175
 - accept: A table per manager and function is in docs/fork-password-managers.md; every failure has its own task.
+- by: Reynan Henry Tandoyo
 - note (2026-12-01, claude-main): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
@@ -3298,6 +3305,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 batch15 (agent, Bitwarden unlocked by reynan, Windows 11): popup PASS (vault, 311 items, autofill suggestions for the site); inline autofill menu PASS (GitHub login lists both GitHub logins; picking one fills username+password; not submitted, page reloaded); right-click menu PASS (Bitwarden submenu); generator PASS (Generator tab makes a 14-char password); save PASS (public demo login the-internet.herokuapp.com: 'Save login' card appears; closed without saving); passkey FAIL -> T-769. Not checked: TOTP (would show live codes), unlock/sign-in (master password is reynan's), survival across restart (closing Zephium locks the vault; reynan asked not to close it). docs/fork-password-managers.md table not written yet (reynan: no repo changes for now).
 - note (2026-12-11, reynan-claude): QA 2026-12-11 restart (agent, with reynan's OK): closed Zephium (process exited in 2 s) and relaunched batch15: tabs restored, Bitwarden and NordVPN icons present (disabled on the New Tab page, enabled on a web page), Bitwarden popup shows 'Your vault is locked' for the same account with Master password/Unlock/Log out: extension and login survive a restart PASS. TOTP dropped from this check: reynan keeps 2FA on the phone (decision recorded). Remaining failure: passkey T-769.
 - note (2026-12-12, reynan-claude): QA 2026-12-12 (agent, installed batch16 build): Bitwarden unlocked; on github.com/login the inline autofill menu opens in the username field with both saved GitHub logins and the toolbar badge counts them; passkey popout works (T-769). Nothing filled or submitted.
+- note (2026-12-13, reynan-claude): done — Results table for Bitwarden on Windows written to docs/fork-password-managers.md (popup, unlock, inline autofill, right-click, generator, save, passkey T-769, restart: all work; TOTP not checked, DEC-079). The other ten managers not checked: reynan uses only Bitwarden. macOS not checked.
 
 ### T-650 · Fix Bitwarden chrome-extension:// tabs (Unlock account, login, passkey popout) rendering blank on Windows
 - status: done
@@ -9043,13 +9051,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, agy-dev): done — Added ProtectionReport.component.test.ts verifying five non-zero counters, domain rows, Refresh update, and zero layout shift (eslint + ProtectionReport 1/1 passed).
 
 ### T-317 · Using two or more password managers: let the person choose which one acts on a website. Research how extensions behave side by side in Zephium (each injects its own inline autofill icon and menu, both may show, one can block the other), then offer: a preferred manager per site (and a default) that limits the other managers' site access on that site, like Chrome's This can read and change site data on specific sites, a quick Switch in the pinned buttons and the site menu, keyboard shortcuts per manager, and a clear explanation in Settings > Password manager; no page reading by Zephium itself; write the result in docs/fork-password-managers.md; hand check with Bitwarden plus a second manager
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: webext
 - goal: With two or more password managers the person chooses which one acts on a site
 - summary: With two or more password managers the person chooses which one acts on a site.
+- by: Reynan Henry Tandoyo
 - note (2026-12-04, reynan-claude): added
 - note (2026-12-04, claude-planner): split into T-479, T-480, T-481, T-482, T-483, T-484, T-485, T-486, T-487, T-488
+- note (2026-12-13, reynan-claude): done — Code and docs done; the hand check with a second manager (T-514) was dropped: reynan has only Bitwarden.
 
 ### T-479 · Research how several password managers behave side by side and design the per-site choice
 - status: done
@@ -10193,7 +10203,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, reynan-claude): dropped — Native experiment replaced by the design in T-479: enforcement uses only narrow_hosts (removes the host permission scripted injection needs) and never exclude_matches; whether narrow_hosts stops scripted injection stays a native hand check in T-514.
 
 ### T-514 · Hand check: two password managers with a per-site choice on Windows
-- status: open
+- status: dropped
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: (user) qualification
 - milestone: T-317
@@ -10212,6 +10222,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 - note (2026-12-12, reynan-claude): QA 2026-12-12: cannot run: the installed profile has only one password manager (Bitwarden); the other extension is NordVPN. Needs a second manager installed by reynan.
+- note (2026-12-13, reynan-claude): dropped — reynan 2026-12-13: uses only Bitwarden and has no second password manager, so two managers side by side cannot be checked ('i cant do this'). Noted in docs/fork-password-managers.md.
 
 ### T-515 · CalendarList labels overflow the 232px sidebar on long German and Russian names
 - status: done
@@ -12161,13 +12172,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lm2): done — dragStart: a chosen row with two or more chosen drags every chosen conversation's keys; an unchosen row drags only itself. Test added to MessageListSelect.component.test.ts: 7 of 7 passed (Chromium, Windows), checks the drag payload and that rows and choice do not move. Keyboard and theme do not apply (no control, no visual change). Prettier and eslint clean. Full gates deferred to main merge batch.
 
 ### T-602 · Teams Essential call integration
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: crates/zephium-app, crates/zephium-calendar, crates/zephium-core, desktop, frame
 - goal: Route all Microsoft Teams call actions (Calendar Join, reminder toasts, incoming calls, active-call return) through the Teams Essential tab without adding a separate Teams mode.
 - why: User keeps Microsoft Teams in Essentials and wants call actions integrated with native Calendar, reminders and notifications without duplicate tabs or a heavy dedicated mode.
 - summary: Wire Calendar Join links, reminder toast Join buttons, background keep-alive and a cross-mode active-call return indicator to the Teams Essential tab.
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, antigravity): added
+- note (2026-12-13, reynan-claude): done
 
 ### T-603 · Recognize teams.cloud.microsoft links and add calendar.teams_join_target preference
 - status: done
@@ -12416,8 +12429,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-07, claude-lv): done — Added frame/src/features/sidebar/components/CallReturn.svelte: a 36px round button in a zero-height layer (data-call-layer, like the notice layer) laid over the end of the rail list just above the dock, rendered by Shell.svelte only in Mail/Calendar/Work (inMode) when any tab has camera or microphone capture; click and Enter/Space call tabs.activate (native returns to Browse and shows the tab); live recording is danger-coloured; new message key call_return in all 13 frame/messages files with real translations. Ran: eslint and prettier --check on changed files (clean); vitest component src/app/browser/tests/CallReturn.component.test.ts (5 passed: getBoundingClientRect of column, list body, dock and layer identical before, during and after the call; click and keyboard; Calendar and Work present and Browse absent; German and Russian long titles leave button and rail rects unchanged; light and dark visible). Not run: frame check, other component folders, build and bundle budgets (deferred to main merge batch); native Windows run not done
 
 ### T-612 · Native Windows QA on Zephium Custom with real company Microsoft Teams account
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: chore · area: desktop, frame
 - milestone: T-602
 - why: Mocks and Chromium component tests cannot verify corporate Entra SSO, Conditional Access in WebView2, real mic/camera/screen-share or Windows toast actions.
@@ -12432,6 +12445,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Switch Open Teams meetings in to Teams desktop app and confirm msteams:// handoff works.
 - accept: All six real-account scenarios pass on Zephium Custom or any failure is filed as a follow-up task.
 - verify: manual Windows QA on compiled Zephium Custom installer
+- by: Reynan Henry Tandoyo
 - note (2026-12-06, antigravity): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA that needs the person: their real company account and its sign-in (credentials and 2FA are never entered by an agent, AGENTS.md). Unblock when reynan runs it on the installed Zephium Custom.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
@@ -12440,6 +12454,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): QA 2026-12-12 (agent, installed batch16 build, reynan signed in): step 1 PASS (already signed in in the Teams Essential, company account). Step 4: Meet now call alone; Zephium's permission prompt for camera+microphone appeared and Allow worked; camera image and microphone (Microphone Array) work; screen share opened Zephium's picker (Window / Entire Screen) and shared a window ('teams.cloud.microsoft is sharing a window' bar, Stop sharing works); Teams compact call window kept running in Teams' own Calendar. Rail live-call indicator FAIL on Windows: filed T-781 (capture state is macOS-only). Steps 3, 5, 6 not run: the Calendar Join/reminder path needs a calendar event, and saving one failed because the Google account's sign-in expired (T-779). Step 2 needs a second person.
 - note (2026-12-12, reynan-claude): reynan 2026-12-12: the Teams test call used the phone camera (Windows Phone Link connected camera), not the laptop camera. Zephium offers no device choice: filed as a follow-up task.
 - note (2026-12-13, reynan-claude): reynan 2026-12-13: a new Teams meeting pre-join screen in Zephium showed the camera picture and the right microphone/speaker devices.
+- note (2026-12-13, reynan-claude): forced done without verify
+- note (2026-12-13, reynan-claude): done — QA 2026-12-13 (agent, installed build e50fae856, reynan's company account): step 3 PASS: Calendar reminder toast for a Teams event (Location = a dummy teams.microsoft.com/l/meetup-join link, 5-min reminder) showed Join/Open/Snooze; Join opened the meeting page in the Teams Essential, no extra tab. Step 5 PASS: in a Meet now call alone (camera off) in the Teams Essential, the sidebar showed 'Return to the call'; Calendar Join on the Teams event opened a new tab 'Join conversation' and the call kept running (red call dot on the Teams icon). Step 6 PASS: with Open Teams meetings in = The Teams app, Join opened the Teams desktop app window and no tab; setting set back to Teams Essential. Step 2 (incoming call) not tested: reynan has nobody to call him (2026-12-13). Steps 1 and 4 passed 2026-12-12/13. The dummy link means the meeting itself does not exist; routing was the check. macOS not checked.
 
 ### T-613 · Find why ReadingPanePaint's HTML iframe load times out on this PC
 - status: done
@@ -13899,18 +13915,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): Live recheck 2026-12-11 on installed batch15 (Win11, agent): PASS: Google invitation (Default calendar, guest company address) accepted into B&B-Agema: 'You accepted. The reply was sent to …'; log has 'google invitation answer left to the reply: the account organizes the event' and invitation_respond ok=true.
 
 ### T-749 · Invitations from a Google secondary calendar are wrongly marked Not verified and cannot be answered
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-11T22:51+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-calendar,frame/src/features/mail
 - milestone: T-773
 - files: crates/zephium-calendar/src
 - accept: An invitation sent by Google for an event on one of the sender's secondary calendars (organizer ...@group.calendar.google.com, mail from the owner's address, DKIM-signed by google.com) can be answered; forged invitations are still refused. Tests cover both.
+- commit: e50fae856
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): QA 2026-12-11 (agent): Google event on the 'Appointments' calendar with guest tandoyo@bub-agema.de; the card says 'Not verified: this message was sent by reynanhenry@gmail.com, but the invitation names …@group.calendar.google.com. It could be forged, so it is shown but cannot be answered or applied.' Real invitations from colleagues' secondary calendars would hit the same wall. Needs a design that keeps the forgery check (security).
 - note (2026-12-11, reynan-claude): Not done in batch15 (lowest of the L3 order; time). Analysis: Zephium has no DKIM verification, so 'DKIM-signed by google.com' cannot be checked today. Trusting the Authentication-Results header is not safe on its own: when the receiving server adds none, a forger's own header would be read; its position among Received headers differs by provider (Gmail puts its A-R below its own Received). Trusting From = ORGANIZER SENT-BY, or any DKIM-pass From, would let any sender forge a CANCEL for an event accepted from someone's group calendar (same_organizer compares only the organizer address). Options: (1) verify DKIM d=google.com in Rust (e.g. the mail-auth crate: new dependency, DNS, cargo-deny review); (2) trust only the topmost Authentication-Results whose authserv-id the person confirms once per mail account; (3) bind later updates/cancels of a group-calendar event to the From that created it. Needs reynan's choice (security).
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: chose option 1 (verify DKIM d=google.com in Rust; new dependency needs the cargo-deny review). Not started: reynan said wait with fixes.
+- note (2026-12-13, reynan-claude): forced done outside files: crates/zephium-mail/src/dkim.rs, crates/zephium-mail/src/dkim_tests.rs, crates/zephium-mail/src/mime.rs, desktop/src/mail_dkim.rs
+- note (2026-12-13, reynan-claude): done — Live 2026-12-13 (agent, installed build with e50fae856): event on reynanhenry's secondary 'Appointments' calendar with guest tandoyo@bub-agema.de (created in Zephium Calendar). Build 1 logged reason=no_part (part-number mismatch); after the fix the Tandoyo card shows no 'Not verified', log invitation_dkim ok=true, Accept/Tentative/Decline enabled; Accept -> 'You accepted. The reply was sent to …@group.calendar.google.com' (invitation_respond ok=true). Forged/unsigned refusals still covered by mail::dkim tests. macOS not checked.
 
 ### T-750 · Sidebar player cuts the title and artist to a few characters
 - status: done
@@ -14251,12 +14269,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-12, reynan-claude): done — Root cause (FND-143): one notification entry Zephium cannot list (likely an extension's chrome-extension:// grant) made the sleep gate's permission read unreadable, so every page stayed awake. Fixed in b2f2b05d9 (such entries left out; needed crates/zephium-engine/src/host/site_permissions.rs, outside the task's files list) and e70aeb8f6 (lost read retried after 30 s; stage and gate logged once per change). Live on the rebuilt installer: 'notification permissions read (0 allowed)', the RFC tab outside the warm set slept about 5.5 min after being hidden, showed dimmed, reloaded on click; setting restored to 30 min. Verified: changed crates' tests/clippy/fmt and changed frame features' tests on Windows 11; live QA on the installed Zephium Custom build of fix/batch16 (2026-12-12). macOS not checked.
 
 ### T-773 · Batch16: fix the bugs found in the 2026-12-11 QA on batch15
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - type: milestone
 - goal: The bugs found while testing batch15 on 2026-12-11 are fixed, built into one installer and rechecked on the installed app; reynan said go on 2026-12-11.
 - summary: Next bug batch. First: the blank Bitwarden passkey window (T-769).
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
+- note (2026-12-13, reynan-claude): done
 
 ### T-774 · Ask context popup: show the compaction point as 'compacts at 170K of 200K', not '/ 170K'
 - status: done
@@ -14446,17 +14466,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): done — Live on Windows: 2026-12-12 the WebRTC sample got the built-in HP camera (Automatic) and a picked camera was kept after reload; 2026-12-13 Teams Meet now preview got the built-in camera, site panel lists Automatic and HP True Vision FHD Camera. Only one camera was connected (phone camera not linked).
 
 ### T-788 · Batch17: fix the bugs found in the 2026-12-12 QA on batch16
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - type: milestone
 - goal: The bugs found while testing batch16 on 2026-12-12 are fixed, built into one installer and rechecked; reynan said go on 2026-12-12. First: the Mail Sign in again button (T-779), so Gmail can be signed in again.
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
+- note (2026-12-13, reynan-claude): done
 
 ### T-789 · Mail sidebar: the Sign in again / Try again / Cancel sign-in block under a failed account is badly laid out
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-12T21:56+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-788
 - summary: The new sign-in-failed block in the Mail folder list works but looks wrong; give it a clean, aligned layout.
@@ -14464,8 +14484,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: QA 2026-12-12 on the installed batch17 build (reynan's screenshot): under reynanhenry@gmail.com the status line and its buttons do not line up. (1) Failed state: 'Sign in again' is a filled pill and 'Try again' is a plain text link below it, indented further right, so the two actions have different styles and different left edges. (2) Waiting state: 'Waiting for the browser...' is followed by a large empty gap, then a disabled 'Sign in again' pill and a plain 'Cancel sign-in' stacked under it, again on different left edges. (3) Neither the status text nor the buttons share the left edge of the folder rows (Inbox, Drafts) or the account header. reynan: the button looks OK but the position and layout are bad.
 - fix: Lay the block out as one aligned unit under the account header: status text and actions on the folder rows' left edge, the two actions side by side in one row (primary + secondary, same height, same button family from shared/ui), no empty reserved gap; the waiting state swaps only the text and the secondary action in place. Follow DEC-022 and docs/fork-ui-rules.md: switching between failed, waiting and signed-in must not push or jiggle the folder rows below more than the block's own appearance/disappearance; long text wraps inside the sidebar width; check at the default and narrowest sidebar widths and in de/ru.
 - accept: In failed and waiting states the status text and both actions start on the same left edge as the folder rows, the actions sit in one row with matching style and height, there is no empty gap, and switching states does not move the folder rows except by the block itself; component test covers both states; checked visually on the installed build.
+- by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
 - note (2026-12-13, reynan-claude): No account is in a failed sign-in state, so the block cannot be shown live without breaking a real sign-in; component tests cover both states. Check when a sign-in next fails.
+- note (2026-12-13, reynan-claude): done — Visual check 2026-12-13 (agent): the real FolderTree + SignInAgain rendered in the component browser (Chromium, app styles, 232px sidebar) in the failed state (Sign-in failed / Sign in again + Try again glyph) and the waiting state (Waiting for the browser… / locked Sign in again + Cancel glyph): text and both buttons start on the folder icons' edge, one row, same height, no gap, Inbox at the same height in both states. Not shown on the installed build: no account is in a failed sign-in and Settings locks Sign in again while the sign-in is valid, so it cannot be triggered without breaking a real sign-in. Geometry at 180/232px in en/de/ru is covered by FolderTreeSignIn.component.test.ts.
 
 ### T-790 · Settings > Accounts: add a Sign in again button to an account's details, disabled while its sign-in is valid
 - status: done
@@ -14878,13 +14900,25 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): done — Six invitation-card calendar commands accept the mail pop-out (MainOrMail). Verified: clippy -p zephium-desktop -D warnings, fmt check, cargo test calendar:: 17 passed (Windows). Live on installed build 18:27: popped-out invitation mail shows Meeting invitation with Accept/Tentative/Decline; no 'blocked calendar_invitation_parse' in the log. No unit test for the caller policy (needs a real WebviewWindow).
 
 ### T-819 · PDF reader: search match highlight is too faint to see
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 1 · type: bug · area: pdf
 - summary: Matches found by the PDF reader's search are barely visible on the page.
 - files: frame/src/features/pdf/components/PdfPage.svelte
 - problem: Live QA 2026-12-13: searching 'caching' in rfc9110.pdf shows '3 of 70' but the highlight on the page is a very faint outline.
 - fix: Give the current and other matches a clearly visible highlight colour from the semantic tokens.
+- commit: a490f9663
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): forced done outside files: frame/src/features/pdf/tests/PdfViewer.component.test.ts
+- note (2026-12-13, reynan-claude): done — Marks now fixed highlighter colours (yellow 55%, current orange 65% with outline). Component test checks opacity >= 0.5 (PdfViewer find test, 9/9 file pass). Live on installed build 2026-12-13: RFC 9110 'HTTP' 1 of 896, marks clearly visible on light and dark paper, text readable.
+
+### T-820 · Calendar: deleting a Google event Zephium created earlier fails with 'Someone else changed this event first' until Sync
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: desktop/src/calendar.rs,crates/zephium-calendar
+- why: Live QA 2026-12-13 (agent): event 'Zephium QA Teams join A' created in Zephium at 21:50 on the Google Appointments calendar (5-min reminder, Teams link in Location); after two Zephium restarts, Delete at ~22:05 showed 'Someone else changed this event first. Sync the calendars and try again.'; after Sync calendars the same Delete worked. Likely the stored etag is older than Google's (Google may touch the event after create, or the cache keeps the create-time etag across restarts).
+- summary: Delete of a freshly created Google event is refused as a conflict although nobody changed it; it works after pressing Sync calendars.
 - note (2026-12-13, reynan-claude): added
 
 ## Done
