@@ -227,7 +227,11 @@ export const commands = {
 	account: string,
 	folder: string,
 	uid: number,
-	/**  The calendar part, as for `mail_invitation_bytes`. */
+	/**
+	 *  The calendar part, as for `mail_invitation_bytes`. The signature
+	 *  check does not use it: the server's part numbers (BODYSTRUCTURE) are
+	 *  not this parser's, so every signed calendar part is compared instead.
+	 */
 	part: number,
 } | null) => typedError<CalendarInvitationV1, CalendarError>(__TAURI_INVOKE("calendar_invitation_parse", { bytesB64, ownAddresses, fromAddresses, message })),
 	/**
@@ -1845,7 +1849,11 @@ export type CalendarInvitationMessageV1 = {
 	account: string,
 	folder: string,
 	uid: number,
-	/**  The calendar part, as for `mail_invitation_bytes`. */
+	/**
+	 *  The calendar part, as for `mail_invitation_bytes`. The signature
+	 *  check does not use it: the server's part numbers (BODYSTRUCTURE) are
+	 *  not this parser's, so every signed calendar part is compared instead.
+	 */
 	part: number,
 };
 
@@ -3358,7 +3366,7 @@ export type MediaPlayerAction = { kind: "play" } | { kind: "pause" } | { kind: "
 { kind: "next" } |
 /**  Brings the tab to front, in its own space. */
 { kind: "show" } |
-/**  Closes the player until the tab plays something else. */
+/**  Pauses what plays and hides the player until its tab is brought to the front or plays again (T-829). */
 { kind: "close" };
 
 export type MediaPlayerChanged = MediaPlayerView | null;
@@ -3374,6 +3382,8 @@ export type MediaPlayerView = {
 	/**  The page's artist, else the site. */
 	artist: string,
 	icon: IconRef | null,
+	/**  Fork (T-826): the page's cover art as a fixed 64x64 RGBA raster, base64; absent while none is held (the site icon stands in). */
+	cover: string | null,
 	/**  Seconds; absent while unknown and for a live stream. */
 	duration: number | null,
 	/**
