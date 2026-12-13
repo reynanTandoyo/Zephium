@@ -783,7 +783,14 @@ impl CalendarService {
                 let (href, resource) = self
                     .locate(&calendar.id, uid)
                     .ok_or(CalendarError::NotFound)?;
-                google::delete(&api, &calendar.url, uid, resource.etag.as_deref()).await?;
+                match google::delete(&api, &calendar.url, uid, resource.etag.as_deref()).await {
+                    Ok(()) => {}
+                    Err(CalendarError::Conflict) => {
+                        self.retry_google_delete(&api, calendar, uid, &resource)
+                            .await?;
+                    }
+                    Err(error) => return Err(error),
+                }
                 self.apply_written(&calendar.id, vec![Item::Gone { href }])
             }
             _ => {
@@ -804,6 +811,51 @@ impl CalendarService {
                 }
             }
         }
+    }
+
+    /// A Google delete was refused with `412` (T-820). Google also changes an
+    /// event's ETag on its own (conference data, reminders), so the event is
+    /// read once: gone counts as deleted, unchanged is deleted again with the
+    /// fresh ETag, and a real change by someone else is cached and still
+    /// reported as a conflict, so it is never deleted unseen.
+    async fn retry_google_delete(
+        &self,
+        api: &Api<'_>,
+        calendar: &CalendarV1,
+        uid: &str,
+        resource: &CachedResource,
+    ) -> Result<()> {
+        let fresh = match google::get(api, &calendar.url, uid).await {
+            Ok(fresh) => fresh,
+            Err(_) => {
+                crate::diagnostics::note(format_args!(
+                    "calendar: google delete conflict, re-read failed"
+                ));
+                return Err(CalendarError::Conflict);
+            }
+        };
+        let Some(Item::Event { href, etag, event }) = fresh else {
+            crate::diagnostics::note(format_args!(
+                "calendar: google delete conflict, event already gone"
+            ));
+            return Ok(());
+        };
+        let unchanged = resource
+            .events
+            .iter()
+            .find(|cached| cached.recurrence_id.is_none())
+            .is_some_and(|cached| same_for_delete(cached, &event));
+        if !unchanged {
+            crate::diagnostics::note(format_args!(
+                "calendar: google delete conflict, changed remotely"
+            ));
+            let _ = self.apply_written(&calendar.id, vec![Item::Event { href, etag, event }]);
+            return Err(CalendarError::Conflict);
+        }
+        crate::diagnostics::note(format_args!(
+            "calendar: google delete conflict, unchanged, retried"
+        ));
+        google::delete(api, &calendar.url, uid, etag.as_deref()).await
     }
 
     /// True when another writable calendar of the same Google account holds
@@ -937,4 +989,17 @@ impl CalendarService {
             _ => Err(CalendarError::Unsupported),
         }
     }
+}
+
+/// True when everything the person sees of two copies of an event is the
+/// same: title, notes, place, start, end and repeat rule (T-820).
+fn same_for_delete(a: &Event, b: &Event) -> bool {
+    a.summary == b.summary
+        && a.description == b.description
+        && a.location == b.location
+        && a.start == b.start
+        && a.end == b.end
+        && a.rrule == b.rrule
+        && a.rdates == b.rdates
+        && a.exdates == b.exdates
 }

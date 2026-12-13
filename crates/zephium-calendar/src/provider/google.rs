@@ -748,6 +748,24 @@ async fn delete_at(api: &Api<'_>, url: Url, etag: Option<&str>) -> Result<()> {
     }
 }
 
+/// Reads one event by id. `None` when it no longer exists (`404`, `410` or
+/// cancelled), so callers treat it as gone.
+pub async fn get(api: &Api<'_>, calendar_url: &str, id: &str) -> Result<Option<Item>> {
+    let url = event_url(calendar_url, id)?;
+    let response = api
+        .call(HttpRequest::new(Method::Get, url).header("accept", "application/json"))
+        .await?;
+    if matches!(response.status, 404 | 410) {
+        return Ok(None);
+    }
+    checked("get", &response)?;
+    let value: Value = parse_json(&response)?;
+    Ok(match parse_event(&value) {
+        Some(Item::Gone { .. }) | None => None,
+        item => item,
+    })
+}
+
 /// Deletes an event (the whole series for a master).
 pub async fn delete(api: &Api<'_>, calendar_url: &str, id: &str, etag: Option<&str>) -> Result<()> {
     delete_at(api, event_url(calendar_url, id)?, etag).await

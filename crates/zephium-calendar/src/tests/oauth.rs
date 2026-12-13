@@ -784,6 +784,101 @@ async fn google_writes_use_the_api_and_update_the_cache() {
     assert_eq!(rig.http.requests().len(), before);
 }
 
+/// A synced Google rig with one event "created1" created through the service
+/// (cached ETag `"c1"`), as a person's own new event.
+async fn google_rig_with_created_event() -> (Rig, String) {
+    let rig = google_rig().await;
+    let (page1, page2) = google_first_sync();
+    rig.http.push(200, &page1);
+    rig.http.push(200, &page2);
+    rig.http.push(200, &json!({"items": []}));
+    rig.service.sync_all().await;
+    let calendar = rig.service.calendars()[0].id.clone();
+    rig.http.push(200, &created_event_json("c1", "Planning"));
+    rig.service
+        .create_event(&calendar, &draft("Planning", None))
+        .await
+        .expect("create");
+    (rig, calendar)
+}
+
+fn created_event_json(etag: &str, summary: &str) -> Value {
+    json!({"id": "created1", "etag": format!("\"{etag}\""), "summary": summary,
+           "start": berlin("2026-01-13T10:00:00+01:00"),
+           "end": berlin("2026-01-13T11:00:00+01:00")})
+}
+
+fn planning_is_cached(rig: &Rig, summary: &str) -> bool {
+    summaries(rig, "2026-01-13T00:00:00Z", "2026-01-14T00:00:00Z")
+        .contains(&format!("{summary} 2026-01-13T09:00:00Z"))
+}
+
+#[tokio::test]
+async fn a_google_delete_conflict_with_an_unchanged_event_retries_with_the_fresh_etag() {
+    let (rig, calendar) = google_rig_with_created_event().await;
+    let before = rig.http.requests().len();
+    rig.http.push(412, &json!({}));
+    rig.http.push(200, &created_event_json("c9", "Planning"));
+    rig.http.push(204, &Value::Null);
+    rig.service
+        .delete_event(&calendar, "created1")
+        .await
+        .expect("delete after an ETag-only change");
+    let requests = rig.http.requests();
+    assert_eq!(requests.len(), before + 3);
+    assert_eq!(requests[before].method, Method::Delete);
+    assert!(requests[before]
+        .headers
+        .contains(&("if-match", "\"c1\"".to_owned())));
+    assert_eq!(requests[before + 1].method, Method::Get);
+    assert_eq!(requests[before + 2].method, Method::Delete);
+    assert!(requests[before + 2]
+        .headers
+        .contains(&("if-match", "\"c9\"".to_owned())));
+    assert!(!planning_is_cached(&rig, "Planning"));
+}
+
+#[tokio::test]
+async fn a_google_delete_conflict_with_a_changed_event_stays_a_conflict() {
+    let (rig, calendar) = google_rig_with_created_event().await;
+    let before = rig.http.requests().len();
+    rig.http.push(412, &json!({}));
+    rig.http
+        .push(200, &created_event_json("c9", "Planning moved by Bo"));
+    let result = rig.service.delete_event(&calendar, "created1").await;
+    assert_eq!(result.unwrap_err(), CalendarError::Conflict);
+    let requests = rig.http.requests();
+    // One DELETE and one GET: nothing was deleted a second time.
+    assert_eq!(requests.len(), before + 2);
+    assert_eq!(requests[before + 1].method, Method::Get);
+    assert!(planning_is_cached(&rig, "Planning moved by Bo"));
+    assert!(!planning_is_cached(&rig, "Planning"));
+}
+
+#[tokio::test]
+async fn a_google_delete_conflict_for_a_gone_event_succeeds() {
+    let (rig, calendar) = google_rig_with_created_event().await;
+    rig.http.push(412, &json!({}));
+    rig.http.push(404, &json!({}));
+    rig.service
+        .delete_event(&calendar, "created1")
+        .await
+        .expect("already gone");
+    assert!(!planning_is_cached(&rig, "Planning"));
+}
+
+#[tokio::test]
+async fn a_google_delete_conflict_stays_a_conflict_when_the_re_read_fails() {
+    let (rig, calendar) = google_rig_with_created_event().await;
+    let before = rig.http.requests().len();
+    rig.http.push(412, &json!({}));
+    rig.http.push(500, &json!({}));
+    let result = rig.service.delete_event(&calendar, "created1").await;
+    assert_eq!(result.unwrap_err(), CalendarError::Conflict);
+    assert_eq!(rig.http.requests().len(), before + 2);
+    assert!(planning_is_cached(&rig, "Planning"));
+}
+
 // -- Microsoft Graph service ------------------------------------------------------
 
 const GRAPH_CAL: &str = "https://graph.microsoft.com/v1.0/me/calendars/AAA%3D";
