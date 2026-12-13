@@ -414,6 +414,9 @@ struct State {
     marks: HashMap<String, (String, u32, u16)>,
     picks: HashMap<(String, u64), PickRecord>,
     styles: HashMap<ProfileId, Vec<StoredStyle>>,
+    /// Profiles whose saved site redesigns were sent to the engine since the
+    /// last `end_all`; the engine keeps them in memory only.
+    styles_restored: HashSet<ProfileId>,
     next_style: u64,
     next_conversation: u64,
     /// AI apps the person accepted the Mail notice for; memory only, so it
@@ -2786,6 +2789,7 @@ impl PageAssist {
             state.current.clear();
             state.live.clear();
             state.traits.clear();
+            state.styles_restored.clear();
             (events, tabs)
         };
         for tab in tabs {
@@ -2812,6 +2816,30 @@ impl PageAssist {
             .map(|style| style.css.as_str())
             .collect();
         self.ports().page.apply_styles(profile, site, &css);
+    }
+
+    /// Sends every enabled saved site redesign of `profile` to the engine,
+    /// once per profile until `end_all`. The engine holds redesigns in memory
+    /// only, so without this a site loads unstyled after a restart.
+    pub fn restore_styles(&self, profile: &ProfileId) {
+        if !self.state().styles_restored.insert(*profile) {
+            return;
+        }
+        let styles = self.styles_of(profile);
+        let mut sites: Vec<&str> = styles
+            .iter()
+            .filter(|style| style.enabled)
+            .map(|style| style.site.as_str())
+            .collect();
+        sites.sort_unstable();
+        sites.dedup();
+        for site in &sites {
+            self.apply_site(profile, site, &styles);
+        }
+        self.ports().diagnostics.note(format_args!(
+            "page styles: restored {} site redesign(s)",
+            sites.len()
+        ));
     }
 
     fn change_styles(
