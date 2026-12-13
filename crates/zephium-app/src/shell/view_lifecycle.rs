@@ -908,7 +908,8 @@ impl Shell {
                 .map(|t| t.tabs().into_iter().collect())
                 .unwrap_or_default();
             // A failure in front of the page is what the person is looking
-            // at; its view must not go to sleep under it.
+            // at; its view must not go to sleep under it. Nor may the view
+            // under Zephium's PDF reader, whose history it keeps (fork).
             shown.extend(
                 self.windows
                     .focused()
@@ -916,7 +917,7 @@ impl Shell {
                     .filter(|id| {
                         self.items
                             .tab(*id)
-                            .is_some_and(|tab| tab.has_view() && tab.failure_covers_page())
+                            .is_some_and(|tab| tab.has_view() && tab.page_covered())
                     }),
             );
             shown

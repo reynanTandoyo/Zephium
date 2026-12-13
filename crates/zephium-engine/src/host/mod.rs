@@ -208,6 +208,9 @@ struct ObservedView {
     _fullscreen_observer: crate::platform::imp::FullscreenObserver,
     #[cfg(target_os = "windows")]
     _favicon_observer: Option<crate::platform::imp::FaviconObserver>,
+    // Fork (T-812): hands a web PDF to Zephium's own reader.
+    #[cfg(target_os = "windows")]
+    _pdf_observer: Option<crate::platform::imp::PdfObserver>,
     // Which icon watch of this view's document is current; an older watch's
     // reports are ignored.
     favicon_watch: Cell<u64>,

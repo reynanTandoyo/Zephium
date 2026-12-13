@@ -2263,7 +2263,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             blocker_picker,
             blocker_retry,
             blocker_refresh_sources,
-            pdf::pdf_open_dialog,
+            pdf::pdf_open_file,
+            pdf::pdf_tab_document,
             pdf::pdf_read_chunk,
             pdf::pdf_save,
             pdf::pdf_save_as,
@@ -4526,6 +4527,17 @@ fn execute_command_or(
     // window, refused or not.
     if let Some(admission) = mini::route(app, id) {
         return admission;
+    }
+    // Fork (T-815): Open PDF…, and Ctrl+O when no mini window is in front to
+    // take it, asks for a PDF and opens it in Zephium's reader.
+    if matches!(id, "pdf.open" | "mini.openInMain") {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if pdf::open_file_in_tab(app).await.is_err() {
+                diagnostic!("pdf: a local PDF could not be opened");
+            }
+        });
+        return accepted_ui_operation();
     }
     if matches!(id, "tab.recent.next" | "tab.recent.previous") {
         return if tab_switcher::step(app, id == "tab.recent.previous", true) {
@@ -6942,6 +6954,7 @@ fn build_menu(
         .item(&item("note.new")?)
         .item(&item("split.choose")?)
         .separator()
+        .item(&item("pdf.open")?)
         .item(&item("page.save")?)
         .item(&item("page.print")?)
         .separator()
@@ -7331,6 +7344,8 @@ fn build_chrome_menu(
     let new_private = item("window.newPrivate", true)?;
     let sides = private_window::items(handle, &resolved)?;
     let reopen = item("tab.reopen", true)?;
+    // Fork (T-815): a PDF from this computer, in Zephium's reader.
+    let open_pdf = item("pdf.open", true)?;
     let first = PredefinedMenuItem::separator(handle)?;
     let bookmark = item("bookmark.add", page)?;
     let copy_link = item("page.copyLink", page)?;
@@ -7344,6 +7359,7 @@ fn build_chrome_menu(
     items.extend(private_window::refs(&sides));
     items.extend([
         &reopen as &dyn tauri::menu::IsMenuItem<tauri::Wry>,
+        &open_pdf,
         &first,
         &bookmark,
         &copy_link,

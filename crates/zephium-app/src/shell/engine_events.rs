@@ -667,6 +667,7 @@ impl Shell {
                 html,
                 truncated,
             } => self.on_html_extracted(id, html, truncated),
+            EngineEvent::PdfDocument { id, url, bytes } => self.on_pdf_document(id, url, bytes),
             EngineEvent::HistoryEntries {
                 id,
                 request,
@@ -760,10 +761,7 @@ impl Shell {
                 // navigation elsewhere can supersede that load before it commits.
                 let adopt_new_tab_destination =
                     first_committed_url && self.new_tab_destination_is_current(id);
-                let uncovered = self
-                    .items
-                    .tab(id)
-                    .is_some_and(TabState::failure_covers_page);
+                let uncovered = self.items.tab(id).is_some_and(TabState::page_covered);
                 let replace_stale_title = self
                     .items
                     .tab(id)
@@ -774,6 +772,9 @@ impl Shell {
                     return;
                 }
                 self.update_new_tab_destination(id, &committed_url, adopt_new_tab_destination);
+                // Fork (T-812): a PDF whose bytes came first is shown now; a
+                // document the reader no longer covers is let go.
+                self.pdf_committed(id, &committed_url);
                 if uncovered {
                     // The view holds a real document again; lay it out before
                     // its presentation is acknowledged.
@@ -915,6 +916,7 @@ impl Shell {
             | EngineEvent::Crashed { id }
             | EngineEvent::Captured { id, .. }
             | EngineEvent::HtmlExtracted { id, .. }
+            | EngineEvent::PdfDocument { id, .. }
             | EngineEvent::HistoryEntries { id, .. }
             | EngineEvent::FindResult { id, .. }
             | EngineEvent::StoreButtonClicked { id, .. } => self.profile_of_item(*id),

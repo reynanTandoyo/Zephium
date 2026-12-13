@@ -2760,6 +2760,28 @@ impl EngineHost {
                 }
             })
         };
+        // Fork (T-812): a PDF the main frame navigated to goes to Zephium's
+        // own reader, read from the response the view already holds.
+        #[cfg(target_os = "windows")]
+        let pdf_observer = {
+            let pdf_navigation = navigation.clone();
+            let current = move || pdf_navigation.current_target();
+            let pdf_id = id.clone();
+            let pdf_permit = event_permit.clone();
+            let pdf_sink = self.sink.clone();
+            crate::platform::imp::install_pdf_observer(&view, current, move |url, bytes| {
+                if pdf_permit.active_token().is_some() {
+                    pdf_permit.emit(
+                        &pdf_sink,
+                        EngineEvent::PdfDocument {
+                            id: pdf_id.get(),
+                            url,
+                            bytes,
+                        },
+                    );
+                }
+            })
+        };
         // Whether the page makes sound, from the engine's own notification.
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         let audio_observer = {
@@ -2891,6 +2913,8 @@ impl EngineHost {
             media_devices: Default::default(),
             #[cfg(target_os = "windows")]
             _favicon_observer: favicon_observer,
+            #[cfg(target_os = "windows")]
+            _pdf_observer: pdf_observer,
             #[cfg(target_os = "macos")]
             _capture_observer: capture_observer,
             #[cfg(target_os = "macos")]

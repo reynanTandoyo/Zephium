@@ -211,6 +211,8 @@ fn collect(items: &Items, placement: Placement, out: &mut Vec<PersistedItem>) {
             ItemKind::Tab(tab) => match tab.content {
                 // The document a source tab shows lives in memory only.
                 TabContent::BrowserOwned(BrowserOwnedTab::Source) => return,
+                // So does the PDF a reader tab shows (fork, T-815).
+                TabContent::BrowserOwned(BrowserOwnedTab::Pdf) => return,
                 TabContent::BrowserOwned(page) => PersistedKind::BrowserTab { page },
                 TabContent::ExtensionOwned => return,
                 TabContent::Web => match &tab.url {
@@ -337,7 +339,7 @@ pub fn restore(state: SessionState) -> Restored {
                 let Placement::Space { space, .. } = i.placement else {
                     continue;
                 };
-                if page == BrowserOwnedTab::Source
+                if matches!(page, BrowserOwnedTab::Source | BrowserOwnedTab::Pdf)
                     || i.parent.is_some()
                     || !browser_tabs.insert((space, page))
                 {
@@ -893,6 +895,30 @@ mod tests {
             },
         });
         assert!(restore(state).items.tab(source).is_none());
+    }
+
+    #[test]
+    fn a_pdf_tab_is_never_saved_and_a_saved_one_is_not_restored() {
+        let (profiles, spaces, mut items, _profile, space) = seed();
+        let pdf = ItemId::from(43);
+        assert!(items.insert_pdf_tab(pdf, today(space), "report.pdf"));
+        assert!(!items.insert_browser_tab(ItemId::from(44), today(space), BrowserOwnedTab::Pdf));
+        assert_eq!(
+            items.tab(pdf).map(|tab| tab.title.as_str()),
+            Some("report.pdf")
+        );
+
+        let mut state = snapshot(&profiles, &spaces, &items, Some(space), Some(pdf), None);
+        assert!(state.items.iter().all(|item| item.id != pdf));
+        state.items.push(PersistedItem {
+            id: pdf,
+            parent: None,
+            placement: today(space),
+            kind: PersistedKind::BrowserTab {
+                page: BrowserOwnedTab::Pdf,
+            },
+        });
+        assert!(restore(state).items.tab(pdf).is_none());
     }
 
     #[test]

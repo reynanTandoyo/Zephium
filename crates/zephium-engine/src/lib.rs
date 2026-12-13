@@ -1216,6 +1216,7 @@ impl RetirementGate {
             | event @ EngineEvent::DownloadRequested { id, .. }
             | event @ EngineEvent::Captured { id, .. }
             | event @ EngineEvent::HtmlExtracted { id, .. }
+            | event @ EngineEvent::PdfDocument { id, .. }
             | event @ EngineEvent::FindResult { id, .. }
             | event @ EngineEvent::StoreButtonClicked { id, .. }
             | event @ EngineEvent::ShortcutPressed { item: id, .. } => item_token
@@ -5173,6 +5174,11 @@ mod tests {
                 id,
                 html: "<p>late</p>".into(),
                 truncated: false,
+            },
+            EngineEvent::PdfDocument {
+                id,
+                url: "https://late.invalid/late.pdf".into(),
+                bytes: zephium_core::pdf::PdfBytes::new(b"%PDF-1.7\n".to_vec()).unwrap(),
             },
             EngineEvent::SplitChanged {
                 window: 1,

@@ -760,6 +760,9 @@ fn tab_view(
             zephium_core::item::TabContent::BrowserOwned(
                 zephium_core::item::BrowserOwnedTab::Source,
             ) => zephium_ipc::TabContentView::Source,
+            zephium_core::item::TabContent::BrowserOwned(
+                zephium_core::item::BrowserOwnedTab::Pdf,
+            ) => zephium_ipc::TabContentView::Pdf,
             zephium_core::item::TabContent::ExtensionOwned => {
                 zephium_ipc::TabContentView::ExtensionOwned
             }
@@ -889,5 +892,6 @@ fn tab_view(
         zoom: None,
         audio: None,
         extension_name: None,
+        pdf: tab.pdf.as_ref().map(|cover| cover.document),
     }
 }

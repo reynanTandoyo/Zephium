@@ -18,6 +18,7 @@ const TITLES: Record<string, () => string> = {
   "note.new": m.command_note_new,
   "split.choose": m.command_split_choose,
   "page.save": m.command_page_save,
+  "pdf.open": m.command_pdf_open,
   "page.print": m.command_page_print,
   "page.viewSource": m.command_page_view_source,
   "page.devtools": m.command_page_devtools,

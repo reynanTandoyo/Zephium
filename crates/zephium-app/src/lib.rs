@@ -155,6 +155,6 @@ pub use api::{
     BookmarkCompletion, BrowsingDataCompletion, ExportCompletion, FaviconPageSource, FaviconProbe,
     FaviconProber, FaviconProberAttachment, HistoryCompletion, HistoryListCompletion,
     ImportCompletion, ImportDestination, ImportDestinationCompletion, NoteCompletion,
-    NotesAttachment, PageSource, ResourceCompletion, SourceCompletion, SpaceCommand, TabAction,
-    TabCompletion, TimeCompletion, ZoomCompletion,
+    NotesAttachment, PageSource, PdfCompletion, PdfDocument, ResourceCompletion, SourceCompletion,
+    SpaceCommand, TabAction, TabCompletion, TimeCompletion, ZoomCompletion,
 };

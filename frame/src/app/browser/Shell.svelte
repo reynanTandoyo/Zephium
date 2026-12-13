@@ -3,6 +3,8 @@
   // Dynamic like the panel's own path to Notes, so the feature's entry is
   // never a startup request.
   const loadNotesPage = () => import("$features/notes").then((notes) => notes.loadNotesPage());
+  // Fork (T-812): Zephium's PDF reader, loaded the first time a PDF shows.
+  const loadPdfViewer = () => import("$features/pdf").then((pdf) => pdf.loadPdfViewer());
   import LazyView from "$shared/ui/LazyView";
   import { commands, type TabView } from "$shared/ipc/bindings";
   import { newTabImage } from "$session/newtab-background.svelte";
@@ -379,9 +381,12 @@
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
-      if (command.id === "find.show") findInPage.show(tabs.activeId());
-      if (command.id === "find.next") findInPage.step(true, tabs.activeId());
-      if (command.id === "find.previous") findInPage.step(false, tabs.activeId());
+      // The PDF reader finds in its own text (T-814).
+      if (!pdfShown()) {
+        if (command.id === "find.show") findInPage.show(tabs.activeId());
+        if (command.id === "find.next") findInPage.step(true, tabs.activeId());
+        if (command.id === "find.previous") findInPage.step(false, tabs.activeId());
+      }
       if (command.id.startsWith("bookmark.added=")) {
         bookmarkReveal.request(command.id.slice("bookmark.added=".length));
         toolHost.open("bookmarks");
@@ -431,6 +436,12 @@
     if (tab.failure.covers_page) return true;
     return !tab.loading && (!tab.url || tab.availability?.state === "sleeping");
   }
+  // Fork (T-812): a web page that answered with a PDF shows in Zephium's
+  // reader; native has taken the page's view off the stage.
+  function pdfCovered(tab: TabView | null | undefined): boolean {
+    return tab?.pdf != null && browserPage.currentPage() === null;
+  }
+  const pdfShown = () => pdfCovered(tabs.activeTab()) || browserPage.currentPage() === "pdf";
   // A load that failed over a page still showing leaves that page in place;
   // a notice says the new address did not open.
   let failureNoticed: string | null = null;
@@ -709,6 +720,23 @@
             >{/if}
         </div>
       </main>
+    {:else if pdfCovered(tabs.activeTab())}
+      {@const pdfTab = tabs.activeTab()}
+      <!-- Fork (T-812): stands exactly where the page's view stood. -->
+      <main class="min-w-0 flex-1 ps-2">
+        <div class="content-pane h-full w-full overflow-hidden">
+          {#if pdfTab}{#key `${pdfTab.id} ${pdfTab.pdf}`}<LazyView
+                loader={loadPdfViewer}
+                loadingLabel={m.surface_loading()}
+                failureLabel={m.surface_render_failed()}
+                retryLabel={m.surface_retry()}
+                >{#snippet children(View)}<View
+                    tab={pdfTab.id}
+                    serial={pdfTab.pdf}
+                  />{/snippet}</LazyView
+              >{/key}{/if}
+        </div>
+      </main>
     {:else if newTabShown}
       <!--
       A tab opened straight to an address is loading before it has a URL; it
@@ -842,6 +870,16 @@
                   retryLabel={m.surface_retry()}
                   >{#snippet children(View)}<View />{/snippet}</LazyView
                 >
+              {:else if browserPage.currentPage() === "pdf"}
+                {#key tabs.activeId()}<LazyView
+                    loader={loadPdfViewer}
+                    loadingLabel={m.surface_loading()}
+                    failureLabel={m.surface_render_failed()}
+                    retryLabel={m.surface_retry()}
+                    >{#snippet children(View)}<View
+                        tab={tabs.activeId() ?? ""}
+                      />{/snippet}</LazyView
+                  >{/key}
               {:else if browserPage.currentPage() === "source"}
                 {#key tabs.activeId()}<LazyView
                     loader={loadSourcePage}
