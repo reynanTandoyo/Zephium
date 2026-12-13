@@ -4385,6 +4385,8 @@
   "mail_settings_drag": "Drag to change the order",
   "mail_settings_move_up": "Move up",
   "mail_settings_move_down": "Move down",
+  "mail_settings_move_account_up": "Move {email} up",
+  "mail_settings_move_account_down": "Move {email} down",
   "calendar_today_events": "Today’s events",
   "calendar_nothing_more": "Nothing more today",
   "calendar_next_event": "Next event",

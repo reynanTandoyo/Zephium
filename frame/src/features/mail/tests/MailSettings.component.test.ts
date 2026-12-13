@@ -85,14 +85,6 @@ const ids = () =>
     (section) => section.dataset.accountId,
   );
 
-/** Opens the account's order menu and returns it. */
-async function orderMenu(email: string) {
-  await page.getByRole("button", { name: `Order of ${email}` }).click();
-  const menu = page.getByRole("menu", { name: `Order of ${email}` });
-  await expect.element(menu).toBeVisible();
-  return menu;
-}
-
 /** Opens an account's section by its header. */
 async function openSection(id: string) {
   document.querySelector<HTMLButtonElement>(`li.account[data-account-id="${id}"] .toggle`)!.click();
@@ -103,99 +95,49 @@ async function openSection(id: string) {
   );
 }
 
-test("accounts move up and down from the order menu, and the ends cannot move further", async () => {
+const sectionOf = (id: string) =>
+  document.querySelector<HTMLElement>(`li.account[data-account-id="${id}"]`)!;
+
+const arrow = (email: string, way: "up" | "down") =>
+  page.getByRole("button", { name: `Move ${email} ${way}` });
+
+test("accounts move one place with the arrows, and the ends cannot move further", async () => {
   native.order.mockResolvedValue(ok(null));
   shown();
-  let menu = await orderMenu("a@example.com");
-  await expect.element(menu.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
-  await userEvent.keyboard("{Escape}");
-  menu = await orderMenu("c@example.com");
-  await expect.element(menu.getByRole("menuitem", { name: "Move down" })).toBeDisabled();
-  await menu.getByRole("menuitem", { name: "Move up" }).click();
-  expect(native.order).toHaveBeenCalledExactlyOnceWith(["a", "c", "b"]);
-  await vi.waitFor(() => expect(ids()).toEqual(["a", "c", "b"]));
-  menu = await orderMenu("a@example.com");
-  await menu.getByRole("menuitem", { name: "Move down" }).click();
-  expect(native.order).toHaveBeenLastCalledWith(["c", "a", "b"]);
-  await vi.waitFor(() => expect(ids()).toEqual(["c", "a", "b"]));
+  await expect.element(arrow("a@example.com", "up")).toBeDisabled();
+  await expect.element(arrow("c@example.com", "down")).toBeDisabled();
+  await expect.element(arrow("b@example.com", "up")).toBeEnabled();
+  await arrow("a@example.com", "down").click();
+  expect(native.order).toHaveBeenCalledExactlyOnceWith(["b", "a", "c"]);
+  await vi.waitFor(() => expect(ids()).toEqual(["b", "a", "c"]));
+  // The focus stays on the moved row's arrow.
+  await expect.element(arrow("a@example.com", "down")).toHaveFocus();
+  // The row reaches the bottom: its down arrow is off, so the up arrow keeps the focus.
+  await arrow("a@example.com", "down").click();
+  expect(native.order).toHaveBeenLastCalledWith(["b", "c", "a"]);
+  await vi.waitFor(() => expect(ids()).toEqual(["b", "c", "a"]));
+  await expect.element(arrow("a@example.com", "up")).toHaveFocus();
+  // There is no drag handle any more, nor a menu.
+  expect(document.querySelector(".handle, .order-trigger")).toBeNull();
 });
 
-test("the order menu works from the keyboard alone and gives the focus back", async () => {
+test("the arrows work from the keyboard alone", async () => {
   native.order.mockResolvedValue(ok(null));
   shown();
-  const trigger = page.getByRole("button", { name: "Order of b@example.com" });
-  (trigger.element() as HTMLElement).focus();
-  // Arrow down opens the menu on its first usable item.
-  await userEvent.keyboard("{ArrowDown}");
-  const menu = page.getByRole("menu", { name: "Order of b@example.com" });
-  await expect.element(menu.getByRole("menuitem", { name: "Move up" })).toHaveFocus();
-  await userEvent.keyboard("{ArrowDown}");
-  await expect.element(menu.getByRole("menuitem", { name: "Move down" })).toHaveFocus();
+  (arrow("b@example.com", "up").element() as HTMLElement).focus();
   await userEvent.keyboard("{Enter}");
-  expect(native.order).toHaveBeenCalledExactlyOnceWith(["a", "c", "b"]);
-  await vi.waitFor(() => expect(ids()).toEqual(["a", "c", "b"]));
-  await expect.element(trigger).toHaveFocus();
+  expect(native.order).toHaveBeenCalledExactlyOnceWith(["b", "a", "c"]);
+  await vi.waitFor(() => expect(ids()).toEqual(["b", "a", "c"]));
+  // It reached the top, so the focus moved to its other arrow.
+  await expect.element(arrow("b@example.com", "down")).toHaveFocus();
 });
 
 test("a refused reorder keeps the order and says why", async () => {
   native.order.mockResolvedValue(failed("busy"));
   shown();
-  const menu = await orderMenu("b@example.com");
-  await menu.getByRole("menuitem", { name: "Move up" }).click();
+  await arrow("b@example.com", "up").click();
   await expect.element(page.getByRole("alert")).toHaveTextContent(/busy/iu);
   expect(ids()).toEqual(["a", "b", "c"]);
-});
-
-const press = (target: Element, y: number) =>
-  target.dispatchEvent(
-    new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientY: y }),
-  );
-const moveTo = (y: number) =>
-  window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientY: y }));
-const release = (y: number) =>
-  window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientY: y }));
-const handleOf = (id: string) =>
-  document.querySelector<HTMLElement>(`li.account[data-account-id="${id}"] .handle`)!;
-const sectionOf = (id: string) =>
-  document.querySelector<HTMLElement>(`li.account[data-account-id="${id}"]`)!;
-const middle = (el: Element) => {
-  const box = el.getBoundingClientRect();
-  return box.y + box.height / 2;
-};
-
-test("dragging a section's handle onto another saves the new order once; nothing moves before the drop", async () => {
-  native.order.mockResolvedValue(ok(null));
-  shown();
-  await expect.element(page.getByRole("button", { name: "Order of c@example.com" })).toBeVisible();
-  const boxes = () => ids().map((id) => sectionOf(id!).getBoundingClientRect().y);
-  const before = boxes();
-  press(handleOf("a"), middle(handleOf("a")));
-  moveTo(middle(sectionOf("c")));
-  await vi.waitFor(() => expect(sectionOf("c").classList.contains("drop-target")).toBe(true));
-  expect(sectionOf("a").classList.contains("dragging")).toBe(true);
-  expect(boxes()).toEqual(before);
-  release(middle(sectionOf("c")));
-  // The native call starts on the next microtask (callMail).
-  await vi.waitFor(() => expect(native.order).toHaveBeenCalledExactlyOnceWith(["b", "c", "a"]));
-  await vi.waitFor(() => expect(ids()).toEqual(["b", "c", "a"]));
-  // The handle opens nothing.
-  expect(sectionOf("a").classList.contains("open")).toBe(false);
-});
-
-test("Escape during a drag, or a press that does not move, saves nothing", async () => {
-  native.order.mockResolvedValue(ok(null));
-  shown();
-  await expect.element(page.getByRole("button", { name: "Order of c@example.com" })).toBeVisible();
-  press(handleOf("a"), middle(handleOf("a")));
-  moveTo(middle(sectionOf("c")));
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  release(middle(sectionOf("c")));
-  press(handleOf("b"), middle(handleOf("b")));
-  release(middle(handleOf("b")) + 2);
-  await new Promise((done) => setTimeout(done, 10));
-  expect(native.order).not.toHaveBeenCalled();
-  expect(ids()).toEqual(["a", "b", "c"]);
-  expect(document.querySelectorAll(".dragging, .drop-target")).toHaveLength(0);
 });
 
 test("an account whose sign-in was refused says so on its header, and the others do not", async () => {
