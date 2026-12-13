@@ -9,6 +9,8 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
+use base64::Engine as _;
+
 use crate::ids::ItemId;
 
 /// Longest title or artist kept, in characters.
@@ -19,6 +21,17 @@ pub const MAX_ARTWORK_BYTES: usize = 2048;
 const MAX_REPORT_BYTES: usize = 8192;
 /// Longest stretch of media treated as finite: a day.
 const MAX_DURATION: f64 = 86_400.0;
+/// Side of the fixed square cover raster the player shows (T-826).
+pub const MEDIA_COVER_SIDE: usize = 64;
+/// Bytes of a cover raster: RGBA, `MEDIA_COVER_SIDE` square.
+pub const MEDIA_COVER_BYTES: usize = MEDIA_COVER_SIDE * MEDIA_COVER_SIDE * 4;
+
+/// A cover raster as base64 for chrome; `None` unless it is exactly
+/// `MEDIA_COVER_BYTES`.
+pub fn encode_cover(rgba: &[u8]) -> Option<String> {
+    (rgba.len() == MEDIA_COVER_BYTES)
+        .then(|| base64::engine::general_purpose::STANDARD.encode(rgba))
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MediaSnapshot {
@@ -187,6 +200,15 @@ pub fn parse_report(json: &str) -> Option<MediaReport> {
     })
 }
 
+/// The cover art held for one tab: the address last asked for, the ticket of
+/// the request in flight (zero when none), and the raster that came back.
+#[derive(Debug, Default)]
+struct Cover {
+    address: String,
+    ticket: u64,
+    rgba: Option<Vec<u8>>,
+}
+
 #[derive(Debug)]
 struct TabMedia {
     snapshot: MediaSnapshot,
@@ -197,6 +219,7 @@ struct TabMedia {
     /// The item the person closed the player on; held until the tab starts
     /// playing again or is brought to the front.
     dismissed: Option<String>,
+    cover: Cover,
 }
 
 /// Every tab's reported media and the order they started playing in.
@@ -204,6 +227,7 @@ struct TabMedia {
 pub struct MediaPlayers {
     tabs: HashMap<ItemId, TabMedia>,
     clock: u64,
+    next_ticket: u64,
 }
 
 impl MediaPlayers {
@@ -224,6 +248,7 @@ impl MediaPlayers {
             at: now,
             started: 0,
             dismissed: None,
+            cover: Cover::default(),
         });
         let resumed = snapshot.playing
             && (entry.started == 0
@@ -256,6 +281,47 @@ impl MediaPlayers {
         let changed = tab.dismissed != item;
         tab.dismissed = item;
         changed
+    }
+
+    /// The cover address to fetch for this tab, with the ticket its answer
+    /// must carry: asked once per address. The raster held so far stays on
+    /// show until the answer; no address clears it.
+    pub fn cover_wanted(&mut self, id: ItemId) -> Option<(u64, String)> {
+        let tab = self.tabs.get_mut(&id)?;
+        if tab.snapshot.artwork.is_empty() {
+            tab.cover = Cover::default();
+            return None;
+        }
+        if tab.snapshot.artwork == tab.cover.address {
+            return None;
+        }
+        self.next_ticket = self.next_ticket.wrapping_add(1).max(1);
+        tab.cover.address = tab.snapshot.artwork.clone();
+        tab.cover.ticket = self.next_ticket;
+        Some((self.next_ticket, tab.cover.address.clone()))
+    }
+
+    /// The fetcher's answer for `ticket`: a raster of exactly
+    /// `MEDIA_COVER_BYTES`, or none. Whether what is held changed; an unknown
+    /// or stale ticket changes nothing.
+    pub fn cover_fetched(&mut self, ticket: u64, rgba: Option<Vec<u8>>) -> bool {
+        let Some(tab) = self
+            .tabs
+            .values_mut()
+            .find(|tab| ticket != 0 && tab.cover.ticket == ticket)
+        else {
+            return false;
+        };
+        tab.cover.ticket = 0;
+        let new = rgba.filter(|rgba| rgba.len() == MEDIA_COVER_BYTES);
+        let changed = new != tab.cover.rgba;
+        tab.cover.rgba = new;
+        changed
+    }
+
+    /// The cover raster held for this tab.
+    pub fn cover(&self, id: ItemId) -> Option<&[u8]> {
+        self.tabs.get(&id)?.cover.rgba.as_deref()
     }
 
     /// The person brought this tab to the front: a player they closed on it
@@ -468,6 +534,79 @@ mod tests {
         assert!(players.recall(a));
         assert!(!players.recall(a));
         assert_eq!(shown(&players, &[]), Some(a));
+    }
+
+    fn covered(item: &str, artwork: &str) -> MediaSnapshot {
+        MediaSnapshot {
+            artwork: artwork.into(),
+            ..media(item, true)
+        }
+    }
+
+    #[test]
+    fn a_cover_is_wanted_once_per_address_and_a_stale_answer_is_ignored() {
+        let a = ItemId::generate();
+        let mut players = MediaPlayers::default();
+        assert_eq!(players.cover_wanted(a), None, "an unknown tab");
+        players.observe(a, Some(covered("1", "https://i.scdn.co/a")), Instant::now());
+        let (first, address) = players.cover_wanted(a).unwrap();
+        assert_eq!(address, "https://i.scdn.co/a");
+        assert_eq!(players.cover_wanted(a), None, "asked once per address");
+        assert!(!players.cover_fetched(first + 1, Some(vec![1; MEDIA_COVER_BYTES])));
+        assert!(players.cover_fetched(first, Some(vec![1; MEDIA_COVER_BYTES])));
+        assert_eq!(players.cover(a).map(<[u8]>::len), Some(MEDIA_COVER_BYTES));
+        assert!(
+            !players.cover_fetched(first, Some(vec![2; MEDIA_COVER_BYTES])),
+            "answered once"
+        );
+        // A new address asks again; the old raster stays until the answer.
+        players.observe(a, Some(covered("2", "https://i.scdn.co/b")), Instant::now());
+        let (second, _) = players.cover_wanted(a).unwrap();
+        assert_ne!(first, second);
+        assert!(players.cover(a).is_some());
+        assert!(players.cover_fetched(second, Some(vec![2; MEDIA_COVER_BYTES])));
+        assert_eq!(players.cover(a).unwrap()[0], 2);
+    }
+
+    #[test]
+    fn a_wrong_sized_raster_or_no_artwork_leaves_no_cover() {
+        let a = ItemId::generate();
+        let mut players = MediaPlayers::default();
+        players.observe(a, Some(covered("1", "https://i.scdn.co/a")), Instant::now());
+        let (ticket, _) = players.cover_wanted(a).unwrap();
+        assert!(!players.cover_fetched(ticket, Some(vec![1; 10])));
+        assert_eq!(players.cover(a), None);
+        let (ticket, _) = {
+            players.observe(a, Some(covered("1", "https://i.scdn.co/b")), Instant::now());
+            players.cover_wanted(a).unwrap()
+        };
+        assert!(players.cover_fetched(ticket, Some(vec![1; MEDIA_COVER_BYTES])));
+        assert!(players.cover(a).is_some());
+        // None answered after a raster clears it; no artwork clears it too.
+        players.observe(a, Some(covered("1", "https://i.scdn.co/c")), Instant::now());
+        let (ticket, _) = players.cover_wanted(a).unwrap();
+        assert!(players.cover_fetched(ticket, None));
+        assert_eq!(players.cover(a), None);
+        players.observe(a, Some(covered("1", "https://i.scdn.co/d")), Instant::now());
+        let (ticket, _) = players.cover_wanted(a).unwrap();
+        players.cover_fetched(ticket, Some(vec![3; MEDIA_COVER_BYTES]));
+        players.observe(a, Some(covered("1", "")), Instant::now());
+        assert_eq!(players.cover_wanted(a), None);
+        assert_eq!(players.cover(a), None);
+    }
+
+    #[test]
+    fn forgetting_a_tab_drops_its_cover() {
+        let a = ItemId::generate();
+        let mut players = MediaPlayers::default();
+        players.observe(a, Some(covered("1", "https://i.scdn.co/a")), Instant::now());
+        let (ticket, _) = players.cover_wanted(a).unwrap();
+        players.cover_fetched(ticket, Some(vec![1; MEDIA_COVER_BYTES]));
+        assert!(players.forget(a));
+        assert_eq!(players.cover(a), None);
+        assert!(!players.cover_fetched(ticket, Some(vec![1; MEDIA_COVER_BYTES])));
+        assert_eq!(encode_cover(&[0; 10]), None);
+        assert_eq!(encode_cover(&[0; MEDIA_COVER_BYTES]).unwrap().len(), 21848);
     }
 
     #[test]

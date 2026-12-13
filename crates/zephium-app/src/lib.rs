@@ -37,6 +37,7 @@ pub(crate) use contract_failure;
 mod actor;
 mod api;
 mod lookup;
+mod media_cover;
 mod onboarding;
 pub mod profile_cleanup;
 mod reply;
@@ -97,6 +98,7 @@ pub use api::{
     WorkPaneTarget,
 };
 pub use lookup::{NoteMatch, TaskMatch};
+pub use media_cover::{MediaCoverFetcher, MediaCoverFetcherAttachment, MediaCoverRequest};
 pub use onboarding::{finish_onboarding, onboarding_due};
 #[cfg(feature = "work-planning")]
 pub mod work_context;

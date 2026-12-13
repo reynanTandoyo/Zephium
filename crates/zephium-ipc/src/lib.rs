@@ -91,6 +91,8 @@ pub struct MediaPlayerView {
     /// The page's artist, else the site.
     pub artist: String,
     pub icon: Option<IconRef>,
+    /// Fork (T-826): the page's cover art as a fixed 64x64 RGBA raster, base64; absent while none is held (the site icon stands in).
+    pub cover: Option<String>,
     /// Seconds; absent while unknown and for a live stream.
     pub duration: Option<f64>,
     /// Seconds, as of this projection; chrome advances it by `rate` while

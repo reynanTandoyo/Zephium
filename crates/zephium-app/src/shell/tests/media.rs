@@ -339,3 +339,122 @@ fn showing_the_player_tab_leaves_mail_and_calendar_but_not_work() {
         assert_eq!(shell.active_browser_page() == Some(mode), stays, "{mode:?}");
     }
 }
+
+type CoverLog = Arc<Mutex<Vec<crate::MediaCoverRequest>>>;
+
+fn attach_cover_fetcher(shell: &mut Shell) -> CoverLog {
+    let log: CoverLog = Arc::new(Mutex::new(Vec::new()));
+    let sink = log.clone();
+    shell.handle(Command::AttachMediaCoverFetcher(
+        crate::MediaCoverFetcherAttachment(Arc::new(move |request| {
+            sink.lock().unwrap().push(request);
+        })),
+    ));
+    log
+}
+
+fn with_cover(item: &str, playing: bool, artwork: &str) -> MediaSnapshot {
+    MediaSnapshot {
+        artwork: artwork.into(),
+        ..media(item, playing)
+    }
+}
+
+fn cover_raster(byte: u8) -> Vec<u8> {
+    vec![byte; zephium_core::media::MEDIA_COVER_BYTES]
+}
+
+#[test]
+fn a_cover_is_asked_for_once_per_address_and_shown_as_a_64_square_raster() {
+    let (mut shell, _engine, screen, item) = ready();
+    let asked = attach_cover_fetcher(&mut shell);
+    report(
+        &mut shell,
+        item,
+        Some(with_cover("1", true, "https://i.scdn.co/image/a")),
+    );
+    behind(&mut shell, &screen);
+    assert_eq!(player(&shell).unwrap().cover, None, "the icon stands in");
+    report(
+        &mut shell,
+        item,
+        Some(with_cover("1", true, "https://i.scdn.co/image/a")),
+    );
+    let ticket = {
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), 1, "the same address is not asked again");
+        assert_eq!(asked[0].address, "https://i.scdn.co/image/a");
+        asked[0].ticket
+    };
+    shell.handle(Command::MediaCoverFetched {
+        ticket,
+        rgba: Some(cover_raster(7)),
+    });
+    assert_eq!(player(&shell).unwrap().cover.unwrap().len(), 21848);
+    // A new address asks again; the old ticket's late answer is ignored.
+    report(
+        &mut shell,
+        item,
+        Some(with_cover("2", true, "https://i.scdn.co/image/b")),
+    );
+    let next = {
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), 2);
+        asked[1].ticket
+    };
+    assert_ne!(next, ticket);
+    shell.handle(Command::MediaCoverFetched {
+        ticket,
+        rgba: Some(cover_raster(9)),
+    });
+    let held = player(&shell).unwrap().cover.unwrap();
+    shell.handle(Command::MediaCoverFetched {
+        ticket: next,
+        rgba: Some(cover_raster(9)),
+    });
+    assert_ne!(player(&shell).unwrap().cover.unwrap(), held);
+    // No usable image: the site icon stands in again.
+    report(
+        &mut shell,
+        item,
+        Some(with_cover("3", true, "https://i.scdn.co/image/c")),
+    );
+    let last = asked.lock().unwrap()[2].ticket;
+    shell.handle(Command::MediaCoverFetched {
+        ticket: last,
+        rgba: None,
+    });
+    assert_eq!(player(&shell).unwrap().cover, None);
+}
+
+#[test]
+fn a_page_without_artwork_asks_for_nothing() {
+    let (mut shell, _engine, screen, item) = ready();
+    let asked = attach_cover_fetcher(&mut shell);
+    report(&mut shell, item, Some(media("1", true)));
+    behind(&mut shell, &screen);
+    assert!(asked.lock().unwrap().is_empty());
+    assert_eq!(player(&shell).unwrap().cover, None);
+}
+
+#[test]
+fn a_configured_proxy_fetches_no_cover() {
+    let store = Arc::new(FakeStore::default());
+    store.settings.lock().unwrap().extend([
+        ("network.proxy".into(), "socks5".into()),
+        ("network.proxy-address".into(), "proxy.example:1080".into()),
+    ]);
+    let (mut shell, _engine, screen) = setup_with(store);
+    shell.handle(Command::Bootstrap);
+    let item = active_id(&screen);
+    navigate_and_commit(&mut shell, item, "https://www.music.example/");
+    let asked = attach_cover_fetcher(&mut shell);
+    report(
+        &mut shell,
+        item,
+        Some(with_cover("1", true, "https://i.scdn.co/image/a")),
+    );
+    behind(&mut shell, &screen);
+    assert!(asked.lock().unwrap().is_empty());
+    assert_eq!(player(&shell).unwrap().cover, None);
+}

@@ -4,6 +4,7 @@
 //! screen. Runtime only, private tabs alike; agent pages have no tab.
 
 use super::*;
+use crate::{MediaCoverFetcherAttachment, MediaCoverRequest};
 use zephium_core::item::TabContent;
 use zephium_core::media::MediaSnapshot;
 use zephium_core::ports::engine::MediaAction;
@@ -32,6 +33,37 @@ impl Shell {
             self.project_media_player();
         }
         self.follow_running(id, was_running);
+        self.request_media_cover(id);
+    }
+
+    pub(super) fn attach_media_cover(&mut self, attachment: MediaCoverFetcherAttachment) {
+        self.media_cover.get_or_insert(attachment);
+    }
+
+    /// Asks for the tab's cover once per address. Like page icons, nothing
+    /// is fetched for a private profile or under a Zephium proxy; the site
+    /// icon stands in there.
+    fn request_media_cover(&mut self, id: ItemId) {
+        let Some(fetcher) = self.media_cover.as_ref().map(|cover| cover.0.clone()) else {
+            return;
+        };
+        if self.proxy.server().is_some()
+            || !self
+                .profile_of_item(id)
+                .is_some_and(|profile| !self.incognito_profile(profile))
+        {
+            return;
+        }
+        if let Some((ticket, address)) = self.media.cover_wanted(id) {
+            fetcher(MediaCoverRequest { ticket, address });
+        }
+    }
+
+    /// The fetcher's answer; the player shows the cover when it changed.
+    pub(super) fn media_cover_fetched(&mut self, ticket: u64, rgba: Option<Vec<u8>>) {
+        if self.media.cover_fetched(ticket, rgba) {
+            self.project_media_player();
+        }
     }
 
     /// A tab came to the front: a player closed on it may come back once it
@@ -99,6 +131,10 @@ impl Shell {
             title,
             artist,
             icon: self.tab_icon(id, tab, profile),
+            cover: self
+                .media
+                .cover(id)
+                .and_then(zephium_core::media::encode_cover),
             duration: media.duration,
             position: media.position,
             rate: media.rate,
