@@ -14762,6 +14762,47 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): forced done outside files: crates/zephium-mail/src/limits.rs
 - note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom (Windows 11): a scheduled test mail to the own Gmail sent 10:27:08 while Browse was in front; log 10:27:58 mail: new_mail arrived=1, mail toast requested count=1, toast shown; screen capture shows the Windows toast 'New mail / 1 new message / Mark all read'. A send with Mail open was noticed 0.2 s after sending. The scheduled mail was noticed 50 s after sending (Gmail IDLE can lag), within the 4-minute bound. Tests: desktop mail:: 77 passed, zephium-mail all passed, clippy and fmt clean. limits.rs (IDLE_RENEW) is part of the fix.
 
+### T-812 · PDFs open in WebView2's built-in viewer: Zephium's own PDF reader is never used
+- status: open
+- owner: —
+- priority: P1 · difficulty: 5 · type: bug · area: pdf
+- why: T-257 was closed as done, but T-284 (route PDF navigations to the reader) was forced done without its routing; PdfViewer.svelte and PdfTabGroup.svelte are imported nowhere, so no PDF ever reaches the own reader and its tools.
+- summary: Live check 2026-12-13: an arXiv PDF opened in WebView2's Edge viewer (no Save, Print or tools). Connect the reader: PDF navigation goes to a PDF tab with Zephium's viewer, and finish the viewer (working search, real thumbnails and outline, print of the PDF only, marking at a chosen place).
+- files: crates/zephium-engine/src, crates/zephium-app/src/shell, desktop/src/pdf.rs, frame/src/features/pdf, frame/src/app/browser
+- read: docs/fork-pdf-reader.md
+- accept: On the installed build an https PDF opens in Zephium's own reader; page, zoom, search, outline, Save, Save As and Print work; Windows checked live, macOS named as not run.
+- note (2026-12-13, reynan-claude): added
+
+### T-813 · Ctrl+S on a PDF ignores the folder chosen in Save As and asks Allow downloads for the person's own save
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: pdf
+- why: Live 2026-12-13: Ctrl+S in the PDF viewer showed a Save As box; the folder picked there was ignored and the file went to Downloads under the picked name, after an extra 'Allow downloads from arxiv.org?' card.
+- summary: Saving a PDF should go where the person picked, without a second permission question.
+- files: crates/zephium-engine/src/host/downloads
+- accept: Ctrl+S on a PDF saves to the folder picked in the Save As box, with no Allow downloads card; regression test for the path choice.
+- note (2026-12-13, reynan-claude): added
+
+### T-814 · Find inside a PDF does nothing: the viewer's Find button and Ctrl+F with the PDF focused
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: pdf
+- why: Live 2026-12-13: the Edge viewer's Find button and Ctrl+F while the PDF has focus open nothing; Zephium's own Find on page (Ctrl+F with focus outside the PDF) works and finds all matches.
+- summary: Searching a PDF should work from the PDF itself. Likely solved by the own reader (its search box) once it is connected.
+- files: frame/src/features/pdf, crates/zephium-engine/src/platform/windows
+- accept: With the PDF focused, Ctrl+F and the Find button search the PDF and show the match count.
+- note (2026-12-13, reynan-claude): added
+
+### T-815 · No way to open a PDF from the computer in Zephium
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: pdf
+- why: Live 2026-12-13: file:/// addresses are refused (navigation allows only http and https, by design) and the own reader's Open file button is not reachable, so a local PDF cannot be opened at all.
+- summary: Offer Open file for PDFs (the own reader's pdf_open_dialog) from the browser, without allowing file:// pages.
+- files: frame/src/features/pdf, frame/src/app/browser, desktop/src/pdf.rs
+- accept: A PDF picked from disk opens in the own reader; file:// navigation stays refused.
+- note (2026-12-13, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
