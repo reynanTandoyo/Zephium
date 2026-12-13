@@ -228,6 +228,23 @@ fn stored_count(conn: &Connection, profile: &str, chat: &str) -> CacheResult<Opt
     Ok(count.map(|count| u32::try_from(count).unwrap_or(0)))
 }
 
+/// The stored message bodies of a chat from `from_idx` on, in order.
+fn stored_bodies(
+    conn: &Connection,
+    profile: &str,
+    chat: &str,
+    from_idx: u32,
+) -> CacheResult<Vec<String>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT body FROM assist_messages
+         WHERE profile_id = ?1 AND chat_id = ?2 AND idx >= ?3 ORDER BY idx",
+    )?;
+    let bodies = statement
+        .query_map(params![profile, chat, from_idx], |row| row.get(0))?
+        .collect::<CacheResult<Vec<String>>>()?;
+    Ok(bodies)
+}
+
 fn latest_checkpoint(
     conn: &Connection,
     profile: &str,
@@ -308,6 +325,18 @@ pub fn save_messages(
              VALUES (?1, ?2, ?3, ?4, ?5, ?5, 0)",
             params![profile, chat, space, title, now_ms],
         )?;
+    }
+    // Writing back what the store already holds (a chat opened again rewrites
+    // its last messages) keeps the chat's time: its age follows its last
+    // change, not the last look at it (T-803).
+    if current == Some(total) && stored_bodies(&tx, profile, chat, from_idx)? == bodies {
+        tx.execute(
+            "UPDATE assist_sessions SET space = ?3, title = ?4
+             WHERE profile_id = ?1 AND chat_id = ?2",
+            params![profile, chat, space, title],
+        )?;
+        tx.commit()?;
+        return Ok(SaveOutcome::Saved);
     }
     tx.execute(
         "DELETE FROM assist_messages WHERE profile_id = ?1 AND chat_id = ?2 AND idx >= ?3",
@@ -698,6 +727,42 @@ mod tests {
         assert_eq!(loaded.row.message_count, 5);
         assert_eq!(loaded.messages[3..], ["a".to_owned(), "b".to_owned()]);
         assert_eq!(loaded.messages[0], "{\"m\":0}");
+    }
+
+    #[test]
+    fn saving_the_stored_messages_again_keeps_the_chat_time() {
+        let conn = store();
+        let at = |now_ms: i64, from: u32, items: &[String], title: &str| {
+            let labels = Labels {
+                space: "space",
+                title,
+            };
+            save_messages(&conn, "p1", "c1", labels, now_ms, from, items).unwrap()
+        };
+        let time = || load(&conn, "p1", "c1").unwrap().unwrap().row.updated_ms;
+        assert_eq!(at(1_000, 0, &bodies(4), "title"), SaveOutcome::Saved);
+
+        // Opening the chat writes its last two messages back unchanged (T-803).
+        assert_eq!(at(9_000, 2, &bodies(4)[2..], "title"), SaveOutcome::Saved);
+        assert_eq!(time(), 1_000);
+        // A new title alone is stored without moving the time.
+        assert_eq!(at(9_500, 2, &bodies(4)[2..], "renamed"), SaveOutcome::Saved);
+        assert_eq!(time(), 1_000);
+        assert_eq!(
+            load(&conn, "p1", "c1").unwrap().unwrap().row.title,
+            "renamed"
+        );
+
+        // A changed reply, or one message more, is a change.
+        let changed = vec!["{\"m\":2}".to_owned(), "{\"m\":\"edited\"}".to_owned()];
+        assert_eq!(at(10_000, 2, &changed, "renamed"), SaveOutcome::Saved);
+        assert_eq!(time(), 10_000);
+        assert_eq!(at(11_000, 4, &bodies(1), "renamed"), SaveOutcome::Saved);
+        assert_eq!(time(), 11_000);
+        assert_eq!(
+            load(&conn, "p1", "c1").unwrap().unwrap().row.message_count,
+            5
+        );
     }
 
     #[test]
