@@ -537,3 +537,15 @@ fn dig_output_reads_into_records() {
     );
     assert!(txt_from_dig("").is_empty());
 }
+
+#[test]
+fn signers_reports_only_counts_and_the_two_google_domains() {
+    let raw = "DKIM-Signature: v=1; a=rsa-sha256; d=google.com; s=a; h=from; bh=AA; b=AA\r\n\
+DKIM-Signature: v=1; a=rsa-sha256; d=Gmail.com; s=b; h=from; bh=AA; b=AA\r\n\
+DKIM-Signature: v=1; a=rsa-sha256; d=example.org; s=c; h=from; bh=AA; b=AA\r\n\
+From: owner@gmail.com\r\n\r\nBody\r\n";
+    assert_eq!(signers(raw.as_bytes()), (3, true, true));
+    assert_eq!(signers(b"From: a@b.c\r\n\r\nBody\r\n"), (0, false, false));
+    assert_eq!(signers(b"no header split"), (0, false, false));
+    assert_eq!(Failure::BodyChanged.code(), "body_changed");
+}

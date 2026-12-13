@@ -159,6 +159,50 @@ pub fn verify_domain(
 }
 
 /// Keeps the reason that got furthest into the check.
+impl Failure {
+    /// A closed name for diagnostics.
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Malformed => "malformed",
+            Self::Unsigned => "unsigned",
+            Self::BadSignature => "bad_signature",
+            Self::NoKey => "no_key",
+            Self::BodyChanged => "body_changed",
+            Self::Invalid => "invalid",
+        }
+    }
+}
+
+/// Who signed `raw`, for closed diagnostics: how many DKIM signatures it
+/// carries (at most [`MAX_SIGNATURES`] are read) and whether `google.com` and
+/// `gmail.com` are among their domains. No other domain is reported.
+#[must_use]
+pub fn signers(raw: &[u8]) -> (usize, bool, bool) {
+    if raw.len() > MAX_MESSAGE_BYTES {
+        return (0, false, false);
+    }
+    let message = crlf(raw);
+    let Some((fields, _)) = split(&message) else {
+        return (0, false, false);
+    };
+    let mut count = 0;
+    let (mut google, mut gmail) = (false, false);
+    for field in fields
+        .iter()
+        .filter(|field| field.is("dkim-signature"))
+        .take(MAX_SIGNATURES)
+    {
+        count += 1;
+        if let Some(tags) = Tags::read(field) {
+            let domain = tags.domain().unwrap_or_default();
+            google |= domain.eq_ignore_ascii_case("google.com");
+            gmail |= domain.eq_ignore_ascii_case("gmail.com");
+        }
+    }
+    (count, google, gmail)
+}
+
 fn rank(a: Failure, b: Failure) -> Failure {
     let level = |failure: Failure| match failure {
         Failure::Unsigned => 0,

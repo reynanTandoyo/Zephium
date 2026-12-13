@@ -880,6 +880,34 @@ pub fn attachment_bytes(raw: &[u8], part: u32) -> Result<(AttachmentInfo, Vec<u8
     Ok((attachment_info(index, found), part_bytes(found).to_vec()))
 }
 
+/// The decoded bytes of every calendar part of `raw` (`text/calendar`,
+/// `application/ics` or an `.ics` name, inline or attached), at most
+/// [`crate::limits::MAX_INVITATION_PARTS`] of them, each at most
+/// [`crate::limits::MAX_INVITATION_BYTES`]. Unlike [`attachment_bytes`] this
+/// does not depend on a part number, which differs between the server's
+/// BODYSTRUCTURE and this parser (T-749).
+#[must_use]
+pub fn calendar_parts(raw: &[u8]) -> Vec<Vec<u8>> {
+    if raw.len() > MAX_MESSAGE_BYTES {
+        return Vec::new();
+    }
+    let Some(message) = MessageParser::default().parse(raw) else {
+        return Vec::new();
+    };
+    if message.parts.len() > MAX_PARTS {
+        return Vec::new();
+    }
+    message
+        .parts
+        .iter()
+        .enumerate()
+        .filter(|(_, part)| !matches!(part.body, PartType::Multipart(_)))
+        .filter(|(index, part)| attachment_info(*index, part).is_calendar())
+        .map(|(_, part)| part_bytes(part).to_vec())
+        .take(crate::limits::MAX_INVITATION_PARTS)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1231,6 +1259,49 @@ mod tests {
             .find(|a| a.filename == "plan.pdf")
             .unwrap()
             .is_calendar());
+    }
+
+    #[test]
+    fn calendar_parts_finds_the_inline_and_the_attached_invitation_of_a_google_mail() {
+        // Google's shape: the calendar is the third alternative and again an
+        // attached invite.ics; IMAP numbers them 1 and 2, this parser does
+        // not count the inline one as an attachment (T-749).
+        let raw = b"From: owner@gmail.com\r\n\
+To: me@example.org\r\n\
+MIME-Version: 1.0\r\n\
+Content-Type: multipart/mixed; boundary=\"m\"\r\n\
+\r\n\
+--m\r\n\
+Content-Type: multipart/alternative; boundary=\"a\"\r\n\
+\r\n\
+--a\r\n\
+Content-Type: text/plain\r\n\
+\r\n\
+Hello\r\n\
+--a\r\n\
+Content-Type: text/html\r\n\
+\r\n\
+<p>Hello</p>\r\n\
+--a\r\n\
+Content-Type: text/calendar; charset=\"UTF-8\"; method=REQUEST\r\n\
+\r\n\
+BEGIN:VCALENDAR\r\n\
+X-WHICH:inline\r\n\
+END:VCALENDAR\r\n\
+--a--\r\n\
+--m\r\n\
+Content-Type: application/ics; name=\"invite.ics\"\r\n\
+Content-Disposition: attachment; filename=\"invite.ics\"\r\n\
+Content-Transfer-Encoding: base64\r\n\
+\r\n\
+QkVHSU46VkNBTEVOREFSDQpYLVdISUNIOmF0dGFjaGVkDQpFTkQ6VkNBTEVOREFSDQo=\r\n\
+--m--\r\n";
+        let parts = calendar_parts(raw);
+        assert_eq!(parts.len(), 2);
+        assert!(String::from_utf8_lossy(&parts[0]).contains("X-WHICH:inline"));
+        assert!(String::from_utf8_lossy(&parts[1]).contains("X-WHICH:attached"));
+        assert!(calendar_parts(PLAIN).is_empty());
+        assert!(calendar_parts(b"not a message").is_empty());
     }
 
     #[test]
