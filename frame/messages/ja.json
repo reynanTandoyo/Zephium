@@ -10,6 +10,8 @@
   "close_tab": "タブを閉じる",
   "close_named_tab": "{title}を閉じる",
   "essentials": "よく使う項目",
+  "rail_dock_hide": "拡張機能とよく使う項目を隠す",
+  "rail_dock_show": "拡張機能とよく使う項目を表示",
   "choose_split": "分割表示にするもう一つのタブを選択",
   "ui_navigation": "ナビゲーション",
   "ui_sidebar_options": "サイドバーのオプション",

@@ -610,7 +610,7 @@
           />{/if}<PrivateReturn compact /><UpdateNotice
           view="glyph"
           onabout={openAbout}
-        />{#if inMode}<CallReturn />{/if}<Dock compact roomy={besideRail}>
+        />{#if inMode}<CallReturn />{/if}<Dock compact roomy={besideRail} foldable={inMode}>
           {#snippet pins()}<PinnedExtensions compact />{/snippet}
           {#snippet sites()}<EssentialsRail
               entries={railEssentials}

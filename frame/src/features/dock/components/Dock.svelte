@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import ToolShelf from "./ToolShelf.svelte";
+  import DockFold from "./DockFold.svelte";
+  import { dockFold } from "../lib/dock-fold.svelte";
 
   let {
     sites,
@@ -9,6 +11,7 @@
     compact = false,
     roomy = false,
     tools = true,
+    foldable = false,
   }: {
     sites?: Snippet;
     /** Kept sites that did not fit beside the shelf, in rows over it. */
@@ -20,6 +23,9 @@
     roomy?: boolean;
     /** The profile and its tools; Work keeps its own on the canvas. */
     tools?: boolean;
+    /** Fork (T-825): Mail, Calendar and Work fold the rail's extensions and
+     *  Essentials away behind a small toggle in the rule's place. */
+    foldable?: boolean;
   } = $props();
 </script>
 
@@ -30,7 +36,13 @@
   gives up a row when a whole row has been filled.
 -->
 <!-- The base of the column settles last, once the list above it has. -->
-<footer class="dock" data-compact={compact} data-cascade style:--cascade={8}>
+<footer
+  class="dock"
+  data-compact={compact}
+  data-folded={(compact && foldable && dockFold.folded) || undefined}
+  data-cascade
+  style:--cascade={8}
+>
   {#if pins}<div class="dock-pins" data-dock-pins>{@render pins()}</div>{/if}
   {#if above}<div class="dock-above" data-under-panel>{@render above()}</div>{/if}
   <!-- In the row the profile leads; down the rail it closes the column. -->
@@ -40,10 +52,10 @@
     {#if sites}<div class="dock-sites-slot">
         {@render sites()}
       </div>{/if}
-    {#if tools && compact}<span class="dock-rule" aria-hidden="true"></span><ToolShelf
-        compact
-        {roomy}
-      />{/if}
+    {#if tools && compact}{#if foldable}<DockFold />{:else}<span
+          class="dock-rule"
+          aria-hidden="true"
+        ></span>{/if}<ToolShelf compact {roomy} />{/if}
   </div>
 </footer>
 
@@ -122,6 +134,13 @@
   .dock[data-compact="true"] .dock-rule {
     width: 22px;
     height: 1px;
+  }
+
+  /* Folded (T-825): no height or margin is animated; the dock is bottom-anchored,
+     so what stays does not move. */
+  .dock[data-folded] .dock-pins,
+  .dock[data-folded] .dock-sites-slot > :global(*) {
+    display: none;
   }
 
   /* The kept sites are a step of the rail themselves, so with none the rule

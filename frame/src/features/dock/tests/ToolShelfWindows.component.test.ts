@@ -142,7 +142,9 @@ test("at the default widths every row is one line, name left and whole key right
   try {
     for (const width of [240, 220]) {
       const { screen, stack } = await openShelf(width);
-      const bookmarks = screen.getByRole("menuitem", { name: /^Bookmarks/ }).element();
+      const bookmarks = screen
+        .getByRole("menuitem", { name: /^Bookmarks/ })
+        .element() as HTMLElement;
       expect(labelOf(bookmarks).textContent).toBe("Bookmarks");
       expect(keysOf(bookmarks)?.textContent).toBe("Ctrl+Shift+O");
       await vi.waitFor(() => expect(oneLine(stack), `one line at ${width}`).toBe(true));

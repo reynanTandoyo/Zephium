@@ -10,6 +10,8 @@
   "close_tab": "关闭标签页",
   "close_named_tab": "关闭 {title}",
   "essentials": "常用",
+  "rail_dock_hide": "隐藏扩展程序和常用",
+  "rail_dock_show": "显示扩展程序和常用",
   "choose_split": "为分屏视图选择第二个标签页",
   "ui_navigation": "导航",
   "ui_sidebar_options": "边栏选项",

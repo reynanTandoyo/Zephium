@@ -12,6 +12,8 @@
   "close_tab": "Close tab",
   "close_named_tab": "Close {title}",
   "essentials": "Essentials",
+  "rail_dock_hide": "Hide extensions and Essentials",
+  "rail_dock_show": "Show extensions and Essentials",
   "choose_split": "Choose a second tab for split view",
   "ui_navigation": "Navigation",
   "ui_sidebar_options": "Sidebar options",

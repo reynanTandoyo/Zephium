@@ -10,6 +10,8 @@
   "close_tab": "Cerrar pestaña",
   "close_named_tab": "Cerrar {title}",
   "essentials": "Esenciales",
+  "rail_dock_hide": "Ocultar extensiones y Esenciales",
+  "rail_dock_show": "Mostrar extensiones y Esenciales",
   "choose_split": "Elige una segunda pestaña para la vista dividida",
   "ui_navigation": "Navegación",
   "ui_sidebar_options": "Opciones de la barra lateral",

@@ -10,6 +10,8 @@
   "close_tab": "Sekmeyi kapat",
   "close_named_tab": "{title} sekmesini kapat",
   "essentials": "Temeller",
+  "rail_dock_hide": "Uzantıları ve Temelleri gizle",
+  "rail_dock_show": "Uzantıları ve Temelleri göster",
   "choose_split": "Bölünmüş görünüm için ikinci bir sekme seçin",
   "ui_navigation": "Gezinme",
   "ui_sidebar_options": "Kenar çubuğu seçenekleri",

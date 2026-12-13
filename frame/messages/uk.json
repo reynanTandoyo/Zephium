@@ -10,6 +10,8 @@
   "close_tab": "Закрити вкладку",
   "close_named_tab": "Закрити {title}",
   "essentials": "Основне",
+  "rail_dock_hide": "Сховати розширення й Основне",
+  "rail_dock_show": "Показати розширення й Основне",
   "choose_split": "Оберіть другу вкладку для розділеного перегляду",
   "ui_navigation": "Навігація",
   "ui_sidebar_options": "Параметри бічної панелі",

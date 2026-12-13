@@ -10,6 +10,8 @@
   "close_tab": "탭 닫기",
   "close_named_tab": "{title} 닫기",
   "essentials": "주요 항목",
+  "rail_dock_hide": "확장 프로그램과 주요 항목 숨기기",
+  "rail_dock_show": "확장 프로그램과 주요 항목 표시",
   "choose_split": "분할 보기에 사용할 두 번째 탭을 선택하세요",
   "ui_navigation": "탐색",
   "ui_sidebar_options": "사이드바 옵션",

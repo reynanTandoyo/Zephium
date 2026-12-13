@@ -10,6 +10,8 @@
   "close_tab": "Fechar aba",
   "close_named_tab": "Fechar {title}",
   "essentials": "Essenciais",
+  "rail_dock_hide": "Ocultar extensões e Essenciais",
+  "rail_dock_show": "Mostrar extensões e Essenciais",
   "choose_split": "Escolha uma segunda aba para a tela dividida",
   "ui_navigation": "Navegação",
   "ui_sidebar_options": "Opções da barra lateral",

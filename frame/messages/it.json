@@ -10,6 +10,8 @@
   "close_tab": "Chiudi scheda",
   "close_named_tab": "Chiudi {title}",
   "essentials": "Essenziali",
+  "rail_dock_hide": "Nascondi estensioni ed Essenziali",
+  "rail_dock_show": "Mostra estensioni ed Essenziali",
   "choose_split": "Scegli una seconda scheda per la vista divisa",
   "ui_navigation": "Navigazione",
   "ui_sidebar_options": "Opzioni barra laterale",

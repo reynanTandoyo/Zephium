@@ -10,6 +10,8 @@
   "close_tab": "Fermer l'onglet",
   "close_named_tab": "Fermer {title}",
   "essentials": "Essentiels",
+  "rail_dock_hide": "Masquer les extensions et les Essentiels",
+  "rail_dock_show": "Afficher les extensions et les Essentiels",
   "choose_split": "Choisissez un second onglet pour l'écran partagé",
   "ui_navigation": "Navigation",
   "ui_sidebar_options": "Options de la barre latérale",
