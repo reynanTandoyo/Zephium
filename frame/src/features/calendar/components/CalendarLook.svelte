@@ -7,10 +7,11 @@
   import { Cancel01Icon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
-  import ColorWell from "$shared/ui/ColorWell";
+  import SwatchPicker from "$shared/ui/SwatchPicker";
   import Field from "$shared/ui/Field";
   import IconButton from "$shared/ui/IconButton";
   import { calendar, type CalendarFault } from "$domain/calendar";
+  import { colours } from "$domain/colours";
   import type { CalendarV1 } from "$shared/ipc/bindings";
   import { faultText } from "../lib/format";
 
@@ -71,12 +72,12 @@
   <Field label={m.calendar_look_name()} bind:value={name} maxlength={MAX_NAME} />
   <div class="colour">
     <span class="colour-label">{m.calendar_look_colour()}</span>
-    <ColorWell
+    <SwatchPicker
       label={m.calendar_look_colour()}
-      hexLabel={m.calendar_look_colour_hex()}
-      invalidLabel={m.calendar_look_colour_invalid()}
+      colours={colours.all()}
       value={color}
-      onchange={(next) => (color = next)}
+      onpick={(next) => (color = next)}
+      onadd={(hex, name) => colours.addCustom(hex, name)}
     />
   </div>
   {#if fault}<p class="error" role="alert">{faultText(fault)}</p>{/if}

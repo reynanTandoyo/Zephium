@@ -27,7 +27,8 @@
   import { SignInAgain, type RetryResult } from "$features/accounts";
   import Badge from "$shared/ui/Badge";
   import Button from "$shared/ui/Button";
-  import ColorWell from "$shared/ui/ColorWell";
+  import SwatchPicker from "$shared/ui/SwatchPicker";
+  import { colours } from "$domain/colours";
   import Field from "$shared/ui/Field";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
@@ -306,12 +307,12 @@
         <Field label={m.mail_settings_name()} placeholder={fallbackName} bind:value={name} />
         <div class="colour-field">
           <span class="colour-label">{m.mail_settings_colour()}</span>
-          <ColorWell
+          <SwatchPicker
             label={m.mail_settings_colour()}
-            hexLabel={m.mail_settings_colour_hex()}
-            invalidLabel={m.mail_settings_colour_invalid()}
+            colours={colours.all()}
             value={colour}
-            onchange={(next) => (colour = next)}
+            onpick={(next) => (colour = next)}
+            onadd={(hex, name) => colours.addCustom(hex, name)}
           />
         </div>
       </div>

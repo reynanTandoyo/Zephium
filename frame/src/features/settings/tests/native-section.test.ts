@@ -12,6 +12,7 @@ test("every settings page a menu or command names is the one that opens", () => 
     "sites",
     "focus",
     "appearance",
+    "colours",
     "tabs",
     "performance",
     "mail",

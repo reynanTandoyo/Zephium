@@ -22,6 +22,7 @@ export function select(value: SettingsSection, field: string | null = null) {
 const PAGES = [
   "general",
   "appearance",
+  "colours",
   "tabs",
   "newtab",
   "search",

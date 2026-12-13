@@ -34,6 +34,7 @@ const native = vi.hoisted(() => ({
   markRead: vi.fn(),
   sync: vi.fn(),
   removeAccount: vi.fn(),
+  updateAccount: vi.fn(),
   create: vi.fn(),
   rename: vi.fn(),
   impact: vi.fn(),
@@ -59,6 +60,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailMarkFolderRead: native.markRead,
     mailSync: native.sync,
     mailRemoveAccount: native.removeAccount,
+    mailUpdateAccount: native.updateAccount,
     mailCreateFolder: native.create,
     mailRenameFolder: native.rename,
     mailFolderDeleteImpact: native.impact,
@@ -768,6 +770,27 @@ test("the account menu offers rename, colour, refresh, collapse, settings and re
   ]);
   await userEvent.keyboard("{Escape}");
   await expect.element(accountMenu("Work")).not.toBeInTheDocument();
+});
+
+test("Account colour offers the named palette and saves the chosen swatch (T-915)", async () => {
+  withMail(message(1));
+  native.updateAccount.mockImplementation(async (update: { colour: string }) =>
+    ok({ ...account, colour: update.colour }),
+  );
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+
+  rightClick(accountHeader());
+  await item("Account colour").click();
+  const swatches = page.getByRole("group", { name: "Account colour" });
+  await expect.element(swatches.getByRole("button", { name: "Tomato", exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Custom colour…" })).toBeVisible();
+  await swatches.getByRole("button", { name: "Sage", exact: true }).click();
+  await vi.waitFor(() =>
+    expect(native.updateAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ id: account.id, colour: "#33b679" }),
+    ),
+  );
 });
 
 test("Collapse hides the account's folders, Expand shows them again, and the header keeps its place", async () => {

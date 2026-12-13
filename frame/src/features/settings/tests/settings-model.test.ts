@@ -75,6 +75,7 @@ it("groups sections as Profiles, Features, App, Browser, AI, Work, Mail, Calenda
   expect(listed("app")).toEqual([
     "general",
     "appearance",
+    "colours",
     "privacy",
     "performance",
     "shortcuts",
@@ -128,7 +129,10 @@ it("takes each feature's pages out of navigation and search while its switch is 
   expect(tree()).toEqual([
     ["profiles", ["profiles"]],
     ["features", ["features", "notifications", "permissions", "accounts"]],
-    ["app", ["general", "appearance", "privacy", "performance", "shortcuts", "about"]],
+    [
+      "app",
+      ["general", "appearance", "colours", "privacy", "performance", "shortcuts", "about"],
+    ],
     ["browser", ["tabs", "newtab", "search"]],
     ["ai", ["ai", "skills", "memory", "sites"]],
     ["work", ["work", "mcp"]],
@@ -161,7 +165,10 @@ it("takes each feature's pages out of navigation and search while its switch is 
   expect(tree()).toEqual([
     ["profiles", ["profiles"]],
     ["features", ["features", "notifications", "permissions", "accounts"]],
-    ["app", ["general", "appearance", "privacy", "performance", "shortcuts", "about"]],
+    [
+      "app",
+      ["general", "appearance", "colours", "privacy", "performance", "shortcuts", "about"],
+    ],
     ["browser", ["tabs", "newtab", "search"]],
     ["mail", ["mail", "mail-general", "mail-rules", "mail-contacts", "mail-encryption"]],
     ["calendar", ["calendar", "calendar-time", "calendar-reminders", "calendar-meetings"]],

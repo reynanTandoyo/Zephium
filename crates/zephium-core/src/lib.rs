@@ -7,6 +7,8 @@ pub mod blocker;
 pub mod bookmarks;
 pub mod browsing_data;
 pub mod certificates;
+/// Fork (T-839): the person's own named colours.
+pub mod colours;
 pub mod commands;
 pub mod downloads;
 pub mod export;

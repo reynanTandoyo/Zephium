@@ -1,6 +1,7 @@
 import { commands } from "$shared/ipc/bindings";
 import { builtInProviders } from "$shared/ipc/oauth-builtin";
 import { preferences } from "$domain/preferences";
+import { DEFAULT_COLOURS } from "$domain/colours";
 import type {
   CalendarAccountV1,
   MailAccountV1,
@@ -73,7 +74,8 @@ const PROVIDER_SERVERS: Record<OAuthProviderV1, { imap: EndpointForm; smtp: Endp
   },
 };
 
-const DEFAULT_COLOURS = ["#3b6fd4", "#2f9e6e", "#c2573a", "#8a5bd6", "#b8860b", "#c2417b"];
+const SEED_IDS = ["cobalt", "sage", "tangerine", "grape", "mango", "cherry"];
+const SEED_COLOURS = SEED_IDS.map((id) => DEFAULT_COLOURS.find((entry) => entry.id === id)!.hex);
 
 /**
  * Keeps an in-flight or just-finished OAuth sign-in alive across a page switch
@@ -116,7 +118,7 @@ export class AccountSetup {
   password = $state("");
   displayName = $state("");
   username = $state("");
-  colour = $state(DEFAULT_COLOURS[0]!);
+  colour = $state(SEED_COLOURS[0]!);
   signature = $state("");
   imap = $state<EndpointForm>({ host: "", port: "993", security: "tls" });
   smtp = $state<EndpointForm>({ host: "", port: "465", security: "tls" });
@@ -164,7 +166,7 @@ export class AccountSetup {
   private lifetime = new AbortController();
 
   constructor(seedColour = 0, options: SetupOptions = {}) {
-    this.colour = DEFAULT_COLOURS[seedColour % DEFAULT_COLOURS.length]!;
+    this.colour = SEED_COLOURS[seedColour % SEED_COLOURS.length]!;
     this.focus = options.focus ?? "mail";
     this.locked = options.lock === true;
     this.wantMail = options.mail ?? true;
