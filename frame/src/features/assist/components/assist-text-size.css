@@ -1,0 +1,60 @@
+/* Ask Zephium's own text size (T-805, DEC-092). "app" sets nothing, so the
+   panel reads the Interface size like the rest of the chrome. A chosen size
+   gives the panel the same reading sizes `styles/axes/type.css` gives the
+   whole app at that step (13 is the tokens' default), so the chat, its
+   history and its composer step together while the rest of the app stays. */
+.assist-host[data-assist-size="12"] {
+  --text-caption: 10.5px;
+  --text-label: 11.5px;
+  --text-body: 12px;
+  --text-page-body: 12px;
+  --text-page-title: 13px;
+}
+
+.assist-host[data-assist-size="13"] {
+  --text-caption: 11px;
+  --text-label: 12px;
+  --text-body: 13px;
+  --text-page-body: 13px;
+  --text-page-title: 14px;
+}
+
+.assist-host[data-assist-size="14"] {
+  --text-caption: 11.5px;
+  --text-label: 12.5px;
+  --text-body: 14px;
+  --text-page-body: 14px;
+  --text-page-title: 15px;
+}
+
+.assist-host[data-assist-size="15"] {
+  --text-caption: 12px;
+  --text-label: 13px;
+  --text-body: 15px;
+  --text-page-body: 15px;
+  --text-page-title: 16px;
+}
+
+.assist-host[data-assist-size="16"] {
+  --text-caption: 12.5px;
+  --text-label: 13.5px;
+  --text-body: 16px;
+  --text-page-body: 16px;
+  --text-page-title: 17px;
+}
+
+.assist-host[data-assist-size="17"] {
+  --text-caption: 13px;
+  --text-label: 14px;
+  --text-body: 17px;
+  --text-page-body: 17px;
+  --text-page-title: 18px;
+}
+
+.assist-host[data-assist-size="18"] {
+  --text-caption: 13.5px;
+  --text-label: 14.5px;
+  --text-body: 18px;
+  --text-page-body: 18px;
+  --text-page-title: 19px;
+}

@@ -55,6 +55,7 @@ const DEFAULTS: Record<string, string> = {
   "assist.auto_compact_tokens": "500000",
   "assist.sandbox_python": "false",
   "assist.auto_send_email": "false",
+  "assist.font-size": "app",
 };
 const IDS = Object.keys(DEFAULTS);
 
@@ -130,6 +131,7 @@ describe("Ask Zephium rows in Settings > AI", () => {
     expect(targets("Compact at")).toContain("assist.auto_compact_tokens");
     expect(targets("Python sandbox")).toContain("assist.sandbox_python");
     expect(targets("Send email without asking")).toContain("assist.auto_send_email");
+    expect(targets("Chat text size")).toContain("assist.font-size");
   });
 
   it("each row writes its documented string value", async () => {
@@ -144,6 +146,12 @@ describe("Ask Zephium rows in Settings > AI", () => {
     await screen.getByLabelText("Compact at").click();
     await page.getByRole("option", { name: "1M" }).click();
     expect(native.state.set).toHaveBeenLastCalledWith("assist.auto_compact_tokens", "1000000");
+
+    // Ask Zephium's own text size (T-805): the app's size, or one of its steps.
+    await expect.element(screen.getByLabelText("Chat text size")).toHaveTextContent("Same as app");
+    await screen.getByLabelText("Chat text size").click();
+    await page.getByRole("option", { name: "16", exact: true }).click();
+    expect(native.state.set).toHaveBeenLastCalledWith("assist.font-size", "16");
 
     // Last, because turning compaction off disables the size.
     await screen.getByRole("switch", { name: "Compact long chats automatically" }).click();

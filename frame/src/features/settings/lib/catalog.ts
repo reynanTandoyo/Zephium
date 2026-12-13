@@ -688,6 +688,21 @@ export const fields = {
     description: m.ask2_settings_autosend_desc,
     initial: false,
   },
+  // Ask Zephium's own text size (T-805): the app's Interface size, or one of
+  // its steps (the same list as `fonts.FONT_SIZES` and Rust's INTERFACE_SIZES).
+  "assist.font-size": {
+    section: "ai",
+    label: m.ask2_settings_text_size,
+    description: m.ask2_settings_text_size_desc,
+    initial: "app",
+    options: [
+      { value: "app", label: m.ask2_text_size_app },
+      ...["12", "13", "14", "15", "16", "17", "18"].map((size) => ({
+        value: size,
+        label: () => size,
+      })),
+    ],
+  },
   "ai.enabled": {
     section: "features",
     label: m.feature_ai_title,

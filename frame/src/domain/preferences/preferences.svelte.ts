@@ -77,6 +77,7 @@ const defaults = {
   "assist.auto_compact_tokens": "500000",
   "assist.sandbox_python": "false",
   "assist.auto_send_email": "false",
+  "assist.font-size": "app",
   "notifications.enabled": "true",
   "focus.notifications": "true",
   "work.notifications": "true",

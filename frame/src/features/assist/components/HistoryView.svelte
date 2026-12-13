@@ -320,7 +320,12 @@
 </section>
 
 <style>
+  /* The history follows the text size like the rest of the panel (T-804,
+     DEC-092): at the default 13 these are the sizes it always had (13.5px
+     titles, 11.5px details); at 18 a row's two lines still fit its 44px. */
   .sheet {
+    --history-title: calc(var(--text-body) + 0.5px);
+
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -347,7 +352,7 @@
     background: transparent;
     color: var(--color-text);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-body);
     font-weight: 550;
     cursor: default;
   }
@@ -364,7 +369,7 @@
     margin: 0;
     padding: 0 10px 0 6px;
     color: var(--color-text);
-    font-size: 13px;
+    font-size: var(--text-body);
     font-weight: 550;
   }
 
@@ -398,7 +403,7 @@
     background: transparent;
     color: var(--color-text);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-body);
   }
 
   .shelf {
@@ -409,7 +414,7 @@
     margin: 0;
     padding: 18px 8px;
     color: var(--color-muted);
-    font-size: 13px;
+    font-size: var(--text-body);
   }
 
   .rows {
@@ -424,7 +429,7 @@
   .retention {
     margin: 6px 8px 12px;
     color: var(--color-muted);
-    font-size: 12px;
+    font-size: var(--text-label);
   }
 
   /* One fixed height in every state: normal, hover, renaming, pinned, armed. */
@@ -520,7 +525,7 @@
     box-shadow: inset 0 0 0 1.5px var(--color-ring);
     color: var(--color-text);
     font: inherit;
-    font-size: 13.5px;
+    font-size: var(--history-title);
   }
 
   .title,
@@ -533,8 +538,8 @@
 
   .title {
     max-inline-size: 100%;
-    font-size: 13.5px;
-    line-height: 18px;
+    font-size: var(--history-title);
+    line-height: calc(1em + 4.5px);
   }
 
   .meta {
@@ -543,8 +548,8 @@
     gap: 5px;
     max-inline-size: 100%;
     color: var(--color-faint);
-    font-size: 11.5px;
-    line-height: 16px;
+    font-size: calc(var(--text-label) - 0.5px);
+    line-height: calc(1em + 4.5px);
   }
 
   .model {

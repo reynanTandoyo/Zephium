@@ -4,6 +4,7 @@
   import { askRequest, mailNotice, type AskRequest } from "$domain/ai";
   import { tabs } from "$domain/tabs";
   import { surface } from "$domain/surface";
+  import { preferences } from "$domain/preferences";
   import * as toolHost from "$session/tools.svelte";
   import { commands } from "$shared/ipc/bindings";
   import { events } from "$shared/ipc/native-events";
@@ -28,6 +29,7 @@
   import SessionStatus from "./SessionStatus.svelte";
   import SiteStyles from "./SiteStyles.svelte";
   import Thread from "./Thread.svelte";
+  import "./assist-text-size.css";
 
   /**
    * The tool frame is the host's: the panel fills it with the thread and the
@@ -235,7 +237,12 @@
   }}
 />
 
-<div class="assist-host" data-assist role="presentation">
+<div
+  class="assist-host"
+  data-assist
+  data-assist-size={preferences.value("assist.font-size")}
+  role="presentation"
+>
   <Frame
     {...viewProps}
     caption={false}

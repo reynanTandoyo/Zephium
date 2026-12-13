@@ -259,6 +259,7 @@
         </div>{/if}
     </div>
     <PreferenceSelect id="assist.permission_mode" preference="assist.permission_mode" />
+    <PreferenceSelect id="assist.font-size" preference="assist.font-size" placement="below" />
     <PreferenceSwitch id="assist.auto_compact" preference="assist.auto_compact" />
     <SettingsRow
       settingId="assist.auto_compact_tokens"

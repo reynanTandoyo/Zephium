@@ -88,7 +88,7 @@
     background: var(--color-fill);
     box-shadow: inset 0 0 0 0.5px var(--color-border);
     color: var(--color-muted);
-    font-size: 11.5px;
+    font-size: calc(var(--text-label) - 0.5px);
   }
 
   .chip span {
@@ -99,6 +99,8 @@
     white-space: nowrap;
   }
 
+  /* The text steps with the text size beside the replies (DEC-092); 13.5px
+     on 20px lines at the default size, as before. */
   .bubble {
     --shine-radius: 18px;
 
@@ -110,9 +112,9 @@
     -webkit-user-select: text;
     user-select: text;
     color: var(--color-text);
-    font-size: 13.5px;
+    font-size: calc(var(--text-body) + 0.5px);
     letter-spacing: -0.003em;
-    line-height: 20px;
+    line-height: calc(1em + 6.5px);
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }

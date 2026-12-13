@@ -116,6 +116,7 @@ beforeEach(() => {
 afterEach(async () => {
   await applyLanguage("en");
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.fontSize;
 });
 
 async function openHistory() {
@@ -418,4 +419,33 @@ test("German and Russian, dark and light: long titles and models end in an ellip
   }
   expect(colours["de/dark"]).not.toBe(colours["de/light"]);
   expect(colours["ru/dark"]).not.toBe(colours["ru/light"]);
+});
+
+test("the history follows the text size, and Ask Zephium's own size over it (T-804, T-805)", async () => {
+  document.documentElement.dataset.fontSize = "18";
+  await openHistory();
+  const host = document.querySelector<HTMLElement>(".assist-host")!;
+  // Same as app until the person picks a size of its own.
+  expect(host.dataset.assistSize).toBe("app");
+  const row = rows()[0]!;
+  const size = (selector: string) => getComputedStyle(sheet().querySelector(selector)!).fontSize;
+  expect(size(".row .title")).toBe("18.5px");
+  expect(size(".row .meta")).toBe("14px");
+  expect(size(".search input")).toBe("18px");
+  // The Chats/Archived switch above the rows reads the same body size.
+  expect(size(".shelf .segment")).toBe("18px");
+  // Two lines still fit the row's one fixed height.
+  const open = row.querySelector<HTMLElement>(".open")!;
+  expect(open.scrollHeight).toBeLessThanOrEqual(open.clientHeight);
+  expect(rect(row).height).toBe(48);
+
+  // Ask Zephium's own size wins inside the panel only.
+  host.dataset.assistSize = "13";
+  expect(size(".row .title")).toBe("13.5px");
+  expect(size(".row .meta")).toBe("11.5px");
+  host.dataset.assistSize = "16";
+  expect(size(".row .title")).toBe("16.5px");
+  expect(getComputedStyle(document.documentElement).getPropertyValue("--text-body").trim()).toBe(
+    "18px",
+  );
 });
