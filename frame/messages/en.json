@@ -1057,6 +1057,8 @@
   "work_note_text": "Note",
   "work_note_empty": "Write something",
   "work_note_colour": "Note colour",
+  "swatch_custom_current": "Custom ({hex})",
+  "swatch_custom_add": "Custom colour…",
   "section_colours": "Colours",
   "section_colours_description": "The colours every colour menu in Zephium offers: the named defaults and your own.",
   "colours_defaults_title": "Default colours",
