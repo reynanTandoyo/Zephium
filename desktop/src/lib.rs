@@ -117,6 +117,7 @@ mod mail_window;
 mod material;
 mod media;
 mod memory_pressure;
+mod menu_float;
 mod menu_text;
 mod mini;
 mod notes;
@@ -2249,6 +2250,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_permission_respond,
             page_permission_card_host,
             chrome_modal,
+            menu_float::chrome_menu_float,
             tab_set_muted,
             media_player,
             site_permissions,

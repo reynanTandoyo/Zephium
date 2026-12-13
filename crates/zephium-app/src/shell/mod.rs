@@ -27,6 +27,7 @@ mod history;
 mod history_list;
 mod https_first;
 mod media;
+mod menu_float;
 mod mini;
 mod network;
 pub use mini::{
@@ -1090,6 +1091,7 @@ impl Shell {
                         if self.windows.focused().is_some_and(|win| win.sidebar_peek) {
                             self.peek_sidebar(false, false);
                         }
+                        self.clear_floating_menus();
                         // OS pointer capture cannot remain authoritative while
                         // its window is hidden/minimized.
                         self.drop_divider();
@@ -1138,6 +1140,7 @@ impl Shell {
             Command::PeekSidebar { peek, slide } => {
                 self.peek_sidebar(peek, slide);
             }
+            Command::FloatChromeMenus(menus) => self.float_chrome_menus(menus),
             Command::SetPagePermissionCardHost(available) => {
                 self.set_page_permission_card_host(available)
             }

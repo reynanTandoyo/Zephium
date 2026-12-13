@@ -319,6 +319,7 @@ pub(crate) struct FakeEngine {
     held_picker: Mutex<Option<zephium_core::blocker::ElementPickerCompletion>>,
     calls: Mutex<Vec<String>>,
     chrome_raises: Mutex<Vec<ChromeRaise>>,
+    menu_floats: Mutex<Vec<(WindowId, Vec<Rect>)>>,
     proxies: Mutex<Vec<Option<String>>>,
     previews: Mutex<Vec<Option<zephium_core::ports::engine::DropPreview>>>,
     extension_browser_surfaces: Mutex<Vec<ExtensionBrowserSurface>>,
@@ -986,6 +987,11 @@ impl Engine for FakeEngine {
             dispatch,
         });
         dispatch
+    }
+    fn float_menus(&self, window: WindowId, menus: Vec<Rect>) -> NativeDispatch {
+        self.log(format!("float@{window} {}", menus.len()));
+        self.menu_floats.lock().unwrap().push((window, menus));
+        NativeDispatch::Scheduled
     }
     fn hint_stage_motion(
         &self,
@@ -2798,6 +2804,7 @@ mod keep_alive;
 mod lookup;
 mod media;
 mod meeting;
+mod menu_float;
 mod mini;
 #[path = "navigation.rs"]
 mod navigation_tests;

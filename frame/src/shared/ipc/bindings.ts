@@ -227,7 +227,11 @@ export const commands = {
 	account: string,
 	folder: string,
 	uid: number,
-	/**  The calendar part, as for `mail_invitation_bytes`. */
+	/**
+	 *  The calendar part, as for `mail_invitation_bytes`. The signature
+	 *  check does not use it: the server's part numbers (BODYSTRUCTURE) are
+	 *  not this parser's, so every signed calendar part is compared instead.
+	 */
 	part: number,
 } | null) => typedError<CalendarInvitationV1, CalendarError>(__TAURI_INVOKE("calendar_invitation_parse", { bytesB64, ownAddresses, fromAddresses, message })),
 	/**
@@ -878,6 +882,11 @@ export const commands = {
 	 *  are native views above chrome, so they leave the screen while it shows.
 	 */
 	chromeModal: (open: boolean) => __TAURI_INVOKE<void>("chrome_modal", { open }),
+	/**
+	 *  The rectangles of the frame's open context menu and submenu, or none once
+	 *  it closed. Main chrome only; the shell sanitizes them again.
+	 */
+	chromeMenuFloat: (rects: MenuFloatRect[]) => __TAURI_INVOKE<void>("chrome_menu_float", { rects }),
 	tabSetMuted: (id: string, muted: boolean) => __TAURI_INVOKE<OperationAdmission>("tab_set_muted", { id, muted }),
 	mediaPlayer: (id: string, action: MediaPlayerAction) => __TAURI_INVOKE<OperationAdmission>("media_player", { id, action }),
 	/**
@@ -1845,7 +1854,11 @@ export type CalendarInvitationMessageV1 = {
 	account: string,
 	folder: string,
 	uid: number,
-	/**  The calendar part, as for `mail_invitation_bytes`. */
+	/**
+	 *  The calendar part, as for `mail_invitation_bytes`. The signature
+	 *  check does not use it: the server's part numbers (BODYSTRUCTURE) are
+	 *  not this parser's, so every signed calendar part is compared instead.
+	 */
 	part: number,
 };
 
@@ -3392,6 +3405,14 @@ export type MediaPlayerView = {
 	can_next: boolean,
 	muted: boolean,
 	can_mute: boolean,
+};
+
+/**  One open menu surface in the frame's window coordinates. */
+export type MenuFloatRect = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
 };
 
 export type MiniChanged = MiniView;
