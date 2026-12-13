@@ -148,9 +148,10 @@ test("Work keeps the column as the rail of tabs, and a tab chosen there opens ov
   emitNativeEvent("uiCommand", "browser.work");
   await expect.poll(() => column.style.width).toBe("56px");
   await expect.poll(() => screen.container.querySelector("[data-work-stage-stub]")).not.toBeNull();
-  // Work's rail keeps no tool shelf: Browse keeps its tools. The wide column's
-  // shelf leaves with its outgoing body, so it is awaited rather than assumed.
-  await expect.poll(() => screen.container.querySelector(".shelf")).toBeNull();
+  // Work's rail ends with the profile, as Mail's and Calendar's do (T-807): the
+  // wide column's shelf leaves with its outgoing body and the rail's takes its place.
+  await expect.poll(() => screen.container.querySelectorAll(".shelf").length).toBe(1);
+  expect(screen.container.querySelectorAll(".shelf[data-compact='true']")).toHaveLength(1);
   await page.viewport(900, 640);
   const rail = page.elementLocator(column);
   await rail.screenshot({ path: "../../../../../target/work-shell/rail-work.png" });
@@ -159,9 +160,9 @@ test("Work keeps the column as the rail of tabs, and a tab chosen there opens ov
   await new Promise((done) => setTimeout(done, 400));
   await rail.screenshot({ path: "../../../../../target/work-shell/rail-work-open.png" });
   await userEvent.keyboard("{Escape}");
-  // The same column, not a new one: the rail, its tabs, no tool case.
+  // The same column, not a new one: the rail, its tabs, and the profile at its foot.
   expect(screen.container.querySelector("aside")).toBe(column);
-  expect(screen.container.querySelector(".shelf")).toBeNull();
+  expect(screen.container.querySelectorAll(".shelf[data-compact='true']")).toHaveLength(1);
   const rowSelector = `[data-zephium-tab-id="${tab.id}"] button`;
   await expect.poll(() => screen.container.querySelector(rowSelector)).not.toBeNull();
   const row = screen.container.querySelector<HTMLElement>(rowSelector)!;
