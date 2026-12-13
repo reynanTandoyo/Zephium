@@ -1317,11 +1317,11 @@ test("a calendar gets its own name and colour from the sidebar (T-727)", async (
   await screen.getByRole("button", { name: "Name and colour of Work" }).click();
   const look = screen.getByRole("region", { name: "Work" });
   await look.getByLabelText("Name", { exact: true }).fill("Office");
-  await look.getByLabelText("Colour code").fill("#22aa66");
-  await userEvent.keyboard("{Enter}");
+  await look.getByRole("button", { name: "Colour", exact: true }).click();
+  await look.getByRole("button", { name: "Basil", exact: true }).click();
   await look.getByRole("button", { name: "Save" }).click();
   await vi.waitFor(() =>
-    expect(native.setDisplay).toHaveBeenCalledWith("work", "Office", "#22aa66"),
+    expect(native.setDisplay).toHaveBeenCalledWith("work", "Office", "#0b8043"),
   );
   await expect.element(look).not.toBeInTheDocument();
   await expect
