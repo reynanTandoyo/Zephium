@@ -62,6 +62,7 @@ it("groups sections as Features, App, Browser, AI, Work, Mail, Calendar and Tool
   expect(listed("app")).toEqual([
     "general",
     "appearance",
+    "colours",
     "privacy",
     "performance",
     "profiles",
@@ -115,7 +116,19 @@ it("takes each feature's pages out of navigation and search while its switch is 
   const tree = () => shownGroups().map((group) => [group.id, group.items.map((item) => item.id)]);
   expect(tree()).toEqual([
     ["features", ["features", "notifications", "permissions", "accounts"]],
-    ["app", ["general", "appearance", "privacy", "performance", "profiles", "shortcuts", "about"]],
+    [
+      "app",
+      [
+        "general",
+        "appearance",
+        "colours",
+        "privacy",
+        "performance",
+        "profiles",
+        "shortcuts",
+        "about",
+      ],
+    ],
     ["browser", ["tabs", "newtab", "search"]],
     ["ai", ["ai", "skills", "memory", "sites"]],
     ["work", ["work", "mcp"]],
@@ -147,7 +160,19 @@ it("takes each feature's pages out of navigation and search while its switch is 
   off.add("time");
   expect(tree()).toEqual([
     ["features", ["features", "notifications", "permissions", "accounts"]],
-    ["app", ["general", "appearance", "privacy", "performance", "profiles", "shortcuts", "about"]],
+    [
+      "app",
+      [
+        "general",
+        "appearance",
+        "colours",
+        "privacy",
+        "performance",
+        "profiles",
+        "shortcuts",
+        "about",
+      ],
+    ],
     ["browser", ["tabs", "newtab", "search"]],
     ["mail", ["mail"]],
     ["calendar", ["calendar"]],

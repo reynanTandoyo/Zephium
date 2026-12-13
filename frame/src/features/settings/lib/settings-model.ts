@@ -25,6 +25,7 @@ import {
   DashboardSquare02Icon,
   Notification01Icon,
   UserAccountIcon,
+  ColorsIcon,
 } from "@hugeicons/core-free-icons";
 /** Navigation order: groups in `groups` order, sections within a group as
  *  listed here. Ids are deep-link targets, so a rename changes titles only. */
@@ -42,6 +43,13 @@ const allSections = [
     title: m.section_appearance,
     description: m.section_appearance_description,
     icon: PaintBoardIcon,
+  },
+  {
+    id: "colours",
+    group: "app",
+    title: m.section_colours,
+    description: m.section_colours_description,
+    icon: ColorsIcon,
   },
   {
     id: "tabs",

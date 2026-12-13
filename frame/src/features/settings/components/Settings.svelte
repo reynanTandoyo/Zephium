@@ -17,6 +17,7 @@
   import Button from "$shared/ui/Button";
   const loaders = {
     appearance: () => import("./sections/AppearancePage.svelte"),
+    colours: () => import("./sections/ColoursPage.svelte"),
     general: () => import("./sections/GeneralPage.svelte"),
     tabs: () => import("./sections/TabsPage.svelte"),
     profiles: () => import("./sections/ProfilesPage.svelte"),

@@ -25,6 +25,12 @@ const ENTRIES: readonly {
   },
   { id: "general", section: "general", label: m.section_general },
   { id: "appearance", section: "appearance", label: m.section_appearance, keywords: "theme font" },
+  {
+    id: "colours",
+    section: "colours",
+    label: m.section_colours,
+    keywords: "color colour palette swatch",
+  },
   { id: "tabs", section: "tabs", label: m.section_tabs },
   { id: "newtab", section: "newtab", label: m.section_newtab },
   { id: "search", section: "search", label: m.section_search },
