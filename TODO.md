@@ -14486,6 +14486,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-12, reynan-claude): added
 - note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): start-view History shows compact ages (2h, 3h, 11h) with Archive and Delete per row; archiving shows 'Archived ... Undo' (open and closed chats) and closes an open chat's tab; full History has Chats/Archived with Unarchive; Delete asks 'Click again to delete' then removes (own QA chat). Pressing Undo inside its 5 s was beyond the tool (snapshots take 2-3 s); component tests cover it. Restart persistence to recheck on the next install. Follow-ups T-803, T-804.
+- note (2026-12-13, reynan-claude): Restart check passed on the rebuilt installer: an archived chat stayed under Archived (not in Chats) after a clean restart; unarchived again afterwards.
 
 ### T-793 · Ask Zephium: a Full mode button and a full-page version, with Side panel to go back, like the other tools
 - status: done
@@ -14603,26 +14604,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): done — Live on installed Zephium Custom 1.0.5 (Windows 11, build e76608ae6, session 29300): Balanced, Save memory and Keep tabs ready each show their own line (256 MB/3 min, 160 MB/1 min, 10 tabs/512 MB/10 min); row height and select width unchanged. Restored to Balanced, Sleep after 30 min.
 
 ### T-801 · Mail chain: To/Cc names run together ('Akim,Torsten'), Outlook's quoted names keep their quotes, and the open card's focus ring crosses the To line
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-13T00:45+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 1 · type: bug · area: mail
 - milestone: T-788
 - why: Found in the T-799 live check on the installed build: the recipient list must read like a list and the header must not overlap its recipients.
+- commit: cafb2d952
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): Code done in cafb2d952 (unit 3/3, ReadingPane tests 39/39); live recheck on the next installer.
+- note (2026-12-13, reynan-claude): done — Live on the rebuilt installer (Windows 11, cafb2d952 + 39bd47e0a): Meeting Minutes chain shows 'Akim Lavrinenko, Torsten Hagedorn, Mihai Bleiziffer' and 'Johannes Götte' without quotes; an opened earlier card's focus ring ends above the To line.
 
 ### T-802 · Settings > Mail: the Default account and Mail on this device cards use bigger text than every other settings row
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-13T00:45+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 1 · type: bug · area: mail
 - milestone: T-788
 - why: Found in the T-791 live check: the help text uses the body size and a bold title, where Settings rows use the label size and a medium title.
+- commit: 068fd0a5d
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): Code done in 39bd47e0a (MailSettings tests 24/24); live recheck on the next installer.
+- note (2026-12-13, reynan-claude): done — Live on the rebuilt installer: the stored-mail help text now has the label size like Rules/Contacts. The medium title read lighter than the bold neighbouring card titles, so 068fd0a5d puts it back to bold (component test 16/16); that last weight change lands in the next installer.
 
 ### T-803 · Ask Zephium history: only opening an old chat moves it to the top with age 'now'
 - status: open
