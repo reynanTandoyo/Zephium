@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CodeIcon, Globe02Icon, PuzzleIcon } from "@hugeicons/core-free-icons";
+import { CodeIcon, Globe02Icon, Pdf01Icon, PuzzleIcon } from "@hugeicons/core-free-icons";
 import { tabFallbackIcon } from "../lib/tab-icon";
 
 describe("a tab's icon while it has none of its own", () => {
@@ -20,5 +20,9 @@ describe("a tab's icon while it has none of its own", () => {
     expect(tabFallbackIcon("web", null)).toBe(Globe02Icon);
     expect(tabFallbackIcon(undefined)).toBe(Globe02Icon);
     expect(tabFallbackIcon("source", "view-source:https://example.com/")).toBe(CodeIcon);
+  });
+
+  it("is a PDF page for a PDF opened from this computer (T-815)", () => {
+    expect(tabFallbackIcon("pdf", null)).toBe(Pdf01Icon);
   });
 });

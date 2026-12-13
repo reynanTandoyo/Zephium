@@ -19,7 +19,8 @@ export type BrowserPage =
   | "notes"
   | "time"
   | "ask"
-  | "source";
+  | "source"
+  | "pdf";
 let page = $state<BrowserPage | null>(null);
 // The page a browser page was opened over, so closing it returns there: Settings
 // opened from Work gives the window back to Work, not to Browse.
@@ -72,7 +73,8 @@ async function initialize(epoch: number) {
               destination === "notes" ||
               destination === "time" ||
               destination === "ask" ||
-              destination === "source"
+              destination === "source" ||
+              destination === "pdf"
             ? destination
             : undefined;
       if (confirmed !== undefined) {
