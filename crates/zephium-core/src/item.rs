@@ -71,6 +71,10 @@ pub enum BrowserOwnedTab {
     /// The source of a page, shown read-only. Transient: it holds a document
     /// the shell keeps in memory, so it is never saved with the session.
     Source,
+    /// Fork (T-815): a PDF opened from this computer, shown in Zephium's own
+    /// reader. Transient like a source tab: the shell keeps the document in
+    /// memory and the tab is never saved with the session.
+    Pdf,
 }
 
 impl BrowserOwnedTab {
@@ -79,6 +83,7 @@ impl BrowserOwnedTab {
             Self::Settings => "Settings",
             Self::Extensions => "Extensions",
             Self::Source => "Page Source",
+            Self::Pdf => "PDF",
         }
     }
 }
@@ -148,6 +153,11 @@ pub struct TabState {
     )>,
     /// Sound and mute. Process-local: never restored or persisted.
     pub audio: crate::audio::TabAudio,
+    /// Fork (T-812): the committed document is a PDF that Zephium's own
+    /// reader shows in place of the engine's viewer. Runtime only: the view
+    /// and its history stay, out of the layout, until another document
+    /// commits. Boxed: most tabs have none, and a tab stays small.
+    pub pdf: Option<Box<PdfCover>>,
     // Distinct from `url`: a restored/hibernated tab has a url but no live view.
     pub(crate) view: bool,
 }
@@ -177,6 +187,25 @@ pub enum PageRequest {
     InsecureAutofill,
     /// The page stopped responding; the person may wait or end it.
     Unresponsive,
+}
+
+/// Fork (T-812): a web PDF that Zephium's reader shows over its tab's view.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PdfCover {
+    /// The committed address of the PDF, without its fragment.
+    pub url: Url,
+    /// Names the document the shell holds for the tab; a reload of the same
+    /// address brings a new one.
+    pub document: u32,
+}
+
+/// Whether `a` and `b` name the same document: equal but for a fragment.
+pub fn same_document(a: &Url, b: &Url) -> bool {
+    let mut a = a.clone();
+    let mut b = b.clone();
+    a.set_fragment(None);
+    b.set_fragment(None);
+    a == b
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -209,6 +238,7 @@ impl TabState {
             failure: None,
             capture: None,
             audio: crate::audio::TabAudio::default(),
+            pdf: None,
             view: false,
         }
     }
@@ -233,10 +263,16 @@ impl TabState {
         self.view
     }
 
-    /// Whether the native view is laid out: it lives and no failure covers
-    /// it.
+    /// Whether the native view is laid out: it lives and no failure or PDF
+    /// reader covers it.
     pub fn shows_page(&self) -> bool {
-        self.view && !self.failure_covers_page()
+        self.view && !self.page_covered()
+    }
+
+    /// Chrome draws something in place of the live view: a failure, or
+    /// Zephium's PDF reader (fork, T-812).
+    pub fn page_covered(&self) -> bool {
+        self.failure_covers_page() || self.pdf.is_some()
     }
 
     pub fn failure_covers_page(&self) -> bool {

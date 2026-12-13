@@ -2806,6 +2806,7 @@ mod onboarding;
 mod operations;
 mod page_permissions;
 mod page_source;
+mod pdf_documents;
 mod persistence;
 mod presentation;
 mod private;

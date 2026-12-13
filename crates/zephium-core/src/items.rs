@@ -220,8 +220,12 @@ impl Items {
     ) -> bool {
         // Settings is a window-scoped browser page. Keep the enum variant only
         // to decode and discard snapshots produced by an earlier QA build.
-        // A source tab carries a document, so it has its own constructor.
-        if matches!(page, BrowserOwnedTab::Settings | BrowserOwnedTab::Source) {
+        // A source tab carries a document, so it has its own constructor;
+        // so does a PDF tab (fork, T-815).
+        if matches!(
+            page,
+            BrowserOwnedTab::Settings | BrowserOwnedTab::Source | BrowserOwnedTab::Pdf
+        ) {
             return false;
         }
         self.insert(Item {
@@ -243,6 +247,52 @@ impl Items {
             placement,
             kind: ItemKind::Tab(tab),
         })
+    }
+
+    /// Fork (T-815): inserts a tab that shows a PDF from this computer in
+    /// Zephium's reader. Any number may exist, each titled for its file; none
+    /// is ever persisted.
+    pub fn insert_pdf_tab(&mut self, id: ItemId, placement: Placement, title: &str) -> bool {
+        let mut tab = TabState::browser_owned(BrowserOwnedTab::Pdf);
+        tab.title = sanitize_page_title(title);
+        self.insert(Item {
+            id,
+            parent: None,
+            placement,
+            kind: ItemKind::Tab(tab),
+        })
+    }
+
+    /// Fork (T-812): Zephium's reader shows the web PDF `url` over the tab's
+    /// view, as document `document`. Only a live web view whose committed
+    /// address is that document can be covered. Whether the cover changed.
+    pub fn set_pdf_cover(&mut self, id: ItemId, url: &Url, document: u32) -> bool {
+        let Some(tab) = self.tab_mut(id) else {
+            return false;
+        };
+        if tab.content != TabContent::Web
+            || !tab.view
+            || !tab
+                .url
+                .as_ref()
+                .is_some_and(|committed| crate::item::same_document(committed, url))
+        {
+            return false;
+        }
+        let mut url = url.clone();
+        url.set_fragment(None);
+        let cover = crate::item::PdfCover { url, document };
+        if tab.pdf.as_deref() == Some(&cover) {
+            return false;
+        }
+        tab.pdf = Some(Box::new(cover));
+        true
+    }
+
+    /// Fork (T-812): the reader no longer covers the tab's view. Whether it
+    /// did.
+    pub fn clear_pdf_cover(&mut self, id: ItemId) -> bool {
+        self.tab_mut(id).is_some_and(|tab| tab.pdf.take().is_some())
     }
 
     /// Inserts a transient extension-owned tab marker. The extension broker
@@ -599,6 +649,8 @@ impl Items {
         if tab.failure_covers_page() {
             tab.failure = None;
         }
+        // So did the PDF the reader showed; the view loads it again.
+        tab.pdf = None;
         true
     }
 
@@ -631,6 +683,7 @@ impl Items {
             tab.audio.silence();
             tab.loading = false;
             tab.lifecycle = Lifecycle::Hibernated;
+            tab.pdf = None;
             if tab.content == TabContent::Web && tab.failure.is_none() {
                 if let Some(url) = pending.or(opening).or_else(|| tab.url.clone()) {
                     tab.failure = Some(Box::new(crate::item::NavigationFailure {
@@ -742,6 +795,15 @@ impl Items {
         if let Some(tab) = self.tab_mut(id) {
             if tab.content != TabContent::Web {
                 return false;
+            }
+            // Another document leaves the PDF reader's cover behind; the same
+            // one (a reload, a fragment) keeps it until its bytes arrive.
+            if tab
+                .pdf
+                .as_ref()
+                .is_some_and(|cover| !crate::item::same_document(&cover.url, &url))
+            {
+                tab.pdf = None;
             }
             tab.url = Some(url);
             tab.page_request = None;

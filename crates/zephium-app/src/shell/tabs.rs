@@ -659,6 +659,7 @@ impl Shell {
             self.new_tab_destinations.remove(&item);
             self.forget_extension_popout(item);
             self.sources.retain(|held| held != item);
+            self.pdfs.retain(|held| held != item);
             if let Some(profile) = self.profile_of_item(item) {
                 self.engine.forget_discarded_state(profile, Some(item));
             }

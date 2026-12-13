@@ -73,6 +73,12 @@ pub struct TabView {
     #[serde(default)]
     #[specta(optional)]
     pub extension_name: Option<String>,
+    /// Fork (T-812): Zephium's PDF reader shows this tab's committed PDF in
+    /// place of its view; the number names the document the shell holds, so
+    /// a reload of the same address brings a fresh one.
+    #[serde(default)]
+    #[specta(optional)]
+    pub pdf: Option<u32>,
 }
 
 /// The sidebar's player: the media of the tab that most recently started
@@ -294,6 +300,8 @@ pub enum TabContentView {
     Extensions,
     ExtensionOwned,
     Source,
+    /// Fork (T-815): a PDF from this computer in Zephium's reader.
+    Pdf,
 }
 
 /// Names a cached site icon without carrying its pixels. Chrome keeps rasters

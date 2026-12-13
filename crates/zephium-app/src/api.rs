@@ -183,6 +183,9 @@ pub enum BrowserPage {
     /// The source of the tab in front. Chrome never asks for it by name: a
     /// source tab being in front is what shows it.
     Source,
+    /// Fork (T-815): a PDF from this computer in Zephium's reader. As with
+    /// a source tab, a PDF tab being in front is what shows it.
+    Pdf,
 }
 
 impl BrowserPage {
@@ -200,6 +203,7 @@ impl BrowserPage {
             Self::Time => "browser.time",
             Self::Ask => "browser.ask",
             Self::Source => "browser.source",
+            Self::Pdf => "browser.pdf",
         }
     }
 
@@ -374,6 +378,18 @@ pub enum Command {
     PageSource {
         id: ItemId,
         done: SourceCompletion,
+    },
+    /// Fork (T-812, T-815): the PDF Zephium's reader shows for a tab, for
+    /// the page that renders it.
+    PdfDocument {
+        id: ItemId,
+        done: PdfCompletion,
+    },
+    /// Fork (T-815): opens a PDF the person picked on this computer in a new
+    /// reader tab of the focused window.
+    OpenPdf {
+        name: String,
+        bytes: zephium_core::pdf::PdfBytes,
     },
     /// What the Back and Forward buttons of a tab can reach, for their menu.
     HistoryList {
@@ -1256,6 +1272,44 @@ impl BookmarkCompletion {
         }
     }
 }
+/// Fork (T-812, T-815): a PDF kept for the tab whose reader shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PdfDocument {
+    /// A plain file name, never a path.
+    pub name: String,
+    /// The address a web PDF came from, without its fragment; none for a
+    /// file from this computer.
+    pub url: Option<String>,
+    pub bytes: zephium_core::pdf::PdfBytes,
+    /// The tab belongs to a private window: nothing about it may be kept.
+    pub private: bool,
+    /// Names this document among those the shell has held for the tab.
+    pub serial: u32,
+}
+
+#[derive(Clone)]
+pub struct PdfCompletion(Completion<Option<Arc<PdfDocument>>>);
+impl PdfCompletion {
+    pub fn new(done: impl FnOnce(Option<Arc<PdfDocument>>) + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Some(Box::new(done)))))
+    }
+    pub fn finish(self, document: Option<Arc<PdfDocument>>) {
+        let done = self
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        if let Some(done) = done {
+            done(document);
+        }
+    }
+}
+impl fmt::Debug for PdfCompletion {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("PdfCompletion")
+    }
+}
+
 /// The serialized document of a page, kept for the tab that shows its source.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageSource {

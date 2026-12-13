@@ -37,6 +37,8 @@ mod operations;
 mod page_permissions;
 mod page_requests;
 mod page_source;
+/// Fork (T-812, T-815): PDFs shown in Zephium's own reader.
+mod pdf_documents;
 mod persistence;
 mod presentation;
 mod private;
@@ -269,6 +271,7 @@ pub struct Shell {
     extension_data: extension_data::ExtensionDataState,
     history_lists: history_list::HistoryListState,
     sources: page_source::SourceState,
+    pdfs: pdf_documents::PdfState,
     search: SearchState,
     tab_preferences: tabs::TabPreferences,
     new_tab_destinations: std::collections::HashMap<ItemId, url::Url>,
@@ -557,6 +560,7 @@ impl Shell {
             extension_data: Default::default(),
             history_lists: history_list::HistoryListState::default(),
             sources: page_source::SourceState::default(),
+            pdfs: pdf_documents::PdfState::default(),
             time: time::TimeState::load(&store),
             search: SearchState {
                 shortcuts: store
@@ -1032,6 +1036,10 @@ impl Shell {
             }
             Command::HistoryList { id, done } => self.history_list(id, done),
             Command::PageSource { id, done } => self.page_source(id, done),
+            Command::PdfDocument { id, done } => self.pdf_document(id, done),
+            Command::OpenPdf { name, bytes } => {
+                let _ = self.open_pdf_tab(name, bytes);
+            }
             Command::SplitWith { other, axis } => {
                 let _ = self.operation_split(other, axis);
             }
