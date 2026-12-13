@@ -23,6 +23,7 @@
   import * as requests from "../lib/space-requests.svelte";
   import { arrive, spaceSwipe, stepSpace } from "../lib/space-swipe";
   import { closeOnMiddleClick, openOnBackgroundMiddleClick } from "../lib/middle-click";
+  import { railTabsFold } from "../lib/rail-tabs-fold.svelte";
 
   let {
     entries,
@@ -31,6 +32,7 @@
     switcher,
     spaces = true,
     roomy = false,
+    foldable = false,
   }: {
     entries: TabView[];
     /** Tabs the expanded list shows a close button for. */
@@ -43,7 +45,13 @@
     spaces?: boolean;
     /** With room beside it, the spaces open as a menu that names them. */
     roomy?: boolean;
+    /** Mail, Calendar and Work let the space button fold the tab icons away
+     *  (T-821); Browse never does. */
+    foldable?: boolean;
   } = $props();
+  // Folded, the stage keeps its box and only turns invisible and inert, so
+  // the space button above and the dock below never move (DEC-022).
+  const folded = $derived(foldable && railTabsFold.folded);
 
   function handleContextMenu(event: MouseEvent, tab: TabView) {
     event.preventDefault();
@@ -137,11 +145,13 @@
   outside the chrome WebView's rectangle.
 -->
 {#if space && spaces}<div class="rail-spaces-slot" data-cascade style:--cascade={0}>
-    <RailSpaces active={space} {roomy} />
+    <RailSpaces active={space} {roomy} {foldable} />
   </div>{/if}
 <div
   bind:this={stage}
   class="rail-stage"
+  data-folded={folded || undefined}
+  inert={folded}
   use:spaceSwipe={{ canStep, step: stepSpace, sheet: () => sheet, peek: (on) => (peeking = on) }}
 >
   <div bind:this={sheet} class="rail-sheet">
@@ -278,6 +288,10 @@
     flex-direction: column;
     min-height: 0;
     overflow: clip;
+  }
+
+  .rail-stage[data-folded] {
+    visibility: hidden;
   }
 
   .rail-sheet {

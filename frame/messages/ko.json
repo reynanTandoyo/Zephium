@@ -3326,6 +3326,8 @@
   "space_switcher": "공간",
   "space_open_switcher": "공간 — {name}",
   "space_new": "새 공간",
+  "rail_tabs_hide": "탭 숨기기",
+  "rail_tabs_show": "탭 표시",
   "space_edit_title": "공간 편집",
   "space_edit_label": "{name} 편집",
   "space_back": "공간으로 돌아가기",

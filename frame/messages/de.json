@@ -3326,6 +3326,8 @@
   "space_switcher": "Bereiche",
   "space_open_switcher": "Bereiche — {name}",
   "space_new": "Neuer Bereich",
+  "rail_tabs_hide": "Tabs ausblenden",
+  "rail_tabs_show": "Tabs einblenden",
   "space_edit_title": "Bereich bearbeiten",
   "space_edit_label": "{name} bearbeiten",
   "space_back": "Zurück zu den Bereichen",

@@ -3326,6 +3326,8 @@
   "space_switcher": "Espacios",
   "space_open_switcher": "Espacios — {name}",
   "space_new": "Nuevo espacio",
+  "rail_tabs_hide": "Ocultar pestañas",
+  "rail_tabs_show": "Mostrar pestañas",
   "space_edit_title": "Editar espacio",
   "space_edit_label": "Editar {name}",
   "space_back": "Volver a espacios",

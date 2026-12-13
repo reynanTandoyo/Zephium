@@ -3326,6 +3326,8 @@
   "space_switcher": "Mesas",
   "space_open_switcher": "Mesas — {name}",
   "space_new": "Nova mesa",
+  "rail_tabs_hide": "Ocultar abas",
+  "rail_tabs_show": "Mostrar abas",
   "space_edit_title": "Editar mesa",
   "space_edit_label": "Editar {name}",
   "space_back": "Voltar para mesas",

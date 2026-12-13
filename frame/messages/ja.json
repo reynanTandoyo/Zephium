@@ -3326,6 +3326,8 @@
   "space_switcher": "スペース",
   "space_open_switcher": "スペース — {name}",
   "space_new": "新規スペース",
+  "rail_tabs_hide": "タブを隠す",
+  "rail_tabs_show": "タブを表示",
   "space_edit_title": "スペースを編集",
   "space_edit_label": "{name}を編集",
   "space_back": "スペースに戻る",

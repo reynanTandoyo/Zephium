@@ -3326,6 +3326,8 @@
   "space_switcher": "Alanlar",
   "space_open_switcher": "Alanlar — {name}",
   "space_new": "Yeni Alan",
+  "rail_tabs_hide": "Sekmeleri gizle",
+  "rail_tabs_show": "Sekmeleri göster",
   "space_edit_title": "Alanı Düzenle",
   "space_edit_label": "{name} alanını düzenle",
   "space_back": "Alanlara dön",

@@ -3326,6 +3326,8 @@
   "space_switcher": "空间",
   "space_open_switcher": "空间 — {name}",
   "space_new": "新建空间",
+  "rail_tabs_hide": "隐藏标签页",
+  "rail_tabs_show": "显示标签页",
   "space_edit_title": "编辑空间",
   "space_edit_label": "编辑 {name}",
   "space_back": "返回空间列表",

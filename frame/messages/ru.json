@@ -3326,6 +3326,8 @@
   "space_switcher": "Пространства",
   "space_open_switcher": "Пространства — {name}",
   "space_new": "Новое пространство",
+  "rail_tabs_hide": "Скрыть вкладки",
+  "rail_tabs_show": "Показать вкладки",
   "space_edit_title": "Изменить пространство",
   "space_edit_label": "Изменить: {name}",
   "space_back": "Назад к пространствам",

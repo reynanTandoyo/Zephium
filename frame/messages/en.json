@@ -3369,6 +3369,8 @@
   "space_switcher": "Spaces",
   "space_open_switcher": "Spaces — {name}",
   "space_new": "New Space",
+  "rail_tabs_hide": "Hide tabs",
+  "rail_tabs_show": "Show tabs",
   "space_edit_title": "Edit Space",
   "space_edit_label": "Edit {name}",
   "space_back": "Back to spaces",

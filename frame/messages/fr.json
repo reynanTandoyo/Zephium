@@ -3326,6 +3326,8 @@
   "space_switcher": "Espaces",
   "space_open_switcher": "Espaces — {name}",
   "space_new": "Nouvel espace",
+  "rail_tabs_hide": "Masquer les onglets",
+  "rail_tabs_show": "Afficher les onglets",
   "space_edit_title": "Modifier l'espace",
   "space_edit_label": "Modifier {name}",
   "space_back": "Retour aux espaces",
