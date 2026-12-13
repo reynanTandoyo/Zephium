@@ -25,7 +25,12 @@ async function settle() {
 test("a second copy keeps its confirmation for the full time", async () => {
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-  const session = { arrivals: {}, styles: null } as unknown as AssistSession;
+  const session = {
+    arrivals: {},
+    styles: null,
+    mailPresets: {},
+    conversation: { id: "chat" },
+  } as unknown as AssistSession;
   render(Reply, {
     reply: reply(2, [text("Three stand out.")]) as ReplyModel,
     session,
