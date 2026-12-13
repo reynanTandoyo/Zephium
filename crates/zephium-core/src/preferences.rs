@@ -121,6 +121,7 @@ pub const KEYS: &[&str] = &[
     "calendar.work_start",
     "calendar.work_end",
     "essentials.keep_alive",
+    "ui.custom-colours",
 ];
 
 /// SmartScreen ships on. Only an explicit persisted false disables the
@@ -622,6 +623,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
                     byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'_' | b'-' | b'+')
                 })
         }
+        // Fork (T-839): named custom colours, one '#rrggbb Name' per line.
+        "ui.custom-colours" => crate::colours::custom_colours(value).is_some(),
         _ => false,
     }
 }
