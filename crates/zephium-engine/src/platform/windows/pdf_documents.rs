@@ -2,21 +2,23 @@
 //! reader in place of WebView2's built-in viewer.
 //!
 //! WebView2 reports each response the view receives. When the response for
-//! the main frame's current navigation says it is a PDF, its body is read
-//! from the response WebView2 already holds (`GetContent`), so a signed-in
-//! document keeps the site's cookies and is never fetched a second time. The
-//! body is bounded and checked for the PDF signature before it leaves; a
-//! navigation that moved on meanwhile drops it. A PDF the reader cannot take
-//! (too large, sent as a download, partial, unreadable) stays in WebView2's
-//! viewer.
+//! the main frame's current navigation says it is a PDF, the document is read
+//! again through the view's own network stack (DevTools
+//! `Network.loadNetworkResource` for the main frame, normally answered from
+//! the cache the navigation just filled), so a signed-in document keeps the
+//! site's cookies and the person's proxy. The navigation's own body cannot be
+//! used: WebView2's PDF viewer takes it over and leaves only a placeholder
+//! page. The body is bounded and checked for the PDF signature before it
+//! leaves; a navigation that moved on meanwhile drops it. A PDF the reader
+//! cannot take (too large, sent as a download, partial, unreadable) stays in
+//! WebView2's viewer.
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2HttpResponseHeaders, ICoreWebView2_2,
+    ICoreWebView2, ICoreWebView2HttpResponseHeaders, ICoreWebView2_2,
 };
 use webview2_com::{
-    WebResourceResponseReceivedEventHandler, WebResourceResponseViewGetContentCompletedHandler,
+    CallDevToolsProtocolMethodCompletedHandler, WebResourceResponseReceivedEventHandler,
 };
-use windows::Win32::System::Com::IStream;
 use windows_core::{Interface, PCWSTR, PWSTR};
 use wry::WebViewExtWindows;
 use zephium_core::pdf::{
@@ -25,7 +27,7 @@ use zephium_core::pdf::{
 
 use super::{take_pwstr_bounded, PAGE_URL_UTF16_LIMIT, PAGE_URL_UTF8_LIMIT};
 
-/// One read from the response body.
+/// One read from the document's stream.
 const CHUNK: usize = 1024 * 1024;
 /// Longest header value read: a content type or a length.
 const HEADER_UTF16_LIMIT: usize = 256;
@@ -69,7 +71,7 @@ pub fn install_pdf_observer<K: PartialEq + 'static>(
     deliver: impl Fn(String, PdfBytes) + Clone + 'static,
 ) -> Option<PdfObserver> {
     let core = view.webview().cast::<ICoreWebView2_2>().ok()?;
-    let handler = WebResourceResponseReceivedEventHandler::create(Box::new(move |_, args| {
+    let handler = WebResourceResponseReceivedEventHandler::create(Box::new(move |sender, args| {
         let Some(args) = args else {
             return Ok(());
         };
@@ -105,22 +107,22 @@ pub fn install_pdf_observer<K: PartialEq + 'static>(
             ));
             return Ok(());
         }
+        let Some(core) = sender else {
+            return Ok(());
+        };
         let navigation = navigation.clone();
         let deliver = deliver.clone();
-        let done = WebResourceResponseViewGetContentCompletedHandler::create(Box::new(
-            move |result, stream| {
-                let Some(stream) = result.ok().and(stream) else {
-                    note(format_args!("pdf: body not available from the response"));
-                    return Ok(());
-                };
-                let Some(body) = read_bounded(&stream) else {
-                    note(format_args!("pdf: body empty, unreadable or too large"));
-                    return Ok(());
+        read_document(
+            core,
+            uri.clone(),
+            Box::new(move |body| {
+                let Some(body) = body else {
+                    return;
                 };
                 let read = body.len();
                 let Some(bytes) = PdfBytes::new(body) else {
                     note(format_args!("pdf: body is not a PDF bytes={read}"));
-                    return Ok(());
+                    return;
                 };
                 if navigation().is_some_and(|(after, _)| after == before) {
                     note(format_args!("pdf: document taken bytes={read}"));
@@ -130,12 +132,8 @@ pub fn install_pdf_observer<K: PartialEq + 'static>(
                         "pdf: navigation moved on before the body was read"
                     ));
                 }
-                Ok(())
-            },
-        ));
-        // SAFETY: STA-owned response view; the completion captures neither
-        // it nor the WebView.
-        let _ = unsafe { response.GetContent(&done) };
+            }),
+        );
         Ok(())
     }));
     let mut token = 0_i64;
@@ -143,6 +141,156 @@ pub fn install_pdf_observer<K: PartialEq + 'static>(
     // and is removed before the controller drops.
     unsafe { core.add_WebResourceResponseReceived(&handler, &mut token) }.ok()?;
     Some(PdfObserver { core, token })
+}
+
+type Body = Box<dyn FnOnce(Option<Vec<u8>>)>;
+
+/// Reads the document at `uri` again through the view's own network stack
+/// (DevTools `Network.loadNetworkResource` for the main frame), so the
+/// request carries the page's cookies, proxy and cache. WebView2's PDF
+/// viewer takes over the navigation's own response body, which then holds
+/// only the viewer's placeholder page, so `GetContent` cannot be used.
+/// `done` gets the bounded body, or `None` after noting why it failed.
+fn read_document(core: ICoreWebView2, uri: String, done: Body) {
+    let frames = core.clone();
+    devtools(
+        &core,
+        "Page.getFrameTree",
+        serde_json::json!({}),
+        move |tree| {
+            let frame = tree
+                .as_ref()
+                .and_then(|tree| tree.pointer("/frameTree/frame"));
+            let Some(frame_id) = frame.and_then(|f| f.get("id")).and_then(|id| id.as_str()) else {
+                note(format_args!("pdf: main frame not found"));
+                return done(None);
+            };
+            let parameters = serde_json::json!({
+                "frameId": frame_id,
+                "url": uri,
+                "options": { "disableCache": false, "includeCredentials": true },
+            });
+            let reader = frames.clone();
+            devtools(
+                &frames,
+                "Network.loadNetworkResource",
+                parameters,
+                move |loaded| {
+                    let resource = loaded.as_ref().and_then(|loaded| loaded.get("resource"));
+                    let status = resource
+                        .and_then(|r| r.get("httpStatusCode"))
+                        .and_then(serde_json::Value::as_i64)
+                        .unwrap_or(0);
+                    let stream = resource
+                        .filter(|r| {
+                            r.get("success").and_then(serde_json::Value::as_bool) == Some(true)
+                        })
+                        .and_then(|r| r.get("stream"))
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned);
+                    match stream {
+                        Some(stream) if matches!(status, 200 | 203) => {
+                            read_stream(reader, stream, Vec::new(), done);
+                        }
+                        Some(stream) => {
+                            note(format_args!("pdf: second read refused status={status}"));
+                            close_stream(&reader, &stream);
+                            done(None);
+                        }
+                        None => {
+                            note(format_args!("pdf: second read failed status={status}"));
+                            done(None);
+                        }
+                    }
+                },
+            );
+        },
+    );
+}
+
+/// Reads `stream` to its end in chunks, never past [`MAX_PDF_BYTES`].
+fn read_stream(core: ICoreWebView2, stream: String, mut body: Vec<u8>, done: Body) {
+    let next = core.clone();
+    let parameters = serde_json::json!({ "handle": stream, "size": CHUNK });
+    devtools(&core, "IO.read", parameters, move |chunk| {
+        let Some(chunk) = chunk else {
+            note(format_args!("pdf: body read failed"));
+            close_stream(&next, &stream);
+            return done(None);
+        };
+        let data = chunk
+            .get("data")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        let base64 = chunk
+            .get("base64Encoded")
+            .and_then(serde_json::Value::as_bool)
+            == Some(true);
+        let bytes = if base64 {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.decode(data).ok()
+        } else {
+            Some(data.as_bytes().to_vec())
+        };
+        let Some(bytes) = bytes.filter(|bytes| body.len() + bytes.len() <= MAX_PDF_BYTES) else {
+            note(format_args!("pdf: body unreadable or too large"));
+            close_stream(&next, &stream);
+            return done(None);
+        };
+        if body.try_reserve(bytes.len()).is_err() {
+            close_stream(&next, &stream);
+            return done(None);
+        }
+        body.extend_from_slice(&bytes);
+        if chunk.get("eof").and_then(serde_json::Value::as_bool) == Some(true) || bytes.is_empty() {
+            close_stream(&next, &stream);
+            return done((!body.is_empty()).then_some(body));
+        }
+        read_stream(next, stream, body, done);
+    });
+}
+
+fn close_stream(core: &ICoreWebView2, stream: &str) {
+    devtools(
+        core,
+        "IO.close",
+        serde_json::json!({ "handle": stream }),
+        |_| {},
+    );
+}
+
+/// One DevTools call on the view's thread; `then` gets the parsed result,
+/// or `None` when the call failed or could not be started.
+fn devtools(
+    core: &ICoreWebView2,
+    method: &str,
+    parameters: serde_json::Value,
+    then: impl FnOnce(Option<serde_json::Value>) + 'static,
+) {
+    let then = std::rc::Rc::new(std::cell::RefCell::new(Some(
+        Box::new(then) as Box<dyn FnOnce(Option<serde_json::Value>)>
+    )));
+    let answer = then.clone();
+    let handler =
+        CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |status, response| {
+            let value = status
+                .ok()
+                .and_then(|_| serde_json::from_str::<serde_json::Value>(&response).ok());
+            if let Some(then) = answer.borrow_mut().take() {
+                then(value);
+            }
+            Ok(())
+        }));
+    let method = windows_core::HSTRING::from(method);
+    let parameters = windows_core::HSTRING::from(parameters.to_string());
+    // SAFETY: STA-owned core on its own thread; COM keeps the completion
+    // handler alive until it has run.
+    let started = unsafe { core.CallDevToolsProtocolMethod(&method, &parameters, &handler) };
+    if started.is_err() {
+        if let Some(then) = then.borrow_mut().take() {
+            then(None);
+        }
+    }
 }
 
 /// Whether a response for `uri` is the main frame's document for the
@@ -169,32 +317,6 @@ fn header(headers: &ICoreWebView2HttpResponseHeaders, name: PCWSTR) -> Option<St
     // the out pointer null.
     unsafe { headers.GetHeader(name, &mut value) }.ok()?;
     take_pwstr_bounded(value, HEADER_UTF16_LIMIT, HEADER_UTF16_LIMIT * 3)
-}
-
-/// The whole body, or nothing when it is longer than [`MAX_PDF_BYTES`] or a
-/// read fails.
-fn read_bounded(stream: &IStream) -> Option<Vec<u8>> {
-    let mut bytes = Vec::new();
-    let mut chunk = vec![0_u8; CHUNK];
-    loop {
-        let mut read = 0_u32;
-        // SAFETY: the buffer outlives the call and `read` is initialized.
-        let result =
-            unsafe { stream.Read(chunk.as_mut_ptr().cast(), CHUNK as u32, Some(&mut read)) };
-        if result.is_err() {
-            return None;
-        }
-        let read = (read as usize).min(CHUNK);
-        if read == 0 {
-            break;
-        }
-        if bytes.len() + read > MAX_PDF_BYTES {
-            return None;
-        }
-        bytes.try_reserve(read).ok()?;
-        bytes.extend_from_slice(&chunk[..read]);
-    }
-    (!bytes.is_empty()).then_some(bytes)
 }
 
 #[cfg(test)]
