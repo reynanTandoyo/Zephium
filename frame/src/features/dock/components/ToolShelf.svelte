@@ -31,11 +31,13 @@
   /** The private window is open behind the regular tabs, and this brings it back. */
   const aside = $derived(profiles.privateAside());
   const privateLabel = $derived(aside ? m.private_return() : m.browse_incognito_window());
-  /** The avatar the profile chose; a private window shows none. */
+  /** The profile's own picture, drawn exactly as Settings > Profiles draws it.
+   *  An avatar never edited is its initials in its colour (T-824). A private
+   *  window shows none. */
   const face = $derived.by((): ReturnType<typeof drawn> | null => {
     if (privately) return null;
     const current = profiles.current();
-    return current && current.avatar.revision > 0 ? drawn(current) : null;
+    return current ? drawn(current) : null;
   });
   // A tool whose feature is off is not offered here either.
   const shelf = $derived<ToolKind[]>([
