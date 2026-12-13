@@ -47,6 +47,10 @@ use std::time::{Duration, Instant};
 use crate::pane_geometry::rounded_native_size;
 
 const RADIUS: f64 = 8.0;
+/// The corner radius of a context menu, as the frame's `--radius-menu`.
+const MENU_RADIUS: f64 = 22.0;
+/// How many open menus (a menu and its submenus) the chrome is cut for.
+const MENU_LIMIT: usize = 4;
 const INDICATOR_RADIUS: f64 = 10.0;
 const INDICATOR_BORDER: f64 = 1.0;
 // The wash over where a dropped tab will stand: the label colour, faint.
@@ -186,7 +190,10 @@ struct State {
     /// Where the hidden sidebar's card stands over the page, while the
     /// chrome is up for it, and what has been cut to for it.
     card: Option<Rect>,
-    card_clip: Option<(PhysicalRect, i32, Vec<PhysicalRect>)>,
+    /// Where the frame's open context menus stand over the page, in logical
+    /// window coordinates, while the chrome is up for them.
+    menus: Vec<Rect>,
+    card_clip: Option<(Vec<PhysicalRect>, i32, Vec<PhysicalRect>)>,
     /// The card on its way in or out, and the timer that steps the cut.
     card_motion: Option<CardMotion>,
     card_tick: Option<super::ContentPolicyTimeout>,
@@ -427,6 +434,7 @@ impl Stage {
             fullscreen: None,
             chrome: None,
             card: None,
+            menus: Vec::new(),
             card_clip: None,
             card_motion: None,
             card_tick: None,
@@ -707,6 +715,19 @@ impl Stage {
             state.card_motion = None;
             state.card = raised.then_some(card);
         }
+        drop(state);
+        settle_card(&self.state);
+    }
+
+    /// Keeps the chrome over the pages, cut to the open menus, while a chrome
+    /// context menu is open; an empty list lets the chrome go back beneath
+    /// unless the hidden sidebar's card is out.
+    pub fn float_menus(&self, mut menus: Vec<Rect>) {
+        menus.truncate(MENU_LIMIT);
+        let Ok(mut state) = self.state.try_borrow_mut() else {
+            return;
+        };
+        state.menus = menus;
         drop(state);
         settle_card(&self.state);
     }
@@ -1686,11 +1707,12 @@ fn sync(state: &Rc<RefCell<State>>) {
     }
 }
 
-/// Keeps the chrome over the pages, cut to the hidden sidebar's card, with
-/// the card's shadow on the pages, for as long as the card is out; and puts
-/// it back as it was when it is not. A fullscreen page stays above all.
+/// Keeps the chrome over the pages, cut to the hidden sidebar's card and to
+/// any open context menu, with the card's shadow on the pages, for as long
+/// as either is out; and puts it back as it was when neither is. A
+/// fullscreen page stays above all.
 fn settle_card(state: &Rc<RefCell<State>>) {
-    let (parent, card, chrome, clip, pages, away, moving) = {
+    let (parent, card, menus, chrome, clip, pages, away, moving) = {
         let Ok(mut state) = state.try_borrow_mut() else {
             return;
         };
@@ -1719,6 +1741,11 @@ fn settle_card(state: &Rc<RefCell<State>>) {
         (
             state.parent,
             state.card.filter(|_| state.fullscreen.is_none()),
+            if state.fullscreen.is_none() {
+                state.menus.clone()
+            } else {
+                Vec::new()
+            },
             state.chrome,
             state.card_clip.clone(),
             pages,
@@ -1729,7 +1756,7 @@ fn settle_card(state: &Rc<RefCell<State>>) {
     if moving {
         step_card(state);
     }
-    let Some(card) = card else {
+    if card.is_none() && menus.is_empty() {
         if clip.is_some() {
             let lowered = chrome.is_none_or(|chrome| {
                 super::sidebar_card::is_live(chrome)
@@ -1743,19 +1770,27 @@ fn settle_card(state: &Rc<RefCell<State>>) {
         }
         super::sidebar_card::lift();
         return;
-    };
+    }
     let scale = scale_of(parent);
     let mut client = RECT::default();
     if unsafe { GetClientRect(parent, &mut client) }.is_err() {
         return;
     }
-    let Some(placed) =
-        crate::card_geometry::card_pixels(card, (client.right, client.bottom), scale)
-    else {
+    let client_size = (client.right, client.bottom);
+    let card_rect = card.and_then(|card| {
+        let placed = crate::card_geometry::card_pixels(card, client_size, scale)?;
+        let travel = ((card.width + CARD_AWAY) * scale * away).round() as i32;
+        Some((placed.0 - travel, placed.1, placed.2, placed.3))
+    });
+    let mut pieces: Vec<PhysicalRect> = card_rect.into_iter().collect();
+    pieces.extend(
+        menus
+            .into_iter()
+            .filter_map(|menu| crate::card_geometry::menu_pixels(menu, client_size, scale)),
+    );
+    if pieces.is_empty() {
         return;
-    };
-    let travel = ((card.width + CARD_AWAY) * scale * away).round() as i32;
-    let rect = (placed.0 - travel, placed.1, placed.2, placed.3);
+    }
     let chrome = match chrome.filter(|chrome| super::sidebar_card::is_live(*chrome)) {
         Some(chrome) => chrome,
         None => {
@@ -1769,17 +1804,18 @@ fn settle_card(state: &Rc<RefCell<State>>) {
             found
         }
     };
-    let diameter = ((RADIUS * scale * 2.0).round() as i32).max(1);
+    // The card's corners win while it is out: its menu pieces differ from the
+    // frame's own by a few pixels at most.
+    let radius = if card_rect.is_some() {
+        RADIUS
+    } else {
+        MENU_RADIUS
+    };
+    let diameter = ((radius * scale * 2.0).round() as i32).max(1);
     let shown: Vec<PhysicalRect> = pages.iter().filter_map(|(_, rect)| *rect).collect();
-    let key = (rect, diameter, shown);
+    let key = (pieces, diameter, shown);
     if clip.as_ref() != Some(&key)
-        && super::sidebar_card::clip_chrome(
-            parent,
-            chrome,
-            (client.right, client.bottom),
-            rect,
-            diameter,
-        )
+        && super::sidebar_card::clip_chrome(parent, chrome, client_size, &key.0, diameter)
     {
         if let Ok(mut state) = state.try_borrow_mut() {
             state.card_clip = Some(key);
@@ -1797,7 +1833,10 @@ fn settle_card(state: &Rc<RefCell<State>>) {
             })
         })
         .collect();
-    super::sidebar_card::cast(&placements, rect, scale, dark_theme(parent));
+    match card_rect {
+        Some(rect) => super::sidebar_card::cast(&placements, rect, scale, dark_theme(parent)),
+        None => super::sidebar_card::lift(),
+    }
 }
 
 /// Moves the card's cut on by a display frame's worth, on the stage's own
