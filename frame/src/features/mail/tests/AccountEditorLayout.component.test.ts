@@ -150,3 +150,19 @@ test("embedded Settings > Mail and Mail mode settings show the same aligned card
   }
   delete document.documentElement.dataset.fontSize;
 });
+
+test("the account colour is picked from named swatches, with no RGB field until asked (T-913)", async () => {
+  await page.viewport(900, 900);
+  const store = makeStore();
+  render(MailSettings, { store, onadd: vi.fn() });
+  await expect.element(page.getByText(account.email).first()).toBeVisible();
+  expect(document.querySelector('input[type="color"]')).toBeNull();
+
+  await page.getByRole("button", { name: "Colour", exact: true }).click();
+  expect(document.querySelector('input[type="color"]')).toBeNull();
+  await page.getByRole("button", { name: "Basil", exact: true }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  expect(store.updateAccount).toHaveBeenLastCalledWith(
+    expect.objectContaining({ colour: "#0b8043" }),
+  );
+});
