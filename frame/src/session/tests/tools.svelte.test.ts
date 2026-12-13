@@ -179,6 +179,26 @@ it("a tool over a mode follows the page back to the column and is replaced by a 
   expect(tools.activeTool()).toBeNull();
   tools.dispose();
 });
+// T-837: Resources is a tool like Time, with a full page of its own.
+it("tool.resources opens the Resources tool and a second one closes it", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.listener?.({ payload: "tool.resources" });
+  expect(tools.activeTool()).toBe("resources");
+  expect(host.extent).toHaveBeenLastCalledWith(336);
+  host.listener?.({ payload: "tool.resources" });
+  expect(tools.activeTool()).toBeNull();
+  tools.dispose();
+});
+it("browser.resources clears an open tool for its full page", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  tools.open("resources");
+  host.listener?.({ payload: "browser.resources" });
+  expect(tools.activeTool()).toBeNull();
+  expect(host.extent).toHaveBeenLastCalledWith(0);
+  tools.dispose();
+});
 it("a page command does not close Ask lying over a mode", async () => {
   const tools = await import("../tools.svelte");
   await tools.init();

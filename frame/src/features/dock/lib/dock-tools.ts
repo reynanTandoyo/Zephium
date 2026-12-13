@@ -7,6 +7,7 @@ import {
   Bookmark02Icon,
   Note01Icon,
   BubbleChatIcon,
+  ComputerActivityIcon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/svelte";
 import type { ToolKind } from "$session/tools.svelte";
@@ -19,6 +20,7 @@ const PRESENTATION: Record<ToolKind, { icon: IconSvgElement; label: () => string
   notes: { icon: Note01Icon, label: m.panel_notes },
   tasks: { icon: CheckListIcon, label: m.panel_tasks },
   time: { icon: HourglassIcon, label: m.panel_time },
+  resources: { icon: ComputerActivityIcon, label: m.panel_resources },
   ai: { icon: BubbleChatIcon, label: m.panel_ask_zephium },
   history: { icon: HistoryIcon, label: m.menu_history },
   downloads: { icon: Download01Icon, label: m.menu_downloads },
@@ -33,6 +35,8 @@ export const toolPresentation = (kind: ToolKind) => PRESENTATION[kind];
  * happened. Settings closes the second group as a destination of its own.
  */
 export const SHELF_TOOLS = ["notes", "tasks", "time"] as const satisfies readonly ToolKind[];
+/** Right below Time, always offered: Zephium's own CPU, memory and GPU use has no feature switch (T-837). */
+export const RESOURCES_TOOL = "resources" as const satisfies ToolKind;
 /** Zephium reads the page in front of you, so it leads the things you make, where AI is on and the window is not private. */
 export const ASK_TOOL = "ai" as const satisfies ToolKind;
 export const RECORD_TOOLS = [

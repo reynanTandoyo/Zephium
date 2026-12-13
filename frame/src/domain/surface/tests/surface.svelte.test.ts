@@ -93,6 +93,25 @@ describe("closing a page", () => {
     page.dispose();
   });
 });
+describe("Resources in full (T-837)", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    harness.listener = null;
+    harness.run.mockReset();
+    harness.run.mockResolvedValue({ accepted: true, operation_id: null });
+  });
+  it("is asked for by name, shown once native confirms, and is a tool page", async () => {
+    const page = await import("../surface.svelte");
+    await page.init();
+    await page.open("resources");
+    expect(harness.run).toHaveBeenLastCalledWith("browser.resources");
+    expect(page.currentPage()).toBeNull();
+    harness.listener?.({ payload: "browser.resources" });
+    expect(page.currentPage()).toBe("resources");
+    expect(page.toolPage()).toBe(true);
+    page.dispose();
+  });
+});
 describe("Ask in full (T-793)", () => {
   beforeEach(() => {
     vi.resetModules();
