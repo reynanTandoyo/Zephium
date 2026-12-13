@@ -35,6 +35,12 @@ fn devtools_note(line: &str) {
     eprintln!("{line}");
 }
 
+/// Whether the view must be resumed before DevTools opens on it.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn devtools_needs_resume(suspended: Option<bool>) -> bool {
+    suspended == Some(true)
+}
+
 fn devtools_missing_line() -> &'static str {
     "page devtools: no view for the tab"
 }
@@ -365,6 +371,13 @@ impl EngineHost {
         let suspended = Some(self.dormant.contains(&id));
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let suspended = None;
+        // A sleeping view (tab sleep) is woken before its DevTools window
+        // attaches, so the window never opens on a frozen page.
+        #[cfg(target_os = "windows")]
+        if devtools_needs_resume(suspended) {
+            crate::platform::imp::resume(view);
+            devtools_note("page devtools: woke the sleeping view first");
+        }
         view.open_devtools();
         devtools_note(&devtools_opened_line(visible, suspended));
     }
@@ -382,6 +395,9 @@ mod tests {
             super::devtools_opened_line(None, Some(true)),
             "page devtools: opened (visible=unknown, suspended=true)"
         );
+        assert!(super::devtools_needs_resume(Some(true)));
+        assert!(!super::devtools_needs_resume(Some(false)));
+        assert!(!super::devtools_needs_resume(None));
         assert_eq!(
             super::devtools_missing_line(),
             "page devtools: no view for the tab"
