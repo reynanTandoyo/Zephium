@@ -802,6 +802,22 @@ fn mail_and_calendar_are_modes_that_hand_an_address_back_to_browse() {
 }
 
 #[test]
+fn resources_is_a_page_of_its_own_without_a_feature_switch() {
+    // T-837: the Resources page is a browser page, not a mode, with no switch.
+    let page = crate::BrowserPage::Resources;
+    assert!(!page.is_mode());
+    assert_eq!(page.command_id(), "browser.resources");
+    assert_eq!(page.feature(), None);
+    let (mut shell, _engine, _screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let shown = shell.handle_operation(Command::ShowBrowserPage(Some(page)));
+    assert_eq!(shown.outcome, OperationOutcome::Deferred);
+    assert_eq!(shell.active_browser_page(), Some(page));
+    shell.handle_operation(Command::ShowBrowserPage(None));
+    assert_eq!(shell.active_browser_page(), None);
+}
+
+#[test]
 fn ask_in_full_is_a_page_of_its_own_announced_by_name() {
     // T-793: Ask Zephium's full page is a browser page, not a mode, behind the AI switch.
     let page = crate::BrowserPage::Ask;

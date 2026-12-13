@@ -712,6 +712,8 @@ pub enum ToolKind {
     Downloads,
     Bookmarks,
     Time,
+    /// Fork (T-837): Zephium's own CPU, memory and GPU use.
+    Resources,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]

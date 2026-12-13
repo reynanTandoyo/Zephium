@@ -180,6 +180,9 @@ pub enum BrowserPage {
     /// Ask Zephium in full: the same chat as its side panel, on a page of its
     /// own (T-793).
     Ask,
+    /// Fork (T-837): Zephium's own CPU, memory and GPU use in full, the page
+    /// of the Resources tool.
+    Resources,
     /// The source of the tab in front. Chrome never asks for it by name: a
     /// source tab being in front is what shows it.
     Source,
@@ -202,6 +205,7 @@ impl BrowserPage {
             Self::Notes => "browser.notes",
             Self::Time => "browser.time",
             Self::Ask => "browser.ask",
+            Self::Resources => "browser.resources",
             Self::Source => "browser.source",
             Self::Pdf => "browser.pdf",
         }

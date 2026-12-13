@@ -4699,6 +4699,7 @@ fn execute_command_or(
             | "tool.downloads"
             | "tool.bookmarks"
             | "extensions.manage"
+            | "tool.resources"
     ) {
         return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
             accepted_ui_operation()
@@ -4723,6 +4724,7 @@ fn execute_command_or(
             _ => return rejected_operation(),
         };
         return app
+            "resources" => Some(zephium_app::BrowserPage::Resources),
             .try_state::<Handle>()
             .map_or_else(rejected_operation, |shell| {
                 dispatch_operation(app, &shell, Command::ShowBrowserPage(page))
@@ -7049,6 +7051,7 @@ fn build_menu(
         .item(&item("tool.downloads")?)
         .separator()
         .item(&item("browser.notes")?)
+        .item(&item("tool.resources")?)
         .item(&item("browser.tasks")?)
         .build()?;
     let help = help::build_menu(handle, &item("settings.shortcuts")?)?;
@@ -7539,6 +7542,7 @@ fn build_tools_menu(
     let history = item("tool.history")?;
     let downloads = item("tool.downloads")?;
     let bookmarks = item("tool.bookmarks")?;
+    let resources = item("tool.resources")?;
     let second = PredefinedMenuItem::separator(handle)?;
     // The panel is the quick way in; the full destination is its own entry, the
     // same shape as Show All History.
@@ -7548,8 +7552,8 @@ fn build_tools_menu(
     Menu::with_items(
         handle,
         &[
-            &notes, &tasks, &activity, &first, &history, &downloads, &bookmarks, &second,
-            &all_notes, &all_tasks, &settings,
+            &notes, &tasks, &activity, &resources, &first, &history, &downloads, &bookmarks,
+            &second, &all_notes, &all_tasks, &settings,
         ],
     )
 }
@@ -7577,6 +7581,7 @@ fn build_profile_menu(
     let downloads = item("tool.downloads")?;
     let bookmarks = item("tool.bookmarks")?;
     let extensions = MenuItemBuilder::with_id("extensions.manage", menu_text::label("Extensions…"))
+    let resources = item("tool.resources")?;
         .build(handle)?;
     let third = PredefinedMenuItem::separator(handle)?;
     let settings = item("browser.settings")?;
@@ -7594,6 +7599,7 @@ fn build_profile_menu(
         &downloads,
         &bookmarks,
         &extensions,
+        &resources,
         &third,
         &settings,
         &quit,
@@ -9918,6 +9924,7 @@ mod tests {
             "browser.notes",
             "browser.tasks",
         ] {
+            "tool.resources",
             assert_eq!(menu.matches(&format!("item(\"{id}\")")).count(), 1, "{id}");
         }
     }
