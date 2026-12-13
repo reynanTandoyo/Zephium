@@ -124,7 +124,7 @@ pub enum MediaPlayerAction {
     Next,
     /// Brings the tab to front, in its own space.
     Show,
-    /// Closes the player until the tab plays something else.
+    /// Pauses what plays and hides the player until its tab is brought to the front or plays again (T-829).
     Close,
 }
 

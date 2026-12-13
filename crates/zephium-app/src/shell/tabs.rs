@@ -303,6 +303,7 @@ impl Shell {
         self.residency.recent.retain(|r| *r != id);
         self.residency.recent.push(id);
         self.touch(id);
+        self.recall_tab_media(id);
         let panes = self
             .windows
             .focused()

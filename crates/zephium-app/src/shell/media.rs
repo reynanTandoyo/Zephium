@@ -34,6 +34,12 @@ impl Shell {
         self.follow_running(id, was_running);
     }
 
+    /// A tab came to the front: a player closed on it may come back once it
+    /// is behind again (T-829).
+    pub(super) fn recall_tab_media(&mut self, id: ItemId) {
+        self.media.recall(id);
+    }
+
     /// The tab closed, or its page went away with its media.
     pub(super) fn forget_tab_media(&mut self, id: ItemId) {
         if self.media.forget(id) {
@@ -173,8 +179,13 @@ impl Shell {
         }
         let action = match action {
             MediaPlayerAction::Close => {
+                let playing = self.media.get(id).is_some_and(|media| media.playing);
                 self.media.dismiss(id);
                 self.project_media_player();
+                // The player is hidden even if the page refuses the pause.
+                if playing {
+                    let _ = self.engine.media_action(id, MediaAction::Pause);
+                }
                 return operation_result(
                     OperationOutcome::Applied,
                     OperationReason::MutationApplied,

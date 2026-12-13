@@ -3,7 +3,8 @@
 //!
 //! The player follows the tab that most recently started playing, as long as
 //! it is not on screen, has not finished, and the person has not closed the
-//! player for what it is playing now. Nothing here is persisted.
+//! player since it last started playing or brought its tab to the front.
+//! Nothing here is persisted.
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -35,8 +36,8 @@ pub struct MediaSnapshot {
     pub can_previous: bool,
     /// The site shows its own next button the player can press (T-693).
     pub can_next: bool,
-    /// Names what is playing, so a closed player stays away until something
-    /// else plays.
+    /// Names what is playing, so a report that starts a different item counts
+    /// as a new start.
     pub item: String,
 }
 
@@ -160,7 +161,8 @@ struct TabMedia {
     at: Instant,
     /// When it last started playing; zero until it has.
     started: u64,
-    /// The item the person closed the player on.
+    /// The item the person closed the player on; held until the tab starts
+    /// playing again or is brought to the front.
     dismissed: Option<String>,
 }
 
@@ -198,12 +200,7 @@ impl MediaPlayers {
             *clock += 1;
             entry.started = *clock;
         }
-        if snapshot.playing
-            && entry
-                .dismissed
-                .as_ref()
-                .is_some_and(|item| *item != snapshot.item)
-        {
+        if resumed {
             entry.dismissed = None;
         }
         let changed = fresh || resumed || entry.snapshot != snapshot;
@@ -226,6 +223,14 @@ impl MediaPlayers {
         let changed = tab.dismissed != item;
         tab.dismissed = item;
         changed
+    }
+
+    /// The person brought this tab to the front: a player they closed on it
+    /// comes back.
+    pub fn recall(&mut self, id: ItemId) -> bool {
+        self.tabs
+            .get_mut(&id)
+            .is_some_and(|tab| tab.dismissed.take().is_some())
     }
 
     /// The tab the player shows: the most recent to start playing among those
@@ -387,7 +392,7 @@ mod tests {
     }
 
     #[test]
-    fn closing_the_player_holds_until_something_new_plays() {
+    fn closing_the_player_holds_until_the_tab_plays_again_or_is_recalled() {
         let a = ItemId::generate();
         let mut players = MediaPlayers::default();
         players.observe(a, Some(media("1", true)), Instant::now());
@@ -395,12 +400,18 @@ mod tests {
         assert!(!players.dismiss(a));
         assert_eq!(shown(&players, &[]), None);
         players.observe(a, Some(media("1", false)), Instant::now());
+        assert_eq!(shown(&players, &[]), None);
+        // Playing again brings it back.
+        players.observe(a, Some(media("1", true)), Instant::now());
+        assert_eq!(shown(&players, &[]), Some(a));
+        // An unchanged playing report is not a new start.
+        assert!(players.dismiss(a));
         players.observe(a, Some(media("1", true)), Instant::now());
         assert_eq!(shown(&players, &[]), None);
-        // A new item that is only loaded, not yet playing, stays away too.
-        players.observe(a, Some(media("2", false)), Instant::now());
+        players.observe(a, Some(media("1", false)), Instant::now());
         assert_eq!(shown(&players, &[]), None);
-        players.observe(a, Some(media("2", true)), Instant::now());
+        assert!(players.recall(a));
+        assert!(!players.recall(a));
         assert_eq!(shown(&players, &[]), Some(a));
     }
 

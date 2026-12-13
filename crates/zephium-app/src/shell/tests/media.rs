@@ -116,18 +116,36 @@ fn the_player_follows_its_page_and_goes_when_the_media_or_the_tab_does() {
 }
 
 #[test]
-fn closing_the_player_holds_until_the_tab_plays_something_else() {
-    let (mut shell, _engine, screen, item) = ready();
+fn closing_the_player_pauses_it_and_it_comes_back_when_played_or_visited() {
+    let (mut shell, engine, screen, item) = ready();
     report(&mut shell, item, Some(media("1", true)));
-    behind(&mut shell, &screen);
+    let front = behind(&mut shell, &screen);
     let closed = shell.operation_media_player(item, MediaPlayerAction::Close);
     assert_eq!(closed.outcome, OperationOutcome::Applied);
     assert_eq!(player(&shell), None);
+    assert!(engine.calls().contains(&format!("media {item} Pause")));
     report(&mut shell, item, Some(media("1", false)));
-    report(&mut shell, item, Some(media("1", true)));
     assert_eq!(player(&shell), None);
-    report(&mut shell, item, Some(media("2", true)));
-    assert!(player(&shell).is_some());
+    report(&mut shell, item, Some(media("1", true)));
+    assert!(player(&shell).is_some(), "playing again brings it back");
+    shell.operation_media_player(item, MediaPlayerAction::Close);
+    assert_eq!(player(&shell), None);
+    report(&mut shell, item, Some(media("1", false)));
+    shell.handle(Command::Activate(item));
+    assert_eq!(player(&shell), None, "its own tab is in front");
+    shell.handle(Command::Activate(front));
+    assert!(!player(&shell).expect("visiting brought it back").playing);
+}
+
+#[test]
+fn closing_a_paused_player_sends_no_pause() {
+    let (mut shell, engine, screen, item) = ready();
+    report(&mut shell, item, Some(media("1", true)));
+    report(&mut shell, item, Some(media("1", false)));
+    behind(&mut shell, &screen);
+    shell.operation_media_player(item, MediaPlayerAction::Close);
+    assert_eq!(player(&shell), None);
+    assert!(!engine.calls().contains(&format!("media {item} Pause")));
 }
 
 #[test]
