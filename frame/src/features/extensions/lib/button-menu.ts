@@ -1,3 +1,9 @@
+import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
+import PinIcon from "@hugeicons/core-free-icons/PinIcon";
+import PinOffIcon from "@hugeicons/core-free-icons/PinOffIcon";
+import PuzzleIcon from "@hugeicons/core-free-icons/PuzzleIcon";
+import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
+import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 import {
   commands,
   type ExtensionActionView,
@@ -9,6 +15,7 @@ import { extensions, isPasswordManager } from "$domain/extensions";
 import { webext } from "$domain/webext";
 import { IS_MAC } from "$shared/platform";
 import * as m from "$shared/i18n/messages";
+import type { MenuAction, MenuEntry } from "$shared/ui/Menu";
 
 /** How native names a choice made in the menu, followed by `<choice>:<install>`. */
 const CHOSEN = "extension.menu=";
@@ -99,6 +106,71 @@ function buttonMenuEntries(
 }
 
 /**
+ * Builds the shared DOM context menu for an extension's toolbar button on
+ * Windows, where the frame owns the whole menu. Sets `menuSite` so choosing
+ * "Use on this site" acts on the page that was in front when the menu opened.
+ */
+export function buttonMenu(
+  action: ExtensionActionView,
+  site: string | null = null,
+): { label: string; actions: MenuAction[]; entries: MenuEntry[] } | null {
+  const extension = webext.byInstall(action.runtime.install_id);
+  if (!extension) return null;
+  menuSite = site;
+  const raw = buttonMenuEntries(extension, webext.pinnedCount() < webext.MAX_PINNED, site);
+  const actions: MenuAction[] = [];
+  const entries: MenuEntry[] = [];
+  for (const entry of raw) {
+    if (entry.kind !== "item") continue;
+    const disabled = !entry.enabled;
+    switch (entry.choice) {
+      case "pin":
+        actions.push({ id: "pin", label: entry.label, icon: PinIcon, disabled });
+        break;
+      case "unpin":
+        actions.push({ id: "unpin", label: entry.label, icon: PinOffIcon, disabled });
+        break;
+      case "options":
+        actions.push({ id: "options", label: entry.label, icon: Settings01Icon, disabled });
+        break;
+      case "remove":
+        actions.push({
+          id: "remove",
+          label: entry.label,
+          icon: Delete02Icon,
+          danger: true,
+          disabled,
+        });
+        break;
+      case "use_here":
+        entries.push({
+          kind: "item",
+          id: "use_here",
+          label: entry.label,
+          icon: Tick02Icon,
+          checked: Boolean(entry.checked),
+          disabled,
+        });
+        break;
+      case "manage":
+        entries.push({
+          kind: "item",
+          id: "manage",
+          label: entry.label,
+          icon: PuzzleIcon,
+          disabled,
+        });
+        break;
+    }
+  }
+  return {
+    label: action.label || extension.name || m.webext_action(),
+    actions,
+    entries,
+  };
+}
+
+/**
  * A right click on an extension's toolbar button, pinned or in the tray. `site`
  * is the host of the page in front, given by the pinned buttons only.
  */
@@ -137,18 +209,20 @@ export function buttonMenuChoice(
 }
 
 /**
- * Acts on a choice from an extension's button menu. Returns whether
- * `command` was one; an extension gone since the menu opened is left alone.
+ * Acts on a choice from an extension's button menu. An extension gone since
+ * the menu opened is left alone.
  */
-export function chooseFromButtonMenu(command: string, openExtensions: () => void): boolean {
-  const chosen = buttonMenuChoice(command);
-  if (!chosen) return false;
-  const extension = webext.byInstall(chosen.install);
-  if (!extension) return true;
-  switch (chosen.choice) {
+export function actOnButtonChoice(
+  choice: ExtensionButtonChoice,
+  install: string,
+  openExtensions: () => void,
+): void {
+  const extension = webext.byInstall(install);
+  if (!extension) return;
+  switch (choice) {
     case "pin":
     case "unpin":
-      void webext.setPinned(extension.id, chosen.choice === "pin");
+      void webext.setPinned(extension.id, choice === "pin");
       break;
     case "options":
       void webext.openOptions(extension.id);
@@ -165,5 +239,15 @@ export function chooseFromButtonMenu(command: string, openExtensions: () => void
       openExtensions();
       break;
   }
+}
+
+/**
+ * Acts on a choice relayed from a native extension button menu. Returns
+ * whether `command` was one.
+ */
+export function chooseFromButtonMenu(command: string, openExtensions: () => void): boolean {
+  const chosen = buttonMenuChoice(command);
+  if (!chosen) return false;
+  actOnButtonChoice(chosen.choice, chosen.install, openExtensions);
   return true;
 }

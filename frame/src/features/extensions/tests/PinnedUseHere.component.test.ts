@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
 import { webext } from "$domain/webext";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import * as m from "$shared/i18n/messages";
 import PinnedExtensions from "../components/PinnedExtensions.svelte";
-import { chooseFromButtonMenu } from "../lib/button-menu";
 
 // "Use on this site" on a pinned password manager's button menu (T-487). The
 // real webext domain runs; only the native commands and the page are mocked.
@@ -24,11 +23,15 @@ const native = vi.hoisted(() => ({
   setPinned: vi.fn(),
   popup: vi.fn(),
   invoke: vi.fn(),
+  openSurface: vi.fn(),
   actions: [] as unknown[],
   activeUrl: null as string | null,
 }));
 
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
+vi.mock("$domain/surface", () => ({
+  surface: { open: native.openSurface },
+}));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
@@ -50,6 +53,7 @@ vi.mock("$domain/tabs", () => ({
 // this module back, so the mock would load itself.
 vi.mock("$domain/extensions", () => ({
   isPasswordManager: (id: string) => id === BITWARDEN || id === KEE,
+  isVpnExtension: () => false,
   extensions: {
     activeActions: () => native.actions,
     isInvoking: () => false,
@@ -151,14 +155,9 @@ function insideRow(snapshot: ReturnType<typeof stage>): boolean {
   );
 }
 
-// The entries of the menu opened last; the native menu draws them.
-function lastEntries(): Array<Record<string, unknown>> {
-  return (native.popup.mock.lastCall?.[1] ?? []) as Array<Record<string, unknown>>;
-}
-
-function useHere(entries: Array<Record<string, unknown>>) {
-  return entries.find((entry) => entry.choice === "use_here");
-}
+const menuOf = (name: string) => page.getByRole("menu", { name });
+const useHereItem = () =>
+  page.getByRole("menuitemcheckbox", { name: m.extensions_use_here(), exact: true });
 
 test("a pinned manager offers Use on this site for the page, the row keeps its place, and the choice is saved for the page's host", async () => {
   const screen = await render(PinnedExtensions);
@@ -166,16 +165,14 @@ test("a pinned manager offers Use on this site for the page, the row keeps its p
   const bitwardenButton = screen.getByRole("button", { name: "Bitwarden" });
 
   await userEvent.click(bitwardenButton, { button: "right" });
-  expect(native.popup).toHaveBeenCalledOnce();
+  await expect.element(menuOf("Bitwarden")).toBeVisible();
+  expect(native.popup).not.toHaveBeenCalled();
   expect(stage()).toEqual(before);
-  expect(useHere(lastEntries())).toEqual({
-    kind: "item",
-    choice: "use_here",
-    label: m.extensions_use_here(),
-    enabled: true,
-  });
+  await expect.element(useHereItem()).toBeVisible();
+  await expect.element(useHereItem()).toHaveAttribute("aria-checked", "false");
+  await expect.element(useHereItem()).not.toHaveAttribute("aria-disabled", "true");
 
-  expect(chooseFromButtonMenu("extension.menu=use_here:install-bw", vi.fn())).toBe(true);
+  await useHereItem().click();
   await vi.waitFor(() => expect(native.setPrefs).toHaveBeenCalledOnce());
   expect(native.setPrefs).toHaveBeenLastCalledWith({
     managers: [BITWARDEN, KEE],
@@ -184,22 +181,31 @@ test("a pinned manager offers Use on this site for the page, the row keeps its p
   });
   expect(stage()).toEqual(before);
 
-  // Once chosen, the row says so by being disabled.
+  // Once chosen, the row says so by being checked and disabled.
   await userEvent.click(bitwardenButton, { button: "right" });
-  expect(useHere(lastEntries())).toMatchObject({ choice: "use_here", enabled: false });
+  await expect.element(menuOf("Bitwarden")).toBeVisible();
+  await expect.element(useHereItem()).toHaveAttribute("aria-checked", "true");
+  await expect.element(useHereItem()).toHaveAttribute("aria-disabled", "true");
   expect(stage()).toEqual(before);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(menuOf("Bitwarden")).not.toBeInTheDocument();
 });
 
 test("Use on this site is left out for an extension that is not a password manager, and with one manager installed", async () => {
   const screen = await render(PinnedExtensions);
 
   await userEvent.click(screen.getByRole("button", { name: "Ad blocker" }), { button: "right" });
-  expect(useHere(lastEntries())).toBeUndefined();
+  await expect.element(menuOf("Ad blocker")).toBeVisible();
+  await expect.element(useHereItem()).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(menuOf("Ad blocker")).not.toBeInTheDocument();
 
   native.list.mockResolvedValue({ status: "ok", data: [bitwarden, other] });
   await webext.refresh();
   await userEvent.click(screen.getByRole("button", { name: "Bitwarden" }), { button: "right" });
-  expect(useHere(lastEntries())).toBeUndefined();
+  await expect.element(menuOf("Bitwarden")).toBeVisible();
+  await expect.element(useHereItem()).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
 
   expect(native.setPrefs).not.toHaveBeenCalled();
 });
@@ -214,8 +220,11 @@ test("the pinned buttons keep their rectangles in light and dark themes, and und
     document.documentElement.dataset.theme = theme;
     expect(stage()).toEqual(baseline);
     await userEvent.click(bitwardenButton, { button: "right" });
+    await expect.element(menuOf("Bitwarden")).toBeVisible();
     expect(stage()).toEqual(baseline);
-    expect(useHere(lastEntries())?.label).toBe(m.extensions_use_here());
+    await expect.element(useHereItem()).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(menuOf("Bitwarden")).not.toBeInTheDocument();
   }
 
   for (const locale of ["de", "ru"]) {
@@ -224,13 +233,16 @@ test("the pinned buttons keep their rectangles in light and dark themes, and und
     expect(m.extensions_use_here()).not.toBe("Use on this site");
     expect(stage()).toEqual(baseline);
     await userEvent.click(bitwardenButton, { button: "right" });
-    expect(useHere(lastEntries())?.label).toBe(m.extensions_use_here());
+    await expect.element(menuOf("Bitwarden")).toBeVisible();
+    await expect.element(useHereItem()).toBeVisible();
     expect(stage()).toEqual(baseline);
     expect(insideRow(stage())).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(menuOf("Bitwarden")).not.toBeInTheDocument();
   }
 });
 
-test("the keyboard reaches a pinned manager, Enter and Space act on it, and the menu key opens the same menu with focus kept on the button", async () => {
+test("the keyboard reaches a pinned manager, Enter and Space act on it, and the menu key opens the same menu and returns focus on Escape", async () => {
   const screen = await render(PinnedExtensions);
   const bitwardenButton = screen.getByRole("button", { name: "Bitwarden" });
   bitwardenButton.element().focus({ focusVisible: true } as FocusOptions);
@@ -251,10 +263,23 @@ test("the keyboard reaches a pinned manager, Enter and Space act on it, and the 
   bitwardenButton
     .element()
     .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-  expect(useHere(lastEntries())).toMatchObject({ choice: "use_here", enabled: true });
-  // The native menu takes no DOM focus, so the button keeps it and its ring.
+  await expect.element(menuOf("Bitwarden")).toBeVisible();
+  await expect.element(useHereItem()).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(menuOf("Bitwarden")).not.toBeInTheDocument();
   await expect.element(bitwardenButton).toHaveFocus();
-  expect(getComputedStyle(bitwardenButton.element()).outlineStyle).toBe("solid");
+});
+
+test("Remove in the quick row requests removal confirmation and opens the Extensions page", async () => {
+  const screen = await render(PinnedExtensions);
+
+  await userEvent.click(screen.getByRole("button", { name: "Bitwarden" }), { button: "right" });
+  await expect.element(menuOf("Bitwarden")).toBeVisible();
+  await page.getByRole("menuitem", { name: `${m.webext_remove()}…`, exact: true }).click();
+
+  expect(webext.isRemovalRequested(BITWARDEN)).toBe(true);
+  expect(native.openSurface).toHaveBeenCalledWith("extensions");
+  webext.settleRemovalRequest();
 });
 
 // Last on purpose: the domain keeps "unavailable" for the rest of the page. Every
@@ -270,6 +295,7 @@ test("a desktop that answers the choice as unavailable hides Use on this site", 
   expect(webext.managerChoiceAvailable()).toBe(false);
 
   await userEvent.click(screen.getByRole("button", { name: "Bitwarden" }), { button: "right" });
-  expect(native.popup).toHaveBeenCalledOnce();
-  expect(useHere(lastEntries())).toBeUndefined();
+  await expect.element(menuOf("Bitwarden")).toBeVisible();
+  expect(native.popup).not.toHaveBeenCalled();
+  await expect.element(useHereItem()).not.toBeInTheDocument();
 });
