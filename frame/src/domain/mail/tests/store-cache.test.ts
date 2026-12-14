@@ -35,6 +35,14 @@ test("release then hold keeps the store alive past 15 minutes", () => {
   expect(mailStoreFor("p1")).toBe(store);
 });
 
+test("release immediately releases message bodies while keeping the store alive", () => {
+  const store = mailStoreFor("p1");
+  const releaseBodies = vi.spyOn(store, "releaseBodies");
+  releaseMailStore("p1");
+  expect(releaseBodies).toHaveBeenCalledTimes(1);
+  expect(mailStoreFor("p1")).toBe(store);
+});
+
 test("release disposes and removes the store after 15 minutes", () => {
   const store = mailStoreFor("p1");
   const dispose = vi.spyOn(store, "dispose");
