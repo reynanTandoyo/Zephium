@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import type { CalendarAccountV1, CalendarV1 } from "$shared/ipc/bindings";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import * as m from "$shared/i18n/messages";
+import { remembered } from "$domain/remembered";
 import { calendar, noRecurrence, type EventForm } from "$domain/calendar";
 import CalendarPage from "../components/CalendarPage.svelte";
 import EventEditor from "../components/EventEditor.svelte";
@@ -261,14 +262,14 @@ describe("CalendarPage default calendar", () => {
   const STORAGE_KEY = "zephium.calendar.last.v1";
 
   beforeEach(() => {
-    localStorage.removeItem(STORAGE_KEY);
+    remembered.remove(STORAGE_KEY);
     create.mockClear();
     calendar.setView("week");
     calendar.setAnchor(new Date(2026, 5, 10));
   });
 
   afterEach(() => {
-    localStorage.removeItem(STORAGE_KEY);
+    remembered.remove(STORAGE_KEY);
     calendar.dispose();
   });
 
@@ -361,7 +362,7 @@ describe("CalendarPage default calendar", () => {
   });
 
   it("forgets a remembered calendar that is no longer writable", async () => {
-    localStorage.setItem(
+    remembered.set(
       STORAGE_KEY,
       JSON.stringify({ lastAccount: "a-work", byAccount: { "a-work": "work-holidays" } }),
     );

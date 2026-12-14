@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "$styles/global.css";
-import { folderFold, MailStore } from "$domain/mail";
+import { remembered } from "$domain/remembered";
+import { MailStore } from "$domain/mail";
 import type { MailFolderV1 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
 import { applyLanguage } from "$shared/lib/locale.svelte";
@@ -16,8 +17,8 @@ vi.mock("$shared/ipc/bindings", async () => {
 });
 
 afterEach(async () => {
-  folderFold.collapsed.clear();
-  folderFold.labelsOpen.clear();
+  remembered.remove("zephium.mail.folders.v1");
+  remembered.remove("zephium.mail.labels.v1");
   native.messages.mockReset();
   await applyLanguage("en");
   delete document.documentElement.dataset.theme;

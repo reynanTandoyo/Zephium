@@ -5,6 +5,7 @@ import { page } from "vitest/browser";
 import type { ItemsChanged, SidebarNodeView } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { revision, spaceFixture, tabFixture } from "$shared/testing/fixtures";
+import { remembered } from "$domain/remembered";
 import { tabs } from "$domain/tabs";
 import { surface } from "$domain/surface";
 import { uiCommands } from "$domain/ui-commands";
@@ -49,7 +50,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 });
 
 const DOCK_FOLD_KEY = "zephium.rail.dock-fold.v1";
-const stored = () => globalThis.localStorage.getItem(DOCK_FOLD_KEY);
+const stored = () => remembered.get(DOCK_FOLD_KEY);
 
 let projection = 100;
 function project() {
@@ -117,7 +118,7 @@ afterEach(async () => {
   surface.dispose();
   tabs.dispose();
   uiCommands.dispose();
-  globalThis.localStorage.removeItem(DOCK_FOLD_KEY);
+  remembered.remove(DOCK_FOLD_KEY);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });

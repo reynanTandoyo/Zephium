@@ -2,6 +2,7 @@ import "$styles/global.css";
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
+import { remembered } from "$domain/remembered";
 import { disposeAllMailStores, mailSidebar, MAIL_SIDEBAR_KEY } from "$domain/mail";
 import MailPage from "../components/MailPage.svelte";
 
@@ -44,7 +45,7 @@ test("Fold shrinks the folder column to an icon rail, keeps the choice, and Show
   expect(width(side)).toBeLessThan(fullSide);
   expect(width(side)).toBeLessThanOrEqual(56);
   expect(width(list)).toBe(listWidth);
-  expect(globalThis.localStorage.getItem(MAIL_SIDEBAR_KEY)).toBe("compact");
+  expect(remembered.get(MAIL_SIDEBAR_KEY)).toBe("compact");
   expect(screen.container.querySelector("nav.tree")).toBeNull();
 
   // The rail still reaches the role folders.
@@ -54,5 +55,5 @@ test("Fold shrinks the folder column to an icon rail, keeps the choice, and Show
   await page.getByRole("button", { name: "Show the folder list" }).click();
   await expect.element(page.getByRole("navigation", { name: "Folders" })).toBeVisible();
   expect(width(side)).toBe(fullSide);
-  expect(globalThis.localStorage.getItem(MAIL_SIDEBAR_KEY)).toBe("full");
+  expect(remembered.get(MAIL_SIDEBAR_KEY)).toBe("full");
 });

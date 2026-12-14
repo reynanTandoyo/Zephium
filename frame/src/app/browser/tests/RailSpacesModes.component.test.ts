@@ -5,6 +5,7 @@ import { page } from "vitest/browser";
 import type { ItemsChanged, SidebarNodeView } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { revision, spaceFixture, tabFixture } from "$shared/testing/fixtures";
+import { remembered } from "$domain/remembered";
 import { tabs } from "$domain/tabs";
 import { surface } from "$domain/surface";
 import { uiCommands } from "$domain/ui-commands";
@@ -74,7 +75,7 @@ function project(space = "home", ids = ["a", "b"]) {
 // The store is private to the tabs feature and lives as long as the module, so
 // the tests fold it through the menu and unfold it the same way.
 const RAIL_TABS_FOLD_KEY = "zephium.rail.tabs-fold.v1";
-const folded = () => globalThis.localStorage.getItem(RAIL_TABS_FOLD_KEY) === "folded";
+const folded = () => remembered.get(RAIL_TABS_FOLD_KEY) === "folded";
 
 const railIds = (root: ParentNode) =>
   [...root.querySelectorAll<HTMLElement>(".rail-list [data-zephium-tab-id]")].map(
@@ -119,7 +120,7 @@ afterEach(async () => {
   surface.dispose();
   tabs.dispose();
   uiCommands.dispose();
-  globalThis.localStorage.removeItem(RAIL_TABS_FOLD_KEY);
+  remembered.remove(RAIL_TABS_FOLD_KEY);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -159,7 +160,7 @@ test.each([
     await screen.getByRole("menuitem", { name: "Hide tabs" }).click();
     expect(getComputedStyle(stage).visibility).toBe("hidden");
     expect(box(dock)).toEqual(dockBox);
-    expect(globalThis.localStorage.getItem(RAIL_TABS_FOLD_KEY)).toBe("folded");
+    expect(remembered.get(RAIL_TABS_FOLD_KEY)).toBe("folded");
   },
 );
 
