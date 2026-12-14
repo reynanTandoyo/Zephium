@@ -105,6 +105,7 @@
   const store = profileId === null ? new MailStore() : keptMailStore(profileId);
   let searchField = $state<HTMLInputElement | undefined>();
   let list = $state<ReturnType<typeof MessageList> | undefined>();
+  let reading = $state<ReturnType<typeof ReadingPane> | undefined>();
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   // The search filter (T-746): a button inside the right end of the search
   // bar and the panel it opens under the bar.
@@ -328,15 +329,16 @@
     store.view = "mail";
   }
 
-  function openThread(thread: MailThread) {
-    const row = thread.latest;
+  function openThread(thread: MailThread, selectedRow?: MailRow) {
+    const row = selectedRow ?? thread.latest;
     // A draft opens to be written on, saved again or sent (T-743).
     if (store.isDrafts(row.account, row.folder)) {
       void store.resumeDraft(row);
       return;
     }
-    void store.openRow(row);
+    if (store.open?.row.key !== row.key) void store.openRow(row);
     store.closeCompose();
+    if (selectedRow) reading?.scrollToMessage(row.key);
   }
 
   /** Opens the neighbour of the open conversation, or the first one. */
@@ -1378,7 +1380,7 @@
             onpopout={() => void popOutCompose()}
           />
         {:else}
-          <ReadingPane {store} onpopout={() => void popOutMessage()} />
+          <ReadingPane {store} bind:this={reading} onpopout={() => void popOutMessage()} />
         {/if}
       </div>
     </div>

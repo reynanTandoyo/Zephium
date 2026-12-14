@@ -334,6 +334,18 @@
     });
   });
 
+  /** Scrolls the reading pane to a specific message's card (T-942). */
+  export function scrollToMessage(key: string) {
+    placedFor = key;
+    void tick().then(() => {
+      const scroller = pane;
+      if (!scroller) return;
+      const card = scroller.querySelector<HTMLElement>(`[data-message-key="${CSS.escape(key)}"]`);
+      if (!card) return;
+      scroller.scrollTop = Math.max(0, card.offsetTop - CARD_GAP);
+    });
+  }
+
   function loadImages() {
     if (rendered) void store.loadRemoteImages(rendered.remoteUrls);
   }
@@ -457,7 +469,7 @@
 {#snippet peekCard(row: MailRow)}
   {@const isOpen = expanded[row.key] ?? false}
   {@const peek = peeks[row.key]}
-  <li class="card" data-print-skip data-expanded={isOpen || undefined}>
+  <li class="card" data-print-skip data-message-key={row.key} data-expanded={isOpen || undefined}>
     <button type="button" class="head" aria-expanded={isOpen} onclick={() => void toggleCard(row)}>
       {@render headParts(
         row.message,
@@ -605,7 +617,7 @@
 {/snippet}
 
 {#snippet openCard(row: MailRow, message: MailMessageV1)}
-  <li class="card" data-open-card aria-current="true">
+  <li class="card" data-open-card data-message-key={row.key} aria-current="true">
     <div class="head">
       {@render headParts(message, senderAddress(message), formatStamp(message.date))}
     </div>
