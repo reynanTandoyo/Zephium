@@ -2950,6 +2950,59 @@ impl PageAssist {
         self.styles(tab)
     }
 
+    /// Returns `(profile, site, enabled)` for a reserved style `id` on `tab`'s site.
+    pub fn tab_site_style(&self, tab: &str, id: &str) -> Option<(ProfileId, String, bool)> {
+        let (profile, site) = self.tab_site(tab)?;
+        let enabled = self
+            .styles_of(&profile)
+            .iter()
+            .any(|style| style.site == site && style.id == id && style.enabled);
+        Some((profile, site, enabled))
+    }
+
+    /// Upserts (or removes when `css` is `None`) a reserved site style by `id`
+    /// for `tab`'s site, validating through `zephium_page_assist::css`.
+    pub fn upsert_reserved_style(
+        &self,
+        tab: &str,
+        id: &str,
+        summary: &str,
+        css: Option<&str>,
+    ) -> Option<(ProfileId, String)> {
+        let (profile, site) = self.tab_site(tab)?;
+        let validated = match css {
+            Some(raw) => Some(zephium_page_assist::css::validate(raw).ok()?.css),
+            None => None,
+        };
+        let _ = self.change_styles(&profile, &site, |styles| match validated {
+            Some(css) => {
+                if let Some(existing) = styles
+                    .iter_mut()
+                    .find(|style| style.id == id && style.site == site)
+                {
+                    existing.summary = summary.to_owned();
+                    existing.css = css;
+                    existing.enabled = true;
+                } else {
+                    styles.push(StoredStyle {
+                        id: id.to_owned(),
+                        site: site.clone(),
+                        summary: summary.to_owned(),
+                        css,
+                        enabled: true,
+                    });
+                }
+                true
+            }
+            None => {
+                let before = styles.len();
+                styles.retain(|style| !(style.id == id && style.site == site));
+                styles.len() != before
+            }
+        });
+        Some((profile, site))
+    }
+
     fn set_style(&self, profile: &ProfileId, site: &str, id: &str, enabled: Option<bool>) -> bool {
         self.change_styles(profile, site, |styles| {
             let Some(index) = styles

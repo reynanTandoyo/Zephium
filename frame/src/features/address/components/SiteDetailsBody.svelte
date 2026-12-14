@@ -15,6 +15,7 @@
   import type { Component } from "svelte";
   import type { SitePage } from "../lib/address-model";
   import { qrRequest } from "../lib/qr-request.svelte";
+  import SiteBoost from "./SiteBoost.svelte";
   import SiteMediaDevices from "./SiteMediaDevices.svelte";
   import SitePermissions from "./SitePermissions.svelte";
 
@@ -85,6 +86,10 @@
 
   {#if site && !page.privateWindow && Manager}
     <Manager host={site.host} />
+  {/if}
+
+  {#if site && !page.privateWindow}
+    <SiteBoost {open} zoom={page.zoom} standardZoom={page.standardZoom} />
   {/if}
 
   {#if site}

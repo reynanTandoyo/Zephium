@@ -75,6 +75,14 @@ export function chromeMenu(ctx: ChromeMenuContext): {
       hint: ctx.keys("page.qr"),
       disabled: !ctx.page,
     },
+    {
+      kind: "item",
+      id: "page.reader",
+      label: m.reader_title(),
+      icon: BookOpen01Icon,
+      hint: ctx.keys("page.reader"),
+      disabled: !ctx.page,
+    },
     { kind: "separator" },
     {
       kind: "item",
