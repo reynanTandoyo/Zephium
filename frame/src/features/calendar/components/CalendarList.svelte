@@ -12,12 +12,19 @@
   import IconButton from "$shared/ui/IconButton";
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
+  import {
+    ContextMenu,
+    contextMenuTrigger,
+    type MenuAction,
+    type MenuEntry,
+  } from "$shared/ui/Menu";
   import { tooltip } from "$shared/ui/Tooltip";
   import { calendar, calendarFold } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
-  import type { CalendarAccountV1 } from "$shared/ipc/bindings";
+  import type { CalendarAccountV1, CalendarV1 } from "$shared/ipc/bindings";
   import { SignInAgain, type RetryResult } from "$features/accounts";
   import { faultText, safeColor } from "../lib/format";
+  import { calendarMenu } from "../lib/menus";
 
   let {
     onlook,
@@ -65,6 +72,52 @@
       box.checked = !visible;
     }
   }
+
+  let contextMenu = $state<ContextMenu | null>(null);
+  let contextEntry = $state<CalendarV1 | null>(null);
+  let contextLabel = $state("");
+  let contextActions = $state<MenuAction[]>([]);
+  let contextEntries = $state<MenuEntry[]>([]);
+
+  function openCalendarMenu(event: MouseEvent | KeyboardEvent, entry: CalendarV1) {
+    contextEntry = entry;
+    const built = calendarMenu({
+      visible: entry.visible,
+      others: calendar.calendars().length > 1,
+    });
+    contextLabel = entry.name;
+    contextActions = built.actions;
+    contextEntries = built.entries;
+    contextMenu?.open(event);
+  }
+
+  async function showOnly(targetId: string) {
+    fault = null;
+    for (const entry of calendar.calendars()) {
+      const want = entry.id === targetId;
+      if (entry.visible === want) continue;
+      const result = await calendar.setVisible(entry.id, want);
+      if (!result.ok) {
+        fault = result.error;
+        return;
+      }
+    }
+  }
+
+  async function toggleFromMenu(entry: CalendarV1) {
+    fault = null;
+    const result = await calendar.setVisible(entry.id, !entry.visible);
+    if (!result.ok) fault = result.error;
+  }
+
+  function contextChose(id: string) {
+    const entry = contextEntry;
+    if (!entry) return;
+    if (id === "only") void showOnly(entry.id);
+    else if (id === "toggle") void toggleFromMenu(entry);
+    else if (id === "look") onlook?.(entry.id);
+    else if (id === "sync") void calendar.sync();
+  }
 </script>
 
 <section class="calendars" aria-label={m.calendar_calendars()}>
@@ -106,7 +159,11 @@
       {/if}
       <ul id={listId(group.account.id)} hidden={collapsed}>
         {#each group.calendars as entry (entry.id)}
-          <li style:--calendar-color={safeColor(entry.color)} data-calendar-id={entry.id}>
+          <li
+            style:--calendar-color={safeColor(entry.color)}
+            data-calendar-id={entry.id}
+            use:contextMenuTrigger={(event) => openCalendarMenu(event, entry)}
+          >
             <label>
               <input
                 type="checkbox"
@@ -139,6 +196,13 @@
     </div>
   {/each}
   {#if fault}<p class="error" role="alert">{faultText(fault)}</p>{/if}
+  <ContextMenu
+    bind:this={contextMenu}
+    label={contextLabel}
+    actions={contextActions}
+    entries={contextEntries}
+    onselect={contextChose}
+  />
 </section>
 
 <style>

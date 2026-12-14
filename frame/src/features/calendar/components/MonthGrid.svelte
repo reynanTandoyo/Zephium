@@ -7,6 +7,7 @@
   import { onMount } from "svelte";
   import * as m from "$shared/i18n/messages";
   import {
+    addDays,
     dayKey,
     dayNumber,
     editPolicy,
@@ -15,6 +16,8 @@
     sameDay,
     type PlacedEvent,
   } from "$domain/calendar";
+  import { contextMenuTrigger } from "$shared/ui/Menu";
+  import type { CalendarContextTarget } from "../lib/menus";
   import { DRAG_SLOP, dayUnder } from "../lib/drag";
   import {
     dayOfMonth,
@@ -37,6 +40,7 @@
     oncreate,
     onmove,
     onopenday,
+    oncontext,
   }: {
     days: readonly Date[];
     /** Any date in the month shown; days outside it are dimmed. */
@@ -49,6 +53,8 @@
     oncreate: (day: Date) => void;
     onmove: (event: PlacedEvent, start: Date) => void;
     onopenday: (day: Date) => void;
+    /** Right-click or context menu key on an event bar or empty day cell (T-905). */
+    oncontext?: (target: CalendarContextTarget, point: MouseEvent | KeyboardEvent) => void;
   } = $props();
 
   const LANES = 3;
@@ -155,6 +161,12 @@
             onclick={(event) => {
               if (writable && event.target === event.currentTarget) oncreate(day);
             }}
+            oncontextmenu={(event) => {
+              if (!oncontext || (event.target as HTMLElement).closest(".bar, .number, .more"))
+                return;
+              event.preventDefault();
+              oncontext({ kind: "slot", start: day, end: addDays(day, 1), allDay: true }, event);
+            }}
           >
             <button
               type="button"
@@ -191,6 +203,7 @@
               event.occurrence.summary || m.calendar_untitled(),
               event.occurrence.kind,
             )}, {eventWhen(event)}"
+            use:contextMenuTrigger={(e) => oncontext?.({ kind: "event", event }, e)}
             onpointerdown={(pointer) => down(pointer, event, week.row)}
             onpointermove={drag}
             onpointerup={up}

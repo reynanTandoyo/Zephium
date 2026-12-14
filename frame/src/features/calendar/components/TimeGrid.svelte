@@ -48,6 +48,8 @@
   } from "../lib/format";
   import { holidayName, isRedDay } from "../lib/holidays.svelte";
   import { formatZoneHour, zoneShortName } from "$domain/time";
+  import { contextMenuTrigger } from "$shared/ui/Menu";
+  import type { CalendarContextTarget } from "../lib/menus";
 
   let {
     days,
@@ -60,6 +62,7 @@
     onmove,
     onplaceholder,
     ontaskdrop,
+    oncontext,
     secondZone = "",
   }: {
     days: readonly Date[];
@@ -76,6 +79,8 @@
     onplaceholder?: (start: Date, end: Date) => void;
     /** A task from the Tasks drawer was dropped on a slot (T-724). */
     ontaskdrop?: (task: DraggedTask, start: Date) => void;
+    /** Right-click or context menu key on an event or empty slot (T-904). */
+    oncontext?: (target: CalendarContextTarget, point: MouseEvent | KeyboardEvent) => void;
     /** Another IANA zone whose hours are shown beside the grid's own (T-722); empty for none. */
     secondZone?: string;
   } = $props();
@@ -470,7 +475,17 @@
       <div class="gutter"></div>
       <div class="banner-area" bind:this={bannerArea}>
         {#each days as day, index (dayKey(day))}
-          <div class="banner-column" data-day={dayKey(day)} style:grid-column={index + 1}></div>
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="banner-column"
+            data-day={dayKey(day)}
+            style:grid-column={index + 1}
+            oncontextmenu={(event) => {
+              if (!oncontext) return;
+              event.preventDefault();
+              oncontext({ kind: "slot", start: day, end: addDays(day, 1), allDay: true }, event);
+            }}
+          ></div>
         {/each}
         {#each banners as segment (segment.event.id)}
           {@const event = segment.event}
@@ -489,6 +504,7 @@
             style:grid-row={segment.lane + 1}
             style:--event-color={safeColor(event.occurrence.color)}
             aria-label={label(event)}
+            use:contextMenuTrigger={(e) => oncontext?.({ kind: "event", event }, e)}
             onpointerdown={(pointer) => bannerDown(pointer, event)}
             onpointermove={bannerMove}
             onpointerup={bannerUp}
@@ -534,6 +550,15 @@
             onpointerup={createUp}
             onpointercancel={() => (creating = null)}
             onkeydown={createKey}
+            oncontextmenu={(event) => {
+              if (!oncontext || (event.target as HTMLElement).closest(".event")) return;
+              event.preventDefault();
+              const minute = Math.min(minuteAt(event.clientY), 1440 - 60);
+              oncontext(
+                { kind: "slot", start: at(day, minute), end: at(day, minute + 60), allDay: false },
+                event,
+              );
+            }}
             ondragover={(event) => taskOver(event, index)}
             ondragleave={taskLeave}
             ondrop={(event) => taskDrop(event, index)}
@@ -659,6 +684,7 @@
                 style:--event-color={safeColor(event.occurrence.color)}
                 style:transform={dragged ? `translate(${moving!.x}px, ${moving!.y}px)` : undefined}
                 aria-label={label(event)}
+                use:contextMenuTrigger={(e) => oncontext?.({ kind: "event", event }, e)}
                 onpointerdown={(pointer) => moveDown(pointer, event, day)}
                 onpointermove={moveMove}
                 onpointerup={moveUp}

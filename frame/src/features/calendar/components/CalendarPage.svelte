@@ -23,7 +23,9 @@
   import LazyView from "$shared/ui/LazyView";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
+  import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
   import SegmentedControl from "$shared/ui/SegmentedControl";
+  import { meetingLink } from "$domain/calendar-agenda";
   import {
     addDays,
     inLocalTime,
@@ -74,6 +76,7 @@
   import TimeGrid, { type Placeholder } from "./TimeGrid.svelte";
   import { faultText, viewTitles } from "../lib/format";
   import { withUniqueIds } from "../lib/keys";
+  import { eventMenu, slotMenu, type CalendarContextTarget } from "../lib/menus";
 
   let { onopenaccounts: _onopenaccounts }: { onopenaccounts?: () => void } = $props();
 
@@ -513,23 +516,33 @@
       : calendar.updateEvent(id, uid, draft);
   }
 
+  async function transferEvent(
+    from: PlacedEvent["occurrence"],
+    calendarId: string,
+    draft: CalendarEventDraftV1,
+    keepOriginal: boolean,
+  ): Promise<{ ok: true } | { ok: false; error: CalendarFault }> {
+    // Moving to another calendar (T-723): the copy is written first, so a
+    // failure never loses the event; then the original goes.
+    if (!canMoveCalendar(from)) return { ok: false, error: "read_only" };
+    const copied = await calendar.createEvent(calendarId, draft);
+    if (!copied.ok) return { ok: false, error: copied.error };
+    if (keepOriginal) return { ok: true };
+    const removed = await calendar.deleteEvent(from.calendar_id, from.uid);
+    if (!removed.ok) return { ok: false, error: removed.error };
+    return { ok: true };
+  }
+
   async function save(calendarId: string, draft: CalendarEventDraftV1) {
     const current = panel;
     if (current?.kind !== "editor") return;
     panelFault = null;
     const from = current.editing?.occurrence;
     if (current.editing && from && calendarId !== from.calendar_id) {
-      // Moving to another calendar (T-723): the copy is written first, so a
-      // failure never loses the event; then the original goes.
       if (!canMoveCalendar(from)) return;
-      const copied = await calendar.createEvent(calendarId, draft);
-      if (!copied.ok) {
-        panelFault = copied.error;
-        return;
-      }
-      const removed = await calendar.deleteEvent(from.calendar_id, from.uid);
-      if (!removed.ok) {
-        panelFault = removed.error;
+      const moved = await transferEvent(from, calendarId, draft, false);
+      if (!moved.ok) {
+        panelFault = moved.error;
         return;
       }
       if (panel === current) close();
@@ -659,6 +672,89 @@
     panelFault = (await calendar.openLink(url)) ? null : "unavailable";
   }
 
+  // Right-click menu for events and empty slots (T-904).
+  let contextMenu = $state<ContextMenu | null>(null);
+  let contextTarget = $state<CalendarContextTarget | null>(null);
+  let contextLabel = $state("");
+  let contextActions = $state<MenuAction[]>([]);
+  let contextEntries = $state<MenuEntry[]>([]);
+
+  function openContext(target: CalendarContextTarget, event: MouseEvent | KeyboardEvent) {
+    contextTarget = target;
+    if (target.kind === "event") {
+      const occ = target.event.occurrence;
+      const moveTargets = canMoveCalendar(occ)
+        ? writable
+            .filter((entry) => entry.id !== occ.calendar_id)
+            .map((entry) => ({ id: entry.id, name: entry.name }))
+        : [];
+      const built = eventMenu({
+        editable: editPolicy(occ) === "edit",
+        canCreate: writable.length > 0,
+        meeting: meetingLink(occ) !== null,
+        tasks: Boolean(tabs.profile()),
+        moveTargets,
+      });
+      contextLabel = occ.summary || m.calendar_untitled();
+      contextActions = built.actions;
+      contextEntries = built.entries;
+    } else {
+      const built = slotMenu({ canCreate: writable.length > 0 });
+      contextLabel = m.mode_calendar();
+      contextActions = built.actions;
+      contextEntries = built.entries;
+    }
+    contextMenu?.open(event);
+  }
+
+  async function moveOrCopy(event: PlacedEvent, calendarId: string, keepOriginal: boolean) {
+    moveFault = null;
+    const built = formToDraft({ ...formFromEvent(event, "all"), calendarId });
+    if (!built.ok) {
+      moveFault = "invalid_input";
+      return;
+    }
+    const result = await transferEvent(event.occurrence, calendarId, built.draft, keepOriginal);
+    if (!result.ok) moveFault = result.error;
+  }
+
+  function contextChose(id: string) {
+    const target = contextTarget;
+    if (!target) return;
+    if (target.kind === "event") {
+      const event = target.event;
+      if (id === "open") show(event);
+      else if (id === "edit") edit(event);
+      else if (id === "duplicate") duplicate(event);
+      else if (id === "join") {
+        const link = meetingLink(event.occurrence);
+        if (link) void join(link.url);
+      } else if (id === "delete") {
+        show(event);
+        void tick().then(() => deleteByKey(event));
+      } else if (id === "task") void makeTask(event);
+      else if (id === "copy_title") {
+        void navigator.clipboard
+          ?.writeText(event.occurrence.summary || m.calendar_untitled())
+          .catch(() => {});
+      } else if (id.startsWith("move:")) {
+        void moveOrCopy(event, id.slice(5), false);
+      } else if (id.startsWith("copy:")) {
+        void moveOrCopy(event, id.slice(5), true);
+      }
+      return;
+    }
+    if (id === "new") {
+      if (target.allDay && view === "month") createOnDay(target.start);
+      else slotClicked(target.start, target.end, target.allDay);
+    } else if (id === "day") {
+      go(target.start);
+      calendar.setView("day");
+    } else if (id === "today") {
+      today();
+    }
+  }
+
   function chooseView(next: string) {
     calendar.setView(next as CalendarView);
   }
@@ -674,6 +770,11 @@
 
   function keydown(event: KeyboardEvent) {
     if (event.defaultPrevented) return;
+    if (event.key === "Escape" && quick && !isComposing(event)) {
+      event.preventDefault();
+      closeQuick();
+      return;
+    }
     if (event.key === "Escape" && panel && !isComposing(event)) {
       event.preventDefault();
       close();
@@ -810,6 +911,7 @@
             go(day);
             calendar.setView("day");
           }}
+          oncontext={openContext}
         />
       {:else if view === "year"}
         <!-- The year, the shortcut list and a calendar's look load when first shown. -->
@@ -834,7 +936,13 @@
             />{/snippet}
         </LazyView>
       {:else if view === "agenda"}
-        <AgendaList {days} events={placed} selected={selectedId} onselect={show} />
+        <AgendaList
+          {days}
+          events={placed}
+          selected={selectedId}
+          onselect={show}
+          oncontext={openContext}
+        />
       {:else}
         <TimeGrid
           {days}
@@ -851,6 +959,7 @@
           }}
           secondZone={preferences.value("calendar.secondary_time_zone")}
           ontaskdrop={panel?.kind === "tasks" ? dropTask : undefined}
+          oncontext={openContext}
         />
       {/if}
       {#if quick}
@@ -998,6 +1107,14 @@
       </aside>
     </div>
   {/if}
+
+  <ContextMenu
+    bind:this={contextMenu}
+    label={contextLabel}
+    actions={contextActions}
+    entries={contextEntries}
+    onselect={contextChose}
+  />
 </section>
 
 <style>
