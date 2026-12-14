@@ -17626,12 +17626,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-14, reynan-claude): done — Link /STACK:8388608 on Windows MSVC (1cd0ee7de) + test reading the PE header. Live: Ask Zephium opens repeatedly, Zephium stays alive, no overflow in log.
 
 ### T-939 · App shortcuts (Ctrl+H, Ctrl+J, Ctrl+E, Shift+Esc) do nothing while the browser chrome has focus on Windows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: bug · area: frame
 - summary: Live QA 2026-12-14 on build 1cd0ee7de: right-click the YouTube tab, Esc closes the menu, then Shift+Esc did not open Resources; from the page it opens. Check whether the shortcut is handled when a sidebar tab button has focus.
+- commit: 50aabfbdf
+- by: Reynan Henry Tandoyo
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): Batch 19 (build 7f264532d+merge): address/find inputs no longer swallow Shift+Esc (0fea8c040), and new ChromeShortcuts component test passes Ctrl+H/Ctrl+J/Shift+Esc from blank chrome and the address field in Chromium. Live it still fails: with the new native line 'chrome command: id=.. accepted=..' in run_command, Ctrl+H/Ctrl+J/Shift+Esc from the address field, sidebar or Calendar (Ctrl+E) log NOTHING, so the frame handler never calls runCommand live, although Ctrl+A works in the field (keys reach the DOM). Next step: debug build (pnpm dev) with chrome DevTools, capture-phase keydown logger, check whether BrowserApp handleKeydown runs and what keymap.commandFor returns. Stopped per LES-019 rule 8 (same live check failed twice).
+- note (2026-12-14, reynan-claude): done — Probe build showed the chrome handler works; live failures came from QA key presses without scan codes (empty KeyboardEvent.code, LES-021). Real bug fixed: address/find inputs swallowed Shift+Esc (0fea8c040, ChromeShortcuts test). Live on clean build 50aabfbdf with scan-code keys: Ctrl+H, Ctrl+J, Shift+Esc from the address field, blank sidebar and after the tab menu open History/Downloads/Resources; log 'chrome command: id=tool.* accepted=true'. Probe reverted.
 
 ## Done
 
