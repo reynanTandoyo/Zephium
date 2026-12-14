@@ -1,0 +1,64 @@
+/* A tab group's colour (T-949): `--group-hue` is one of the ten avatar hues,
+   by the index the frame remembers for the group. The header draws a dot in
+   it and each member row a thin edge, so a group reads at a glance without
+   a container that would move its neighbours (DEC-022). */
+.group-hue-0 {
+  --group-hue: var(--avatar-0-top);
+}
+
+.group-hue-1 {
+  --group-hue: var(--avatar-1-top);
+}
+
+.group-hue-2 {
+  --group-hue: var(--avatar-2-top);
+}
+
+.group-hue-3 {
+  --group-hue: var(--avatar-3-top);
+}
+
+.group-hue-4 {
+  --group-hue: var(--avatar-4-top);
+}
+
+.group-hue-5 {
+  --group-hue: var(--avatar-5-top);
+}
+
+.group-hue-6 {
+  --group-hue: var(--avatar-6-top);
+}
+
+.group-hue-7 {
+  --group-hue: var(--avatar-7-top);
+}
+
+.group-hue-8 {
+  --group-hue: var(--avatar-8-top);
+}
+
+.group-hue-9 {
+  --group-hue: var(--avatar-9-top);
+}
+
+.group-member::before {
+  content: "";
+  position: absolute;
+  inset-block: 0 calc(var(--sidebar-row-gap) * -1);
+  inset-inline-start: 4px;
+  inline-size: 3px;
+  border-radius: 2px;
+  background: var(--group-hue);
+  pointer-events: none;
+}
+
+.group-member-last::before {
+  inset-block-end: 0;
+}
+
+@media (forced-colors: active) {
+  .group-member::before {
+    background: CanvasText;
+  }
+}

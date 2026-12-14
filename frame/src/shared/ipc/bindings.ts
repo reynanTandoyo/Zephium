@@ -996,6 +996,7 @@ export const commands = {
 	spacesMoveTab: (tab: string, space: string) => __TAURI_INVOKE<OperationAdmission>("spaces_move_tab", { tab, space }),
 	/**  The switcher at rail width, where the column has no room for its own. */
 	spacesMenuPopup: (x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("spaces_menu_popup", { x, y }),
+	tabGroupsRun: (request: TabGroupInputV1) => __TAURI_INVOKE<OperationAdmission>("tab_groups_run", { request }),
 	operationStatus: (operationId: string) => __TAURI_INVOKE<OperationStatus>("operation_status", { operationId }),
 	operationsReconcile: () => __TAURI_INVOKE<OperationDisposition[]>("operations_reconcile"),
 	operationAcknowledge: (operationId: string) => __TAURI_INVOKE<boolean>("operation_acknowledge", { operationId }),
@@ -5151,6 +5152,16 @@ export type TabFailureReason = "offline" | "host_not_found" | "unreachable" | "t
 "restart_required" |
 /**  The filter lists refused the page; `blocked` says why. */
 "blocked" | "other";
+
+export type TabGroupInputV1 =
+/**  A group of these open tabs (one tab: "add tab to new group"). */
+{ type: "create"; tabs: string[]; name: string } | { type: "rename"; group: string; name: string } |
+/**  Dissolves the group; its tabs stay. */
+{ type: "ungroup"; group: string } |
+/**  Closes the group and its tabs. */
+{ type: "close"; group: string } |
+/**  Into `group`, or out of its group when `group` is `None`. */
+{ type: "move"; tab: string; group: string | null; before: string | null };
 
 /**
  *  What the tab menu can offer for the tab it opens on, as the sidebar sees
