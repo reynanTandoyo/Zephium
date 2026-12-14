@@ -82,9 +82,25 @@ mod product {
     use zephium_work_composition::page_assist::{PageAssist, Ports};
 
     static SERVICE: OnceLock<PageAssist> = OnceLock::new();
+    static STORE: OnceLock<Arc<zephium_store::SqliteStore>> = OnceLock::new();
 
     pub(super) fn service() -> Option<&'static PageAssist> {
         SERVICE.get()
+    }
+
+    pub(crate) fn store() -> Option<Arc<zephium_store::SqliteStore>> {
+        STORE.get().cloned()
+    }
+
+    pub(crate) fn engine() -> Option<Arc<zephium_engine::WebviewEngine>> {
+        ENGINE.get().cloned()
+    }
+
+    pub(crate) fn tab_epoch_and_meta(tab: &str) -> Option<(u64, String, Option<String>)> {
+        with_tabs(|tabs| {
+            tabs.get(tab)
+                .map(|entry| (entry.epoch, entry.title.clone(), entry.url.clone()))
+        })
     }
 
     #[derive(Clone)]
@@ -1319,6 +1335,7 @@ mod product {
         store: Arc<zephium_store::SqliteStore>,
     ) {
         let _ = ENGINE.set(engine.clone());
+        let _ = STORE.set(store.clone());
         zephium_engine::page_reader::set_diagnostics(super::work_provider::record_diagnostic);
         reader_switch(
             app.try_state::<keymap::Keymap>()
@@ -2176,6 +2193,39 @@ pub(crate) async fn page_style_remove_for(
             None => no_profile_styles(profile),
         }
     })
+}
+
+#[cfg(feature = "work-product")]
+pub(crate) fn store() -> Option<std::sync::Arc<zephium_store::SqliteStore>> {
+    product::store()
+}
+
+#[cfg(feature = "work-product")]
+pub(crate) fn engine() -> Option<std::sync::Arc<zephium_engine::WebviewEngine>> {
+    product::engine()
+}
+
+#[cfg(feature = "work-product")]
+pub(crate) fn tab_epoch_and_meta(tab: &str) -> Option<(u64, String, Option<String>)> {
+    product::tab_epoch_and_meta(tab)
+}
+
+#[cfg(feature = "work-product")]
+pub(crate) fn tab_site_style(
+    tab: &str,
+    id: &str,
+) -> Option<(zephium_core::ids::ProfileId, String, bool)> {
+    product::service()?.tab_site_style(tab, id)
+}
+
+#[cfg(feature = "work-product")]
+pub(crate) fn upsert_reserved_style(
+    tab: &str,
+    id: &str,
+    summary: &str,
+    css: Option<&str>,
+) -> Option<(zephium_core::ids::ProfileId, String)> {
+    product::service()?.upsert_reserved_style(tab, id, summary, css)
 }
 
 #[cfg(test)]
