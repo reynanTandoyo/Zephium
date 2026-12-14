@@ -51,6 +51,11 @@
   import * as m from "$shared/i18n/messages";
   import { surface as browserPage } from "$domain/surface";
   import { loadToolSlot } from "$features/tools";
+  // Fork (T-948, T-957): a pinned site in the tool column, and the Glance toolbar.
+  import { loadWebPanelSlot } from "$features/web-panels";
+  import { webPanels } from "$domain/web-panels";
+  import * as webPanel from "$session/web-panel.svelte";
+  import { GlanceBar } from "$features/glance";
   import * as toolHost from "$session/tools.svelte";
   import * as notices from "$session/notice.svelte";
   import { SettingsNavigation } from "$features/settings";
@@ -683,17 +688,31 @@
               </p>{/if}
           {/snippet}
         </Dock>{/if}{/snippet}{#snippet settingsNavigation()}<SettingsNavigation
-      />{/snippet}{#snippet toolPanel(kind)}<LazyView
-        loader={loadToolSlot}
-        loadingLabel={m.surface_loading()}
-        failureLabel={m.surface_render_failed()}
-        retryLabel={m.surface_retry()}
-        >{#snippet children(View)}<View
-            tool={kind}
-            profile={tabs.profile()?.id ?? "unbound"}
-            onclose={toolHost.close}
-          />{/snippet}</LazyView
-      >{/snippet}</Sidebar
+      />{/snippet}{#snippet toolPanel(kind)}{#if kind === "web"}<LazyView
+          loader={loadWebPanelSlot}
+          loadingLabel={m.surface_loading()}
+          failureLabel={m.surface_render_failed()}
+          retryLabel={m.surface_retry()}
+          >{#snippet children(View)}<View
+              url={webPanel.activeUrl() ?? ""}
+              profile={tabs.profile()?.id ?? "unbound"}
+              onclose={webPanel.close}
+              onunpin={(url: string) => {
+                webPanels.unpin(tabs.profile()?.id ?? "unbound", url);
+                webPanel.close();
+              }}
+            />{/snippet}</LazyView
+        >{:else}<LazyView
+          loader={loadToolSlot}
+          loadingLabel={m.surface_loading()}
+          failureLabel={m.surface_render_failed()}
+          retryLabel={m.surface_retry()}
+          >{#snippet children(View)}<View
+              tool={kind}
+              profile={tabs.profile()?.id ?? "unbound"}
+              onclose={toolHost.close}
+            />{/snippet}</LazyView
+        >{/if}{/snippet}</Sidebar
   >
   <div class="stage-column">
     {#if browserPage.navigationFailed()}<div class="navigation-error" role="alert">
@@ -932,6 +951,7 @@
     <AskSheet />
   </div>
 </div>
+<GlanceBar />
 {#if ClearSiteData}<ClearSiteData />{/if}
 {#if PageQrDialog}<PageQrDialog />{/if}
 {#if tabs.tabMenuRequest()}

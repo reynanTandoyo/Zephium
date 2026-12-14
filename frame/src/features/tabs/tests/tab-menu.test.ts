@@ -49,6 +49,7 @@ describe("tabMenuActions & tabMenuEntries", () => {
       "duplicate",
       "copyLink",
       "bookmark",
+      "readingList",
       "close",
     ]);
     for (const action of actions) {
@@ -59,7 +60,15 @@ describe("tabMenuActions & tabMenuEntries", () => {
     const entries = tabMenuEntries(c, spaces, "home", false);
     assertEveryIcon(entries);
     const ids = items(entries).map((i) => i.id);
-    expect(ids).toEqual(["clearSiteData", "keep", "split", "mute", "closeOthers", "closeBelow"]);
+    expect(ids).toEqual([
+      "clearSiteData",
+      "keep",
+      "split",
+      "pinPanel",
+      "mute",
+      "closeOthers",
+      "closeBelow",
+    ]);
     const move = entries.find((e) => e.kind === "submenu");
     expect(move).toBeDefined();
     if (move?.kind === "submenu") {
@@ -83,9 +92,24 @@ describe("tabMenuActions & tabMenuEntries", () => {
     expect(byItem.clearSiteData?.disabled).toBe(true);
     expect(byItem.keep?.disabled).toBe(true);
     expect(byItem.split?.disabled).toBe(true);
+    expect(byItem.pinPanel?.disabled).toBe(true);
     expect(byItem.mute?.disabled).toBe(true);
     expect(byItem.closeOthers?.disabled).toBe(true);
     expect(byItem.closeBelow?.disabled).toBe(true);
+  });
+
+  test("a private window offers no side panel, and a page tab does elsewhere (fork T-957)", () => {
+    const c = ctx();
+    const open = items(tabMenuEntries(c, spaces, "home", false)).find((i) => i.id === "pinPanel");
+    expect(open?.disabled).toBeFalsy();
+    const privateOnes = items(tabMenuEntries(c, spaces, "home", true)).find(
+      (i) => i.id === "pinPanel",
+    );
+    expect(privateOnes?.disabled).toBe(true);
+    const elsewhere = items(tabMenuEntries(c, spaces, "home", false, false)).find(
+      (i) => i.id === "pinPanel",
+    );
+    expect(elsewhere?.disabled).toBe(true);
   });
 
   test("essential tab shows unkeep and keepAlive checkbox disabled at cap", () => {
