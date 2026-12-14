@@ -3371,7 +3371,7 @@ export type MediaPlayerAction = { kind: "play" } | { kind: "pause" } | { kind: "
 { kind: "next" } |
 /**  Brings the tab to front, in its own space. */
 { kind: "show" } |
-/**  Closes the player until the tab plays something else. */
+/**  Pauses what plays and hides the player until its tab is brought to the front or plays again (T-829). */
 { kind: "close" };
 
 export type MediaPlayerChanged = MediaPlayerView | null;
@@ -3387,6 +3387,8 @@ export type MediaPlayerView = {
 	/**  The page's artist, else the site. */
 	artist: string,
 	icon: IconRef | null,
+	/**  Fork (T-826): the page's cover art as a fixed 64x64 RGBA raster, base64; absent while none is held (the site icon stands in). */
+	cover: string | null,
 	/**  Seconds; absent while unknown and for a live stream. */
 	duration: number | null,
 	/**

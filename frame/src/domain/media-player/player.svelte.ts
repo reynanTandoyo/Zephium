@@ -2,8 +2,9 @@ import type { MediaPlayerAction, MediaPlayerView } from "$shared/ipc/bindings";
 import { commands } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 import { settle } from "$domain/operations";
+import { COVER_SIDE, decodeCover } from "./cover";
 
-type Held = { view: MediaPlayerView; at: number };
+type Held = { view: MediaPlayerView; at: number; cover: ImageData | null };
 
 let held = $state.raw<Held | null>(null);
 let lifecycle = 0;
@@ -12,6 +13,9 @@ let unlisten: (() => void) | null = null;
 
 /** The sidebar's player, or null while there is none. */
 export const view = () => held?.view ?? null;
+
+/** The cover art, or null: the site icon stands in. */
+export const cover = () => held?.cover ?? null;
 
 /**
  * Where playback is at `now` (a `performance.now()` time): native sends the
@@ -32,8 +36,21 @@ export function init(): Promise<void> {
   const generation = ++lifecycle;
   const task = events.mediaPlayerChanged
     .listen((event) => {
-      if (generation === lifecycle)
-        held = event.payload ? { view: event.payload, at: performance.now() } : null;
+      if (generation !== lifecycle) return;
+      const payload = event.payload;
+      if (!payload) {
+        held = null;
+        return;
+      }
+      // Decoded once per change, not per projection of the same cover.
+      const reuse = held !== null && held.view.cover === payload.cover;
+      const bytes = reuse ? null : decodeCover(payload.cover);
+      const image = reuse
+        ? held!.cover
+        : bytes && typeof ImageData !== "undefined"
+          ? new ImageData(bytes as Uint8ClampedArray<ArrayBuffer>, COVER_SIDE, COVER_SIDE)
+          : null;
+      held = { view: payload, at: performance.now(), cover: image };
     })
     .then((stop) => {
       if (generation === lifecycle) unlisten = stop;
@@ -73,7 +90,7 @@ export const pictureInPicture = () => act({ kind: "picture_in_picture" });
 /** Presses the site's own previous or next button (T-693). */
 export const previous = () => act({ kind: "previous" });
 export const next = () => act({ kind: "next" });
-/** Puts the player away until its tab plays something else. */
+/** Pauses what plays and puts the player away until its tab is visited or plays again (T-829). */
 export const close = () => act({ kind: "close" });
 /** Brings the player's tab to front, in its own space. */
 export const show = () => act({ kind: "show" });

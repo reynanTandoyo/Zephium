@@ -825,6 +825,7 @@ fn hidden_pages_with_sound_capture_or_picture_in_picture_stay_awake() {
             can_previous: false,
             can_next: false,
             item: "1".into(),
+            artwork: String::new(),
         })),
     }));
     assert!(!asleep(&engine), "picture in picture");

@@ -4,6 +4,7 @@ use super::*;
 fn automatic_pip_follows_tab_selection_and_respects_split_visibility_and_preference() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);
+    shell.operation_set_app_setting("tabs.automatic-pip".into(), "true".into());
     let first = active_id(&screen);
     shell.handle(Command::Open);
     let second = active_id(&screen);
@@ -33,6 +34,20 @@ fn automatic_pip_follows_tab_selection_and_respects_split_visibility_and_prefere
     engine.automatic_pip.lock().unwrap().clear();
     shell.windows.focused_mut().unwrap().splits = None;
     shell.focus_tab(first);
+    assert_eq!(
+        *engine.automatic_pip.lock().unwrap(),
+        vec![(Some(first), false)]
+    );
+}
+
+#[test]
+fn automatic_pip_is_off_until_the_person_turns_it_on() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    shell.handle(Command::Open);
+    engine.automatic_pip.lock().unwrap().clear();
+    shell.handle(Command::Activate(first));
     assert_eq!(
         *engine.automatic_pip.lock().unwrap(),
         vec![(Some(first), false)]

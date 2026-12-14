@@ -375,3 +375,55 @@ test('Spotify paused right after it started is seen without polling', async () =
   const paused = await bar.read();
   assert.equal(paused.m.s, 0);
 });
+
+// T-826: the page's cover art address, never its image.
+test('the watch reports the Media Session artwork: smallest side of 128 or more, https only', async () => {
+  const { doc } = fixture();
+  const art = (src, sizes) => ({ src, sizes });
+  const context = (artwork, location = {}) => ({
+    ...mediaContext(doc), URL,
+    navigator: { mediaSession: { metadata: { title: 'T', artist: 'A', artwork } } },
+    location: { hostname: 'a.example', href: 'https://a.example/', search: '', ...location },
+  });
+  const read = async ctx => JSON.parse(await runInNewContext(watch, ctx));
+  const sized = [art('https://a.example/64.jpg', '64x64'), art('https://a.example/300.jpg', '300x300'),
+    art('https://a.example/640.jpg', '640x640')];
+  assert.equal((await read(context(sized))).m.c, 'https://a.example/300.jpg');
+  // None is big enough: the largest declared one; none declared: the first.
+  assert.equal((await read(context([art('/s.jpg', '32x32'), art('/m.jpg', '96x96')]))).m.c, 'https://a.example/m.jpg');
+  assert.equal((await read(context([art('https://a.example/x.jpg'), art('https://a.example/y.jpg')]))).m.c, 'https://a.example/x.jpg');
+  // Not https: nothing, and the report still comes.
+  for (const src of ['http://a.example/a.jpg', 'javascript:alert(1)', 'data:image/png;base64,AA==']) {
+    const answer = await read(context([art(src, '300x300')]));
+    assert.equal(answer.m.c, '', src);
+    assert.equal(answer.m.s, 1);
+  }
+  assert.equal((await read(context([art('https://a.example/' + 'x'.repeat(2100), '300x300')]))).m.c, '');
+  // Without a Media Session cover, YouTube's thumbnail; elsewhere nothing.
+  const tube = { hostname: 'www.youtube.com', href: 'https://www.youtube.com/watch', search: '?v=dQw4w9WgXcQ&t=1' };
+  const bare = { ...context([], tube), navigator: {} };
+  assert.equal((await read(bare)).m.c, 'https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg');
+  assert.equal((await read({ ...bare, location: { ...tube, hostname: 'example.com' } })).m.c, '');
+  assert.equal((await read({ ...bare, location: { ...tube, search: '?v=short' } })).m.c, '');
+  // A page without URL or location reports no address and still answers.
+  const quiet = await read(mediaContext(doc));
+  assert.equal(quiet.m.c, '');
+  assert.equal(quiet.m.s, 1);
+  // Only the cover changing is a new answer.
+  const first = await read(context(sized));
+  const second = await read(context([art('https://a.example/other.jpg', '300x300')]));
+  assert.notEqual(first.k, second.k);
+});
+
+test('Spotify reports its cover and a new cover is a new answer', async () => {
+  const bar = spotify();
+  bar.context.URL = URL;
+  bar.context.location = { hostname: 'open.spotify.com', href: 'https://open.spotify.com/', search: '' };
+  bar.session.metadata.artwork = [{ src: 'https://i.scdn.co/image/aaa', sizes: '300x300' }];
+  const first = await bar.read();
+  assert.equal(first.m.c, 'https://i.scdn.co/image/aaa');
+  bar.session.metadata.artwork = [{ src: 'https://i.scdn.co/image/bbb', sizes: '300x300' }];
+  const second = await bar.read();
+  assert.equal(second.m.c, 'https://i.scdn.co/image/bbb');
+  assert.notEqual(first.k, second.k);
+});

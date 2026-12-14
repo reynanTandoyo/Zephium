@@ -3187,7 +3187,7 @@
   "media_pip": "Picture in picture",
   "media_previous": "Previous",
   "media_next": "Next",
-  "media_close": "Close player",
+  "media_close": "Pause and close player",
   "media_show_tab": "Go to the tab playing {title}",
   "page_permission_applying": "Saving…",
   "page_permission_deny": "Don't allow",

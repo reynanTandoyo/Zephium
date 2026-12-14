@@ -3100,7 +3100,7 @@
   "media_pip": "Imagen en imagen",
   "media_previous": "Anterior",
   "media_next": "Siguiente",
-  "media_close": "Cerrar reproductor",
+  "media_close": "Pausar y cerrar reproductor",
   "media_show_tab": "Ir a la pestaña que reproduce {title}",
   "page_permission_applying": "Guardando…",
   "page_permission_deny": "No permitir",

@@ -283,6 +283,8 @@ pub struct Shell {
     audio_quiet: std::collections::HashSet<ItemId>,
     /// What each watched tab's media is doing, for the sidebar's player.
     media: zephium_core::media::MediaPlayers,
+    /// Fork (T-826): fetches cover art for the sidebar player.
+    media_cover: Option<crate::MediaCoverFetcherAttachment>,
     divider: Option<GrabbedDivider>,
     private: Option<private::PrivateSession>,
     private_projected: (bool, Option<u32>),
@@ -587,6 +589,7 @@ impl Shell {
             zoom: ZoomState::load(&*store),
             audio_quiet: std::collections::HashSet::new(),
             media: zephium_core::media::MediaPlayers::default(),
+            media_cover: None,
             divider: None,
             private: None,
             private_projected: (false, None),
@@ -1248,6 +1251,8 @@ impl Shell {
                 source,
                 failed,
             } => self.favicon_fetched(ticket, rgba, source, failed),
+            Command::AttachMediaCoverFetcher(attachment) => self.attach_media_cover(attachment),
+            Command::MediaCoverFetched { ticket, rgba } => self.media_cover_fetched(ticket, rgba),
             Command::AttachNotes(attachment) => {
                 self.notes.get_or_insert(attachment.0);
             }
