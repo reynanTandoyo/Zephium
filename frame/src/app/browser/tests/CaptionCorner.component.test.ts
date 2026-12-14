@@ -27,6 +27,9 @@ vi.mock("$shared/ipc/bindings", async (original) => {
     settingGet: null,
     settingSet: { accepted: true, operation_id: null },
     runCommand: { accepted: true, operation_id: null },
+    // Resources only answers that this host cannot measure; the page's own tests feed numbers.
+    resourcesSample: { status: "unsupported" },
+    resourcesStop: undefined,
     noteCall: { profile: "profile", response: { kind: "error", error: "unavailable" } },
     calendarAccounts: {
       status: "ok",
@@ -161,6 +164,11 @@ const VIEWS: { name: string; command: string; marker: string }[] = [
   { name: "Tasks", command: "browser.tasks", marker: ".stage-page button, .stage-page h1" },
   { name: "Notes", command: "browser.notes", marker: ".stage-page button, .stage-page h1" },
   { name: "Time", command: "browser.time", marker: ".stage-page button, .stage-page h1" },
+  {
+    name: "Resources",
+    command: "browser.resources",
+    marker: ".stage-page button, .stage-page h1",
+  },
 ];
 
 // DEC-024: the New Tab takes the same inset as every other page, at a wide and a

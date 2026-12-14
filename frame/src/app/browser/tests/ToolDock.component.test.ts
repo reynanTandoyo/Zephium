@@ -35,6 +35,9 @@ vi.mock("$shared/ipc/bindings", async (original) => {
     noteCall: { profile: "profile", response: { kind: "error", error: "unavailable" } },
     // Tasks lists through the resource call; this file checks where it lies, not what it lists.
     resourceCall: { profile: "profile", response: { kind: "error", error: "unavailable" } },
+    // Resources only answers that this host cannot measure; the page's own tests feed numbers.
+    resourcesSample: { status: "unsupported" },
+    resourcesStop: undefined,
     workModels: models({ apps: { claude_code: "ready" }, lead: "claude-code/sonnet" }),
     calendarAccounts: { status: "ok", data: [] },
     calendarCalendars: { status: "ok", data: [] },
@@ -121,7 +124,7 @@ const sheet = (container: HTMLElement, kind: string) =>
 
 describe("from Browse", () => {
   // Every tool with a Full mode button in its panel.
-  for (const tool of ["downloads", "history", "notes", "tasks", "time"] as const) {
+  for (const tool of ["downloads", "history", "notes", "tasks", "time", "resources"] as const) {
     test(`${tool}: the full page's Side panel button returns to Browse with the tool open`, async () => {
       const screen = await openShell(`browser.${tool}`);
       await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe(tool);
@@ -200,6 +203,25 @@ test("Tasks taken to full page from Calendar and back lies over Calendar again",
   expect(sheet(screen.container, "tasks")).not.toBeNull();
   expect(toolHost.activeTool()).toBe("tasks");
   expect(toolHost.overPage()).toBe(true);
+});
+
+// T-837: Resources opens as a side tool with a Full mode button, and its page has a Side panel button.
+test("Resources: Full mode opens its page, and Side panel brings the panel back in Browse", async () => {
+  const screen = await openShell(null);
+  emitNativeEvent("uiCommand", "tool.resources");
+  await expect.poll(() => toolHost.activeTool(), { timeout: 8000 }).toBe("resources");
+  const full = () =>
+    screen.container.querySelector<HTMLElement>(`[aria-label="${m.tool_open_full()}"]`);
+  await expect.poll(full, { timeout: 8000 }).not.toBeNull();
+  await userEvent.click(full()!);
+  await expect.poll(() => surface.currentPage(), { timeout: 8000 }).toBe("resources");
+  expect(toolHost.activeTool()).toBeNull();
+  await expect.poll(() => sidePanelButton(screen.container), { timeout: 8000 }).not.toBeNull();
+  // The page has no Full mode of its own.
+  expect(full()).toBeNull();
+  await userEvent.click(sidePanelButton(screen.container)!);
+  await expect.poll(() => toolHost.activeTool(), { timeout: 8000 }).toBe("resources");
+  expect(surface.currentPage()).toBeNull();
 });
 
 // T-793 (DEC-088): Ask Zephium has a Full mode too, and its page a Side panel button.

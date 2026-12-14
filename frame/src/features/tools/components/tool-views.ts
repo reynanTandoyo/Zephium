@@ -8,6 +8,7 @@ import {
   Download01Icon,
   Bookmark02Icon,
   BubbleChatIcon,
+  ComputerActivityIcon,
 } from "@hugeicons/core-free-icons";
 export const tools = {
   notes: {
@@ -58,5 +59,13 @@ export const tools = {
     empty: m.tool_time_empty,
     icon: HourglassIcon,
     load: () => import("./previews/TimeView.svelte"),
+  },
+  // Fork (T-837): Zephium's own CPU, memory and GPU use.
+  resources: {
+    title: m.tool_resources,
+    description: m.tool_resources_help,
+    empty: m.tool_resources_empty,
+    icon: ComputerActivityIcon,
+    load: () => import("./previews/ResourcesView.svelte"),
   },
 } satisfies Record<ToolKind, unknown>;

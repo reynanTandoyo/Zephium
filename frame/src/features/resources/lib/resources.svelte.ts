@@ -49,6 +49,10 @@ async function sample(started: number) {
   const answer = reply.state === "received" ? reply.value : undefined;
   switch (answer?.status) {
     case "ok":
+      if (!answer.view) {
+        fail();
+        break;
+      }
       failures = 0;
       latest = answer.view;
       state = "ready";
