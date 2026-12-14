@@ -10465,8 +10465,8 @@ mod tests {
         // The tool shelf opens its own tool menu and keeps the native menu on
         // its secondary click. Neither route mutates tabs from the frame.
         assert!(shelf.contains("<Disclosure"));
-        assert!(shelf.contains("oncontextmenu={nativeMenu}"));
-        assert!(shelf.contains("toolsMenuPopup"));
+        assert!(shelf.contains("oncontextmenu={openMenu}"));
+        assert!(shelf.contains("<ContextMenu"));
         assert!(!shelf.contains("tabs.split("));
         assert!(!shelf.contains("addMenuPopup"));
         let native_menu = include_str!("lib.rs")
