@@ -113,7 +113,8 @@ impl Shell {
         else {
             return Vec::new();
         };
-        let ids = self.today_tabs(window.space);
+        // Fork (T-949): the tabs of a group count too.
+        let ids = self.regular_tabs(window.space);
         self.tab_metadata(profile, &ids)
     }
 
