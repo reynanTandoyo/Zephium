@@ -47,6 +47,8 @@ pub mod split;
 pub mod time;
 /// Fork (T-955): strip known tracking query parameters from navigations.
 pub mod tracking;
+// Fork (T-958): mouse gestures.
+pub mod gestures;
 pub mod userscripts;
 pub mod webkitgtk;
 pub mod webview2;

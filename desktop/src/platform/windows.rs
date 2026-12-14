@@ -169,6 +169,14 @@ pub fn init(
     if hardened.is_ok() {
         if let Ok(hwnd) = window.hwnd() {
             pointer::listen_buttons(hwnd, zephium_engine::record_middle_click);
+            // Fork (T-958): mouse gestures. Both listeners stay cheap while
+            // `tabs.mouse-gestures` is off: they return at once.
+            pointer::listen_buttons(hwnd, zephium_engine::record_gesture_button);
+            pointer::listen(hwnd, zephium_engine::gesture_pointer_moved);
+            let app = window.app_handle().clone();
+            zephium_engine::set_gesture_handler(move |gesture| {
+                let _ = crate::execute_command(&app, gesture.command());
+            });
         }
     }
     apply_material(window, true);
@@ -182,6 +190,8 @@ fn middle_click_foreground_changed(owner: Option<windows::Win32::Foundation::HWN
 pub fn unwatch_middle_clicks(window: &WebviewWindow) {
     if let Ok(hwnd) = window.hwnd() {
         pointer::forget_buttons(hwnd, zephium_engine::record_middle_click);
+        pointer::forget_buttons(hwnd, zephium_engine::record_gesture_button);
+        pointer::forget(hwnd, zephium_engine::gesture_pointer_moved);
     }
 }
 

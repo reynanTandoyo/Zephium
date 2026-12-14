@@ -158,6 +158,8 @@ mod tab_switcher;
 #[cfg(all(target_os = "windows", feature = "work-product"))]
 mod taskbar_badge;
 mod updates;
+// Fork (T-950): per-site user scripts.
+mod userscripts;
 mod voice;
 mod webext;
 #[cfg(any(
@@ -2274,6 +2276,12 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             pdf::pdf_save_as,
             pdf::pdf_close,
             pdf::pdf_extract_text,
+            userscripts::userscripts_list,
+            userscripts::userscripts_source,
+            userscripts::userscripts_save,
+            userscripts::userscripts_import,
+            userscripts::userscripts_enable,
+            userscripts::userscripts_delete,
             resources::resources_sample,
             resources::resources_stop,
             profiles_delete,
@@ -7049,7 +7057,8 @@ fn build_menu(
         .select_all_with_text(menu_text::label("Select All"))
         .separator()
         .item(&find)
-        .item(&item("page.copyLink")?);
+        .item(&item("page.copyLink")?)
+        .item(&item("page.linkHints")?);
     #[cfg(target_os = "macos")]
     let edit = edit.separator().item(&item("page.autofillPassword")?);
     let edit = edit.build()?;
@@ -8297,6 +8306,7 @@ fn finish_browser_setup(
             blocker_bench::items(&state);
             spaces::follow(&emit_handle, &state);
             page_assist::observe_items(&state);
+            userscripts::observe_items(&state);
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_ITEMS, &state)
         }
         Projection::Tab(tab) => {
@@ -8672,6 +8682,7 @@ fn finish_browser_setup(
     #[cfg(feature = "work-product")]
     assist_sandbox::install(&data_dir, store.clone());
     resources::install(app, engine.clone());
+    userscripts::install(engine.clone());
     mini::install(
         app,
         engine.clone(),

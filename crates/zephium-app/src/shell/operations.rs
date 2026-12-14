@@ -1037,6 +1037,9 @@ impl Shell {
         if key == "privacy.strip-tracking" {
             zephium_core::tracking::set_strip_tracking_enabled(value != "false");
         }
+        if key == "tabs.mouse-gestures" {
+            zephium_core::gestures::set_mouse_gestures_enabled(value == "true");
+        }
         self.tab_preferences.apply(&key, &value);
         if self.proxy.apply(&key, &value) {
             let server = self.proxy.server();
@@ -1232,6 +1235,16 @@ impl Shell {
                 |id| {
                     let mut native = NativeWork::default();
                     native.record(self.engine.print(id));
+                    mutation_result(native)
+                },
+            ),
+            // Fork (T-958): letters on the links of the page in front.
+            "page.linkHints" => active.map_or_else(
+                || operation_result(OperationOutcome::NoOp, OperationReason::NoFocusedWindow),
+                |id| {
+                    let mut native = NativeWork::default();
+                    native.record(self.engine.focus_page(id));
+                    native.record(self.engine.link_hints(id));
                     mutation_result(native)
                 },
             ),

@@ -326,6 +326,10 @@ pub(super) fn filter_windows_context_menu(
     args:&webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2ContextMenuRequestedEventArgs,
 ) -> bool {
     use windows::{core::PWSTR, Win32::System::Com::CoTaskMemFree};
+    // Fork (T-958): the release that ended a mouse gesture opens no menu.
+    if crate::platform::imp::gesture_input::take_menu_suppression() {
+        return false;
+    }
     let Some(activity) = navigation.activity_snapshot() else {
         return false;
     };

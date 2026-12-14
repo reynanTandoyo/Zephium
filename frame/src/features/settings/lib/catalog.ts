@@ -363,6 +363,12 @@ export const fields = {
     description: m.pref_tabs_automatic_pip_help,
     initial: false,
   },
+  "tabs.mouse-gestures": {
+    section: "tabs",
+    label: m.pref_tabs_mouse_gestures,
+    description: m.pref_tabs_mouse_gestures_help,
+    initial: false,
+  },
   "tabs.external": {
     section: "tabs",
     label: m.tabs_external,

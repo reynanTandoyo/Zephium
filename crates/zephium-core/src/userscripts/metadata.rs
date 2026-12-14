@@ -472,7 +472,9 @@ fn apply_directive(
             "description",
             MAX_USERSCRIPT_DESCRIPTION_BYTES,
         ),
-        "match" => {
+        // Fork (T-950): the older `@include`/`@exclude` names count as
+        // `@match`/`@exclude-match` when their value is a valid pattern.
+        "match" | "include" => {
             builder.matches.push(bounded_value(
                 value,
                 line,
@@ -481,7 +483,7 @@ fn apply_directive(
             )?);
             Ok(())
         }
-        "exclude-match" => {
+        "exclude-match" | "exclude" => {
             builder.excludes.push(bounded_value(
                 value,
                 line,

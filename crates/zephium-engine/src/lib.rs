@@ -57,6 +57,9 @@ pub use platform::windows::{
     bridge_caption_keys, forget_window_caption_offset, record_middle_click,
     set_window_caption_offset, watch_middle_clicks,
 };
+// Fork (T-958): mouse gestures from the desktop's raw-input sink.
+#[cfg(target_os = "windows")]
+pub use platform::windows::{gesture_pointer_moved, record_gesture_button, set_gesture_handler};
 // Fork (T-812): where the PDF observer's facts go.
 #[cfg(target_os = "windows")]
 pub use platform::windows::set_pdf_diagnostics;
@@ -2627,6 +2630,15 @@ impl Engine for WebviewEngine {
             let _ = host::try_with(move |host| host.set_page_style(profile, site, css));
         });
     }
+    // Fork (T-950): per-site user scripts; Windows only for now.
+    fn set_user_scripts(&self, profile: ProfileId, programs: Vec<Arc<str>>) {
+        #[cfg(target_os = "windows")]
+        let _ = self.run(move || {
+            let _ = host::try_with(move |host| host.set_user_scripts(profile, programs));
+        });
+        #[cfg(not(target_os = "windows"))]
+        let _ = (profile, programs);
+    }
     fn browsing_data_call(
         &self,
         partition: Partition,
@@ -3866,6 +3878,11 @@ impl Engine for WebviewEngine {
 
     fn open_devtools(&self, id: ItemId) -> NativeDispatch {
         self.run_for_active_item(id, move |h| h.open_devtools(id))
+    }
+
+    // Fork (T-958): link hints on the page.
+    fn link_hints(&self, id: ItemId) -> NativeDispatch {
+        self.run_for_active_item(id, move |h| h.link_hints(id))
     }
 
     fn open_external_app(&self, url: &str) -> NativeDispatch {
