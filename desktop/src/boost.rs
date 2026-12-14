@@ -177,10 +177,9 @@ pub(crate) async fn site_boost_set(
         let Some((profile, site)) =
             page_assist::upsert_reserved_style(&tab, BOOST_STYLE_ID, &summary, css.as_deref())
         else {
-            work_provider::record_diagnostic(
-                "boost",
-                &format!("set_skipped dark={force_dark} font={font:?}"),
-            );
+            crate::write_diagnostic(format_args!(
+                "boost: set_skipped dark={force_dark} font={font:?}"
+            ));
             return SiteBoostV1::default();
         };
         if let Some(store) = page_assist::store() {
@@ -191,13 +190,10 @@ pub(crate) async fn site_boost_set(
             };
             save_stored(store.as_ref(), &profile, &site, value);
         }
-        work_provider::record_diagnostic(
-            "boost",
-            &format!(
-                "set_applied dark={force_dark} font={font:?} css_bytes={}",
-                css.as_ref().map_or(0, String::len)
-            ),
-        );
+        crate::write_diagnostic(format_args!(
+            "boost: set_applied dark={force_dark} font={font:?} css_bytes={}",
+            css.as_ref().map_or(0, String::len)
+        ));
         SiteBoostV1 {
             site: Some(site),
             force_dark,

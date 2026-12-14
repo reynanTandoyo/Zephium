@@ -134,15 +134,15 @@ pub(crate) async fn page_reader_extract(caller: WebviewWindow, tab: String) -> R
     #[cfg(feature = "work-product")]
     {
         let Some(engine) = page_assist::engine() else {
-            work_provider::record_diagnostic("reader", "extract_no_engine");
+            crate::write_diagnostic(format_args!("reader: extract_no_engine"));
             return empty_article(tab);
         };
         let Some(item) = zephium_core::ids::ItemId::parse(&tab) else {
-            work_provider::record_diagnostic("reader", "extract_invalid_tab");
+            crate::write_diagnostic(format_args!("reader: extract_invalid_tab"));
             return empty_article(tab);
         };
         let Some((epoch, title, url)) = page_assist::tab_epoch_and_meta(&tab) else {
-            work_provider::record_diagnostic("reader", "extract_unknown_tab");
+            crate::write_diagnostic(format_args!("reader: extract_unknown_tab"));
             return empty_article(tab);
         };
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -152,24 +152,21 @@ pub(crate) async fn page_reader_extract(caller: WebviewWindow, tab: String) -> R
         let read = match tokio::time::timeout(std::time::Duration::from_secs(6), rx).await {
             Ok(Ok(Ok(read))) => read,
             Ok(Ok(Err(_))) => {
-                work_provider::record_diagnostic("reader", "extract_engine_err");
+                crate::write_diagnostic(format_args!("reader: extract_engine_err"));
                 return empty_article(tab);
             }
             Ok(Err(_)) | Err(_) => {
-                work_provider::record_diagnostic("reader", "extract_timeout");
+                crate::write_diagnostic(format_args!("reader: extract_timeout"));
                 return empty_article(tab);
             }
         };
         let article = extract_article(&tab, &title, url.as_deref(), &read.passages);
-        work_provider::record_diagnostic(
-            "reader",
-            &format!(
-                "extract_ok blocks={} words={} readable={}",
-                article.blocks.len(),
-                article.word_count,
-                article.readable
-            ),
-        );
+        crate::write_diagnostic(format_args!(
+            "reader: extract_ok blocks={} words={} readable={}",
+            article.blocks.len(),
+            article.word_count,
+            article.readable
+        ));
         article
     }
     #[cfg(not(feature = "work-product"))]
