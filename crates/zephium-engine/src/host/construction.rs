@@ -1629,6 +1629,9 @@ impl EngineHost {
                 let menu_navigation = navigation.clone();
                 let menu_presentation = presentation_permit.clone();
                 let menu_save = resource_save.clone();
+                // Fork (T-948): a link's menu also offers "Open in Glance".
+                let glance_item = id.clone();
+                let glance_sink = self.sink.clone();
                 builder = builder.with_native_context_menu_handler(move |controller, args| {
                     let admitted = super::page_open::filter_windows_context_menu(
                         &menu_permit,
@@ -1638,6 +1641,34 @@ impl EngineHost {
                         args,
                     );
                     menu_save.menu(&menu_navigation, args, admitted);
+                    if admitted {
+                        let owner = controller.clone();
+                        let (permit, presented) = (menu_permit.clone(), menu_presentation.clone());
+                        let (emit_permit, emit_sink, item) = (
+                            menu_permit.clone(),
+                            glance_sink.clone(),
+                            glance_item.clone(),
+                        );
+                        super::page_open::add_open_in_glance(
+                            controller,
+                            args,
+                            &menu_navigation,
+                            Rc::new(move || {
+                                super::page_open::windows_context_foreground(
+                                    &permit, &presented, &owner,
+                                )
+                            }),
+                            Rc::new(move |url| {
+                                emit_permit.emit(
+                                    &emit_sink,
+                                    EngineEvent::GlanceRequested {
+                                        id: item.get(),
+                                        url,
+                                    },
+                                );
+                            }),
+                        );
+                    }
                     admitted
                 });
             }

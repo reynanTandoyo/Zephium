@@ -1139,6 +1139,10 @@ impl Shell {
             "window.togglePrivate" => self.operation_toggle_private(),
             "window.showRegular" => self.operation_show_regular(),
             "window.showPrivate" => self.operation_show_private(),
+            // Fork (T-948): the close key ends a Glance before it ends a tab.
+            "tab.close" if window_page.is_none() && self.overlay.glance.is_some() => {
+                self.close_glance("closed")
+            }
             "tab.close" if in_work => self.operation_work_pane_hide(),
             "tab.close" if window_page.is_some() => self.operation_show_browser_page(None),
             "tab.close" => active.map_or_else(

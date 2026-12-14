@@ -2,9 +2,9 @@ use super::*;
 use crate::api::WorkPaneTarget;
 use zephium_ipc::WorkPaneLayout;
 
-type LayoutSink = Arc<Mutex<Option<LayoutState>>>;
+pub(super) type LayoutSink = Arc<Mutex<Option<LayoutState>>>;
 
-fn setup_with_layout_sink() -> (Shell, Arc<FakeEngine>, Screen, LayoutSink) {
+pub(super) fn setup_with_layout_sink() -> (Shell, Arc<FakeEngine>, Screen, LayoutSink) {
     let engine = Arc::new(FakeEngine::default());
     let layouts: LayoutSink = Arc::new(Mutex::new(None));
     let screen: Screen = Arc::new(Mutex::new(ItemsState {
