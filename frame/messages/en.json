@@ -5075,5 +5075,16 @@
   "calendar_menu_show_only": "Show only this calendar",
   "calendar_menu_hide": "Hide",
   "calendar_menu_show": "Show",
-  "calendar_menu_look": "Name and colour"
+  "calendar_menu_look": "Name and colour",
+  "task_empty_today_undated_one": "1 task without a date",
+  "task_empty_today_undated_many": "{count} tasks without a date",
+  "task_empty_today_later_one": "1 task later",
+  "task_empty_today_later_many": "{count} tasks later",
+  "task_empty_today_other_one": "1 open task in other views",
+  "task_empty_today_other_many": "{count} open tasks in other views",
+  "task_show_all": "Show all tasks",
+  "native_show_qr_code": "Show QR Code",
+  "page_qr_title": "QR code for this page",
+  "page_qr_copied": "Copied",
+  "page_qr_too_long": "This address is too long for a QR code."
 }

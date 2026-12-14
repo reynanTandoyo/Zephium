@@ -7,6 +7,7 @@ import {
   IncognitoIcon,
   LayoutTwoColumnIcon,
   Link01Icon,
+  QrCodeIcon,
   Settings01Icon,
   SidebarLeft01Icon,
 } from "@hugeicons/core-free-icons";
@@ -56,6 +57,14 @@ export function chromeMenu(ctx: ChromeMenuContext): {
       label: m.native_copy_link(),
       icon: Link01Icon,
       hint: ctx.keys("page.copyLink"),
+      disabled: !ctx.page,
+    },
+    {
+      kind: "item",
+      id: "page.qr",
+      label: m.native_show_qr_code(),
+      icon: QrCodeIcon,
+      hint: ctx.keys("page.qr"),
       disabled: !ctx.page,
     },
     { kind: "separator" },

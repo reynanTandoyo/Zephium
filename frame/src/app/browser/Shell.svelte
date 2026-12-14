@@ -13,7 +13,14 @@
   import RenderBoundary from "$shared/ui/RenderBoundary";
   import { loadClearSiteData, loadSettings } from "$features/settings";
   import { EssentialTile } from "$features/essentials";
-  import { AddressField, SiteDetails, SiteHead, findInPage } from "$features/address";
+  import {
+    AddressField,
+    SiteDetails,
+    SiteHead,
+    findInPage,
+    loadPageQrDialog,
+    qrRequest,
+  } from "$features/address";
   import { SidebarPagePermission } from "$features/permissions";
   import { Dock } from "$features/dock";
   import { DownloadPulse, DownloadStatus } from "$features/downloads";
@@ -358,9 +365,14 @@
   // Loaded when a command first asks to clear a site's data, then kept: the
   // dialog closes itself, and a native modal must never be removed while open.
   let ClearSiteData = $state.raw<Component | null>(null);
+  let PageQrDialog = $state.raw<Component | null>(null);
   $effect(() => {
     if (clearRequest.pending() && !untrack(() => ClearSiteData))
       void loadClearSiteData().then((module) => (ClearSiteData = module.default));
+  });
+  $effect(() => {
+    if (qrRequest.current() && !untrack(() => PageQrDialog))
+      void loadPageQrDialog().then((module) => (PageQrDialog = module.default));
   });
 
   // Open Location (⌘L, Alt+D) in a full-window mode has no address field to
@@ -383,6 +395,7 @@
       if (command.id === "url.focus" && inMode) void returnForAddress().catch(() => {});
       if (command.id === "tab.copyLink") void tabs.copyMenuTargetLink().then(linkCopied);
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
+      if (command.id === "page.qr") qrRequest.open(tabs.activeTab()?.url);
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
       // The PDF reader finds in its own text (T-814).
@@ -920,6 +933,7 @@
   </div>
 </div>
 {#if ClearSiteData}<ClearSiteData />{/if}
+{#if PageQrDialog}<PageQrDialog />{/if}
 {#if tabs.tabMenuRequest()}
   {#await loadTabMenu() then { default: TabMenu }}
     <TabMenu />

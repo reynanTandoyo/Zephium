@@ -4875,5 +4875,16 @@
   "calendar_menu_show_only": "Nur diesen Kalender zeigen",
   "calendar_menu_hide": "Ausblenden",
   "calendar_menu_show": "Einblenden",
-  "calendar_menu_look": "Name und Farbe"
+  "calendar_menu_look": "Name und Farbe",
+  "task_empty_today_undated_one": "1 Aufgabe ohne Datum",
+  "task_empty_today_undated_many": "{count} Aufgaben ohne Datum",
+  "task_empty_today_later_one": "1 Aufgabe später",
+  "task_empty_today_later_many": "{count} Aufgaben später",
+  "task_empty_today_other_one": "1 offene Aufgabe in anderen Ansichten",
+  "task_empty_today_other_many": "{count} offene Aufgaben in anderen Ansichten",
+  "task_show_all": "Alle Aufgaben anzeigen",
+  "native_show_qr_code": "QR-Code anzeigen",
+  "page_qr_title": "QR-Code für diese Seite",
+  "page_qr_copied": "Kopiert",
+  "page_qr_too_long": "Diese Adresse ist zu lang für einen QR-Code."
 }
