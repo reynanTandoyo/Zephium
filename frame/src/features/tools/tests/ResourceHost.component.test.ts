@@ -94,8 +94,8 @@ test("the tasks panel keeps search in view without taking focus from the page", 
   expect(header.querySelector(".shared-tool-icon")).toBeNull();
   await screen.getByRole("button", { name: "More actions", exact: true }).click();
   await expect.element(screen.getByRole("menuitem", { name: "Trash" })).toBeVisible();
-  expect(screen.container.querySelector('[role="menuitem"][title="Full mode"]')).toBeNull();
-  expect(screen.container.querySelector('[role="menuitem"][title="Close tool"]')).toBeNull();
+  expect(screen.getByRole("menuitem", { name: "Full mode" }).query()).toBeNull();
+  expect(screen.getByRole("menuitem", { name: "Close tool" }).query()).toBeNull();
   await userEvent.keyboard("{Escape}");
 
   const field = screen.getByRole("searchbox", { name: "Search tasks", exact: true });
