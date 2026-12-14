@@ -567,7 +567,8 @@ impl SecurityPolicy {
         // LaunchingExternalUriScheme. Read the flag here; the navigation
         // stays cancelled.
         let top_request = request.clone();
-        let top = NavigationStartingEventHandler::create(Box::new(move |_, args| {
+        let last_tracking_rewrite = std::cell::RefCell::new(Option::<String>::None);
+        let top = NavigationStartingEventHandler::create(Box::new(move |webview, args| {
             let Some(args) = args else {
                 return Ok(());
             };
@@ -579,11 +580,36 @@ impl SecurityPolicy {
                 // An unreadable flag counts as no gesture.
                 let user_gesture =
                     args.IsUserInitiated(&mut user_gesture).is_ok() && user_gesture.as_bool();
+                let raw_uri = received.ok().and(uri);
                 if let Some((uri, user_gesture)) =
-                    app_links::top_level_app_link(received.ok().and(uri), user_gesture)
+                    app_links::top_level_app_link(raw_uri.clone(), user_gesture)
                 {
                     args.SetCancel(true)?;
                     top_request(&uri, user_gesture, ExternalUriSource::TopDocument);
+                    return Ok(());
+                }
+                // Fork (T-955): strip known tracking parameters on top-level
+                // user navigations once, guarded against rewrite loops.
+                if user_gesture && zephium_core::tracking::is_strip_tracking_enabled() {
+                    if let Some(raw) = raw_uri {
+                        let is_repeat = last_tracking_rewrite
+                            .borrow()
+                            .as_deref()
+                            .is_some_and(|prev| prev == raw);
+                        if is_repeat {
+                            *last_tracking_rewrite.borrow_mut() = None;
+                        } else if let Some((clean, count)) =
+                            zephium_core::tracking::strip_tracking_str(&raw)
+                        {
+                            if let Some(webview) = webview {
+                                args.SetCancel(true)?;
+                                *last_tracking_rewrite.borrow_mut() = Some(clean.clone());
+                                eprintln!("tracking: stripped n={count}");
+                                let clean_wide = windows_core::HSTRING::from(&clean);
+                                let _ = webview.Navigate(&clean_wide);
+                            }
+                        }
+                    }
                 }
             }
             Ok(())

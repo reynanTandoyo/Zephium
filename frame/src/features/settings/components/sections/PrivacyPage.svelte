@@ -9,6 +9,7 @@
   import PreviewSelect from "../PreviewSelect.svelte";
   import PreviewToggle from "../PreviewToggle.svelte";
   import ClearBrowsingData from "../ClearBrowsingData.svelte";
+  import ClearOnQuit from "../ClearOnQuit.svelte";
   import SiteData from "../SiteData.svelte";
   import SiteExceptions from "../SiteExceptions.svelte";
   import PasskeysGroup from "../PasskeysGroup.svelte";
@@ -44,5 +45,6 @@
 <SettingsGroup title={m.settings_browsing_data()}>
   {#if showPreviews}<PreviewToggle id="privacy.cleanup" />{/if}
   <ClearBrowsingData />
+  <ClearOnQuit />
   <SiteData />
 </SettingsGroup>

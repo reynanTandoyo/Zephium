@@ -105,6 +105,8 @@ const defaults = {
   "work.favourite-models": "",
   "zoom.default": "100",
   "privacy.smartscreen": "true",
+  "privacy.strip-tracking": "true",
+  "privacy.clear-on-quit": "",
   "permissions.default.camera": "ask",
   "permissions.default.microphone": "ask",
   "permissions.default.geolocation": "ask",

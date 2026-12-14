@@ -72,6 +72,8 @@ pub const KEYS: &[&str] = &[
     "work.favourite-models",
     "zoom.default",
     "privacy.smartscreen",
+    "privacy.strip-tracking",
+    "privacy.clear-on-quit",
     "mail.notifications",
     "assist.keep_attachments",
     "assist.permission_mode",
@@ -128,6 +130,12 @@ pub const KEYS: &[&str] = &[
 /// SmartScreen ships on. Only an explicit persisted false disables the
 /// Windows controller requirement; malformed or missing settings keep it on.
 pub fn smartscreen_required(value: Option<&str>) -> bool {
+    value != Some("false")
+}
+
+/// Fork (T-955): stripping tracking parameters ships on. Only an explicit
+/// persisted false disables it.
+pub fn strip_tracking_enabled(value: Option<&str>) -> bool {
     value != Some("false")
 }
 
@@ -552,6 +560,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "performance.sleep"
         | "updates.auto-check"
         | "privacy.smartscreen"
+        | "privacy.strip-tracking"
         | "mail.notifications"
         | "assist.keep_attachments"
         | "assist.auto_compact"
@@ -616,6 +625,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         }
         // The person's own meeting room (T-729): empty, or an https address.
         "calendar.meeting_url" => value.is_empty() || meeting_room(value).is_some(),
+        // Fork (T-956): per-profile clear-on-quit JSON rules, empty when off.
+        "privacy.clear-on-quit" => crate::clear_on_quit::clear_on_quit_allowed(value),
         // An IANA zone id (shape only; the calendar resolves it and falls back
         // to the machine's zone when it is unknown) or empty for the machine's.
         "calendar.time_zone" | "calendar.secondary_time_zone" => {

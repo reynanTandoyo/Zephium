@@ -1034,6 +1034,9 @@ impl Shell {
         if key == "search.history" {
             self.search.include_history = value == "true";
         }
+        if key == "privacy.strip-tracking" {
+            zephium_core::tracking::set_strip_tracking_enabled(value != "false");
+        }
         self.tab_preferences.apply(&key, &value);
         if self.proxy.apply(&key, &value) {
             let server = self.proxy.server();
