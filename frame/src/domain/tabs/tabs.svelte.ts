@@ -230,9 +230,25 @@ export function openMediaMenu(id: string, x: number, y: number) {
   menuRequest = { id, x, y, media: true, seq: (menuRequest?.seq ?? 0) + 1 };
 }
 
+let chromeMenuReq = $state<{
+  x: number;
+  y: number;
+  page: boolean;
+  canSplit: boolean;
+  seq: number;
+} | null>(null);
+
+export const chromeMenuRequest = () => chromeMenuReq;
+
 /** The browser interface's own menu; `page` says a web page is in front. */
 export function openChromeMenu(x: number, y: number, page: boolean) {
-  void commands.chromeMenuPopup(x, y, page, canSplitActive());
+  chromeMenuReq = {
+    x,
+    y,
+    page,
+    canSplit: canSplitActive(),
+    seq: (chromeMenuReq?.seq ?? 0) + 1,
+  };
 }
 
 export function copyMenuTargetLink(): Promise<boolean> {

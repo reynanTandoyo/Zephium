@@ -61,6 +61,7 @@
   import { loadNewTab } from "$features/newtab";
   import {
     CallReturn,
+    ChromeMenu,
     ModeTabs,
     PrivateBar,
     PrivateReturn,
@@ -911,6 +912,7 @@
 </div>
 {#if ClearSiteData}<ClearSiteData />{/if}
 <TabMenu />
+<ChromeMenu />
 
 <style>
   .stage-column {
