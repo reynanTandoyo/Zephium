@@ -30,7 +30,7 @@
   import { EssentialsRail } from "$features/essentials";
   import { chooseFromButtonMenu, ExtensionsSection, PinnedExtensions } from "$features/extensions";
   import { loadWebExtensionManager, StoreInstallRail } from "$features/webext";
-  import { ScreenshotOverlay, createScreenshotStore } from "$features/screenshot";
+  import { createScreenshotStore, loadScreenshotOverlay } from "$features/screenshot";
   import { events as screenshotNativeEvents } from "$shared/ipc/native-events";
   import type { ScreenshotModeView } from "$shared/ipc/bindings";
   import { sidebarTree } from "$features/tabs";
@@ -58,7 +58,8 @@
   import { loadWebPanelSlot } from "$features/web-panels";
   import { webPanels } from "$domain/web-panels";
   import * as webPanel from "$session/web-panel.svelte";
-  import { GlanceBar } from "$features/glance";
+  import { loadGlanceBar } from "$features/glance";
+  import { layout } from "$domain/layout";
   import * as toolHost from "$session/tools.svelte";
   import * as notices from "$session/notice.svelte";
   import { SettingsNavigation } from "$features/settings";
@@ -66,7 +67,7 @@
   import { loadHistoryPage } from "$features/history";
   import { loadSourcePage } from "$features/source";
   import { loadReaderView, openReader, readerState } from "$features/reader";
-  import { TranslateBar, translateActiveTab } from "$features/translate";
+  import { loadTranslateBar, translateActiveTab, translateState } from "$features/translate";
   import { bookmarkReveal } from "$features/bookmarks";
   import { loadTasksPage } from "$features/tasks";
   import { loadAssistPage } from "$features/assist";
@@ -639,7 +640,8 @@
                 <!-- A mode floats its page over the whole window, sidebar included. -->
                 {#if !inMode}<SidebarPagePermission />{/if}
                 <HidingBar />
-                <TranslateBar />
+                {#if translateState.view(tabs.activeId())}{#await loadTranslateBar() then { default: TranslateBar }}<TranslateBar
+                    />{/await}{/if}
                 {#if splitting}<div class="flex shrink-0 items-center gap-1 px-3 py-1">
                     <p class="flex-1 text-[12px] text-accent" aria-live="polite">
                       {m.choose_split()}
@@ -1006,15 +1008,19 @@
     <AskSheet />
   </div>
 </div>
-<GlanceBar />
+{#if layout.glance()}{#await loadGlanceBar() then { default: GlanceBar }}<GlanceBar />{/await}{/if}
 {#if ClearSiteData}<ClearSiteData />{/if}
 {#if PageQrDialog}<PageQrDialog />{/if}
-<ScreenshotOverlay
-  store={screenshot}
-  onCapture={requestScreenshot}
-  onSave={(pngDataUrl) => commands.saveScreenshot(pngDataUrl)}
-  onNotice={(msg) => notices.show(msg)}
-/>
+{#if screenshot.phase() !== "idle"}
+  {#await loadScreenshotOverlay() then { default: ScreenshotOverlay }}
+    <ScreenshotOverlay
+      store={screenshot}
+      onCapture={requestScreenshot}
+      onSave={(pngDataUrl) => commands.saveScreenshot(pngDataUrl)}
+      onNotice={(msg) => notices.show(msg)}
+    />
+  {/await}
+{/if}
 {#if tabs.tabMenuRequest()}
   {#await loadTabMenu() then { default: TabMenu }}
     <TabMenu />

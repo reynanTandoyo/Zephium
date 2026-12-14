@@ -35,7 +35,7 @@ export function close() {
 }
 
 /** Opens `panel` in the column if it is not the one showing. */
-export function open(panel: string): boolean {
+function open(panel: string): boolean {
   if (tools.activeTool() === "web" && url === panel) return true;
   return toggle(panel);
 }

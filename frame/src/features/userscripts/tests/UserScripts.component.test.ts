@@ -67,7 +67,9 @@ test("user scripts list with their sites, switch and go", async () => {
   ];
   await page.viewport(640, 480);
   const screen = await render(UserScripts);
-  await expect.element(screen.getByText("Dark mode")).toBeVisible();
+  await expect
+    .element(screen.getByRole("switch", { name: m.userscripts_toggle({ name: "Dark mode" }) }))
+    .toBeVisible();
   await expect
     .element(
       screen.getByText(m.userscripts_unsupported({ names: "GM_xmlhttpRequest" }), { exact: false }),
@@ -77,7 +79,9 @@ test("user scripts list with their sites, switch and go", async () => {
   expect(native.enable).toHaveBeenCalledWith("s2", true);
   await screen.getByRole("button", { name: m.userscripts_remove({ name: "Dark mode" }) }).click();
   expect(native.remove).toHaveBeenCalledWith("s1");
-  await expect.element(screen.getByText("Dark mode")).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("switch", { name: m.userscripts_toggle({ name: "Dark mode" }) }))
+    .not.toBeInTheDocument();
 });
 
 test("a new script opens an editor with a header and saves its text", async () => {

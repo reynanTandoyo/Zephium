@@ -320,11 +320,13 @@ test("a permission is its name and its choice, with no icon; zoom and Clear data
 
   expect(screen.container.querySelectorAll("li svg")).toHaveLength(0);
   const icons = [...screen.container.querySelectorAll<HTMLElement>(".ui-menu-icon")];
-  expect(icons).toHaveLength(2);
+  // Zoom, the fork's Boost and QR code rows (T-960, T-952), and Clear data.
+  expect(icons).toHaveLength(4);
   for (const icon of icons) expect(icon.querySelector("svg")).not.toBeNull();
-  expect(Math.round(icons[0]!.getBoundingClientRect().left)).toBe(
-    Math.round(icons[1]!.getBoundingClientRect().left),
-  );
+  for (const icon of icons.slice(1))
+    expect(Math.round(icon.getBoundingClientRect().left)).toBe(
+      Math.round(icons[0]!.getBoundingClientRect().left),
+    );
 
   // The choice stays on its name's line: a name that is long takes two lines
   // of its own before the choice is asked to drop.

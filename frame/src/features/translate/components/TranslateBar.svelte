@@ -4,14 +4,14 @@
   import * as m from "$shared/i18n/messages";
   import Select from "$shared/ui/Select";
   import { tabs } from "$domain/tabs";
-  import { TRANSLATE_TARGETS, languageName } from "../lib/languages";
+  import { TRANSLATE_TARGETS, languageName } from "$session/translate-languages";
   import {
     closeTranslate,
     showTranslated,
     translatePage,
     translateState,
     type TranslateView,
-  } from "../lib/translate-state.svelte";
+  } from "$session/translate.svelte";
 
   let tab = $derived(tabs.activeId());
   let url = $derived(tabs.activeTab()?.url ?? null);

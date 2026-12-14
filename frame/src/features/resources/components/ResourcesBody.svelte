@@ -136,17 +136,21 @@
         <span class="metrics">
           <span class="memory">{formatBytes(group.usage.memory_bytes)}</span>
           <span class="secondary">
-            {m.resources_cpu()} {formatPercent(group.usage.cpu_percent)}{#if wide && group.usage.gpu_percent !== null}<span
-                class="dot"
-                aria-hidden="true">·</span
-              >{m.resources_gpu()} {formatPercent(group.usage.gpu_percent)}{/if}{#if wide}<span
+            {m.resources_cpu()}
+            {formatPercent(
+              group.usage.cpu_percent,
+            )}{#if wide && group.usage.gpu_percent !== null}<span class="dot" aria-hidden="true"
+                >·</span
+              >{m.resources_gpu()}
+              {formatPercent(group.usage.gpu_percent)}{/if}{#if wide}<span
                 class="dot"
                 aria-hidden="true">·</span
               >{group.processes}{/if}
           </span>
         </span>
         <span class="meter" aria-hidden="true">
-          <span class="fill" style:transform={`scaleX(${shareOf(group.usage.memory_bytes)})`}></span>
+          <span class="fill" style:transform={`scaleX(${shareOf(group.usage.memory_bytes)})`}
+          ></span>
         </span>
       </li>
     {/each}

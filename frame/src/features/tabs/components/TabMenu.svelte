@@ -39,12 +39,20 @@
             ? [{ id: candidate.id, name: candidate.kind.name }]
             : [],
         );
-      entries = tabMenuEntries(ctx, tabs.spaces(), tabs.activeSpace()?.id ?? null, isPrivate, IS_WINDOWS, {
-        // An open tab: not an Essential or a pinned one, not the media menu.
-        groupable: !req.media && node?.section === "today",
-        groups,
-        current: node?.parent_id !== null && node?.parent_id !== undefined ? node.parent_id : null,
-      });
+      entries = tabMenuEntries(
+        ctx,
+        tabs.spaces(),
+        tabs.activeSpace()?.id ?? null,
+        isPrivate,
+        IS_WINDOWS,
+        {
+          // An open tab: not an Essential or a pinned one, not the media menu.
+          groupable: !req.media && node?.section === "today",
+          groups,
+          current:
+            node?.parent_id !== null && node?.parent_id !== undefined ? node.parent_id : null,
+        },
+      );
       menu?.open({ x: req.x, y: req.y });
     });
   });

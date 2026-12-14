@@ -49,9 +49,7 @@
 
   const SCOPES = ["inbox", "today", "upcoming", "all", "completed"];
   let scope = $derived(
-    SCOPES.includes(props.state.filter)
-      ? (props.state.filter as TaskScope)
-      : rememberedTaskScope(),
+    SCOPES.includes(props.state.filter) ? (props.state.filter as TaskScope) : rememberedTaskScope(),
   );
 
   const SCOPE_LABEL: Record<TaskScope, () => string> = {

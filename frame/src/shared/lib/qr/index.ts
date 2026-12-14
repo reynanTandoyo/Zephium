@@ -1,6 +1,6 @@
 import { Ecc, QrCode } from "./qrcodegen";
 
-export { Ecc, QrCode, QrSegment } from "./qrcodegen";
+export { Ecc, QrCode } from "./qrcodegen";
 
 export type QrSvgData = {
   size: number;

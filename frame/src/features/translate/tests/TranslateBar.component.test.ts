@@ -15,7 +15,7 @@ vi.mock("$domain/tabs", () => ({
 }));
 
 import TranslateBar from "../components/TranslateBar.svelte";
-import { closeTranslate, translatePage } from "../lib/translate-state.svelte";
+import { closeTranslate, translatePage } from "$session/translate.svelte";
 
 beforeEach(async () => {
   vi.clearAllMocks();

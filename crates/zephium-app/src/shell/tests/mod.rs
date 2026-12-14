@@ -2465,6 +2465,7 @@ fn apply_projection(view: &mut ItemsState, p: Projection) {
         Projection::PanelOwner(_) | Projection::TabSwitcher { .. } => {}
         Projection::UiCommand(_) => {}
         Projection::FindResult(_) => {}
+        Projection::ScreenshotCaptured(_) => {}
         Projection::Search(_) => {}
         Projection::Layout(_) => {}
         Projection::HostFullscreen(_) => {}

@@ -1,6 +1,6 @@
 import { commands, type PageTranslateOutcomeV1 } from "$shared/ipc/bindings";
 import { getLocale } from "$shared/i18n/runtime";
-import { defaultTarget } from "./languages";
+import { defaultTarget } from "./translate-languages";
 
 /** What the translate bar shows for one tab. */
 export type TranslateView =

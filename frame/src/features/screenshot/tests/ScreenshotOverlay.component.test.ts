@@ -1,7 +1,8 @@
 import { render } from "vitest-browser-svelte";
 import { describe, expect, it, vi } from "vitest";
 import { CAPTION_CONTROLS_WIDTH, CAPTION_HEIGHT } from "$shared/lib/caption";
-import { ScreenshotOverlay, createScreenshotStore } from "../index";
+import ScreenshotOverlay from "../components/ScreenshotOverlay.svelte";
+import { createScreenshotStore } from "../index";
 
 // 1x1 transparent PNG
 const TINY_PNG_BASE64 =

@@ -2,11 +2,17 @@ import { MailStore } from "./mail.svelte";
 import { clearSanitizeCache } from "./sanitize-client";
 
 const IDLE_DISPOSE_MS = 15 * 60 * 1000;
+/**
+ * How long Mail stays hidden before its message bodies are let go: a quick
+ * trip to another mode comes back to the same open message at once.
+ */
+const RELEASE_BODIES_MS = 60 * 1000;
 const MAX_STORES = 4;
 
 type Entry = {
   store: MailStore;
   timer: ReturnType<typeof setTimeout> | null;
+  bodiesTimer: ReturnType<typeof setTimeout> | null;
   releasedAt: number | null;
   createdAt: number;
 };
@@ -14,13 +20,17 @@ type Entry = {
 const cache = new Map<string, Entry>();
 let seq = 0;
 
+function clearTimers(entry: Entry) {
+  if (entry.timer !== null) clearTimeout(entry.timer);
+  if (entry.bodiesTimer !== null) clearTimeout(entry.bodiesTimer);
+  entry.timer = null;
+  entry.bodiesTimer = null;
+}
+
 function evict(profileId: string) {
   const entry = cache.get(profileId);
   if (!entry) return;
-  if (entry.timer !== null) {
-    clearTimeout(entry.timer);
-    entry.timer = null;
-  }
+  clearTimers(entry);
   cache.delete(profileId);
   entry.store.dispose();
 }
@@ -55,6 +65,7 @@ export function mailStoreFor(profileId: string): MailStore {
   const entry: Entry = {
     store: new MailStore(),
     timer: null,
+    bodiesTimer: null,
     releasedAt: null,
     createdAt: ++seq,
   };
@@ -62,27 +73,27 @@ export function mailStoreFor(profileId: string): MailStore {
   return entry.store;
 }
 
-/** Cancels any pending idle disposal timer for `profileId`. */
+/** Cancels the pending body release and idle disposal for `profileId`. */
 export function holdMailStore(profileId: string): void {
   const entry = cache.get(profileId);
   if (!entry) return;
-  if (entry.timer !== null) {
-    clearTimeout(entry.timer);
-    entry.timer = null;
-  }
+  clearTimers(entry);
   entry.releasedAt = null;
 }
 
 /**
- * Releases heavy message bodies and starts the 15-minute idle disposal timer
- * for `profileId` (T-943).
+ * Releases heavy message bodies once Mail has stayed hidden for a minute and
+ * starts the 15-minute idle disposal timer for `profileId` (T-943).
  */
 export function releaseMailStore(profileId: string): void {
   const entry = cache.get(profileId);
   if (!entry) return;
-  entry.store.releaseBodies();
-  clearSanitizeCache();
-  if (entry.timer !== null) clearTimeout(entry.timer);
+  clearTimers(entry);
+  entry.bodiesTimer = setTimeout(() => {
+    entry.bodiesTimer = null;
+    entry.store.releaseBodies();
+    clearSanitizeCache();
+  }, RELEASE_BODIES_MS);
   entry.releasedAt = ++seq;
   entry.timer = setTimeout(() => {
     evict(profileId);

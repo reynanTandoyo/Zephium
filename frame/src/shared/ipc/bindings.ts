@@ -692,6 +692,15 @@ export const commands = {
 	 *  `page_read` pipeline.
 	 */
 	pageReaderExtract: (tab: string) => __TAURI_INVOKE<ReaderArticleV1>("page_reader_extract", { tab }),
+	/**
+	 *  Translates the visible text of `tab` into `target` (a language tag from
+	 *  Zephium's list), writing the translation into the page in place.
+	 */
+	pageTranslateRun: (tab: string, target: string) => __TAURI_INVOKE<PageTranslateV1>("page_translate_run", { tab, target }),
+	/**  Shows the translation (`translated`) or the original text of `tab`. */
+	pageTranslateShow: (tab: string, translated: boolean) => __TAURI_INVOKE<boolean>("page_translate_show", { tab, translated }),
+	/**  Restores the original text of `tab` and forgets the translation. */
+	pageTranslateClose: (tab: string) => __TAURI_INVOKE<boolean>("page_translate_close", { tab }),
 	workSites: (expectedProfile: string) => __TAURI_INVOKE<WorkSiteAccessResponseV1>("work_sites", { expectedProfile }),
 	workSetSite: (expectedProfile: string, change: WorkSiteChangeV1) => __TAURI_INVOKE<WorkSiteAccessResponseV1>("work_set_site", { expectedProfile, change }),
 	workScreenshotSites: (expectedProfile: string) => __TAURI_INVOKE<WorkScreenshotSitesResponseV1>("work_screenshot_sites", { expectedProfile }),
@@ -782,6 +791,18 @@ export const commands = {
 	workPaneShow: (target: WorkPaneTarget, rect: WorkPaneRect) => __TAURI_INVOKE<OperationAdmission>("work_pane_show", { target, rect }),
 	workPaneSetRect: (rect: WorkPaneRect, generation: number) => __TAURI_INVOKE<void>("work_pane_set_rect", { rect, generation }),
 	workPaneHide: () => __TAURI_INVOKE<OperationAdmission>("work_pane_hide"),
+	/**
+	 *  Fork (T-948): the Glance toolbar's choice. The generation names the Glance
+	 *  the button was drawn for; the shell ignores a press for an earlier one.
+	 */
+	glanceAction: (action: GlanceActionV1, generation: number) => __TAURI_INVOKE<void>("glance_action", { action, generation }),
+	/**
+	 *  Fork (T-957): shows a pinned site as the tool column's web panel. The rect
+	 *  is the column slot the frame measured.
+	 */
+	webPanelShow: (url: string, rect: WorkPaneRect) => __TAURI_INVOKE<void>("web_panel_show", { url, rect }),
+	webPanelSetRect: (rect: WorkPaneRect, generation: number) => __TAURI_INVOKE<void>("web_panel_set_rect", { rect, generation }),
+	webPanelHide: () => __TAURI_INVOKE<void>("web_panel_hide"),
 	tabsSplit: (other: string) => __TAURI_INVOKE<OperationAdmission>("tabs_split", { other }),
 	tabsUnsplit: () => __TAURI_INVOKE<OperationAdmission>("tabs_unsplit"),
 	tabsLeaveSplit: (id: string) => __TAURI_INVOKE<OperationAdmission>("tabs_leave_split", { id }),
@@ -975,6 +996,18 @@ export const commands = {
 	text: string,
 	truncated: boolean,
 } | null>("pdf_extract_text", { documentId }),
+	/**  The user scripts of `profile`. */
+	userscriptsList: (profile: string) => __TAURI_INVOKE<UserscriptsV1>("userscripts_list", { profile }),
+	/**  The source of one script, for the editor. */
+	userscriptsSource: (profile: string, id: string) => __TAURI_INVOKE<string | null>("userscripts_source", { profile, id }),
+	/**  Adds a script from pasted source, or replaces `id`'s source. */
+	userscriptsSave: (profile: string, id: string | null, source: string) => __TAURI_INVOKE<UserscriptsV1>("userscripts_save", { profile, id, source }),
+	/**  Adds a script from a `.user.js` file the person picks. */
+	userscriptsImport: (profile: string) => __TAURI_INVOKE<UserscriptsV1>("userscripts_import", { profile }),
+	/**  Turns a script on or off. */
+	userscriptsEnable: (profile: string, id: string, enabled: boolean) => __TAURI_INVOKE<UserscriptsV1>("userscripts_enable", { profile, id, enabled }),
+	/**  Deletes a script. */
+	userscriptsDelete: (profile: string, id: string) => __TAURI_INVOKE<UserscriptsV1>("userscripts_delete", { profile, id }),
 	resourcesSample: () => __TAURI_INVOKE<ResourcesResponse>("resources_sample"),
 	/**
 	 *  Ends the measuring: the sampler is dropped, which closes its counter
@@ -2515,6 +2548,25 @@ export type Freshness =
 /**  The stored copy is newer; the invitation is outdated. */
 "older";
 
+/**  What the Glance toolbar can ask for. */
+export type GlanceActionV1 = "close" | "open_as_tab" | "open_in_split";
+
+/**
+ *  Fork (T-948): the Glance preview standing over the page. The page itself
+ *  is native; the chrome draws only its toolbar, in the cut-out `toolbar`
+ *  (window logical coordinates). `generation` names this Glance, so a late
+ *  button press from an earlier one is ignored.
+ */
+export type GlanceLayout = {
+	tab: string,
+	/**  The previewed page's title and host, shown as text only. */
+	title: string,
+	host: string,
+	toolbar: WorkPaneRect,
+	loading: boolean,
+	generation: number,
+};
+
 export type HapticKind = "align" | "level";
 
 /**
@@ -2698,6 +2750,8 @@ export type LayoutChanged = LayoutState;
 export type LayoutState = {
 	dividers: DividerView[],
 	work_pane: WorkPaneLayout | null,
+	glance: GlanceLayout | null,
+	web_panel: WebPanelLayout | null,
 };
 
 export type LoginItemStatus = {
@@ -4365,6 +4419,50 @@ export type PageStylesV1 = {
 	styles: PageStyleV1[],
 };
 
+/**  How one translation pass ended. Closed; never page or provider text. */
+export type PageTranslateOutcomeV1 =
+/**  The page is translated; `partial` says whether some text was left. */
+"translated" |
+/**  The page declares the target language already. */
+"same_language" |
+/**  No visible text worth translating. */
+"nothing_to_translate" |
+/**  AI is switched off. */
+"ai_off" |
+/**  No model is configured for Ask Zephium. */
+"no_model" |
+/**  A private window: nothing is sent to a model. */
+"private" |
+/**  An internal, viewer or other non-web page. */
+"not_web" |
+/**  A bank, payment, health or government site. */
+"sensitive" |
+/**  The page is still loading. */
+"loading" |
+/**  A pass is already running on this tab. */
+"busy" |
+/**  The tab navigated or closed. */
+"page_changed" |
+/**  The model call failed (key, credit, network, limits). */
+"model_error" |
+/**  The language is not one Zephium offers. */
+"invalid_language" |
+/**  Anything else; the page is back to its original text. */
+"failed";
+
+/**  The result of one translation pass, for the translate bar. */
+export type PageTranslateV1 = {
+	tab: string,
+	outcome: PageTranslateOutcomeV1,
+	/**  The page's declared language, a lowercase primary subtag, when it has one. */
+	source_lang: string | null,
+	target_lang: string,
+	/**  Text nodes translated. */
+	segments: number,
+	/**  Some text stayed original: a failed batch or more text than one pass takes. */
+	partial: boolean,
+};
+
 export type PanelIntent =
 /**  The hidden renderer has settled its asynchronous work. */
 { type: "idle"; revision: string } | { type: "search" } | { type: "dismiss" } |
@@ -5524,6 +5622,39 @@ export type UpdateStatus_Deserialize = ({ state: "unavailable" }) & { retry_reas
 
 export type UpdateStatus_Serialize = ({ state: "unavailable" }) & { retry_reason?: never; version?: never } | ({ state: "idle" }) & { retry_reason?: never; version?: never } | ({ state: "checking" }) & { retry_reason?: never; version?: never } | ({ state: "upToDate" }) & { retry_reason?: never; version?: never } | ({ state: "downloading" }) & { retry_reason?: never; version?: never } | { state: "ready"; version: string; retry_reason?: UpdateRetryReason | null } | ({ state: "manualInstall"; version: string }) & { retry_reason?: never } | ({ state: "installing" }) & { retry_reason?: never; version?: never } | ({ state: "failed" }) & { retry_reason?: never; version?: never };
 
+/**  Why a change did not happen. */
+export type UserscriptProblemV1 =
+/**  The pick was cancelled; nothing is wrong. */
+"cancelled" |
+/**  The store could not be reached or refused. */
+"unavailable" |
+/**  Another change got in first; the list is current, try again. */
+"busy" | "too_many" | "too_large" | "not_text" | "missing_header" | "missing_footer" | "missing_name" | "missing_matches" | "invalid_matches" |
+/**  Some other metadata line is not valid. */
+"invalid_metadata";
+
+export type UserscriptViewV1 = {
+	id: string,
+	name: string,
+	description: string | null,
+	version: string | null,
+	enabled: boolean,
+	/**  The canonical `@match` patterns, includes only. */
+	matches: string[],
+	/**  Runs as soon as the document exists instead of once it is parsed. */
+	at_start: boolean,
+	/**  False when no pattern can match a web page, so the script never runs. */
+	runs: boolean,
+	/**  `@grant` names Zephium does not provide. */
+	unsupported_grants: string[],
+	bytes: number | null,
+};
+
+export type UserscriptsV1 = {
+	scripts: UserscriptViewV1[],
+	problem: UserscriptProblemV1 | null,
+};
+
 /**  A take moved on. `text` is set once, when it is done. */
 export type VoiceChanged = {
 	take: number,
@@ -5656,6 +5787,18 @@ export type WebExtensionView = {
 	held_update: string | null,
 	sideloaded: boolean,
 	pinned: boolean,
+};
+
+/**
+ *  Fork (T-957): the web panel shown in the tool column. The page is native
+ *  and stands over the rect the frame measured; `generation` names this
+ *  showing, so a late rect from an earlier one is ignored.
+ */
+export type WebPanelLayout = {
+	tab: string,
+	title: string,
+	presented: boolean,
+	generation: number,
 };
 
 /**

@@ -14,7 +14,7 @@ import {
   translateActiveTab,
   translatePage,
   translateState,
-} from "../lib/translate-state.svelte";
+} from "$session/translate.svelte";
 
 const translated = (extra = {}) => ({
   tab: "t1",

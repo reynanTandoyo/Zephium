@@ -34,7 +34,7 @@ const submenu = (entries: MenuEntry[], label: string) =>
 
 describe("tab menu: groups", () => {
   test("an open tab offers a new group and the space's groups to move to", () => {
-    const entries = tabMenuEntries(ctx, spaces, "home", false, {
+    const entries = tabMenuEntries(ctx, spaces, "home", false, true, {
       groupable: true,
       groups,
       current: null,
@@ -49,7 +49,7 @@ describe("tab menu: groups", () => {
   });
 
   test("a member can leave its group and moves only to the other groups", () => {
-    const entries = tabMenuEntries(ctx, spaces, "home", false, {
+    const entries = tabMenuEntries(ctx, spaces, "home", false, true, {
       groupable: true,
       groups,
       current: "g1",
@@ -62,7 +62,7 @@ describe("tab menu: groups", () => {
   });
 
   test("the only group has no move target for its own member", () => {
-    const entries = tabMenuEntries(ctx, spaces, "home", false, {
+    const entries = tabMenuEntries(ctx, spaces, "home", false, true, {
       groupable: true,
       groups: [groups[0]!],
       current: "g1",
@@ -74,11 +74,11 @@ describe("tab menu: groups", () => {
   test("an Essential, a pinned tab and the media menu offer no group entries", () => {
     const off = { groupable: false, groups, current: null };
     for (const context of [ctx, { ...ctx, essential: true }]) {
-      const entries = tabMenuEntries(context, spaces, "home", false, off);
+      const entries = tabMenuEntries(context, spaces, "home", false, true, off);
       expect(ids(entries)).not.toContain(GROUP_NEW);
       expect(submenu(entries, "Move to group")).toBeUndefined();
     }
-    const media = tabMenuEntries({ ...ctx, media_only: true }, spaces, "home", false, {
+    const media = tabMenuEntries({ ...ctx, media_only: true }, spaces, "home", false, true, {
       groupable: true,
       groups,
       current: null,

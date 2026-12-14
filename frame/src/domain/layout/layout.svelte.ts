@@ -34,7 +34,7 @@ function hole(pane: WorkPaneLayout | null): WorkPaneHole | null {
 }
 
 /** Fork (T-948): the Glance toolbar's cut-out, finite and in window coordinates. */
-export type GlanceBar = {
+type GlanceBar = {
   tab: string;
   title: string;
   host: string;
@@ -46,9 +46,10 @@ export type GlanceBar = {
   generation: number;
 };
 
-export function glanceBar(glance: GlanceLayout | null | undefined): GlanceBar | null {
+function glanceBar(glance: GlanceLayout | null | undefined): GlanceBar | null {
   if (!glance) return null;
   const { x, y, width, height } = glance.toolbar;
+  if (x === null || y === null || width === null || height === null) return null;
   if (![x, y, width, height].every((value) => Number.isFinite(value)) || width <= 0 || height <= 0)
     return null;
   return {

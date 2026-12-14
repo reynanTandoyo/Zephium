@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultTarget, languageName, TRANSLATE_TARGETS } from "../lib/languages";
+import { defaultTarget, languageName, TRANSLATE_TARGETS } from "$session/translate-languages";
 
 describe("translate languages", () => {
   it("picks the interface language, its base language, or English", () => {

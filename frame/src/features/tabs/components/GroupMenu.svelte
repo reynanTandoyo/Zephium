@@ -6,7 +6,9 @@
     PencilEdit02Icon,
   } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
-  import { ContextMenu, type MenuEntry } from "$shared/ui/Menu";
+  import type { MenuEntry } from "$shared/ui/Menu";
+  // The sidebar is a startup surface: the menu loads on first use (native asset budget).
+  import ContextMenu from "$shared/ui/Menu/LazyContextMenu.svelte";
   import { tabGroups } from "$domain/tabs";
   import { groupMenuEntries, parseColourId } from "../lib/group-menu";
 

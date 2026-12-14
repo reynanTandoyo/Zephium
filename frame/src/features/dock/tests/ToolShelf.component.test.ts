@@ -47,7 +47,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 test("the tools stay out of reach until the case is pressed", async () => {
   const screen = await render(ToolShelf);
   // The stack grows upward out of the case, so it needs room above it.
-  screen.container.style.paddingBlockStart = "280px";
+  screen.container.style.paddingBlockStart = "320px";
   const stack = screen.container.querySelector<HTMLElement>(".shelf-stack")!;
   const tools = screen.getByRole("button", { name: "Tools", exact: true });
 
@@ -76,7 +76,7 @@ test("the tools stay out of reach until the case is pressed", async () => {
 test("reduced motion removes the closed stack's visibility delay", async () => {
   const previous = document.documentElement.dataset.reduceMotion;
   const screen = await render(ToolShelf);
-  screen.container.style.paddingBlockStart = "280px";
+  screen.container.style.paddingBlockStart = "320px";
   const stack = screen.container.querySelector<HTMLElement>(".shelf-stack")!;
   const delays = () =>
     getComputedStyle(stack)
@@ -119,13 +119,14 @@ test("the profile opens on a switcher of who you are, then the tools", async () 
     "History",
     "Downloads",
     "Bookmarks",
+    "Reading list",
     "Settings",
   ]);
   // Nearest the case settles first, so each row's step counts from the foot.
   const steps = [...screen.container.querySelectorAll<HTMLElement>(".shelf-item, .shelf-head")].map(
     (item) => Number(item.style.getPropertyValue("--step")),
   );
-  expect(steps).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+  expect(steps).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
   expect(screen.container.textContent).not.toContain("Manage Profiles");
   // The account is not this profile's: it lives on the New Tab page and in Work.
   expect(screen.getByRole("menuitem", { name: /^Account|^Sign in/u }).query()).toBeNull();
@@ -182,7 +183,15 @@ test("a feature switched off takes its tool out, and an empty group its rule", a
     emitNativeEvent("uiCommand", `preference.${feature}.enabled=false`);
   await expect
     .poll(() => names(screen.container))
-    .toEqual(["Ask Zephium", "Resources", "History", "Downloads", "Bookmarks", "Settings"]);
+    .toEqual([
+      "Ask Zephium",
+      "Resources",
+      "History",
+      "Downloads",
+      "Bookmarks",
+      "Reading list",
+      "Settings",
+    ]);
   expect(screen.container.querySelectorAll(".shelf-rule")).toHaveLength(3);
   for (const feature of ["notes", "tasks", "time"])
     emitNativeEvent("uiCommand", `preference.${feature}.enabled=true`);
@@ -215,7 +224,7 @@ test("expanded, the case carries no glyph; the sidebar's own notice speaks", asy
 
 test("a press on the page, which takes focus away, puts the stack away", async () => {
   const screen = await render(ToolShelf);
-  screen.container.style.paddingBlockStart = "280px";
+  screen.container.style.paddingBlockStart = "320px";
   const stack = screen.container.querySelector<HTMLElement>(".shelf-stack")!;
   await screen.getByRole("button", { name: /^Tools/ }).click();
   await expect.poll(() => stack.inert).toBe(false);

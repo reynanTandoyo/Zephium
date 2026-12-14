@@ -1,5 +1,3 @@
-import { SvelteURL } from "svelte/reactivity";
-
 /** Active page QR popover state (fork T-952). Only http/https pages are accepted. */
 export type QrTarget = {
   url: string;
@@ -8,14 +6,12 @@ export type QrTarget = {
 
 let current = $state<QrTarget | null>(null);
 
-export function qrTargetFor(url: string | null | undefined): QrTarget | null {
+function qrTargetFor(url: string | null | undefined): QrTarget | null {
   if (!url) return null;
-  let parsed: SvelteURL;
-  try {
-    parsed = new SvelteURL(url);
-  } catch {
-    return null;
-  }
+  // A one-off parse, not reactive state: `URL.parse` keeps Svelte's
+  // reactive URL out of the browser's startup code.
+  const parsed = URL.parse(url);
+  if (!parsed) return null;
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
   return { url: parsed.href, host: parsed.host };
 }

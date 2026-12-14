@@ -25,7 +25,7 @@
   import { preferences } from "$domain/preferences";
   import * as find from "../lib/find.svelte";
   import { looksLikeArticleUrl, openReader, readerState } from "$session/reader.svelte";
-  import { closeTranslate, translateActiveTab, translateState } from "$features/translate";
+  import { closeTranslate, translateActiveTab, translateState } from "$session/translate.svelte";
   import { flushSync, untrack, type Snippet } from "svelte";
   import { duration, easing, reducedMotion } from "$shared/lib/motion";
   import { isComposing } from "$shared/lib/keyboard";
@@ -478,7 +478,7 @@
           label={m.translate_title()}
           size={14}
           buttonSize={24}
-          pressed={translateState.view(tabs.activeId()) !== null}
+          active={translateState.view(tabs.activeId()) !== null}
           onclick={() =>
             translateState.view(tabs.activeId()) !== null
               ? void closeTranslate(tabs.activeId())

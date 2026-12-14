@@ -230,7 +230,13 @@ mod tests {
         for slot in [
             Rect::new(f64::NAN, 0.0, 300.0, 300.0),
             Rect::new(0.0, f64::INFINITY, 300.0, 300.0),
-            Rect::new(0.0, 0.0, f64::NAN, 300.0),
+            // `Rect::new` turns a NaN size into 0; a wire rect can still carry it.
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                width: f64::NAN,
+                height: 300.0,
+            },
         ] {
             assert!(clamp_panel_rect(window, slot).is_none(), "{slot:?}");
         }
