@@ -57,6 +57,7 @@
   import { loadLibraryPage } from "$features/library";
   import { loadHistoryPage } from "$features/history";
   import { loadSourcePage } from "$features/source";
+  import { loadReaderView, openReader, readerState } from "$features/reader";
   import { bookmarkReveal } from "$features/bookmarks";
   import { loadTasksPage } from "$features/tasks";
   import { loadAssistPage } from "$features/assist";
@@ -396,6 +397,7 @@
       if (command.id === "tab.copyLink") void tabs.copyMenuTargetLink().then(linkCopied);
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
       if (command.id === "page.qr") qrRequest.open(tabs.activeTab()?.url);
+      if (command.id === "page.reader") void openReader(tabs.activeId());
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
       // The PDF reader finds in its own text (T-814).
@@ -737,6 +739,18 @@
               retryLabel={m.surface_retry()}
               >{#snippet children(View)}<View tab={failedTab} {failure} />{/snippet}</LazyView
             >{/if}
+        </div>
+      </main>
+    {:else if readerState.isOpenFor(tabs.activeId()) && browserPage.currentPage() === null}
+      <!-- Fork (T-947): Zephium-owned reader view in the same content pane. -->
+      <main class="min-w-0 flex-1 ps-2">
+        <div class="content-pane h-full w-full overflow-hidden">
+          <LazyView
+            loader={loadReaderView}
+            loadingLabel={m.surface_loading()}
+            failureLabel={m.surface_render_failed()}
+            retryLabel={m.surface_retry()}
+          />
         </div>
       </main>
     {:else if pdfCovered(tabs.activeTab())}

@@ -101,6 +101,7 @@ mod assist_tools;
 mod assist_v2;
 mod calendar;
 // Fork (T-795): what the tab menu says about the camera and microphone.
+mod boost;
 mod capture_menu;
 mod frame_print;
 #[cfg(target_os = "linux")]
@@ -137,6 +138,7 @@ mod private_window;
 #[cfg(target_os = "windows")]
 mod privileged_runtime_windows;
 mod profiles;
+mod reader;
 mod recently_closed;
 mod relaunch;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
@@ -2181,6 +2183,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_assist::page_styles_all,
             page_assist::page_style_toggle_for,
             page_assist::page_style_remove_for,
+            boost::site_boost_get,
+            boost::site_boost_set,
+            reader::page_reader_extract,
             work_sites::work_sites,
             work_sites::work_set_site,
             work_sites::work_screenshot_sites,
@@ -4701,6 +4706,7 @@ fn execute_command_or(
         "note.new"
             | "page.copyLink"
             | "page.qr"
+            | "page.reader"
             | "find.show"
             | "find.next"
             | "find.previous"
@@ -7424,6 +7430,7 @@ fn build_chrome_menu(
     let bookmark = item("bookmark.add", page)?;
     let copy_link = item("page.copyLink", page)?;
     let qr_code = item("page.qr", page)?;
+    let reader_view = item("page.reader", page)?;
     let second = PredefinedMenuItem::separator(handle)?;
     let split = item("split.choose", can_split)?;
     let compact = item(SIDEBAR_COMPACT_COMMAND, true)?;
@@ -7439,6 +7446,7 @@ fn build_chrome_menu(
         &bookmark,
         &copy_link,
         &qr_code,
+        &reader_view,
         &second,
         &split,
         &compact,
