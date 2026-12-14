@@ -117,13 +117,34 @@
   // Page keystrokes are matched natively (menu bar, engine key tables, the
   // GTK window handler); these are the same keys while chrome has focus,
   // read from the one resolved keymap.
+  // TEMPORARY probe (T-939): names where a modifier chord stops on its way to
+  // native, through the run_command log line. Only chords are reported, never
+  // typed text. Remove once T-939 is understood.
+  function probeKey(event: KeyboardEvent, reason: string, pressed = "", command = "") {
+    const chord =
+      event.ctrlKey || event.altKey || event.metaKey || (event.shiftKey && event.key === "Escape");
+    if (!chord) return;
+    const id = `probe.key.${reason}.${pressed}.${command}.${keymap.all().length}`.slice(0, 120);
+    void commands.runCommand(id).catch(() => {});
+  }
+
   function handleKeydown(event: KeyboardEvent) {
     // The native content stage is suppressed while this browser-owned modal
     // is active. Keep chrome shortcuts from mutating tabs behind it as well.
-    if (consentActive || event.defaultPrevented || event.isComposing) return;
+    if (consentActive || event.defaultPrevented || event.isComposing) {
+      probeKey(
+        event,
+        consentActive ? "consent" : event.defaultPrevented ? "prevented" : "composing",
+      );
+      return;
+    }
     const pressed = acceleratorFrom(event, IS_MAC);
-    if (pressed === null) return;
+    if (pressed === null) {
+      probeKey(event, "unnamed");
+      return;
+    }
     const command = keymap.commandFor(event, IS_MAC, pressed);
+    probeKey(event, command === null ? "nohit" : "hit", pressed, command ?? "");
     if (command === null) return;
     event.preventDefault();
     void commands.runCommand(command);
@@ -198,6 +219,11 @@
     void blocker.init();
     if (!IS_MAC) void layout.init();
     document.addEventListener("keydown", handleKeydown);
+    // TEMPORARY probe (T-939): the chrome key handler is installed. A capture
+    // listener on window reports chords before anything else can stop them.
+    void commands.runCommand("probe.key.installed").catch(() => {});
+    const probeCapture = (event: KeyboardEvent) => probeKey(event, "capture");
+    window.addEventListener("keydown", probeCapture, true);
 
     void (async () => {
       try {
@@ -260,6 +286,7 @@
       if (ownsImport) browserImport.provide(null);
       if (!IS_MAC) layout.dispose();
       document.removeEventListener("keydown", handleKeydown);
+      window.removeEventListener("keydown", probeCapture, true);
     };
   });
 </script>
