@@ -17636,6 +17636,184 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-14, reynan-claude): Batch 19 (build 7f264532d+merge): address/find inputs no longer swallow Shift+Esc (0fea8c040), and new ChromeShortcuts component test passes Ctrl+H/Ctrl+J/Shift+Esc from blank chrome and the address field in Chromium. Live it still fails: with the new native line 'chrome command: id=.. accepted=..' in run_command, Ctrl+H/Ctrl+J/Shift+Esc from the address field, sidebar or Calendar (Ctrl+E) log NOTHING, so the frame handler never calls runCommand live, although Ctrl+A works in the field (keys reach the DOM). Next step: debug build (pnpm dev) with chrome DevTools, capture-phase keydown logger, check whether BrowserApp handleKeydown runs and what keymap.commandFor returns. Stopped per LES-019 rule 8 (same live check failed twice).
 - note (2026-12-14, reynan-claude): done — Probe build showed the chrome handler works; live failures came from QA key presses without scan codes (empty KeyboardEvent.code, LES-021). Real bug fixed: address/find inputs swallowed Shift+Esc (0fea8c040, ChromeShortcuts test). Live on clean build 50aabfbdf with scan-code keys: Ctrl+H, Ctrl+J, Shift+Esc from the address field, blank sidebar and after the tab menu open History/Downloads/Resources; log 'chrome command: id=tool.* accepted=true'. Probe reverted.
 
+### T-940 · Tab menu 'Open in Split View' appears to do nothing
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: tabs
+- why: reynan 2026-12-14: Split view shows up everywhere (tab menu, profile menu 'Split View…') but clicking it always does nothing. Screenshot: right-click on an Essentials tab (not the active one), 'Open in Split View' enabled. Code: tab-menu id 'split' -> desktop lib.rs execute_tab_menu_action -> Command::SplitWith{other:id, axis:Row} (pairs the right-clicked tab with the active tab). The diagnostics log has no split line at all, so the outcome is invisible. Reproduce live first (Essential tab vs normal tab, while Mail/Calendar/a tool page is in front), add one log line per outcome, then fix. Do not change code before reynan says go.
+- note (2026-12-14, reynan-claude): added
+
+### T-941 · Mail message menu: check 'Add as task' row is missing
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: mail
+- why: reynan 2026-12-14 screenshot of the message right-click menu shows 'Create event…' but no 'Add as task' row under it. menus.ts messageMenu shows it when taskRows (MailPage.svelte ~1102 Boolean(profile)). Check live why it is absent; fix if it is a bug. Do not change code before reynan says go.
+- note (2026-12-14, reynan-claude): added
+
+### T-942 · Mail list: expand a conversation into its messages in the middle panel
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature · area: mail
+- why: reynan 2026-12-14 wish: the middle list shows one row per conversation with a count (e.g. '2'), but the chain itself is only visible in the reading pane. Proposal (Outlook-style): the count becomes a small chevron button; clicking it expands the row into indented sub-rows under it, one per message (sender, time, one-line snippet), joined by a thin thread line on the left; the newest stays on top. Clicking a sub-row selects the conversation and scrolls the reading pane to that message's card (DEC-091 cards). Only one conversation expanded at a time; arrow keys Right/Left expand/collapse; the row container and height of other rows never jump (DEC-022). Optional setting later: 'Always show conversations expanded'. Do not change code before reynan says go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14 approved the proposal as written (see DEC). Still: no code until reynan says go.
+
+### T-943 · Resources: interface (sidebar, Mail, Calendar) uses ~356 MB; measure and reduce
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: perf · area: resources
+- why: reynan 2026-12-14 screenshot: Resources shows 'Sidebar, Mail and Calendar' 356 MB, the largest row (tabs/web engine 20 MB, extensions 56 MB). desktop/src/resources.rs assemble(): every process in Zephium's tree with no page owner goes to the Interface group, i.e. the whole privileged chrome WebView2 (its own browser, renderer, GPU and utility processes) that runs the complete UI: sidebar, Mail, Calendar, Ask Zephium, Notes, Settings, tool panels. Steps: 1) probe: per-process breakdown of that group and the chrome renderer's JS heap right after start vs after opening Mail, Calendar, Ask Zephium; 2) look for what stays in memory: mail bodies/HTML iframes and avatars kept after leaving Mail, lazily loaded views never released, large caches (message list, calendar range), detached DOM; 3) fix the biggest causes (release closed views, cap caches, WebView2 memory target 'low' when the window is hidden/idle); 4) consider a clearer row label ('Zephium interface'). Report before/after numbers. Do not change code before reynan says go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: yes, improve it; and split the row: show Mail and Calendar separately, not all under 'Sidebar, …'. Fact: sidebar, Mail (bodies in a shadow root, ReadingPane.svelte), Calendar and all tools render in ONE chrome WebView2 renderer, so the OS cannot split their memory. Plan: probe first (<=10 min) whether the chrome renderer can measure per-screen memory (performance.measureUserAgentSpecificMemory needs crossOriginIsolated; or heap snapshots per feature root). If it can: rows Sidebar / Mail / Calendar / Other screens, labelled as an estimate. If not: a real split needs Mail and Calendar in their own WebView2 (own renderer process, which can also be closed when not in use to free memory); that is a large architectural change across upstream files: describe it to reynan and wait for go before building.
+
+### T-944 · Resources panel: redesign in the style of the Time panel
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: resources
+- why: reynan 2026-12-14: Time looks much nicer than Resources; update the Resources GUI. Proposal (match Time, frame/src/features/time): 1) headline like '2h 28m on the web': big total memory ('563 MB') with 'used by Zephium' and CPU/GPU as one quiet line under it, replacing the four boxed tiles; 2) a small live chart of memory (or CPU) over the last minutes, same bar style as Time's day chart; 3) rows like Time's SITES list: icon, full name (no truncation: today 'Sidebar, …' and 'Extension…' are cut off), value on the right, a thin bar under each row showing its share of total memory, CPU as small secondary text; sorted by memory; 4) section headings in Time's small caps style (e.g. ZEPHIUM, TABS) and open tabs listed with their favicons when present; 5) a quiet footer line like Time's. Keep the panel container/width/background constant (DEC-022, docs/fork-ui-rules.md); use semantic tokens. Update ResourcesBody component tests. Do not change code before reynan says go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): Row split for Mail/Calendar comes from T-943; the redesign shows whatever rows T-943 provides.
+
+### T-945 · Tasks 'Today' looks empty while undated tasks exist (Calendar's Tasks drawer shows them)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: ux · area: tasks
+- why: reynan 2026-12-14 asked why the Tasks tool (scope Today) shows 'Nothing due' while Calendar's Tasks drawer lists 'rfc-ed'. Cause, not a bug: the Tasks tool opens on scope 'today' (features/tasks/lib/page-view.svelte.ts initial scope; task-sections.ts today = overdue+today only), and 'rfc-ed' has no due date (section 'anytime'); Calendar's TaskDrawer.svelte lists every open task. Proposal: when Today is empty but open undated or later tasks exist, the empty state says e.g. '1 task without a date' with a 'Show all tasks' button (switches scope to All); also remember the last chosen scope (ui.remembered, T-936) instead of always opening on Today. Do not change code before reynan says go.
+- note (2026-12-14, reynan-claude): added
+
+### T-946 · Take hand-picked upstream fixes from 2026-12-14 (after ffedc7625)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
+- why: Review 2026-12-14 (subagent, read-only, git apply --check): 14 new upstream commits, all 2026-12-14. Take (apply cleanly): 59c9398e0 adblock trailing ^ separator matches like wildcard (vendor/adblock: keep FORK.toml/UPSTREAM_FILES in step), 6cc7e5220 yanked serde in blocker fuzz lockfile, ab16d235d sidebar reduced motion at window open, fc09620a9 Work bar attachments don't send the half-typed draft, dec7341fe Spaces editor stays open when save fails, 182227e27 keep active shortcuts when a change can't be queued, d2f15725c consistent system language tag matching. Maybe (conflicts): aadea3204 notes trash confirm (notes.svelte.ts), aea82598d site-data clear stays with its profile (drop deleted AccountDialog part), d704b4866 settings recovery (NewTabPage.svelte), cd1e4e7d9 new-tab search beside wide sidebar (NewTab.svelte), 4643740c6 tasks profile scoping (tasks.svelte.ts, TasksNavigation.svelte). Skip: beddac845 translations (conflicts de/es/fr/it/ja), 46cbb978f generated Work bindings. Cherry-pick -x on a task branch per DEC-094; update Fork change findings. Do not change code before reynan says go.
+- note (2026-12-14, reynan-claude): added
+
+### T-952 · QR code for the current page
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Chrome/Brave/Firefox. Show a QR code to open the page on the phone. Size small. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-955 · Strip tracking parameters from links (utm_, fbclid) and block bounce tracking
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Brave query_filter (brave/brave-core components/query_filter), LibreWolf, Firefox. Size small-medium. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-956 · Clear cookies and history when Zephium quits (per profile or per site)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Firefox/LibreWolf/Brave. Size small. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-953 · Reading list (save for later, unread count, opens in reader mode)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Chrome reading list / Pocket-style. Separate from bookmarks. Size small. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-954 · Auto-archive tabs idle for N days into a searchable archive
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Arc/Zen. Sleeping tabs free memory but keep the list long. Size small. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-960 · Per-site boost: force dark, fonts, colours, zoom
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Arc Boosts / Firefox. Overlaps Site redesigns and the Dark Reader extension; a simple per-site toggle panel. Size small. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-951 · Full-page and region screenshot with markup
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Firefox Screenshots / Vivaldi capture. Zephium has no user screenshot tool (only Work's page pictures). WebView2 DevTools Page.captureScreenshot. Size small-medium. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-947 · Reader mode (clean text view, own font/size/theme, read aloud)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Firefox Reader View / Brave Speedreader. Inject mozilla/readability into the page, show the result in a Zephium view. Not in Zephium today (only the PDF reader). Size small-medium. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-950 · User scripts per site (run custom JavaScript on chosen sites)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Tampermonkey/Zen mods/Floorp. Zephium already has custom site CSS via Ask Zephium Site redesigns; scripts are the missing part. WebView2 runs scripts at document start. Size medium. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-949 · Tab groups with names and colours inside a space
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Chrome/Firefox/Vivaldi: lighter than folders, collapsible. Zephium-side tab model. Size medium. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-948 · Glance: Alt-click a link to preview it in a floating window
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Zen Browser glance (zen-browser/desktop src/zen/glance): floating preview, then expand to tab/split or close. Needs a second WebView2 view over the page. Size medium. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-957 · Web panels: pin any site as a small side panel that stays across tabs
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Vivaldi/Floorp. Zephium has side views for its own tools; this adds arbitrary sites. Size medium. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-958 · Mouse gestures and keyboard link hints
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Vivaldi gestures; qutebrowser/Vimium hint mode (qutebrowser/browser/hints.py). Injected scripts; not on pages that block them. Size medium. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-959 · Translate the whole page in place
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4
+- type: feature
+- why: From the 2026-12-14 open-source browser review (subagent, web research). Firefox Translations (Bergamot) / Edge. Zephium only offers translation; in-page translation via the existing AI setup is realistic, local models heavy. Size large. Waits for reynan's go.
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
@@ -18069,3 +18247,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - type: idea
 - about: T-173
 - note (2026-12-01, claude-main): added
+
+### T-961 · Private window with Tor (Brave-style)
+- status: open
+- owner: —
+- type: idea · area: browser
+- why: reynan 2026-12-14: for the future, not now. Brave bundles a Tor daemon and routes Tor windows through its SOCKS proxy. Zephium: ship/start tor.exe (Tor Expert Bundle), give that window its own WebView2 environment with --proxy-server=socks5://127.0.0.1:<port>, DNS through the proxy (--host-resolver-rules), WebRTC limited (--force-webrtc-ip-handling-policy=disable_non_proxied_udp), extensions off, no history/storage kept. Limit: hides the IP and reaches .onion, but WebView2 looks like Edge, so it is not Tor Browser-grade anonymity (Brave says the same). Size medium-large. Not part of rounds 1-2.
+- note (2026-12-14, reynan-claude): added
