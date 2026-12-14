@@ -3,6 +3,7 @@
   import { commands } from "$shared/ipc/bindings";
   import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
   import { tabs } from "$domain/tabs";
+  import { readingList } from "$domain/reading-list";
   import { tabMenuActions, tabMenuEntries } from "../lib/tab-menu";
 
   let menu: ContextMenu | undefined;
@@ -32,6 +33,14 @@
 
   function onselect(action: string) {
     if (activeId === null) return;
+    if (action === "readingList") {
+      const profile = tabs.profile()?.id;
+      const tab = tabs.tabs().find((candidate) => candidate.id === activeId);
+      if (profile && tab?.url) {
+        void readingList.add(profile, tab.url, tab.title || tab.url);
+      }
+      return;
+    }
     void commands.tabMenuRun(activeId, action, activeCapture).catch(() => {});
   }
 </script>

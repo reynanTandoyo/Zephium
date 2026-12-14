@@ -21,6 +21,7 @@
     toolPresentation,
   } from "../lib/dock-tools";
   import NoticePip from "./NoticePip.svelte";
+  import { readingList } from "$domain/reading-list";
   import { keymap } from "$domain/keymap";
   import { acceleratorKeys } from "$shared/lib/accelerator";
   import { IS_MAC } from "$shared/platform";
@@ -110,6 +111,12 @@
         icon: toolPresentation("bookmarks").icon,
         hint: keysFor("tool.bookmarks") ?? undefined,
       },
+      {
+        kind: "item",
+        id: "tool.reading_list",
+        label: m.reading_list_title(),
+        icon: toolPresentation("reading_list").icon,
+      },
       { kind: "separator" },
     ];
     if (preferences.enabled("notes")) {
@@ -152,6 +159,7 @@
   step: number,
   onclick: () => void,
   current = false,
+  badge = 0,
 )}
   <button
     type="button"
@@ -163,7 +171,11 @@
     aria-current={current || undefined}
     {onclick}
   >
-    <span class="ui-menu-icon"><Icon {icon} size={16} /></span>
+    <span class="ui-menu-icon shelf-icon-wrap"
+      ><Icon {icon} size={16} />{#if badge > 0}<span class="shelf-badge" aria-hidden="true"
+          >{badge > 99 ? "99+" : badge}</span
+        >{/if}</span
+    >
     {#if !glyphs}<span class="shelf-text"
         ><span class="shelf-label">{label}</span>{#if keys}<span class="shelf-keys">{keys}</span
           >{/if}</span
@@ -256,6 +268,7 @@
           toolRows - before - index,
           () => pick(kind),
           tools.activeTool() === kind,
+          kind === "reading_list" ? readingList.unreadCount() : 0,
         )}
       {/each}
     {/each}
@@ -630,6 +643,27 @@
 
   :global(:root[data-reduce-motion="true"]) .shelf {
     --shelf-stagger: 0ms;
+  }
+
+  .shelf-icon-wrap {
+    position: relative;
+  }
+
+  .shelf-badge {
+    position: absolute;
+    inset-block-start: -5px;
+    inset-inline-end: -6px;
+    min-inline-size: 14px;
+    block-size: 14px;
+    padding: 0 3px;
+    border-radius: 999px;
+    background: var(--color-accent);
+    color: var(--color-surface);
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 14px;
+    text-align: center;
+    pointer-events: none;
   }
 
   :global(:root[data-reduce-motion="true"]) .shelf :global(.shelf-stack) {

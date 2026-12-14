@@ -378,6 +378,18 @@ pub enum Command {
         call: Box<zephium_ipc::BookmarkCall>,
         done: BookmarkCompletion,
     },
+    /// Fork (T-954): searchable auto-archived tabs calls.
+    ArchiveCall {
+        expected_profile: ProfileId,
+        call: Box<zephium_ipc::ArchiveCall>,
+        done: ArchiveCompletion,
+    },
+    /// Fork (T-953): reading list calls.
+    ReadingListCall {
+        expected_profile: ProfileId,
+        call: Box<zephium_ipc::ReadingListCall>,
+        done: ReadingListCompletion,
+    },
     /// The document a source tab shows, for the page that renders it.
     PageSource {
         id: ItemId,
@@ -1286,6 +1298,44 @@ impl BookmarkCompletion {
         }
     }
 }
+
+/// Fork (T-954): completion for `Command::ArchiveCall`.
+#[derive(Clone)]
+pub struct ArchiveCompletion(Completion<zephium_ipc::ArchiveResponse>);
+impl ArchiveCompletion {
+    pub fn new(done: impl FnOnce(zephium_ipc::ArchiveResponse) + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Some(Box::new(done)))))
+    }
+    pub fn finish(self, response: zephium_ipc::ArchiveResponse) {
+        let done = self
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        if let Some(done) = done {
+            done(response);
+        }
+    }
+}
+
+/// Fork (T-953): completion for `Command::ReadingListCall`.
+#[derive(Clone)]
+pub struct ReadingListCompletion(Completion<zephium_ipc::ReadingListResponse>);
+impl ReadingListCompletion {
+    pub fn new(done: impl FnOnce(zephium_ipc::ReadingListResponse) + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Some(Box::new(done)))))
+    }
+    pub fn finish(self, response: zephium_ipc::ReadingListResponse) {
+        let done = self
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        if let Some(done) = done {
+            done(response);
+        }
+    }
+}
 /// Fork (T-812, T-815): a PDF kept for the tab whose reader shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PdfDocument {
@@ -1456,6 +1506,18 @@ impl fmt::Debug for ImportCompletion {
 impl fmt::Debug for BookmarkCompletion {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("BookmarkCompletion")
+    }
+}
+
+impl fmt::Debug for ArchiveCompletion {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ArchiveCompletion")
+    }
+}
+
+impl fmt::Debug for ReadingListCompletion {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ReadingListCompletion")
     }
 }
 impl fmt::Debug for BrowsingDataCompletion {

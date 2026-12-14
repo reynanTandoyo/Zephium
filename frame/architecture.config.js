@@ -56,6 +56,7 @@ export const architecture = {
                       "history",
                       "downloads",
                       "bookmarks",
+                      "reading-list",
                       "time",
                       "resources",
                       "assist",

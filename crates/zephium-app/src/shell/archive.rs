@@ -68,6 +68,18 @@ impl Shell {
     }
 
     fn archive_tab(&mut self, id: ItemId, now: u64) {
+        // Fork (T-954): also record the archived tab in `fork.sqlite`
+        // (`archived_tabs`) for non-incognito profiles.
+        if let Some(archived) = self.closed_record(id, Some(now)) {
+            let archived_at = i64::try_from(now).unwrap_or(i64::MAX);
+            let _ = self.store.add_archived_tab(
+                archived.profile,
+                archived.space,
+                archived.url,
+                archived.title,
+                archived_at,
+            );
+        }
         // Closing in the focused space records the tab itself.
         let record = (!self.item_in_focused_scope(id))
             .then(|| self.closed_record(id, Some(now)))

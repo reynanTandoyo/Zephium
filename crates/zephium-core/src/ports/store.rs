@@ -827,6 +827,75 @@ pub trait Store {
     ) -> bool {
         false
     }
+    /// Fork (T-954): records an auto-archived tab for `profile`, capping at
+    /// `MAX_ARCHIVED_TABS_PER_PROFILE` (oldest dropped). Returns the new row id.
+    fn add_archived_tab(
+        &self,
+        _profile: ProfileId,
+        _space: crate::ids::SpaceId,
+        _url: String,
+        _title: String,
+        _archived_at: i64,
+    ) -> Option<i64> {
+        None
+    }
+    /// Fork (T-954): lists archived tabs for `profile`, optionally filtered by
+    /// an FTS query over title and URL, newest first.
+    fn list_archived_tabs(
+        &self,
+        _profile: ProfileId,
+        _query: String,
+        _limit: u16,
+    ) -> Option<Vec<crate::archive::ArchivedTabRecord>> {
+        None
+    }
+    /// Fork (T-954): fetches one archived tab by id for `profile`.
+    fn get_archived_tab(
+        &self,
+        _profile: ProfileId,
+        _id: i64,
+    ) -> Option<crate::archive::ArchivedTabRecord> {
+        None
+    }
+    /// Fork (T-954): removes one archived tab by id for `profile`.
+    fn remove_archived_tab(&self, _profile: ProfileId, _id: i64) -> Option<bool> {
+        None
+    }
+    /// Fork (T-954): clears all archived tabs for `profile`.
+    fn clear_archived_tabs(&self, _profile: ProfileId) -> Option<bool> {
+        None
+    }
+    /// Fork (T-953): lists reading list items for `profile`, newest first.
+    fn list_reading_list(
+        &self,
+        _profile: ProfileId,
+    ) -> Option<Vec<crate::reading_list::ReadingListItem>> {
+        None
+    }
+    /// Fork (T-953): adds or updates a reading list item for `profile`, capping
+    /// at `MAX_READING_LIST_ITEMS_PER_PROFILE`.
+    fn add_reading_list_item(
+        &self,
+        _profile: ProfileId,
+        _url: String,
+        _title: String,
+        _added_at: i64,
+    ) -> Option<crate::reading_list::ReadingListItem> {
+        None
+    }
+    /// Fork (T-953): marks a reading list item read (`Some(ms)`) or unread (`None`).
+    fn mark_reading_list_item(
+        &self,
+        _profile: ProfileId,
+        _id: i64,
+        _read_at: Option<i64>,
+    ) -> Option<bool> {
+        None
+    }
+    /// Fork (T-953): removes one reading list item by id for `profile`.
+    fn remove_reading_list_item(&self, _profile: ProfileId, _id: i64) -> Option<bool> {
+        None
+    }
     /// The sites `profile` lets open a kind of application link without
     /// asking, as (site, scheme), or None when they cannot be read.
     fn app_link_sites(

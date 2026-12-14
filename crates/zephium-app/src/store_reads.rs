@@ -158,6 +158,18 @@ pub enum StoreReadResult {
         profile: ProfileId,
         reply: BookmarkSurfaceReply,
     },
+    /// Fork (T-954): result of an `ArchiveCall` on the store-read worker.
+    Archive {
+        token: u64,
+        profile: ProfileId,
+        reply: ArchiveSurfaceReply,
+    },
+    /// Fork (T-953): result of a `ReadingListCall` on the store-read worker.
+    ReadingList {
+        token: u64,
+        profile: ProfileId,
+        reply: ReadingListSurfaceReply,
+    },
     /// How many an import added and whether a limit stopped it, or None on failure.
     Imported {
         token: u64,
@@ -218,6 +230,26 @@ pub enum BookmarkWork {
     AddPage { url: String, title: String },
 }
 
+/// Fork (T-954): result of an `ArchiveCall` executed on the store-read worker.
+#[derive(Clone, Debug)]
+pub enum ArchiveSurfaceReply {
+    List(Vec<zephium_core::archive::ArchivedTabRecord>),
+    Restore(Option<Box<zephium_core::archive::ArchivedTabRecord>>),
+    Removed(bool),
+    Cleared,
+    Unavailable,
+}
+
+/// Fork (T-953): result of a `ReadingListCall` executed on the store-read worker.
+#[derive(Clone, Debug)]
+pub enum ReadingListSurfaceReply {
+    List(Vec<zephium_core::reading_list::ReadingListItem>),
+    Added(Box<zephium_core::reading_list::ReadingListItem>),
+    Marked(bool),
+    Removed(bool),
+    Unavailable,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BookmarkSurfaceReply {
     Listing {
@@ -264,6 +296,16 @@ enum Request {
         token: u64,
         profile: ProfileId,
         work: BookmarkWork,
+    },
+    Archive {
+        token: u64,
+        profile: ProfileId,
+        call: zephium_ipc::ArchiveCall,
+    },
+    ReadingList {
+        token: u64,
+        profile: ProfileId,
+        call: zephium_ipc::ReadingListCall,
     },
     Import {
         token: u64,
@@ -424,6 +466,66 @@ impl StoreReadQueue {
             token,
             profile,
             work,
+        });
+        self.inner.ready.notify_one();
+        true
+    }
+
+    /// Fork (T-954): queues one `ArchiveCall` on the store-read worker.
+    pub(crate) fn request_archive(
+        &self,
+        token: u64,
+        profile: ProfileId,
+        call: zephium_ipc::ArchiveCall,
+    ) -> bool {
+        if !call.validate() {
+            return false;
+        }
+        let mut state = self
+            .inner
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if state.stopped
+            || !state.accepting
+            || state.surface_calls.len() >= MAX_PENDING_SURFACE_CALLS
+        {
+            return false;
+        }
+        state.surface_calls.push_back(Request::Archive {
+            token,
+            profile,
+            call,
+        });
+        self.inner.ready.notify_one();
+        true
+    }
+
+    /// Fork (T-953): queues one `ReadingListCall` on the store-read worker.
+    pub(crate) fn request_reading_list(
+        &self,
+        token: u64,
+        profile: ProfileId,
+        call: zephium_ipc::ReadingListCall,
+    ) -> bool {
+        if !call.validate() {
+            return false;
+        }
+        let mut state = self
+            .inner
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if state.stopped
+            || !state.accepting
+            || state.surface_calls.len() >= MAX_PENDING_SURFACE_CALLS
+        {
+            return false;
+        }
+        state.surface_calls.push_back(Request::ReadingList {
+            token,
+            profile,
+            call,
         });
         self.inner.ready.notify_one();
         true
@@ -1150,6 +1252,87 @@ fn run_with(
                 let (reply, made) = bookmark_work(&*store, profile, work, observe);
                 change = made.map(|made| (profile, ExtensionDataChange::Bookmark(made)));
                 StoreReadResult::Bookmarks {
+                    token,
+                    profile,
+                    reply,
+                }
+            }
+            Request::Archive {
+                token,
+                profile,
+                call,
+            } => {
+                let reply = match call {
+                    zephium_ipc::ArchiveCall::List { query, limit } => {
+                        match store.list_archived_tabs(profile, query, limit) {
+                            Some(items) => ArchiveSurfaceReply::List(items),
+                            None => ArchiveSurfaceReply::Unavailable,
+                        }
+                    }
+                    zephium_ipc::ArchiveCall::Restore { id } => {
+                        let parsed = id.parse::<i64>().ok();
+                        match parsed.and_then(|row_id| store.get_archived_tab(profile, row_id)) {
+                            Some(record) => {
+                                let _ = store.remove_archived_tab(profile, record.id);
+                                ArchiveSurfaceReply::Restore(Some(Box::new(record)))
+                            }
+                            None => ArchiveSurfaceReply::Restore(None),
+                        }
+                    }
+                    zephium_ipc::ArchiveCall::Remove { id } => match id
+                        .parse::<i64>()
+                        .ok()
+                        .and_then(|row_id| store.remove_archived_tab(profile, row_id))
+                    {
+                        Some(removed) => ArchiveSurfaceReply::Removed(removed),
+                        None => ArchiveSurfaceReply::Unavailable,
+                    },
+                    zephium_ipc::ArchiveCall::Clear => match store.clear_archived_tabs(profile) {
+                        Some(true) => ArchiveSurfaceReply::Cleared,
+                        _ => ArchiveSurfaceReply::Unavailable,
+                    },
+                };
+                StoreReadResult::Archive {
+                    token,
+                    profile,
+                    reply,
+                }
+            }
+            Request::ReadingList {
+                token,
+                profile,
+                call,
+            } => {
+                let now_ms = jiff::Timestamp::now().as_millisecond();
+                let reply = match call {
+                    zephium_ipc::ReadingListCall::List => match store.list_reading_list(profile) {
+                        Some(items) => ReadingListSurfaceReply::List(items),
+                        None => ReadingListSurfaceReply::Unavailable,
+                    },
+                    zephium_ipc::ReadingListCall::Add { url, title } => {
+                        match store.add_reading_list_item(profile, url, title, now_ms) {
+                            Some(item) => ReadingListSurfaceReply::Added(Box::new(item)),
+                            None => ReadingListSurfaceReply::Unavailable,
+                        }
+                    }
+                    zephium_ipc::ReadingListCall::MarkRead { id, read } => {
+                        match id.parse::<i64>().ok().and_then(|row_id| {
+                            store.mark_reading_list_item(profile, row_id, read.then_some(now_ms))
+                        }) {
+                            Some(changed) => ReadingListSurfaceReply::Marked(changed),
+                            None => ReadingListSurfaceReply::Unavailable,
+                        }
+                    }
+                    zephium_ipc::ReadingListCall::Remove { id } => match id
+                        .parse::<i64>()
+                        .ok()
+                        .and_then(|row_id| store.remove_reading_list_item(profile, row_id))
+                    {
+                        Some(removed) => ReadingListSurfaceReply::Removed(removed),
+                        None => ReadingListSurfaceReply::Unavailable,
+                    },
+                };
+                StoreReadResult::ReadingList {
                     token,
                     profile,
                     reply,

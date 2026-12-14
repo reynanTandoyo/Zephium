@@ -1,6 +1,7 @@
 //! Authoritative browser-shell state machine and effect coordination.
 
 mod archive;
+mod archive_ipc;
 mod audio;
 mod blocked;
 mod blocker;
@@ -31,6 +32,7 @@ mod media;
 mod menu_float;
 mod mini;
 mod network;
+mod reading_list;
 pub use mini::{
     admitted_mini_size, MAX_MINI_WINDOWS, MINI_PAGE_INSET, MINI_TOOLBAR_HEIGHT,
     MINI_WINDOW_MIN_SIZE, MINI_WINDOW_SIZE,
@@ -270,6 +272,8 @@ pub struct Shell {
     favicons: FaviconState,
     history: history::HistoryState,
     bookmarks: bookmarks::BookmarkState,
+    archive: archive_ipc::ArchiveState,
+    reading_list: reading_list::ReadingListState,
     extension_data: extension_data::ExtensionDataState,
     history_lists: history_list::HistoryListState,
     sources: page_source::SourceState,
@@ -566,6 +570,8 @@ impl Shell {
             favicons: FaviconState::default(),
             history: history::HistoryState::default(),
             bookmarks: bookmarks::BookmarkState::default(),
+            archive: archive_ipc::ArchiveState::default(),
+            reading_list: reading_list::ReadingListState::default(),
             extension_data: Default::default(),
             history_lists: history_list::HistoryListState::default(),
             sources: page_source::SourceState::default(),
@@ -1236,6 +1242,16 @@ impl Shell {
                 call,
                 done,
             } => self.bookmark_call(expected_profile, *call, done),
+            Command::ArchiveCall {
+                expected_profile,
+                call,
+                done,
+            } => self.archive_call(expected_profile, *call, done),
+            Command::ReadingListCall {
+                expected_profile,
+                call,
+                done,
+            } => self.reading_list_call(expected_profile, *call, done),
             Command::ImportDestination { done } => done.finish(self.import_destination()),
             Command::Import {
                 destination,
@@ -2404,6 +2420,16 @@ impl Shell {
                 profile,
                 reply,
             } => self.on_bookmarks_read(token, profile, reply),
+            StoreReadResult::Archive {
+                token,
+                profile,
+                reply,
+            } => self.on_archive_read(token, profile, reply),
+            StoreReadResult::ReadingList {
+                token,
+                profile,
+                reply,
+            } => self.on_reading_list_read(token, profile, reply),
             StoreReadResult::Imported { token, added } => self.on_import_read(token, added),
             StoreReadResult::Exported { token, text } => self.on_export_read(token, text),
             StoreReadResult::ExtensionData { token, reply } => {
