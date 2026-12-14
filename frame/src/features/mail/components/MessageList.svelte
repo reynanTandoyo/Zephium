@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import { untrack } from "svelte";
+  import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
   import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
@@ -43,7 +44,7 @@
     taskRows = false,
   }: {
     store: MailStore;
-    onopen: (thread: MailThread) => void;
+    onopen: (thread: MailThread, row?: MailRow) => void;
     /** A message menu entry was chosen; `rows` are the chosen messages it applies to. */
     onmenu?: (id: string, rows: MailRow[]) => void;
     /** AI is usable here: the message menu offers Ask AI (T-455). */
@@ -69,6 +70,18 @@
     const label = 12 + (body - 13) / 2;
     return Math.max(74, Math.ceil(22 + 1.25 * (2 * body + label)));
   });
+  // A sub-row inside an expanded conversation is two lines (sender + time, snippet).
+  const SUB_LIST_PAD = 4;
+  const subRowHeight = $derived.by(() => {
+    const body = Number(fonts.canonicalFontSize(preferences.value("ui.font-size")));
+    const label = 12 + (body - 13) / 2;
+    return Math.max(48, Math.ceil(14 + 1.25 * (body + label)));
+  });
+  /** Only one conversation is expanded in the list at a time (T-942). */
+  let expandedKey = $state<string | null>(null);
+  const isExpanded = (thread: MailThread) => expandedKey === thread.key && thread.rows.length > 1;
+  const itemHeight = (thread: MailThread) =>
+    isExpanded(thread) ? rowHeight + SUB_LIST_PAD + thread.rows.length * subRowHeight : rowHeight;
   const threads = $derived.by(() => {
     // The search filter's unread and flagged choices narrow first (T-746).
     const searchFilter = store.searchFilter;
@@ -79,18 +92,32 @@
     if (filter === "attachments") return all.filter((thread) => thread.attachments);
     return all;
   });
-  // Every row has the same height, so the window needs only the count. The
-  // array is rebuilt when the count or the height changes, not per update (T-410).
-  let heightRun = { count: -1, height: -1 };
+  // Rows share one height unless a single conversation is expanded (T-410, T-942).
+  let heightRun = { count: -1, height: -1, sub: -1, expanded: "" as string | null };
   let heightRow: number[] = [];
   const virtual = createVirtualWindow({
     heights: () => {
       const count = threads.length;
       const height = rowHeight;
-      if (heightRun.count !== count || heightRun.height !== height) {
-        heightRow = new Array<number>(count).fill(height);
-        heightRun = { count, height };
+      const sub = subRowHeight;
+      const expanded = expandedKey;
+      if (expanded === null) {
+        if (
+          heightRun.count !== count ||
+          heightRun.height !== height ||
+          heightRun.expanded !== null
+        ) {
+          heightRow = new Array<number>(count).fill(height);
+          heightRun = { count, height, sub, expanded: null };
+        }
+        return heightRow;
       }
+      heightRow = threads.map((thread) =>
+        thread.key === expanded && thread.rows.length > 1
+          ? height + SUB_LIST_PAD + thread.rows.length * sub
+          : height,
+      );
+      heightRun = { count, height, sub, expanded };
       return heightRow;
     },
   });
@@ -146,7 +173,17 @@
     store.selectRange(last);
   }
 
-  /** Shift+arrow grows or shrinks the range from the anchor; Ctrl+A and Escape too. */
+  function toggleExpand(thread: MailThread) {
+    if (thread.rows.length <= 1) return;
+    expandedKey = expandedKey === thread.key ? null : thread.key;
+  }
+
+  function chooseMessage(thread: MailThread, row: MailRow) {
+    store.selectOnly(thread);
+    onopen(thread, row);
+  }
+
+  /** Shift+arrow grows or shrinks the range from the anchor; Ctrl+A, Escape, and Right/Left fold. */
   function keys(event: KeyboardEvent) {
     if (event.altKey) return;
     const primary = event.ctrlKey || event.metaKey;
@@ -158,6 +195,22 @@
     if (primary && !event.shiftKey && event.key.toLowerCase() === "a") {
       event.preventDefault();
       selectAll();
+      return;
+    }
+    if (!primary && !event.shiftKey && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
+      const target = event.target instanceof Element ? event.target : null;
+      const item = target?.closest<HTMLElement>("li[data-virtual-index]");
+      const rowBtn = item?.querySelector<HTMLElement>("[data-thread]");
+      const thread = threads.find((candidate) => candidate.key === rowBtn?.dataset.thread);
+      if (!thread) return;
+      if (event.key === "ArrowRight" && thread.rows.length > 1) {
+        event.preventDefault();
+        expandedKey = thread.key;
+      } else if (event.key === "ArrowLeft" && expandedKey === thread.key) {
+        event.preventDefault();
+        expandedKey = null;
+        if (target?.closest(".sub-list")) rowBtn?.focus();
+      }
       return;
     }
     if (primary || !event.shiftKey) return;
@@ -194,6 +247,7 @@
     const source = sourceKey();
     if (source === shownSource) return;
     shownSource = source;
+    expandedKey = null;
     store.listScroll = 0;
     if (scroller) scroller.scrollTop = 0;
   });
@@ -402,53 +456,102 @@
           {@const unread = thread.unread > 0}
           {@const pending = thread.rows.some((row) => store.isPending(row.key))}
           {@const selected = lit(thread)}
+          {@const multi = thread.rows.length > 1}
+          {@const expanded = isExpanded(thread)}
           <li
             role="option"
             aria-selected={selected}
             data-virtual-index={slice.first + offset}
-            style:block-size={`${rowHeight}px`}
+            data-expanded={expanded || undefined}
+            style:block-size={`${itemHeight(thread)}px`}
           >
-            <button
-              type="button"
-              class="row"
-              class:unread
-              class:pending
-              aria-busy={pending || undefined}
-              draggable="true"
-              data-thread={thread.key}
-              onclick={(event) => choose(event, thread)}
-              ondragstart={(event) => dragStart(event, thread)}
-              use:contextMenuTrigger={(event) => openMenu(event, thread)}
-            >
-              <span
-                class="rail"
-                style:background={showStripe ? colourOf(thread.latest.account) : "transparent"}
-                aria-hidden="true"
-              ></span>
-              <span class="top">
-                <span class="from">{sender(thread)}</span>
-                {#if thread.rows.length > 1}
-                  <span class="thread" title={m.mail_thread_count({ count: thread.rows.length })}
-                    >{thread.rows.length}</span
-                  >
-                {/if}
-                {#if unread}<span class="mark" role="img" aria-label={m.mail_unread()}></span>{/if}
-                <time class="when">{formatWhen(message.date)}</time>
-              </span>
-              <span class="subject">{thread.subject || m.mail_no_subject()}</span>
-              <span class="bottom">
-                <span class="snippet">{message.snippet}</span>
-                {#if thread.attachments}<span
-                    class="icon"
-                    role="img"
-                    aria-label={m.mail_has_attachment()}
-                    ><Icon icon={Attachment01Icon} size={14} /></span
-                  >{/if}
-                {#if thread.flagged}<span class="icon flag" role="img" aria-label={m.mail_flagged()}
-                    ><Icon icon={Flag01Icon} size={14} /></span
-                  >{/if}
-              </span>
-            </button>
+            <div class="row-head" style:block-size={`${rowHeight - 5}px`}>
+              <button
+                type="button"
+                class="row"
+                class:unread
+                class:pending
+                aria-busy={pending || undefined}
+                draggable="true"
+                data-thread={thread.key}
+                onclick={(event) => choose(event, thread)}
+                ondragstart={(event) => dragStart(event, thread)}
+                use:contextMenuTrigger={(event) => openMenu(event, thread)}
+              >
+                <span
+                  class="rail"
+                  style:background={showStripe ? colourOf(thread.latest.account) : "transparent"}
+                  aria-hidden="true"
+                ></span>
+                <span class="top" class:has-thread={multi}>
+                  <span class="from">{sender(thread)}</span>
+                  {#if unread}<span class="mark" role="img" aria-label={m.mail_unread()}
+                    ></span>{/if}
+                  <time class="when">{formatWhen(message.date)}</time>
+                </span>
+                <span class="subject">{thread.subject || m.mail_no_subject()}</span>
+                <span class="bottom">
+                  <span class="snippet">{message.snippet}</span>
+                  {#if thread.attachments}<span
+                      class="icon"
+                      role="img"
+                      aria-label={m.mail_has_attachment()}
+                      ><Icon icon={Attachment01Icon} size={14} /></span
+                    >{/if}
+                  {#if thread.flagged}<span
+                      class="icon flag"
+                      role="img"
+                      aria-label={m.mail_flagged()}><Icon icon={Flag01Icon} size={14} /></span
+                    >{/if}
+                </span>
+              </button>
+              {#if multi}
+                <button
+                  type="button"
+                  class="thread-toggle"
+                  aria-expanded={expanded}
+                  aria-label={m.mail_thread_count({ count: thread.rows.length })}
+                  title={m.mail_thread_count({ count: thread.rows.length })}
+                  onclick={() => toggleExpand(thread)}
+                >
+                  <span class="thread-count">{thread.rows.length}</span>
+                  <span class="chevron" aria-hidden="true">
+                    <Icon icon={ArrowDown01Icon} size={12} />
+                  </span>
+                </button>
+              {/if}
+            </div>
+            {#if expanded}
+              <ul
+                class="sub-list"
+                role="group"
+                aria-label={m.mail_thread_count({ count: thread.rows.length })}
+              >
+                {#each thread.rows.toReversed() as row (row.key)}
+                  {@const rowUnread = !row.message.flags.seen}
+                  <li class="sub-item" style:block-size={`${subRowHeight}px`}>
+                    <button
+                      type="button"
+                      class="sub-row"
+                      class:unread={rowUnread}
+                      aria-current={row.key === openKey ? "true" : undefined}
+                      data-message-key={row.key}
+                      onclick={() => chooseMessage(thread, row)}
+                    >
+                      <span class="sub-top">
+                        <span class="sub-from">
+                          {displayName(row.message.from[0]) || m.mail_no_sender()}
+                        </span>
+                        {#if rowUnread}<span class="mark" role="img" aria-label={m.mail_unread()}
+                          ></span>{/if}
+                        <time class="when">{formatWhen(row.message.date)}</time>
+                      </span>
+                      <span class="sub-snippet">{row.message.snippet}</span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -551,6 +654,11 @@
     color: var(--color-text);
   }
 
+  .row-head {
+    position: relative;
+    box-sizing: border-box;
+  }
+
   .row {
     position: relative;
     display: grid;
@@ -615,10 +723,166 @@
     white-space: nowrap;
   }
 
-  .thread {
+  .top.has-thread {
+    padding-inline-end: 44px;
+  }
+
+  .thread-toggle {
+    position: absolute;
+    inset-block-start: 6px;
+    inset-inline-end: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 5px;
+    border: 0;
+    border-radius: var(--radius-capsule);
+    background: transparent;
     color: var(--color-muted);
+    font: inherit;
     font-size: var(--text-caption);
     font-variant-numeric: tabular-nums;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+      background-color var(--motion-instant) var(--ease-smooth),
+      color var(--motion-instant) var(--ease-smooth);
+  }
+
+  .thread-toggle:hover {
+    background: var(--color-fill-hover);
+    color: var(--color-text);
+  }
+
+  .thread-toggle:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 1px;
+  }
+
+  .chevron {
+    display: inline-flex;
+    align-items: center;
+    transform: rotate(-90deg);
+    transition: transform var(--motion-fast) var(--ease-smooth);
+  }
+
+  :global(:dir(rtl)) .chevron {
+    transform: rotate(90deg);
+  }
+
+  .thread-toggle[aria-expanded="true"] .chevron,
+  :global(:dir(rtl)) .thread-toggle[aria-expanded="true"] .chevron {
+    transform: rotate(0deg);
+  }
+
+  .sub-list {
+    position: relative;
+    margin: 0;
+    padding: 0 0 4px 22px;
+    list-style: none;
+    box-sizing: border-box;
+  }
+
+  .sub-list::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 14px;
+    inset-block: 4px 10px;
+    inline-size: 1.5px;
+    border-radius: var(--radius-capsule);
+    background: var(--color-border);
+    pointer-events: none;
+  }
+
+  .sub-item {
+    padding: 0;
+    border: 0;
+    box-sizing: border-box;
+  }
+
+  .sub-row {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: 2px;
+    inline-size: 100%;
+    block-size: 100%;
+    box-sizing: border-box;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: var(--radius-row);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    line-height: 1.25;
+    text-align: start;
+    cursor: pointer;
+    min-inline-size: 0;
+    overflow: hidden;
+    animation: sub-row-in var(--motion-fast) var(--ease-out);
+  }
+
+  .sub-row:hover {
+    background: var(--color-fill-hover);
+  }
+
+  .sub-row:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
+
+  .sub-row[aria-current="true"] {
+    background: var(--color-fill-active);
+  }
+
+  .sub-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+
+  .sub-from {
+    flex: 1;
+    overflow: hidden;
+    color: var(--color-text);
+    font-size: var(--text-label);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sub-row.unread .sub-from {
+    font-weight: 700;
+  }
+
+  .sub-snippet {
+    overflow: hidden;
+    color: var(--color-muted);
+    font-size: var(--text-caption);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @keyframes sub-row-in {
+    from {
+      opacity: 0;
+      transform: translateY(-2px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chevron {
+      transition: none;
+    }
+
+    .sub-row {
+      animation: none;
+    }
   }
 
   .mark {
