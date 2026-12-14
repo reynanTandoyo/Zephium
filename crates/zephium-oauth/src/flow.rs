@@ -134,7 +134,10 @@ fn base_form(
     form
 }
 
-/// The authorization-code exchange request body.
+/// The authorization-code exchange request body. Microsoft personal
+/// accounts refuse a redemption without `scope` (AADSTS70011), and the token
+/// serves one resource, so the scope names the first purpose plus the identity
+/// scopes; the grant caches that token for that purpose. Google takes none.
 #[must_use]
 pub fn exchange_form(
     config: &ClientConfig,
@@ -142,11 +145,15 @@ pub fn exchange_form(
     code: &str,
     redirect_uri: &str,
     verifier: &str,
+    first: Purpose,
 ) -> Vec<(String, String)> {
     let mut form = base_form(config, client_secret, "authorization_code");
     form.push(("code".to_owned(), code.to_owned()));
     form.push(("redirect_uri".to_owned(), redirect_uri.to_owned()));
     form.push(("code_verifier".to_owned(), verifier.to_owned()));
+    if config.provider == Provider::Microsoft {
+        form.push(("scope".to_owned(), config.sign_in_scopes(&[first])));
+    }
     form
 }
 
@@ -193,12 +200,16 @@ pub async fn sign_in(
         return Err(OAuthError::BrowserUnavailable);
     }
     let code = loopback.receive(&state, request.wait, cancel).await?;
+    let Some(&first) = request.purposes.first() else {
+        return Err(OAuthError::InvalidInput);
+    };
     let form = exchange_form(
         request.config,
         request.client_secret,
         &code,
         &redirect_uri,
         &verifier,
+        first,
     );
     let token_endpoint = request.config.token_endpoint();
     let response = tokio::select! {
@@ -521,6 +532,38 @@ mod tests {
             consent["code_challenge"]
         );
         assert!(!form.contains_key("client_secret"));
+        // Personal Microsoft accounts refuse a redemption without a scope
+        // (AADSTS70011): it names the first purpose and the identity scopes.
+        assert_eq!(
+            form["scope"],
+            "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid email"
+        );
+    }
+
+    #[test]
+    fn the_exchange_scope_names_one_microsoft_resource_and_none_for_google() {
+        let ms = exchange_form(
+            &config(Provider::Microsoft),
+            None,
+            "c",
+            "http://localhost:9/",
+            "v",
+            Purpose::Calendar,
+        );
+        let ms: std::collections::HashMap<_, _> = ms.into_iter().collect();
+        assert_eq!(
+            ms["scope"],
+            "https://graph.microsoft.com/Calendars.ReadWrite offline_access openid email"
+        );
+        let google = exchange_form(
+            &config(Provider::Google),
+            Some("sec"),
+            "c",
+            "http://127.0.0.1:9/",
+            "v",
+            Purpose::Mail,
+        );
+        assert!(!google.iter().any(|(key, _)| key == "scope"));
     }
 
     #[tokio::test]
