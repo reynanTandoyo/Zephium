@@ -30,8 +30,7 @@ export type CalendarMenuSpec = {
 };
 
 export type CalendarContextTarget =
-  | { kind: "event"; event: PlacedEvent }
-  | { kind: "slot"; start: Date; end: Date; allDay: boolean };
+  { kind: "event"; event: PlacedEvent } | { kind: "slot"; start: Date; end: Date; allDay: boolean };
 
 export type EventMenuContext = {
   /** `editPolicy(event) === "edit"`. */
@@ -89,7 +88,6 @@ export function eventMenu(ctx: EventMenuContext): CalendarMenuSpec {
     entries.push(
       {
         kind: "submenu",
-        id: "move",
         label: m.calendar_menu_move_to(),
         icon: FolderTransferIcon,
         entries: ctx.moveTargets.map((target) => ({
@@ -101,7 +99,6 @@ export function eventMenu(ctx: EventMenuContext): CalendarMenuSpec {
       },
       {
         kind: "submenu",
-        id: "copy",
         label: m.calendar_menu_copy_to(),
         icon: Copy01Icon,
         entries: ctx.moveTargets.map((target) => ({

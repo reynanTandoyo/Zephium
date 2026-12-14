@@ -7,8 +7,8 @@ function assertAllHaveIcons(actions: MenuAction[], entries: MenuEntry[]) {
     expect(action.icon, `action ${action.id} should have an icon`).toBeTruthy();
   }
   for (const entry of entries) {
-    if (entry.kind === "separator") continue;
-    expect(entry.icon, `entry ${entry.id} should have an icon`).toBeTruthy();
+    if (entry.kind === "separator" || entry.kind === "heading") continue;
+    expect(entry.icon, `entry ${entry.label} should have an icon`).toBeTruthy();
     if (entry.kind === "submenu") {
       assertAllHaveIcons([], entry.entries);
     }
@@ -80,10 +80,9 @@ describe("calendar menu builders (T-903)", () => {
         { id: "home", name: "Home" },
       ],
     });
-    const move = withTargets.entries.find((e) => e.kind === "submenu" && e.id === "move");
-    const copy = withTargets.entries.find((e) => e.kind === "submenu" && e.id === "copy");
-    expect(move?.kind).toBe("submenu");
-    expect(copy?.kind).toBe("submenu");
+    const submenus = withTargets.entries.filter((e) => e.kind === "submenu");
+    expect(submenus).toHaveLength(2);
+    const [move, copy] = submenus;
     if (move?.kind === "submenu") {
       expect(move.entries.map((e) => (e.kind === "item" ? e.id : ""))).toEqual([
         "move:work",

@@ -54,7 +54,8 @@ const baseEvent: CalendarOccurrenceV1 = {
   start: "2026-06-10T10:00:00",
   end: "2026-06-10T11:00:00",
   all_day: false,
-  time_zone: null,
+  tzid: null,
+  status: "confirmed",
   color: "#3b82f6",
   read_only: false,
   recurring: false,
@@ -63,7 +64,6 @@ const baseEvent: CalendarOccurrenceV1 = {
   attendees: [],
   kind: null,
   reminders: [],
-  conference_url: null,
 };
 
 const readOnlyEvent: CalendarOccurrenceV1 = {
@@ -154,9 +154,7 @@ test("right-clicking an event in week view opens the shared menu; Edit and Delet
 
   await expect.element(page.getByRole("menuitem", { name: m.calendar_menu_open() })).toBeVisible();
   await expect.element(page.getByRole("menuitem", { name: m.calendar_edit() })).toBeVisible();
-  await expect
-    .element(page.getByRole("menuitem", { name: m.calendar_duplicate() }))
-    .toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: m.calendar_duplicate() })).toBeVisible();
   await expect.element(page.getByRole("menuitem", { name: m.calendar_delete() })).toBeVisible();
 
   await page.getByRole("menuitem", { name: m.calendar_edit() }).click();

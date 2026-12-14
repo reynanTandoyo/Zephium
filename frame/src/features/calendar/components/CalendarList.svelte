@@ -12,7 +12,12 @@
   import IconButton from "$shared/ui/IconButton";
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
-  import { ContextMenu, contextMenuTrigger, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
+  import {
+    ContextMenu,
+    contextMenuTrigger,
+    type MenuAction,
+    type MenuEntry,
+  } from "$shared/ui/Menu";
   import { tooltip } from "$shared/ui/Tooltip";
   import { calendar, calendarFold } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
