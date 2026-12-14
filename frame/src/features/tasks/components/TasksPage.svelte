@@ -248,6 +248,7 @@
             inlineDetail={false}
             notices={false}
             oncomposed={() => (composing = false)}
+            onshowall={() => setPageView({ scope: "all", trashed: false, list: null })}
           />{/if}
       </div>
     </div>

@@ -1061,3 +1061,20 @@ test("Ask AI opens from the keyboard: the Menu key, arrows to the row, then Ente
   await vi.waitFor(() => expect(askRequest.pending()?.preset).toBe("summarize"));
   expect(aiState.openTool).toHaveBeenCalledWith("ai");
 });
+
+test("Add as task is present in the message menu when a profile is active and absent without one", async () => {
+  withMail(message(1));
+  const withoutProfile = await render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+  await openMenuOn(1);
+  await expect.element(item(m.mail_menu_create_event())).toBeVisible();
+  await expect.element(item(m.mail_menu_create_task())).not.toBeInTheDocument();
+  await withoutProfile.unmount();
+
+  withMail(message(1));
+  render(MailPage, { profile: "prof-1" });
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+  await openMenuOn(1);
+  await expect.element(item(m.mail_menu_create_event())).toBeVisible();
+  await expect.element(item(m.mail_menu_create_task())).toBeVisible();
+});

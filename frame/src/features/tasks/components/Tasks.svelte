@@ -30,6 +30,7 @@
     notices = true,
     onselected,
     oncomposed,
+    onshowall,
   }: {
     session: TaskSession;
     scope?: TaskScope;
@@ -46,6 +47,7 @@
     notices?: boolean;
     onselected?: (id: string | null) => void;
     oncomposed?: () => void;
+    onshowall?: () => void;
   } = $props();
   let composer = $state<ReturnType<typeof TaskComposer>>();
   let root = $state<HTMLElement>();
@@ -53,6 +55,26 @@
   let opened = $state(false);
   let selected = $derived(session.rows.find((row) => row.id === session.selectedId) ?? null);
   let searching = $derived(query.trim().length > 0);
+  let otherOpenHint = $derived.by(() => {
+    if (scope !== "today" || session.trash || searching || listId) return null;
+    const total = session.counts.all;
+    if (total <= 0) return null;
+    const later = session.counts.upcoming;
+    const undated = Math.max(0, total - session.counts.today - session.counts.overdue - later);
+    if (undated > 0 && later === 0) {
+      return undated === 1
+        ? m.task_empty_today_undated_one()
+        : m.task_empty_today_undated_many({ count: undated });
+    }
+    if (later > 0 && undated === 0) {
+      return later === 1
+        ? m.task_empty_today_later_one()
+        : m.task_empty_today_later_many({ count: later });
+    }
+    return total === 1
+      ? m.task_empty_today_other_one()
+      : m.task_empty_today_other_many({ count: total });
+  });
   let concealed = $derived(inlineDetail && opened && selected !== null);
   // Hidden behind the open task, the list keeps the rows it last drew rather
   // than grouping them again for every key typed into that task.
@@ -174,12 +196,19 @@
               ? m.task_inbox_help()
               : listId
                 ? m.task_list_help()
-                : m.task_empty_help()}
+                : (otherOpenHint ?? m.task_empty_help())}
       >
         {#snippet icon()}<Icon
             icon={session.trash ? Delete02Icon : CheckListIcon}
             size={24}
           />{/snippet}
+        {#snippet action()}
+          {#if otherOpenHint && onshowall}
+            <Button variant="secondary" size="compact" onclick={onshowall}
+              >{m.task_show_all()}</Button
+            >
+          {/if}
+        {/snippet}
       </EmptyState>
     {:else}
       <TaskList

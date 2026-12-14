@@ -4698,7 +4698,13 @@ fn execute_command_or(
     // authoritative URL of the page it shows.
     if matches!(
         id,
-        "note.new" | "page.copyLink" | "find.show" | "find.next" | "find.previous" | "work.dictate"
+        "note.new"
+            | "page.copyLink"
+            | "page.qr"
+            | "find.show"
+            | "find.next"
+            | "find.previous"
+            | "work.dictate"
     ) {
         return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
             accepted_ui_operation()
@@ -7417,6 +7423,7 @@ fn build_chrome_menu(
     let first = PredefinedMenuItem::separator(handle)?;
     let bookmark = item("bookmark.add", page)?;
     let copy_link = item("page.copyLink", page)?;
+    let qr_code = item("page.qr", page)?;
     let second = PredefinedMenuItem::separator(handle)?;
     let split = item("split.choose", can_split)?;
     let compact = item(SIDEBAR_COMPACT_COMMAND, true)?;
@@ -7431,6 +7438,7 @@ fn build_chrome_menu(
         &first,
         &bookmark,
         &copy_link,
+        &qr_code,
         &second,
         &split,
         &compact,

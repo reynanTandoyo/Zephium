@@ -161,6 +161,7 @@ pub fn classify_command(id: &str) -> Option<CommandRisk> {
         | "page.devtools"
         | "page.devtools.alt"
         | "page.copyLink"
+        | "page.qr"
         | "url.focus"
         | "url.focus.alt"
         | "tab.next"
@@ -363,6 +364,7 @@ pub const REGISTRY: &[CommandSpec] = &[
         Keys::same("CmdOrCtrl+Shift+C"),
         Group::Edit,
     ),
+    command("page.qr", "Show QR Code", Keys::NONE, Group::Edit),
     command(
         "page.autofillPassword",
         "AutoFill Password…",
