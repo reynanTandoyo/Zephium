@@ -961,6 +961,7 @@ fn destination(tool: ToolKind) -> &'static str {
         ToolKind::Ai => "tool.ai",
         ToolKind::Time => "browser.time",
         ToolKind::Resources => "browser.resources",
+        ToolKind::ReadingList => "tool.reading_list",
     }
 }
 pub fn update_context(app: &tauri::AppHandle, context: &PanelOwner) {

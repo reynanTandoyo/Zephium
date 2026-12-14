@@ -6,6 +6,7 @@
   import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
   import { keymap } from "$domain/keymap";
   import { tabs } from "$domain/tabs";
+  import { readingList } from "$domain/reading-list";
   import { chromeMenu } from "../lib/chrome-menu";
 
   let menu: ContextMenu | undefined;
@@ -38,6 +39,15 @@
   });
 
   function onselect(id: string) {
+    if (id === "reading_list.add") {
+      const profile = tabs.profile()?.id;
+      const activeId = tabs.activeId();
+      const active = tabs.tabs().find((candidate) => candidate.id === activeId);
+      if (profile && active?.url) {
+        void readingList.add(profile, active.url, active.title || active.url);
+      }
+      return;
+    }
     void commands.runCommand(id).catch(() => {});
   }
 </script>

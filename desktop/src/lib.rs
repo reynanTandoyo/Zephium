@@ -66,6 +66,7 @@ pub use work::{
 };
 
 mod about;
+mod archive_commands;
 #[cfg(feature = "adblock-qa")]
 mod blocker_bench;
 mod blocker_service;
@@ -83,6 +84,7 @@ mod external_links;
 #[cfg(feature = "work-product")]
 mod favicon_probe;
 mod focus_alerts;
+mod reading_list_commands;
 // Fork (T-817): toast clicks from the Windows notification center.
 mod haptics;
 mod help;
@@ -2363,6 +2365,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             login_item::login_item_open_settings,
             haptics::haptic,
             bookmark_call,
+            archive_commands::archive_call,
+            reading_list_commands::reading_list_call,
             time_call,
             zoom_call,
             focus_control,

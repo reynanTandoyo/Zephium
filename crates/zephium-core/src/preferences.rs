@@ -446,7 +446,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
             matches!(value, "new-tab" | "end" | "after-current" | "mini")
         }
         // How long a Today tab may sit unused before it closes into History.
-        "tabs.archive" => matches!(value, "never" | "12h" | "1d" | "7d"),
+        "tabs.archive" => matches!(value, "never" | "12h" | "1d" | "3d" | "7d" | "30d"),
         "tabs.close-button" => matches!(value, "hover" | "always"),
         "tabs.after-close" => matches!(value, "next" | "previous" | "recent"),
         // A new tab in front at launch; everything restored stays in the sidebar.

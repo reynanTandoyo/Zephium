@@ -3,6 +3,7 @@ import {
   ArrowReloadHorizontalIcon,
   Bookmark02Icon,
   BookmarkAdd01Icon,
+  BookOpen01Icon,
   File01Icon,
   IncognitoIcon,
   LayoutTwoColumnIcon,
@@ -48,6 +49,13 @@ export function chromeMenu(ctx: ChromeMenuContext): {
       label: m.native_bookmark_this_page(),
       icon: BookmarkAdd01Icon,
       hint: ctx.keys("bookmark.add"),
+      disabled: !ctx.page,
+    },
+    {
+      kind: "item",
+      id: "reading_list.add",
+      label: m.reading_list_add_page(),
+      icon: BookOpen01Icon,
       disabled: !ctx.page,
     },
     {

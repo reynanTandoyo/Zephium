@@ -268,7 +268,7 @@ impl Shell {
 
     /// Shows `space` in the focused window. Work stays on its canvas, which
     /// follows the space, and any other browser page steps back to browsing first.
-    fn switch_space(&mut self, space: SpaceId) -> OperationDisposition {
+    pub(super) fn switch_space(&mut self, space: SpaceId) -> OperationDisposition {
         match self.active_browser_page() {
             Some(page) if page.is_mode() => {}
             Some(_) if !self.browser_return_ready => {

@@ -1214,6 +1214,8 @@ export const commands = {
 	haptic: (kind: HapticKind) => __TAURI_INVOKE<void>("haptic", { kind }),
 	/**  The Bookmarks panel's reads and writes, scoped to the focused profile. */
 	bookmarkCall: (expectedProfile: string, call: BookmarkCall) => __TAURI_INVOKE<BookmarkResponse>("bookmark_call", { expectedProfile, call }),
+	archiveCall: (expectedProfile: string, call: ArchiveCall) => __TAURI_INVOKE<ArchiveResponse>("archive_call", { expectedProfile, call }),
+	readingListCall: (expectedProfile: string, call: ReadingListCall) => __TAURI_INVOKE<ReadingListResponse>("reading_list_call", { expectedProfile, call }),
 	timeCall: (expectedProfile: string, call: TimeCall) => __TAURI_INVOKE<TimeResponse>("time_call", { expectedProfile, call }),
 	zoomCall: (expectedProfile: string, call: ZoomCall) => __TAURI_INVOKE<ZoomResponse>("zoom_call", { expectedProfile, call }),
 	focusControl: (control: FocusControl) => __TAURI_INVOKE<OperationAdmission>("focus_control", { control }),
@@ -1348,6 +1350,24 @@ export type AboutInfo = {
  */
 export type AccessResult = {
 	savedForChoice: boolean,
+};
+
+/**  One request from the History surface's Archived tabs section. */
+export type ArchiveCall = { kind: "list"; query: string; limit: number } | { kind: "restore"; id: string } | { kind: "remove"; id: string } | { kind: "clear" };
+
+export type ArchiveError = "invalid" | "capacity" | "not_found" | "unavailable";
+
+export type ArchiveResponse = { kind: "list"; items: ArchivedTabView[] } | { kind: "restored" } | { kind: "removed" } | { kind: "cleared" } | { kind: "error"; error: ArchiveError };
+
+/**  One archived tab row sent to the frame. */
+export type ArchivedTabView = {
+	id: string,
+	space: string,
+	url: string,
+	title: string,
+	/**  Unix timestamp in milliseconds, as a decimal string. */
+	archived_at: string,
+	icon: IconRef | null,
 };
 
 /**  What Settings shows next to the sandbox switch. */
@@ -4488,6 +4508,25 @@ export type ProtectionSummaryView = {
 	paused: boolean,
 };
 
+/**  One request from the Reading List tool or page/tab menus. */
+export type ReadingListCall = { kind: "list" } | { kind: "add"; url: string; title: string } | { kind: "mark_read"; id: string; read: boolean } | { kind: "remove"; id: string };
+
+export type ReadingListError = "invalid" | "capacity" | "not_found" | "unavailable";
+
+/**  One reading list entry sent to the frame. */
+export type ReadingListItemView = {
+	id: string,
+	url: string,
+	title: string,
+	/**  Unix timestamp in milliseconds, as a decimal string. */
+	added_at: string,
+	/**  Unix timestamp in milliseconds when marked read, or `None` if unread. */
+	read_at: string | null,
+	icon: IconRef | null,
+};
+
+export type ReadingListResponse = { kind: "list"; items: ReadingListItemView[] } | { kind: "added"; item: ReadingListItemView } | { kind: "marked" } | { kind: "removed" } | { kind: "error"; error: ReadingListError };
+
 /**  Why a recorded shortcut was not taken. */
 export type Rejection = "invalid" |
 /**  Shift alone does not make a key global; it would type a capital. */
@@ -5392,7 +5431,9 @@ previous: TimeBucketView; sites: SiteTimeView[] } | { kind: "focus_days"; days: 
 
 export type ToolKind = "notes" | "tasks" | "ai" | "history" | "downloads" | "bookmarks" | "time" |
 /**  Fork (T-837): Zephium's own CPU, memory and GPU use. */
-"resources";
+"resources" |
+/**  Fork (T-953): reading list (save for later). */
+"reading_list";
 
 export type TriggerChange = { type: "applied"; trigger: LauncherTrigger } | { type: "rejected"; reason: Rejection; trigger: LauncherTrigger };
 

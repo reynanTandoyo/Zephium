@@ -5,13 +5,17 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+mod archive;
 mod media_devices;
 pub mod page_assist;
+mod reading_list;
 mod time;
 pub mod work;
 mod zoom;
 
+pub use archive::*;
 pub use media_devices::*;
+pub use reading_list::*;
 pub use time::*;
 pub use zoom::*;
 
@@ -716,6 +720,8 @@ pub enum ToolKind {
     Time,
     /// Fork (T-837): Zephium's own CPU, memory and GPU use.
     Resources,
+    /// Fork (T-953): reading list (save for later).
+    ReadingList,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]

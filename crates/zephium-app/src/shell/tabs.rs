@@ -54,7 +54,9 @@ pub(super) enum ArchiveAfter {
     Never,
     HalfDay,
     Day,
+    ThreeDays,
     Week,
+    Month,
 }
 
 impl ArchiveAfter {
@@ -64,7 +66,9 @@ impl ArchiveAfter {
             Self::Never => None,
             Self::HalfDay => Some(12 * HOUR),
             Self::Day => Some(24 * HOUR),
+            Self::ThreeDays => Some(3 * 24 * HOUR),
             Self::Week => Some(7 * 24 * HOUR),
+            Self::Month => Some(30 * 24 * HOUR),
         }
     }
 }
@@ -185,7 +189,9 @@ impl TabPreferences {
             ("tabs.archive", "never") => self.archive_after = ArchiveAfter::Never,
             ("tabs.archive", "12h") => self.archive_after = ArchiveAfter::HalfDay,
             ("tabs.archive", "1d") => self.archive_after = ArchiveAfter::Day,
+            ("tabs.archive", "3d") => self.archive_after = ArchiveAfter::ThreeDays,
             ("tabs.archive", "7d") => self.archive_after = ArchiveAfter::Week,
+            ("tabs.archive", "30d") => self.archive_after = ArchiveAfter::Month,
             _ => {}
         }
     }

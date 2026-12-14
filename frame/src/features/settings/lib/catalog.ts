@@ -394,7 +394,9 @@ export const fields = {
       { value: "never", label: m.pref_tabs_archive_option_0 },
       { value: "12h", label: m.pref_tabs_archive_option_1 },
       { value: "1d", label: m.pref_tabs_archive_option_2 },
+      { value: "3d", label: m.pref_tabs_archive_option_3d },
       { value: "7d", label: m.pref_tabs_archive_option_3 },
+      { value: "30d", label: m.pref_tabs_archive_option_30d },
     ],
   },
   "search.provider": {

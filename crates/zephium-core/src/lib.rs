@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 pub mod accelerator;
+/// Fork (T-954): auto-archived idle tabs.
+pub mod archive;
 /// Whether a tab is making sound, and whether the person muted it.
 pub mod audio;
 pub mod blocker;
@@ -53,6 +55,8 @@ pub mod zoom;
 
 /// Allowlisted application appearance preferences.
 pub mod preferences;
+/// Fork (T-953): reading list (save for later).
+pub mod reading_list;
 /// Fork (T-936): small UI choices remembered across restarts.
 pub mod remembered;
 /// Colour themes and the window ground native derives from them.
