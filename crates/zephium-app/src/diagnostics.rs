@@ -9,6 +9,9 @@ static SINK: std::sync::OnceLock<fn(std::fmt::Arguments<'_>)> = std::sync::OnceL
 /// standard error. The writer must itself never fail into control flow.
 pub fn set_diagnostic_sink(sink: fn(std::fmt::Arguments<'_>)) {
     let _ = SINK.set(sink);
+    // Fork (T-935): the AI-app model calls write their one line per call too.
+    #[cfg(feature = "work-planning")]
+    zephium_cli_models::set_diagnostic_sink(sink);
 }
 
 /// Writes one diagnostic without allowing a closed or failing stderr stream to
