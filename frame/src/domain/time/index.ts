@@ -12,6 +12,7 @@ export {
   formatHour,
   formatZoneHour,
   timeFieldProps,
+  timeFormat,
   timeOptions,
   zoneShortName,
 } from "./clock-format";

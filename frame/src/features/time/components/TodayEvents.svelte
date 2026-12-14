@@ -11,7 +11,7 @@
   import Button from "$shared/ui/Button";
   import { openMeeting, safeColor, today } from "$domain/calendar-agenda";
   import { eventOpen, linkOf } from "$domain/calendar-link";
-  import { timeOptions } from "$domain/time";
+  import { timeFormat, timeOptions } from "$domain/time";
 
   const LIMIT = 4;
 
@@ -19,10 +19,11 @@
 
   const items = $derived(today.upcoming());
   const shown = $derived(items.slice(0, LIMIT));
-  // In the time format chosen in Settings > General, like Calendar.
+  // In the time format chosen in Settings > General, like Calendar. A 24-hour
+  // time keeps its two-digit hour in every language (`05:24`, not `5:24`).
   const clock = (date: Date) =>
     new Intl.DateTimeFormat(getLocale(), {
-      hour: "numeric",
+      hour: timeFormat() === "24h" ? "2-digit" : "numeric",
       minute: "2-digit",
       ...timeOptions(),
     }).format(date);
