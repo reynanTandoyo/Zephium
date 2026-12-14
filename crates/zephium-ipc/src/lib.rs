@@ -1126,6 +1126,34 @@ pub struct FindResultView {
     pub active: Option<u32>,
 }
 
+/// Which kind of screenshot the user asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenshotModeView {
+    Visible,
+    Full,
+    Region,
+}
+
+/// Result of a native page screenshot capture delivered to the frame.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct ScreenshotCapturedView {
+    pub mode: ScreenshotModeView,
+    /// Base64-encoded PNG bytes when capture succeeded.
+    pub png_base64: Option<String>,
+    /// Short machine-readable reason when capture failed (never a URL).
+    pub error: Option<String>,
+}
+
+/// Outcome of saving a screenshot through the native save dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenshotSaveOutcomeView {
+    Saved,
+    Cancelled,
+    Failed,
+}
+
 /// Bookmark ids are store row ids; they cross as decimal strings, like
 /// history ids, so JavaScript never parses a Rust i64.
 pub fn bookmark_id(id: &str) -> Option<i64> {
@@ -1919,6 +1947,7 @@ pub enum Projection {
     WebExtensionStoreClick(WebExtensionStoreClickView),
     UiCommand(String),
     FindResult(FindResultView),
+    ScreenshotCaptured(ScreenshotCapturedView),
     Search(SearchResults),
     OpenNote {
         profile: String,

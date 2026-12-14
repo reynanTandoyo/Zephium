@@ -1237,6 +1237,15 @@ impl Shell {
             ),
             "page.viewSource" => self.operation_view_source(),
             "page.save" => self.operation_save_page(),
+            "page.screenshot.visible" => {
+                self.operation_screenshot(active, zephium_ipc::ScreenshotModeView::Visible)
+            }
+            "page.screenshot.full" => {
+                self.operation_screenshot(active, zephium_ipc::ScreenshotModeView::Full)
+            }
+            "page.screenshot.region" => {
+                self.operation_screenshot(active, zephium_ipc::ScreenshotModeView::Region)
+            }
             "page.autofillPassword" => self.operation_autofill_password(),
             "page.devtools" => active.map_or_else(
                 || operation_result(OperationOutcome::NoOp, OperationReason::NoFocusedWindow),
@@ -1258,6 +1267,41 @@ impl Shell {
                 OperationReason::UnsupportedCommand,
             ),
         }
+    }
+
+    fn operation_screenshot(
+        &mut self,
+        active: Option<ItemId>,
+        mode: zephium_ipc::ScreenshotModeView,
+    ) -> OperationDisposition {
+        let Some(id) = active else {
+            return operation_result(OperationOutcome::NoOp, OperationReason::NoFocusedWindow);
+        };
+        let mut native = NativeWork::default();
+        self.pending_screenshot.insert(id, mode);
+        let dispatch = match mode {
+            zephium_ipc::ScreenshotModeView::Visible | zephium_ipc::ScreenshotModeView::Region => {
+                self.engine.capture(id)
+            }
+            zephium_ipc::ScreenshotModeView::Full => self.engine.capture_full_page(id),
+        };
+        if !matches!(dispatch, NativeDispatch::Scheduled) {
+            self.pending_screenshot.remove(&id);
+            let reason = match dispatch {
+                NativeDispatch::Unsupported => "unsupported",
+                _ => "capture_failed",
+            };
+            crate::diagnostic!("screenshot: dispatch id={id} mode={mode:?} reason={reason}");
+            (self.emit)(Projection::ScreenshotCaptured(
+                zephium_ipc::ScreenshotCapturedView {
+                    mode,
+                    png_base64: None,
+                    error: Some(reason.into()),
+                },
+            ));
+        }
+        native.record(dispatch);
+        mutation_result(native)
     }
 
     /// Reopens the newest closed tab of the focused profile, or the one named,

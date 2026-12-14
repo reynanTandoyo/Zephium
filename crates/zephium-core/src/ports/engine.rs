@@ -1053,6 +1053,10 @@ pub trait Engine {
     fn show_store_button(&self, _id: ItemId, _button: StoreButton) {}
     /// Result arrives as `EngineEvent::Captured`.
     fn capture(&self, id: ItemId) -> NativeDispatch;
+    /// Full-page capture (beyond viewport). Result arrives as `EngineEvent::Captured`.
+    fn capture_full_page(&self, _id: ItemId) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
     /// Result arrives as `EngineEvent::HtmlExtracted`.
     fn extract_html(&self, id: ItemId) -> NativeDispatch;
     /// Saves the page in front through the engine's own Save As: the web

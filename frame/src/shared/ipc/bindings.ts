@@ -1232,6 +1232,7 @@ export const commands = {
 	/**  Opens the system setting a source needs (Safari: Full Disk Access). */
 	importOpenPermission: (source: string) => __TAURI_INVOKE<boolean>("import_open_permission", { source }),
 	exportBrowserData: (kind: ExportKindView) => __TAURI_INVOKE<ExportOutcomeView>("export_browser_data", { kind }),
+	saveScreenshot: (pngBase64: string) => __TAURI_INVOKE<ScreenshotSaveOutcomeView>("save_screenshot", { pngBase64 }),
 	historyMenuPopup: (id: string, forward: boolean, x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("history_menu_popup", { id, forward, x, y }),
 	pageSource: (id: string) => __TAURI_INVOKE<{
 	url: string,
@@ -1311,6 +1312,7 @@ export const events = {
 	pagePermissionPromptChanged: makeEvent<PagePermissionPromptChanged>("page-permission-prompt-changed"),
 	resourceChanged: makeEvent<ResourceChanged>("resource-changed"),
 	runtimeStatusChanged: makeEvent<RuntimeStatusChanged>("runtime-status-changed"),
+	screenshotCaptured: makeEvent<ScreenshotCaptured>("screenshot-captured"),
 	searchChanged: makeEvent<SearchChanged>("search-changed"),
 	tabChanged: makeEvent<TabChanged>("tab-changed"),
 	uiCommand: makeEvent<UiCommand>("ui-command"),
@@ -4849,6 +4851,23 @@ export type RuntimeStatus = {
 };
 
 export type RuntimeStatusChanged = RuntimeStatus;
+
+export type ScreenshotCaptured = ScreenshotCapturedView;
+
+/**  Result of a native page screenshot capture delivered to the frame. */
+export type ScreenshotCapturedView = {
+	mode: ScreenshotModeView,
+	/**  Base64-encoded PNG bytes when capture succeeded. */
+	png_base64: string | null,
+	/**  Short machine-readable reason when capture failed (never a URL). */
+	error: string | null,
+};
+
+/**  Which kind of screenshot the user asked for. */
+export type ScreenshotModeView = "visible" | "full" | "region";
+
+/**  Outcome of saving a screenshot through the native save dialog. */
+export type ScreenshotSaveOutcomeView = "saved" | "cancelled" | "failed";
 
 export type SearchAction = { type: "OpenNote"; id: string } | { type: "ActivateTab"; id: string } | { type: "OpenUrl"; url: string } | { type: "RunCommand"; id: string };
 

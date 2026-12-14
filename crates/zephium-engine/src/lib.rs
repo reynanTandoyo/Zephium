@@ -37,6 +37,7 @@ mod network;
 mod replay_witness;
 #[cfg(any(target_os = "windows", test))]
 mod reputation;
+pub mod screenshot;
 #[cfg(target_os = "windows")]
 pub use reputation::{
     configure as configure_windows_reputation_checking,
@@ -3655,8 +3656,28 @@ impl Engine for WebviewEngine {
         self.run_for_active_item(id, move |h| h.find(id, request))
     }
 
-    fn capture(&self, _id: ItemId) -> NativeDispatch {
-        NativeDispatch::Unsupported
+    fn capture(&self, id: ItemId) -> NativeDispatch {
+        #[cfg(target_os = "windows")]
+        {
+            self.run_for_active_item(id, move |h| h.capture(id))
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = id;
+            NativeDispatch::Unsupported
+        }
+    }
+
+    fn capture_full_page(&self, id: ItemId) -> NativeDispatch {
+        #[cfg(target_os = "windows")]
+        {
+            self.run_for_active_item(id, move |h| h.capture_full_page(id))
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = id;
+            NativeDispatch::Unsupported
+        }
     }
 
     fn show_store_button(&self, id: ItemId, button: zephium_core::ports::engine::StoreButton) {

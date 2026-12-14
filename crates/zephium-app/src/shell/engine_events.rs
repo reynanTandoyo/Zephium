@@ -661,7 +661,38 @@ impl Shell {
                 self.on_profile_process_exit(profile, ids)
             }
             EngineEvent::Crashed { id } => self.on_crashed(id),
-            EngineEvent::Captured { .. } => {}
+            EngineEvent::Captured { id, png } => {
+                use base64::Engine as _;
+                let mode = self
+                    .pending_screenshot
+                    .remove(&id)
+                    .unwrap_or(zephium_ipc::ScreenshotModeView::Visible);
+                if png.is_empty() {
+                    crate::diagnostic!(
+                        "screenshot: captured id={id} mode={mode:?} bytes=0 ok=false"
+                    );
+                    (self.emit)(Projection::ScreenshotCaptured(
+                        zephium_ipc::ScreenshotCapturedView {
+                            mode,
+                            png_base64: None,
+                            error: Some("capture_failed".into()),
+                        },
+                    ));
+                } else {
+                    let bytes = png.len();
+                    let encoded = base64::engine::general_purpose::STANDARD.encode(&png);
+                    crate::diagnostic!(
+                        "screenshot: captured id={id} mode={mode:?} bytes={bytes} ok=true"
+                    );
+                    (self.emit)(Projection::ScreenshotCaptured(
+                        zephium_ipc::ScreenshotCapturedView {
+                            mode,
+                            png_base64: Some(encoded),
+                            error: None,
+                        },
+                    ));
+                }
+            }
             EngineEvent::HtmlExtracted {
                 id,
                 html,
