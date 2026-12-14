@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
-import { disposeAllMailStores, folderFold } from "$domain/mail";
+import { remembered } from "$domain/remembered";
+import { disposeAllMailStores } from "$domain/mail";
 import { askRequest } from "$domain/ai";
 import type { MailFolderV1, WorkAiAppV1 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
@@ -76,8 +77,8 @@ vi.mock("$shared/ipc/bindings", async () => {
 
 afterEach(async () => {
   disposeAllMailStores();
-  folderFold.collapsed.clear();
-  folderFold.labelsOpen.clear();
+  remembered.remove("zephium.mail.folders.v1");
+  remembered.remove("zephium.mail.labels.v1");
   for (const mock of Object.values(native)) mock.mockReset();
   aiState.apps = [];
   aiState.settings = {};

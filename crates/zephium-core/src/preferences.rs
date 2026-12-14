@@ -122,6 +122,7 @@ pub const KEYS: &[&str] = &[
     "calendar.work_end",
     "essentials.keep_alive",
     "ui.custom-colours",
+    "ui.remembered",
 ];
 
 /// SmartScreen ships on. Only an explicit persisted false disables the
@@ -625,6 +626,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         }
         // Fork (T-839): named custom colours, one '#rrggbb Name' per line.
         "ui.custom-colours" => crate::colours::custom_colours(value).is_some(),
+        // Fork (T-936): small UI choices remembered across restarts, a bounded JSON object.
+        "ui.remembered" => crate::remembered::remembered_allowed(value),
         _ => false,
     }
 }

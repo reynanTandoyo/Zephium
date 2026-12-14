@@ -4,6 +4,7 @@ import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { revision, spaceFixture, tabFixture } from "$shared/testing/fixtures";
+import { remembered } from "$domain/remembered";
 import { tabs } from "$domain/tabs";
 import { uiCommands } from "$domain/ui-commands";
 import { surface } from "$domain/surface";
@@ -31,7 +32,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 
 afterEach(() => {
   if (railTabsFold.folded) railTabsFold.toggle();
-  globalThis.localStorage?.removeItem(RAIL_TABS_FOLD_KEY);
+  remembered.remove(RAIL_TABS_FOLD_KEY);
   sidebar.setMode("default");
   tabs.dispose();
   uiCommands.dispose();
@@ -81,7 +82,7 @@ test("Hide tabs folds the tab icons in place and the choice is kept", async () =
   expect(stage.inert).toBe(true);
   expect(box(stage)).toEqual(stageBox);
   expect(box(button)).toEqual(buttonBox);
-  expect(globalThis.localStorage.getItem(RAIL_TABS_FOLD_KEY)).toBe("folded");
+  expect(remembered.get(RAIL_TABS_FOLD_KEY)).toBe("folded");
 });
 
 test("the stack then offers Show tabs, which restores the tab icons", async () => {
@@ -93,11 +94,11 @@ test("the stack then offers Show tabs, which restores the tab icons", async () =
   await screen.getByRole("menuitem", { name: "Show tabs" }).click();
   expect(getComputedStyle(stage).visibility).toBe("visible");
   expect(stage.inert).toBe(false);
-  expect(globalThis.localStorage.getItem(RAIL_TABS_FOLD_KEY)).toBe("shown");
+  expect(remembered.get(RAIL_TABS_FOLD_KEY)).toBe("shown");
 });
 
 test("without foldable there is no Hide tabs row and the tabs show even when folded is stored", async () => {
-  globalThis.localStorage.setItem(RAIL_TABS_FOLD_KEY, "folded");
+  remembered.set(RAIL_TABS_FOLD_KEY, "folded");
   if (!railTabsFold.folded) railTabsFold.toggle();
   const screen = await rail(false);
   const stage = screen.container.querySelector<HTMLElement>(".rail-stage")!;

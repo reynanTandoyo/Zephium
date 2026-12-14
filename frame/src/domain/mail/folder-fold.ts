@@ -1,79 +1,57 @@
 /**
  * Which Mail accounts are folded away in the folder list and which accounts
- * show their labels group open. A per-window convenience: it lives in
- * localStorage, survives broken or missing storage and never holds more than
- * a bounded number of account ids per set.
+ * show their labels group open. Remembered across restarts in the native
+ * `ui.remembered` setting (T-936), one key per list so each stays small.
+ * Missing or broken values mean nothing is folded; neither list ever holds
+ * more than a bounded number of account ids.
  */
-import { SvelteSet } from "svelte/reactivity";
+import { remembered } from "$domain/remembered";
 
 export const FOLDER_FOLD_KEY = "zephium.mail.folders.v1";
+export const FOLDER_LABELS_KEY = "zephium.mail.labels.v1";
 export const FOLDER_FOLD_MAX = 64;
 
-type Saved = { collapsed: string[]; labelsOpen: string[] };
-
-function ids(value: unknown): string[] {
-  if (!Array.isArray(value) || !value.every((id) => typeof id === "string")) return [];
-  return (value as string[]).slice(-FOLDER_FOLD_MAX);
-}
-
-function readSaved(): Saved {
+function ids(raw: string | null): string[] {
+  if (!raw) return [];
   try {
-    const raw = globalThis.localStorage?.getItem(FOLDER_FOLD_KEY);
-    if (!raw) return { collapsed: [], labelsOpen: [] };
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return { collapsed: [], labelsOpen: [] };
-    const record = parsed as Record<string, unknown>;
-    return { collapsed: ids(record.collapsed), labelsOpen: ids(record.labelsOpen) };
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value) || !value.every((id) => typeof id === "string")) return [];
+    return (value as string[]).slice(-FOLDER_FOLD_MAX);
   } catch {
-    return { collapsed: [], labelsOpen: [] };
+    return [];
   }
 }
 
-/** Flips `id` in `set`; an added id beyond the bound drops the oldest one. */
-function flip(set: SvelteSet<string>, id: string) {
-  if (set.delete(id)) return;
-  set.add(id);
-  for (const oldest of set) {
-    if (set.size <= FOLDER_FOLD_MAX) break;
-    set.delete(oldest);
-  }
+/** Flips `id` in `list`; an added id beyond the bound drops the oldest one. */
+function flip(key: string, id: string) {
+  const list = ids(remembered.get(key));
+  const next = list.includes(id) ? list.filter((entry) => entry !== id) : [...list, id];
+  remembered.set(key, JSON.stringify(next.slice(-FOLDER_FOLD_MAX)));
 }
 
 export class FolderFold {
-  readonly collapsed: SvelteSet<string>;
-  readonly labelsOpen: SvelteSet<string>;
+  get collapsed(): ReadonlySet<string> {
+    return new Set(ids(remembered.get(FOLDER_FOLD_KEY)));
+  }
 
-  constructor() {
-    const saved = readSaved();
-    this.collapsed = new SvelteSet(saved.collapsed);
-    this.labelsOpen = new SvelteSet(saved.labelsOpen);
+  get labelsOpen(): ReadonlySet<string> {
+    return new Set(ids(remembered.get(FOLDER_LABELS_KEY)));
   }
 
   isCollapsed(id: string): boolean {
-    return this.collapsed.has(id);
+    return ids(remembered.get(FOLDER_FOLD_KEY)).includes(id);
   }
 
   toggleAccount(id: string): void {
-    flip(this.collapsed, id);
-    this.save();
+    flip(FOLDER_FOLD_KEY, id);
   }
 
   isLabelsOpen(id: string): boolean {
-    return this.labelsOpen.has(id);
+    return ids(remembered.get(FOLDER_LABELS_KEY)).includes(id);
   }
 
   toggleLabels(id: string): void {
-    flip(this.labelsOpen, id);
-    this.save();
-  }
-
-  private save() {
-    const saved: Saved = { collapsed: [...this.collapsed], labelsOpen: [...this.labelsOpen] };
-    try {
-      globalThis.localStorage?.setItem(FOLDER_FOLD_KEY, JSON.stringify(saved));
-    } catch {
-      // Storage can be missing, full or blocked: the state stays in memory.
-    }
+    flip(FOLDER_LABELS_KEY, id);
   }
 }
 

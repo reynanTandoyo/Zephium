@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { remembered } from "$domain/remembered";
 import {
   calendarGroups,
   defaultCalendarId,
@@ -9,43 +10,35 @@ import {
   type CalendarLike,
 } from "../index";
 
+const native = await vi.hoisted(async () =>
+  (await import("$shared/testing/remembered-native")).createRememberedNative(),
+);
+vi.mock("$shared/ipc/bindings", async () => {
+  const { mockBindings } = await import("$shared/testing/bindings");
+  return mockBindings({ settingGet: native.get, settingSet: native.set });
+});
+
 const STORAGE_KEY = "zephium.calendar.last.v1";
 
-function createMemoryStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    clear() {
-      map.clear();
-    },
-    getItem(key: string) {
-      return map.has(key) ? (map.get(key) ?? null) : null;
-    },
-    key(index: number) {
-      return Array.from(map.keys())[index] ?? null;
-    },
-    removeItem(key: string) {
-      map.delete(key);
-    },
-    setItem(key: string, value: string) {
-      map.set(key, String(value));
-    },
-  };
+/** The next run of the app: memory is gone, native keeps what it stored. */
+async function restart() {
+  await vi.advanceTimersByTimeAsync(300);
+  remembered.dispose();
+  await remembered.settled();
 }
 
 describe("calendar choices", () => {
-  let storage: Storage;
-
   beforeEach(() => {
-    storage = createMemoryStorage();
-    vi.stubGlobal("localStorage", storage);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    native.stored = null;
+    native.readable = true;
+    native.writable = true;
+    native.writes.length = 0;
+    remembered.dispose();
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   const accounts: CalendarAccountLike[] = [
@@ -93,31 +86,39 @@ describe("calendar choices", () => {
     expect(defaultCalendarId([])).toBeNull();
   });
 
-  it("survives corrupt or throwing localStorage and caps at 32 accounts", () => {
-    storage.setItem(STORAGE_KEY, "{broken");
+  it("a remembered calendar is still the default in the next run", async () => {
+    const groups = calendarGroups(accounts, calendars);
+    rememberCalendar("acc-2", "c-2");
+    await restart();
+    expect(lastAccount()).toBe("acc-2");
+    expect(lastCalendarOf("acc-2")).toBe("c-2");
+    expect(defaultCalendarId(groups)).toBe("c-2");
+  });
+
+  it("survives a corrupt or unreadable stored value and caps at 32 accounts", async () => {
+    native.stored = JSON.stringify({ [STORAGE_KEY]: "{broken" });
+    await remembered.settled();
     expect(lastAccount()).toBeNull();
     expect(lastCalendarOf("acc-1")).toBeNull();
 
     for (let i = 0; i < 40; i++) {
       rememberCalendar(`acc-${i}`, `cal-${i}`);
     }
-    const raw = JSON.parse(storage.getItem(STORAGE_KEY) ?? "{}") as {
+    await vi.advanceTimersByTimeAsync(300);
+    const stored = JSON.parse(native.stored ?? "{}") as Record<string, string>;
+    const raw = JSON.parse(stored[STORAGE_KEY] ?? "{}") as {
       byAccount: Record<string, string>;
     };
     expect(Object.keys(raw.byAccount).length).toBe(32);
     expect(lastAccount()).toBe("acc-39");
 
-    vi.stubGlobal("localStorage", {
-      ...createMemoryStorage(),
-      getItem() {
-        throw new Error("denied");
-      },
-      setItem() {
-        throw new Error("quota");
-      },
-    });
-    expect(() => rememberCalendar("acc-1", "c-1")).not.toThrow();
+    native.stored = null;
+    native.readable = false;
+    remembered.dispose();
+    await remembered.settled();
     expect(lastAccount()).toBeNull();
     expect(lastCalendarOf("acc-1")).toBeNull();
+    expect(() => rememberCalendar("acc-1", "c-1")).not.toThrow();
+    expect(lastCalendarOf("acc-1")).toBe("c-1");
   });
 });
