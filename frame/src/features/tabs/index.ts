@@ -1,6 +1,7 @@
 export { default as SidebarBody } from "./components/SidebarBody.svelte";
 export { default as TabList } from "./components/TabList.svelte";
-export { default as TabMenu } from "./components/TabMenu.svelte";
+// Loaded on the first tab menu request, so it stays out of startup.
+export const loadTabMenu = () => import("./components/TabMenu.svelte");
 export { default as TabRail } from "./components/TabRail.svelte";
 export const loadTabCapacityState = () => import("./components/TabCapacityState.svelte");
 export const loadNavigationError = () => import("./components/NavigationError.svelte");

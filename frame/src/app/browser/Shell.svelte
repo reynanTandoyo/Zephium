@@ -25,7 +25,7 @@
   import { loadWebExtensionManager, StoreInstallRail } from "$features/webext";
   import { sidebarTree } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
-  import { TabList, TabMenu } from "$features/tabs";
+  import { TabList, loadTabMenu } from "$features/tabs";
   import { TabRail } from "$features/tabs";
   import { loadNavigationError, loadTabCapacityState } from "$features/tabs";
   import { selectionGlide } from "$features/tabs";
@@ -62,7 +62,7 @@
   import { loadNewTab } from "$features/newtab";
   import {
     CallReturn,
-    ChromeMenu,
+    loadChromeMenu,
     ModeTabs,
     PrivateBar,
     PrivateReturn,
@@ -920,8 +920,16 @@
   </div>
 </div>
 {#if ClearSiteData}<ClearSiteData />{/if}
-<TabMenu />
-<ChromeMenu />
+{#if tabs.tabMenuRequest()}
+  {#await loadTabMenu() then { default: TabMenu }}
+    <TabMenu />
+  {/await}
+{/if}
+{#if tabs.chromeMenuRequest()}
+  {#await loadChromeMenu() then { default: ChromeMenu }}
+    <ChromeMenu />
+  {/await}
+{/if}
 
 <style>
   .stage-column {

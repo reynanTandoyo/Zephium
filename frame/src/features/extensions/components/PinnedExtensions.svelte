@@ -7,7 +7,8 @@
   import type { ExtensionActionView, ExtensionButtonChoice } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import { IS_MAC } from "$shared/platform";
-  import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
+  import type { MenuAction, MenuEntry } from "$shared/ui/Menu";
+  import ContextMenu from "$shared/ui/Menu/LazyContextMenu.svelte";
   import ExtensionActionIcon from "./ExtensionActionIcon.svelte";
   import { holdWhilePopupOpen } from "$session/popup-hold";
   import { actOnButtonChoice, buttonMenu, openButtonMenu } from "../lib/button-menu";

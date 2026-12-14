@@ -10,7 +10,8 @@
   import { drawn, profiles } from "$domain/profiles";
   import Disclosure from "$shared/ui/Disclosure";
   import Icon from "$shared/ui/Icon";
-  import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
+  import type { MenuAction, MenuEntry } from "$shared/ui/Menu";
+  import ContextMenu from "$shared/ui/Menu/LazyContextMenu.svelte";
   import ProfileAvatar from "$shared/ui/ProfileAvatar";
   import {
     ASK_TOOL,

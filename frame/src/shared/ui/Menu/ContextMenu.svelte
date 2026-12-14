@@ -57,6 +57,7 @@
   import "./context-menu.css";
   import { menuMaterialFor } from "./material";
   import { reportMenuRects, type MenuRect } from "./float";
+  import { menuOpening, type MenuOpening } from "./menu-point";
   import { tooltip } from "../Tooltip";
 
   let {
@@ -166,33 +167,10 @@
     buttons[next]?.focus();
   }
 
-  export function open(event: MouseEvent | KeyboardEvent | { x: number; y: number }) {
-    if ("x" in event && "y" in event) {
-      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      point = { x: event.x, y: event.y };
-    } else {
-      const target =
-        event.currentTarget instanceof HTMLElement
-          ? event.currentTarget
-          : event.target instanceof HTMLElement
-            ? event.target
-            : document.activeElement instanceof HTMLElement
-              ? document.activeElement
-              : null;
-      opener = target;
-      const isPointer =
-        event instanceof MouseEvent &&
-        (event.clientX !== 0 || event.clientY !== 0) &&
-        event.detail !== 0;
-      if (isPointer) {
-        point = { x: event.clientX, y: event.clientY };
-      } else if (target) {
-        const box = target.getBoundingClientRect();
-        point = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-      } else {
-        point = { x: 16, y: 16 };
-      }
-    }
+  export function open(event: MouseEvent | KeyboardEvent | MenuOpening) {
+    const at = menuOpening(event);
+    opener = at.opener;
+    point = { x: at.x, y: at.y };
     material = menuMaterialFor(opener);
     isOpen = true;
   }
