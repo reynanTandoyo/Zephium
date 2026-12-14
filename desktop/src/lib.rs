@@ -10617,15 +10617,15 @@ mod tests {
     }
 
     #[test]
-    fn svelte_tab_rows_open_a_native_context_menu_rather_than_a_dom_one() {
+    fn svelte_tab_rows_open_the_shared_dom_tab_menu() {
         let list = crate::frame_sources::SRC_FEATURES_SIDEBAR_TABS_TABLIST_SVELTE;
         let state = crate::frame_sources::SRC_DOMAIN_TABS_TABS_SVELTE_TS;
+        let menu = crate::frame_sources::SRC_FEATURES_TABS_TABMENU_SVELTE;
 
-        // A DOM menu cannot paint over a content WebView, so the tab menu must
-        // stay native and must carry the exact tab it was opened for.
         assert!(list.contains("event.preventDefault()"));
         assert!(list.contains("tabs.openTabMenu(tab.id, event.clientX, event.clientY)"));
-        assert!(state.contains("commands.tabMenuPopup(id, x, y, tabMenuContext(id))"));
+        assert!(!state.contains("commands.tabMenuPopup("));
+        assert!(menu.contains("commands.tabMenuRun("));
     }
 
     #[test]

@@ -25,7 +25,7 @@
   import { loadWebExtensionManager, StoreInstallRail } from "$features/webext";
   import { sidebarTree } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
-  import { TabList } from "$features/tabs";
+  import { TabList, TabMenu } from "$features/tabs";
   import { TabRail } from "$features/tabs";
   import { loadNavigationError, loadTabCapacityState } from "$features/tabs";
   import { selectionGlide } from "$features/tabs";
@@ -126,18 +126,6 @@
     return () => window.clearTimeout(id);
   });
   onMount(installMenuFloat);
-  onMount(() => {
-    if (!import.meta.env.DEV) return;
-    let stop: (() => void) | undefined;
-    let gone = false;
-    void import("./menu-probe").then((probe) => {
-      if (!gone) stop = probe.installMenuProbe();
-    });
-    return () => {
-      gone = true;
-      stop?.();
-    };
-  });
   onMount(() =>
     installChromeMenu((event) => {
       if (!(event.target instanceof Element) || !event.target.closest(".browser-sidebar")) return;
@@ -922,6 +910,7 @@
   </div>
 </div>
 {#if ClearSiteData}<ClearSiteData />{/if}
+<TabMenu />
 
 <style>
   .stage-column {

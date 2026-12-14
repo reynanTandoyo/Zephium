@@ -176,9 +176,18 @@ export const canSplitActive = () => state.tabs.some((tab) => canSplitWith(tab.id
 // Native holds the authoritative menu target; this mirror exists only so the
 // clipboard action can resolve a URL privileged chrome already projects.
 let menuTarget: string | null = null;
+let menuRequest = $state<{
+  id: string;
+  x: number;
+  y: number;
+  media: boolean;
+  seq: number;
+} | null>(null);
+
+export const tabMenuRequest = () => menuRequest;
 
 /** What the tab menu can offer for one tab; native checks each action again. */
-function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
+export function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
   const tab = state.tabs.find((candidate) => candidate.id === id);
   const essential = state.nodes.some(
     (node) => node.kind.type === "tab" && node.kind.tab_id === id && node.section === "favorites",
@@ -211,14 +220,14 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
 
 export function openTabMenu(id: string, x: number, y: number) {
   menuTarget = id;
-  void commands.tabMenuPopup(id, x, y, tabMenuContext(id));
+  menuRequest = { id, x, y, media: false, seq: (menuRequest?.seq ?? 0) + 1 };
 }
 
 /** What can be done about a tab's camera, microphone and sound, opened from
  *  its in-use indicator. */
 export function openMediaMenu(id: string, x: number, y: number) {
   menuTarget = id;
-  void commands.tabMenuPopup(id, x, y, tabMenuContext(id, true));
+  menuRequest = { id, x, y, media: true, seq: (menuRequest?.seq ?? 0) + 1 };
 }
 
 /** The browser interface's own menu; `page` says a web page is in front. */
