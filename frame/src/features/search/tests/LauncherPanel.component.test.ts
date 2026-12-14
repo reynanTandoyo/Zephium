@@ -11,6 +11,9 @@ import { emitNativeEvent } from "$shared/testing/native-events";
 import type { PanelLayout, PanelState, SearchResult } from "$shared/ipc/bindings";
 import LauncherPanel from "../components/LauncherPanel.svelte";
 
+/** Only the rows native answered: the default Ask row would be one more. */
+const none = () => [];
+
 const native = vi.hoisted(() => ({
   context: {
     window_id: "window",
@@ -22,6 +25,7 @@ const native = vi.hoisted(() => ({
   search: vi.fn(async (_query: string, _request: string) => true),
   run: vi.fn(async (..._args: unknown[]) => ({ accepted: true, operation_id: null })),
   layout: vi.fn(async (_layout: PanelLayout) => {}),
+  command: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -42,6 +46,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     launcherSearch: native.search,
     launcherRun: native.run,
     panelLayout: native.layout,
+    runCommand: native.command,
   });
 });
 afterEach(() => {
@@ -143,7 +148,7 @@ test("ArrowUp from the typed action selects and runs the last suggestion", async
     icon: null,
     action: { type: "OpenUrl", url: "https://mail.google.com/" },
   };
-  const screen = await render(LauncherPanel, { props: { context, destinations } });
+  const screen = await render(LauncherPanel, { props: { extraRows: none, context, destinations } });
   await screen.getByRole("combobox").fill("gma");
   const owner = await reply("gma", [search("gma"), bookmark]);
   await userEvent.keyboard("{ArrowUp}");
@@ -241,7 +246,7 @@ test("home offers recent tabs and destinations, growing only as results need spa
 });
 
 test("a bookmark names itself and keeps the place native gave it ahead of a visit", async () => {
-  const screen = await render(LauncherPanel, { props: { context, destinations } });
+  const screen = await render(LauncherPanel, { props: { extraRows: none, context, destinations } });
   await screen.getByRole("combobox").fill("rust");
   await reply("rust", [
     search("rust"),
@@ -411,7 +416,9 @@ test("a destination is handed to the browser", async () => {
 
 test("The primary modifier plus Enter opens behind the current tab and keeps the launcher", async () => {
   const onDismiss = vi.fn();
-  const screen = await render(LauncherPanel, { props: { context, destinations, onDismiss } });
+  const screen = await render(LauncherPanel, {
+    props: { extraRows: none, context, destinations, onDismiss },
+  });
   await screen.getByRole("combobox").fill("rust");
   const owner = await reply("rust", [visit("Rust Book", "https://doc.rust-lang.org/book/")]);
   await userEvent.keyboard(`{ArrowDown}{${primary}>}{Enter}{/${primary}}`);
@@ -811,7 +818,7 @@ test("an Enter that commits a composition does not run the row", async () => {
 });
 
 test("a press anywhere in the launcher but the field leaves the caret in it", async () => {
-  const screen = await render(LauncherPanel, { props: { context, destinations } });
+  const screen = await render(LauncherPanel, { props: { extraRows: none, context, destinations } });
   const field = screen.getByRole("combobox");
   const input = field.element();
   await field.fill("zzz");
@@ -837,7 +844,7 @@ test("Tab stays in the field, and Return on a focused chip presses the chip", as
 });
 
 test("the field names the actions sheet while it is open, and results are announced", async () => {
-  const screen = await render(LauncherPanel, { props: { context, destinations } });
+  const screen = await render(LauncherPanel, { props: { extraRows: none, context, destinations } });
   const field = screen.getByRole("combobox");
   const input = field.element();
   await field.fill("rust");
@@ -1000,4 +1007,17 @@ test("extra Launcher sources sit behind existing sections without altering field
   // Clicking an extra row runs its local action directly.
   await screen.getByRole("option", { name: /Settings: Appearance/u }).click();
   expect(ran).toEqual(["settings:appearance"]);
+});
+
+test("with AI on, the launcher ends the list with an Ask row that opens Work", async () => {
+  const onDismiss = vi.fn();
+  const screen = await render(LauncherPanel, { props: { context, destinations, onDismiss } });
+  await screen.getByRole("combobox").fill("rust");
+  await reply("rust", [search("rust")]);
+  const titles = [...screen.container.querySelectorAll(".row .title")].map((el) => el.textContent);
+  expect(titles).toEqual(["rust", "Models: rust"]);
+  await userEvent.keyboard("{ArrowUp}{Enter}");
+  await vi.waitFor(() => expect(native.command).toHaveBeenCalledExactlyOnceWith("browser.work"));
+  await vi.waitFor(() => expect(onDismiss).toHaveBeenCalledOnce());
+  expect(native.run).not.toHaveBeenCalled();
 });
