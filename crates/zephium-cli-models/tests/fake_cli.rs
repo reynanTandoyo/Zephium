@@ -390,3 +390,71 @@ async fn scans_read_version_sign_in_and_models() {
     assert_eq!(status.version, None);
     assert!(started.elapsed() < Duration::from_secs(15));
 }
+
+/// T-935: a Claude Code model that calls an offered tool as its own (the app
+/// answers "No such tool") has that call run by Zephium, at once, and the app
+/// is ended instead of being waited on.
+#[tokio::test]
+async fn a_native_call_to_an_offered_tool_is_taken_as_the_call() {
+    let started = Instant::now();
+    let (outcome, events) = call(
+        CliApp::ClaudeCode,
+        "FAKE_NATIVE",
+        WorkModelToolChoice::Auto,
+        LONG,
+    )
+    .await;
+    assert!(
+        started.elapsed() < Duration::from_secs(20),
+        "the app was ended, not waited on"
+    );
+    let outcome = outcome.unwrap();
+    assert_eq!(outcome.stop, WorkModelStop::ToolUse);
+    let [WorkModelPart::Text(text), WorkModelPart::ToolCall(call)] = &outcome.assistant[..] else {
+        panic!("text then the call: {:?}", outcome.assistant);
+    };
+    assert_eq!(text, "I'll look first.");
+    assert_eq!(call.name, "open_page");
+    assert_eq!(call.arguments, json!({"q": "native"}));
+    assert_eq!(outcome.usage.cached_input_tokens, 20);
+    assert!(matches!(events.last(), Some(WorkModelEvent::ToolCall(c)) if c.id == call.id));
+}
+
+/// T-935: with tools offered, Claude Code is told in its system text that they
+/// are reached through `calls`, not as tool calls of its own; without tools
+/// the system text is the request's own.
+#[tokio::test]
+async fn claude_code_is_told_how_to_reach_the_offered_tools() {
+    let (outcome, events) = call(
+        CliApp::ClaudeCode,
+        "FAKE_ECHO",
+        WorkModelToolChoice::Auto,
+        LONG,
+    )
+    .await;
+    outcome.unwrap();
+    let [WorkModelEvent::Text(text)] = &events[..] else {
+        panic!("one text event");
+    };
+    let echo: Value = serde_json::from_str(text).unwrap();
+    let system = echo["system"].as_str().unwrap();
+    assert!(system.starts_with("SYSTEM_MARKER be brief."));
+    assert!(system.contains("StructuredOutput"));
+    assert!(system.contains("\"calls\" array"));
+    assert!(system.contains("No such tool"));
+
+    let client = CliModelClient::new(CliApp::ClaudeCode, PathBuf::from(FAKE)).unwrap();
+    let mut plain = request(CliApp::ClaudeCode, "FAKE_ECHO", WorkModelToolChoice::Auto);
+    plain.tools.clear();
+    let seen = Mutex::new(Vec::new());
+    client
+        .call(plain, &|event| seen.lock().unwrap().push(event))
+        .await
+        .unwrap();
+    let seen = seen.into_inner().unwrap();
+    let [WorkModelEvent::Text(text)] = &seen[..] else {
+        panic!("one text event");
+    };
+    let echo: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(echo["system"], "SYSTEM_MARKER be brief.");
+}

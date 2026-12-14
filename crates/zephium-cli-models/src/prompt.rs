@@ -42,7 +42,35 @@ pub(crate) fn system(request: &WorkModelRequest) -> String {
         .join("\n\n")
 }
 
-fn offered(request: &WorkModelRequest) -> Result<Vec<&str>, WorkModelError> {
+/// Added to Claude Code's system text when tools are offered (T-935). With a
+/// long system text that says "call inspect_style", a model answered with a
+/// native tool call of that name; Claude Code only has the structured-output
+/// tool, so the call failed ("No such tool"), the model then said the tool was
+/// not responding, and the offered tool never ran.
+const NATIVE_TOOL_NOTE: &str = "How tools work in this session (read this before the rules above): \
+the only tool you can call yourself is StructuredOutput, once, to give your answer. Every other tool \
+named in these instructions or listed in <zephium_tools> (list_tabs, read_page, inspect_style, \
+restyle, act and the rest) is NOT a tool you can call: calling one as a tool call of its own fails \
+with \"No such tool\" and nothing runs. To use one, put it in the \"calls\" array of your \
+StructuredOutput answer, as {\"text\": \"...\", \"calls\": [{\"name\": \"inspect_style\", \"arguments\": {...}}]}. \
+Zephium runs it and sends its result in the next turn. Wherever the rules above say \"call\" a tool, \
+that means: add it to \"calls\".";
+
+/// The system text for Claude Code: the request's own, then how its tools are
+/// reached (T-935) when it offers any.
+pub(crate) fn claude_system(request: &WorkModelRequest) -> String {
+    let system = system(request);
+    if request.tools.is_empty() {
+        return system;
+    }
+    if system.is_empty() {
+        NATIVE_TOOL_NOTE.to_owned()
+    } else {
+        format!("{system}\n\n{NATIVE_TOOL_NOTE}")
+    }
+}
+
+pub(crate) fn offered(request: &WorkModelRequest) -> Result<Vec<&str>, WorkModelError> {
     if request.tools.len() > MAX_TOOLS {
         return Err(WorkModelError::BadRequest);
     }
@@ -61,7 +89,7 @@ fn offered(request: &WorkModelRequest) -> Result<Vec<&str>, WorkModelError> {
     }
 }
 
-fn max_calls(request: &WorkModelRequest) -> usize {
+pub(crate) fn max_calls(request: &WorkModelRequest) -> usize {
     if request.parallel_tools {
         MAX_TOOL_CALLS
     } else {
@@ -146,7 +174,9 @@ pub(crate) fn render(
         "You are the language model behind Zephium. Your own built-in tools are switched \
          off: do not run commands, read files or browse yourself. Zephium's tools listed \
          below ARE available: to use one, put it in \"calls\" and Zephium runs it and \
-         sends the result back in a later turn. Never say a listed tool is unavailable.\n\n",
+         sends the result back in a later turn. Never call one as a tool call of your \
+         own: the app you run in does not have them and answers \"No such tool\". Never \
+         say a listed tool is unavailable.\n\n",
     );
     if !names.is_empty() {
         out.push_str("<zephium_tools>\n");
@@ -383,6 +413,26 @@ pub(crate) mod tests {
             volatile_tail: 0,
             cache_key: None,
         }
+    }
+
+    #[test]
+    fn claude_system_says_tools_go_in_calls_only_when_tools_are_offered() {
+        let with = request(&["inspect_style"], WorkModelToolChoice::Auto);
+        let text = claude_system(&with);
+        assert!(text.starts_with("Be brief.\n\n"));
+        assert!(text.contains("StructuredOutput") && text.contains("No such tool"));
+        assert!(text.contains("\"calls\" array"));
+        let mut none = with.clone();
+        none.tools.clear();
+        assert_eq!(claude_system(&none), "Be brief.");
+        none.system.clear();
+        assert_eq!(claude_system(&none), "");
+        let mut bare = with.clone();
+        bare.system.clear();
+        assert_eq!(claude_system(&bare), NATIVE_TOOL_NOTE);
+        // The prompt itself says the same, next to the tool list.
+        let prompt = render(&with, false).unwrap();
+        assert!(prompt.contains("Never call one as a tool call of your own"));
     }
 
     #[test]

@@ -17,13 +17,16 @@ use zephium_core::work::model::{
 };
 
 mod client;
+mod diagnostics;
 mod locate;
+mod native;
 mod prompt;
 pub mod session;
 mod spawn;
 mod stream;
 
 pub use client::CliModelClient;
+pub use diagnostics::set_sink as set_diagnostic_sink;
 
 /// How long a version or sign-in probe may take.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -168,6 +171,7 @@ pub async fn scan_at(app: CliApp, path: Option<PathBuf>) -> CliAppStatus {
                 max_stdout: PROBE_OUTPUT_BYTES,
                 extra_env: &[],
                 on_line: None,
+                stop_after: None,
             })
             .await
             .ok()

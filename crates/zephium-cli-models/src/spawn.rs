@@ -87,7 +87,14 @@ pub(crate) struct Run<'a> {
     /// whole output is still collected and capped as without it. It runs on
     /// the reading task, so it must not block.
     pub on_line: Option<&'a OnLine<'a>>,
+    /// Asked after each chunk of output has been reported to `on_line`: when
+    /// it says true, the app and its whole process tree are ended at once and
+    /// what was read so far is the output (T-935).
+    pub stop_after: Option<&'a StopAfter<'a>>,
 }
+
+/// A question the reading task asks after each chunk of output.
+pub(crate) type StopAfter<'a> = dyn Fn() -> bool + Send + Sync + 'a;
 
 /// A function that is told about each complete output line.
 pub(crate) type OnLine<'a> = dyn Fn(&str) + Send + Sync + 'a;
@@ -313,6 +320,7 @@ pub(crate) async fn run(run: Run<'_>) -> Result<Output, SpawnError> {
     let mut stderr = tree.child.stderr.take().ok_or(SpawnError::Spawn)?;
     let max_stdout = run.max_stdout;
     let on_line = run.on_line;
+    let stop_after = run.stop_after;
     let input = run.stdin;
     let work = async {
         let write = async {
@@ -327,6 +335,7 @@ pub(crate) async fn run(run: Run<'_>) -> Result<Output, SpawnError> {
         let mut err = Vec::new();
         let mut stdout = (&mut stdout).take(max_stdout as u64 + 1);
         let mut stderr = (&mut stderr).take(MAX_STDERR_BYTES as u64);
+        let stop_now = tokio::sync::Notify::new();
         // Too much output ends the run at once, without waiting for stderr.
         let read_out = async {
             let mut lines = LineSplitter::default();
@@ -339,6 +348,10 @@ pub(crate) async fn run(run: Run<'_>) -> Result<Output, SpawnError> {
                 out.extend_from_slice(&chunk[..read]);
                 if let Some(on_line) = on_line {
                     lines.push(&chunk[..read], on_line);
+                }
+                if stop_after.is_some_and(|stop| stop()) {
+                    stop_now.notify_one();
+                    return Ok(());
                 }
             }
             if let Some(on_line) = on_line {
@@ -360,7 +373,21 @@ pub(crate) async fn run(run: Run<'_>) -> Result<Output, SpawnError> {
                 .map(drop)
                 .map_err(|_| SpawnError::Io)
         };
-        tokio::try_join!(write, read_out, read_err)?;
+        // The futures borrow the buffers and end with this block, so a stop
+        // can end the app and still hand back what was read.
+        let stopped = {
+            let join = async { tokio::try_join!(write, read_out, read_err) };
+            tokio::select! {
+                joined = join => {
+                    joined?;
+                    false
+                }
+                () = stop_now.notified() => true,
+            }
+        };
+        if stopped {
+            tree.stop();
+        }
         let status = tree.child.wait().await.map_err(|_| SpawnError::Io)?;
         #[cfg(unix)]
         {
@@ -420,6 +447,7 @@ mod tests {
             max_stdout,
             extra_env: &[],
             on_line,
+            stop_after: None,
         })
         .await
     }
@@ -516,6 +544,44 @@ mod tests {
             stamps[2] > stamps[0] + Duration::from_millis(500),
             "lines were reported while the child ran: {stamps:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_stop_ends_the_app_and_keeps_the_output_so_far() {
+        let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let record = move |line: &str| sink.lock().unwrap().push(line.to_owned());
+        let looked = seen.clone();
+        let stop = move || looked.lock().unwrap().iter().any(|line| line == "two");
+        let ps = format!(
+            "{}{}{}",
+            write_ps("one`n", 0),
+            write_ps("two`n", 0),
+            "Start-Sleep -Seconds 30; [Console]::Out.Write(\"three`n\")"
+        );
+        let sh = "printf 'one\\n'; printf 'two\\n'; sleep 30; printf 'three\\n'";
+        let (program, args) = shell(&ps, sh);
+        let cwd = std::env::temp_dir();
+        let started = std::time::Instant::now();
+        let output = run(Run {
+            program: &program,
+            args,
+            cwd: &cwd,
+            stdin: None,
+            timeout: Duration::from_secs(60),
+            max_stdout: 4096,
+            extra_env: &[],
+            on_line: Some(&record),
+            stop_after: Some(&stop),
+        })
+        .await
+        .unwrap();
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the app was ended"
+        );
+        assert_eq!(output.stdout, b"one\ntwo\n");
+        assert_eq!(*seen.lock().unwrap(), ["one", "two"]);
     }
 
     #[tokio::test]
