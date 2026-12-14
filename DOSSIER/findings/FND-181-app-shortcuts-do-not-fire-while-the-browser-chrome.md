@@ -13,10 +13,11 @@
 - code: frame/src/app/browser/BrowserApp.svelte
 - history: 2026-12-14T05:21:09+01:00 reynan via reynan-claude: created
 - history: 2026-12-14T05:21:09+01:00 reynan via reynan-claude: approved
+- history: 2026-12-14T06:03:52+01:00 reynan via reynan-claude: changed — section Observation
 
 ## Observation
 
-On Windows, app shortcuts (Ctrl+H, Ctrl+J, Shift+Esc) open History/Downloads/Resources when the page has focus, but do nothing while the browser chrome has focus (sidebar address field, blank sidebar, a sidebar tab button, the Settings page).
+Resolved 2026-12-14: not a product bug. The live QA key helper sent keys without scan codes, so KeyboardEvent.code was empty and acceleratorFrom (frame/src/shared/lib/accelerator.ts) named nothing. With scan codes, Ctrl+H, Ctrl+J and Shift+Esc work from the address field, blank sidebar and after the tab menu. One real bug was found and fixed on the way: the address and find inputs swallowed Shift+Esc (0fea8c040).
 
 ## Evidence
 
