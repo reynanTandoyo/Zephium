@@ -1,0 +1,8 @@
+/* Fork (T-819): PDF find marks sit on the paper, not on the theme, so they
+   use fixed highlighter colours that read on light and dark paper alike and
+   stay see-through so the words under them stay legible. */
+:root {
+  --pdf-find-mark: rgb(255 214 0 / 55%);
+  --pdf-find-mark-selected: rgb(255 140 0 / 65%);
+  --pdf-find-mark-outline: rgb(214 90 0);
+}

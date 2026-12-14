@@ -47,7 +47,6 @@ async function shown(acct: MailAccountV1, open = true) {
   const store = new MailStore();
   store.accounts = [acct];
   render(MailSettings, { store, onadd: vi.fn(), onback: vi.fn() });
-  await vi.waitFor(() => expect(native.rules).toHaveBeenCalled());
   // The account's section starts closed (T-791); its header opens it.
   if (open) document.querySelector<HTMLButtonElement>("li.account .toggle")!.click();
   return store;

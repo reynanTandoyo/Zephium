@@ -24,6 +24,26 @@ pub(crate) fn card_pixels(card: Rect, client: (i32, i32), scale: f64) -> Option<
     (x >= 0 && y >= 0 && width > 0 && height > 0).then_some((x, y, width, height))
 }
 
+/// An open menu's rectangle in physical pixels, cut to a client area of
+/// `client` pixels. Unlike a card it keeps its own height, and it grows
+/// outward to whole pixels so no edge of the menu is ever cut away.
+pub(crate) fn menu_pixels(menu: Rect, client: (i32, i32), scale: f64) -> Option<PixelRect> {
+    if !scale.is_finite()
+        || scale <= 0.0
+        || ![menu.x, menu.y, menu.width, menu.height]
+            .iter()
+            .all(|v| v.is_finite())
+    {
+        return None;
+    }
+    let clamp = |value: f64, limit: i32| (value as i32).clamp(0, limit.max(0));
+    let x0 = clamp((menu.x * scale).floor(), client.0);
+    let y0 = clamp((menu.y * scale).floor(), client.1);
+    let x1 = clamp(((menu.x + menu.width) * scale).ceil(), client.0);
+    let y1 = clamp(((menu.y + menu.height) * scale).ceil(), client.1);
+    (x1 > x0 && y1 > y0).then_some((x0, y0, x1 - x0, y1 - y0))
+}
+
 /// The card's rectangle in the coordinates of a page window placed at
 /// `container` in the same space, as `(offset, size)`.
 pub(crate) fn in_container(card: PixelRect, container: PixelRect) -> ((i32, i32), (i32, i32)) {
@@ -62,6 +82,65 @@ mod tests {
         assert_eq!(card_pixels(card, (1200, 800), 0.0), None);
         assert_eq!(
             card_pixels(Rect::new(f64::NAN, 8.0, 256.0, 1.0), (1200, 800), 1.0),
+            None
+        );
+    }
+
+    #[test]
+    fn a_menu_keeps_its_height_and_grows_outward_to_whole_pixels() {
+        let menu = Rect::new(10.2, 20.2, 100.0, 50.0);
+        assert_eq!(
+            menu_pixels(menu, (1800, 1200), 1.5),
+            Some((15, 30, 151, 76))
+        );
+        assert_eq!(
+            menu_pixels(Rect::new(10.2, 20.2, 100.0, 50.0), (1200, 800), 1.0),
+            Some((10, 20, 101, 51))
+        );
+    }
+
+    #[test]
+    fn a_menu_reaching_past_the_window_is_cut_to_it() {
+        let menu = Rect::new(1150.0, 760.0, 200.0, 100.0);
+        assert_eq!(
+            menu_pixels(menu, (1200, 800), 1.0),
+            Some((1150, 760, 50, 40))
+        );
+        assert_eq!(
+            menu_pixels(Rect::new(-20.0, -10.0, 100.0, 50.0), (1200, 800), 1.0),
+            Some((0, 0, 80, 40))
+        );
+        assert_eq!(
+            menu_pixels(Rect::new(1300.0, 10.0, 50.0, 50.0), (1200, 800), 1.0),
+            None
+        );
+    }
+
+    #[test]
+    fn no_menu_is_cut_for_an_empty_or_not_a_number_rectangle() {
+        let client = (1200, 800);
+        assert_eq!(
+            menu_pixels(Rect::new(10.0, 10.0, 0.0, 50.0), client, 1.0),
+            None
+        );
+        assert_eq!(
+            menu_pixels(Rect::new(10.0, 10.0, 50.0, -5.0), client, 1.0),
+            None
+        );
+        assert_eq!(
+            menu_pixels(Rect::new(f64::NAN, 10.0, 50.0, 50.0), client, 1.0),
+            None
+        );
+        assert_eq!(
+            menu_pixels(Rect::new(10.0, 10.0, f64::INFINITY, 50.0), client, 1.0),
+            None
+        );
+        assert_eq!(
+            menu_pixels(Rect::new(10.0, 10.0, 50.0, 50.0), client, 0.0),
+            None
+        );
+        assert_eq!(
+            menu_pixels(Rect::new(10.0, 10.0, 50.0, 50.0), client, f64::NAN),
             None
         );
     }

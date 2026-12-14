@@ -1,96 +1,87 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { remembered } from "$domain/remembered";
 import { CalendarFold, calendarFold } from "../index";
+
+const native = await vi.hoisted(async () =>
+  (await import("$shared/testing/remembered-native")).createRememberedNative(),
+);
+vi.mock("$shared/ipc/bindings", async () => {
+  const { mockBindings } = await import("$shared/testing/bindings");
+  return mockBindings({ settingGet: native.get, settingSet: native.set });
+});
 
 const STORAGE_KEY = "zephium.calendar.accounts.v1";
 
-function createMemoryStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    clear() {
-      map.clear();
-    },
-    getItem(key: string) {
-      return map.has(key) ? (map.get(key) ?? null) : null;
-    },
-    key(index: number) {
-      return Array.from(map.keys())[index] ?? null;
-    },
-    removeItem(key: string) {
-      map.delete(key);
-    },
-    setItem(key: string, value: string) {
-      map.set(key, String(value));
-    },
-  };
+/** The next run of the app: memory is gone, native keeps what it stored. */
+async function restart() {
+  await vi.advanceTimersByTimeAsync(300);
+  remembered.dispose();
+  await remembered.settled();
+}
+
+function seed(value: string) {
+  native.stored = JSON.stringify({ [STORAGE_KEY]: value });
+  remembered.dispose();
 }
 
 describe("CalendarFold", () => {
-  let storage: Storage;
-
   beforeEach(() => {
-    storage = createMemoryStorage();
-    vi.stubGlobal("localStorage", storage);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    native.stored = null;
+    native.readable = true;
+    native.writable = true;
+    native.writes.length = 0;
+    remembered.dispose();
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
-  it("saves toggled ids and restores them in a new instance", () => {
-    const first = new CalendarFold();
-    expect(first.isCollapsed("acc-1")).toBe(false);
+  it("saves toggled ids and a later run restores them", async () => {
+    const fold = new CalendarFold();
+    expect(fold.isCollapsed("acc-1")).toBe(false);
 
-    first.toggle("acc-1");
-    expect(first.isCollapsed("acc-1")).toBe(true);
+    fold.toggle("acc-1");
+    expect(fold.isCollapsed("acc-1")).toBe(true);
 
-    const second = new CalendarFold();
-    expect(second.isCollapsed("acc-1")).toBe(true);
-    expect(second.isCollapsed("acc-2")).toBe(false);
+    await restart();
+    expect(fold.isCollapsed("acc-1")).toBe(true);
+    expect(fold.isCollapsed("acc-2")).toBe(false);
 
-    second.toggle("acc-1");
-    expect(second.isCollapsed("acc-1")).toBe(false);
+    fold.toggle("acc-1");
+    expect(fold.isCollapsed("acc-1")).toBe(false);
 
-    const third = new CalendarFold();
-    expect(third.isCollapsed("acc-1")).toBe(false);
+    await restart();
+    expect(fold.isCollapsed("acc-1")).toBe(false);
   });
 
-  it("returns an empty state on corrupt JSON or non-array data", () => {
-    storage.setItem(STORAGE_KEY, "{not valid json");
-    expect(new CalendarFold().collapsed.size).toBe(0);
+  it("starts empty on corrupt JSON or non-array data", async () => {
+    for (const bad of ["{not valid json", JSON.stringify({ a: 1 })]) {
+      seed(bad);
+      await remembered.settled();
+      expect(new CalendarFold().collapsed.size).toBe(0);
+    }
 
-    storage.setItem(STORAGE_KEY, JSON.stringify({ a: 1 }));
-    expect(new CalendarFold().collapsed.size).toBe(0);
-
-    storage.setItem(STORAGE_KEY, JSON.stringify([123, null, "acc-ok", true]));
+    seed(JSON.stringify([123, null, "acc-ok", true]));
+    await remembered.settled();
     const restored = new CalendarFold();
     expect(restored.isCollapsed("acc-ok")).toBe(true);
     expect(restored.collapsed.size).toBe(1);
   });
 
-  it("does not throw when localStorage throws", () => {
-    vi.stubGlobal("localStorage", {
-      ...createMemoryStorage(),
-      getItem() {
-        throw new Error("denied");
-      },
-      setItem() {
-        throw new Error("quota");
-      },
-    });
-
+  it("starts empty when native cannot be read and the toggle still works", async () => {
+    native.readable = false;
+    await remembered.settled();
     const fold = new CalendarFold();
     expect(fold.collapsed.size).toBe(0);
     expect(() => fold.toggle("acc-1")).not.toThrow();
     expect(fold.isCollapsed("acc-1")).toBe(true);
   });
 
-  it("caps stored and loaded ids at 64", () => {
-    const many = Array.from({ length: 80 }, (_, i) => `acc-${i}`);
-    storage.setItem(STORAGE_KEY, JSON.stringify(many));
+  it("caps stored and loaded ids at 64", async () => {
+    seed(JSON.stringify(Array.from({ length: 80 }, (_, i) => `acc-${i}`)));
+    await remembered.settled();
 
     const loaded = new CalendarFold();
     expect(loaded.collapsed.size).toBe(64);
@@ -101,8 +92,9 @@ describe("CalendarFold", () => {
     loaded.toggle("acc-extra");
     expect(loaded.collapsed.size).toBe(64);
     expect(loaded.isCollapsed("acc-extra")).toBe(true);
-    const saved = JSON.parse(storage.getItem(STORAGE_KEY) ?? "[]") as string[];
-    expect(saved.length).toBe(64);
+    await vi.advanceTimersByTimeAsync(300);
+    const stored = JSON.parse(native.stored ?? "{}") as Record<string, string>;
+    expect(JSON.parse(stored[STORAGE_KEY] ?? "[]") as string[]).toHaveLength(64);
   });
 
   it("exports a shared calendarFold instance", () => {

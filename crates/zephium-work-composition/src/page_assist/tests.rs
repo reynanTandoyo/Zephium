@@ -171,6 +171,8 @@ impl Diagnostics for Notes {
 #[derive(Clone, Default)]
 struct Turn {
     deltas: Vec<String>,
+    /// Empty text events sent first: the model is alive but says nothing.
+    beats: usize,
     tools: Vec<(String, Value)>,
     hang: bool,
     error: Option<WorkModelError>,
@@ -220,6 +222,10 @@ impl WorkModelClient for FakeClient {
         Box::pin(async move {
             let _flag = flag;
             let mut assistant = Vec::new();
+            for _ in 0..turn.beats {
+                events(WorkModelEvent::Text(String::new()));
+                tokio::time::sleep(Duration::from_millis(3)).await;
+            }
             for delta in &turn.deltas {
                 events(WorkModelEvent::Text(delta.clone()));
                 assistant.push(WorkModelPart::Text(delta.clone()));
@@ -1698,6 +1704,38 @@ async fn protected_fields_and_other_sites_are_refused_before_the_page() {
 }
 
 #[tokio::test]
+async fn stored_redesigns_are_applied_again_after_a_restart() {
+    let h = harness(vec![]);
+    let style = |id: &str, site: &str, css: &str, enabled: bool| StoredStyle {
+        id: id.to_owned(),
+        site: site.to_owned(),
+        summary: "No Shorts".to_owned(),
+        css: css.to_owned(),
+        enabled,
+    };
+    *h.styles.0.lock().unwrap() = vec![
+        style("s1", "youtube.com", "a{color:red}", true),
+        style("s2", "youtube.com", "b{color:blue}", false),
+        style("s3", "example.org", "c{color:green}", false),
+    ];
+    h.service.restore_styles(&profile());
+    let once = vec![("youtube.com".to_owned(), "a{color:red}".to_owned())];
+    assert_eq!(h.page.lock().applied, once);
+    h.service.restore_styles(&profile());
+    assert_eq!(h.page.lock().applied, once);
+    h.service.end_all();
+    h.service.restore_styles(&profile());
+    assert_eq!(h.page.lock().applied.len(), 2);
+    let log = h.notes.0.lock().unwrap().join("\n");
+    assert_eq!(
+        log.matches("page styles: restored 1 site redesign(s)")
+            .count(),
+        2
+    );
+    assert!(!log.contains("youtube"), "{log}");
+}
+
+#[tokio::test]
 async fn a_style_is_proposed_then_applied_on_the_persons_click() {
     let h = harness(vec![
         tool(
@@ -1934,6 +1972,39 @@ async fn model_stream_progress_resets_the_idle_timeout() {
         )
         .await,
         None
+    );
+}
+
+/// T-937: a model that thinks without any text, but keeps sending signs of
+/// life, outlasts the idle limit and its answer is unchanged.
+#[tokio::test]
+async fn silent_signs_of_life_reset_the_idle_timeout() {
+    assert_eq!(
+        model_call_with_timeouts(
+            Turn {
+                beats: 30,
+                deltas: vec!["Done.".into()],
+                ..Turn::default()
+            },
+            Duration::from_millis(40),
+            Duration::from_secs(2)
+        )
+        .await,
+        None
+    );
+    // They stop, and the call hangs: the idle limit still ends it.
+    assert_eq!(
+        model_call_with_timeouts(
+            Turn {
+                beats: 5,
+                hang: true,
+                ..Turn::default()
+            },
+            Duration::from_millis(40),
+            Duration::from_secs(2)
+        )
+        .await,
+        Some(PageAssistFaultV1::TimedOut)
     );
 }
 

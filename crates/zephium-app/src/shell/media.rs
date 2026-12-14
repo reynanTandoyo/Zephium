@@ -4,6 +4,7 @@
 //! screen. Runtime only, private tabs alike; agent pages have no tab.
 
 use super::*;
+use crate::{MediaCoverFetcherAttachment, MediaCoverRequest};
 use zephium_core::item::TabContent;
 use zephium_core::media::MediaSnapshot;
 use zephium_core::ports::engine::MediaAction;
@@ -32,6 +33,44 @@ impl Shell {
             self.project_media_player();
         }
         self.follow_running(id, was_running);
+        self.request_media_cover(id, std::time::Instant::now());
+    }
+
+    pub(super) fn attach_media_cover(&mut self, attachment: MediaCoverFetcherAttachment) {
+        self.media_cover.get_or_insert(attachment);
+    }
+
+    /// Asks for the tab's cover once per address, and again on a later report
+    /// after a failed answer, a bounded number of times (T-934). Like page icons, nothing
+    /// is fetched for a private profile or under a Zephium proxy; the site
+    /// icon stands in there.
+    pub(super) fn request_media_cover(&mut self, id: ItemId, now: std::time::Instant) {
+        let Some(fetcher) = self.media_cover.as_ref().map(|cover| cover.0.clone()) else {
+            return;
+        };
+        if self.proxy.server().is_some()
+            || self
+                .profile_of_item(id)
+                .is_none_or(|profile| self.incognito_profile(profile))
+        {
+            return;
+        }
+        if let Some((ticket, address)) = self.media.cover_wanted(id, now) {
+            fetcher(MediaCoverRequest { ticket, address });
+        }
+    }
+
+    /// The fetcher's answer; the player shows the cover when it changed.
+    pub(super) fn media_cover_fetched(&mut self, ticket: u64, rgba: Option<Vec<u8>>) {
+        if self.media.cover_fetched(ticket, rgba) {
+            self.project_media_player();
+        }
+    }
+
+    /// A tab came to the front: a player closed on it may come back once it
+    /// is behind again (T-829).
+    pub(super) fn recall_tab_media(&mut self, id: ItemId) {
+        self.media.recall(id);
     }
 
     /// The tab closed, or its page went away with its media.
@@ -93,6 +132,10 @@ impl Shell {
             title,
             artist,
             icon: self.tab_icon(id, tab, profile),
+            cover: self
+                .media
+                .cover(id)
+                .and_then(zephium_core::media::encode_cover),
             duration: media.duration,
             position: media.position,
             rate: media.rate,
@@ -173,8 +216,13 @@ impl Shell {
         }
         let action = match action {
             MediaPlayerAction::Close => {
+                let playing = self.media.get(id).is_some_and(|media| media.playing);
                 self.media.dismiss(id);
                 self.project_media_player();
+                // The player is hidden even if the page refuses the pause.
+                if playing {
+                    let _ = self.engine.media_action(id, MediaAction::Pause);
+                }
                 return operation_result(
                     OperationOutcome::Applied,
                     OperationReason::MutationApplied,

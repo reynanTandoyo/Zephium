@@ -119,6 +119,40 @@ test("markdown never becomes markup, keeps only web links, and turns marks into 
   ).toEqual(["https://b.com"]);
 });
 
+test("a blank cell keeps the next value in its column", () => {
+  expect(parse("| Name | Cost | Stock |\n| --- | --- | --- |\n| Tea | | 3 |")[1]).toEqual({
+    kind: "paragraph",
+    children: [
+      { kind: "text", text: "Tea" },
+      { kind: "text", text: " · " },
+      { kind: "text", text: " · " },
+      { kind: "text", text: "3" },
+    ],
+  });
+});
+
+test("a table reaches the page as lines of its cells, not as pipe source", () => {
+  const tree = parse("| Name | Cost |\n| --- | --- |\n| **Tea** | \u27e62\u27e7 |");
+  expect(tree).toEqual([
+    {
+      kind: "paragraph",
+      children: [
+        { kind: "text", text: "Name" },
+        { kind: "text", text: " \u00b7 " },
+        { kind: "text", text: "Cost" },
+      ],
+    },
+    {
+      kind: "paragraph",
+      children: [
+        { kind: "strong", children: [{ kind: "text", text: "Tea" }] },
+        { kind: "text", text: " \u00b7 " },
+        { kind: "cite", n: 2, after: "" },
+      ],
+    },
+  ]);
+});
+
 test("the words the latest deltas brought are split off the end to ink in", () => {
   const tree = parse("One two three", [
     { at: 0, length: 8 },
@@ -131,7 +165,7 @@ test("the words the latest deltas brought are split off the end to ink in", () =
   ]);
 });
 
-test("a single newline in an answer is a line break; lists, code and tables keep their shape", () => {
+test("a single newline in an answer is a line break; lists and code keep their shape, tables read as rows", () => {
   expect(parse("One\nTwo\nThree")).toEqual([
     {
       kind: "paragraph",
@@ -148,15 +182,76 @@ test("a single newline in an answer is a line break; lists, code and tables keep
   expect(ordered).toMatchObject({ kind: "list", ordered: true, start: 3 });
   expect(ordered?.kind === "list" && ordered.items).toHaveLength(2);
   expect(parse("```\na\nb\n```")).toEqual([{ kind: "code", text: "a\nb" }]);
-  const [table] = parse("| a | b |\n| - | - |\n| 1 | 2 |");
-  expect(table).toEqual({
-    kind: "paragraph",
-    children: [
-      { kind: "text", text: "| a | b |" },
-      { kind: "break" },
-      { kind: "text", text: "| - | - |" },
-      { kind: "break" },
-      { kind: "text", text: "| 1 | 2 |" },
-    ],
-  });
+  // A table reads as one line per row, its cells apart, without pipes or the delimiter row.
+  expect(parse("| a | b |\n| - | - |\n| 1 | 2 |")).toEqual([
+    {
+      kind: "paragraph",
+      children: [
+        { kind: "text", text: "a" },
+        { kind: "text", text: " · " },
+        { kind: "text", text: "b" },
+      ],
+    },
+    {
+      kind: "paragraph",
+      children: [
+        { kind: "text", text: "1" },
+        { kind: "text", text: " · " },
+        { kind: "text", text: "2" },
+      ],
+    },
+  ]);
+});
+
+test("a link definition names a link without becoming words of its own", () => {
+  const delta = "[docs]: https://example.com";
+  expect(parse(`Hello.\n\n${delta}`, [{ at: 1, length: delta.length }])).toEqual(parse("Hello."));
+  const tree = parse('See [docs].\n\n[docs]: https://example.com/guide "Guide"');
+  expect(tree).toEqual([
+    {
+      kind: "paragraph",
+      children: [
+        { kind: "text", text: "See " },
+        {
+          kind: "link",
+          href: "https://example.com/guide",
+          children: [{ kind: "text", text: "docs" }],
+        },
+        { kind: "text", text: "." },
+      ],
+    },
+  ]);
+});
+
+test("a task item keeps its box on the line of its words", () => {
+  const tight = parse("- [ ] first\n- [x] second");
+  // A loose list already wrote the box inside the paragraph; a tight one now matches it.
+  expect(tight).toEqual(parse("- [ ] first\n\n- [x] second"));
+  expect(tight).toEqual([
+    {
+      kind: "list",
+      ordered: false,
+      start: 1,
+      items: [
+        [
+          {
+            kind: "paragraph",
+            children: [
+              { kind: "text", text: "[ ] " },
+              { kind: "text", text: "first" },
+            ],
+          },
+        ],
+        [
+          {
+            kind: "paragraph",
+            children: [
+              { kind: "text", text: "[x] " },
+              { kind: "text", text: "second" },
+            ],
+          },
+        ],
+      ],
+    },
+  ]);
 });

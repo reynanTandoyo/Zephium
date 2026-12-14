@@ -180,6 +180,9 @@ pub enum BrowserPage {
     /// Ask Zephium in full: the same chat as its side panel, on a page of its
     /// own (T-793).
     Ask,
+    /// Fork (T-837): Zephium's own CPU, memory and GPU use in full, the page
+    /// of the Resources tool.
+    Resources,
     /// The source of the tab in front. Chrome never asks for it by name: a
     /// source tab being in front is what shows it.
     Source,
@@ -202,6 +205,7 @@ impl BrowserPage {
             Self::Notes => "browser.notes",
             Self::Time => "browser.time",
             Self::Ask => "browser.ask",
+            Self::Resources => "browser.resources",
             Self::Source => "browser.source",
             Self::Pdf => "browser.pdf",
         }
@@ -603,6 +607,9 @@ pub enum Command {
         peek: bool,
         slide: bool,
     },
+    /// The frame's open context menu and submenu, in window coordinates;
+    /// empty when closed. The chrome comes over the pages for them.
+    FloatChromeMenus(Vec<Rect>),
     /// Transient Windows resize feedback only; no width or layout mutation.
     SidebarResizeGuide(Option<f64>),
     /// Whether the expanded sidebar is on screen to show a page-permission
@@ -951,6 +958,13 @@ pub enum Command {
         rgba: Option<Vec<u8>>,
         source: Option<String>,
         failed: Vec<String>,
+    },
+    /// Fork (T-826): attaches the fetcher of the sidebar player's cover art.
+    AttachMediaCoverFetcher(crate::MediaCoverFetcherAttachment),
+    /// Fork (T-826): the fetcher's single answer: a 64x64 RGBA cover, or none.
+    MediaCoverFetched {
+        ticket: u64,
+        rgba: Option<Vec<u8>>,
     },
     /// One-shot deadline for a tab's icon work: attempt 0 is a lost store
     /// read, the maximum is a deferred page check, and the one below it ends

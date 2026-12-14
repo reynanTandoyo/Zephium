@@ -38,6 +38,8 @@ vi.mock("$shared/ipc/bindings", async () => {
       data: { messages: [], next_before: null, total: 0, from_cache: true },
     }),
     mailRules: async () => ok([]),
+    mailSavedContacts: async () => ok([]),
+    mailCryptoTools: async () => ok({ openpgp: false, smime: false, search: false }),
     calendarAccounts: async () =>
       ok([
         {
@@ -90,29 +92,60 @@ afterEach(() => {
 
 const nav = () => page.getByRole("navigation", { name: "Settings" });
 
-test("the Mail page holds notifications, accounts and rules, and no Mail-page buttons", async () => {
+test("the Mailboxes page holds the accounts only, no rules and no Mail-page buttons", async () => {
   native.mailAccounts = async () => ok([mailAccount]);
   await page.viewport(1280, 860);
   await preferences.init();
   settings.select("mail");
   const screen = await render(SettingsLookStage);
-  await expect.element(screen.getByRole("heading", { level: 1, name: "Mail" })).toBeVisible();
-  await expect
-    .element(screen.getByRole("heading", { name: "Notifications", exact: true }))
-    .toBeVisible();
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Mailboxes" })).toBeVisible();
   await expect.element(screen.getByRole("heading", { name: "me@example.com" })).toBeVisible();
-  // Rules load with the page, as in Mail's own settings.
-  await expect.element(screen.getByRole("heading", { name: "Rules" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Add account" })).toBeVisible();
   await expect
     .element(screen.getByRole("button", { name: "Back", exact: true }))
     .not.toBeInTheDocument();
+  // Rules, notifications and the rest have pages of their own (T-917).
+  await expect.element(screen.getByRole("heading", { name: "Rules" })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("switch", { name: "New-mail notifications" }))
+    .not.toBeInTheDocument();
+});
 
+test("Reading and sending holds the notification switch and writes it", async () => {
+  await page.viewport(1280, 860);
+  await preferences.init();
+  settings.select("mail-general");
+  const screen = await render(SettingsLookStage);
+  await expect
+    .element(screen.getByRole("heading", { level: 1, name: "Reading and sending" }))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("heading", { name: "Notifications", exact: true }))
+    .toBeVisible();
   const toggle = screen.getByRole("switch", { name: "New-mail notifications" });
   await expect.element(toggle).toHaveAttribute("aria-checked", "true");
   await toggle.click();
   await expect.element(toggle).toHaveAttribute("aria-checked", "false");
   expect(native.writes).toEqual([["mail.notifications", "false"]]);
+});
+
+test("Rules, Contacts and Encryption each open their own part", async () => {
+  native.mailAccounts = async () => ok([mailAccount]);
+  await page.viewport(1280, 860);
+  await preferences.init();
+  settings.select("mail-rules");
+  const screen = await render(SettingsLookStage);
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Rules" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { level: 3, name: "Rules" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("heading", { name: "me@example.com" }))
+    .not.toBeInTheDocument();
+  settings.select("mail-contacts");
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Contacts" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { level: 3, name: "Contacts" })).toBeVisible();
+  settings.select("mail-encryption");
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Encryption" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { level: 3, name: "Encryption" })).toBeVisible();
 });
 
 test("a refused Mail (private window in front) says so and can retry", async () => {
@@ -128,15 +161,28 @@ test("a refused Mail (private window in front) says so and can retry", async () 
     .not.toBeInTheDocument();
 });
 
-test("the Calendar page holds accounts, reminders and invitation handling", async () => {
+test("the Calendars page holds the accounts only", async () => {
   await page.viewport(1280, 860);
   await preferences.init();
   settings.select("calendar");
   const screen = await render(SettingsLookStage);
-  await expect.element(screen.getByRole("heading", { level: 1, name: "Calendar" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { level: 1, name: "Calendars" })).toBeVisible();
   await expect.element(screen.getByText("Family")).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Add CalDAV account" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Close" })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("switch", { name: "Calendar reminders" }))
+    .not.toBeInTheDocument();
+});
+
+test("Time zones and hours holds the time zone note above the zone choice", async () => {
+  await page.viewport(1280, 860);
+  await preferences.init();
+  settings.select("calendar-time");
+  const screen = await render(SettingsLookStage);
+  await expect
+    .element(screen.getByRole("heading", { level: 1, name: "Time zones and hours" }))
+    .toBeVisible();
   await expect
     .element(
       screen.getByText(
@@ -144,7 +190,19 @@ test("the Calendar page holds accounts, reminders and invitation handling", asyn
       ),
     )
     .toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Time zone", exact: true }))
+    .toBeVisible();
+});
 
+test("Reminders and invitations holds the reminder switch and invitation handling", async () => {
+  await page.viewport(1280, 860);
+  await preferences.init();
+  settings.select("calendar-reminders");
+  const screen = await render(SettingsLookStage);
+  await expect
+    .element(screen.getByRole("heading", { level: 1, name: "Reminders and invitations" }))
+    .toBeVisible();
   const reminders = screen.getByRole("switch", { name: "Calendar reminders" });
   await expect.element(reminders).toHaveAttribute("aria-checked", "true");
   await reminders.click();
@@ -161,19 +219,19 @@ test("Mail and Calendar pages leave with their switches and fall back to Feature
   await preferences.init();
   settings.select("mail");
   const screen = await render(SettingsLookStage);
-  await expect.element(nav().getByRole("button", { name: "Mail", exact: true })).toBeVisible();
-  await expect.element(nav().getByRole("button", { name: "Calendar", exact: true })).toBeVisible();
+  await expect.element(nav().getByRole("button", { name: "Mailboxes", exact: true })).toBeVisible();
+  await expect.element(nav().getByRole("button", { name: "Calendars", exact: true })).toBeVisible();
 
   emitNativeEvent("uiCommand", "preference.mail.enabled=false");
   await expect
-    .element(nav().getByRole("button", { name: "Mail", exact: true }))
+    .element(nav().getByRole("button", { name: "Mailboxes", exact: true }))
     .not.toBeInTheDocument();
   await expect.element(screen.getByRole("heading", { level: 1, name: "Features" })).toBeVisible();
 
   settings.select("calendar");
   emitNativeEvent("uiCommand", "preference.calendar.enabled=false");
   await expect
-    .element(nav().getByRole("button", { name: "Calendar", exact: true }))
+    .element(nav().getByRole("button", { name: "Calendars", exact: true }))
     .not.toBeInTheDocument();
   await expect.element(screen.getByRole("heading", { level: 1, name: "Features" })).toBeVisible();
 
@@ -182,5 +240,5 @@ test("Mail and Calendar pages leave with their switches and fall back to Feature
   await expect.element(screen.getByText("Calendar reminders")).not.toBeInTheDocument();
 
   emitNativeEvent("uiCommand", "preference.mail.enabled=true");
-  await expect.element(nav().getByRole("button", { name: "Mail", exact: true })).toBeVisible();
+  await expect.element(nav().getByRole("button", { name: "Mailboxes", exact: true })).toBeVisible();
 });

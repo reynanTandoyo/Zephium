@@ -83,6 +83,7 @@ pub(super) struct TabPreferences {
     pub(super) after_close: AfterClose,
     /// Opening an address already open in this space goes to that tab.
     pub(super) switch_to_open: bool,
+    /// Off unless the person turns it on (T-828): the sidebar player's picture-in-picture button opens the floating video by hand.
     pub(super) automatic_pip: bool,
     /// Launch puts a new tab in front instead of the one left there.
     pub(super) start_with_new_tab: bool,
@@ -104,7 +105,7 @@ impl Default for TabPreferences {
             archive_after: ArchiveAfter::default(),
             after_close: AfterClose::default(),
             switch_to_open: true,
-            automatic_pip: true,
+            automatic_pip: false,
             start_with_new_tab: true,
             start_with_pages: false,
             startup_pages: Vec::new(),
@@ -302,6 +303,7 @@ impl Shell {
         self.residency.recent.retain(|r| *r != id);
         self.residency.recent.push(id);
         self.touch(id);
+        self.recall_tab_media(id);
         let panes = self
             .windows
             .focused()

@@ -1,0 +1,75 @@
+/* The Windows 11 look of a right-click menu: a row of icon quick actions on
+   top, then the list with its icon column always reserved. Fork-owned so the
+   upstream surface and popover stylesheets stay untouched. Global classes,
+   scoped by [data-context-menu] because the menu is portalled. */
+[data-context-menu] {
+  min-inline-size: 220px;
+}
+
+[data-context-menu] .ui-menu-actions {
+  display: flex;
+  gap: 2px;
+  padding-block: 2px 4px;
+}
+
+[data-context-menu] .ui-menu-action {
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  box-sizing: border-box;
+  block-size: 36px;
+  min-inline-size: 36px;
+  padding: 0;
+  border-radius: calc(var(--radius-menu) - var(--menu-pad));
+  color: var(--color-muted);
+  outline: none;
+  cursor: default;
+  /* stylelint-disable-next-line property-no-vendor-prefix */
+  -webkit-user-select: none;
+  user-select: none;
+  transition:
+    background-color var(--motion-instant) var(--ease-smooth),
+    color var(--motion-instant) var(--ease-smooth);
+}
+
+/* Fills the button, so the tooltip and the pointer see the whole 36px. */
+[data-context-menu] .ui-menu-action-glyph {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+[data-context-menu] .ui-menu-action[data-highlighted] {
+  background: var(--row-hover);
+  color: var(--color-text);
+}
+
+[data-context-menu] .ui-menu-action[data-highlighted]:active {
+  background: var(--row-pressed);
+}
+
+[data-context-menu] .ui-menu-action[data-disabled] {
+  opacity: 0.45;
+}
+
+[data-context-menu] .ui-menu-action[data-danger="true"] {
+  color: var(--color-danger);
+}
+
+[data-context-menu] .ui-menu-action[data-danger="true"][data-highlighted] {
+  background: color-mix(in srgb, var(--color-danger) 16%, transparent);
+}
+
+/* Every row keeps the icon column, so labels line up with or without icons. */
+[data-context-menu] .ui-menu-icon {
+  inline-size: 16px;
+  margin-inline-end: 0;
+}
+
+@media (forced-colors: active) {
+  [data-context-menu] .ui-menu-action[data-highlighted] {
+    background: Highlight;
+    color: HighlightText;
+  }
+}

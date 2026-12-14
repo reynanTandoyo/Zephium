@@ -5,7 +5,7 @@ import { render } from "vitest-browser-svelte";
 import type { PreferenceFixture } from "$shared/testing/preferences.svelte";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import * as m from "$shared/i18n/messages";
-import CalendarPage from "../components/sections/CalendarPage.svelte";
+import CalendarTimePage from "../components/sections/CalendarTimePage.svelte";
 
 const native = vi.hoisted(() => ({ prefs: null as unknown as PreferenceFixture }));
 
@@ -44,7 +44,7 @@ async function mount(width = 640) {
   const host = document.createElement("div");
   host.style.width = `${width}px`;
   document.body.append(host);
-  const screen = await render(CalendarPage, { target: host });
+  const screen = await render(CalendarTimePage, { target: host });
   const days = () => host.querySelector<HTMLElement>(".days")!;
   const chips = () => [...days().querySelectorAll<HTMLButtonElement>("button")];
   const trigger = (label: string) =>
@@ -130,7 +130,7 @@ describe("Calendar settings: working hours", () => {
       [m.calendar_work_end(), "calendar.work_end"],
     ] as const) {
       expect(
-        searchSettings(label).some((hit) => hit.id === id && hit.section === "calendar"),
+        searchSettings(label).some((hit) => hit.id === id && hit.section === "calendar-time"),
         label,
       ).toBe(true);
     }

@@ -1,28 +1,19 @@
 /**
- * Whether Mail's folder column is folded into a slim icon rail (T-716). A
- * per-window convenience kept in localStorage; missing or broken storage
- * leaves the full column.
+ * Whether Mail's folder column is folded into a slim icon rail (T-716). The
+ * choice is remembered across restarts in the native `ui.remembered` setting
+ * (T-936); until it loads, or when it cannot be read, the full column shows.
  */
+import { remembered } from "$domain/remembered";
+
 export const MAIL_SIDEBAR_KEY = "zephium.mail.sidebar.v1";
 
-function readCompact(): boolean {
-  try {
-    return globalThis.localStorage?.getItem(MAIL_SIDEBAR_KEY) === "compact";
-  } catch {
-    return false;
-  }
-}
-
 class MailSidebar {
-  compact = $state(readCompact());
+  get compact(): boolean {
+    return remembered.get(MAIL_SIDEBAR_KEY) === "compact";
+  }
 
   toggle(): void {
-    this.compact = !this.compact;
-    try {
-      globalThis.localStorage?.setItem(MAIL_SIDEBAR_KEY, this.compact ? "compact" : "full");
-    } catch {
-      // Storage can be missing, full or blocked: the choice stays in memory.
-    }
+    remembered.set(MAIL_SIDEBAR_KEY, this.compact ? "full" : "compact");
   }
 }
 

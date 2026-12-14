@@ -95,6 +95,7 @@
   <p class="where">{m.calendar_quick_in({ calendar: calendarName })}</p>
   {#if fault}<p class="fault" role="alert">{faultText(fault)}</p>{/if}
   <div class="actions">
+    <Button variant="ghost" size="compact" onclick={oncancel}>{m.action_cancel()}</Button>
     <Button variant="ghost" size="compact" onclick={() => onmore(result)}
       >{m.calendar_quick_more()}</Button
     >

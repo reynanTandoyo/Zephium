@@ -1,6 +1,6 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
   import { IncognitoIcon, Settings02Icon, UserIcon } from "@hugeicons/core-free-icons";
   import { commands } from "$shared/ipc/bindings";
   import * as tools from "$session/tools.svelte";
@@ -10,8 +10,16 @@
   import { drawn, profiles } from "$domain/profiles";
   import Disclosure from "$shared/ui/Disclosure";
   import Icon from "$shared/ui/Icon";
+  import type { MenuAction, MenuEntry } from "$shared/ui/Menu";
+  import ContextMenu from "$shared/ui/Menu/LazyContextMenu.svelte";
   import ProfileAvatar from "$shared/ui/ProfileAvatar";
-  import { ASK_TOOL, RECORD_TOOLS, SHELF_TOOLS, toolPresentation } from "../lib/dock-tools";
+  import {
+    ASK_TOOL,
+    RECORD_TOOLS,
+    RESOURCES_TOOL,
+    SHELF_TOOLS,
+    toolPresentation,
+  } from "../lib/dock-tools";
   import NoticePip from "./NoticePip.svelte";
   import { keymap } from "$domain/keymap";
   import { acceleratorKeys } from "$shared/lib/accelerator";
@@ -31,16 +39,19 @@
   /** The private window is open behind the regular tabs, and this brings it back. */
   const aside = $derived(profiles.privateAside());
   const privateLabel = $derived(aside ? m.private_return() : m.browse_incognito_window());
-  /** The avatar the profile chose; a private window shows none. */
+  /** The profile's own picture, drawn exactly as Settings > Profiles draws it.
+   *  An avatar never edited is its initials in its colour (T-824). A private
+   *  window shows none. */
   const face = $derived.by((): ReturnType<typeof drawn> | null => {
     if (privately) return null;
     const current = profiles.current();
-    return current && current.avatar.revision > 0 ? drawn(current) : null;
+    return current ? drawn(current) : null;
   });
   // A tool whose feature is off is not offered here either.
   const shelf = $derived<ToolKind[]>([
     ...(preferences.aiEnabled() && !privately ? [ASK_TOOL] : []),
     ...SHELF_TOOLS.filter((kind) => preferences.enabled(kind)),
+    RESOURCES_TOOL,
   ]);
   const groups = $derived([shelf, RECORD_TOOLS].filter((group) => group.length > 0));
   // Rows settle in nearest the case first, so each counts from the bottom:
@@ -58,90 +69,79 @@
   }
   const named = (label: string, keys: string | null) => (keys ? `${label}  ${keys}` : label);
 
-  /** How far a key stands clear of its name when both share a line. */
-  const KEY_LEAD = 24;
-  let shelfRoot = $state<HTMLElement>();
   /**
-   * The stack may not grow past the column: the page is a native view laid
-   * over the chrome (stage.rs raises the chrome only for a hidden sidebar's
-   * card), so anything wider would vanish beneath it.
-   * Where any row's name and key do not fit side by side within that width,
-   * every row sets its key under its name instead, so no name is cut and the
-   * rows keep one rhythm (T-784).
+   * How far a key stands clear of its name on their shared line. Small enough
+   * that every English row fits the default 220px column; the stack may not
+   * grow past the column, because the page is a native view laid over the
+   * chrome (stage.rs raises the chrome only for a hidden sidebar's card), so
+   * anything wider would vanish beneath it. Where a name still does not fit
+   * (a narrower column, a longer language) only the name is cut, with an
+   * ellipsis, and the key is never cut (T-822).
    */
-  let stacked = $state(false);
-  /**
-   * The tallest row's words when stacked. Every stacked row takes that
-   * height, so a name that has to wrap in the narrowest column (Spanish,
-   * French, Portuguese) does not leave its row taller than the rest.
-   */
-  let words = $state(0);
-
-  /** Whether every row's name and key fit side by side in the widest stack. */
-  function fitsInline(stack: HTMLElement) {
-    const limit = Number.parseFloat(getComputedStyle(stack).maxWidth);
-    if (!Number.isFinite(limit)) return true;
-    return [...stack.querySelectorAll<HTMLElement>(".shelf-text")].every((text) => {
-      // The row's own chrome (padding, icon, gap) is the same in both
-      // layouts, so the room for its words follows from the stack's limit.
-      const room = limit - stack.offsetWidth + text.offsetWidth;
-      const label = text.querySelector<HTMLElement>(".shelf-label")?.offsetWidth ?? 0;
-      const keys = text.querySelector<HTMLElement>(".shelf-keys");
-      return label + (keys ? KEY_LEAD + keys.offsetWidth : 0) <= room;
-    });
-  }
-
-  function measure() {
-    const stack = shelfRoot?.querySelector<HTMLElement>(".shelf-stack");
-    stacked = !glyphs && !!stack && !fitsInline(stack);
-    // The rows' words are read in the layout just chosen, once it is drawn.
-    void tick().then(() => {
-      words =
-        stacked && stack
-          ? Math.max(
-              0,
-              ...[...stack.querySelectorAll<HTMLElement>(".shelf-text")].map(
-                (text) => text.offsetHeight,
-              ),
-            )
-          : 0;
-    });
-  }
-
-  // Names and keys measure at their natural width in either layout, so the
-  // choice holds still once made. A new row or key measures at once; a new
-  // language, type size or column width on the next frame, outside the
-  // observer's own pass (whose layout the choice changes); and opening
-  // measures again, so the stack always opens in its final shape.
-  $effect(() => {
-    void groups;
-    void keymap.all();
-    if (glyphs) {
-      stacked = false;
-      return;
-    }
-    const stack = shelfRoot?.querySelector<HTMLElement>(".shelf-stack");
-    if (!stack) return;
-    measure();
-    let frame = 0;
-    const watch = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
-    });
-    watch.observe(stack);
-    for (const part of stack.querySelectorAll(".shelf-label, .shelf-keys")) watch.observe(part);
-    return () => {
-      watch.disconnect();
-      cancelAnimationFrame(frame);
-    };
-  });
+  const KEY_LEAD = 12;
   const run = (id: string) => void commands.runCommand(id).catch(() => {});
-  // The full native menu stays one gesture away, where a Mac user reaches for
-  // everything else a control can do.
-  function nativeMenu(event: MouseEvent) {
+  let menu: ContextMenu | undefined;
+  const menuActions = $derived<MenuAction[]>(
+    SHELF_TOOLS.filter((kind) => preferences.enabled(kind)).map((kind) => {
+      const view = toolPresentation(kind);
+      return { id: `tool.${kind}`, label: view.label(), icon: view.icon };
+    }),
+  );
+  const menuEntries = $derived.by<MenuEntry[]>(() => {
+    const entries: MenuEntry[] = [
+      {
+        kind: "item",
+        id: "tool.history",
+        label: m.native_history(),
+        icon: toolPresentation("history").icon,
+        hint: keysFor("tool.history") ?? undefined,
+      },
+      {
+        kind: "item",
+        id: "tool.downloads",
+        label: m.native_downloads(),
+        icon: toolPresentation("downloads").icon,
+        hint: keysFor("tool.downloads") ?? undefined,
+      },
+      {
+        kind: "item",
+        id: "tool.bookmarks",
+        label: m.native_bookmarks(),
+        icon: toolPresentation("bookmarks").icon,
+        hint: keysFor("tool.bookmarks") ?? undefined,
+      },
+      { kind: "separator" },
+    ];
+    if (preferences.enabled("notes")) {
+      entries.push({
+        kind: "item",
+        id: "browser.notes",
+        label: m.native_show_all_notes(),
+        icon: toolPresentation("notes").icon,
+        hint: keysFor("browser.notes") ?? undefined,
+      });
+    }
+    if (preferences.enabled("tasks")) {
+      entries.push({
+        kind: "item",
+        id: "browser.tasks",
+        label: m.native_show_all_tasks(),
+        icon: toolPresentation("tasks").icon,
+        hint: keysFor("browser.tasks") ?? undefined,
+      });
+    }
+    entries.push({
+      kind: "item",
+      id: "browser.settings",
+      label: m.native_settings_more(),
+      icon: Settings02Icon,
+      hint: keysFor("browser.settings") ?? undefined,
+    });
+    return entries;
+  });
+  function openMenu(event: MouseEvent) {
     event.preventDefault();
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    void commands.toolsMenuPopup(rect.left, rect.top);
+    menu?.open(event);
   }
 </script>
 
@@ -158,7 +158,7 @@
     role="menuitem"
     class="ui-menu-item shelf-item"
     style:--step={step}
-    title={glyphs ? named(label, keys) : undefined}
+    title={named(label, keys)}
     aria-label={glyphs ? label : undefined}
     aria-current={current || undefined}
     {onclick}
@@ -188,23 +188,19 @@
   tooltip.
 -->
 <div
-  bind:this={shelfRoot}
   class="shelf"
   data-compact={compact}
   data-glyphs={glyphs}
-  data-stacked={stacked}
   style:--key-lead={`${KEY_LEAD}px`}
-  style:--shelf-words={`${words}px`}
   data-morph="profile"
   role="presentation"
-  oncontextmenu={nativeMenu}
+  oncontextmenu={openMenu}
 >
   <Disclosure
     label={name ? `${m.dock_tools()} — ${name}` : m.dock_tools()}
     menu
     triggerClass={["case", tools.activeTool() !== null && "case-lit"].filter(Boolean).join(" ")}
     panelClass="shelf-stack sidebar-softens"
-    onopen={measure}
   >
     {#snippet trigger()}{#if face}<ProfileAvatar view={face} size={compact ? 36 : 40} />{:else}<Icon
           icon={UserIcon}
@@ -269,6 +265,13 @@
     )}
   </Disclosure>
 </div>
+<ContextMenu
+  bind:this={menu}
+  label={m.dock_tools()}
+  actions={menuActions}
+  entries={menuEntries}
+  onselect={run}
+/>
 
 <style>
   .shelf {
@@ -343,8 +346,9 @@
   /* The stack rises out of the case rather than dropping from it, and never
      past the window: a short one scrolls its rows instead. It is as wide as
      its longest row, up to the column's own width (T-784): anchored to the
-     small case, it would otherwise shrink to its narrowest. Where a row's
-     name and key do not fit that width side by side, the rows stack them. */
+     small case, it would otherwise shrink to its narrowest. Every row is one
+     line, its name at the start and its key at the end; where they do not
+     fit that width the name gives way, never the key (T-822). */
   .shelf :global(.shelf-stack) {
     top: auto;
     bottom: calc(100% + 8px);
@@ -483,8 +487,9 @@
     text-align: start;
   }
 
-  /* A row's words: its name, and its key clear of it at the row's end. Both
-     keep their natural width, so a row never cuts either (T-784). */
+  /* A row's words on one line: its name at the start, and its key clear of
+     it at the row's end. A name too long for the stack is cut with an
+     ellipsis (the row's tooltip has it whole); the key keeps its width. */
   .shelf-text {
     display: flex;
     flex: 1;
@@ -494,7 +499,10 @@
   }
 
   .shelf-label {
-    flex: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -509,32 +517,6 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.02em;
     transition: color var(--motion-instant) var(--ease-smooth);
-  }
-
-  /* Too narrow a column for a name and its key side by side: every row sets
-     its key under its name, at the same edge, and every row keeps the same
-     height whether or not it has a key. A name longer than the column itself
-     wraps rather than being cut, and every row takes the height of the
-     tallest row's words, so the rows keep one rhythm. */
-  .shelf[data-stacked="true"] :global(.shelf-item) {
-    min-height: max(44px, calc(var(--shelf-words, 0px) + 8px));
-  }
-
-  .shelf[data-stacked="true"] .shelf-text {
-    flex-direction: column;
-    align-items: flex-start;
-    row-gap: 1px;
-  }
-
-  .shelf[data-stacked="true"] .shelf-label {
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-
-  .shelf[data-stacked="true"] .shelf-keys {
-    margin-inline-start: 0;
-    line-height: 16px;
   }
 
   .shelf :global(.shelf-item:hover .shelf-keys),

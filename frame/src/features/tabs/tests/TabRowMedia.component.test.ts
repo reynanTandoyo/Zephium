@@ -125,12 +125,13 @@ test("the camera indicator offers its own tab's media menu without selecting it"
   await screen
     .getByRole("button", { name: `Camera for ${new URL(tab.url!).hostname}`, exact: true })
     .click();
-  await expect.poll(() => native.menu.mock.calls.length).toBe(1);
-  const [id, x, y, context] = native.menu.mock.calls[0]!;
-  expect(id).toBe(tab.id);
-  expect(typeof x).toBe("number");
-  expect(typeof y).toBe("number");
-  expect(context).toMatchObject({
+  // The tab menu is the shared DOM menu now (T-896): the row asks for it.
+  await expect.poll(() => tabs.tabMenuRequest()?.media).toBe(true);
+  const request = tabs.tabMenuRequest()!;
+  expect(request.id).toBe(tab.id);
+  expect(typeof request.x).toBe("number");
+  expect(typeof request.y).toBe("number");
+  expect(tabs.tabMenuContext(request.id, request.media)).toMatchObject({
     media_only: true,
     capture_camera: true,
     capture_microphone: false,

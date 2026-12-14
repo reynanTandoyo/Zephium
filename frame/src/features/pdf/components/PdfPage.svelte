@@ -322,18 +322,16 @@
     pointer-events: none;
   }
 
-  /* Find marks sit on the paper, not on the theme, so they use fixed
-     highlighter colours that read on light and dark paper alike; they stay
-     see-through so the words under them stay legible. */
+  /* Find marks use the fixed paper highlighter tokens (tokens/pdf.css). */
   .mark {
     position: absolute;
     border-radius: 2px;
-    background: rgb(255 214 0 / 55%);
+    background: var(--pdf-find-mark);
   }
 
   .mark.selected {
-    background: rgb(255 140 0 / 65%);
-    outline: 2px solid rgb(214 90 0);
+    background: var(--pdf-find-mark-selected);
+    outline: 2px solid var(--pdf-find-mark-outline);
   }
 
   .link {

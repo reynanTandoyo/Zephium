@@ -1,3 +1,6 @@
+import { remembered } from "$domain/remembered";
+
+/** Remembered across restarts in the native `ui.remembered` setting (T-936). */
 const STORAGE_KEY = "zephium.calendar.last.v1";
 const MAX_ACCOUNTS = 32;
 
@@ -36,7 +39,7 @@ interface PersistedLast {
 
 function readPersisted(): PersistedLast {
   try {
-    const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
+    const raw = remembered.get(STORAGE_KEY);
     if (!raw) return { lastAccount: null, byAccount: {} };
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -64,19 +67,15 @@ function readPersisted(): PersistedLast {
 }
 
 function writePersisted(data: PersistedLast): void {
-  try {
-    const entries = Object.entries(data.byAccount);
-    const trimmed =
-      entries.length > MAX_ACCOUNTS
-        ? Object.fromEntries(entries.slice(entries.length - MAX_ACCOUNTS))
-        : data.byAccount;
-    globalThis.localStorage?.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ lastAccount: data.lastAccount, byAccount: trimmed }),
-    );
-  } catch {
-    // Ignore storage quota or sandbox errors.
-  }
+  const entries = Object.entries(data.byAccount);
+  const trimmed =
+    entries.length > MAX_ACCOUNTS
+      ? Object.fromEntries(entries.slice(entries.length - MAX_ACCOUNTS))
+      : data.byAccount;
+  remembered.set(
+    STORAGE_KEY,
+    JSON.stringify({ lastAccount: data.lastAccount, byAccount: trimmed }),
+  );
 }
 
 export function calendarGroups(

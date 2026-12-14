@@ -12,6 +12,8 @@ use zephium_core::work::model::{
     WorkModelWire,
 };
 
+use super::diagnostics;
+use super::native;
 use super::prompt;
 use super::spawn::{self, OnLine, SpawnError};
 use super::stream;
@@ -19,6 +21,8 @@ use super::CliApp;
 
 /// Below the lead's own 240 s call limit, so the run ends here first.
 const CALL_TIMEOUT: Duration = Duration::from_secs(230);
+/// The least time between two sign-of-life events for frames without text.
+const HEARTBEAT_GAP: Duration = Duration::from_millis(500);
 const MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 /// The custom Antigravity agent each call runs as.
 const AGY_AGENT: &str = "zephium-model";
@@ -123,6 +127,51 @@ impl CliModelClient {
         resume: Option<&CliResume>,
         events: &(dyn Fn(WorkModelEvent) + Send + Sync),
     ) -> Result<WorkModelOutcome, WorkModelError> {
+        let started = std::time::Instant::now();
+        let mut facts = CallFacts::default();
+        let result = self.execute(request, resume, events, &mut facts).await;
+        // One closed line per call (T-935): how it ended and how big, never
+        // any text of the prompt or the answer.
+        let ended = match &result {
+            Ok(outcome) => format!(
+                "ok stop={:?} calls={} text_bytes={}",
+                outcome.stop,
+                outcome
+                    .assistant
+                    .iter()
+                    .filter(|part| matches!(part, WorkModelPart::ToolCall(_)))
+                    .count(),
+                outcome
+                    .assistant
+                    .iter()
+                    .map(|part| match part {
+                        WorkModelPart::Text(text) => text.len(),
+                        _ => 0,
+                    })
+                    .sum::<usize>()
+            ),
+            Err(error) => format!("failed error={error:?}"),
+        };
+        diagnostics::note(format_args!(
+            "cli call app={} resume={} {ended} native_attempts={} recovered={} cut_short={} output_bytes={} elapsed_ms={}",
+            self.app.name(),
+            resume.is_some(),
+            facts.native_attempts,
+            facts.recovered,
+            facts.cut_short,
+            facts.output_bytes,
+            started.elapsed().as_millis()
+        ));
+        result
+    }
+
+    async fn execute(
+        &self,
+        request: WorkModelRequest,
+        resume: Option<&CliResume>,
+        events: &(dyn Fn(WorkModelEvent) + Send + Sync),
+        facts: &mut CallFacts,
+    ) -> Result<WorkModelOutcome, WorkModelError> {
         if request.model.provider != self.app.provider()
             || request.model.wire != WorkModelWire::Cli
             || !valid_model(&request.model.model)
@@ -137,7 +186,7 @@ impl CliModelClient {
         let (args, stdin, extra_env): (Vec<OsString>, Vec<u8>, &[(&str, &str)]) = match self.app {
             CliApp::ClaudeCode => {
                 let system = folder.path().join("system.md");
-                std::fs::write(&system, prompt::system(&request))
+                std::fs::write(&system, prompt::claude_system(&request))
                     .map_err(|_| WorkModelError::Network)?;
                 (
                     claude_args_with_session(&request, &system, &schema, resume),
@@ -171,14 +220,48 @@ impl CliModelClient {
         // final `result` decides what is stored). A parse problem streams
         // nothing and the answer comes out whole at the end.
         let streamed = Mutex::new(stream::Live::new());
+        // Claude Code only: a model that calls an offered tool as its own is
+        // told "No such tool"; its call is taken as intended and the app is
+        // ended (T-935).
+        let native = Mutex::new(native::Native::new(
+            &prompt::offered(&request)?,
+            prompt::max_calls(&request),
+        ));
+        // T-937: any parsed event of the app is a sign of life, even when it
+        // carries no answer text (thinking, partial structured output). It is
+        // relayed as an empty text event, at most once per `HEARTBEAT_GAP`, so
+        // a caller's idle timer sees it and no text is added to the answer.
+        let last_heartbeat = Mutex::new(None::<std::time::Instant>);
         let relay = |line: &str| {
+            native
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .feed_line(line);
             let chunk = streamed
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .feed_line(line);
             if let Some(chunk) = chunk {
+                *last_heartbeat
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(std::time::Instant::now());
                 events(WorkModelEvent::Text(chunk));
+            } else if stream::is_event(line) {
+                let mut last = last_heartbeat
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                if last.is_none_or(|at| at.elapsed() >= HEARTBEAT_GAP) {
+                    *last = Some(std::time::Instant::now());
+                    drop(last);
+                    events(WorkModelEvent::Text(String::new()));
+                }
             }
+        };
+        let cut_short = || {
+            native
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .should_stop()
         };
         let on_line: Option<&OnLine<'_>> = match self.app {
             CliApp::ClaudeCode => Some(&relay),
@@ -195,14 +278,45 @@ impl CliModelClient {
             max_stdout: MAX_OUTPUT_BYTES,
             extra_env,
             on_line,
+            stop_after: match self.app {
+                CliApp::ClaudeCode => Some(&cut_short),
+                _ => None,
+            },
         })
         .await
         .map_err(|error| match error {
             SpawnError::Spawn | SpawnError::Timeout | SpawnError::Io => WorkModelError::Network,
             SpawnError::TooLarge => WorkModelError::Protocol,
         })?;
+        facts.output_bytes = output.stdout.len();
         let (structured, usage) = match self.app {
-            CliApp::ClaudeCode => claude_result(&output.stdout, &output.stderr)?,
+            CliApp::ClaudeCode => {
+                let native = native.lock().unwrap_or_else(PoisonError::into_inner);
+                facts.native_attempts = native.attempts();
+                facts.cut_short = native.should_stop();
+                let finished = claude_result(&output.stdout, &output.stderr);
+                let has_calls = |answer: &Value| {
+                    answer
+                        .get("calls")
+                        .and_then(Value::as_array)
+                        .is_some_and(|calls| !calls.is_empty())
+                };
+                match (native.answer(), finished) {
+                    // The app was ended after the model's own call: the call
+                    // is the answer.
+                    (Some(called), _) if facts.cut_short => {
+                        facts.recovered = true;
+                        (called, usage_of(native.usage()))
+                    }
+                    // It finished, but its answer holds no call while the
+                    // model did try to make one.
+                    (Some(called), Ok((answer, usage))) if !has_calls(&answer) => {
+                        facts.recovered = true;
+                        (called, usage)
+                    }
+                    (_, finished) => finished?,
+                }
+            }
             _ => agy_result(&output.stdout, &output.stderr)?,
         };
         let answer = prompt::parse(&structured, &request)?;
@@ -522,6 +636,34 @@ fn claude_final(stdout: &[u8]) -> Option<Value> {
         .or_else(|| json_object(stdout))
 }
 
+/// Claude Code's `usage` object as a model usage.
+fn usage_of(usage: &Value) -> WorkModelUsage {
+    let fresh = number(usage, "input_tokens");
+    let written = number(usage, "cache_creation_input_tokens");
+    let read = number(usage, "cache_read_input_tokens");
+    WorkModelUsage {
+        input_tokens: fresh.saturating_add(written).saturating_add(read),
+        cached_input_tokens: read,
+        cache_write_input_tokens: written,
+        output_tokens: number(usage, "output_tokens"),
+        reasoning_tokens: 0,
+        // Runs on the person's subscription: no charge to account for.
+        cost_micros: Some(0),
+    }
+}
+
+/// What one call came to, for its diagnostics line.
+#[derive(Default)]
+struct CallFacts {
+    /// Native calls to offered tools the model made (T-935).
+    native_attempts: usize,
+    /// The answer's calls came from them.
+    recovered: bool,
+    /// The app was ended after such a call.
+    cut_short: bool,
+    output_bytes: usize,
+}
+
 /// Claude Code's `result` event (`--output-format stream-json`, or `json`).
 pub(crate) fn claude_result(
     stdout: &[u8],
@@ -537,19 +679,7 @@ pub(crate) fn claude_result(
         let subtype = result.get("subtype").and_then(Value::as_str).unwrap_or("");
         return Err(failure(&format!("{subtype} {text}"), stderr));
     }
-    let usage = result.get("usage").cloned().unwrap_or(Value::Null);
-    let fresh = number(&usage, "input_tokens");
-    let written = number(&usage, "cache_creation_input_tokens");
-    let read = number(&usage, "cache_read_input_tokens");
-    let usage = WorkModelUsage {
-        input_tokens: fresh.saturating_add(written).saturating_add(read),
-        cached_input_tokens: read,
-        cache_write_input_tokens: written,
-        output_tokens: number(&usage, "output_tokens"),
-        reasoning_tokens: 0,
-        // Runs on the person's subscription: no charge to account for.
-        cost_micros: Some(0),
-    };
+    let usage = usage_of(result.get("usage").unwrap_or(&Value::Null));
     let structured = match result.get("structured_output") {
         Some(value) if value.is_object() => value.clone(),
         // An older app may put the JSON answer in its text instead, possibly
@@ -737,6 +867,27 @@ mod tests {
             claude_result(cut, b"").err(),
             Some(WorkModelError::Protocol)
         );
+    }
+
+    #[test]
+    fn claude_result_keeps_the_calls_of_a_structured_answer() {
+        // The answer as Claude Code delivers it: a StructuredOutput tool call
+        // in the stream, and the same object as the result's structured output.
+        let stream = concat!(
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"StructuredOutput","input":{"text":"Looking.","calls":[{"name":"inspect_style","arguments":{"page":"a"}}]}}]}}"#,
+            "\n",
+            r#"{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{"text":"Looking.","calls":[{"name":"inspect_style","arguments":{"page":"a"}}]},"usage":{"input_tokens":2,"output_tokens":9}}"#,
+            "\n",
+        );
+        let (structured, usage) = claude_result(stream.as_bytes(), b"").unwrap();
+        assert_eq!(structured["calls"][0]["name"], "inspect_style");
+        assert_eq!(structured["calls"][0]["arguments"]["page"], "a");
+        assert_eq!(usage.output_tokens, 9);
+        let mut request = request(&["inspect_style"], WorkModelToolChoice::Auto);
+        request.parallel_tools = false;
+        let answer = prompt::parse(&structured, &request).unwrap();
+        assert_eq!(answer.calls.len(), 1);
+        assert_eq!(answer.calls[0].name, "inspect_style");
     }
 
     #[test]

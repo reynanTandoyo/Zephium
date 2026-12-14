@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
 import PinnedExtensions from "../components/PinnedExtensions.svelte";
 import { buttonMenuChoice, chooseFromButtonMenu } from "../lib/button-menu";
@@ -99,20 +99,13 @@ test("a pinned password manager offers Use on this site for the page, and choosi
   const screen = await render(PinnedExtensions);
   await userEvent.click(screen.getByRole("button", { name: "Dark Reader" }), { button: "right" });
 
-  const [, entries] = native.popup.mock.calls[0] ?? [];
-  expect(entries).toEqual([
-    { kind: "item", choice: "unpin", label: "Unpin from sidebar", enabled: true },
-    { kind: "item", choice: "options", label: "Options", enabled: true },
-    { kind: "item", choice: "use_here", label: "Use on this site", enabled: true },
-    { kind: "separator" },
-    { kind: "item", choice: "manage", label: "Manage extensions", enabled: true },
-    { kind: "item", choice: "remove", label: "Remove…", enabled: true },
-  ]);
+  await expect.element(page.getByRole("menu", { name: "Dark Reader" })).toBeVisible();
+  expect(native.popup).not.toHaveBeenCalled();
+  const useHere = page.getByRole("menuitemcheckbox", { name: "Use on this site", exact: true });
+  await expect.element(useHere).toBeVisible();
+  await useHere.click();
 
-  const openExtensions = vi.fn();
-  expect(chooseFromButtonMenu("extension.menu=use_here:install-a", openExtensions)).toBe(true);
   expect(native.setPreferred).toHaveBeenCalledExactlyOnceWith("example.com", "extension-install-a");
-  expect(openExtensions).not.toHaveBeenCalled();
 });
 
 test("Use on this site is left out without a page, with one manager, or for an extension that is not a manager, and is disabled once chosen", async () => {
@@ -140,28 +133,29 @@ test("Use on this site is left out without a page, with one manager, or for an e
     choice: "use_here",
     label: "Use on this site",
     enabled: false,
+    checked: true,
   });
 });
 
-test("right-clicking a pinned extension opens the browser's own entries under it", async () => {
+test("right-clicking a pinned extension opens the browser's own entries in the shared DOM menu", async () => {
   installed("install-a");
   const screen = await render(PinnedExtensions);
   const button = screen.getByRole("button", { name: "Dark Reader" });
   await userEvent.click(button, { button: "right" });
 
   expect(native.engineMenu).not.toHaveBeenCalled();
-  expect(native.popup).toHaveBeenCalledOnce();
-  const [install, entries, x, y] = native.popup.mock.calls[0] ?? [];
-  const rect = button.element().getBoundingClientRect();
-  expect(install).toBe("install-a");
-  expect([x, y]).toEqual([rect.left, rect.bottom]);
-  expect(entries).toEqual([
-    { kind: "item", choice: "unpin", label: "Unpin from sidebar", enabled: true },
-    { kind: "item", choice: "options", label: "Options", enabled: true },
-    { kind: "separator" },
-    { kind: "item", choice: "manage", label: "Manage extensions", enabled: true },
-    { kind: "item", choice: "remove", label: "Remove…", enabled: true },
-  ]);
+  expect(native.popup).not.toHaveBeenCalled();
+  await expect.element(page.getByRole("menu", { name: "Dark Reader" })).toBeVisible();
+  expect(document.querySelectorAll(".ui-menu-actions .ui-menu-action")).toHaveLength(3);
+  await expect
+    .element(page.getByRole("menuitem", { name: "Unpin from sidebar", exact: true }))
+    .toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: "Options", exact: true })).toBeVisible();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Manage extensions", exact: true }))
+    .toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: "Remove…", exact: true })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
 });
 
 test("an unpinned extension offers to pin while there is room, and no options it lacks", async () => {

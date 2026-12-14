@@ -30,9 +30,11 @@ mod certificates;
 mod content_filter;
 mod find;
 mod leftover_processes;
+pub(crate) mod middle_click;
 pub use leftover_processes::{
     browser_process_record, generation_report_lines, WindowsLeftoverProcesses,
 };
+pub use middle_click::{record_middle_click, watch_middle_clicks};
 mod http_auth;
 pub(crate) use certificates::clear_certificate_decisions;
 pub(crate) use find::{find, FindReport, FindSession};
@@ -46,7 +48,7 @@ pub use favicon::{install_favicon_observer, FaviconObserver};
 mod pdf_documents;
 pub use pdf_documents::{install_pdf_observer, set_pdf_diagnostics, PdfObserver};
 mod fullscreen;
-pub(crate) use automatic_pip::automatic_pip;
+pub(crate) use automatic_pip::{automatic_pip, automatic_pip_reporting, ScriptRun};
 mod fullscreen_transition;
 pub(crate) use fullscreen::{exit_fullscreen, fullscreen_state};
 pub use fullscreen::{install_fullscreen_observer, FullscreenObserver};
@@ -83,6 +85,12 @@ pub use app_links::ExternalUriSource;
 pub(crate) use apps::{external_app_name, open_external_app};
 mod page_memory;
 mod paint;
+// Fork (T-837): process counters for the Resources tool.
+mod process_counters;
+// Fork (T-837): the processes of a page environment, by role and tab.
+mod process_owners;
+pub use process_counters::{process_tree, ProcessCounters};
+pub(crate) use process_owners::{list_processes, tab_title};
 mod refused_frames;
 pub(crate) use page_memory::{main_frame_id, sample_renderers};
 #[cfg(feature = "agentic-browser")]

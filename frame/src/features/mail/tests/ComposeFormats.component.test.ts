@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
 import { disposeAllMailStores } from "$domain/mail";
 import { preferences } from "$domain/preferences";
+import { remembered } from "$domain/remembered";
 import MailPage from "../components/MailPage.svelte";
 import { account, folders, message, ok, pageOf } from "./fixtures";
 
@@ -45,7 +46,7 @@ beforeEach(async () => {
 afterEach(() => {
   for (const mock of Object.values(native)) mock.mockReset();
   disposeAllMailStores();
-  localStorage.removeItem(FORMAT_KEY);
+  remembered.dispose();
   preferences.dispose();
 });
 
@@ -98,7 +99,21 @@ test("rich text sends formatted HTML with math, and its Markdown as the text par
   expect(draft.html).not.toMatch(/<script|on\w+=/u);
   expect(draft.text).toBe("**Hi** area $x^2$\n\n-- \nBest, Me");
   // The choice is kept for the next message.
-  expect(localStorage.getItem(FORMAT_KEY)).toBe("rich");
+  expect(remembered.get(FORMAT_KEY)).toBe("rich");
+});
+
+test("a new message starts in the format remembered from an earlier run (T-936)", async () => {
+  native.settingGet.mockImplementation(async (key: string) =>
+    key === "mail.undo_send"
+      ? "0"
+      : key === "ui.remembered"
+        ? JSON.stringify({ [FORMAT_KEY]: "markdown" })
+        : null,
+  );
+  // A new run: nothing of the earlier tests is held in memory.
+  remembered.dispose();
+  await compose();
+  await expect.element(format("Markdown")).toBeChecked();
 });
 
 test("a link in the rich editor keeps only a web or mail address", async () => {

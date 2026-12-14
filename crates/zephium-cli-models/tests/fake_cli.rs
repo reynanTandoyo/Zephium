@@ -58,12 +58,21 @@ async fn call(
         .unwrap()
         .with_timeout(timeout);
     let seen = Mutex::new(Vec::new());
-    let events = |event: WorkModelEvent| seen.lock().unwrap().push(event);
+    let events = |event: WorkModelEvent| {
+        if !is_heartbeat(&event) {
+            seen.lock().unwrap().push(event);
+        }
+    };
     let result = client.call(request(app, prompt, choice), &events).await;
     (result, seen.into_inner().unwrap())
 }
 
 const LONG: Duration = Duration::from_secs(60);
+
+/// T-937: an empty text event only tells the caller the app is alive.
+fn is_heartbeat(event: &WorkModelEvent) -> bool {
+    matches!(event, WorkModelEvent::Text(text) if text.is_empty())
+}
 
 #[tokio::test]
 async fn tool_calls_and_text_come_back_as_parts_and_events() {
@@ -218,7 +227,11 @@ async fn streamed_call(
         .unwrap()
         .with_timeout(LONG);
     let seen = Mutex::new(Vec::new());
-    let events = |event: WorkModelEvent| seen.lock().unwrap().push((Instant::now(), event));
+    let events = |event: WorkModelEvent| {
+        if !is_heartbeat(&event) {
+            seen.lock().unwrap().push((Instant::now(), event));
+        }
+    };
     let result = client
         .call(request(CliApp::ClaudeCode, prompt, choice), &events)
         .await;
@@ -389,4 +402,135 @@ async fn scans_read_version_sign_in_and_models() {
     let status = scan_at(CliApp::ClaudeCode, Some(hung)).await;
     assert_eq!(status.version, None);
     assert!(started.elapsed() < Duration::from_secs(15));
+}
+
+/// T-935: a Claude Code model that calls an offered tool as its own (the app
+/// answers "No such tool") has that call run by Zephium, at once, and the app
+/// is ended instead of being waited on.
+#[tokio::test]
+async fn a_native_call_to_an_offered_tool_is_taken_as_the_call() {
+    let started = Instant::now();
+    let (outcome, events) = call(
+        CliApp::ClaudeCode,
+        "FAKE_NATIVE",
+        WorkModelToolChoice::Auto,
+        LONG,
+    )
+    .await;
+    assert!(
+        started.elapsed() < Duration::from_secs(20),
+        "the app was ended, not waited on"
+    );
+    let outcome = outcome.unwrap();
+    assert_eq!(outcome.stop, WorkModelStop::ToolUse);
+    let [WorkModelPart::Text(text), WorkModelPart::ToolCall(call)] = &outcome.assistant[..] else {
+        panic!("text then the call: {:?}", outcome.assistant);
+    };
+    assert_eq!(text, "I'll look first.");
+    assert_eq!(call.name, "open_page");
+    assert_eq!(call.arguments, json!({"q": "native"}));
+    assert_eq!(outcome.usage.cached_input_tokens, 20);
+    assert!(matches!(events.last(), Some(WorkModelEvent::ToolCall(c)) if c.id == call.id));
+}
+
+/// T-935: with tools offered, Claude Code is told in its system text that they
+/// are reached through `calls`, not as tool calls of its own; without tools
+/// the system text is the request's own.
+#[tokio::test]
+async fn claude_code_is_told_how_to_reach_the_offered_tools() {
+    let (outcome, events) = call(
+        CliApp::ClaudeCode,
+        "FAKE_ECHO",
+        WorkModelToolChoice::Auto,
+        LONG,
+    )
+    .await;
+    outcome.unwrap();
+    let [WorkModelEvent::Text(text)] = &events[..] else {
+        panic!("one text event");
+    };
+    let echo: Value = serde_json::from_str(text).unwrap();
+    let system = echo["system"].as_str().unwrap();
+    assert!(system.starts_with("SYSTEM_MARKER be brief."));
+    assert!(system.contains("StructuredOutput"));
+    assert!(system.contains("\"calls\" array"));
+    assert!(system.contains("No such tool"));
+
+    let client = CliModelClient::new(CliApp::ClaudeCode, PathBuf::from(FAKE)).unwrap();
+    let mut plain = request(CliApp::ClaudeCode, "FAKE_ECHO", WorkModelToolChoice::Auto);
+    plain.tools.clear();
+    let seen = Mutex::new(Vec::new());
+    client
+        .call(plain, &|event| {
+            if !is_heartbeat(&event) {
+                seen.lock().unwrap().push(event);
+            }
+        })
+        .await
+        .unwrap();
+    let seen = seen.into_inner().unwrap();
+    let [WorkModelEvent::Text(text)] = &seen[..] else {
+        panic!("one text event");
+    };
+    let echo: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(echo["system"], "SYSTEM_MARKER be brief.");
+}
+
+/// T-937: while the app only thinks (no answer text yet), its frames reach the
+/// caller as empty text events, so an idle timer counts them as activity; the
+/// answer itself gains nothing from them. An app that prints nothing sends
+/// none.
+#[tokio::test]
+async fn thinking_frames_count_as_activity_without_adding_text() {
+    let (_keep, program) = fake_copy("claude", "stream_thinking");
+    let client = CliModelClient::new(CliApp::ClaudeCode, program)
+        .unwrap()
+        .with_timeout(LONG);
+    let seen = Mutex::new(Vec::new());
+    let events = |event: WorkModelEvent| seen.lock().unwrap().push((Instant::now(), event));
+    let outcome = client
+        .call(
+            request(CliApp::ClaudeCode, "just talk", WorkModelToolChoice::Auto),
+            &events,
+        )
+        .await
+        .unwrap();
+    let seen = seen.into_inner().unwrap();
+    let beats: Vec<Instant> = seen
+        .iter()
+        .filter(|(_, event)| is_heartbeat(event))
+        .map(|(at, _)| *at)
+        .collect();
+    // About 2 s of thinking, one beat per 0.5 s at most, the first frame included.
+    assert!(beats.len() >= 3, "{} sign-of-life events", beats.len());
+    let silent_gap = beats.windows(2).map(|pair| pair[1] - pair[0]).max();
+    assert!(silent_gap.unwrap() < Duration::from_secs(2));
+    let words: Vec<_> = seen
+        .iter()
+        .filter_map(|(_, event)| match event {
+            WorkModelEvent::Text(text) if !text.is_empty() => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(words.concat(), "Hello from the fake.");
+    assert!(matches!(
+        &outcome.assistant[..],
+        [WorkModelPart::Text(text)] if text == "Hello from the fake."
+    ));
+
+    // An app that prints nothing at all gives the caller nothing to count.
+    let (_keep, program) = fake_copy("claude", "stream_thinking");
+    let client = CliModelClient::new(CliApp::ClaudeCode, program)
+        .unwrap()
+        .with_timeout(Duration::from_millis(1500));
+    let silent = Mutex::new(0usize);
+    let events = |_: WorkModelEvent| *silent.lock().unwrap() += 1;
+    let result = client
+        .call(
+            request(CliApp::ClaudeCode, "FAKE_SLEEP", WorkModelToolChoice::Auto),
+            &events,
+        )
+        .await;
+    assert!(result.is_err());
+    assert_eq!(*silent.lock().unwrap(), 0);
 }

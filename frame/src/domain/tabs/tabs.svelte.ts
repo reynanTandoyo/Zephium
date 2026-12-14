@@ -149,19 +149,45 @@ export const releaseSite = (site: string) => settle(commands.essentialsRelease(s
 /** Names the focused profile, which is who the browser greets. */
 export const renameProfile = (name: string) => settle(commands.profileRename(name));
 
-/** A tab pairs with the active one, so it must exist and not already be it. */
-export const canSplitWith = (id: string) =>
-  state.tabs.length > 1 && state.active !== null && state.active !== id;
+/** Native `MAX_VISIBLE_PANES`: the most panes one split can hold. */
+const MAX_VISIBLE_PANES = 8;
+
+/** A browser-owned page (Settings, Extensions, page source) is no split pane. */
+const browserOwned = (tab: TabView | undefined) =>
+  tab?.content === "settings" || tab?.content === "extensions" || tab?.content === "source";
+
+/** A tab pairs with the active one only where native admits the split: both
+ *  are ordinary pages, the tab is not already a pane, and the split has room
+ *  for it. Native checks each action again. */
+export const canSplitWith = (id: string) => {
+  const active = state.active;
+  if (active === null || active === id) return false;
+  const current = state.tabs.find((tab) => tab.id === active);
+  const target = state.tabs.find((tab) => tab.id === id);
+  if (current === undefined || target === undefined) return false;
+  if (browserOwned(current) || browserOwned(target)) return false;
+  const panes = state.split_group?.members ?? [];
+  return !panes.includes(id) && panes.length < MAX_VISIBLE_PANES;
+};
 
 /** A new tab has nothing to pair, so split stays unavailable until it loads. */
-export const canSplitActive = () => state.tabs.length > 1 && (activeTab()?.url ?? null) !== null;
+export const canSplitActive = () => state.tabs.some((tab) => canSplitWith(tab.id));
 
 // Native holds the authoritative menu target; this mirror exists only so the
 // clipboard action can resolve a URL privileged chrome already projects.
 let menuTarget: string | null = null;
+let menuRequest = $state<{
+  id: string;
+  x: number;
+  y: number;
+  media: boolean;
+  seq: number;
+} | null>(null);
+
+export const tabMenuRequest = () => menuRequest;
 
 /** What the tab menu can offer for one tab; native checks each action again. */
-function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
+export function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
   const tab = state.tabs.find((candidate) => candidate.id === id);
   const essential = state.nodes.some(
     (node) => node.kind.type === "tab" && node.kind.tab_id === id && node.section === "favorites",
@@ -194,19 +220,35 @@ function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
 
 export function openTabMenu(id: string, x: number, y: number) {
   menuTarget = id;
-  void commands.tabMenuPopup(id, x, y, tabMenuContext(id));
+  menuRequest = { id, x, y, media: false, seq: (menuRequest?.seq ?? 0) + 1 };
 }
 
 /** What can be done about a tab's camera, microphone and sound, opened from
  *  its in-use indicator. */
 export function openMediaMenu(id: string, x: number, y: number) {
   menuTarget = id;
-  void commands.tabMenuPopup(id, x, y, tabMenuContext(id, true));
+  menuRequest = { id, x, y, media: true, seq: (menuRequest?.seq ?? 0) + 1 };
 }
+
+let chromeMenuReq = $state<{
+  x: number;
+  y: number;
+  page: boolean;
+  canSplit: boolean;
+  seq: number;
+} | null>(null);
+
+export const chromeMenuRequest = () => chromeMenuReq;
 
 /** The browser interface's own menu; `page` says a web page is in front. */
 export function openChromeMenu(x: number, y: number, page: boolean) {
-  void commands.chromeMenuPopup(x, y, page, canSplitActive());
+  chromeMenuReq = {
+    x,
+    y,
+    page,
+    canSplit: canSplitActive(),
+    seq: (chromeMenuReq?.seq ?? 0) + 1,
+  };
 }
 
 export function copyMenuTargetLink(): Promise<boolean> {

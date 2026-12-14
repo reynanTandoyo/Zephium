@@ -543,8 +543,11 @@ impl Reply {
     ) -> Result<zephium_core::work::model::WorkModelOutcome, End> {
         let (sender, mut receiver) = mpsc::unbounded_channel::<Option<String>>();
         let events = move |event: WorkModelEvent| {
+            // An empty text event is a provider's sign of life (the Claude
+            // Code app thinking or writing partial output, T-937): it resets
+            // the idle timer and adds nothing to the answer.
             let chunk = match event {
-                WorkModelEvent::Text(chunk) if chunk.is_empty() => return,
+                WorkModelEvent::Text(chunk) if chunk.is_empty() => None,
                 WorkModelEvent::Text(chunk) => Some(chunk),
                 _ => None,
             };

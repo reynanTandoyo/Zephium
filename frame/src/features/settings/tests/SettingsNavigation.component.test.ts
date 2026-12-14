@@ -40,14 +40,28 @@ test("the navigation lists the groups and has no account or identity card", asyn
     (heading) => heading.textContent,
   );
   expect(groups).toEqual(["App", "Browser", "AI", "Work", "Mail", "Calendar", "Tools"]);
-  // Features sits on top, without a heading of its own.
-  const first = screen.container.querySelector(".settings-nav-item");
-  expect(first?.textContent).toBe("Features");
-  expect(first?.closest(".settings-nav-group")?.querySelector("h2")).toBeNull();
+  // Profiles leads the list and Features follows it; neither has a heading of its own.
+  const [profiles, features] = [...screen.container.querySelectorAll(".settings-nav-group")];
+  expect(profiles?.querySelector(".settings-nav-item")?.textContent).toBe("Profiles");
+  expect(profiles?.querySelector("h2")).toBeNull();
+  expect(features?.querySelector(".settings-nav-item")?.textContent).toBe("Features");
+  expect(features?.querySelector("h2")).toBeNull();
   expect(screen.container.textContent).not.toContain("Plugins");
   expect(screen.container.querySelector(".identity-slot")).toBeNull();
   expect(screen.getByRole("button", { name: /^Sign in/u }).elements()).toHaveLength(0);
   expect(screen.container.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  await screen.unmount();
+});
+
+test("Profiles, at the top of the list, opens its page", async () => {
+  await page.viewport(400, 900);
+  settings.select("general");
+  const screen = await render(SettingsNavigation);
+  const profiles = screen.getByRole("button", { name: "Profiles" }).element() as HTMLElement;
+  profiles.click();
+  flushSync();
+  expect(settings.section()).toBe("profiles");
+  expect(profiles.getAttribute("aria-current")).toBe("page");
   await screen.unmount();
 });
 
@@ -60,6 +74,8 @@ const entries = (root: HTMLElement) =>
   }));
 // The pages that are always there, under Features; Accounts joins them while Mail or Calendar is on.
 const FEATURES = ["Features", "Notifications", "Permissions"];
+const MAIL = ["Mailboxes", "Reading and sending", "Rules", "Contacts", "Encryption"];
+const CALENDAR = ["Calendars", "Time zones and hours", "Reminders and invitations", "Meetings"];
 const flip = (feature: string, on: boolean) => {
   emitNativeEvent("uiCommand", `preference.${feature}.enabled=${on}`);
   flushSync();
@@ -83,9 +99,12 @@ test("each feature's pages come and go with its switch, the frame staying put", 
   const before = frame();
   const labels = (heading: string) =>
     entries(root).find((group) => group.heading === heading)?.items;
+  // The unlabelled group that holds Features (Profiles is an unlabelled group too).
+  const featureLabels = () =>
+    entries(root).find((group) => group.items.includes("Features"))?.items;
 
   // Accounts is the one list for Mail and Calendar: it sits under Features while either is on.
-  expect(labels(null as never)).toEqual([...FEATURES, "Accounts"]);
+  expect(featureLabels()).toEqual([...FEATURES, "Accounts"]);
   expect(labels("AI")).toEqual(["Models", "Skills", "Memory", "Site access"]);
   expect(labels("Work")).toEqual(["Work", "Connections"]);
   expect(labels("Tools")).toEqual(["Time & focus"]);
@@ -104,6 +123,7 @@ test("each feature's pages come and go with its switch, the frame staying put", 
   await expect.poll(() => labels("Tools")).toBeUndefined();
   expect(entries(root).map((group) => group.heading)).toEqual([
     null,
+    null,
     "App",
     "Browser",
     "AI",
@@ -115,25 +135,25 @@ test("each feature's pages come and go with its switch, the frame staying put", 
   flip("ai", false);
   await expect
     .poll(() => entries(root).map((group) => group.heading))
-    .toEqual([null, "App", "Browser", "Mail", "Calendar"]);
-  expect(labels("Mail")).toEqual(["Mail"]);
-  expect(labels("Calendar")).toEqual(["Calendar"]);
+    .toEqual([null, null, "App", "Browser", "Mail", "Calendar"]);
+  expect(labels("Mail")).toEqual(MAIL);
+  expect(labels("Calendar")).toEqual(CALENDAR);
   expect(frame()).toEqual(before);
 
   flip("mail", false);
   await expect.poll(() => labels("Mail")).toBeUndefined();
-  expect(labels("Calendar")).toEqual(["Calendar"]);
+  expect(labels("Calendar")).toEqual(CALENDAR);
   // Calendar alone keeps the accounts list.
-  expect(labels(null as never)).toEqual([...FEATURES, "Accounts"]);
+  expect(featureLabels()).toEqual([...FEATURES, "Accounts"]);
   flip("calendar", false);
   await expect
     .poll(() => entries(root).map((group) => group.heading))
-    .toEqual([null, "App", "Browser"]);
-  expect(labels(null as never)).toEqual(FEATURES);
+    .toEqual([null, null, "App", "Browser"]);
+  expect(featureLabels()).toEqual(FEATURES);
   expect(frame()).toEqual(before);
   flip("mail", true);
-  await expect.poll(() => labels("Mail")).toEqual(["Mail"]);
-  expect(labels(null as never)).toEqual([...FEATURES, "Accounts"]);
+  await expect.poll(() => labels("Mail")).toEqual(MAIL);
+  expect(featureLabels()).toEqual([...FEATURES, "Accounts"]);
   expect(frame()).toEqual(before);
   await screen.unmount();
 });

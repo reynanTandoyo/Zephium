@@ -28,7 +28,8 @@ fn after(args: &[String], flag: &str) -> Option<String> {
 /// prints unreadable and unrelated partial lines first; `stream_mismatch`
 /// streams a draft that is not a prefix of the final answer;
 /// `stream_text_envelope` and `stream_text_only` write the answer JSON as a
-/// text block (then, for the first, as the tool call too).
+/// text block (then, for the first, as the tool call too); `stream_thinking`
+/// first thinks silently: only thinking frames, a pause between them (T-937).
 fn stream_lines(mode: &str, answer: &serde_json::Value) {
     let delta = |partial: &str| {
         serde_json::json!({"type": "stream_event", "event": {
@@ -41,6 +42,25 @@ fn stream_lines(mode: &str, answer: &serde_json::Value) {
         "{}",
         serde_json::json!({"type": "system", "subtype": "init", "session_id": "fake"})
     );
+    if mode == "stream_thinking" {
+        println!(
+            "{}",
+            serde_json::json!({"type": "stream_event", "event": {
+                "type": "content_block_start", "index": 0,
+                "content_block": {"type": "thinking"},
+            }})
+        );
+        for _ in 0..5 {
+            println!(
+                "{}",
+                serde_json::json!({"type": "stream_event", "event": {
+                    "type": "content_block_delta", "index": 0,
+                    "delta": {"type": "thinking_delta", "thinking": "hmm"},
+                }})
+            );
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        }
+    }
     if mode == "stream_garbage" {
         println!("this is not json");
         println!("{{\"type\":\"stream_event\",\"event\":");
@@ -162,6 +182,31 @@ fn main() {
         input.clone()
     };
     let schema = after(&args, "--json-schema").unwrap_or_default();
+    if prompt.contains("FAKE_NATIVE") && !agy {
+        // T-935: a model that calls an offered tool as its own. Claude Code
+        // answers "No such tool", and the model would only go on from there.
+        println!(
+            "{}",
+            serde_json::json!({"type": "assistant", "message": {"content": [
+                {"type": "text", "text": "I'll look first."}]}})
+        );
+        println!(
+            "{}",
+            serde_json::json!({"type": "assistant", "message": {
+                "content": [{"type": "tool_use", "id": "toolu_1", "name": first_tool(&schema),
+                    "input": {"q": "native"}}],
+                "usage": {"input_tokens": 3, "cache_read_input_tokens": 20, "output_tokens": 5},
+            }})
+        );
+        println!(
+            "{}",
+            serde_json::json!({"type": "user", "message": {"content": [{
+                "type": "tool_result", "is_error": true, "tool_use_id": "toolu_1",
+                "content": "<tool_use_error>Error: No such tool available</tool_use_error>",
+            }]}})
+        );
+        std::thread::sleep(std::time::Duration::from_secs(30));
+    }
     let structured = if prompt.contains("FAKE_CALL") {
         serde_json::json!({"text": "Calling.", "calls": [{"name": first_tool(&schema), "arguments": {"q": "fake"}}]})
     } else if prompt.contains("FAKE_BADARGS") {

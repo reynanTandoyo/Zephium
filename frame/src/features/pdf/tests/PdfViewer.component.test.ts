@@ -233,7 +233,12 @@ describe("finding in a PDF (T-814)", () => {
     await expect.poll(() => document.querySelectorAll(".mark.selected").length).toBeGreaterThan(0);
     // T-819: the marks are a clear highlighter, not a faint theme tint.
     for (const mark of document.querySelectorAll(".mark")) {
-      const alpha = Number(/\/\s*([\d.]+)|,\s*([\d.]+)\)$/u.exec(getComputedStyle(mark).backgroundColor)?.slice(1).find(Boolean));
+      const alpha = Number(
+        /\/\s*([\d.]+)|,\s*([\d.]+)\)$/u
+          .exec(getComputedStyle(mark).backgroundColor)
+          ?.slice(1)
+          .find(Boolean),
+      );
       expect(alpha).toBeGreaterThanOrEqual(0.5);
     }
     await userEvent.keyboard("{Enter}");

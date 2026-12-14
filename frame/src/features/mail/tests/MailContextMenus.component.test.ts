@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
-import { disposeAllMailStores, folderFold } from "$domain/mail";
+import { remembered } from "$domain/remembered";
+import { disposeAllMailStores } from "$domain/mail";
 import { askRequest } from "$domain/ai";
 import type { MailFolderV1, WorkAiAppV1 } from "$shared/ipc/bindings";
 import * as m from "$shared/i18n/messages";
@@ -34,6 +35,7 @@ const native = vi.hoisted(() => ({
   markRead: vi.fn(),
   sync: vi.fn(),
   removeAccount: vi.fn(),
+  updateAccount: vi.fn(),
   create: vi.fn(),
   rename: vi.fn(),
   impact: vi.fn(),
@@ -59,6 +61,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailMarkFolderRead: native.markRead,
     mailSync: native.sync,
     mailRemoveAccount: native.removeAccount,
+    mailUpdateAccount: native.updateAccount,
     mailCreateFolder: native.create,
     mailRenameFolder: native.rename,
     mailFolderDeleteImpact: native.impact,
@@ -74,8 +77,8 @@ vi.mock("$shared/ipc/bindings", async () => {
 
 afterEach(async () => {
   disposeAllMailStores();
-  folderFold.collapsed.clear();
-  folderFold.labelsOpen.clear();
+  remembered.remove("zephium.mail.folders.v1");
+  remembered.remove("zephium.mail.labels.v1");
   for (const mock of Object.values(native)) mock.mockReset();
   aiState.apps = [];
   aiState.settings = {};
@@ -101,8 +104,8 @@ const rows = () => [...document.querySelectorAll<HTMLElement>("button.row")];
 const rowEl = (uid: number) =>
   rows().find((row) => row.querySelector(".subject")?.textContent?.trim() === `Subject ${uid}`)!;
 const chosenSubjects = () =>
-  [...document.querySelectorAll<HTMLElement>('li[aria-selected="true"] .subject')].map((el) =>
-    el.textContent?.trim(),
+  [...document.querySelectorAll<HTMLElement>('li[aria-selected="true"] .subject')].map(
+    (el) => el.getAttribute("aria-label") || el.textContent?.trim(),
   );
 // The menu is named in the interface language, so the name is read when it is asked for.
 const menu = () => page.getByRole("menu", { name: m.mail_actions() });
@@ -158,6 +161,7 @@ test("a right click on a row chooses only that row and opens the message menu, a
 
   await openMenuOn(2);
   expect(chosenSubjects()).toEqual(["Subject 2"]);
+  expect(document.querySelectorAll(".ui-menu-actions .ui-menu-action")).toHaveLength(5);
   expect(frameRects()).toEqual(before);
 
   await userEvent.keyboard("{Escape}");
@@ -458,8 +462,8 @@ const folderEl = (name: string) =>
   )!;
 const folderMenu = (name: string) => page.getByRole("menu", { name });
 const menuLabels = () =>
-  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((el) =>
-    el.textContent?.trim(),
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
+    (el) => el.getAttribute("aria-label") || el.textContent?.trim(),
   );
 const openLabels = () => page.getByRole("button", { name: m.mail_labels_group() }).click();
 const promptField = () => page.getByLabelText(m.mail_folder_prompt_name(), { exact: true });
@@ -477,8 +481,8 @@ test("a user folder's menu offers the folder actions; a system folder's menu lea
     "Mark all as read",
     "Check for new mail",
     "New folder",
-    "New subfolder",
     "Rename",
+    "New subfolder",
     "Move",
     "Delete folder",
   ]);
@@ -756,18 +760,39 @@ test("the account menu offers rename, colour, refresh, collapse, settings and re
 
   rightClick(accountHeader());
   await expect.element(accountMenu("Work")).toBeVisible();
-  // DEC-046 put rename and colour first.
+  // Quick actions on top; DEC-046 puts rename and colour first in the list.
   expect(menuLabels()).toEqual([
+    "Check for new mail",
+    "Account settings",
     "Rename account",
     "Account colour",
-    "Check for new mail",
     "Collapse Work",
     "Filter rules",
-    "Account settings",
     "Remove account",
   ]);
   await userEvent.keyboard("{Escape}");
   await expect.element(accountMenu("Work")).not.toBeInTheDocument();
+});
+
+test("Account colour offers the named palette and saves the chosen swatch (T-915)", async () => {
+  withMail(message(1));
+  native.updateAccount.mockImplementation(async (update: { colour: string }) =>
+    ok({ ...account, colour: update.colour }),
+  );
+  render(MailPage);
+  await expect.element(page.getByRole("button", { name: /Subject 1\b/u })).toBeVisible();
+
+  rightClick(accountHeader());
+  await item("Account colour").click();
+  const swatches = page.getByRole("group", { name: "Account colour" });
+  await expect.element(swatches.getByRole("button", { name: "Tomato", exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Custom colour…" })).toBeVisible();
+  await swatches.getByRole("button", { name: "Sage", exact: true }).click();
+  await vi.waitFor(() =>
+    expect(native.updateAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ id: account.id, colour: "#33b679" }),
+    ),
+  );
 });
 
 test("Collapse hides the account's folders, Expand shows them again, and the header keeps its place", async () => {

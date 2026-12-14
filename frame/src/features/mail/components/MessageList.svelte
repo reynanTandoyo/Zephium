@@ -7,6 +7,7 @@
   import { untrack } from "svelte";
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
+  import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
   import FolderAddIcon from "@hugeicons/core-free-icons/FolderAddIcon";
   import * as m from "$shared/i18n/messages";
   import {
@@ -24,7 +25,12 @@
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
-  import { ContextMenu, contextMenuTrigger, type MenuEntry } from "$shared/ui/Menu";
+  import {
+    ContextMenu,
+    contextMenuTrigger,
+    type MenuAction,
+    type MenuEntry,
+  } from "$shared/ui/Menu";
   import { messageMenu } from "../lib/menus";
   import { folderLabel, formatWhen, reasonText } from "../lib/text";
 
@@ -247,11 +253,12 @@
   // row that is not chosen becomes the only chosen one first, so the menu acts
   // on the rows it shows. The rows are kept when it opens, not read on choice.
   let menu = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let menuActions = $state.raw<MenuAction[]>([]);
   let menuEntries = $state.raw<MenuEntry[]>([]);
   let menuRows: MailRow[] = [];
 
   /** The message menu for the chosen rows; Move and Copy open their folders as submenus. */
-  function entriesFor(): MenuEntry[] {
+  function menuFor(): { actions: MenuAction[]; entries: MenuEntry[] } {
     const chosen = store.selectedRows();
     const lead = chosen[0];
     const sameAccount = chosen.every((row) => row.account === lead?.account);
@@ -263,8 +270,9 @@
           kind: "item",
           id: `${prefix}${folder.path}`,
           label: folderLabel(folder),
+          icon: Folder01Icon,
         }));
-    return messageMenu({
+    const built = messageMenu({
       count: store.selected.size,
       flagged: lead?.message.flags.flagged ?? false,
       seen: lead?.message.flags.seen ?? true,
@@ -272,22 +280,26 @@
       ai: aiRows,
       calendar: preferences.value("calendar.enabled") !== "false",
       tasks: taskRows,
-    }).map((entry): MenuEntry => {
-      if (entry.kind !== "item" || !lead) return entry;
-      if (entry.id === "message.move") {
-        const targets = folderItems(lead.account, "message.move:", lead.folder);
-        return targets.length
-          ? { kind: "submenu", label: entry.label, entries: targets }
-          : { ...entry, disabled: true };
-      }
-      if (entry.id === "message.copy" && !entry.disabled) {
-        const targets = folderItems(lead.account, "message.copy:", null);
-        return targets.length
-          ? { kind: "submenu", label: entry.label, entries: targets }
-          : { ...entry, disabled: true };
-      }
-      return entry;
     });
+    return {
+      actions: built.actions,
+      entries: built.entries.map((entry): MenuEntry => {
+        if (entry.kind !== "item" || !lead) return entry;
+        if (entry.id === "message.move") {
+          const targets = folderItems(lead.account, "message.move:", lead.folder);
+          return targets.length
+            ? { kind: "submenu", label: entry.label, icon: entry.icon, entries: targets }
+            : { ...entry, disabled: true };
+        }
+        if (entry.id === "message.copy" && !entry.disabled) {
+          const targets = folderItems(lead.account, "message.copy:", null);
+          return targets.length
+            ? { kind: "submenu", label: entry.label, icon: entry.icon, entries: targets }
+            : { ...entry, disabled: true };
+        }
+        return entry;
+      }),
+    };
   }
 
   // An entry that moves focus itself (a reply draft, the source view) must keep it:
@@ -303,7 +315,9 @@
   function openMenu(event: MouseEvent | KeyboardEvent, thread: MailThread) {
     if (!store.selected.has(thread.key)) store.selectOnly(thread);
     menuRows = store.selectedRows();
-    menuEntries = entriesFor();
+    const built = menuFor();
+    menuActions = built.actions;
+    menuEntries = built.entries;
     menuKeepsFocus = false;
     menu?.open(event);
   }
@@ -449,6 +463,7 @@
     <ContextMenu
       bind:this={menu}
       label={m.mail_actions()}
+      actions={menuActions}
       entries={menuEntries}
       returnFocus={() => !menuKeepsFocus}
       onselect={menuChose}

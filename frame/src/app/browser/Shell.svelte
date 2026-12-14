@@ -25,7 +25,7 @@
   import { loadWebExtensionManager, StoreInstallRail } from "$features/webext";
   import { sidebarTree } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
-  import { TabList } from "$features/tabs";
+  import { TabList, loadTabMenu } from "$features/tabs";
   import { TabRail } from "$features/tabs";
   import { loadNavigationError, loadTabCapacityState } from "$features/tabs";
   import { selectionGlide } from "$features/tabs";
@@ -56,11 +56,13 @@
   import { loadCalendarPage } from "$features/calendar";
   import { loadMailPage } from "$features/mail";
   import { loadFocusCover, loadTimePage } from "$features/time";
+  import { loadResourcesPage } from "$features/resources";
   import { focus } from "$domain/time";
   import { loadNewTabSearch } from "$features/search";
   import { loadNewTab } from "$features/newtab";
   import {
     CallReturn,
+    loadChromeMenu,
     ModeTabs,
     PrivateBar,
     PrivateReturn,
@@ -72,6 +74,7 @@
   import { IS_WINDOWS } from "$shared/platform";
   import { CAPTION_HEIGHT } from "$shared/lib/caption";
   import { installChromeMenu } from "$shared/lib/chrome-menu";
+  import { installMenuFloat } from "./menu-float";
   import { tabs } from "$domain/tabs";
   /** The new tab field's menu, kept out of the graph the launcher shares. */
   const loadMenu = () => import("$shared/ui/Menu");
@@ -124,6 +127,7 @@
     const id = window.setTimeout(warm, 1500);
     return () => window.clearTimeout(id);
   });
+  onMount(installMenuFloat);
   onMount(() =>
     installChromeMenu((event) => {
       if (!(event.target instanceof Element) || !event.target.closest(".browser-sidebar")) return;
@@ -527,13 +531,15 @@
            new list settles in where the old one was. -->
       {#key mode}<div class="sidebar-mode-body" data-arriving={modeSwitched}>
           {#if compact}
+            <!-- Mail, Calendar and Work keep the spaces at the head of their
+                 rail, and its button can fold the tab icons away (T-821). -->
             <TabRail
               entries={besideRail && !inMode ? railCurrent : railTabs}
               closable={railClosable}
               onSelect={selectTab}
               switcher={besideRail && !inMode ? openSwitcher : undefined}
-              spaces={!inMode}
               roomy={besideRail || inMode}
+              foldable={inMode}
             />
           {:else}
             <!--
@@ -608,7 +614,7 @@
           />{/if}<PrivateReturn compact /><UpdateNotice
           view="glyph"
           onabout={openAbout}
-        />{#if inMode}<CallReturn />{/if}<Dock compact roomy={besideRail}>
+        />{#if inMode}<CallReturn />{/if}<Dock compact roomy={besideRail} foldable={inMode}>
           {#snippet pins()}<PinnedExtensions compact />{/snippet}
           {#snippet sites()}<EssentialsRail
               entries={railEssentials}
@@ -854,6 +860,14 @@
                     retryLabel={m.surface_retry()}
                     >{#snippet children(View)}<View />{/snippet}</LazyView
                   >{/key}
+              {:else if browserPage.currentPage() === "resources"}
+                <LazyView
+                  loader={loadResourcesPage}
+                  loadingLabel={m.surface_loading()}
+                  failureLabel={m.surface_render_failed()}
+                  retryLabel={m.surface_retry()}
+                  >{#snippet children(View)}<View />{/snippet}</LazyView
+                >
               {:else if browserPage.currentPage() === "ask"}
                 {#key tabs.profile()?.id}<LazyView
                     loader={loadAssistPage}
@@ -906,6 +920,16 @@
   </div>
 </div>
 {#if ClearSiteData}<ClearSiteData />{/if}
+{#if tabs.tabMenuRequest()}
+  {#await loadTabMenu() then { default: TabMenu }}
+    <TabMenu />
+  {/await}
+{/if}
+{#if tabs.chromeMenuRequest()}
+  {#await loadChromeMenu() then { default: ChromeMenu }}
+    <ChromeMenu />
+  {/await}
+{/if}
 
 <style>
   .stage-column {

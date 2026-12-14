@@ -2,16 +2,33 @@
   import { onDestroy } from "svelte";
   import "./space-hue.css";
   import * as m from "$shared/i18n/messages";
-  import { Add01Icon, Layers01Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
+  import {
+    Add01Icon,
+    Layers01Icon,
+    PencilEdit02Icon,
+    ViewIcon,
+    ViewOffIcon,
+  } from "@hugeicons/core-free-icons";
   import type { SpaceView } from "$shared/ipc/bindings";
   import { tabs } from "$domain/tabs";
   import Disclosure from "$shared/ui/Disclosure";
   import Icon from "$shared/ui/Icon";
   import SpaceGlyph from "./SpaceGlyph.svelte";
   import { spaceKeys } from "../lib/space-keys";
+  import { firstGrapheme } from "../lib/space-look";
   import * as requests from "../lib/space-requests.svelte";
+  import { railTabsFold } from "../lib/rail-tabs-fold.svelte";
 
-  let { active, roomy = false }: { active: SpaceView; roomy?: boolean } = $props();
+  let {
+    active,
+    roomy = false,
+    foldable = false,
+  }: {
+    active: SpaceView;
+    roomy?: boolean;
+    /** Mail, Calendar and Work: the stack also folds the rail's tab icons (T-821). */
+    foldable?: boolean;
+  } = $props();
   const spaces = $derived(tabs.spaces());
 
   // Holding Control names the key of every row in place of its mark.
@@ -70,7 +87,7 @@
           color={space.color}
           size={18}
         />{:else}<span class="rail-space-initial" data-space-hue={space.color} aria-hidden="true"
-          >{[...space.name][0] ?? ""}</span
+          >{firstGrapheme(space.name)}</span
         >{/if}
       {#if roomy}<span class="rail-space-name">{space.name}</span>{#if keys}<span
             class="rail-space-keys">{keys}</span
@@ -102,6 +119,22 @@
     <Icon icon={PencilEdit02Icon} size={15} />
     {#if roomy}<span class="rail-space-name">{m.space_edit_label({ name: active.name })}</span>{/if}
   </button>
+  {#if foldable}
+    {@const label = railTabsFold.folded ? m.rail_tabs_show() : m.rail_tabs_hide()}
+    <div class="rail-space-rule" role="separator"></div>
+    <button
+      type="button"
+      role="menuitem"
+      class="ui-menu-item rail-space"
+      style:--step={spaces.length + 2}
+      title={label}
+      aria-label={label}
+      onclick={() => railTabsFold.toggle()}
+    >
+      <Icon icon={railTabsFold.folded ? ViewIcon : ViewOffIcon} size={15} />
+      {#if roomy}<span class="rail-space-name">{label}</span>{/if}
+    </button>
+  {/if}
 </Disclosure>
 
 <style>
@@ -213,5 +246,10 @@
     :global(.rail-space-stack[data-open="true"]) .rail-space {
       animation: none;
     }
+  }
+
+  /* The in-app switch asks for the same on a system that leaves motion on. */
+  :global(:root[data-reduce-motion="true"] .rail-space-stack[data-open="true"]) .rail-space {
+    animation: none;
   }
 </style>

@@ -74,6 +74,7 @@ test("the rail at rest", async () => {
     "Notes",
     "Tasks",
     "Time",
+    "Resources",
     "History",
     "Downloads",
     "Bookmarks",

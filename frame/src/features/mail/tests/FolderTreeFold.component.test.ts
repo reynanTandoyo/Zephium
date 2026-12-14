@@ -2,6 +2,7 @@ import "$styles/global.css";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
+import { remembered } from "$domain/remembered";
 import { folderFold, MailStore } from "$domain/mail";
 import * as m from "$shared/i18n/messages";
 import type { MailAccountV1, MailFolderV1 } from "$shared/ipc/bindings";
@@ -24,6 +25,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 });
 
 const FOLD_KEY = "zephium.mail.folders.v1";
+const LABELS_KEY = "zephium.mail.labels.v1";
 
 const second: MailAccountV1 = {
   ...account,
@@ -68,13 +70,8 @@ async function mount(store: MailStore) {
 }
 
 function resetFold() {
-  folderFold.collapsed.clear();
-  folderFold.labelsOpen.clear();
-  try {
-    localStorage.removeItem(FOLD_KEY);
-  } catch {
-    // No storage: nothing to clear.
-  }
+  remembered.remove(FOLD_KEY);
+  remembered.remove(LABELS_KEY);
 }
 
 beforeEach(async () => {
@@ -144,9 +141,7 @@ test("the fold is saved and comes back after a remount", async () => {
   await frame();
   first.toggles()[1]!.click();
   await frame();
-  expect(JSON.parse(localStorage.getItem(FOLD_KEY) ?? "{}")).toMatchObject({
-    collapsed: ["acc-2"],
-  });
+  expect(JSON.parse(remembered.get(FOLD_KEY) ?? "[]")).toEqual(["acc-2"]);
   await first.screen.unmount();
 
   const again = await mount(store);

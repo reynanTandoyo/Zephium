@@ -227,7 +227,11 @@ export const commands = {
 	account: string,
 	folder: string,
 	uid: number,
-	/**  The calendar part, as for `mail_invitation_bytes`. */
+	/**
+	 *  The calendar part, as for `mail_invitation_bytes`. The signature
+	 *  check does not use it: the server's part numbers (BODYSTRUCTURE) are
+	 *  not this parser's, so every signed calendar part is compared instead.
+	 */
 	part: number,
 } | null) => typedError<CalendarInvitationV1, CalendarError>(__TAURI_INVOKE("calendar_invitation_parse", { bytesB64, ownAddresses, fromAddresses, message })),
 	/**
@@ -878,6 +882,11 @@ export const commands = {
 	 *  are native views above chrome, so they leave the screen while it shows.
 	 */
 	chromeModal: (open: boolean) => __TAURI_INVOKE<void>("chrome_modal", { open }),
+	/**
+	 *  The rectangles of the frame's open context menu and submenu, or none once
+	 *  it closed. Main chrome only; the shell sanitizes them again.
+	 */
+	chromeMenuFloat: (rects: MenuFloatRect[]) => __TAURI_INVOKE<void>("chrome_menu_float", { rects }),
 	tabSetMuted: (id: string, muted: boolean) => __TAURI_INVOKE<OperationAdmission>("tab_set_muted", { id, muted }),
 	mediaPlayer: (id: string, action: MediaPlayerAction) => __TAURI_INVOKE<OperationAdmission>("media_player", { id, action }),
 	/**
@@ -954,6 +963,12 @@ export const commands = {
 	text: string,
 	truncated: boolean,
 } | null>("pdf_extract_text", { documentId }),
+	resourcesSample: () => __TAURI_INVOKE<ResourcesResponse>("resources_sample"),
+	/**
+	 *  Ends the measuring: the sampler is dropped, which closes its counter
+	 *  query and forgets the processor times.
+	 */
+	resourcesStop: () => __TAURI_INVOKE<void>("resources_stop"),
 	profilesDelete: (profile: string) => __TAURI_INVOKE<OperationAdmission>("profiles_delete", { profile }),
 	profilesGet: () => typedError<{
 	current: string | null,
@@ -1061,6 +1076,7 @@ export const commands = {
 	menuPopup: (x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("menu_popup", { x, y }),
 	addMenuPopup: (x: number | null, y: number | null, canSplit: boolean) => __TAURI_INVOKE<boolean>("add_menu_popup", { x, y, canSplit }),
 	tabMenuPopup: (id: string, x: number | null, y: number | null, context: TabMenuContext) => __TAURI_INVOKE<boolean>("tab_menu_popup", { id, x, y, context }),
+	tabMenuRun: (id: string, action: string, capture: string | null) => __TAURI_INVOKE<OperationAdmission>("tab_menu_run", { id, action, capture }),
 	bookmarkMenuPopup: (x: number | null, y: number | null, folder: boolean) => __TAURI_INVOKE<boolean>("bookmark_menu_popup", { x, y, folder }),
 	profileMenuPopup: (x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("profile_menu_popup", { x, y }),
 	sidebarMenuPopup: (x: number | null, y: number | null, siteProtected: boolean | null, canHide: boolean, canClearData: boolean, extensions: SidebarMenuExtension[], manageExtensions: boolean) => __TAURI_INVOKE<boolean>("sidebar_menu_popup", { x, y, siteProtected, canHide, canClearData, extensions, manageExtensions }),
@@ -1845,7 +1861,11 @@ export type CalendarInvitationMessageV1 = {
 	account: string,
 	folder: string,
 	uid: number,
-	/**  The calendar part, as for `mail_invitation_bytes`. */
+	/**
+	 *  The calendar part, as for `mail_invitation_bytes`. The signature
+	 *  check does not use it: the server's part numbers (BODYSTRUCTURE) are
+	 *  not this parser's, so every signed calendar part is compared instead.
+	 */
 	part: number,
 };
 
@@ -3358,7 +3378,7 @@ export type MediaPlayerAction = { kind: "play" } | { kind: "pause" } | { kind: "
 { kind: "next" } |
 /**  Brings the tab to front, in its own space. */
 { kind: "show" } |
-/**  Closes the player until the tab plays something else. */
+/**  Pauses what plays and hides the player until its tab is brought to the front or plays again (T-829). */
 { kind: "close" };
 
 export type MediaPlayerChanged = MediaPlayerView | null;
@@ -3374,6 +3394,8 @@ export type MediaPlayerView = {
 	/**  The page's artist, else the site. */
 	artist: string,
 	icon: IconRef | null,
+	/**  Fork (T-826): the page's cover art as a fixed 64x64 RGBA raster, base64; absent while none is held (the site icon stands in). */
+	cover: string | null,
 	/**  Seconds; absent while unknown and for a live stream. */
 	duration: number | null,
 	/**
@@ -3392,6 +3414,14 @@ export type MediaPlayerView = {
 	can_next: boolean,
 	muted: boolean,
 	can_mute: boolean,
+};
+
+/**  One open menu surface in the frame's window coordinates. */
+export type MenuFloatRect = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
 };
 
 export type MiniChanged = MiniView;
@@ -4614,6 +4644,25 @@ export type ResourceDraft_Serialize = {
 
 export type ResourceError = "invalid" | "not_found" | "conflict" | "capacity" | "unavailable" | "outcome_unknown";
 
+export type ResourceGroupKind =
+/**  Zephium's own process. */
+"app" |
+/**  The window's own web views: sidebar, Mail, Calendar. */
+"interface" |
+/**  The web engine's browser processes. */
+"browser" | "gpu" | "utility" |
+/**  Renderers that host no tab: extensions and background pages. */
+"background" | "tab";
+
+export type ResourceGroupView = {
+	kind: ResourceGroupKind,
+	/**  Set for `Tab` groups. */
+	tab_id: string | null,
+	title: string | null,
+	processes: number,
+	usage: ResourceUse,
+};
+
 export type ResourceId = string;
 
 export type ResourceIntent = ResourceIntent_Serialize | ResourceIntent_Deserialize;
@@ -4712,6 +4761,29 @@ export type ResourceSummary = {
 	context: TaskContext | null,
 	sort_key: string | null,
 	work: string | null,
+};
+
+/**
+ *  What a process, or a group of them, uses. `None` means not read, never
+ *  zero.
+ */
+export type ResourceUse = {
+	cpu_percent: number | null,
+	memory_bytes: number | null,
+	gpu_percent: number | null,
+	gpu_memory_bytes: number | null,
+};
+
+export type ResourcesResponse = { status: "ok"; view: ResourcesView } |
+/**  This system cannot measure yet (macOS). */
+{ status: "unsupported" } |
+/**  A sample is already running. */
+{ status: "busy" } | { status: "unavailable" };
+
+export type ResourcesView = {
+	total: ResourceUse,
+	groups: ResourceGroupView[],
+	gpu_available: boolean,
 };
 
 /**  The user's answer. */
@@ -5318,7 +5390,9 @@ export type TimeResponse = { kind: "report"; buckets: TimeBucketView[];
 /**  The same span just before, for comparison. */
 previous: TimeBucketView; sites: SiteTimeView[] } | { kind: "focus_days"; days: FocusDayView[] } | { kind: "error"; error: TimeError };
 
-export type ToolKind = "notes" | "tasks" | "ai" | "history" | "downloads" | "bookmarks" | "time";
+export type ToolKind = "notes" | "tasks" | "ai" | "history" | "downloads" | "bookmarks" | "time" |
+/**  Fork (T-837): Zephium's own CPU, memory and GPU use. */
+"resources";
 
 export type TriggerChange = { type: "applied"; trigger: LauncherTrigger } | { type: "rejected"; reason: Rejection; trigger: LauncherTrigger };
 

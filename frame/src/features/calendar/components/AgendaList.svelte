@@ -5,19 +5,24 @@
   import { onMount } from "svelte";
   import * as m from "$shared/i18n/messages";
   import EmptyState from "$shared/ui/EmptyState";
+  import { contextMenuTrigger } from "$shared/ui/Menu";
   import { agendaDays, dayKey, sameDay, type PlacedEvent } from "$domain/calendar";
   import { dayHeading, kindText, safeColor, timeLabel } from "../lib/format";
+  import type { CalendarContextTarget } from "../lib/menus";
 
   let {
     days,
     events,
     selected,
     onselect,
+    oncontext,
   }: {
     days: readonly Date[];
     events: readonly PlacedEvent[];
     selected: string | null;
     onselect: (event: PlacedEvent) => void;
+    /** Right-click or context menu key on an agenda row (T-905). */
+    oncontext?: (target: CalendarContextTarget, point: MouseEvent | KeyboardEvent) => void;
   } = $props();
 
   const groups = $derived(agendaDays(events, days));
@@ -45,6 +50,7 @@
                 class="row"
                 data-selected={selected === event.id || undefined}
                 style:--event-color={safeColor(event.occurrence.color)}
+                use:contextMenuTrigger={(e) => oncontext?.({ kind: "event", event }, e)}
                 onclick={() => onselect(event)}
               >
                 <span class="time">

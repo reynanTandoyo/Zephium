@@ -25,6 +25,13 @@ import {
   DashboardSquare02Icon,
   Notification01Icon,
   UserAccountIcon,
+  SlidersHorizontalIcon,
+  FilterIcon,
+  ContactBookIcon,
+  SquareLock02Icon,
+  Notification03Icon,
+  Video01Icon,
+  ColorsIcon,
 } from "@hugeicons/core-free-icons";
 /** Navigation order: groups in `groups` order, sections within a group as
  *  listed here. Ids are deep-link targets, so a rename changes titles only. */
@@ -42,6 +49,13 @@ const allSections = [
     title: m.section_appearance,
     description: m.section_appearance_description,
     icon: PaintBoardIcon,
+  },
+  {
+    id: "colours",
+    group: "app",
+    title: m.section_colours,
+    description: m.section_colours_description,
+    icon: ColorsIcon,
   },
   {
     id: "tabs",
@@ -87,7 +101,7 @@ const allSections = [
   },
   {
     id: "profiles",
-    group: "app",
+    group: "profiles",
     title: m.section_profiles,
     description: m.section_profiles_description,
     icon: UserMultiple02Icon,
@@ -130,16 +144,65 @@ const allSections = [
   {
     id: "mail",
     group: "mail",
-    title: m.section_mail,
-    description: m.section_mail_description,
+    title: m.section_mail_mailboxes,
+    description: m.section_mail_mailboxes_description,
     icon: Mail01Icon,
+  },
+  {
+    id: "mail-general",
+    group: "mail",
+    title: m.section_mail_general,
+    description: m.section_mail_general_description,
+    icon: SlidersHorizontalIcon,
+  },
+  {
+    id: "mail-rules",
+    group: "mail",
+    title: m.section_mail_rules,
+    description: m.section_mail_rules_description,
+    icon: FilterIcon,
+  },
+  {
+    id: "mail-contacts",
+    group: "mail",
+    title: m.section_mail_contacts,
+    description: m.section_mail_contacts_description,
+    icon: ContactBookIcon,
+  },
+  {
+    id: "mail-encryption",
+    group: "mail",
+    title: m.section_mail_encryption,
+    description: m.section_mail_encryption_description,
+    icon: SquareLock02Icon,
   },
   {
     id: "calendar",
     group: "calendar",
-    title: m.section_calendar,
-    description: m.section_calendar_description,
+    title: m.section_calendar_calendars,
+    description: m.section_calendar_calendars_description,
     icon: Calendar01Icon,
+  },
+  {
+    id: "calendar-time",
+    group: "calendar",
+    title: m.section_calendar_time,
+    description: m.section_calendar_time_description,
+    icon: Clock01Icon,
+  },
+  {
+    id: "calendar-reminders",
+    group: "calendar",
+    title: m.section_calendar_reminders,
+    description: m.section_calendar_reminders_description,
+    icon: Notification03Icon,
+  },
+  {
+    id: "calendar-meetings",
+    group: "calendar",
+    title: m.section_calendar_meetings,
+    description: m.section_calendar_meetings_description,
+    icon: Video01Icon,
   },
   {
     id: "mcp",
@@ -207,7 +270,14 @@ const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
   work: () => preferences.enabled("work"),
   mcp: () => preferences.enabled("work"),
   mail: () => preferences.enabled("mail"),
+  "mail-general": () => preferences.enabled("mail"),
+  "mail-rules": () => preferences.enabled("mail"),
+  "mail-contacts": () => preferences.enabled("mail"),
+  "mail-encryption": () => preferences.enabled("mail"),
   calendar: () => preferences.enabled("calendar"),
+  "calendar-time": () => preferences.enabled("calendar"),
+  "calendar-reminders": () => preferences.enabled("calendar"),
+  "calendar-meetings": () => preferences.enabled("calendar"),
   // One list for both, so it stays while either one is switched on (T-234).
   accounts: () => preferences.enabled("mail") || preferences.enabled("calendar"),
   focus: () => preferences.enabled("time"),
@@ -228,9 +298,11 @@ export const effectiveSection = (wanted: SettingsSection) => {
     offered[0]!
   );
 };
-/** Groups in navigation order. Features has no heading: it sits on top,
- *  followed by App-level settings and then Browser-specific settings (T-251). */
+/** Groups in navigation order. Profiles leads the list (T-823), then Features,
+ *  both without a heading, followed by App-level settings and then
+ *  Browser-specific settings (T-251). */
 export const groups = [
+  { id: "profiles", label: null },
   { id: "features", label: null },
   { id: "app", label: m.settings_application },
   { id: "browser", label: m.settings_browser },

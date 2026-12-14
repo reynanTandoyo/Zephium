@@ -35,6 +35,9 @@ vi.mock("$shared/ipc/bindings", async (original) => {
     settingGet: null,
     settingSet: { accepted: true, operation_id: null },
     noteCall: { profile: "profile", response: { kind: "error", error: "unavailable" } },
+    // Resources only answers that this host cannot measure; the page's own tests feed numbers.
+    resourcesSample: { status: "unsupported" },
+    resourcesStop: undefined,
     workModels: models({ apps: { claude_code: "ready" }, lead: "claude-code/sonnet" }),
     calendarAccounts: { status: "ok", data: [] },
     calendarCalendars: { status: "ok", data: [] },
@@ -145,6 +148,11 @@ test("all mode views, utility pages, and settings sections open cleanly without 
       { command: "browser.tasks", surface: "tasks", marker: ".stage-page button, .stage-page h1" },
       { command: "browser.notes", surface: "notes", marker: ".stage-page button, .stage-page h1" },
       { command: "browser.time", surface: "time", marker: ".stage-page button, .stage-page h1" },
+      {
+        command: "browser.resources",
+        surface: "resources",
+        marker: ".stage-page button, .stage-page h1",
+      },
       {
         command: "browser.extensions",
         surface: "extensions",

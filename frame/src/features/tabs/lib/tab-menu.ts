@@ -1,0 +1,185 @@
+import {
+  ArrowDown01Icon,
+  ArrowReloadHorizontalIcon,
+  BookmarkAdd01Icon,
+  Cancel01Icon,
+  CancelCircleIcon,
+  Clock01Icon,
+  Copy01Icon,
+  Delete02Icon,
+  Folder01Icon,
+  LayoutTwoColumnIcon,
+  Link01Icon,
+  MoveToIcon,
+  PinIcon,
+  PinOffIcon,
+  VideoOffIcon,
+  VolumeHighIcon,
+  VolumeMute01Icon,
+} from "@hugeicons/core-free-icons";
+import * as m from "$shared/i18n/messages";
+import type { SpaceView, TabMenuContext } from "$shared/ipc/bindings";
+import type { MenuAction, MenuEntry } from "$shared/ui/Menu";
+
+function stopCaptureLabel(ctx: TabMenuContext): string {
+  const { capture_camera: camera, capture_microphone: mic, media_only: mediaOnly } = ctx;
+  if (mediaOnly) {
+    if (camera && mic) return m.native_capture_stop_camera_and_microphone();
+    if (camera) return m.native_capture_stop_camera();
+    return m.native_capture_stop_microphone();
+  }
+  if (camera && mic) return m.native_stop_camera_and_microphone();
+  if (camera) return m.native_stop_camera();
+  return m.native_stop_microphone();
+}
+
+export function tabMenuActions(ctx: TabMenuContext): MenuAction[] {
+  if (ctx.media_only) return [];
+  return [
+    { id: "reload", label: m.native_refresh(), icon: ArrowReloadHorizontalIcon },
+    {
+      id: "duplicate",
+      label: m.native_duplicate_tab(),
+      icon: Copy01Icon,
+      disabled: !ctx.page,
+    },
+    {
+      id: "copyLink",
+      label: m.native_copy_link(),
+      icon: Link01Icon,
+      disabled: !ctx.page,
+    },
+    {
+      id: "bookmark",
+      label: m.native_bookmark_tab(),
+      icon: BookmarkAdd01Icon,
+      disabled: !ctx.page,
+    },
+    { id: "close", label: m.native_close_tab(), icon: Cancel01Icon },
+  ];
+}
+
+export function tabMenuEntries(
+  ctx: TabMenuContext,
+  spaces: readonly SpaceView[],
+  activeSpaceId: string | null,
+  isPrivate: boolean,
+): MenuEntry[] {
+  if (ctx.media_only) {
+    const entries: MenuEntry[] = [];
+    if (ctx.capture !== null) {
+      entries.push({
+        kind: "item",
+        id: "stopCapture",
+        label: stopCaptureLabel(ctx),
+        icon: VideoOffIcon,
+      });
+    }
+    entries.push({
+      kind: "item",
+      id: ctx.muted ? "unmute" : "mute",
+      label: ctx.muted ? m.native_capture_unmute_tab() : m.native_capture_mute_tab(),
+      icon: ctx.muted ? VolumeHighIcon : VolumeMute01Icon,
+      disabled: !ctx.muted && !ctx.page,
+    });
+    return entries;
+  }
+
+  const entries: MenuEntry[] = [
+    {
+      kind: "item",
+      id: "clearSiteData",
+      label: m.native_clear_data_for_this_site_more(),
+      icon: Delete02Icon,
+      disabled: !ctx.page,
+    },
+    { kind: "separator" },
+    ctx.essential
+      ? {
+          kind: "item",
+          id: "unkeep",
+          label: m.native_remove_from_essentials(),
+          icon: PinOffIcon,
+        }
+      : {
+          kind: "item",
+          id: "keep",
+          label: m.native_add_to_essentials(),
+          icon: PinIcon,
+          disabled: !ctx.page,
+        },
+  ];
+
+  if (ctx.essential) {
+    entries.push({
+      kind: "item",
+      id: ctx.keep_alive ? "unkeepAlive" : "keepAlive",
+      label: m.native_keep_running_in_background(),
+      icon: Clock01Icon,
+      checked: ctx.keep_alive,
+      disabled: !(ctx.keep_alive || ctx.can_keep_alive),
+    });
+  }
+
+  entries.push({
+    kind: "item",
+    id: "split",
+    label: m.native_open_in_split_view(),
+    icon: LayoutTwoColumnIcon,
+    disabled: !ctx.can_split,
+  });
+
+  if (!isPrivate) {
+    const otherSpaces = spaces.filter((space) => space.id !== activeSpaceId);
+    if (otherSpaces.length > 0) {
+      entries.push({
+        kind: "submenu",
+        label: m.native_move_to_space(),
+        icon: MoveToIcon,
+        entries: otherSpaces.map((space) => ({
+          kind: "item",
+          id: `space=${space.id}`,
+          label: space.name,
+          icon: Folder01Icon,
+        })),
+      });
+    }
+  }
+
+  entries.push({
+    kind: "item",
+    id: ctx.muted ? "unmute" : "mute",
+    label: ctx.muted ? m.native_unmute_tab() : m.native_mute_tab(),
+    icon: ctx.muted ? VolumeHighIcon : VolumeMute01Icon,
+    disabled: !ctx.muted && !ctx.page,
+  });
+
+  if (ctx.capture !== null) {
+    entries.push({
+      kind: "item",
+      id: "stopCapture",
+      label: stopCaptureLabel(ctx),
+      icon: VideoOffIcon,
+    });
+  }
+
+  entries.push(
+    { kind: "separator" },
+    {
+      kind: "item",
+      id: "closeOthers",
+      label: m.native_close_other_tabs(),
+      icon: CancelCircleIcon,
+      disabled: !ctx.others,
+    },
+    {
+      kind: "item",
+      id: "closeBelow",
+      label: m.native_close_tabs_below(),
+      icon: ArrowDown01Icon,
+      disabled: !ctx.below,
+    },
+  );
+
+  return entries;
+}

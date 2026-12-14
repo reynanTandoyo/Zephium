@@ -22,6 +22,8 @@ use zephium_app::{
 use zephium_core::icon::{ICON_SIDE, RGBA32_BYTES};
 use zephium_core::ids::ProfileId;
 
+mod cover;
+
 pub(crate) const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const MAX_ICON_BYTES: usize = 256 * 1024;
 pub(crate) const MAX_HEAD_BYTES: usize = 64 * 1024;
@@ -156,6 +158,7 @@ pub(crate) fn install(
     })) {
         crate::write_diagnostic(format_args!("favicon: the shell refused its prober"));
     }
+    cover::install(shell);
 }
 
 /// The shell holds the origin in flight until it hears back, so a full
@@ -300,8 +303,17 @@ async fn fetch(
     cap: usize,
     truncate: bool,
 ) -> Result<(Vec<u8>, Url), ProbeOutcome> {
-    let mut response = client
-        .get(url)
+    fetch_request(client.get(url), cap, truncate).await
+}
+
+/// [`fetch`] for a prepared request, such as one naming the image formats
+/// it accepts (fork T-934).
+async fn fetch_request(
+    request: reqwest::RequestBuilder,
+    cap: usize,
+    truncate: bool,
+) -> Result<(Vec<u8>, Url), ProbeOutcome> {
+    let mut response = request
         .send()
         .await
         .map_err(|_| ProbeOutcome::Unavailable)?;

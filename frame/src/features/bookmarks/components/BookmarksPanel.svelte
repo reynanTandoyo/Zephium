@@ -1,14 +1,17 @@
 <script lang="ts">
   import { isComposing } from "$shared/lib/keyboard";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import {
     ArrowLeft01Icon,
     ArrowRight01Icon,
+    ArrowRight02Icon,
     Bookmark02Icon,
     Delete02Icon,
     Folder01Icon,
     Globe02Icon,
+    Link01Icon,
     PencilEdit02Icon,
+    SquareArrowUpRightIcon,
   } from "@hugeicons/core-free-icons";
   import type { BookmarkView } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
@@ -24,6 +27,7 @@
   import FavIcon from "$shared/ui/FavIcon";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
+  import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
   import * as m from "$shared/i18n/messages";
   import { BookmarksSession } from "../lib/bookmarks-session.svelte";
   import * as compose from "../lib/compose.svelte";
@@ -44,8 +48,37 @@
     pending: boolean;
     problem: "invalid" | "failed" | null;
   } | null>(null);
-  /** The row a native menu was opened on; the menu is modal, so one at a time. */
-  let menuTarget: BookmarkView | null = null;
+  /** The row the right-click menu was opened on. */
+  let menu = $state<ReturnType<typeof ContextMenu> | undefined>();
+  let menuTarget = $state.raw<BookmarkView | null>(null);
+  let menuKeepsFocus = false;
+  let menuLabel = $derived(menuTarget?.title || menuTarget?.url || "");
+  let menuActions = $derived.by((): MenuAction[] => {
+    if (!menuTarget) return [];
+    if (menuTarget.url === null) {
+      return [
+        { id: "rename", label: m.native_rename(), icon: PencilEdit02Icon },
+        { id: "removeFolder", label: m.native_delete_folder(), icon: Delete02Icon, danger: true },
+      ];
+    }
+    return [
+      { id: "openNewTab", label: m.native_open_in_new_tab(), icon: SquareArrowUpRightIcon },
+      { id: "copyLink", label: m.native_copy_link(), icon: Link01Icon },
+      { id: "rename", label: m.native_rename(), icon: PencilEdit02Icon },
+      { id: "remove", label: m.native_delete(), icon: Delete02Icon, danger: true },
+    ];
+  });
+  let menuEntries = $derived.by((): MenuEntry[] => {
+    if (!menuTarget) return [];
+    return [
+      {
+        kind: "item",
+        id: "open",
+        label: m.native_open(),
+        icon: menuTarget.url === null ? Folder01Icon : ArrowRight02Icon,
+      },
+    ];
+  });
   /** A link just deleted, kept long enough to put it back. */
   let deleted = $state<{
     item: { title: string; url: string; parent: string | null };
@@ -201,10 +234,20 @@
     draft = item.title;
   }
 
-  async function finishRename(item: BookmarkView, keep: boolean) {
+  /** Ends the rename field. A key that closes it hands the keyboard back to
+   *  the row, rather than leaving it on the document. */
+  async function finishRename(item: BookmarkView, keep: boolean, handBack = false) {
     if (renaming !== item.id) return;
     renaming = null;
+    const owner = session;
     const title = draft.trim();
+    if (handBack) {
+      await tick();
+      if (owner !== session) return;
+      panel
+        ?.querySelector<HTMLElement>(`[data-bookmark-id="${CSS.escape(item.id)}"] .open`)
+        ?.focus({ preventScroll: true });
+    }
     if (keep && title && title !== item.title) await session.rename(item.id, title);
   }
 
@@ -243,15 +286,15 @@
     event.preventDefault();
     if (renaming !== null) return;
     menuTarget = item;
-    void commands.bookmarkMenuPopup(event.clientX, event.clientY, item.url === null).catch(() => {
-      menuTarget = null;
-    });
+    menuKeepsFocus = false;
+    menu?.open(event);
   }
 
   function runMenu(action: string) {
     const item = menuTarget;
     menuTarget = null;
     if (!item) return;
+    menuKeepsFocus = action === "rename";
     switch (action) {
       case "open":
         if (item.url === null) void session.open(item.id);
@@ -275,6 +318,14 @@
         void remove(item);
         break;
     }
+  }
+
+  function handleMenuOpenChange(open: boolean) {
+    if (open) return;
+    const closed = menuTarget;
+    void tick().then(() => {
+      if (menuTarget === closed) menuTarget = null;
+    });
   }
 
   // Only commands that arrive while the panel is open are its own.
@@ -310,6 +361,12 @@
   const focusAndSelect = (node: HTMLInputElement) => {
     node.focus();
     node.select();
+  };
+
+  /** A question replaces the button that asked it, so it takes the keyboard:
+   *  Escape backs out without the reader tabbing into it first. */
+  const takeKeyboard = (node: HTMLElement) => {
+    node.focus({ preventScroll: true });
   };
 
   const scrollIntoView = (node: HTMLElement, lit: boolean) => {
@@ -466,10 +523,10 @@
               use:focusAndSelect
               onkeydown={(event) => {
                 if (isComposing(event)) return;
-                if (event.key === "Enter") void finishRename(item, true);
+                if (event.key === "Enter") void finishRename(item, true, true);
                 if (event.key === "Escape") {
                   event.stopPropagation();
-                  void finishRename(item, false);
+                  void finishRename(item, false, true);
                 }
               }}
               onblur={() => void finishRename(item, true)}
@@ -509,7 +566,9 @@
               <span
                 class="confirm"
                 role="group"
+                tabindex="-1"
                 aria-label={m.bookmarks_remove_folder_confirm({ count: item.children })}
+                use:takeKeyboard
                 onkeydown={(event) => {
                   if (isComposing(event)) return;
                   if (event.key !== "Escape") return;
@@ -577,6 +636,15 @@
     ><span class="ghost-title">{carried.title}</span>
   </div>
 {/if}
+<ContextMenu
+  bind:this={menu}
+  label={menuLabel}
+  actions={menuActions}
+  entries={menuEntries}
+  returnFocus={() => !menuKeepsFocus}
+  onselect={runMenu}
+  onopenchange={handleMenuOpenChange}
+/>
 
 <style>
   .bookmarks {

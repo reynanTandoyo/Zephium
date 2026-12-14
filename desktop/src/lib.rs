@@ -117,6 +117,7 @@ mod mail_window;
 mod material;
 mod media;
 mod memory_pressure;
+mod menu_float;
 mod menu_text;
 mod mini;
 mod notes;
@@ -141,6 +142,8 @@ mod relaunch;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 mod renderer_recovery;
 mod resource_close;
+// Fork (T-837): Zephium's own CPU, memory and GPU use.
+mod resources;
 mod search_providers;
 mod site_media_devices;
 mod spaces;
@@ -2249,6 +2252,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_permission_respond,
             page_permission_card_host,
             chrome_modal,
+            menu_float::chrome_menu_float,
             tab_set_muted,
             media_player,
             site_permissions,
@@ -2270,6 +2274,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             pdf::pdf_save_as,
             pdf::pdf_close,
             pdf::pdf_extract_text,
+            resources::resources_sample,
+            resources::resources_stop,
             profiles_delete,
             profiles::profiles_get,
             profiles::profiles_create,
@@ -2312,6 +2318,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             menu_popup,
             add_menu_popup,
             tab_menu_popup,
+            tab_menu_run,
             bookmark_menu_popup,
             profile_menu_popup,
             sidebar_menu_popup,
@@ -4498,6 +4505,16 @@ fn shell_command_id(id: &str) -> &str {
 }
 
 fn execute_command(app: &tauri::AppHandle, id: &str) -> zephium_ipc::OperationAdmission {
+    // Fork (T-888): name what asked for page DevTools. Without a line like
+    // this one, a DevTools window came from right-click > Inspect.
+    if shell_command_id(id) == "page.devtools" {
+        let trigger = if id == "page.devtools.alt" {
+            "F12"
+        } else {
+            "Ctrl+Shift+I or the View menu"
+        };
+        diagnostic!("page devtools: requested by {trigger}");
+    }
     let id = shell_command_id(id);
     execute_command_or(app, id, || {
         app.try_state::<Handle>()
@@ -4695,6 +4712,7 @@ fn execute_command_or(
             | "tool.tasks"
             | "tool.ai"
             | "tool.time"
+            | "tool.resources"
             | "tool.history"
             | "tool.downloads"
             | "tool.bookmarks"
@@ -4719,6 +4737,7 @@ fn execute_command_or(
             "notes" => Some(zephium_app::BrowserPage::Notes),
             "time" => Some(zephium_app::BrowserPage::Time),
             "ask" => Some(zephium_app::BrowserPage::Ask),
+            "resources" => Some(zephium_app::BrowserPage::Resources),
             "return" => None,
             _ => return rejected_operation(),
         };
@@ -6055,6 +6074,49 @@ fn tab_menu_popup(
 
 #[tauri::command]
 #[specta::specta]
+fn tab_menu_run(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    id: String,
+    action: String,
+    capture: Option<String>,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "tab_menu_run")
+        || !bounded(&id, MAX_ITEM_ID_BYTES)
+        || !bounded(&action, MAX_COMMAND_ID_BYTES)
+    {
+        return rejected_operation();
+    }
+    let Some(item) = ItemId::parse(&id) else {
+        return rejected_operation();
+    };
+    let is_known_action = TAB_MENU_ACTION_IDS.contains(&format!("tabmenu.{action}").as_str())
+        || action
+            .strip_prefix(spaces::TAB_MENU_MOVE)
+            .is_some_and(|rest| !rest.is_empty());
+    if !is_known_action {
+        return rejected_operation();
+    }
+    let capture = match capture.as_deref() {
+        Some(navigation) => match fixed_nonzero_hex(navigation)
+            .map(zephium_core::ports::engine::NavigationPresentationId::from_raw)
+        {
+            Some(navigation) => Some(navigation),
+            None => return rejected_operation(),
+        },
+        None => None,
+    };
+    let Some(target) = app.try_state::<TabMenuTarget>() else {
+        return rejected_operation();
+    };
+    if !target.arm(item, capture) {
+        return rejected_operation();
+    }
+    execute_tab_menu_action(&app, &action)
+}
+
+#[tauri::command]
+#[specta::specta]
 fn bookmark_menu_popup(
     caller: WebviewWindow,
     app: tauri::AppHandle,
@@ -7045,6 +7107,7 @@ fn build_menu(
         .item(&item("tool.notes")?)
         .item(&item("tool.tasks")?)
         .item(&item("tool.time")?)
+        .item(&item("tool.resources")?)
         .item(&item("tool.history")?)
         .item(&item("tool.downloads")?)
         .separator()
@@ -7535,6 +7598,7 @@ fn build_tools_menu(
     let notes = item("tool.notes")?;
     let tasks = item("tool.tasks")?;
     let activity = item("tool.time")?;
+    let resources = item("tool.resources")?;
     let first = PredefinedMenuItem::separator(handle)?;
     let history = item("tool.history")?;
     let downloads = item("tool.downloads")?;
@@ -7548,8 +7612,8 @@ fn build_tools_menu(
     Menu::with_items(
         handle,
         &[
-            &notes, &tasks, &activity, &first, &history, &downloads, &bookmarks, &second,
-            &all_notes, &all_tasks, &settings,
+            &notes, &tasks, &activity, &resources, &first, &history, &downloads, &bookmarks,
+            &second, &all_notes, &all_tasks, &settings,
         ],
     )
 }
@@ -7573,6 +7637,7 @@ fn build_profile_menu(
     let notes = item("tool.notes")?;
     let tasks = item("tool.tasks")?;
     let time = item("tool.time")?;
+    let resources = item("tool.resources")?;
     let history = item("tool.history")?;
     let downloads = item("tool.downloads")?;
     let bookmarks = item("tool.bookmarks")?;
@@ -7590,6 +7655,7 @@ fn build_profile_menu(
         &notes,
         &tasks,
         &time,
+        &resources,
         &history,
         &downloads,
         &bookmarks,
@@ -8592,6 +8658,7 @@ fn finish_browser_setup(
     page_assist::install(app, engine.clone(), store.clone());
     #[cfg(feature = "work-product")]
     assist_sandbox::install(&data_dir, store.clone());
+    resources::install(app, engine.clone());
     mini::install(
         app,
         engine.clone(),
@@ -8764,6 +8831,8 @@ fn finish_browser_setup(
                     // Fallback for platform/programmatic destruction paths
                     // that do not emit a preventable close request first.
                     tauri::WindowEvent::Destroyed => {
+                        #[cfg(target_os = "windows")]
+                        platform::imp::unwatch_middle_clicks(&resize_window);
                         #[cfg(target_os = "windows")]
                         if !platform::imp::remove_privileged_version_observer(MAIN_LABEL) {
                             diagnostic!(
@@ -9913,6 +9982,7 @@ mod tests {
             "tool.notes",
             "tool.tasks",
             "tool.time",
+            "tool.resources",
             "tool.history",
             "tool.downloads",
             "browser.notes",
@@ -10344,6 +10414,27 @@ mod tests {
     }
 
     #[test]
+    fn tab_menu_run_is_main_only_and_accepts_only_known_actions() {
+        let source = include_str!("lib.rs");
+        let command = source
+            .split("fn tab_menu_run(")
+            .nth(1)
+            .expect("tab menu run command")
+            .split("fn bookmark_menu_popup")
+            .next()
+            .expect("bounded tab menu run command");
+
+        assert!(command.contains(r#"CallerPolicy::Main, "tab_menu_run""#));
+        assert!(command.contains("bounded(&id, MAX_ITEM_ID_BYTES)"));
+        assert!(command.contains("bounded(&action, MAX_COMMAND_ID_BYTES)"));
+        assert!(command.contains("ItemId::parse(&id)"));
+        assert!(command.contains("TAB_MENU_ACTION_IDS"));
+        assert!(command.contains("spaces::TAB_MENU_MOVE"));
+        assert!(command.contains("target.arm(item, capture)"));
+        assert!(command.contains("execute_tab_menu_action(&app, &action)"));
+    }
+
+    #[test]
     fn the_launcher_may_only_run_registered_commands() {
         use zephium_ipc::SearchAction;
 
@@ -10388,8 +10479,8 @@ mod tests {
         // The tool shelf opens its own tool menu and keeps the native menu on
         // its secondary click. Neither route mutates tabs from the frame.
         assert!(shelf.contains("<Disclosure"));
-        assert!(shelf.contains("oncontextmenu={nativeMenu}"));
-        assert!(shelf.contains("toolsMenuPopup"));
+        assert!(shelf.contains("oncontextmenu={openMenu}"));
+        assert!(shelf.contains("<ContextMenu"));
         assert!(!shelf.contains("tabs.split("));
         assert!(!shelf.contains("addMenuPopup"));
         let native_menu = include_str!("lib.rs")
@@ -10540,15 +10631,15 @@ mod tests {
     }
 
     #[test]
-    fn svelte_tab_rows_open_a_native_context_menu_rather_than_a_dom_one() {
+    fn svelte_tab_rows_open_the_shared_dom_tab_menu() {
         let list = crate::frame_sources::SRC_FEATURES_SIDEBAR_TABS_TABLIST_SVELTE;
         let state = crate::frame_sources::SRC_DOMAIN_TABS_TABS_SVELTE_TS;
+        let menu = crate::frame_sources::SRC_FEATURES_TABS_TABMENU_SVELTE;
 
-        // A DOM menu cannot paint over a content WebView, so the tab menu must
-        // stay native and must carry the exact tab it was opened for.
         assert!(list.contains("event.preventDefault()"));
         assert!(list.contains("tabs.openTabMenu(tab.id, event.clientX, event.clientY)"));
-        assert!(state.contains("commands.tabMenuPopup(id, x, y, tabMenuContext(id))"));
+        assert!(!state.contains("commands.tabMenuPopup("));
+        assert!(menu.contains("commands.tabMenuRun("));
     }
 
     #[test]

@@ -10,12 +10,13 @@
   and says which keys are missing before Send.
 -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
   import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
   import SquareArrowUpRightIcon from "@hugeicons/core-free-icons/SquareArrowUpRightIcon";
   import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
   import { preferences } from "$domain/preferences";
+  import { remembered } from "$domain/remembered";
   import { loadCryptoTools, signatureText } from "$domain/mail";
   import type { MailCryptoToolsV1 } from "$shared/ipc/bindings";
   import type { ComposeFormat, ComposeSession, MailStore } from "$domain/mail";
@@ -106,26 +107,30 @@
     compose.format = next;
     if (next === "plain") compose.html = null;
     if (remember) {
-      try {
-        localStorage.setItem(FORMAT_KEY, next);
-      } catch {
-        // Only a convenience: the next message starts in plain text.
-      }
+      // Remembered across restarts in the native ui.remembered setting (T-936).
+      startFormatSettled = true;
+      remembered.set(FORMAT_KEY, next);
       compose.edited();
     }
   }
 
   /** The format the last message was written in, read once when the pane opens. */
   function keptFormat(): ComposeFormat | null {
-    try {
-      const kept = localStorage.getItem(FORMAT_KEY);
-      return kept === "rich" || kept === "markdown" ? kept : null;
-    } catch {
-      return null;
-    }
+    const kept = remembered.get(FORMAT_KEY);
+    return kept === "rich" || kept === "markdown" ? kept : null;
   }
-  const startFormat = keptFormat();
-  if (startFormat) void setFormat(startFormat, false);
+  // The remembered values may still be loading: the kept format is applied
+  // once, when it arrives, unless the person has picked a format meanwhile.
+  const openingFormat = untrack(() => compose.format);
+  let startFormatSettled = false;
+  $effect(() => {
+    const startFormat = keptFormat();
+    if (startFormatSettled || !startFormat) return;
+    startFormatSettled = true;
+    untrack(() => {
+      if (compose.format === openingFormat) void setFormat(startFormat, false);
+    });
+  });
 
   const ccShown = $derived(showCc || compose.cc.length > 0);
   const bccShown = $derived(showBcc || compose.bcc.length > 0);

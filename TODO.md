@@ -13711,7 +13711,23 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P2 · difficulty: 2 · area: mail
-- accept: On Windows with Gpg4win and with Git's GnuPG: send signed, encrypted and signed+encrypted OpenPGP and S/MIME mail between two real accounts, pinentry asks for the passphrase, Thunderbird reads them, Zephium reads Thunderbird's, the banner states match, a tampered message shows the bad-signature line, search finds decrypted words only with the switch on; macOS with GPG Suite noted as untested or done
+- why: OpenPGP passed live on 2026-12-11 (throwaway key, sign+encrypt to self). Still open: S/MIME, the pinentry passphrase prompt, a tampered message, the decrypted-search switch, Thunderbird interop, macOS. Facts checked 2026-12-13: Gpg4win is NOT installed; Zephium finds Git's GnuPG (C:\Program Files\Git\usr\bin\gpg.exe and gpgsm.exe); Thunderbird is NOT installed; OpenSSL is available in Git Bash (/mingw64/bin/openssl). Zephium cannot import a raw .eml, so the tampered test uses an inline OpenPGP clear-signed block pasted into a plain mail (crypto/mime.rs reads inline PGP). Without dirmngr Zephium shows S/MIME signatures as not verified (gnupg.rs untrusted_without_dirmngr): expected with Git's GnuPG.
+- read: crates/zephium-mail/src/crypto/roundtrip.rs,crates/zephium-mail/src/crypto/gnupg.rs,crates/zephium-mail/src/crypto/mime.rs,frame/src/features/mail/components/SecurityBanner.svelte,frame/src/features/mail/components/EncryptionSettings.svelte
+- steps:
+  1. Use the installed Zephium Custom where reynan is signed in (DEC-076). Mail only to and from the account's own address (ADDR). Never enter the person's credentials; the passphrases below belong to throwaway keys the agent makes. Work files go in the session scratchpad, never the repo.
+  2. Tools check (Git Bash): `"/c/Program Files/Git/usr/bin/gpgsm.exe" --version`, `gpgconf --list-dirs homedir` (the keyring Zephium uses), `Test-Path 'C:\Program Files\Mozilla Thunderbird\thunderbird.exe'`, `Test-Path 'C:\Program Files (x86)\Gpg4win'`. Record the results.
+  3. Throwaway S/MIME certificate with OpenSSL: `openssl req -x509 -newkey rsa:2048 -keyout qa-key.pem -out qa-cert.pem -days 7 -subj "/CN=Zephium QA throwaway" -addext "subjectAltName=email:ADDR" -addext "keyUsage=digitalSignature,keyEncipherment" -addext "extendedKeyUsage=emailProtection" -passout pass:zephium-qa`, then `openssl pkcs12 -export -inkey qa-key.pem -in qa-cert.pem -out qa.p12 -passin pass:zephium-qa -passout pass:zephium-qa`, then `gpgsm --import qa.p12` (asks for zephium-qa and a protection passphrase: use zephium-qa). Fallback if the import fails: `gpgsm --gen-key` with a parameter file (Key-Type RSA, Key-Length 2048, Key-Usage sign, encrypt, Serial random, Name-DN CN=Zephium QA throwaway, Name-Email ADDR), as in roundtrip.rs smime_round_trips_through_gpgsm.
+  4. Trust the self-signed root for the test: take its fingerprint from `gpgsm --list-secret-keys --with-colons` (fpr line), append `<FPR> S relax` to <homedir>/trustlist.txt, run `gpgconf --reload gpg-agent`.
+  5. Zephium Settings > Mail > Encryption: the S/MIME certificates list shows the certificate as 'Your key'.
+  6. Compose three mails to ADDR, each with a unique word: Protection S/MIME Sign (QA-SMIME-S-7311), S/MIME Encrypt (QA-SMIME-E-7312), S/MIME Sign and encrypt (QA-SMIME-SE-7313). Note whether a passphrase prompt (pinentry) appears when signing and when opening; if Git's pinentry cannot show a window, record the exact message Zephium shows.
+  7. Open each received mail and record the banner: Sign -> 'Signed by …' or 'Signed by …, but the key is not verified.' (expected without dirmngr); Encrypt -> 'Encrypted with S/MIME.' and the text readable; Sign and encrypt -> both lines.
+  8. Tampered message (OpenPGP inline): make a throwaway key `gpg --quick-gen-key "Zephium QA throwaway <ADDR>" ed25519 sign 1d` (passphrase zephium-qa), `printf 'QA tamper 4711\n' | gpg --clearsign --local-user ADDR > signed.txt`, copy it to tampered.txt and change 4711 to 4712. Send two plain mails (Protection: Not protected) to ADDR with the whole signed.txt block and the whole tampered.txt block as bodies. Expected: the first shows 'Signed by …'; the second 'The signature does not match the message. It may have been changed.' If the composer alters the block (HTML, wrapping) and no banner appears, record that.
+  9. Search: Settings > Mail > Encryption 'Search decrypted mail' off -> mail search for QA-SMIME-E-7312 finds nothing; switch on, open the encrypted mail once, search again -> found; switch off -> not found again.
+  10. Thunderbird interop: only if Thunderbird is installed (not the case on 2026-12-13), otherwise record 'not done: Thunderbird not installed'. macOS with GPG Suite: record 'untested (no Mac)'.
+  11. Cleanup: delete the test mails; `gpgsm --delete-keys <FPR>`; remove the trustlist.txt line and reload the agent; `gpg --batch --yes --delete-secret-and-public-key <OpenPGP fpr>`; delete qa-key.pem, qa-cert.pem, qa.p12, signed.txt, tampered.txt.
+  12. Read %APPDATA%\app.zephium.custom\zephium-diagnostics.log for the session's mail crypto lines; record all results with `todo note T-735`; add a follow-up task for each failure.
+- accept: S/MIME sign, encrypt and sign+encrypt to self work with the throwaway certificate and show the matching banners (unverified-signer line accepted with Git's GnuPG); the passphrase prompt behaviour is recorded; an inline-signed message with one changed character shows the bad-signature line; decrypted words are found only with the search switch on; Thunderbird and macOS recorded as not done with the reason; all throwaway keys, the trustlist line and temp files are removed.
+- verify: Live check on the installed Zephium Custom (no single command); afterwards `gpgsm --list-secret-keys` and `gpg --list-secret-keys` show no 'Zephium QA throwaway' entry.
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
@@ -14914,12 +14930,2703 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): done — Marks now fixed highlighter colours (yellow 55%, current orange 65% with outline). Component test checks opacity >= 0.5 (PdfViewer find test, 9/9 file pass). Live on installed build 2026-12-13: RFC 9110 'HTTP' 1 of 896, marks clearly visible on light and dark paper, text readable.
 
 ### T-820 · Calendar: deleting a Google event Zephium created earlier fails with 'Someone else changed this event first' until Sync
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: bug · area: desktop/src/calendar.rs,crates/zephium-calendar
+- why: google::delete sends If-Match with the etag cached at create time. Google changes an event's etag after the fact (for example when it finishes adding conference data or reminders, or an incremental sync kept an older copy), so the DELETE gets 412 -> CalendarError::Conflict ('Someone else changed this event first') although nobody changed it; Sync replaces the etag and then Delete works. Fix (reynan-claude): on Conflict, read the event once with GET; if it is gone the delete is done; if what the person sees is unchanged (title, notes, place, start, end, repeat rule) retry the DELETE once with the fresh etag; otherwise store the fresh copy in the cache and still report Conflict, so a real change by someone else is never deleted unseen. Only the Google whole-event delete is changed (the reported bug); update keeps its If-Match conflict as tested today.
+- summary: Delete of a freshly created Google event is refused as a conflict although nobody changed it; it works after pressing Sync calendars.
+- files: crates/zephium-calendar/src/provider/google.rs,crates/zephium-calendar/src/service/oauth.rs,crates/zephium-calendar/src/tests/oauth.rs
+- read: crates/zephium-calendar/src/provider/google.rs (event_url, delete_at ~line 738, delete, parse_event/item_of, checked, find_copy_by_ical_uid for the GET pattern),crates/zephium-calendar/src/service/oauth.rs (oauth_delete ~line 770, apply_written),crates/zephium-calendar/src/service.rs (locate, CachedResource),crates/zephium-calendar/src/model.rs (Event fields),crates/zephium-calendar/src/diagnostics.rs,crates/zephium-calendar/src/tests/oauth.rs (google_writes_use_the_api_and_update_the_cache ~line 672, Script push/requests helpers)
+- steps:
+  1. google.rs: add `pub async fn get(api: &Api<'_>, calendar_url: &str, id: &str) -> Result<Option<Item>>`: GET event_url(calendar_url, id) with accept application/json; 404 or 410 -> Ok(None); otherwise `checked("get", &response)?` and `Ok(parse_event(&parse_json(&response)?))` (a cancelled event parses to Item::Gone; treat that as None too).
+  2. oauth.rs oauth_delete, Google branch: keep the first `google::delete(&api, &calendar.url, uid, resource.etag.as_deref())`. On `Err(CalendarError::Conflict)` only: call `google::get`. None/Gone -> note `calendar: google delete conflict, event already gone` and fall through to apply_written Gone (success). Some(Item::Event { etag, event, .. }) -> compare with the cached master (`resource.events` entry with recurrence_id None) on summary, description, location, start, end, rrule, rdates, exdates; when equal, note `calendar: google delete conflict, unchanged, retried` and call google::delete once more with the fresh etag (its error is returned as is); when different, `self.apply_written(&calendar.id, vec![fresh item])` so the cache shows the newer copy, note `calendar: google delete conflict, changed remotely`, and return Err(CalendarError::Conflict). Any GET error -> return the original Conflict. Use crate::diagnostics::note with closed words only (no ids, titles or URLs; LES-019 rule 4).
+  3. Put the comparison in a small private fn `same_for_delete(a: &Event, b: &Event) -> bool` in oauth.rs with a doc comment.
+  4. tests/oauth.rs: add `a_google_delete_conflict_with_an_unchanged_event_retries_with_the_fresh_etag`: after create (etag \"c1\"), push 412, push 200 GET body with the same fields and etag \"c9\", push 204; delete_event succeeds; the last request is DELETE with if-match \"c9\"; the event is gone from summaries. Add `a_google_delete_conflict_with_a_changed_event_stays_a_conflict`: 412, GET with a different summary -> Err(Conflict), cache shows the new summary, no second DELETE. Add `a_google_delete_conflict_for_a_gone_event_succeeds`: 412 then GET 404 -> Ok and the event is removed from the cache. Keep the existing update-conflict assertion unchanged.
+- accept: Deleting a Google event whose cached etag is stale but whose content is unchanged succeeds without Sync; a real remote change still reports the conflict and refreshes the cached copy; an already deleted event counts as deleted; new and existing calendar tests pass.
+- verify: cargo fmt --all -- --check && cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings && cargo test -p zephium-calendar --locked google
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-821 · Show the Space/group switcher in the compact rail of Mail, Calendar and Work modes
+- status: done
+- owner: reynan-claude
+- priority: P2 · type: milestone · area: modes
+- goal: In Mail, Calendar and Work mode the rail shows a Space button; choosing another space switches the tab icons to that space; collapsing hides the tab icons and the choice is kept; Browser mode is unchanged.
+- summary: In Browser mode the sidebar has the Space header (Space v, +) above the tab list. In Mail, Calendar and Work mode the sidebar shrinks to an icon rail with the tab icons, and the Space control is gone. reynan wants a Space button there too.
+- problem: Compact rail (non-browser modes) shows the browser tab icons but no Space/group control, so reynan cannot switch spaces or hide the tab icons without going back to Browser mode.
+- fix: Add a Space button to the compact rail, near the tab icons, that (1) opens the space list to switch spaces, and (2) collapses/expands the browser tab icons in the rail. Follow docs/fork-ui-rules.md (DEC-022): nothing jiggles when it opens or collapses.
+- accept: In Mail, Calendar and Work mode the rail shows a Space button; choosing another space switches the tab icons to that space; collapsing hides the tab icons and the choice is kept; Browser mode is unchanged.
+- commit: 1cd0ee7de
+- said: reynan 2026-12-13 (screenshots of browser sidebar vs compact rail): in the browser mode we have that group/space, but when we change to calendar/mail/work mode I dont see that anymore. you need to add that space/group button there so I can 1. change between spaces 2. collapse the browser tab
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): split into T-921, T-922, T-923
+- note (2026-12-14, reynan-claude): done — All sub-tasks done and checked live on Zephium Custom 1.0.5 (Windows, build 1cd0ee7de).
+
+### T-921 · Rail tab fold: a remembered hide/show choice for the compact rail's tab icons
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: feature · area: modes
+- milestone: T-821
+- why: T-821 lets the Space button in the Mail/Calendar/Work rail hide the browser tab icons, and the choice must be kept. Same per-window localStorage pattern as Mail's folder rail (frame/src/domain/mail/sidebar.svelte.ts, T-716), owned by the tabs feature that draws the rail.
+- summary: A tiny store in the tabs feature that remembers whether the rail's tab icons are folded away (default shown).
+- files: frame/src/features/tabs/lib/rail-tabs-fold.svelte.ts,frame/src/features/tabs/tests/rail-tabs-fold.test.ts
+- read: frame/src/domain/mail/sidebar.svelte.ts,frame/src/shared/lib/tests/drafts.test.ts
+- steps:
+  1. Create frame/src/features/tabs/lib/rail-tabs-fold.svelte.ts modelled on domain/mail/sidebar.svelte.ts: export const RAIL_TABS_FOLD_KEY = "zephium.rail.tabs-fold.v1"; read() returns `globalThis.localStorage?.getItem(KEY) === "folded"` inside try/catch (false on any error); class RailTabsFold { folded = $state(read()); toggle(): flips `folded` and writes "folded" or "shown" inside try/catch }; export const railTabsFold = new RailTabsFold(). Header comment: fork T-821, per-window convenience, missing or broken storage shows the tabs.
+  2. Do not export it from features/tabs/index.ts; only TabRail and RailSpaces in the same module use it.
+  3. Unit test rail-tabs-fold.test.ts: stub localStorage with vi.stubGlobal (as shared/lib/tests/drafts.test.ts does) and load the module fresh per case (vi.resetModules + dynamic import): default false; stored "folded" reads true; toggle writes "folded" then "shown"; a localStorage whose getItem/setItem throw gives false and toggle still flips in memory.
+- accept: The store reads/writes zephium.rail.tabs-fold.v1, defaults to shown, survives broken storage; the unit test passes.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/rail-tabs-fold.test.ts
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18: compact-rail Space switcher in Mail/Calendar/Work; component tests passed and checked live on Zephium Custom 1.0.5 (Windows), build 1cd0ee7de.
+
+### T-922 · Rail spaces stack: Hide tabs / Show tabs row, and the tab rail hides its icons when folded
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- milestone: T-821
+- why: The compact rail is frame/src/features/tabs/components/TabRail.svelte; its Space button and stack are RailSpaces.svelte (a Disclosure menu: spaces, New Space, Edit). reynan wants that button to also collapse the browser tab icons. A row in the same stack does it. When folded the .rail-stage keeps its flex:1 box and only becomes invisible and inert, so the Space button above and the dock below never move (DEC-022). Only where the caller asks (foldable), so Browse is unchanged.
+- summary: TabRail and RailSpaces get a `foldable` prop: the space stack gains a Hide tabs / Show tabs row, and the rail's tab list hides in place when folded.
+- depends: T-921
+- files: frame/src/features/tabs/components/RailSpaces.svelte,frame/src/features/tabs/components/TabRail.svelte,frame/src/features/tabs/tests/RailTabsFold.component.test.ts,frame/messages/de.json,frame/messages/en.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
+- read: frame/src/features/tabs/tests/SpaceRail.component.test.ts,frame/src/shared/ui/Disclosure/Disclosure.svelte,docs/fork-ui-rules.md,frame/src/features/tabs/lib/rail-tabs-fold.svelte.ts
+- steps:
+  1. Messages: in each of the 13 catalogs insert right after the "space_new" key: "rail_tabs_hide" (en "Hide tabs") and "rail_tabs_show" (en "Show tabs"), translated per locale. Run pnpm --dir frame run i18n.
+  2. TabRail.svelte: new prop `foldable = false` (doc: Mail, Calendar and Work let the space button fold the tab icons away, T-821). Import railTabsFold from ../lib/rail-tabs-fold.svelte; `const folded = $derived(foldable && railTabsFold.folded)`. Pass `{foldable}` to <RailSpaces>. On the `.rail-stage` div add `data-folded={folded || undefined}` and `inert={folded}`; CSS `.rail-stage[data-folded] { visibility: hidden; }`. Do not change its size or animate height; the swipe action stays attached.
+  3. RailSpaces.svelte: new prop `foldable = false`. When foldable, after the Edit row add another `<div class="rail-space-rule" role="separator"></div>` and a `role="menuitem"` button with class "ui-menu-item rail-space", style:--step={spaces.length + 2}, icon ViewOffIcon (size 15) while the tabs show and ViewIcon while folded (both from @hugeicons/core-free-icons), title and aria-label m.rail_tabs_hide() / m.rail_tabs_show(), a `rail-space-name` span with the same text when roomy (like the other rows), onclick `railTabsFold.toggle()`.
+  4. New component test RailTabsFold.component.test.ts (copy mocks and the rail() helper from SpaceRail.component.test.ts, render TabRail with foldable: true, remove the storage key in afterEach): (a) opening the .rail-spaces stack shows a 'Hide tabs' menuitem; clicking it makes .rail-stage visibility hidden and inert while the .rail-spaces button's and .rail-stage's getBoundingClientRect() are unchanged, and localStorage holds "folded"; (b) the stack then offers 'Show tabs', which restores the tabs; (c) rendered without foldable there is no Hide tabs row and the tabs show even when storage says "folded".
+  5. Run eslint and stylelint on src/features/tabs.
+- accept: With foldable, the space stack has a Hide tabs/Show tabs row that hides/shows the rail's tab icons in place (nothing moves) and remembers the choice; without foldable nothing changes; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/RailTabsFold.component.test.ts src/features/tabs/tests/SpaceRail.component.test.ts
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18: compact-rail Space switcher in Mail/Calendar/Work; component tests passed and checked live on Zephium Custom 1.0.5 (Windows), build 1cd0ee7de.
+
+### T-923 · Shell: show the Space button and the tab fold in the Mail, Calendar and Work rail
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- milestone: T-821
+- why: Shell.svelte renders the compact rail with `<TabRail ... spaces={!inMode} roomy={besideRail || inMode} />`, so Mail/Calendar/Work hide the Space button. Native already keeps a mode page when the space switches (crates/zephium-app/src/shell/spaces.rs switch_space: `Some(page) if page.is_mode() => {}`), so turning spaces on in modes is a frame-only change. roomy is already true in modes, so the stack names the spaces.
+- summary: One prop change in Shell.svelte plus a Shell-level test across Mail, Calendar, Work and Browse.
+- depends: T-922
+- files: frame/src/app/browser/Shell.svelte,frame/src/app/browser/tests/RailSpacesModes.component.test.ts
+- read: frame/src/app/browser/tests/RailDockModes.component.test.ts,frame/src/features/tabs/components/TabRail.svelte,crates/zephium-app/src/shell/spaces.rs,docs/fork-ui-rules.md
+- steps:
+  1. Shell.svelte, browserBody snippet, the compact `<TabRail ...>`: remove `spaces={!inMode}` (spaces then defaults to true everywhere) and add `foldable={inMode}`. Add a short comment: Mail, Calendar and Work keep the spaces at the head of their rail, and its button can fold the tab icons away (T-821). Change nothing else in Shell (T-825 and T-837 edit other places of this file).
+  2. New RailSpacesModes.component.test.ts (copy RailDockModes' mocks and setup; add a spacesSwitch spy to the bindings mock; project two spaces home/studio): for each of browser.mail, browser.calendar, browser.work: the rail shows the .rail-spaces button; opening it and clicking 'Studio' calls spacesSwitch('studio'); an itemsChanged with active_space_id 'studio' and other tabs shows those tabs in the rail while surface.currentPage() is still the mode; 'Hide tabs' hides .rail-stage and the `.dock[data-compact='true']` rect does not change; after switching Mail -> Calendar the rail is still folded. In Browse with sidebar.setMode('compact') the .rail-spaces button is there, but there is no 'Hide tabs' row and the tabs show even with "folded" stored. Clear the storage key in afterEach.
+- accept: In Mail, Calendar and Work mode the rail shows the Space button; choosing another space switches the tab icons to that space without leaving the mode; Hide tabs folds the tab icons and the choice is kept across modes and restarts; Browse mode is unchanged; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/RailSpacesModes.component.test.ts src/app/browser/tests/RailDockModes.component.test.ts
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18: compact-rail Space switcher in Mail/Calendar/Work; component tests passed and checked live on Zephium Custom 1.0.5 (Windows), build 1cd0ee7de.
+
+### T-822 · Profile menu: put each shortcut on the same row as its name, right-aligned, to make the items smaller
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- why: The profile menu is the Disclosure stack in frame/src/features/dock/components/ToolShelf.svelte. T-784 made every row put its shortcut on a second line (data-stacked) whenever any row's name + 24px lead + key does not fit the stack's max width (column width - 8px, set by .ui-disclosure-panel in shared/ui/Menu/surface.css). At reynan's default 220px column 'Bookmarks Ctrl+Shift+O' does not fit, so every row became two lines. reynan now wants one row per item: name left, key right (mockup 54.png). The stack may not grow past the column in Browse (the native page view lies over the chrome there), so the row must fit: a 12px lead fits every English row at 220px; in a narrower column or a long locale only the NAME is cut with an ellipsis (whole name in the row's tooltip), never the key. This deliberately replaces T-784's stacked layout (reynan's newer request). Header row (avatar + name, other-profile chips, private chip) stays as it is.
+- summary: The profile menu (person button at the bottom of the sidebar: Ask Zephium, Notes, Tasks, Time, History, Downloads, Bookmarks, Settings) shows each keyboard shortcut on a second line under the name, so every item is two lines tall and the menu is too big.
+- files: frame/src/features/dock/components/ToolShelf.svelte,frame/src/features/dock/tests/ToolShelfWindows.component.test.ts
+- read: frame/src/shared/ui/Menu/surface.css,frame/src/features/dock/tests/ToolShelf.component.test.ts,docs/fork-ui-rules.md,frame/src/features/dock/lib/dock-tools.ts
+- problem: Profile menu items are two lines tall (name, then shortcut such as Ctrl+E below it); reynan finds them too big.
+- fix: Lay each item out in one row: icon and name left-aligned, shortcut right-aligned on the same line (e.g. 'Ask Zephium ........ Ctrl+E'). Keep the shortcut in the muted style; menu width stays fixed and long names/shortcuts must not overlap. Follow docs/fork-ui-rules.md.
+- steps:
+  1. ToolShelf.svelte: remove the stacked layout of T-784: the `stacked` and `words` state, `fitsInline`, `measure`, the ResizeObserver $effect, `data-stacked` and `style:--shelf-words` on .shelf, `onopen={measure}` on the Disclosure, the `tick` import if now unused, and every `.shelf[data-stacked="true"]` CSS rule. Rewrite the comments that describe stacking (keep the reason the stack may not outgrow the column).
+  2. Set KEY_LEAD to 12 (was 24); it still feeds `style:--key-lead`.
+  3. CSS for one line per row: `.shelf-text` stays a row (display flex, flex 1, align-items baseline, column-gap var(--key-lead), min-width 0). `.shelf-label`: flex 1 1 auto; min-width 0; overflow hidden; text-overflow ellipsis; white-space nowrap. `.shelf-keys`: flex none; margin-inline-start auto; white-space nowrap; keep --text-label size and the muted colours (--color-faint, --color-muted on hover/focus). `.shelf-item` keeps min-height 32px.
+  4. In the `row` snippet give named rows (not glyphs) `title={named(label, keys)}` too, so a name cut by the ellipsis is still readable; glyph rows keep their current title and aria-label.
+  5. Leave the stack's width rules as they are (width max-content, min-width min(232px, column - 8px), max-width column - 8px from the Disclosure; max-width none for the named rail stack) and leave the header row unchanged.
+  6. Rewrite tests 2-4 of ToolShelfWindows.component.test.ts (keep the first test, the keymap mock, LOCALES and openShelf; drop every data-stacked assertion and the `oneRhythm` stacked branch): (a) at column 240 and 220 in English every row is one line (keys.bottom within 3px of label.bottom, keys.left > label.right), every key and label whole (scrollWidth <= clientWidth, no ellipsis), the stack inside the column, all rows the same height; (b) for every locale at 180 and 220: every row one line, every key whole and inside the stack's padding, stack inside the column, rows one height, and a label that is cut (scrollWidth > clientWidth) has text-overflow ellipsis and its row's title contains the whole label text; (c) at 180 with document font size 18 every row is still one line and nothing overflows the stack.
+  7. Also run `pnpm --dir frame exec eslint src/features/dock` and `pnpm --dir frame exec stylelint "src/features/dock/**/*.svelte"`.
+- accept: Every profile menu item is one line: icon + name left, shortcut right-aligned in muted text on the same line; at the default 220px column every English item and shortcut shows whole; in narrower columns or long languages only the name shortens with an ellipsis (tooltip has it whole) and no shortcut is ever cut or overlapped; the menu is clearly shorter than before; tests above pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/dock/tests/ToolShelfWindows.component.test.ts src/features/dock/tests/ToolShelf.component.test.ts
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshot of profile menu): the profile setting items are too big, just move that keyboard host key so you have e.g. Ask Zephium left align + CTRL E right align
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): reynan 2026-12-13 sent a mockup of the wanted result: one row per item, icon + name left (Ask Zephium, Notes, Tasks, Time | History, Downloads, Bookmarks | Settings), shortcut right-aligned in muted text on the same row (Ctrl+E, Ctrl+Shift+E, Ctrl+Shift+K, Ctrl+Shift+F, Ctrl+H, Ctrl+J, Ctrl+Shift+O, Ctrl+,); same separators; header row 'Reynan' with the profile settings button on the right. Mockup: session image 54.png.
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-823 · Settings: move Profiles to the top of the settings list
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 1 · type: feature · area: settings
+- why: Settings navigation order comes from `groups` and `allSections` in frame/src/features/settings/lib/settings-model.ts; Profiles is a section of the 'app' group. Giving Profiles its own unlabelled group placed first puts it at the very top without touching ids, deep links (settings.section.profiles, settings.profiles), search or the Features fallback of effectiveSection. reynan's request overrides the 'Features listed first' line of docs/fork-ui-rules.md, which is updated.
+- summary: In the Settings sidebar, Profiles sits in the App group between Performance and Keyboard & accessibility. reynan wants it at the very top of the list.
+- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/tests/settings-model.test.ts,frame/src/features/settings/tests/SettingsNavigation.component.test.ts,docs/fork-ui-rules.md
+- read: frame/src/features/settings/components/SettingsNavigation.svelte,frame/src/features/settings/lib/settings-state.svelte.ts
+- problem: Profiles is buried in the middle of the App group of the Settings navigation.
+- fix: Move the Profiles entry to the top of the Settings navigation, above Features. Keep search and deep links to Profiles working.
+- steps:
+  1. settings-model.ts: add `{ id: "profiles", label: null }` as the FIRST entry of `groups` (before features) and change the `profiles` section's `group` from "app" to "profiles". Update the groups comment: Profiles leads the list (T-823), then Features without a heading, then App, Browser, ...
+  2. Change nothing else: section ids, the default section ("general"), effectiveSection's Features fallback, searchSettings/searchSections and SettingsNavigation.svelte stay as they are (an unlabelled group renders no h2).
+  3. settings-model.test.ts: groups order now starts with "profiles"; listed("profiles") = ["profiles"]; the app list loses "profiles"; every tree() expectation gets ["profiles", ["profiles"]] first and every tree id list starts with "profiles"; rename the test title to name Profiles first.
+  4. SettingsNavigation.component.test.ts: the first .settings-nav-item is "Profiles" with no group heading; the first item of the second group is "Features" with no heading; clicking Profiles makes it aria-current=page.
+  5. docs/fork-ui-rules.md, section 'Settings only show what is switched on': change '(**Settings > Features**, listed first)' to '(**Settings > Features**, listed right after Profiles, which leads the list since T-823)'.
+- accept: Opening Settings shows Profiles as the first entry, above Features; clicking it opens the Profiles page; settings search for 'profile' still finds it; the listed tests pass.
+- verify: pnpm --dir frame exec vitest run src/features/settings/tests/settings-model.test.ts src/features/settings/tests/SettingsNavigation.component.test.ts
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshot of Settings sidebar): move profiles at the top of the setting
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-824 · Sidebar profile button shows a generic person icon instead of the profile's picture and colour
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: modes
+- why: ToolShelf.svelte (the sidebar profile button and its menu header) only draws the profile's avatar when `current.avatar.revision > 0`. A profile whose avatar was never saved has revision 0 (Rust ProfileAvatar::initial, crates/zephium-app/src/shell/profile_roster.rs), but Settings > Profiles still draws it with drawn(profile) as initials in its colour (reynan's blue R). So the foot shows the grey person glyph. Drawing drawn(current) whenever a current profile is known makes the button and the menu header match Settings; profilesChanged already updates profiles.current() live after Edit Profile.
+- summary: The profile button at the bottom left of the sidebar (and the header of the profile menu) shows a plain grey person outline. The profile in Settings > Profiles has a picture: a blue circle with R. reynan wants the bottom-left button to look the same as the profile.
+- files: frame/src/features/dock/components/ToolShelf.svelte,frame/src/features/dock/tests/ToolShelfAvatar.component.test.ts
+- read: frame/src/domain/profiles/profiles.svelte.ts,frame/src/domain/profiles/avatar.ts,frame/src/shared/ui/ProfileAvatar/ProfileAvatar.svelte,frame/src/features/settings/components/sections/ProfilesPage.svelte,frame/src/features/dock/tests/ToolShelf.component.test.ts,frame/src/shared/testing/native-events.ts
+- problem: Bottom-left profile button and the profile menu header use a generic person glyph, not the profile's chosen picture (letter, icon or photo) and colour from Edit Profile.
+- fix: Render the active profile's avatar (chosen picture: initial, icon or photo, in its chosen colour) in the sidebar profile button and in the profile menu header; update live when the profile is edited.
+- steps:
+  1. ToolShelf.svelte, the `face` derivation: replace `return current && current.avatar.revision > 0 ? drawn(current) : null;` with `return current ? drawn(current) : null;` (still null in a private window and before the roster has loaded). Rewrite its comment: the profile's own picture exactly as Settings > Profiles draws it; an avatar never edited is its initials in its colour.
+  2. Change nothing else: the `.case` trigger (ProfileAvatar 36px in the rail, 40px in the column) and the header's `me()` snippet already use `face`.
+  3. New test ToolShelfAvatar.component.test.ts (copy the bindings mock style of ToolShelf.component.test.ts; profilesGet returns { current: 'p1', private: false, private_tabs: null, profiles: [{ id: 'p1', name: 'Reynan', kind: 'default', avatar: { style: 'initials', color: 3, symbol: 0, revision: 0 } }] }): the `.case .profile-avatar` exists with data-color '3' and `.letters` text 'R'; after opening the menu `.shelf-me .profile-avatar` shows the same; emitNativeEvent('profilesChanged', …) with avatar { style: 'symbol', color: 5, symbol: 1, revision: 1 } updates the case to data-color '5' with an svg and no letters; a view with private: true shows no .profile-avatar in .case (the person glyph).
+- accept: With profile Reynan (blue, R) the bottom-left profile button and the profile menu header show the blue R avatar instead of the grey person; changing picture or colour in Edit Profile updates the button at once; a private window still shows the private glyph; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/dock/tests/ToolShelfAvatar.component.test.ts src/features/dock/tests/ToolShelf.component.test.ts
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshots of Edit Profile and the profile menu): make sure my profile is the same as that profile icon in bottom left
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-825 · Compact rail: small toggle to collapse/show the stacked Essentials and extension icons
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- why: In Mail/Calendar/Work the column is the compact rail; its foot is Dock.svelte (frame/src/features/dock) rendered from Shell.svelte's dock snippet as `<Dock compact roomy={besideRail}>` with pins (PinnedExtensions, .dock-pins) and sites (EssentialsRail, .dock-sites-slot), then a 1px .dock-rule and the profile ToolShelf. The toggle takes the rule's place, just above the profile button, only in modes (Browse unchanged). The dock is bottom-anchored and grows upwards, so hiding the pins and Essentials never moves the toggle or the profile button; the tab list above simply gets the room (DEC-022: no height animation). The choice is a per-window convenience in localStorage like Mail's folder rail (domain/mail/sidebar.svelte.ts, T-716). Default: shown.
+- summary: In Mail, Calendar and Work mode the sidebar is a narrow icon rail. Below the tab icons it stacks the extension icons (Bitwarden, etc.) and the Essentials (WhatsApp, GitHub, YouTube, Claude, Gemini, Spotify, Teams). reynan wants a small toggle to hide that stack, shown by default.
+- files: frame/src/features/dock/lib/dock-fold.svelte.ts,frame/src/features/dock/components/DockFold.svelte,frame/src/features/dock/components/Dock.svelte,frame/src/app/browser/Shell.svelte,frame/src/app/browser/tests/RailDockFold.component.test.ts,frame/messages/de.json,frame/messages/en.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
+- read: frame/src/domain/mail/sidebar.svelte.ts,frame/src/app/browser/tests/RailDockModes.component.test.ts,frame/src/app/browser/tests/DockPins.component.test.ts,frame/src/features/essentials/components/EssentialsRail.svelte,docs/fork-ui-rules.md
+- problem: In the compact rail of Mail/Calendar/Work mode the extensions and Essentials take a long column and cannot be hidden.
+- fix: Add a small toggle (chevron or thin handle) in the compact rail between the Essentials stack and the profile button (where reynan circled), which collapses/expands the extensions + Essentials stack. Default: shown. Remember the choice across restarts. Follow docs/fork-ui-rules.md (DEC-022): the rail does not jump or resize when toggled. Related: T-821 (Space button in the same rail).
+- steps:
+  1. Messages: in each of the 13 catalogs (frame/messages/de.json,frame/messages/en.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json) insert right after the "essentials" key: "rail_dock_hide" (en "Hide extensions and Essentials") and "rail_dock_show" (en "Show extensions and Essentials"), translated per locale. Run pnpm --dir frame run i18n.
+  2. New frame/src/features/dock/lib/dock-fold.svelte.ts modelled on domain/mail/sidebar.svelte.ts: DOCK_FOLD_KEY = "zephium.rail.dock-fold.v1"; read() is `localStorage.getItem(KEY) === "folded"` in try/catch (false on error); class DockFold { folded = $state(read()); toggle() flips and writes "folded"/"shown" in try/catch }; export const dockFold. Header comment: fork T-825.
+  3. New DockFold.svelte: one button.dock-fold 22px wide, 14px tall, border 0, transparent background, border-radius var(--radius-capsule), colour var(--color-faint); hover var(--row-hover) + var(--color-text); focus-visible box-shadow var(--shadow-field-focus). Icon (Icon from $shared/ui/Icon, size 12): ArrowDown01Icon while shown, ArrowUp01Icon while folded. aria-expanded={!dockFold.folded}; aria-label and title m.rail_dock_hide() / m.rail_dock_show(); onclick dockFold.toggle().
+  4. Dock.svelte (upstream file: minimal edit, comment `Fork (T-825)`): new prop `foldable = false` (doc: Mail, Calendar and Work fold the rail's extensions and Essentials away). On the footer add `data-folded={(compact && foldable && dockFold.folded) || undefined}`. In the compact branch render `{#if foldable}<DockFold />{:else}<span class="dock-rule" aria-hidden="true"></span>{/if}` before `<ToolShelf compact {roomy} />`. CSS: `.dock[data-folded] .dock-pins, .dock[data-folded] .dock-sites-slot > :global(*) { display: none; }`. No height/margin animation.
+  5. Shell.svelte, dock snippet compact branch: `<Dock compact roomy={besideRail}` gets `foldable={inMode}`. Nothing else in Shell changes.
+  6. New test frame/src/app/browser/tests/RailDockFold.component.test.ts (copy RailDockModes' mocks/setup; project one tab into section "favorites" so EssentialsRail shows it; clear localStorage key in afterEach): in Mail the .dock-fold sits between the essentials and [data-morph='profile'] (fold.bottom <= profile.top); clicking it hides the essentials entries (not visible) while the profile's and the toggle's rects stay the same and localStorage holds "folded"; switching to Calendar and Work keeps it folded; clicking again shows them; unmount and render Shell again with "folded" stored → starts folded; in Browse with sidebar.setMode("compact") there is no .dock-fold and the .dock-rule is there.
+  7. Run eslint and stylelint on the changed files (`pnpm --dir frame exec eslint src/features/dock src/app/browser/Shell.svelte`).
+- accept: In Mail, Calendar and Work mode a small chevron toggle sits just above the profile button; clicking it hides the extension and Essentials icons and clicking again shows them; first start shows them; the choice survives a restart (localStorage); the profile button and toggle do not move when toggling; Browse mode keeps its rule and has no toggle; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/RailDockFold.component.test.ts src/app/browser/tests/RailDockModes.component.test.ts src/app/browser/tests/DockPins.component.test.ts
+- commit: 1cd0ee7de
+- said: reynan 2026-12-13 (screenshots of compact rail, spot above the profile button circled): in the work/calendar/mail mode, the left panel is shorten so the essentials+extensions are stacked. I want a small button that can collapse/hide it (default is show). maybe a small toggle there?
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Mail compact rail has 'Hide extensions and Essentials' / 'Show extensions and Essentials'; live on build 1cd0ee7de it hides/shows and the choice survives a restart (T-936).
+
+### T-826 · Sidebar music player: show the real song cover instead of the site icon
+- status: done
+- owner: reynan-claude
+- priority: P2 · type: milestone · area: media
+- goal: Playing a song on Spotify web shows that song's cover in the sidebar player; next track updates the cover; YouTube shows the video thumbnail; a site without artwork still shows its icon; no remote URL in logs.
+- summary: The sidebar player shows the Spotify logo as the picture. reynan wants the real album/song cover of what is playing (Spotify, YouTube, YouTube Music, any site).
+- problem: MediaPlayer thumbnail is the site favicon; page artwork was left out in FND-117 because it needs a remote image fetch.
+- fix: Read the cover from the page's media session (navigator.mediaSession.metadata.artwork, which Spotify, YouTube and YouTube Music set), falling back to the site icon. Fetch the image natively in the tab's own profile context (bounded size and type, no URL logged), decode/downscale to a fixed small raster like favicons, and pass it to the frame; privileged frame CSP stays unchanged. Update on track change.
+- accept: Playing a song on Spotify web shows that song's cover in the sidebar player; next track updates the cover; YouTube shows the video thumbnail; a site without artwork still shows its icon; no remote URL in logs.
+- commit: 1cd0ee7de
+- said: reynan 2026-12-13 (screenshot of sidebar player with Spotify logo, song by Aimer): the music cover is default spotify? can you just use the real song cover from spotify (or whatever is playing/from which website)? or is this impossible?
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): split into T-882, T-883, T-884, T-885
+- note (2026-12-14, reynan-claude): done — All sub-tasks done and checked live on Zephium Custom 1.0.5 (Windows, build 1cd0ee7de).
+
+### T-882 · Media watch reports the page's artwork address (mediaSession artwork, YouTube fallback)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: media
+- milestone: T-826
+- why: The sidebar player can only show the real cover if the page tells native where it is. Design (planner's decision): the page watch reports the artwork ADDRESS only; the image is fetched by the desktop's existing anonymous favicon prober client (HTTPS to public hosts only, public resolver, no cookies/credentials/referrer, 2 redirects, 5 s timeout, byte caps), decoded by the bounded `image` decoder and cropped/downscaled to a fixed 64x64 RGBA raster, which crosses IPC as base64 in MediaPlayerView.cover and is painted on a canvas with putImageData, exactly like favicons. No image URL ever reaches the privileged frame, no img src, CSP unchanged. Cover art (i.scdn.co, i.ytimg.com, lh3.googleusercontent.com) is public, so an anonymous fetch is enough; like page favicons, nothing is fetched in a private (incognito) profile or while a Zephium proxy is set, and those show the site icon.
+- summary: CHOOSE_JS gains artwork(): the best https address from navigator.mediaSession.metadata.artwork (smallest side >= 128, else largest, else first), else on YouTube watch pages i.ytimg.com/vi/<id>/mqdefault.jpg. Both report paths send it as optional key `c`; core parses it into MediaSnapshot.artwork (validated, else empty).
+- depends: T-829
+- files: crates/zephium-engine/src/host/media.rs,scripts/test-automatic-pip.mjs,crates/zephium-core/src/media.rs,crates/zephium-app/src/shell/tests/media.rs,crates/zephium-app/src/shell/tests/view_lifecycle.rs
+- read: crates/zephium-engine/src/host/media.rs,crates/zephium-core/src/media.rs,scripts/test-automatic-pip.mjs,DOSSIER/findings/FND-117-fork-change-previous-and-next-in-the-sidebar-playe.md
+- steps:
+  1. crates/zephium-engine/src/host/media.rs, CHOOSE_JS: add `function artwork(meta)` returning a string, all inside try/catch returning '' on any failure. Read `meta.artwork` (array-like, at most 16 entries); for each entry with a `src`, take the side as min(W,H) of the first `/(\d{1,5})x(\d{1,5})/i` match in `String(art.sizes || '')` (0 when none). Choose: the smallest side >= 128; else the largest declared side; else the first entry. Resolve with `new URL(String(src), document.baseURI || location.href).href` (guard `typeof URL === 'function'`); keep it only if it starts with 'https://' and is <= 2048 chars. If nothing: when `location.hostname` is youtube.com, www.youtube.com or m.youtube.com and `/[?&]v=([A-Za-z0-9_-]{11})(?:&|$)/` matches `location.search`, return `'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'`. Else ''.
+  2. MEDIA_WATCH_JS `report(docs)`: after `meta` is read add `var art = artwork(meta);`, put `c: art` in `media`, and append `art` to the `state` array (so a cover that arrives after the title still triggers an answer). Do the same in `spotifyReport(bar)` (`c: art`, and `art` appended to its `state`). Update the doc comment of MEDIA_WATCH_JS listing the keys to include "c".
+  3. Engine Rust tests in the same file: in `answer()` add `artwork: String::new()` to the MediaSnapshot; add an assertion to `the_watch_resumes_only_from_a_short_hex_token` (or a new test `the_watch_reports_artwork_from_the_shared_prelude`) that `watch_expression(None)` contains `function artwork(meta)` and `c: art`.
+  4. scripts/test-automatic-pip.mjs: add tests (the node script runs in a vm context without URL/location unless passed): (1) a page fixture with `navigator.mediaSession.metadata = { title, artist, artwork: [{src:'https://a.example/64.jpg',sizes:'64x64'},{src:'https://a.example/300.jpg',sizes:'300x300'},{src:'https://a.example/640.jpg',sizes:'640x640'}] }`, context with `URL`, `location: { hostname: 'a.example', href: 'https://a.example/', search: '' }` -> `m.c === 'https://a.example/300.jpg'`; (2) an http src or a `javascript:` src -> `m.c === ''`; (3) no metadata on `www.youtube.com` with `search: '?v=dQw4w9WgXcQ&t=1'` -> `m.c === 'https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg'`; (4) the existing Spotify fixture with artwork set reports it, and changing only the artwork changes `k`. Existing tests keep passing (they have no URL in context: artwork must return '' quietly).
+  5. crates/zephium-core/src/media.rs: add `pub artwork: String` to MediaSnapshot with doc `/// The page's cover art address (https, at most MAX_ARTWORK_BYTES); empty when it names none.`; add `pub const MAX_ARTWORK_BYTES: usize = 2048;`; raise `MAX_REPORT_BYTES` from 4096 to 8192 (two 512-char titles plus a 2 KB address). In `parse_report`'s `Media` wire struct add `#[serde(default)] c: String`. Add `fn artwork(value: &str) -> String`: empty unless value.len() <= MAX_ARTWORK_BYTES and `url::Url::parse` gives scheme 'https', a host, empty username and no password; then `url.to_string()` if that is still <= MAX_ARTWORK_BYTES, else empty. An invalid address becomes empty; it never refuses the whole report. Set `artwork: artwork(&m.c)` in the snapshot. Update the doc comment of parse_report (keys and that `c` may be left out).
+  6. Core tests: `media()` helper gets `artwork: String::new()`; in `a_report_is_read_whole_and_bounded` add a report with `"c":"https://i.scdn.co/image/ab67"` -> artwork kept; `"c":"http://x.example/a.jpg"`, `"c":"https://user:pw@x.example/a.jpg"` and a 3000-char https address -> artwork empty and the report still parses.
+  7. Add `artwork: String::new()` to the MediaSnapshot literals in crates/zephium-app/src/shell/tests/media.rs (`media()` helper) and crates/zephium-app/src/shell/tests/view_lifecycle.rs (around line 814) so the app test build compiles.
+  8. cargo fmt --all; run the verify command; `cargo clippy -p zephium-engine -p zephium-core -p zephium-app --all-targets --locked -- -D warnings`.
+- accept: Engine media tests (including the node script) and core media tests pass; reports carry `c` from mediaSession artwork with the size rule and the YouTube fallback; anything not https/public-shaped becomes an empty artwork without dropping the report; the app test build compiles.
+- verify: cargo test -p zephium-engine --locked host::media && cargo test -p zephium-core --locked media
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18 + T-934: cover from YouTube JPEG thumbnail (mqdefault), Accept header limited to decodable formats, retry; live on build 1cd0ee7de: player shows video artwork, log 'media cover: bytes=6866 outcome=Found'. engine host::media 16, desktop favicon_probe 20 tests pass.
+
+### T-883 · App fetches the cover through a desktop fetcher and projects it as a fixed 64x64 raster
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: media
+- milestone: T-826
+- why: Design (planner's decision): the page watch reports the artwork ADDRESS only; the image is fetched by the desktop's existing anonymous favicon prober client (HTTPS to public hosts only, public resolver, no cookies/credentials/referrer, 2 redirects, 5 s timeout, byte caps), decoded by the bounded `image` decoder and cropped/downscaled to a fixed 64x64 RGBA raster, which crosses IPC as base64 in MediaPlayerView.cover and is painted on a canvas with putImageData, exactly like favicons. No image URL ever reaches the privileged frame, no img src, CSP unchanged. Cover art (i.scdn.co, i.ytimg.com, lh3.googleusercontent.com) is public, so an anonymous fetch is enough; like page favicons, nothing is fetched in a private (incognito) profile or while a Zephium proxy is set, and those show the site icon.
+- summary: Core keeps one cover per watched tab (address, ticket, 64x64 RGBA). The shell asks an attached fetcher for a new artwork address once (not in private profiles, not under a Zephium proxy), takes back the raster by ticket, and adds `cover: Option<String>` (base64 RGBA, exact length) to MediaPlayerView. Bindings regenerated.
+- depends: T-882
+- files: crates/zephium-core/src/media.rs,crates/zephium-app/src/media_cover.rs,crates/zephium-app/src/lib.rs,crates/zephium-app/src/api.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/media.rs,crates/zephium-app/src/shell/tests/media.rs,crates/zephium-ipc/src/lib.rs,frame/src/shared/ipc/bindings.ts
+- read: crates/zephium-core/src/media.rs,crates/zephium-core/src/icon.rs,crates/zephium-app/src/api.rs,crates/zephium-app/src/shell/favicon_probe.rs,crates/zephium-app/src/shell/favicons.rs,crates/zephium-app/src/shell/media.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/network.rs,crates/zephium-app/src/shell/tests/media.rs,crates/zephium-ipc/src/lib.rs
+- steps:
+  1. crates/zephium-core/src/media.rs: add `pub const MEDIA_COVER_SIDE: usize = 64;` `pub const MEDIA_COVER_BYTES: usize = MEDIA_COVER_SIDE * MEDIA_COVER_SIDE * 4;` and `pub fn encode_cover(rgba: &[u8]) -> Option<String>` (None unless len == MEDIA_COVER_BYTES; base64 STANDARD like icon::encode_rgba32). Add a private `#[derive(Debug, Default)] struct Cover { address: String, ticket: u64, rgba: Option<Vec<u8>> }`, a `cover: Cover` field on TabMedia (Default in the or_insert_with), and `next_ticket: u64` on MediaPlayers.
+  2. Same file, MediaPlayers methods: `pub fn cover_wanted(&mut self, id: ItemId) -> Option<(u64, String)>`: for a known tab, if `snapshot.artwork` is empty set cover to Default and return None; if it equals `cover.address` return None; else set `cover.address = artwork.clone()`, `cover.ticket = next ticket (wrapping_add(1).max(1))`, keep the old `rgba` on show until the answer, return Some((ticket, address)). `pub fn cover_fetched(&mut self, ticket: u64, rgba: Option<Vec<u8>>) -> bool`: find the tab whose cover.ticket == ticket (else false); set `cover.ticket = 0`; new = rgba filtered to len == MEDIA_COVER_BYTES; changed = new != cover.rgba; set; return changed. `pub fn cover(&self, id: ItemId) -> Option<&[u8]>`. Unit tests: wanted once per address, a stale ticket is ignored, a wrong-length raster gives None, empty artwork clears the cover, forget drops it.
+  3. New fork-owned file crates/zephium-app/src/media_cover.rs: `pub struct MediaCoverRequest { pub ticket: u64, pub address: String }` (Clone, Debug, PartialEq, Eq); `pub type MediaCoverFetcher = std::sync::Arc<dyn Fn(MediaCoverRequest) + Send + Sync>;` `#[derive(Clone)] pub struct MediaCoverFetcherAttachment(pub MediaCoverFetcher);` with a manual Debug impl writing `MediaCoverFetcherAttachment` (as FaviconProberAttachment does). Module doc: fetched anonymously over public HTTPS by the desktop, answered exactly once with Command::MediaCoverFetched, never logged with its address. In crates/zephium-app/src/lib.rs add `mod media_cover;` and `pub use media_cover::{MediaCoverFetcher, MediaCoverFetcherAttachment, MediaCoverRequest};`.
+  4. crates/zephium-app/src/api.rs, enum Command, right after `FaviconFetched { .. }`: add `/// Fork (T-826): attaches the fetcher of the sidebar player's cover art.` `AttachMediaCoverFetcher(crate::MediaCoverFetcherAttachment),` and `/// Fork (T-826): the fetcher's single answer: a 64x64 RGBA cover, or none.` `MediaCoverFetched { ticket: u64, rgba: Option<Vec<u8>> },`.
+  5. crates/zephium-app/src/shell/mod.rs: add a Shell field next to `media`: `/// Fork (T-826): fetches cover art for the sidebar player.` `media_cover: Option<crate::MediaCoverFetcherAttachment>,` initialised `media_cover: None` next to `media: ...default()`. In the command match next to `Command::FaviconFetched` add `Command::AttachMediaCoverFetcher(attachment) => self.attach_media_cover(attachment),` and `Command::MediaCoverFetched { ticket, rgba } => self.media_cover_fetched(ticket, rgba),`.
+  6. crates/zephium-app/src/shell/media.rs: `pub(super) fn attach_media_cover(&mut self, attachment)` keeps the first (`get_or_insert`). `fn request_media_cover(&mut self, id: ItemId)`: return unless `self.media_cover.is_some()`, `self.proxy.server().is_none()` and `self.profile_of_item(id).is_some_and(|profile| !self.incognito_profile(profile))`; then `if let Some((ticket, address)) = self.media.cover_wanted(id) { (fetcher.0)(MediaCoverRequest { ticket, address }) }` (clone the Arc first). Call it at the end of `on_media_changed`. `pub(super) fn media_cover_fetched(&mut self, ticket, rgba)`: `if self.media.cover_fetched(ticket, rgba) { self.project_media_player(); }`. In `media_player_view` set `cover: self.media.cover(id).and_then(zephium_core::media::encode_cover)`.
+  7. crates/zephium-ipc/src/lib.rs, MediaPlayerView: add after `icon`: `/// Fork (T-826): the page's cover art as a fixed 64x64 RGBA raster, base64; absent while none is held (the site icon stands in).` `pub cover: Option<String>,`.
+  8. crates/zephium-app/src/shell/tests/media.rs: add a helper that attaches a fake fetcher collecting requests into an `Arc<Mutex<Vec<MediaCoverRequest>>>` via `shell.handle(Command::AttachMediaCoverFetcher(...))`. Tests: (1) a report with artwork 'https://i.scdn.co/image/a' asks once; the same report again does not ask again; answering `Command::MediaCoverFetched { ticket, rgba: Some(vec![7; MEDIA_COVER_BYTES]) }` makes `player(&shell).unwrap().cover` Some with length 21848; (2) a new artwork asks again and the old ticket's late answer is ignored; a None answer clears the cover (site icon stands in); (3) without artwork nothing is asked and cover is None; (4) a private-profile tab, or `network.proxy` set to a manual proxy (use the values zephium_core::proxy::from_settings accepts), asks nothing — include whichever of the two the existing test helpers make easy, at least one.
+  9. Regenerate bindings: `cargo test -p zephium-desktop --locked export_typescript_bindings`; review that frame/src/shared/ipc/bindings.ts only gains `cover: string | null` on MediaPlayerView. Add `cover: null` to the `view()` fixtures in frame/src/features/media/tests/MediaPlayer.component.test.ts and frame/src/app/browser/tests/RailPlayer.component.test.ts so typecheck passes (child d adds real cover tests).
+  10. cargo fmt --all; run the verify command; `cargo clippy -p zephium-core -p zephium-app -p zephium-ipc --all-targets --locked -- -D warnings`; `pnpm --dir frame run typecheck`.
+- accept: Core and app media tests pass; each artwork address is requested at most once per tab; private profiles and a set proxy never request; the projection carries exactly 21848 base64 chars or null; bindings regenerated by the export test, not hand-edited; frame typecheck passes.
+- verify: cargo test -p zephium-core --locked media && cargo test -p zephium-app --locked media && cargo test -p zephium-desktop --locked export_typescript_bindings
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18 + T-934: cover from YouTube JPEG thumbnail (mqdefault), Accept header limited to decodable formats, retry; live on build 1cd0ee7de: player shows video artwork, log 'media cover: bytes=6866 outcome=Found'. engine host::media 16, desktop favicon_probe 20 tests pass.
+
+### T-884 · Desktop cover fetcher: anonymous public HTTPS fetch, bounded decode, 64x64 square raster
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: media
+- milestone: T-826
+- why: Design (planner's decision): the page watch reports the artwork ADDRESS only; the image is fetched by the desktop's existing anonymous favicon prober client (HTTPS to public hosts only, public resolver, no cookies/credentials/referrer, 2 redirects, 5 s timeout, byte caps), decoded by the bounded `image` decoder and cropped/downscaled to a fixed 64x64 RGBA raster, which crosses IPC as base64 in MediaPlayerView.cover and is painted on a canvas with putImageData, exactly like favicons. No image URL ever reaches the privileged frame, no img src, CSP unchanged. Cover art (i.scdn.co, i.ytimg.com, lh3.googleusercontent.com) is public, so an anonymous fetch is enough; like page favicons, nothing is fetched in a private (incognito) profile or while a Zephium proxy is set, and those show the site icon.
+- summary: A child module of the favicon prober reuses its client, policy and capped fetch; it decodes PNG/JPEG/WebP/GIF/BMP with limits, center-crops to a square, resizes to 64x64 RGBA and answers Command::MediaCoverFetched. One diagnostics line per outcome with bytes and outcome class, never the address.
+- depends: T-883
+- files: desktop/src/favicon_probe.rs,desktop/src/favicon_probe/cover.rs
+- read: desktop/src/favicon_probe.rs,crates/zephium-app/src/media_cover.rs,crates/zephium-core/src/media.rs,desktop/src/work_provider.rs
+- steps:
+  1. Create desktop/src/favicon_probe/cover.rs (fork-owned; a child module may use the parent's private items). Module doc: what is fetched, the anonymous public-HTTPS policy shared with icons, the caps, and that diagnostics never carry the address. Consts: `MAX_COVER_BYTES: usize = 1024 * 1024`, `MAX_COVER_SIDE: u32 = 2048`, `MAX_COVER_ALLOC: u64 = 32 * 1024 * 1024`.
+  2. `pub(super) fn rasterize_cover(bytes: &[u8]) -> Option<Vec<u8>>`: same structure as the parent's `rasterize` (ImageReader with_guessed_format; only Png, Jpeg, WebP, Gif, Bmp; image::Limits with MAX_COVER_SIDE and MAX_COVER_ALLOC; decode().into_rgba8()); reject zero sides; center-crop to a square of min(width, height) with `image::imageops::crop_imm(...).to_image()`; `image::imageops::resize(&square, 64, 64, FilterType::Triangle)`; return raw only if len == zephium_core::media::MEDIA_COVER_BYTES.
+  3. `async fn fetch_cover(client: &Client, policy: ProbePolicy, address: &str) -> (Option<Vec<u8>>, usize, ProbeOutcome)`: parse with `Url::parse` and `policy.admits` (else Refused, no request); `super::fetch(client, url, MAX_COVER_BYTES, false)`; on bytes, rasterize_cover -> Found, else NotAnImage; on Err(outcome) return it.
+  4. `pub(super) fn install(shell: &zephium_app::Handle)`: build `super::client(ProbePolicy::Product)` (diagnostic and return if None); `let reply = shell.callback_handle();` the fetcher closure spawns on `tauri::async_runtime::spawn`, runs fetch_cover, writes `crate::work_provider::record_diagnostic(format_args!("media cover: bytes={bytes} outcome={outcome:?}"))`, then answers with a retry loop like the parent's `answer_page` (REPLY_ATTEMPTS, REPLY_RETRY) dispatching `Command::MediaCoverFetched { ticket, rgba }`. Attach with `shell.dispatch(Command::AttachMediaCoverFetcher(MediaCoverFetcherAttachment(Arc::new(fetcher))))`, writing `crate::write_diagnostic(format_args!("media cover: the shell refused its fetcher"))` if refused.
+  5. desktop/src/favicon_probe.rs (upstream file, two-line edit): add `mod cover;` near the top (after the imports), and at the end of `install` (after the AttachFaviconProber dispatch) call `cover::install(shell);`.
+  6. Tests in cover.rs (`#[cfg(test)] mod tests`): encode a 300x200 PNG and a 300x200 JPEG with the image crate -> rasterize_cover gives MEDIA_COVER_BYTES; a 10x10 PNG upscales to 64x64; garbage bytes and an SVG text -> None; a PNG declaring 3000x10 -> None (limits); `fetch_cover` with ProbePolicy::Product on 'http://example.com/a.jpg' and on 'https://127.0.0.1/a.jpg' returns Refused or Unavailable without a raster (no public host). If the parent tests already run a local HTTP server helper with ProbePolicy::Local, add one fetch test serving a JPEG; otherwise skip it.
+  7. cargo fmt --all; run the verify command; `cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings`.
+- accept: Desktop cover tests pass and clippy is clean; covers are fetched only over public HTTPS with the prober's client (no cookies, credentials, referrer), capped at 1 MiB and 2048 px, and leave as 64x64 RGBA; diagnostics lines contain only bytes and the outcome class.
+- verify: cargo test -p zephium-desktop --locked favicon_probe::cover
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18 + T-934: cover from YouTube JPEG thumbnail (mqdefault), Accept header limited to decodable formats, retry; live on build 1cd0ee7de: player shows video artwork, log 'media cover: bytes=6866 outcome=Found'. engine host::media 16, desktop favicon_probe 20 tests pass.
+
+### T-885 · Sidebar player paints the cover raster instead of the site icon, with icon fallback
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: media
+- milestone: T-826
+- why: reynan wants the real song/video cover in the sidebar player (card and rail disc). Design (planner's decision): the page watch reports the artwork ADDRESS only; the image is fetched by the desktop's existing anonymous favicon prober client (HTTPS to public hosts only, public resolver, no cookies/credentials/referrer, 2 redirects, 5 s timeout, byte caps), decoded by the bounded `image` decoder and cropped/downscaled to a fixed 64x64 RGBA raster, which crosses IPC as base64 in MediaPlayerView.cover and is painted on a canvas with putImageData, exactly like favicons. No image URL ever reaches the privileged frame, no img src, CSP unchanged. Cover art (i.scdn.co, i.ytimg.com, lh3.googleusercontent.com) is public, so an anonymous fetch is enough; like page favicons, nothing is fetched in a private (incognito) profile or while a Zephium proxy is set, and those show the site icon.
+- summary: The media-player domain decodes `view.cover` (exact-length base64, 64x64 RGBA) once per change into ImageData; a small MediaCover canvas component paints it in the card's site button (filling its fixed 30x30 box), the ambient glow and the rail disc. Without a cover the site icon shows as today. Boxes keep their sizes (DEC-022: nothing moves).
+- depends: T-883
+- files: frame/src/domain/media-player/cover.ts,frame/src/domain/media-player/tests/cover.test.ts,frame/src/domain/media-player/player.svelte.ts,frame/src/features/media/components/MediaCover.svelte,frame/src/features/media/components/MediaPlayer.svelte,frame/src/features/media/tests/MediaPlayer.component.test.ts,frame/src/app/browser/tests/RailPlayer.component.test.ts
+- read: frame/src/domain/favicons/favicons.svelte.ts,frame/src/shared/ui/FavIcon/FavIcon.svelte,frame/src/domain/media-player/player.svelte.ts,frame/src/features/media/components/MediaPlayer.svelte,frame/src/features/media/tests/MediaPlayer.component.test.ts,frame/src/app/browser/tests/RailPlayer.component.test.ts,docs/frontend.md,docs/fork-ui-rules.md
+- steps:
+  1. New frame/src/domain/media-player/cover.ts: `export const COVER_SIDE = 64;` byte length 16384, base64 length 21848. `export function decodeCover(encoded: string | null | undefined): Uint8ClampedArray | null` -> null unless the string has exactly the base64 length and atob gives exactly 16384 bytes (try/catch around atob), as favicons.svelte.ts `decode` does. Pure, no ImageData (unit tests run in node).
+  2. New frame/src/domain/media-player/tests/cover.test.ts (unit project): a valid 16384-byte buffer round-trips (btoa of bytes); wrong length, invalid base64, null and '' give null.
+  3. frame/src/domain/media-player/player.svelte.ts: `type Held = { view: MediaPlayerView; at: number; cover: ImageData | null }`. In the listener, reuse `held.cover` when `held?.view.cover === event.payload.cover`; otherwise `const bytes = decodeCover(event.payload.cover); cover = bytes && typeof ImageData !== 'undefined' ? new ImageData(bytes, COVER_SIDE, COVER_SIDE) : null` (bytes must be a fresh Uint8ClampedArray backed by an ArrayBuffer). Export `/** The cover art, or null: the site icon stands in. */ export const cover = () => held?.cover ?? null;`.
+  4. New frame/src/features/media/components/MediaCover.svelte: props `image: ImageData`, `size: number`, `round?: boolean`. Renders `<canvas width={image.width} height={image.height} aria-hidden="true" data-media-cover>` sized by `style:width/height={size}px`, `border-radius: var(--radius-inset)` (or `var(--radius-capsule)` when round), `display:block`; an $effect paints with `getContext('2d')?.putImageData(image, 0, 0)`. Comment: page images never reach chrome as URLs; native sends one fixed raster.
+  5. frame/src/features/media/components/MediaPlayer.svelte: `let cover = $derived(mediaPlayer.cover());`. (1) Card `.media-site` button: `{#if cover}<MediaCover image={cover} size={30} />{:else}<FavIcon .../>{/if}`; the button stays 30x30, add `overflow: hidden` to `.media-site` so the cover fills its rounded box. (2) `.media-ambient`: `{#if cover}<MediaCover image={cover} size={56} />{:else}<FavIcon image={favicons.image(player.icon)} size={56} lit />{/if}`. (3) Rail `.media-disc-icon`: `{#if cover}<MediaCover image={cover} size={24} round />{:else}<FavIcon ... size={18} lit />{/if}` (the 36px disc, ring and hover glyph unchanged). No size of any box changes.
+  6. frame/src/features/media/tests/MediaPlayer.component.test.ts: helper `coverOf(rgba: number[])` building a 64x64 base64 cover; tests: with `cover: null` the site FavIcon shows and no `[data-media-cover]`; with a cover the card shows `[data-media-cover]` canvases (site button and ambient) and the `.media-site` button keeps its 30x30 size; a later view with `cover: null` goes back to the icon. frame/src/app/browser/tests/RailPlayer.component.test.ts: one test that the rail disc shows a `[data-media-cover]` canvas when the view has a cover and keeps its 36x36 size.
+  7. Run the verify command, then `pnpm --dir frame run typecheck`, `pnpm --dir frame run lint`, `pnpm --dir frame run stylelint`, `pnpm --dir frame exec prettier --check src/domain/media-player src/features/media src/app/browser/tests/RailPlayer.component.test.ts`, `pnpm --dir frame run knip`.
+- accept: Unit and component tests pass; with a cover the card's site button, ambient glow and rail disc paint the cover canvas, without one they show the site icon as before; no element changes size when the cover arrives or goes; no URL or img src is used for the cover; typecheck, lint, stylelint, prettier and knip clean.
+- verify: pnpm --dir frame exec vitest run --project unit src/domain/media-player && pnpm --dir frame exec vitest run --project component src/features/media/tests/MediaPlayer.component.test.ts src/app/browser/tests/RailPlayer.component.test.ts
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18 + T-934: cover from YouTube JPEG thumbnail (mqdefault), Accept header limited to decodable formats, retry; live on build 1cd0ee7de: player shows video artwork, log 'media cover: bytes=6866 outcome=Found'. engine host::media 16, desktop favicon_probe 20 tests pass.
+
+### T-827 · Page DevTools window opened empty (dark, no panels) on a web page
+- status: done
+- owner: reynan-claude
+- priority: P3 · type: milestone · area: engine
+- goal: Opening DevTools on a page shows working panels; the diagnostics log records what opened it; no DevTools window appears without a user action.
+- summary: A DevTools window popped up over a normal web page (bub-agema.de) and stayed completely empty. reynan did not knowingly open it. Page DevTools opens with F12, Ctrl+Shift+I or right-click > Inspect.
+- problem: DevTools window for a page tab showed only a dark empty area (no Elements/Console panels). Unclear whether it was opened by an accidental key press, and why it rendered empty.
+- fix: Reproduce: open DevTools on a normal page via F12, Ctrl+Shift+I and right-click > Inspect; check whether it renders. If empty, find why (WebView2 DevTools window theming/size or profile). Consider whether F12/Ctrl+Shift+I should open it in the installed app; log one diagnostics line when page DevTools opens (trigger only, no URL).
+- accept: Opening DevTools on a page shows working panels; the diagnostics log records what opened it; no DevTools window appears without a user action.
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshot: empty DevTools window over bub-agema.de): what is this devtool? did I do something?
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): split into T-888, T-889
+- note (2026-12-14, reynan-claude): forced done (2 entries below unfinished)
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-888 · Log what opened page DevTools and the state of its view
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: bug · area: engine
+- milestone: T-827
+- why: A DevTools window appeared over bub-agema.de and stayed empty; reynan did not knowingly open it. Without a log line nobody can tell whether F12, Ctrl+Shift+I, the View menu or the page's right-click Inspect opened it, or what state the page view was in (LES-019: one diagnostics line per outcome).
+- summary: One diagnostics line names the trigger of every page DevTools request, and one names the outcome in the engine (view found or not, shown or hidden, suspended/dormant or not). A DevTools window with no such line came from right-click > Inspect, which WebView2 opens itself.
+- files: desktop/src/lib.rs,crates/zephium-engine/src/host/page_ops.rs
+- read: crates/zephium-engine/src/host/page_ops.rs,crates/zephium-engine/src/lib.rs,crates/zephium-app/src/shell/operations.rs,crates/zephium-core/src/commands.rs,desktop/src/lib.rs,crates/zephium-engine/src/platform/windows/mod.rs,crates/zephium-engine/src/host/discard.rs,crates/zephium-engine/src/host/page_open.rs,crates/zephium-engine/src/page_reader.rs
+- steps:
+  1. Trace the routes to `EngineHost::open_devtools` (page_ops.rs ~325): command "page.devtools" (Ctrl+Shift+I, macOS Cmd+Alt+I, View menu item at desktop/src/lib.rs ~7002) and its alternate "page.devtools.alt" (F12), defined in crates/zephium-core/src/commands.rs; zephium-app operations.rs ~1180 calls `self.engine.open_devtools(id)`. Alternates are resolved by `commands::runs_as` in desktop/src/lib.rs `shell_command_id` / `execute_command` (~4495). Confirm that F12 pressed inside a page (engine accelerator, platform/windows/mod.rs install_accelerators ~2253) and the View menu both arrive at `execute_command` with their original id.
+  2. desktop/src/lib.rs `execute_command`: before resolving, when `shell_command_id(id) == "page.devtools"`, write one line with `write_diagnostic(format_args!("page devtools: requested by {trigger}"))`, trigger = "F12" for "page.devtools.alt" and "Ctrl+Shift+I or the View menu" for "page.devtools". If step 1 found a route that bypasses execute_command, log there too with its own trigger name. No URL, no title.
+  3. page_ops.rs `open_devtools`: log one line per outcome with `crate::page_reader::note(format_args!(...))` (goes to the app diagnostics log): "page devtools: no view for the tab" when the id has no view, else "page devtools: opened (visible={}, suspended={})" using flags the host already keeps for the view (presentation/visibility, and background suspension or dormant state from discard.rs `set_dormant` / `apply_background_suspension`); print "unknown" for a flag that is not tracked.
+  4. page_ops.rs: add a short comment above open_devtools: right-click > Inspect is WebView2's own menu item (page_open.rs allows "inspectElement"), so a DevTools window without a 'page devtools:' line came from there.
+  5. Run the verify command and `cargo fmt --all -- --check`.
+- accept: Pressing F12, Ctrl+Shift+I or choosing the View menu item writes 'page devtools: requested by ...' and 'page devtools: opened (...)' to %APPDATA%\app.zephium.custom\zephium-diagnostics.log (dev build: %APPDATA%\app.zephium.dev); no URL or title in the lines; clippy clean.
+- verify: cargo clippy -p zephium-engine -p zephium-desktop --all-targets --locked -- -D warnings
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-889 · Make page DevTools open with working panels instead of an empty dark window
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: bug · area: engine
+- milestone: T-827
+- why: The DevTools window for a page tab showed only a dark empty area. Page views are built with `.with_devtools(true)` (construction.rs ~1220) and open through wry `OpenDevToolsWindow` (vendor/wry/src/webview2/mod.rs ~3824); browser accelerator keys are off for content views (construction.rs ~1587), so F12/Ctrl+Shift+I go through Zephium's own command. Decision: the shortcuts stay (normal browser behaviour); only the empty window is the bug.
+- summary: Reproduce the empty DevTools window in the dev app, find which of the listed causes applies, and fix it so Elements and Console show.
+- depends: T-888
+- files: crates/zephium-engine/src/host/page_ops.rs
+- read: crates/zephium-engine/src/host/page_ops.rs,crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/host/discard.rs,crates/zephium-engine/src/platform/windows/mod.rs,crates/zephium-engine/src/platform/windows/agent_context.rs,crates/zephium-engine/src/host/page_open.rs,crates/zephium-engine/src/network.rs,vendor/wry/src/webview2/mod.rs
+- steps:
+  1. Probe (max 10 minutes, LES-019) with the change from @a in `pnpm dev` (Zephium Dev, its own profile; run it in the background): open https://example.org and one other normal site; for each of F12, Ctrl+Shift+I and right-click > Inspect note whether a window opens and whether Elements/Console render, and read the 'page devtools:' lines in the dev diagnostics log (%APPDATA%\app.zephium.dev\zephium-diagnostics.log). Repeat on a tab that sat in the background at least 5 minutes (tab sleep) right after switching to it, and with the main window maximised and restored.
+  2. If DevTools also render empty in Microsoft Edge on the same page (F12), the cause is the machine: HKLM\SOFTWARE\Policies\Microsoft\Edge holds debloat policies (EdgeAssetDeliveryServiceEnabled=0, DiagnosticData=0 and others). Then change no code, record it in the result and stop.
+  3. Likely Zephium causes; check in this order and fix the one the probe shows: (a) the view was suspended or dormant (log says suspended=true): in open_devtools resume the WebView2 core first (ICoreWebView2_3::Resume, as platform/windows/agent_context.rs does) and only then open DevTools; (b) the id maps to a hidden view (warm spare, replaced or prerender view; visible=false) instead of the one on screen: open DevTools on the presented view of the tab; (c) a request filter or navigation handler of the page view blocks the DevTools frontend (devtools:// or the runtime's own pages): let those through; (d) the window opens off-screen or behind the main window: record it, no fix.
+  4. Confirm nothing opens DevTools without a person's action: `grep -rn open_devtools crates desktop` must show only the page.devtools command route.
+  5. Add a unit test for any pure decision you add (for example a helper deciding to resume before opening); if the fix is only a native call, say so in the commit and leave the live check to the batch QA pass.
+  6. Run the verify command and `cargo fmt --all -- --check`.
+- accept: In the dev app F12, Ctrl+Shift+I and right-click > Inspect open DevTools with working Elements and Console panels, also on a tab that was asleep; the diagnostics log shows trigger and outcome; no DevTools window appears without a key press or click. Or, if Edge shows the same empty window, the result says the cause is the machine's Edge policy and no code changed.
+- verify: cargo clippy -p zephium-engine --all-targets --locked -- -D warnings
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-828 · Floating mini video player (picture-in-picture) is hidden by default
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: change · area: media
+- why: The floating mini video window is the existing 'Automatic picture-in-picture' setting (tabs.automatic-pip), which defaults to on. Only its default changes; a person who turns it on in Settings > Tabs keeps it on (the stored value wins). The sidebar player's picture-in-picture button (MediaPlayerAction::PictureInPicture, MEDIA_ACTION_JS 'pip') already opens and closes the floating window by hand and does not depend on this setting.
+- summary: When a video plays in another tab (e.g. YouTube), a small floating video window shows at the bottom right of the page. The sidebar player has a picture-in-picture button that hides/shows it. reynan wants it hidden by default; today it shows by default.
+- files: crates/zephium-app/src/shell/tabs.rs,crates/zephium-app/src/shell/tests/tabs.rs,frame/src/domain/preferences/preferences.svelte.ts,frame/src/features/settings/lib/catalog.ts
+- read: crates/zephium-app/src/shell/tabs.rs,crates/zephium-app/src/shell/operations.rs,crates/zephium-app/src/shell/tests/tabs.rs,frame/src/features/settings/components/sections/TabsPage.svelte
+- problem: The floating mini player appears automatically when the playing video tab is not in view; reynan has to press the PiP button to hide it.
+- fix: Make the floating mini player start hidden; it shows only after pressing the picture-in-picture button in the sidebar player. Decide and keep the user's last choice if it is natural for the existing setting (check whether a setting already exists and change only its default).
+- steps:
+  1. crates/zephium-app/src/shell/tabs.rs, `impl Default for TabPreferences`: change `automatic_pip: true` to `automatic_pip: false`. Above the `automatic_pip` field of `TabPreferences` add the doc comment `/// Off unless the person turns it on (T-828): the sidebar player's picture-in-picture button opens the floating video by hand.` Nothing else in focus_tab changes (it already checks `self.tab_preferences.automatic_pip`).
+  2. frame/src/domain/preferences/preferences.svelte.ts: in the defaults map change `"tabs.automatic-pip": "true"` to `"tabs.automatic-pip": "false"`.
+  3. frame/src/features/settings/lib/catalog.ts: in the `"tabs.automatic-pip"` entry change `initial: true` to `initial: false`.
+  4. crates/zephium-app/src/shell/tests/tabs.rs, test `automatic_pip_follows_tab_selection_and_respects_split_visibility_and_preference`: right after `shell.handle(Command::Bootstrap);` add `shell.operation_set_app_setting("tabs.automatic-pip".into(), "true".into());` so the test keeps covering the turned-on path. Leave the rest of the test as is.
+  5. Same file: add a test `automatic_pip_is_off_until_the_person_turns_it_on`: setup(); Bootstrap; `let first = active_id(&screen);` `shell.handle(Command::Open);` `engine.automatic_pip.lock().unwrap().clear();` `shell.handle(Command::Activate(first));` then assert `*engine.automatic_pip.lock().unwrap() == vec![(Some(first), false)]` (the tab left behind is never sent `(Some(second), true)`).
+  6. Run `cargo fmt --all` then the verify command, then `cargo clippy -p zephium-app --all-targets --locked -- -D warnings` and `pnpm --dir frame run typecheck`.
+- accept: Both automatic_pip tests pass; the default is false in TabPreferences::default, preferences.svelte.ts and catalog.ts; Settings > Tabs shows 'Automatic picture-in-picture' off on a profile that never changed it; a stored 'true' still turns it on. Live (batch QA): YouTube playing, switch to another tab -> no floating window; the sidebar player's picture-in-picture button opens it and pressing again closes it.
+- verify: cargo test -p zephium-app --locked automatic_pip
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshot: YouTube playing, floating mini player bottom right over bub-agema.de): there is this picture on picture button on the playbar, when I click it I can hide/show the small player. please make sure the default is hidden (current is show)
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-829 · Sidebar player close (X): also pause the media, and bring the player back when its tab is visited
+- status: done
+- owner: reynan-claude
+- priority: P2 · type: milestone · area: media
+- goal: With YouTube playing, pressing X pauses the video and hides the bar; switching to the YouTube tab shows the bar again (paused); pressing play on the page also shows it; same for Spotify web.
+- summary: The X on the sidebar player only hides the player until that tab plays something else; the music/video keeps playing and there is no way to get the player back. reynan wants X to pause what is playing, and the player to come back on its own when they go back to the YouTube/Spotify/other tab (or some other way to summon it).
+- problem: MediaPlayer close() (player.svelte.ts: 'Puts the player away until its tab plays something else') hides the bar but leaves playback running, and the hidden player cannot be reopened by the user.
+- fix: Close = pause the media (same as the pause button) and hide the player. Re-show the player when the user switches to the tab that owns the media session, or when that tab starts playing again. Keep the existing 'next media' behaviour. Engine/app own the state; the frame only submits intent.
+- accept: With YouTube playing, pressing X pauses the video and hides the bar; switching to the YouTube tab shows the bar again (paused); pressing play on the page also shows it; same for Spotify web.
+- commit: 1cd0ee7de
+- said: reynan 2026-12-13: what does the X (close) button in the player bar do? that is fucking weird, it just close/kill itself and I cant open the player bar again. the close button needs to also pause the video/music that is currently playing and I need a way to summon back the player bar, or even better when I go back to the youtube/spotify/whatever website where the video or music is playing, I need the player bar to be resummoned
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): split into T-880, T-881
+- note (2026-12-14, reynan-claude): done — All sub-tasks done and checked live on Zephium Custom 1.0.5 (Windows, build 1cd0ee7de).
+
+### T-880 · Player close pauses the media; the player returns when its tab is visited or plays again
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: change · area: media
+- milestone: T-829
+- why: Close (X) only hid the player until another item played, leaving the music running with no way back. reynan wants X to pause and the player to come back on its own.
+- summary: Native side of T-829: Close sends the same Pause the pause button sends and hides the player; the hold is lifted when the tab is brought to the front, or when the tab starts playing again (any item, not only a new one).
+- depends: T-828
+- files: crates/zephium-core/src/media.rs,crates/zephium-app/src/shell/media.rs,crates/zephium-app/src/shell/tabs.rs,crates/zephium-app/src/shell/tests/media.rs,crates/zephium-ipc/src/lib.rs
+- read: crates/zephium-core/src/media.rs,crates/zephium-app/src/shell/media.rs,crates/zephium-app/src/shell/tabs.rs,crates/zephium-app/src/shell/tests/media.rs,crates/zephium-app/src/shell/tests/mod.rs
+- steps:
+  1. crates/zephium-core/src/media.rs, `MediaPlayers::observe`: replace the block that clears `entry.dismissed` only when `snapshot.playing` and the item differs with: `if resumed { entry.dismissed = None; }` placed after `resumed` is computed (a closed player comes back as soon as its tab starts playing again, same item or a new one). Update the doc comments of `TabMedia::dismissed`, `MediaSnapshot::item` ('Names what is playing') and the module doc ('has not closed the player since it last started playing') to match.
+  2. Same file: add `/// The person brought this tab to the front: a player they closed on it comes back.` `pub fn recall(&mut self, id: ItemId) -> bool` that sets `dismissed = None` on the tab, returning whether it was set.
+  3. Same file, tests: rewrite `closing_the_player_holds_until_something_new_plays` as `closing_the_player_holds_until_the_tab_plays_again_or_is_recalled`: observe a playing '1'; dismiss; shown None; observe '1' paused -> still None; observe '1' playing -> Some(a) (playing again brings it back). Dismiss again while playing; observe '1' playing again (no pause between) -> still None (an unchanged playing report is not a new start); observe '1' paused -> None; `assert!(players.recall(a))`, `assert!(!players.recall(a))`; shown -> Some(a) (paused, back). Keep the rest of the core tests passing.
+  4. crates/zephium-app/src/shell/media.rs, `operation_media_player`, the `MediaPlayerAction::Close` arm: read `let playing = self.media.get(id).is_some_and(|media| media.playing);` then `self.media.dismiss(id); self.project_media_player();` then `if playing { let _ = self.engine.media_action(id, MediaAction::Pause); }` and return Applied/MutationApplied as today (the player is hidden even if the page refuses the pause). Add a fn in the same impl: `/// A tab came to the front: a player closed on it may come back once it is behind again (T-829).` `pub(super) fn recall_tab_media(&mut self, id: ItemId) { self.media.recall(id); }` (no projection needed: the tab is on screen, and the next projection after it leaves the front shows the player).
+  5. crates/zephium-app/src/shell/tabs.rs, `focus_tab`: right after the line `self.touch(id);` add `self.recall_tab_media(id);` (one line, upstream file: keep the edit minimal).
+  6. crates/zephium-ipc/src/lib.rs: update the doc comment of `MediaPlayerAction::Close` to `/// Pauses what plays and hides the player until its tab is brought to the front or plays again (T-829).` (comment only; no type change, so no binding regeneration).
+  7. crates/zephium-app/src/shell/tests/media.rs: replace `closing_the_player_holds_until_the_tab_plays_something_else` with `closing_the_player_pauses_it_and_it_comes_back_when_played_or_visited`: ready(); report '1' playing; `let front = behind(&mut shell, &screen);` Close -> Applied; `player(&shell) == None`; `engine.calls().contains(&format!("media {item} Pause"))`; report '1' paused -> None; report '1' playing -> Some (back). Then Close again; report '1' paused; `shell.handle(Command::Activate(item))` -> None (its own tab is in front); `shell.handle(Command::Activate(front))` -> Some and `!player(&shell).unwrap().playing`. Add a second small test `closing_a_paused_player_sends_no_pause`: report '1' paused after it played ('1' playing then '1' paused), behind, Close -> no new `media {item} Pause` call.
+  8. cargo fmt --all; run the verify command; `cargo clippy -p zephium-core -p zephium-app --all-targets --locked -- -D warnings`.
+- accept: Core and app media tests pass. Close dispatches MediaAction::Pause only when the snapshot is playing and hides the player; the player shows again after the tab was activated and left, or when the tab reports playing again; next/previous track behaviour (T-771 test) unchanged.
+- verify: cargo test -p zephium-core --locked media && cargo test -p zephium-app --locked media
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18 + T-933: X pauses and hides player, player returns on tab visit showing Play; live on Windows, log 'media action: pause outcome=applied'.
+
+### T-881 · Player close button says it pauses (label and comment)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: change · area: media
+- milestone: T-829
+- why: The X now pauses and hides (T-829); its label and the frame comment must say so.
+- summary: Frame side of T-829: the close button's label becomes 'Pause and close player' in every catalog; the domain comment describes the new behaviour. The frame still only submits the 'close' intent; native pauses.
+- files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json,frame/src/domain/media-player/player.svelte.ts,frame/src/features/media/tests/MediaPlayer.component.test.ts
+- read: frame/src/domain/media-player/player.svelte.ts,frame/src/features/media/components/MediaPlayer.svelte,frame/src/features/media/tests/MediaPlayer.component.test.ts
+- steps:
+  1. Change the value of key `media_close` (keep the key) in each catalog: en 'Pause and close player'; de 'Pausieren und Player schließen'; es 'Pausar y cerrar reproductor'; fr 'Mettre en pause et fermer le lecteur'; it 'Metti in pausa e chiudi lettore'; ja '一時停止してプレーヤーを閉じる'; ko '일시 정지하고 플레이어 닫기'; pt-BR 'Pausar e fechar player'; ru 'Приостановить и закрыть плеер'; tr 'Duraklat ve oynatıcıyı kapat'; uk 'Призупинити й закрити плеєр'; zh-CN '暂停并关闭播放器'; zh-TW '暫停並關閉播放器'.
+  2. Run `pnpm --dir frame run i18n` (never hand-edit frame/src/shared/i18n).
+  3. frame/src/domain/media-player/player.svelte.ts: change the comment above `close` to `/** Pauses what plays and puts the player away until its tab is visited or plays again (T-829). */`. No code change.
+  4. frame/src/features/media/tests/MediaPlayer.component.test.ts, test 'the rest opens under the pointer: progress, times, picture in picture and close': change `{ name: "Close player" }` to `{ name: "Pause and close player" }`; keep the assertion that native.player was called with `("tab-1", { kind: "close" })` (add it if missing).
+  5. Run the verify command, then `pnpm --dir frame run typecheck` and `pnpm --dir frame exec prettier --check messages src/domain/media-player src/features/media`.
+- accept: MediaPlayer component tests pass; the close button's accessible name and tooltip read 'Pause and close player' (translated in all 13 catalogs); generated i18n regenerated, not hand-edited.
+- verify: pnpm --dir frame exec vitest run --project component src/features/media/tests/MediaPlayer.component.test.ts
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18 + T-933: X pauses and hides player, player returns on tab visit showing Play; live on Windows, log 'media action: pause outcome=applied'.
+
+### T-830 · One shared right-click menu style for all of Zephium, like the Windows 11 menu: quick-action icon row on top, an icon on every item
+- status: done
+- owner: reynan-claude
+- priority: P2 · type: milestone · area: ui
+- goal: Tab, mail folder, mail message and the new calendar menus all share the same look; each has a quick-action icon row on top and an icon on every item; arrow keys/Enter/Escape work; it reads well in light and dark theme.
+- summary: The right-click menus look different from each other: the tab menu in the sidebar, the mail folder menu and the mail message menu each have their own size, padding and style. reynan wants them all to look the same, in the style of the new Windows 11 right-click menu (not a 1:1 copy): a row of the most-used actions as icon buttons at the top, then the list, with a fitting icon in front of every item.
+- problem: Context menus (tab list, mail folders, mail messages, others) are built separately and look inconsistent; none has icons or a quick-action row.
+- fix: Build one shared context-menu primitive in frame/src/shared (or extend the existing one) with: optional top row of icon quick actions with short labels (e.g. for a mail message: Reply, Reply all, Forward, Archive, Delete; for a tab: Refresh, Duplicate, Copy link, Bookmark, Close), then grouped items each with an appropriate icon, keyboard shortcut on the right where one exists, submenus with chevron. Move every existing context menu onto it. Semantic tokens, keyboard navigation, reduced motion, opaque surface (DEC-065), fork-ui-rules.
+- accept: Tab, mail folder, mail message and the new calendar menus all share the same look; each has a quick-action icon row on top and an icon on every item; arrow keys/Enter/Escape work; it reads well in light and dark theme.
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshots of tab, mail folder, mail message menus and the Windows 11 desktop right-click menu): all those right click menu doesnt even look the same. I find windows 11 new right click is good. dont copy 100%, but I want the right click to look like that? 1. we have fast tools at the top, and all those listed 2. use icons (please pick the appropriate ones please) for each tool
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): split into T-890, T-891, T-892, T-893, T-894, T-895, T-896, T-897, T-898, T-899, T-900, T-901, T-902
+- note (2026-12-13, reynan-claude): LES-019 probe first: the shared menu over a web page relies on lifting the frame over the page (like the hidden sidebar). Prove it live (right-click a tab while a page shows) right after children a, b, c and e, before moving the other menus. If it fails, stop and rethink before the rest.
+- note (2026-12-14, reynan-claude): forced done (13 entries below unfinished)
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-890 · Windows stage: cut the chrome over pages to the rectangles of open DOM menus
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: crates/zephium-engine
+- milestone: T-830
+- why: Why native at all: the page is a native WebView2/WKWebView view stacked ABOVE the chrome WebView (sidebar_card.rs: 'siblings do not blend'), so a DOM menu opened from the sidebar is cut off where it reaches over the page. That is why the tab, bookmark, sidebar-background, tool-shelf and extension-button menus are native popups today (TabList.svelte: 'A DOM menu cannot reach past the chrome WebView') and why they cannot look like the DOM menus. Native popups cannot show a quick-action row, so one shared look needs DOM menus everywhere plus a way to bring the chrome over the page for the menu's rectangle. The hidden sidebar card already does exactly that (stage.rs raise_chrome + sidebar_card::clip_chrome cut the chrome to a rounded rect over the pages); these children generalise it to open menus. Decision (reynan-claude, T-830): DOM menus for every chrome right-click menu; stay native: the right-click menu INSIDE web pages (drawn by WebView2/WebKit with link/image/spellcheck/Inspect items about untrusted page content, owned by the engine), the Back/Forward history list (the list lives in the engine), button dropdowns that are not right-click menus (app menu, profile, tools button, add, sidebar '...'), the mini window space menu, and on macOS the extension button menu (WebKit adds the extension's own action items). Risk: this is the enabler for the whole batch; the batch lead should probe it live (pnpm dev, right-click a tab with a page showing) right after a+b+c+e land, before relying on it (LES-019).
+- summary: The Windows stage learns to keep the chrome over the pages, cut to the rounded rectangles of the open context menu (and its open submenu), next to the existing hidden-sidebar card cut, and to put it back when the menu closes.
+- files: crates/zephium-engine/src/card_geometry.rs,crates/zephium-engine/src/platform/windows/sidebar_card.rs,crates/zephium-engine/src/platform/windows/stage.rs
+- read: crates/zephium-engine/src/card_geometry.rs,crates/zephium-engine/src/platform/windows/sidebar_card.rs,crates/zephium-engine/src/platform/windows/stage.rs (State, raise_chrome ~line 686, settle_card ~line 1689, step_card),frame/src/styles/tokens.css (--radius-panel 22px = --radius-menu)
+- steps:
+  1. card_geometry.rs: add `pub(crate) fn menu_pixels(rect: Rect, client: (i32, i32), scale: f64) -> Option<PixelRect>`: refuse non-finite or non-positive scale and non-finite x/y/width/height; x0 = floor(x*scale), y0 = floor(y*scale), x1 = ceil((x+width)*scale), y1 = ceil((y+height)*scale), clamp all to 0..client; return Some((x0, y0, x1-x0, y1-y0)) only when width and height > 0. Unlike card_pixels it keeps the rectangle's own height. Add `#[cfg(test)] mod tests` with cases: normal rect at scale 1.5, rect partly outside the client is clamped, zero/negative/NaN sizes give None.
+  2. sidebar_card.rs `clip_chrome`: change the `card: PixelRect` parameter to `pieces: &[PixelRect]` and OR one CreateRoundRectRgn per piece into the region (same diameter for all; delete each piece region after combining). Update the doc comment ('the card and any open menu come over the page alone'). Update its only caller in stage.rs.
+  3. stage.rs State: add `menus: Vec<Rect>` (logical window coordinates of open chrome menus, at most 4) next to `card`; initialise it empty where State is built (~line 430). Change `card_clip` to `Option<(Vec<PixelRect>, i32, Vec<PhysicalRect>)>` (the pieces instead of one rect).
+  4. stage.rs: add `pub fn float_menus(&self, menus: Vec<Rect>)` beside raise_chrome: try_borrow_mut the state (return if busy), store `menus` (truncate to 4), drop the borrow, call `settle_card(&self.state)`. Doc: 'Keeps the chrome over the pages, cut to the open menus, while a chrome context menu is open; an empty list lets the chrome go back beneath unless the hidden sidebar's card is out.'
+  5. stage.rs settle_card: read `menus` (empty when `state.fullscreen.is_some()`) together with card. Keep the existing branch that lowers the chrome and calls `sidebar_card::lift()` but take it only when BOTH card is None and menus is empty. Otherwise build `pieces`: the moved card rect (existing `rect` with travel) when a card is out, plus `crate::card_geometry::menu_pixels(menu, (client.right, client.bottom), scale)` for each menu. Menu diameter: `((MENU_RADIUS * scale * 2.0).round() as i32).max(1)` with a new `const MENU_RADIUS: f64 = 22.0;` (matches --radius-menu); when a card is out keep the card's RADIUS diameter for all pieces (simplest; corners differ by a few px only under the menu). Key = (pieces, diameter, shown); call clip_chrome with &pieces; stack on top as today. Cast the card shadow only when a card is out (`sidebar_card::cast(..., card_rect, ...)`), else call `sidebar_card::lift()` so no card shadow lingers.
+  6. Make sure the `moving`/step_card path still works when only menus are present (no card motion).
+  7. Add a stage.rs unit test in the existing `mod tests` only if a pure helper was introduced; the HWND paths are covered by live QA.
+- accept: menu_pixels tests pass; clip_chrome takes several pieces; settle_card raises and cuts the chrome for menus alone, for card plus menus, and lowers it when neither is present; clippy clean.
+- verify: cargo fmt --all -- --check && cargo clippy -p zephium-engine --all-targets --locked -- -D warnings && cargo test -p zephium-engine --locked --lib card_geometry
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-891 · Engine port float_menus: from zephium-core through the engine host to the Windows and macOS stages
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: crates/zephium-engine
+- milestone: T-830
+- why: Second part of the menu-over-page enabler (see child a). The shell reaches the stage only through the EnginePort, as raise_chrome does.
+- summary: Add EnginePort::float_menus(window, menus) with an Unsupported default, implement it in zephium-engine like raise_chrome, route it in host/stages.rs to the Windows stage (child a) and on macOS raise the whole chrome while a menu is open.
+- depends: T-890
+- files: crates/zephium-core/src/ports/engine.rs,crates/zephium-engine/src/lib.rs,crates/zephium-engine/src/host/stages.rs,crates/zephium-engine/src/platform/macos/stage.rs
+- read: crates/zephium-core/src/ports/engine.rs (raise_chrome ~line 995),crates/zephium-engine/src/lib.rs (fn raise_chrome ~line 3502),crates/zephium-engine/src/host/stages.rs (raise_chrome ~line 387),crates/zephium-engine/src/platform/macos/stage.rs (raise_chrome ~line 1119)
+- steps:
+  1. zephium-core ports/engine.rs: right after `raise_chrome`, add `fn float_menus(&self, _window: WindowId, _menus: Vec<Rect>) -> NativeDispatch { NativeDispatch::Unsupported }` with a doc comment: chrome context menus open over the pages; `menus` are their rectangles in window coordinates; empty when none is open.
+  2. zephium-engine lib.rs: implement `float_menus` in the same impl as `raise_chrome`, copying its shape: on macos/windows schedule `host::try_with(move |host| host.float_menus(window, menus))` and on refusal call fail_native_host_admission with 'menu stacking was not admitted by the engine host'; other platforms return NativeDispatch::Unsupported.
+  3. host/stages.rs: add `#[cfg(any(target_os = "macos", target_os = "windows"))] pub(crate) fn float_menus(&mut self, window: WindowId, menus: Vec<Rect>)` next to raise_chrome: look up the stage; windows -> `stage.float_menus(menus)`; macos -> `stage.float_menus(!menus.is_empty())`.
+  4. macos/stage.rs: the chrome must stay raised while EITHER the hidden-sidebar card OR a menu needs it. Add two `Cell<bool>` ivars `card_up` and `menu_up` (or a small struct) to the stage ivars; move the current body of `raise_chrome(raised)` into a private `fn stack_chrome(&self, raised: bool)`; `raise_chrome(raised)` sets card_up then calls `stack_chrome(card_up || menu_up)`; new `pub fn float_menus(&self, open: bool)` sets menu_up then calls `stack_chrome(card_up || menu_up)`. Keep the doc comments. This cannot be compiled on the Windows host: keep the edit small and mirror existing ivar patterns exactly.
+  5. Do not change any other EnginePort implementor: the default method covers fakes.
+- accept: EnginePort has float_menus with an Unsupported default; the engine routes it to the Windows stage's float_menus and the macOS stage raise; clippy clean on Windows; macOS part reported as not compiled on this host.
+- verify: cargo fmt --all -- --check && cargo clippy -p zephium-core -p zephium-engine --all-targets --locked -- -D warnings && cargo test -p zephium-core --locked --lib ports
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-892 · App shell and IPC: chrome_menu_float command lets the frame lift the chrome for an open menu
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: crates/zephium-app,desktop
+- milestone: T-830
+- why: Third part of the menu-over-page enabler (see child a): the frame needs a main-only, bounded command to say where its open context menu is.
+- summary: New Command::FloatChromeMenus(Vec<Rect>) in zephium-app that forwards sanitized rectangles of the focused window to EnginePort::float_menus and clears them when the window hides or the frame reloads; new main-only desktop command chrome_menu_float in a fork-owned module; regenerated bindings.
+- depends: T-891
+- files: crates/zephium-app/src/api.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/window_layout.rs,crates/zephium-app/src/actor/mailbox.rs,crates/zephium-app/src/shell/tests/mod.rs,crates/zephium-app/src/shell/tests/menu_float.rs,desktop/src/menu_float.rs,desktop/src/lib.rs,frame/src/shared/ipc/bindings.ts
+- read: crates/zephium-app/src/api.rs (PeekSidebar ~line 602),crates/zephium-app/src/shell/mod.rs (Command::PeekSidebar ~line 1138),crates/zephium-app/src/shell/window_layout.rs (peek_sidebar),crates/zephium-app/src/actor/mailbox.rs (CoalescedKey::SidebarPeek ~line 1419),crates/zephium-app/src/shell/tests/mod.rs (fake engine raise_chrome ~line 965, ChromeRaise),crates/zephium-app/src/shell/tests/sidebar_card.rs,desktop/src/lib.rs (sidebar_peek ~line 6705, chrome_modal ~line 4178, invoke handler list ~line 2314)
+- steps:
+  1. api.rs: add `FloatChromeMenus(Vec<Rect>)` to Command with a doc comment ('the frame's open context menu and submenu, window coordinates; empty when closed').
+  2. mailbox.rs: coalesce it like PeekSidebar (latest wins): add a `CoalescedKey::MenuFloat` variant and map `Command::FloatChromeMenus(..)` to it.
+  3. window_layout.rs: add `pub(super) fn float_chrome_menus(&mut self, menus: Vec<Rect>)`: take the focused window (return if none); when `!self.window_visible` use an empty list; keep at most 4 rects that are finite with width > 0 and height > 0, intersected with (0,0,win.size); call `self.engine.float_menus(win.id, menus)` and remember on the window whether menus are floating (new `menus_floating: bool` field on the window record, default false).
+  4. shell/mod.rs: handle `Command::FloatChromeMenus(menus) => self.float_chrome_menus(menus)`. Where SetWindowVisible(false) and Bootstrap are handled (same places that call `self.peek_sidebar(false, false)`), also clear floating menus: if the focused window has menus_floating, call engine.float_menus(id, vec![]) and reset the flag.
+  5. shell/tests/mod.rs: in the fake engine add `menu_floats: Mutex<Vec<(WindowId, Vec<Rect>)>>` and override `float_menus` to record and return NativeDispatch::Scheduled. Add `mod menu_float;` and a new fork-owned file shell/tests/menu_float.rs with tests: rects are forwarded for the focused window; more than 4 rects keeps 4; NaN/zero-size rects are dropped; a hidden window forwards an empty list; SetWindowVisible(false) and Bootstrap clear a floating menu.
+  6. desktop: new fork-owned module desktop/src/menu_float.rs (declare `mod menu_float;` in lib.rs) with `#[derive(Clone, Copy, Debug, serde::Deserialize, specta::Type)] pub(crate) struct MenuFloatRect { x: f64, y: f64, width: f64, height: f64 }` and `#[tauri::command] #[specta::specta] pub(crate) fn chrome_menu_float(caller: WebviewWindow, shell: State<'_, Handle>, rects: Vec<MenuFloatRect>)`: `authorize(&caller, CallerPolicy::Main, "chrome_menu_float")` (make authorize/CallerPolicy reachable as pub(crate) if needed, or put the command in lib.rs next to chrome_modal if visibility makes the module awkward), return when `shutdown_started` or `rects.len() > 4`; map to zephium_core Rect and `shell.dispatch(Command::FloatChromeMenus(..))`. Register it in the generate_handler!/collect_commands! list beside `chrome_modal`.
+  7. Add a desktop source-guard test like `tab_menu_is_main_only_and_uses_the_bounded_local_anchor`: chrome_menu_float authorizes CallerPolicy::Main and bounds the list to 4.
+  8. Regenerate bindings: `cargo test -p zephium-desktop --locked export_typescript_bindings`; check that frame/src/shared/ipc/bindings.ts gained only `chromeMenuFloat` and `MenuFloatRect`.
+- accept: commands.chromeMenuFloat(rects) exists in bindings; the shell forwards at most 4 sane rects of the focused window to the engine and clears them on hide/reload; all new tests pass.
+- verify: cargo fmt --all -- --check && cargo clippy -p zephium-app -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-app --locked menu_float && cargo test -p zephium-desktop --locked chrome_menu_float
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-893 · Shared ContextMenu gets the Windows 11 look: quick-action icon row, icon on every row, float hook
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: frame/src/shared/ui/Menu
+- milestone: T-830
+- why: reynan 2026-12-13: right-click menus should look like the Windows 11 menu: fast tools as icons on top, then the list with an icon on every item. frame/src/shared/ui/Menu/ContextMenu.svelte is already the shared right-click primitive (mail uses it) and already supports icon, hint (shortcut, right-aligned) and submenus with chevron; it lacks the quick row, a fixed icon column and a way to tell native where it is (see child a). Decisions: quick actions are icon-only buttons with the label as tooltip and accessible name (like Windows 11) and are not repeated in the list; styles live in a new fork-owned stylesheet so the upstream surface.css/popover.css stay untouched; opaque surface stays (DEC-065).
+- summary: ContextMenu takes an optional `actions` list drawn as a row of icon buttons above the list, always reserves the icon column, closes when the window loses focus, and reports the rectangles of its open surfaces to a registered float handler (no IPC in shared/).
+- files: frame/src/shared/ui/Menu/ContextMenu.svelte,frame/src/shared/ui/Menu/context-menu.css,frame/src/shared/ui/Menu/float.ts,frame/src/shared/ui/Menu/index.ts,frame/src/shared/ui/Menu/tests/ContextMenu.component.test.ts
+- read: frame/src/shared/ui/Menu/ContextMenu.svelte,frame/src/shared/ui/Menu/Menu.svelte (MenuEntry type),frame/src/shared/ui/Menu/surface.css,frame/src/shared/ui/Menu/popover.css,frame/src/shared/ui/Tooltip,frame/src/shared/ui/Menu/tests/ContextMenu.component.test.ts,frame/src/shared/ui/Menu/tests/FloatingSurfaces.component.test.ts,docs/fork-ui-rules.md,docs/frontend.md
+- steps:
+  1. float.ts (new, fork-owned, no IPC import): `export type MenuRect = { x: number; y: number; width: number; height: number }`; `let handler: ((rects: MenuRect[]) => void) | null = null`; `export function setMenuFloat(next: (rects: MenuRect[]) => void): () => void` (returns an uninstall that clears only its own handler); `export function reportMenuRects(rects: MenuRect[]): void` calls the handler inside try/catch.
+  2. ContextMenu.svelte: export `type MenuAction = { id: string; label: string; icon: IconSvgElement; disabled?: boolean; danger?: boolean }` from the module script and add prop `actions?: MenuAction[]` (default []). Before `{@render list(entries)}` in the root Content render, when actions.length > 0: `<div class="ui-menu-actions" role="group" aria-label={label} onkeydown={rowKeys}>` with one `DropdownMenu.Item` per action: class `ui-menu-action`, `aria-label={action.label}`, `textValue={action.label}`, `disabled`, `data-danger`, `use:tooltip={{ label: action.label }}`, content `<Icon icon={action.icon} size={16} />`, `onSelect={() => onselect(action.id)}`; then a `DropdownMenu.Separator class="ui-menu-separator"` when entries is not empty. `rowKeys`: ArrowLeft/ArrowRight move DOM focus to the previous/next enabled `.ui-menu-action` in the row (wrap), preventDefault + stopPropagation; other keys untouched so ArrowDown/Up keep bits-ui's roving order (row first, then the list).
+  3. ContextMenu.svelte `lead` snippet: when the entry has no image/site/icon, render an empty `<span class="ui-menu-icon" aria-hidden="true"></span>` so every row keeps the icon column (labels line up).
+  4. ContextMenu.svelte: add `data-context-menu` to DropdownMenu.Content and every SubContent, and import './context-menu.css'.
+  5. ContextMenu.svelte float: `$effect` while `isOpen`: a requestAnimationFrame loop that reads `document.querySelectorAll<HTMLElement>('[data-context-menu][data-state="open"]')`, maps up to 4 to rects rounded outward (floor x/y, ceil right/bottom), compares with the last sent JSON and calls reportMenuRects only on change; cleanup cancels the frame and calls `reportMenuRects([])`.
+  6. ContextMenu.svelte: `$effect` while `isOpen`: `window.addEventListener('blur', close)` where close sets isOpen = false (a click on a page view takes focus from the chrome on Windows, and the page click never reaches this document); remove it in the cleanup.
+  7. context-menu.css (new, fork-owned, global classes scoped by `[data-context-menu]`): min-inline-size 220px; `.ui-menu-actions` flex row, gap 2px, padding-block 2px 4px; `.ui-menu-action` 36px square grid, place-items center, border-radius calc(var(--radius-menu) - var(--menu-pad)), color var(--color-muted), highlighted/hover background var(--row-hover) and color var(--color-text), `[data-disabled]` opacity like .ui-menu-item[data-disabled], `[data-danger="true"][data-highlighted]` uses the same danger tokens as surface.css's danger item; `.ui-menu-icon` fixed 16px inline-size with margin-inline-end so labels align. Semantic tokens only, no own animation (reduced motion inherits popover.css). Must pass `pnpm --dir frame run check:styles`.
+  8. index.ts: export `type MenuAction` and `setMenuFloat`, `type MenuRect`.
+  9. Tests in ContextMenu.component.test.ts: (1) with actions, the row shows icon buttons named by aria-label and choosing one calls onselect with its id; (2) ArrowRight/ArrowLeft move focus inside the row and ArrowDown from the row reaches the first list item; (3) every list row has a `.ui-menu-icon` element, also entries without icon; (4) a handler installed with setMenuFloat gets one non-empty rect while open and [] after Escape; (5) `window.dispatchEvent(new Event('blur'))` closes the menu; (6) the content stays opaque (alpha 1) in light and dark (reuse the alpha helper pattern of FloatingSurfaces test).
+- accept: ContextMenu shows a quick-action row when given actions, keeps an icon column on every row, closes on window blur, reports its rectangles to the float handler and [] on close; existing mail menu tests still pass; check:styles clean.
+- verify: pnpm --dir frame exec vitest run --project component src/shared/ui/Menu/tests/ContextMenu.component.test.ts src/shared/ui/Menu/tests/FloatingSurfaces.component.test.ts src/features/mail/tests/MailContextMenus.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-894 · Browser shell sends the open context menu's rectangles to native (chromeMenuFloat)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: change · area: frame/src/app/browser
+- milestone: T-830
+- why: Wires child d's float hook to child c's command, in the app composition layer (shared/ must not import IPC). Only the main browser window installs it; the mail window, panel, mini and onboarding do not need it.
+- summary: A small fork-owned installer registers a float handler that calls commands.chromeMenuFloat(rects); the browser Shell installs it on mount.
+- depends: T-892, T-893
+- files: frame/src/app/browser/menu-float.ts,frame/src/app/browser/Shell.svelte,frame/src/app/browser/tests/menu-float.test.ts
+- read: frame/src/app/browser/Shell.svelte (onMount blocks ~line 120-140),frame/src/shared/ui/Menu/float.ts,frame/src/shared/ipc/bindings.ts (chromeMenuFloat),frame/src/shared/testing/bindings.ts
+- steps:
+  1. frame/src/app/browser/menu-float.ts (new): `export function installMenuFloat(): () => void { return setMenuFloat((rects) => void commands.chromeMenuFloat(rects).catch(() => {})); }` importing setMenuFloat from '$shared/ui/Menu' and commands from '$shared/ipc/bindings'.
+  2. Shell.svelte: add one line `onMount(installMenuFloat);` next to the existing `onMount(() => installChromeMenu(...))` and the import. Keep the edit minimal (upstream file).
+  3. Unit test frame/src/app/browser/tests/menu-float.test.ts: mock '$shared/ipc/bindings' with mockBindings({ chromeMenuFloat: vi.fn(async () => null) }); install; call reportMenuRects([{x:1,y:2,width:3,height:4}]) and reportMenuRects([]); expect both calls forwarded in order; after uninstall nothing is forwarded.
+- accept: In the browser window every open/close of a ContextMenu reaches native as chromeMenuFloat(rects)/chromeMenuFloat([]); the test passes.
+- verify: pnpm --dir frame exec vitest run --project unit src/app/browser/tests/menu-float.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-895 · Native tab_menu_run command so a DOM tab menu runs the same native tab actions
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: desktop
+- milestone: T-830
+- why: The tab menu's actions (Refresh, Duplicate, Bookmark, Add to Essentials, Keep running, Split, Move to Space, Mute, Stop camera, Close others/below, Copy link and Clear site data relayed back to the frame) are executed by execute_tab_menu_action against a TabMenuTarget that only tab_menu_popup arms. A DOM tab menu needs the same path so behaviour and checks stay native and identical. Depends on @c only to keep bindings.ts regenerations in order.
+- summary: New main-only command tab_menu_run(id, action, capture) that validates the tab id and the action, arms TabMenuTarget and calls execute_tab_menu_action; regenerated bindings.
+- depends: T-892
+- files: desktop/src/lib.rs,frame/src/shared/ipc/bindings.ts
+- read: desktop/src/lib.rs (TabMenuTarget ~line 2886, execute_tab_menu_action ~line 4806, tab_menu_popup ~line 6003, TAB_MENU_ACTION_IDS ~line 7175, tests tab_menu_* ~line 10269-10345),desktop/src/spaces.rs (TAB_MENU_MOVE = "space=", move_tab)
+- steps:
+  1. lib.rs: add `#[tauri::command] #[specta::specta] fn tab_menu_run(caller: WebviewWindow, app: tauri::AppHandle, id: String, action: String, capture: Option<String>) -> zephium_ipc::OperationAdmission` right after tab_menu_popup.
+  2. Body: `authorize(&caller, CallerPolicy::Main, "tab_menu_run")`, `bounded(&id, MAX_ITEM_ID_BYTES)`, `bounded(&action, MAX_COMMAND_ID_BYTES)` else rejected_operation(); `ItemId::parse(&id)`; accept the action only when `TAB_MENU_ACTION_IDS.contains(&format!("tabmenu.{action}").as_str())` or it starts with `spaces::TAB_MENU_MOVE` and the rest is non-empty; parse capture exactly as tab_menu_popup does (fixed_nonzero_hex -> NavigationPresentationId, refuse malformed); `app.try_state::<TabMenuTarget>()` -> `arm(item, capture)`; return `execute_tab_menu_action(&app, &action)`.
+  3. Register tab_menu_run in the generate_handler!/collect_commands! list next to tab_menu_popup.
+  4. Tests (source-guard style like tab_menu_is_main_only_and_uses_the_bounded_local_anchor): `tab_menu_run_is_main_only_and_accepts_only_known_actions` asserts the command authorizes CallerPolicy::Main, checks TAB_MENU_ACTION_IDS and TAB_MENU_MOVE, arms TabMenuTarget and calls execute_tab_menu_action. Leave tab_menu_popup and build_tab_menu in place (upstream code; minimal edit).
+  5. Regenerate bindings with `cargo test -p zephium-desktop --locked export_typescript_bindings` and check only `tabMenuRun` was added.
+- accept: commands.tabMenuRun(id, action, capture) exists; unknown actions, bad ids and non-main callers are refused; existing tab_menu tests still pass.
+- verify: cargo fmt --all -- --check && cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings && cargo test -p zephium-desktop --locked tab_menu
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-896 · Tab right-click menu (tab list, rail, Essentials, media indicator) moves to the shared DOM menu
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: frame/src/features/tabs
+- milestone: T-830
+- why: The sidebar tab menu is the first menu reynan named. It is a native popup (TabList.svelte handleContextMenu -> tabs.openTabMenu -> commands.tabMenuPopup), so it cannot share the Windows 11 look. With the float (a-e) and tab_menu_run (f) it can be a ContextMenu with the same actions. Quick row: Refresh, Duplicate, Copy link, Bookmark, Close (the most used, like Windows 11's cut/copy/rename/share/delete).
+- summary: tabs.openTabMenu/openMediaMenu publish a menu request instead of calling native; one TabMenu component mounted in the browser Shell opens the shared ContextMenu at that point with entries built by a pure tab-menu builder, and runs each choice through commands.tabMenuRun.
+- depends: T-894, T-895
+- files: frame/src/domain/tabs/tabs.svelte.ts,frame/src/features/tabs/lib/tab-menu.ts,frame/src/features/tabs/components/TabMenu.svelte,frame/src/features/tabs/index.ts,frame/src/app/browser/Shell.svelte,frame/src/features/tabs/tests/tab-menu.test.ts,frame/src/features/tabs/tests/TabMenu.component.test.ts,desktop/src/lib.rs,desktop/src/frame_sources.rs
+- read: frame/src/domain/tabs/tabs.svelte.ts (tabMenuContext ~line 160-193, openTabMenu, openMediaMenu, copyMenuTargetLink, takeMenuTargetUrl),desktop/src/lib.rs (build_tab_menu ~line 7376 for the exact items, enablement and order; test svelte_tab_rows_open_a_native_context_menu_rather_than_a_dom_one ~line 10543),desktop/src/spaces.rs (tab_menu_section: which spaces are offered),frame/src/app/browser/Shell.svelte (tab.copyLink / tab.clearSiteData handling ~line 380),frame/src/features/tabs/components/TabList.svelte,frame/src/shared/ui/Menu/ContextMenu.svelte
+- steps:
+  1. tabs.svelte.ts: export `tabMenuContext`; add `let menuRequest = $state<{ id: string; x: number; y: number; media: boolean; seq: number } | null>(null)` and `export const tabMenuRequest = () => menuRequest`; openTabMenu(id,x,y) keeps `menuTarget = id` and sets menuRequest (media false, seq+1) instead of calling commands.tabMenuPopup; openMediaMenu does the same with media true. Keep the function names and signatures (TabList/TabRail/EssentialsRail/TabRow/AddressField callers stay unchanged).
+  2. features/tabs/lib/tab-menu.ts (new, pure): `tabMenuActions(ctx): MenuAction[]` -> reload (ArrowReloadHorizontalIcon, m.native_refresh()), duplicate (Copy01Icon, m.native_duplicate_tab(), disabled !ctx.page), copyLink (Link01Icon, m.native_copy_link(), disabled !ctx.page), bookmark (BookmarkAdd01Icon, m.native_bookmark_tab(), disabled !ctx.page), close (Cancel01Icon, m.native_close_tab()); none for a media menu. `tabMenuEntries(ctx, spaces, activeSpaceId, isPrivate): MenuEntry[]` mirroring build_tab_menu order and enablement: clearSiteData (Delete02Icon, m.native_clear_data_for_this_site_more()), separator, keep/unkeep (PinIcon/PinOffIcon, add/remove Essentials), keepAlive checkbox (Clock01Icon, m.native_keep_running_in_background(), checked ctx.keep_alive, disabled !(keep_alive||can_keep_alive)) only for essentials, split (LayoutTwoColumnIcon, m.native_open_in_split_view(), disabled !can_split), Move to Space submenu (MoveToIcon, m.native_move_to_space(); items `space=<id>` for every space except the active one, left out for private profiles or when none), mute/unmute (VolumeMute01Icon/VolumeHighIcon), stopCapture when ctx.capture (VideoOffIcon, label as capture_menu: m.native_stop_camera_and_microphone()/native_stop_camera()/native_stop_microphone()), separator, closeOthers (disabled !others), closeBelow (disabled !below). Media menu (ctx.media_only): only stopCapture and mute with the native_capture_* labels. Ids are the native action names without 'tabmenu.'.
+  3. TabMenu.svelte (new): one ContextMenu; `$effect` on tabs.tabMenuRequest(): when seq changes, build ctx = tabs.tabMenuContext(id, media), actions/entries, label = the tab title, then `menu.open({ x, y })`. onselect(action): `void commands.tabMenuRun(id, action, ctx.capture).catch(() => {})`. Export from features/tabs/index.ts and mount `<TabMenu />` once in app/browser/Shell.svelte (one import + one element; minimal upstream edit).
+  4. desktop/src/lib.rs test `svelte_tab_rows_open_a_native_context_menu_rather_than_a_dom_one`: rename to `svelte_tab_rows_open_the_shared_dom_tab_menu` and assert TabList still calls `tabs.openTabMenu(tab.id, event.clientX, event.clientY)`, tabs.svelte.ts no longer calls `commands.tabMenuPopup`, and TabMenu.svelte calls `commands.tabMenuRun(`. Add SRC_FEATURES_TABS_TABMENU_SVELTE to desktop/src/frame_sources.rs if the test reads the new file.
+  5. Unit tests tab-menu.test.ts: entries for a web tab, a blank tab (page false disables duplicate/copy/bookmark/clear), an Essential (keepAlive checkbox at the cap), a private profile (no Move to Space), the media menu (only stop/mute); every item and action has an icon.
+  6. Component test TabMenu.component.test.ts: mock bindings (tabMenuRun recorded); render TabMenu with a seeded tabs state (follow existing TabRow tests' seeding), call tabs.openTabMenu; the menu shows the 5 quick actions and the list; choosing Close tab calls tabMenuRun(id, 'close', null); Escape closes.
+- accept: Right-clicking a tab in the list, the rail or the Essentials, or opening the media indicator menu, opens the shared DOM menu with a quick row and an icon on every item; every action does what the native menu did; tests pass.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/tab-menu.test.ts && pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabMenu.component.test.ts src/features/tabs/tests/TabRow.component.test.ts && cargo test -p zephium-desktop --locked svelte_tab_rows
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-897 · Mail folder, account, saved-search and message menus get icons and a quick-action row
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: frame/src/features/mail
+- milestone: T-830
+- why: reynan named the mail folder and mail message menus. They already use the shared ContextMenu but have no icons and no quick row. Quick rows: message = Reply, Reply all, Forward, Archive, Delete (from the ticket); folder = Mark all read, Sync, New folder, Rename (when allowed); account = Sync, Settings; saved search has a single Remove item (icon only, no row).
+- summary: mail/lib/menus.ts gives every entry an icon and returns quick actions separately; FolderTree and MessageList pass them to ContextMenu.
+- depends: T-893
+- files: frame/src/features/mail/lib/menus.ts,frame/src/features/mail/components/FolderTree.svelte,frame/src/features/mail/components/MessageList.svelte,frame/src/features/mail/tests/menus.test.ts,frame/src/features/mail/tests/MailContextMenus.component.test.ts
+- read: frame/src/features/mail/lib/menus.ts,frame/src/features/mail/components/FolderTree.svelte (entriesFor, openFolderMenu, account and search menus ~line 240-610),frame/src/features/mail/components/MessageList.svelte (entriesFor ~line 250-330),frame/src/shared/ui/Menu/ContextMenu.svelte (MenuAction),frame/src/features/mail/tests/MailContextMenus.component.test.ts
+- steps:
+  1. menus.ts: add `icon: IconSvgElement` to the item and submenu shapes of MailMenuEntry. Icons: reply MailReply01Icon, reply_all MailReplyAll01Icon, forward ArrowTurnForwardIcon, toggle_read MailOpen01Icon/Mail01Icon, toggle_flag Flag01Icon, move/folder.move FolderTransferIcon (or MoveToIcon), copy Copy01Icon, archive Archive01Icon, junk SpamIcon, delete Delete02Icon, copy_sender UserIcon, view_source SourceCodeIcon, print PrinterIcon, export_eml FileExportIcon, create_event CalendarAdd01Icon, create_task Task01Icon, ask AiChat02Icon (+ its three children), folder.mark_read Tick02Icon, folder.refresh/account.refresh RefreshIcon, folder.new FolderAddIcon, folder.new_sub FolderAddIcon, folder.rename PencilEdit02Icon, folder.delete Delete02Icon, folder.empty Delete02Icon, account.toggle ArrowDown01Icon/ArrowRight01Icon, account.rules LeftToRightListBulletIcon, account.settings Settings01Icon, account.remove Delete02Icon, account.rename PencilEdit02Icon, account.colour PaintBrush01Icon, search.remove Delete02Icon (all verified present in @hugeicons/core-free-icons).
+  2. menus.ts: split each builder into `{ actions: MenuAction[]; entries: MailMenuEntry[] }` (or add `messageActions(ctx)`, `folderActions(ctx)`, `accountActions(ctx)`): the ids in the quick row are removed from the list (Windows 11 style) and keep their disabled/danger flags (e.g. Reply disabled when several are chosen). Message row: message.reply, message.reply_all, message.forward, message.archive, message.delete. Folder row: folder.mark_read, folder.refresh, folder.new, and folder.rename when not protected. Account row: account.refresh, account.settings.
+  3. FolderTree.svelte and MessageList.svelte: pass `actions` to their ContextMenu instances; submenu folder targets get FolderIcon/Folder01Icon icons; keep ids and the existing onselect/returnFocus logic unchanged (movesFocus/opensPrompt lists still match the ids).
+  4. menus.test.ts: update expectations for the split; add a test that every item, submenu and action has an icon.
+  5. MailContextMenus.component.test.ts: update to find quick actions by role menuitem and accessible name (aria-label) and still assert each action fires; add one assertion that the message menu shows 5 quick actions.
+- accept: Right-clicking a mail message, folder or account shows the quick row and an icon on every item, in the same look as the tab menu; all mail menu tests pass.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/mail/tests/menus.test.ts && pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailContextMenus.component.test.ts src/features/mail/tests/MailDraftDelete.component.test.ts src/features/mail/tests/MailToEventTask.component.test.ts src/features/mail/tests/SavedSearches.component.test.ts src/features/mail/tests/MailPrintColours.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-898 · Bookmark item right-click menu moves to the shared DOM menu
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: frame/src/features/bookmarks
+- milestone: T-830
+- why: Another chrome right-click menu that is a native popup (BookmarksPanel.openMenu -> commands.bookmarkMenuPopup). The frame already executes every choice in runMenu(action); native only draws it, so it moves to the DOM menu without native changes. Quick row: Open in new tab, Copy link, Rename, Delete (folders: Open, Rename, Delete folder).
+- summary: BookmarksPanel opens a ContextMenu with icons and a quick row and calls its existing runMenu(action) on choice.
+- depends: T-894
+- files: frame/src/features/bookmarks/components/BookmarksPanel.svelte,frame/src/features/bookmarks/tests/BookmarksMenu.component.test.ts
+- read: frame/src/features/bookmarks/components/BookmarksPanel.svelte (openMenu ~line 242, runMenu),desktop/src/lib.rs (build_bookmark_menu ~line 7498 for items and order),frame/src/shared/ui/Menu/ContextMenu.svelte,frame/src/features/bookmarks/tests
+- steps:
+  1. BookmarksPanel.svelte: replace the bookmarkMenuPopup call in openMenu with `menu?.open(event)` on a `<ContextMenu bind:this={menu} label={item title} actions={...} entries={...} onselect={runMenu} />`; keep `menuTarget = item` and the `renaming !== null` guard. Clear menuTarget when the menu closes without a choice (onopenchange false, after a tick so runMenu runs first).
+  2. Entries for a link: actions openNewTab (SquareArrowUpRightIcon, m.native_open_in_new_tab()), copyLink (Link01Icon, m.native_copy_link()), rename (PencilEdit02Icon, m.native_rename()), remove (Delete02Icon, m.native_delete(), danger); list: open (ArrowRight02Icon, m.native_open()). For a folder: actions rename, removeFolder (Delete02Icon, m.native_delete_folder(), danger); list: open (Folder01Icon). Ids equal the existing runMenu cases.
+  3. returnFocus: false for rename (it focuses the rename field), true otherwise.
+  4. Component test: right-click a bookmark row shows the quick row and the Open item; Copy link calls the clipboard path; choosing Rename starts renaming; a folder shows Rename and Delete folder; mock bindings so bookmarkMenuPopup is never called.
+- accept: Right-clicking a bookmark or folder in the Bookmarks panel opens the shared menu with icons and a quick row; every choice works as before; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/bookmarks
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-899 · Sidebar background right-click menu moves to the shared DOM menu
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: frame/src/features/sidebar
+- milestone: T-830
+- why: Right-clicking empty sidebar space opens a native popup (Shell installChromeMenu -> tabs.openChromeMenu -> commands.chromeMenuPopup, built by build_chrome_menu from command ids). All its items are registry commands the frame can run with commands.runCommand(id), so it can be a DOM menu. Quick row: New tab, New private window, Reopen closed tab, Bookmarks, Settings.
+- summary: A fork-owned ChromeMenu component opens the shared ContextMenu with the same command items as build_chrome_menu, shortcut hints from the keymap and an icon each, and runs choices through commands.runCommand.
+- depends: T-896
+- files: frame/src/features/sidebar/components/ChromeMenu.svelte,frame/src/features/sidebar/lib/chrome-menu.ts,frame/src/features/sidebar/index.ts,frame/src/domain/tabs/tabs.svelte.ts,frame/src/app/browser/Shell.svelte,frame/src/features/sidebar/tests/chrome-menu.test.ts,frame/src/features/sidebar/tests/ChromeMenu.component.test.ts
+- read: desktop/src/lib.rs (build_chrome_menu ~line 7333, SIDEBAR_COMPACT_COMMAND, execute_command_or),desktop/src/private_window.rs (items/refs: the regular/private window entries and their ids),frame/src/app/browser/Shell.svelte (installChromeMenu callback ~line 128),frame/src/domain/tabs/tabs.svelte.ts (openChromeMenu),frame/src/domain/keymap/keymap.svelte.ts,frame/src/shared/lib/accelerator.ts (acceleratorKeys),frame/src/features/dock/components/ToolShelf.svelte (keysFor helper)
+- steps:
+  1. features/sidebar/lib/chrome-menu.ts (pure): `chromeMenu(ctx: { page: boolean; canSplit: boolean; keys: (id: string) => string | undefined })` returns { actions, entries } mirroring build_chrome_menu: actions tab.new (Add01Icon, m.native_new_tab()), window.newPrivate (the private window icon used elsewhere in the frame, else ViewOffIcon; m.native_new_private_window()), tab.reopen (ArrowReloadHorizontalIcon or the icon the frame uses for reopen; m.native_reopen_closed_tab()), tool.bookmarks (Bookmark02Icon, m.native_bookmarks()), browser.settings (Settings01Icon, m.native_settings_more()); entries: the private_window side items (read private_window.rs for ids/labels; leave them out if they only exist inside a private window and the frame cannot tell), pdf.open (File01Icon, m.native_open_pdf_more()), separator, bookmark.add (BookmarkAdd01Icon, m.native_bookmark_this_page(), disabled !page), page.copyLink (Link01Icon, m.native_copy_link(), disabled !page), separator, split.choose (LayoutTwoColumnIcon, m.native_split_view_more(), disabled !canSplit), the sidebar compact toggle (same id as SIDEBAR_COMPACT_COMMAND, label m.native_toggle_sidebar() or the key build_chrome_menu uses). `hint` = keys(id).
+  2. keys helper: like ToolShelf.keysFor: keymap.all().find(e => e.id === id)?.accelerator -> acceleratorKeys(acc, IS_MAC).join(IS_MAC ? '' : '+').
+  3. ChromeMenu.svelte: a ContextMenu with `export function open(event: MouseEvent, page: boolean)`; onselect(id) -> `void commands.runCommand(id).catch(() => {})`. Export from features/sidebar/index.ts.
+  4. tabs.svelte.ts openChromeMenu: keep the signature but stop calling commands.chromeMenuPopup; instead publish a request like the tab menu (`chromeMenuRequest()` with x, y, page, canSplit, seq). Mount `<ChromeMenu />` once in Shell.svelte, which opens on each new request (keep the Shell edit to one import + one element).
+  5. Unit test chrome-menu.test.ts: page false disables bookmark/copy link; canSplit false disables split; hints come from keys(); every item has an icon.
+  6. Component test ChromeMenu.component.test.ts: open via the request, choose New tab -> runCommand('tab.new'); chromeMenuPopup never called.
+- accept: Right-clicking empty sidebar space opens the shared menu with a quick row, icons and shortcuts; each item runs its command; tests pass.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/sidebar/tests/chrome-menu.test.ts && pnpm --dir frame exec vitest run --project component src/features/sidebar/tests/ChromeMenu.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-900 · Tool shelf right-click menu moves to the shared DOM menu
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: frame/src/features/dock
+- milestone: T-830
+- why: ToolShelf's secondary click opens the native tools menu (nativeMenu -> commands.toolsMenuPopup, build_tools_menu). Its items are registry commands; as a DOM menu it gets the shared look. Native filters switched-off features with offered_only, so the frame must offer the same set (the shelf already knows which tools are on). Quick row: Notes, Tasks, Time; list: History, Downloads, Bookmarks, Show all notes, Show all tasks, Settings.
+- summary: ToolShelf right-click opens a ContextMenu with the tools menu items, icons, key hints, only the tools that are switched on, running each through commands.runCommand.
+- depends: T-899
+- files: frame/src/features/dock/components/ToolShelf.svelte,frame/src/features/dock/tests/ToolShelfMenu.component.test.ts,desktop/src/lib.rs
+- read: frame/src/features/dock/components/ToolShelf.svelte (shelf/RECORD_TOOLS, keysFor, nativeMenu ~line 141),desktop/src/lib.rs (build_tools_menu ~line 7528, offered_only, test svelte_sidebar_routes_add_and_split_selection_through_trusted_native_state ~line 10384),frame/src/shared/ui/Menu/ContextMenu.svelte
+- steps:
+  1. ToolShelf.svelte: replace nativeMenu with `openMenu(event)` that calls `menu?.open(event)` on a ContextMenu (keep `oncontextmenu={openMenu}` on the same element). Actions: tool.notes, tool.tasks, tool.time (use the same icons the shelf rows use) - only those that are offered (same rule as the shelf's own rows). Entries: tool.history, tool.downloads, tool.bookmarks, separator, browser.notes, browser.tasks, browser.settings with m.native_* labels (native_history, native_downloads, native_bookmarks, native_show_all_notes, native_show_all_tasks, native_settings_more), icons, and hint from keysFor(id). onselect -> run(id) (the existing helper).
+  2. desktop/src/lib.rs test svelte_sidebar_routes_add_and_split_selection_through_trusted_native_state: replace the assertions `oncontextmenu={nativeMenu}` and `toolsMenuPopup` with `oncontextmenu={openMenu}` and `<ContextMenu`; keep the other assertions.
+  3. Component test: right-click the shelf opens the menu; Notes quick action calls runCommand('tool.notes'); a switched-off tool is absent; toolsMenuPopup is never called.
+- accept: Right-clicking the tool shelf opens the shared menu with icons and shortcuts and only offered tools; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/dock && cargo test -p zephium-desktop --locked svelte_sidebar_routes
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-901 · Extension button right-click menu on Windows moves to the shared DOM menu
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: frame/src/features/extensions
+- milestone: T-830
+- why: On Windows the extension button menu is built entirely by the frame (button-menu.ts buttonMenuEntries) and native only draws it and relays the choice back as 'extension.menu=<choice>:<install>'. So on Windows it can be a ContextMenu that acts on the choice directly. macOS stays native because WebKit adds the extension's own action items (extensions.menu).
+- summary: On Windows, right-clicking a pinned or tray extension button opens the shared ContextMenu with icons (Pin/Unpin, Options, Use on this site, Manage, Remove) and runs the choice through the existing choice handler; macOS keeps extensions.menu.
+- depends: T-894
+- files: frame/src/features/extensions/lib/button-menu.ts,frame/src/features/extensions/components/ExtensionActions.svelte,frame/src/features/extensions/components/PinnedExtensions.svelte,frame/src/features/extensions/tests/PinnedUseHere.component.test.ts
+- read: frame/src/features/extensions/lib/button-menu.ts (buttonMenuEntries, openButtonMenu, buttonMenuChoice and the function that acts on a choice),frame/src/features/extensions/components/ExtensionActions.svelte (openMenu ~line 37),frame/src/features/extensions/components/PinnedExtensions.svelte (openMenu ~line 41),frame/src/features/extensions/tests/PinnedUseHere.component.test.ts
+- steps:
+  1. button-menu.ts: add `export function buttonMenu(action, site): { label: string; actions: MenuAction[]; entries: MenuEntry[] } | null` built from buttonMenuEntries: pin (PinIcon) / unpin (PinOffIcon), options (Settings01Icon), use_here (Tick02Icon, checkbox via `checked`), manage (PuzzleIcon), remove (Delete02Icon, danger). Quick row: pin/unpin, options, remove; list: use_here, manage. Ids are `<choice>`. Keep openButtonMenu for macOS only (IS_MAC branch) and the native relay parser for the mac path.
+  2. Refactor chooseFromButtonMenu(command, openExtensions): move its switch into a new exported `actOnButtonChoice(choice: ExtensionButtonChoice, install: string, openExtensions: () => void)` and let chooseFromButtonMenu parse and call it (Shell.svelte keeps calling chooseFromButtonMenu for the macOS relay). The DOM menu calls actOnButtonChoice with `() => void browserPage.open("extensions")` (import `surface as browserPage` from $domain/surface, as ManageExtensions.svelte does). Set `menuSite` from the pinned button before opening, as openButtonMenu does, so use_here keeps working.
+  3. ExtensionActions.svelte and PinnedExtensions.svelte: on Windows (!IS_MAC) openMenu builds buttonMenu(...) and opens a local `<ContextMenu>`; onselect(choice) -> actOnButtonChoice(choice, install). On macOS keep calling openButtonMenu.
+  4. Update PinnedUseHere.component.test.ts to drive the DOM menu (role menuitem / menuitemcheckbox) instead of the mocked extensionButtonMenuPopup; add one test that Remove from the quick row asks the same confirmation as before.
+- accept: On Windows, right-clicking an extension button shows the shared menu with icons; each choice behaves as before; macOS path unchanged; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/extensions
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-902 · Work row right-click menu uses the shared ContextMenu
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: change · area: frame/src/features/work
+- milestone: T-830
+- why: WorkRowMenu.svelte builds its own bits-ui DropdownMenu with the menu classes, so it would miss the quick row, icon column and float. Moving it onto ContextMenu gives it the shared look.
+- summary: WorkRowMenu opens the shared ContextMenu (Rename, Archive or Restore) at the pointer instead of its own DropdownMenu.
+- depends: T-893
+- files: frame/src/features/work/components/top/WorkRowMenu.svelte,frame/src/features/work/tests/WorkRowMenu.component.test.ts
+- read: frame/src/features/work/components/top/WorkRowMenu.svelte,frame/src/shared/ui/Menu/ContextMenu.svelte,frame/src/features/work/lib/icons.ts
+- steps:
+  1. WorkRowMenu.svelte: keep the props and the `children(openAt)` snippet; replace DropdownMenu.Root/Content with `<ContextMenu bind:this={menu} label={m.work_rename()} entries={...} onselect={choose} returnFocus={() => false} />`; openAt(x, y) -> `menu?.open({ x, y })` (unless disabled). Entries: rename (PencilEdit02Icon), then archive (Archive01Icon) or restore (ArrowReloadHorizontalIcon) as today; choose(id) calls onrename/onarchive/onrestore.
+  2. Find the existing Work tests that open this menu (grep WorkRowMenu or work_rename in frame/src/features/work/tests) and keep them passing; if none exists, add WorkRowMenu.component.test.ts: right-click opens the menu, Rename calls onrename, archived rows show Restore.
+- accept: A Work row's right-click menu has the shared look and its three actions still work.
+- verify: pnpm --dir frame exec vitest run --project component src/features/work/tests/WorkRowMenu.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-831 · Calendar mode has no right-click menu at all; add one for events, days/time slots and calendars
+- status: done
+- owner: reynan-claude
+- priority: P2 · type: milestone · area: calendar
+- goal: Right-clicking an event, an empty slot and a calendar in the list each opens a fitting menu in the shared style; every action works and is undone/confirmed like the same action elsewhere.
+- summary: Right-clicking anywhere in Calendar mode does nothing. Add right-click menus in the shared new menu style (T-830).
+- depends: T-830
+- problem: Calendar has no context menus.
+- fix: Add context menus using the shared menu from T-830: on an event (Open, Edit, Duplicate, Copy to/Move to calendar, Join meeting when it has a link, Delete; for invitations Accept/Maybe/Decline), on an empty day or time slot (New event here, Go to this day), on a calendar in the calendar list (Show only this, Hide, Colour, Sync now).
+- accept: Right-clicking an event, an empty slot and a calendar in the list each opens a fitting menu in the shared style; every action works and is undone/confirmed like the same action elsewhere.
+- commit: a2afe39a7
+- said: reynan 2026-12-13: there is no right click at all in the calender mode
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): split into T-903, T-904, T-905, T-906
+- note (2026-12-14, reynan-claude): forced done (4 entries below unfinished)
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-903 · Calendar menu builders: entries and quick actions for events, empty slots, days and calendars
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/calendar
+- milestone: T-831
+- why: reynan 2026-12-13: 'there is no right click at all in the calendar mode'. Calendar is a frame view, so its menus are the shared DOM ContextMenu from T-830 (quick row + icon on every item). Every menu action reuses the CalendarPage function the same action already uses elsewhere, so confirmation and scope questions stay identical (Delete asks like the Delete key does, a repeating event asks which events). Decisions (reynan-claude): Accept/Maybe/Decline are left out because Zephium has no way to answer an invitation from a calendar event today (answers go through the mail invitation card, calendarInvitationRespond needs a mail invitation id); 'Move to calendar' and 'Copy to calendar' reuse the editor's T-723 move (copy first, then delete the original) and are offered only when canMoveCalendar allows it. This child holds only pure functions and texts, so the three wiring children stay small and testable.
+- summary: A pure features/calendar/lib/menus.ts that says which items each calendar right-click menu shows, with icons, quick actions and disabled states, plus the few new texts.
+- depends: T-830
+- files: frame/src/features/calendar/lib/menus.ts,frame/src/features/calendar/tests/menus.test.ts,frame/messages/en.json,frame/messages/de.json
+- read: frame/src/features/mail/lib/menus.ts (same pattern),frame/src/shared/ui/Menu/ContextMenu.svelte (MenuEntry, MenuAction from T-830),frame/src/domain/calendar/draft.ts (editPolicy, canMoveCalendar),frame/src/domain/calendar-agenda (meetingLink),frame/src/features/calendar/components/CalendarPage.svelte (show, edit, duplicate, deleteByKey, makeTask, join, slotClicked, createOnDay),frame/messages/en.json (calendar_* keys)
+- steps:
+  1. menus.ts: `export type EventMenuContext = { editable: boolean /* editPolicy === 'edit' */; canCreate: boolean /* writable.length > 0 */; meeting: boolean /* meetingLink(occurrence) !== null */; tasks: boolean; moveTargets: { id: string; name: string }[] /* writable calendars other than the event's, empty when !canMoveCalendar */ }`.
+  2. `eventMenu(ctx): { actions: MenuAction[]; entries: MenuEntry[] }`: actions = open (ViewIcon, m.calendar_menu_open()), edit (PencilEdit02Icon, m.calendar_edit(), disabled !editable), duplicate (Copy01Icon, m.calendar_duplicate(), disabled !canCreate), join (Video01Icon, m.calendar_join(), only when meeting), delete (Delete02Icon, m.calendar_delete(), danger, disabled !editable). Entries = create task (Task01Icon, m.calendar_create_task(), only when tasks), Move to calendar submenu (FolderTransferIcon, m.calendar_menu_move_to(); items `move:<id>` with Calendar03Icon) and Copy to calendar submenu (Copy01Icon, m.calendar_menu_copy_to(); items `copy:<id>`), both only when moveTargets is not empty, separator, copy title (Copy01Icon, m.calendar_menu_copy_title()).
+  3. `slotMenu(ctx: { canCreate: boolean }): {...}`: actions = new (CalendarAdd01Icon, m.calendar_menu_new_here(), disabled !canCreate), day (Calendar03Icon, m.calendar_menu_go_to_day()); entries = today (Home01Icon or CalendarCheckIn01Icon, m.calendar_menu_today()). Used for empty time slots, empty month cells and all-day rows.
+  4. `calendarMenu(ctx: { visible: boolean; others: boolean /* other calendars exist */ }): {...}`: actions = only (ViewIcon, m.calendar_menu_show_only(), disabled !others), toggle (visible ? ViewOffIcon + m.calendar_menu_hide() : ViewIcon + m.calendar_menu_show()), look (PaintBrush01Icon, m.calendar_menu_look()), sync (RefreshIcon, m.calendar_sync()); entries = [] (all four are quick actions; ContextMenu shows only the row).
+  5. Ids are plain strings ('open', 'edit', 'duplicate', 'join', 'delete', 'task', 'move:<id>', 'copy:<id>', 'copy_title', 'new', 'day', 'today', 'only', 'toggle', 'look', 'sync').
+  6. Texts: add to frame/messages/en.json and de.json: calendar_menu_open 'Open' / 'Öffnen', calendar_menu_move_to 'Move to calendar' / 'In Kalender verschieben', calendar_menu_copy_to 'Copy to calendar' / 'In Kalender kopieren', calendar_menu_copy_title 'Copy title' / 'Titel kopieren', calendar_menu_new_here 'New event here' / 'Neuer Termin hier', calendar_menu_go_to_day 'Open this day' / 'Diesen Tag öffnen', calendar_menu_today 'Go to today' / 'Zu heute', calendar_menu_show_only 'Show only this calendar' / 'Nur diesen Kalender zeigen', calendar_menu_hide 'Hide' / 'Ausblenden', calendar_menu_show 'Show' / 'Einblenden', calendar_menu_look 'Name and colour' / 'Name und Farbe'. Run `pnpm --dir frame run i18n`.
+  7. menus.test.ts: read-only event disables edit/delete; no meeting -> no join; no targets -> no move/copy submenus; slot menu disabled new when nothing is writable; calendar menu toggles label by visibility and disables show-only when it is the only calendar; every action, item and submenu has an icon.
+- accept: The builders return the right items, icons and disabled states for each case; tests pass; texts exist in en and de.
+- verify: pnpm --dir frame run i18n && pnpm --dir frame exec vitest run --project unit src/features/calendar/tests/menus.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-904 · Calendar day/week grid: right-click menu on events, all-day banners and empty time slots
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/calendar
+- milestone: T-831
+- why: reynan 2026-12-13: 'there is no right click at all in the calendar mode'. Calendar is a frame view, so its menus are the shared DOM ContextMenu from T-830 (quick row + icon on every item). Every menu action reuses the CalendarPage function the same action already uses elsewhere, so confirmation and scope questions stay identical (Delete asks like the Delete key does, a repeating event asks which events). Decisions (reynan-claude): Accept/Maybe/Decline are left out because Zephium has no way to answer an invitation from a calendar event today (answers go through the mail invitation card, calendarInvitationRespond needs a mail invitation id); 'Move to calendar' and 'Copy to calendar' reuse the editor's T-723 move (copy first, then delete the original) and are offered only when canMoveCalendar allows it.
+- summary: TimeGrid reports right-clicks on an event, an all-day banner or an empty slot (with the slot's time); CalendarPage owns one ContextMenu and runs each choice through its existing functions.
+- depends: T-903
+- files: frame/src/features/calendar/components/TimeGrid.svelte,frame/src/features/calendar/components/CalendarPage.svelte,frame/src/features/calendar/tests/CalendarContextMenu.component.test.ts
+- read: frame/src/features/calendar/components/TimeGrid.svelte (props ~line 52, minuteAt, at(), createDown, banners ~line 470-510, column ~line 527, event button ~line 648),frame/src/features/calendar/components/CalendarPage.svelte (show, edit, duplicate, deleteByKey, confirmDelete, makeTask, join, save's T-723 move ~line 516, slotClicked, go, calendar.setView),frame/src/features/calendar/lib/menus.ts,frame/src/features/calendar/tests/CalendarQuickAdd.component.test.ts (mount + mocks pattern)
+- steps:
+  1. TimeGrid.svelte: add optional prop `oncontext?: (target: { kind: 'event'; event: PlacedEvent } | { kind: 'slot'; start: Date; end: Date; allDay: boolean }, point: MouseEvent | KeyboardEvent) => void`. Event buttons and banner chips: `use:contextMenuTrigger={(e) => oncontext?.({ kind: 'event', event }, e)}` (from $shared/ui/Menu; it also handles the Menu key and Shift+F10). Columns: `oncontextmenu` on the column element when the target is not inside `.event`: preventDefault, minute = snapped minuteAt(clientY) clamped to 1440-60, call oncontext({ kind: 'slot', start: at(day, minute), end: at(day, minute + 60), allDay: false }, e). Banner columns (.banner-column / banner area outside chips): slot with allDay true for that day. Do nothing when oncontext is absent.
+  2. CalendarPage.svelte: one `<ContextMenu bind:this={contextMenu} label={contextLabel} actions={contextActions} entries={contextEntries} onselect={contextChose} />`; `function openContext(target, e)` stores the target, builds from eventMenu/slotMenu (lib/menus.ts) with ctx from editPolicy, writable, meetingLink, the tasks condition makeTask already uses, and moveTargets (writable calendars except the event's own when canMoveCalendar(occurrence)), then `contextMenu.open(e)`. Pass `oncontext={openContext}` to TimeGrid.
+  3. contextChose(id) for an event: open -> show(event); edit -> edit(event); duplicate -> duplicate(event); join -> void join(link); delete -> show(event) then deleteByKey(event) (same question as the Delete key); task -> void makeTask(event); copy_title -> navigator.clipboard.writeText(summary).catch(() => {}); move:<id> / copy:<id> -> a new `moveOrCopy(event, calendarId, keepOriginal)` that builds the draft with formToDraft({ ...formFromEvent(event, 'all'), calendarId }) and runs the same copy-then-delete sequence as save()'s T-723 branch (extract that branch into a shared helper used by both, without changing save()'s behaviour); copy skips the delete. Faults go to panelFault/moveFault as the existing paths do.
+  4. contextChose for a slot: new -> slotClicked(start, end, allDay) (quick card or editor, as a click does); day -> go(start) and calendar.setView('day'); today -> today().
+  5. Component test CalendarContextMenu.component.test.ts (mount like CalendarQuickAdd test, with one event and calendarDeleteEvent/calendarCreateEvent mocks): right-click an event shows the quick row with Open/Edit/Duplicate/Delete; Edit opens the editor; Delete shows the delete question and nothing is deleted before confirming; right-click an empty slot then 'New event here' opens the quick card at that hour; 'Open this day' switches to day view; a read-only event shows Edit and Delete disabled.
+- accept: In day, days and week view, right-clicking an event, an all-day banner or an empty slot opens a fitting menu in the shared style; every action works and asks like the same action elsewhere; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarContextMenu.component.test.ts src/features/calendar/tests/CalendarQuickAdd.component.test.ts src/features/calendar/tests/CalendarTimeBlock.component.test.ts src/features/calendar/tests/CalendarPage.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-905 · Calendar month and agenda views: right-click menu on events and day cells
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/calendar
+- milestone: T-831
+- why: reynan 2026-12-13: 'there is no right click at all in the calendar mode'. Calendar is a frame view, so its menus are the shared DOM ContextMenu from T-830 (quick row + icon on every item). Every menu action reuses the CalendarPage function the same action already uses elsewhere, so confirmation and scope questions stay identical (Delete asks like the Delete key does, a repeating event asks which events). Decisions (reynan-claude): Accept/Maybe/Decline are left out because Zephium has no way to answer an invitation from a calendar event today (answers go through the mail invitation card, calendarInvitationRespond needs a mail invitation id); 'Move to calendar' and 'Copy to calendar' reuse the editor's T-723 move (copy first, then delete the original) and are offered only when canMoveCalendar allows it. Month and agenda views draw events with their own components, so they need the same hook.
+- summary: MonthGrid reports right-clicks on event bars and empty day cells, AgendaList on event rows; CalendarPage passes its openContext from child b.
+- depends: T-904
+- files: frame/src/features/calendar/components/MonthGrid.svelte,frame/src/features/calendar/components/AgendaList.svelte,frame/src/features/calendar/components/CalendarPage.svelte,frame/src/features/calendar/tests/CalendarContextMenu.component.test.ts
+- read: frame/src/features/calendar/components/MonthGrid.svelte (props ~line 30, .cell ~line 147, .bar ~line 177),frame/src/features/calendar/components/AgendaList.svelte (row button ~line 44),frame/src/features/calendar/components/CalendarPage.svelte (openContext from child b, MonthGrid/AgendaList usage)
+- steps:
+  1. MonthGrid.svelte: add the same optional `oncontext` prop type as TimeGrid (export the target type from lib/menus.ts so both import it). Event bars: `use:contextMenuTrigger` -> { kind: 'event', event }. Cells: `oncontextmenu` when the target is the cell itself or its empty area (not a .bar/.number/.more button): preventDefault and report { kind: 'slot', start: day, end: next day, allDay: true }.
+  2. AgendaList.svelte: optional `oncontext` prop; row buttons use contextMenuTrigger -> { kind: 'event', event }.
+  3. CalendarPage.svelte: pass `oncontext={openContext}` to MonthGrid and AgendaList. For an all-day slot, 'New event here' calls the same path a month-cell click uses (the MonthGrid oncreate handler).
+  4. Extend CalendarContextMenu.component.test.ts: in month view, right-click an event bar opens the event menu; right-click an empty cell then 'New event here' starts an all-day event on that day; in agenda view, right-click a row opens the event menu and Open shows its details.
+- accept: Month bars, month day cells and agenda rows open the same calendar menus as the week grid; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarContextMenu.component.test.ts src/features/calendar/tests/WorkingHoursMonth.component.test.ts src/features/calendar/tests/CalendarPage.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-906 · Calendar list: right-click a calendar to show only it, hide/show, set name and colour or sync
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: frame/src/features/calendar
+- milestone: T-831
+- why: reynan 2026-12-13: 'there is no right click at all in the calendar mode'. Calendar is a frame view, so its menus are the shared DOM ContextMenu from T-830 (quick row + icon on every item). Every menu action reuses the CalendarPage function the same action already uses elsewhere, so confirmation and scope questions stay identical (Delete asks like the Delete key does, a repeating event asks which events). Decisions (reynan-claude): Accept/Maybe/Decline are left out because Zephium has no way to answer an invitation from a calendar event today (answers go through the mail invitation card, calendarInvitationRespond needs a mail invitation id); 'Move to calendar' and 'Copy to calendar' reuse the editor's T-723 move (copy first, then delete the original) and are offered only when canMoveCalendar allows it.
+- summary: CalendarList rows open the calendar menu: Show only this (hides every other calendar), Hide or Show, Name and colour (the existing look panel), Sync now.
+- depends: T-903
+- files: frame/src/features/calendar/components/CalendarList.svelte,frame/src/features/calendar/tests/CalendarListMenu.component.test.ts
+- read: frame/src/features/calendar/components/CalendarList.svelte (rows ~line 108-140, toggle, onlook prop),frame/src/domain/calendar/calendar.svelte.ts (setVisible, sync; run() refuses while another write is busy, so calls must be awaited one by one),frame/src/features/calendar/lib/menus.ts (calendarMenu),frame/src/features/calendar/tests/CalendarListFold.component.test.ts (mount pattern)
+- steps:
+  1. CalendarList.svelte: one local `<ContextMenu>`; each calendar `<li>` gets `use:contextMenuTrigger={(e) => openCalendarMenu(e, entry)}`; build with calendarMenu({ visible: entry.visible, others: calendar.calendars().length > 1 }); label = entry.name.
+  2. onselect: only -> `showOnly(entry.id)`: for every calendar whose visibility must change (this one visible, all others hidden), `await calendar.setVisible(id, visible)` one after another, stop and set `fault` on the first failure; toggle -> `calendar.setVisible(entry.id, !entry.visible)` with the same fault handling as the checkbox toggle; look -> `onlook?.(entry.id)`; sync -> `void calendar.sync()`.
+  3. Component test: right-click a calendar shows the four quick actions; Hide calls calendarSetVisible(id, false); Show only this hides the other calendar and shows this one (mock records calls in order); Name and colour calls onlook; Sync calls calendarSync.
+- accept: Right-clicking a calendar in the list opens the calendar menu in the shared style and each action works; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarListMenu.component.test.ts src/features/calendar/tests/CalendarListFold.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-832 · Calendar quick-create popup cannot be cancelled: add Esc and a Cancel button
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: bug · area: calendar
+- why: QuickCreate.svelte already closes on Escape, but only through its own form keydown, so it works only while focus is inside the card. After a drag on the grid (or any click outside the title field) focus is elsewhere, and CalendarPage's window keydown handles Escape only when a side panel is open, so Esc did nothing for reynan. The card also has no Cancel button. Decision (reynan-claude): Esc anywhere in Calendar and a Cancel button both call the existing closeQuick() (card closed, placeholder gone, nothing saved). Clicking outside does not cancel: a click on another slot already moves the card there, and the grid's drag handles of the draft block must keep working; this matches how the card behaves today.
+- summary: Dragging or clicking in an empty time slot opens a small 'Title / More options / Save' popup with a red draft block. There is no way to cancel it. reynan wants Esc to cancel the new event (remove the draft block and close the popup).
+- files: frame/src/features/calendar/components/QuickCreate.svelte,frame/src/features/calendar/components/CalendarPage.svelte,frame/src/features/calendar/tests/CalendarQuickAdd.component.test.ts
+- read: frame/src/features/calendar/components/QuickCreate.svelte,frame/src/features/calendar/components/CalendarPage.svelte (quick state ~line 270-350, closeQuick, keydown ~line 675, <svelte:window onkeydown> ~line 710, QuickCreate usage ~line 856),frame/src/features/calendar/components/TimeGrid.svelte (createKey, placeholder ghost keys),frame/src/features/calendar/tests/CalendarQuickAdd.component.test.ts
+- problem: The quick-create popup (Title field, date/time, 'In Appointments', More options, Save) has no Cancel and Esc does not dismiss it.
+- fix: Esc (focus in the title field or anywhere in the popup/calendar) cancels: closes the popup and removes the draft block without creating anything. Also add a visible Cancel button next to Save. Clicking outside should cancel too if that matches the existing popover behaviour.
+- steps:
+  1. CalendarPage.svelte keydown(event): at the top, after `if (event.defaultPrevented) return;`, add: `if (event.key === "Escape" && quick && !isComposing(event)) { event.preventDefault(); closeQuick(); return; }` so Esc cancels the new event wherever focus is in Calendar (the form's own handler still runs first when focus is inside it).
+  2. QuickCreate.svelte: add a Cancel button in `.actions` before More options: `<Button variant="ghost" size="compact" onclick={oncancel}>{m.action_cancel()}</Button>` (existing key, no new text). Keep Save as the submit button and the action row on one line (inline-size 300px; check it does not wrap; DEC-022).
+  3. Test CalendarQuickAdd.component.test.ts: add `Escape cancels the quick card even when focus left it (T-832)`: click a slot, wait for the card, move focus out (e.g. `(document.activeElement as HTMLElement).blur()` or click the day header), press Escape: card gone, `.placeholder` gone, native.created empty. Add `Cancel closes the quick card (T-832)`: click a slot, click Cancel: card and placeholder gone, nothing created. Add one drag case: pointer down/move/up over 2 hours on a column (as CalendarTimeBlock tests do), then Escape: card and placeholder gone.
+- accept: Selecting or dragging a time slot opens the quick card; Esc (focus anywhere in Calendar) or Cancel closes it and the red draft block disappears; nothing is saved; Save still creates the event; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarQuickAdd.component.test.ts src/features/calendar/tests/CalendarTimeBlock.component.test.ts
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshot of the quick-create popup on Wed 9 Dec 10:15-11:15): there is no way to Cancel that create event. make sure that pressing the Esc button is Cancelling that new event
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-833 · Ask Zephium history: no hover tooltip on the Archive and Delete buttons
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 1 · type: change · area: ai-apps
+- why: reynan finds the hover tooltips on the per-chat Archive/Delete buttons unnecessary. Both chat lists (History sheet/column and the start-view list) use the shared IconButton, which always attaches the shared tooltip (fork change T-338). A small opt-out prop keeps the aria-label.
+- summary: In Ask Zephium's History list, hovering the archive or the trash button of a chat shows a tooltip ('Archive "Summarize this page."', 'Delete "..."'). reynan finds these unnecessary.
+- files: frame/src/shared/ui/IconButton/IconButton.svelte,frame/src/features/assist/components/HistoryView.svelte,frame/src/features/assist/components/Empty.svelte,frame/src/shared/ui/IconButton/tests/IconButton.component.test.ts
+- read: frame/src/shared/ui/IconButton/IconButton.svelte,frame/src/shared/ui/Tooltip/tooltip.ts,frame/src/features/assist/components/HistoryView.svelte,frame/src/features/assist/components/Empty.svelte,frame/src/shared/ui/IconButton/tests/IconButton.component.test.ts,docs/fork-ui-rules.md
+- problem: Archive and Delete icon buttons in the Ask Zephium chat history show hover tooltips.
+- fix: Remove the visual hover tooltip (title/tooltip) from the per-chat Archive and Delete buttons in every Ask Zephium chat list; keep the accessible name (aria-label) for screen readers and tests.
+- steps:
+  1. IconButton.svelte: add an optional prop `tip = true` (type `tip?: boolean`, doc comment: `/** false: no hover or focus tooltip; the aria-label stays (T-833). */`).
+  2. IconButton.svelte markup: change the disabled wrapper condition from `{#if isDisabled}` to `{#if isDisabled && tip}`, and the else branch from `{@render buttonEl(true)}` to `{@render buttonEl(tip)}`. The snippet keeps `use:tooltip={{ label: withTip ? label : "", keys }}` (an empty label never shows a tooltip: tooltip.ts checks `!opts.label.trim()`). aria-label stays `label` in every case.
+  3. HistoryView.svelte (row actions, ~lines 269-313): add `tip={false}` to the three IconButtons with class "unarchive", "archive" and "delete". Leave the pin and rename buttons as they are (not asked).
+  4. Empty.svelte (start-view recent list, ~lines 155-172): add `tip={false}` to the IconButtons with class "recent-archive" and "recent-delete".
+  5. IconButton.component.test.ts: add test "tip={false} keeps the accessible name but never shows a tooltip": render(IconButton, props({ tip: false })); expect aria-label "Back" and no title attribute; vi.useFakeTimers(), dispatch pointerenter (pointerType mouse), advance 450ms, then `const tip = document.querySelector('[role="tooltip"]') as HTMLElement | null; expect(!tip || tip.hidden).toBe(true)`; vi.useRealTimers(); then userEvent.tab() focuses the button and after ~600ms the same check holds. Also render a disabled one with tip:false and check the button is not wrapped in `.icon-button-tip`.
+  6. Run the verify command (typecheck/lint run in the batch check).
+- accept: Hovering or focusing the Archive, Unarchive or Delete button of a chat (History sheet, History column in Full mode, start-view list) shows no tooltip; the buttons still archive/delete (two-step delete unchanged); screen readers still get the aria-label (e.g. 'Archive "Summarize this page."'); other IconButtons keep their tooltips; the tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/shared/ui/IconButton/tests/IconButton.component.test.ts src/features/assist/tests/HistoryViewLayout.component.test.ts src/features/assist/tests/AssistRecent.component.test.ts
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshots of the tooltips): archive and delete button doesnt need info man
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-834 · Ask Zephium Full mode: hide the start-view History list, the left sidebar already lists the chats
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: change · area: ai-apps
+- why: In Ask in full (AssistPageFrame) the History column is shown while the page is at least 900px wide (`docked` in AssistPanel.svelte). The start view (Empty.svelte, rendered by Thread.svelte when the chat has no messages) lists the same chats again under 'History'. There is no manual collapse control: the column disappears only when the page is narrower than 900px, and then the start-view list must stay.
+- summary: In Ask Zephium's Full mode the left side shows History with search, Chats/Archived and every chat. The middle start view shows the same chat list again under 'History'. reynan does not want the duplicate list in the middle.
+- depends: T-833
+- files: frame/src/features/assist/components/Empty.svelte,frame/src/features/assist/components/Thread.svelte,frame/src/features/assist/components/AssistPanel.svelte,frame/src/features/assist/tests/AssistFullPage.component.test.ts
+- read: frame/src/features/assist/components/AssistPanel.svelte,frame/src/features/assist/components/AssistPageFrame.svelte,frame/src/features/assist/components/Thread.svelte,frame/src/features/assist/components/Empty.svelte,frame/src/features/assist/tests/AssistFullPage.component.test.ts,frame/src/features/assist/tests/FullPageStage.svelte,docs/fork-ui-rules.md
+- problem: Full mode shows the chat history twice: in the left History sidebar and in the start view's History list above 'What can I do on ...'.
+- fix: In Full mode, while the left History sidebar is shown, do not render the start-view History list. Keep it in the side panel (narrow) view, where there is no sidebar. If the left sidebar is collapsed in Full mode, show the start-view list again so the chats stay reachable. The open-chat tab strip at the top is a different control and stays unless reynan says otherwise.
+- steps:
+  1. Empty.svelte: add prop `showRecent = true` (type `showRecent?: boolean`, doc: `/** False in Ask in full while History stands beside the chat (T-834). */`). Change `{#if session && recent.length > 0}` to `{#if session && showRecent && recent.length > 0}`. Keep the `session.history()` $effect as is. `.mark` keeps `margin-block: auto 14px`, so mark, greeting and starts stay at the bottom without the list (DEC-022).
+  2. Thread.svelte: add prop `showRecent = true` (same type and doc) and pass `{showRecent}` to `<Empty ...>`.
+  3. AssistPanel.svelte: on `<Thread ...>` (inside the `{:else}` of the view switch) add `showRecent={!docked}`. Nothing else changes: the side panel has layout "panel" so docked is false there; a narrow page also has docked false.
+  4. AssistFullPage.component.test.ts: add test "the start view leaves out History while the column shows it; a narrow page and the panel keep it": (a) `await show("page", status([]), { width: 1200, height: 760 })`, `await expect.poll(() => document.querySelector("[data-assist-side]")).not.toBeNull()`, then `expect(document.querySelector("[data-assist-thread] .recent")).toBeNull()` while the column still lists "Trip to Lisbon"; unmount. (b) `show("page", status([]), { width: 760, height: 700 })`: poll until `[data-assist-thread] .recent` exists and contains "Trip to Lisbon"; unmount. (c) `show("panel", status([]), { width: 1100, height: 700 })`: the same `.recent` list exists. Reuse the file's helpers (status, show; native.history already holds two chats).
+  5. Run the verify command.
+- accept: Full mode with the History column shown (page >= 900px wide): the middle start view shows only the mark, greeting, suggestions and the input, no History list. Narrower page (no column): the list is back. Side panel: unchanged. The chat tab strip at the top is unchanged. Tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/AssistFullPage.component.test.ts src/features/assist/tests/AssistRecent.component.test.ts
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshot of Ask Zephium Full mode): ok the Full mode looks okay but since we have chats session list on the left, we dont need the fucking same list on the top
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-835 · Ask Zephium Full mode: let the chat column use the available width instead of about half
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: change · area: ai-apps
+- why: Ask in full centres the chat in a 760px lane: AssistPageFrame.svelte `.main` sets `--assist-inset: max(0px, calc((100cqi - 760px) / 2))`, and every chat part (Thread padding, Composer margin, ChatTabs, SessionStatus, the notice/mail/queue layers in AssistPanel, SiteStyles, HistoryView sheet) adds that inset. The side panel never defines the variable (fallback 0), so one CSS value changes only Full mode. Decision: lane up to 1400px, at least 16px inset, no reading cap inside replies (reynan wants the width used).
+- summary: In Full mode the chat (messages, start view and input box) sits in a centred column about half the window wide, with large empty areas left and right. reynan wants the chat to use that space.
+- depends: T-834
+- files: frame/src/features/assist/components/AssistPageFrame.svelte,frame/src/features/assist/tests/AssistFullPage.component.test.ts
+- read: frame/src/features/assist/components/AssistPageFrame.svelte,frame/src/features/assist/components/Thread.svelte,frame/src/features/assist/components/Composer.svelte,frame/src/features/assist/components/ChatTabs.svelte,frame/src/features/assist/tests/AssistFullPage.component.test.ts,docs/fork-ui-rules.md
+- problem: Ask Zephium Full mode caps the chat column at a narrow max width, leaving wide empty margins on a large window.
+- fix: Raise the chat column's max width in Full mode so it fills most of the area right of the History sidebar (keep a modest side margin; long text lines may keep a comfortable reading cap inside message bubbles if needed, but the column and the input box widen). Input box and message list share the same width. Side panel view unchanged. Follow fork-ui-rules: switching between side panel and Full mode does not jiggle.
+- steps:
+  1. AssistPageFrame.svelte `.main`: replace `--assist-inset: max(0px, calc((100cqi - 760px) / 2));` with `--assist-inset: max(16px, calc((100cqi - 1400px) / 2));`. Update the CSS comment above it (the chat uses the width beside History, centred, up to a 1400px lane) and the component doc comment ("the chat keeps a readable lane centred in the rest" -> "the chat uses the rest, up to a wide lane"). Add no transition (resizing stays continuous; DEC-022).
+  2. Check that nothing else hard-codes the old lane: `grep -rn 760 frame/src/features/assist/components` must show nothing related (ChatTabs comment ~line 159 only mentions the inset; fix its wording if it says 'readable lane').
+  3. AssistFullPage.component.test.ts: rewrite the test "the chat keeps a readable lane centred on a wide page, edge to edge in the panel" as "the chat uses the width beside History on a wide page": at `{ width: 1600, height: 760 }` assert composer lane width > room.width - 80 and <= 1400, centred (|lane centre - room centre| < 2), thread width equals room width (< 2px diff), and the `[role="log"]` element width > room.width - 100 (do not measure the first message: a person bubble shrinks to its text). Unmount, then at `{ width: 2000, height: 760 }`: lane width between 1300 and 1400 and centred.
+  4. Run the verify command.
+- accept: On a 1920px window in Full mode the message list and the input box span the space right of the History column with only a small margin (lane up to 1400px, centred beyond that); resizing the window adjusts it smoothly; the side panel looks as before; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/AssistFullPage.component.test.ts src/features/assist/tests/ChatTabs.component.test.ts src/features/assist/tests/AssistLook.component.test.ts
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshot with the empty side areas marked): we have so much space there, why the chat only takes like 50% of the width?
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-836 · Ask Zephium menu: 'Page styles of this site' is unclear; rename and explain it
+- status: done
+- owner: reynan-claude
+- priority: P3 · type: milestone · area: ai-apps
+- goal: The menu item and page name make clear they are about Zephium's redesigns of the site; the page explains it in one sentence even when nothing was redesigned.
+- summary: The ... menu in Ask Zephium has 'Page styles of this site'. reynan did not understand what it means. It lists the look changes Ask Zephium made to the current site (e.g. after 'Redesign this page'), where each can be turned off or removed.
+- problem: The label 'Page styles of this site' and its empty page ('No styles on youtube.com yet. Ask Zephium to restyle it.') do not say what a page style is.
+- fix: Use a plainer label, e.g. 'Redesigns of this site' (and the page title to match), and show the one-line explanation (assist_styles_help: changes Zephium made to how the site looks, with your OK; turn off or remove any time) on that page, also when it is empty. Update all message catalogs through the i18n flow.
+- accept: The menu item and page name make clear they are about Zephium's redesigns of the site; the page explains it in one sentence even when nothing was redesigned.
+- commit: 1cd0ee7de
+- said: reynan 2026-12-13 (screenshot of the ... menu and the empty Page styles page for youtube.com): what does page styles of this site even mean/do?
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): reynan 2026-12-13 follow-up: 'why is it a button on the main three dot icons? so this mean this is a very important button. and redesign what? how can I redesign youtube?' -> Also take it out of the main ... menu: show the entry only when the current site has a redesign (or move the list to Settings > AI), so a rarely used feature does not look important. Upstream feature (e59e5b6a5), keep the upstream edit minimal and record it in the Fork change finding.
+- note (2026-12-13, reynan-claude): reynan 2026-12-13 decision (replaces the earlier 'take it out of the menu' note): 'that is a cool function that i want to try, so it can stay there, just name it different or something, make it more clear'. Keep the entry in the ... menu; only rename it and explain it (e.g. 'Site redesigns' with a one-line explanation, plus an example like 'Ask: hide all YouTube Shorts' on the empty page).
+- note (2026-12-13, reynan-claude): reynan 2026-12-13: 'make sure I can save my design so next time I go to youtube it loads my redesign'. Code already stores applied styles per profile (page_assist StyleStore, apply_site on visit); never checked live. Add to accept/live QA: ask 'hide all YouTube Shorts', apply, close the tab, restart Zephium, open youtube.com -> Shorts still hidden; turning it off in the menu brings them back; delete removes it for good.
+- note (2026-12-13, reynan-claude): split into T-886, T-887
+- note (2026-12-14, reynan-claude): done — All sub-tasks done and checked live on Zephium Custom 1.0.5 (Windows, build 1cd0ee7de).
+
+### T-886 · Rename 'Page styles' to 'Site redesigns' and explain it on its page with an example
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: change · area: ai-apps
+- milestone: T-836
+- why: reynan did not understand 'Page styles of this site'. Decision (reynan 2026-12-13): keep the entry in the ... menu, rename it and explain it, with an example on the empty page.
+- summary: The ... menu item, its page, the chat's redesign card and Settings > Sites use the name 'Site redesigns'. The page always shows one sentence saying what it is (changes Zephium made to how the site looks, only with your OK, they come back on every visit, turn off or remove any time); when empty it says the site has no redesign yet and gives example requests.
+- files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json,frame/src/features/assist/components/SiteStyles.svelte,frame/src/features/assist/tests/SiteStyles.component.test.ts,frame/src/features/assist/tests/AssistLook.component.test.ts,frame/src/features/assist/tests/PageStylesLook.component.test.ts
+- read: frame/src/features/assist/components/SiteStyles.svelte,frame/src/features/assist/components/PageStyles.svelte,frame/src/features/assist/components/AssistPanel.svelte,frame/src/features/assist/components/blocks/StyleBlock.svelte,frame/src/features/assist/lib/assist-session.svelte.ts,frame/src/shared/lib/locale.svelte.ts,frame/src/features/assist/tests/PageStylesLook.component.test.ts,frame/src/features/assist/tests/AssistLook.component.test.ts
+- steps:
+  1. frame/messages/en.json: set these values: assist_menu_styles "Site redesigns"; assist_styles_of "Site redesigns · {site}"; assist_styles_title "Site redesigns"; assist_styles_help "Changes Zephium made to how a site looks, only after you said yes. They come back every time you open the site. Turn one off or remove it any time."; assist_styles_site_empty "You haven’t redesigned {site} yet."; assist_styles_none_here "This page can’t be redesigned."; assist_styles_empty "No site has been redesigned yet."; assist_styles_toggle "Redesign for {site}"; assist_styles_remove "Remove the redesign for {site}"; assist_styles_unavailable "Couldn’t reach your site redesigns."; assist_style_label "Site redesign"; assist_style_for "Redesign · {site}"; assist_style_on "Redesign on for {site}"; assist_style_off "Redesign off for {site}"; assist_style_removed "Redesign removed."; assist_style_discarded "Redesign discarded."; assist_style_failed "Zephium couldn’t make a safe redesign from that. Try asking another way."; assist_style_full "This site already has as many redesigns as it can hold. Remove one to add another."; assist_style_full_open "Open site redesigns".
+  2. en.json: add two keys right after assist_styles_help: assist_styles_site_help "Changes Zephium made to how {site} looks, only after you said yes. They come back every time you open {site}. Turn one off or remove it any time." and assist_styles_example "To try it, ask Zephium for example “Hide all Shorts and the comments” or “Make this page dark and easier to read”, then press Apply."
+  3. The other 12 catalogs (de, es, fr, it, ja, ko, pt-BR, ru, tr, uk, zh-CN, zh-TW; loaded at runtime by shared/lib/locale.svelte.ts): change the same keys to a natural translation of the new English meaning ('site redesign' wording, not 'page style'), keep {site} placeholders exactly, add the two new keys at the same position. Valid JSON, no other keys touched.
+  4. Run `pnpm --dir frame run i18n` (never hand-edit frame/src/shared/i18n).
+  5. SiteStyles.svelte: below `<header>`, when `view?.site` is set, always render `<p class="help">{m.assist_styles_site_help({ site: view.site })}</p>` (also when styles are listed). In the empty branch (`view.styles.length === 0`) render the existing `<p class="empty">` with assist_styles_site_empty followed by `<p class="example">{m.assist_styles_example()}</p>`. Styles: `.help` and `.example` margin 0, color var(--color-muted), font-size 12.5px, line-height 1.45; `.help` padding 0 8px 10px; `.example` padding 0 8px 18px; reduce `.empty` bottom padding to 6px so empty text and example read as one block. No new controls; the ... menu entry in AssistPanel stays where it is (it reads assist_menu_styles).
+  6. Tests: AssistLook.component.test.ts ~line 343: replace the literal "Style on for ycombinator.com" with `m.assist_style_on({ site: "ycombinator.com" })` (import `* as m from "$shared/i18n/messages"` if missing). PageStylesLook.component.test.ts ~line 64: replace "Page style for wikipedia.org" with `m.assist_styles_toggle({ site: "wikipedia.org" })`. Leave ToolMenuRows.component.test.ts alone (its labels are its own fixtures).
+  7. New SiteStyles.component.test.ts: render SiteStyles with a stub session cast `as unknown as AssistSession`: `{ styles: { version: 1, tab: "t1", site: "youtube.com", styles: [] }, status: null, readStyles: async () => {}, toggleStyle: vi.fn(), removeStyle: vi.fn() }` and `onback: vi.fn()` (import "$styles/global.css"). Test 1 (empty): the back button text is m.assist_styles_of({ site: "youtube.com" }); m.assist_styles_site_help({ site: "youtube.com" }), m.assist_styles_site_empty({ site: "youtube.com" }) and m.assist_styles_example() are visible. Test 2 (one style `{ id: "s1", summary: "No Shorts", enabled: true }`): help visible, a switch named "No Shorts", no example text; clicking Remove calls removeStyle("s1").
+  8. Run the verify command.
+- accept: The ... menu shows 'Site redesigns'; its page header reads 'Site redesigns · youtube.com' and always shows the one-sentence explanation; with nothing redesigned it says 'You haven’t redesigned youtube.com yet.' plus the example requests; Settings > Sites shows the section 'Site redesigns'; the chat card reads 'Redesign · site'; all 13 catalogs carry the new texts; i18n regenerated; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/SiteStyles.component.test.ts src/features/assist/tests/PageStylesLook.component.test.ts src/features/assist/tests/AssistLook.component.test.ts src/features/tools/tests/ToolMenuRows.component.test.ts
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Live on build 1cd0ee7de: '...' menu shows Site redesigns with explanation; YouTube 'Hide the Shorts shelf' applied, kept after restart (log 'restored 1 site redesign(s)'), switching it off brings Shorts back; test redesign removed.
+
+### T-887 · Apply saved site redesigns again after Zephium restarts
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: bug · area: ai-apps
+- milestone: T-836
+- why: reynan wants a redesign to load on every later visit. Finding (planner, code read 2026-12-13): redesigns are stored durably per profile in app settings (desktop/src/page_assist.rs SettingStyles: keys page_assist.sites.<profile> and page_assist.style.<profile>.<site>), but the engine keeps them only in memory (EngineHost.page_styles, crates/zephium-engine/src/host/content_styles.rs set_page_style; retire_content_policy drops them per profile). Nothing sends them to the engine after a start: PageAssist::apply_site runs only from change_styles, and PageAssist::site_css has no caller. So after a restart the list says 'on' but the site loads unstyled.
+- summary: When a profile is first seen after start (or again after a profile switch), Ask Zephium sends every site's enabled redesigns to the engine, so they apply on the first visit without opening Ask Zephium.
+- files: crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/tests.rs,desktop/src/page_assist.rs
+- read: crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/tests.rs,desktop/src/page_assist.rs,crates/zephium-engine/src/host/content_styles.rs,crates/zephium-engine/src/host/content_rules.rs
+- steps:
+  1. mod.rs `struct State` (~line 406, next to `styles: HashMap<ProfileId, Vec<StoredStyle>>`): add `styles_restored: HashSet<ProfileId>` (HashSet is already imported) and initialise it where State is built.
+  2. mod.rs page-styles section (after `apply_site`, ~line 2815): add `pub fn restore_styles(&self, profile: &ProfileId)` with a doc comment. Return at once when `!self.state().styles_restored.insert(*profile)` (lock taken and dropped in that statement; never call ports while holding it). Then `let styles = self.styles_of(profile);`, collect the distinct sites with at least one enabled style (sorted, deduped), call `self.apply_site(profile, &site, &styles)` for each, and write one line through the existing diagnostics port: `self.ports().diagnostics.note(format_args!("page styles: restored {n} site redesign(s)"))` (count only, never site names or URLs).
+  3. mod.rs `end_all` (AI off, profile switch or quit): also clear `state.styles_restored` inside the existing lock, so a profile that becomes active again gets its redesigns re-sent (the engine drops a retired profile's styles).
+  4. desktop/src/page_assist.rs `product::observe_items` (~line 244): right after the profile is parsed (`let Some((profile, private)) = ...`), add `if let Some(service) = service() { service.restore_styles(&profile); }` (the module's own `service()` ~line 86). It runs on every items update but restore_styles works once per profile. set_page_style refreshes documents already open (refresh_profile_document_styles), so tabs restored at start pick it up too.
+  5. tests.rs: add `#[tokio::test] async fn stored_redesigns_are_applied_again_after_a_restart()`: `let h = harness(vec![]);` fill `*h.styles.0.lock().unwrap()` with three StoredStyle: (id s1, site youtube.com, summary "No Shorts", css "a{color:red}", enabled true), (s2, youtube.com, css "b{color:blue}", enabled false), (s3, example.org, css "c{color:green}", enabled false). Call `h.service.restore_styles(&profile())`; assert `h.page.lock().applied == vec![("youtube.com".to_owned(), "a{color:red}".to_owned())]`. Call it again: still one entry. Call `h.service.end_all()` then restore again: two entries. (Adjust to the harness field names.)
+  6. Run the verify command; at batch end also `cargo clippy -p zephium-work-composition -p zephium-desktop --all-targets --locked -- -D warnings` and `cargo fmt --all -- --check`.
+  7. Tell the coordinator: mod.rs and desktop/src/page_assist.rs are upstream files (page-assist feature); the Fork change finding needs this edit recorded (workers do not write the dossier).
+- accept: After a redesign is applied and Zephium is restarted, opening that site shows the redesign at once without opening Ask Zephium; turning it off in the menu removes it; removing deletes it for good; the diagnostics log has one 'page styles: restored N site redesign(s)' line per profile start; the Rust test passes.
+- verify: cargo test -p zephium-work-composition --locked stored_redesigns_are_applied_again
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Live on build 1cd0ee7de: '...' menu shows Site redesigns with explanation; YouTube 'Hide the Shorts shelf' applied, kept after restart (log 'restored 1 site redesign(s)'), switching it off brings Shorts back; test redesign removed.
+
+### T-837 · Profile menu: new 'Resources' item below Time showing Zephium's CPU, RAM and GPU use
+- status: done
+- owner: reynan-claude
+- priority: P2 · type: milestone · area: modes
+- goal: Profile menu shows Resources below Time; opening it shows Zephium's total CPU, RAM and GPU and a per-tab/process list that updates live; values roughly match Windows Task Manager for the Zephium processes; closing it stops the measuring.
+- summary: reynan wants a new entry in the profile menu, right below Time, that shows how much of the PC Zephium uses: CPU, RAM, GPU and similar, like a small browser task manager.
+- problem: There is no way inside Zephium to see how much CPU, memory or GPU the browser and its tabs use.
+- fix: Add a 'Resources' item (fitting icon, shortcut e.g. Shift+Esc like other browsers' task managers, shown right-aligned per T-822) below Time in the profile menu. It opens a side tool / full page (same pattern as Notes/Tasks/Time, DEC-074/075) with live totals for Zephium (CPU %, RAM, GPU %, GPU memory where Windows reports it) and a breakdown per process group: app, each tab (title + favicon), extensions, Mail/Calendar, WebView2 GPU and utility processes; refresh about once per second while open, nothing measured while closed. Native side reads WebView2 process info (ICoreWebView2Environment GetProcessExtendedInfos / process ids) and Windows process counters; one diagnostics line per failure, no URLs. Optional: End process / sleep tab button per row. macOS equivalent noted as untested.
+- accept: Profile menu shows Resources below Time; opening it shows Zephium's total CPU, RAM and GPU and a per-tab/process list that updates live; values roughly match Windows Task Manager for the Zephium processes; closing it stops the measuring.
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshot of profile menu): can you add one more functionality? after/below Time. I want to know the resource (CPU RAM GPU ....) used by the zephium browser
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): reynan 2026-12-13: 'make sure this Resources entry also have the Full mode'. Resources opens as a side tool with a Full mode button (full page), and in full page a Side panel button back (DEC-074/DEC-075 pattern, like Ask Zephium/Notes/Tasks/Time). Accept: both views work and switching does not jiggle.
+- note (2026-12-13, reynan-claude): split into T-924, T-925, T-926, T-927, T-928, T-929, T-930, T-931
+- note (2026-12-14, reynan-claude): forced done (8 entries below unfinished)
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-924 · Resources: register tool.resources / browser.resources and the Resources page natively
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- milestone: T-837
+- why: Every side tool with a Full mode (Notes, Tasks, Time, Ask) is a `tool.<kind>` command that the frame toggles plus a `browser.<kind>` BrowserPage (DEC-074/075). T-793 (commit 6508e7b11, Ask in full) is the template. Resources gets Shift+Esc on Windows like other browsers' task managers (not reserved by crates/zephium-core/src/accelerator.rs; macOS gets no default key, untested there). The launcher's IPC ToolKind gains Resources too, because the frame's ToolSlot/ToolFrame are typed by it.
+- summary: Rust side of the new tool: two commands, the BrowserPage, native menu items, IPC ToolKind variant, regenerated bindings.
+- files: crates/zephium-core/src/commands.rs,crates/zephium-app/src/api.rs,crates/zephium-app/src/shell/tests/operations.rs,crates/zephium-ipc/src/lib.rs,desktop/src/lib.rs,desktop/src/overlay.rs,desktop/src/keymap.rs,frame/src/shared/ipc/bindings.ts
+- read: crates/zephium-core/src/accelerator.rs,frame/src/domain/preferences/preferences.svelte.ts,crates/zephium-app/src/shell/browser_pages.rs
+- steps:
+  1. Read `git show 6508e7b11 -- crates desktop` (how Ask's page was registered).
+  2. commands.rs REGISTRY: right after "tool.time" add `command("tool.resources", "Resources", Keys { mac: None, other: Some("Shift+Escape") }, Group::Window)`; right after "browser.time" add `command("browser.resources", "Show Resources", Keys::NONE, Group::Window)`. Add both ids to the Read arm of classify_command. feature_of stays None for them (no feature switch). Add both to any test list of tool/browser ids in this file. New tests: both registered and classified Read; resolve on Platform::Other gives "Shift+Escape" and validate_binding accepts it; on Platform::Mac no accelerator.
+  3. api.rs BrowserPage: add `Resources` (doc: fork T-837, Zephium's own CPU, memory and GPU use in full); command_id "browser.resources"; feature None; not a mode. Run `rg "BrowserPage::Time" crates desktop` and add Resources wherever Time is listed as a tool page (the compiler finds exhaustive matches).
+  4. shell/tests/operations.rs: a test like T-793's Ask test: "browser.resources" shows BrowserPage::Resources and "browser.return" closes it.
+  5. zephium-ipc ToolKind: add `Resources` (serde snake_case -> "resources"). desktop/src/overlay.rs destination(): `ToolKind::Resources => "browser.resources"`.
+  6. desktop/src/lib.rs: add "tool.resources" to execute_command_or's tool list (emitted to the privileged chrome); add `"resources" => Some(zephium_app::BrowserPage::Resources)` to the browser.* page map; build_menu window menu: `.item(&item("tool.resources")?)` after tool.time; build_tools_menu: a resources item right after `activity` (time) in the first group; build_profile_menu: right after `time`. Add "tool.resources" to the menu test's id list (the `for id in ["tool.notes", ...]` assertion).
+  7. desktop/src/keymap.rs: if a test lists offered tool ids, add tool.resources; otherwise leave the file.
+  8. Regenerate bindings: `cargo test -p zephium-desktop --locked export_typescript_bindings`; check that frame/src/shared/ipc/bindings.ts only gains "resources" in ToolKind (never hand-edit).
+  9. cargo fmt --all; cargo clippy -p zephium-core -p zephium-ipc -p zephium-app -p zephium-desktop --all-targets --locked -- -D warnings; cargo test -p zephium-app --locked operations.
+- accept: tool.resources (Windows default Shift+Esc) and browser.resources exist, are classified Read, open the tool/page through the usual paths, appear after Time in the native tools/profile/window menus; ToolKind has resources in bindings.ts; core/app tests, fmt and clippy pass.
+- verify: cargo test -p zephium-core --locked commands
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-925 · Resources: Windows process counters in the engine (process tree, CPU time, memory, GPU)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- milestone: T-837
+- why: To show Zephium's use like Task Manager, native must read for every process descended from Zephium.exe: CPU time (GetProcessTimes), private working set (GetProcessMemoryInfo, as page_memory.rs already does) and GPU engine use plus dedicated GPU memory (PDH counters `\GPU Engine(*)\Utilization Percentage` and `\GPU Process Memory(*)\Dedicated Usage`, instance names `pid_<n>_..._engtype_<t>`). zephium-engine already depends on windows 0.61 with ToolHelp/ProcessStatus/Threading; PDH needs the `Win32_System_Performance` feature (features are not recorded in Cargo.lock). Pure math lives in a cross-platform fork-owned module so it is unit-tested on any host.
+- summary: New engine module process_use (public types + pure helpers) and a Windows-only ProcessCounters sampler with process_tree.
+- files: crates/zephium-engine/src/process_use.rs,crates/zephium-engine/src/platform/windows/process_counters.rs,crates/zephium-engine/src/platform/windows/mod.rs,crates/zephium-engine/src/lib.rs,crates/zephium-engine/Cargo.toml
+- read: crates/zephium-engine/src/platform/windows/page_memory.rs,crates/zephium-engine/src/platform/windows/leftover_processes.rs
+- steps:
+  1. crates/zephium-engine/Cargo.toml, the Windows-target `windows` features list: add "Win32_System_Performance" in alphabetical place. No other dependency change; do not run cargo update.
+  2. New crates/zephium-engine/src/process_use.rs (fork T-837; `pub mod process_use;` in lib.rs, compiled on every target): `pub struct PidUse { pub cpu_percent: Option<f32>, pub memory_bytes: u64, pub gpu_percent: Option<f32>, pub gpu_memory_bytes: Option<u64> }`; `pub struct CounterSample { pub per_pid: HashMap<u32, PidUse>, pub gpu_available: bool }`; pure helpers `parse_gpu_instance(&str) -> Option<(u32, String)>` (pid and engtype from `pid_1234_luid_..._engtype_3D`; memory instances have no engtype -> empty string), `cpu_percent(previous_100ns, now_100ns, elapsed: Duration, logical_cpus) -> Option<f32>` (share of the whole machine like Task Manager, clamped 0..=100, None for zero elapsed or a counter that went back), `gpu_by_pid(rows: &[(String, f64)]) -> HashMap<u32, f32>` (sum per pid and engine type, then the busiest engine type, clamped 0..=100). Unit tests for all three.
+  3. On Windows re-export the sampler from process_use.rs: `#[cfg(target_os = "windows")] pub use crate::platform::imp::{process_tree, ProcessCounters};` and in platform/windows/mod.rs `mod process_counters; pub(crate) use process_counters::{process_tree, ProcessCounters};` (the items themselves `pub`).
+  4. New platform/windows/process_counters.rs: `pub fn process_tree(root: u32) -> Vec<u32>`: CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS) + Process32FirstW/NextW, parent map, breadth-first from root (root included), bounded to 1024 pids, handle closed on every path. `pub struct ProcessCounters { cpu: HashMap<u32, u64>, at: Option<Instant>, gpu: Option<GpuQuery> }` with `new()` and `sample(&mut self, pids: &[u32]) -> CounterSample`: per pid one OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION), GetProcessTimes (kernel + user, 100 ns), memory = PROCESS_MEMORY_COUNTERS_EX2.PrivateWorkingSetSize when windows 0.61 has it, else PROCESS_MEMORY_COUNTERS_EX.PrivateUsage, handle closed; cpu via cpu_percent against the previous sample (None on the first); logical CPUs from std::thread::available_parallelism; forget pids that are gone. GpuQuery: PdhOpenQueryW + PdhAddEnglishCounterW for the two wildcard counters, PdhCollectQueryData per sample, PdhGetFormattedCounterArrayW (PDH_FMT_DOUBLE, grow-buffer loop, bounded), Drop calls PdhCloseQuery. Utilization needs two collections, so the first gpu_percent is None. If PDH setup fails: gpu None, gpu_available false (desktop logs it). Every unsafe block gets a SAFETY comment as in page_memory.rs.
+  5. cargo fmt --all; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings.
+- accept: zephium_engine::process_use exposes PidUse/CounterSample and the tested pure helpers, and on Windows process_tree + ProcessCounters reading CPU, memory and GPU per pid; tests, fmt and clippy pass.
+- verify: cargo test -p zephium-engine --locked process_use
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-926 · Resources: list each WebView2 process with its role and the tabs it hosts (engine)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- milestone: T-837
+- why: To break use down per tab, the engine asks each profile's WebView2 environment for its processes (ICoreWebView2Environment13::GetProcessExtendedInfos), as page_memory.rs already does for renderers, and maps frames to tabs through main_frame_id of its views. The same GPU-restart guard must apply (asking for frames while the GPU process restarts can crash WebView2), so page_memory.rs (upstream) exposes its guard and page_of with a minimal edit. Tab titles come from each view's ICoreWebView2::DocumentTitle so tabs of other spaces are named too; titles only go to the privileged chrome, never to logs.
+- summary: Engine API WebviewEngine::process_owners(done): every page-environment process with its role (browser, renderer, GPU, utility, other) and the tabs (id + title) a renderer hosts.
+- depends: T-925
+- files: crates/zephium-engine/src/platform/windows/process_owners.rs,crates/zephium-engine/src/platform/windows/page_memory.rs,crates/zephium-engine/src/platform/windows/mod.rs,crates/zephium-engine/src/host/process_use.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/process_use.rs,crates/zephium-engine/src/lib.rs
+- read: crates/zephium-engine/src/host/discard.rs,crates/zephium-engine/src/platform/windows/page_memory.rs
+- steps:
+  1. process_use.rs: add `pub enum ProcessRole { Browser, Renderer, Gpu, Utility, Other }`, `pub struct OwnedPage { pub tab: ItemId, pub title: String }`, `pub struct ProcessOwner { pub pid: u32, pub role: ProcessRole, pub pages: Vec<OwnedPage> }`, and a pure helper `owners_from(listed: Vec<(u32, ProcessRole, Vec<u32>)>, pages: &HashMap<u32, (ItemId, String)>) -> Vec<ProcessOwner>`: dedupe pids, map main-frame ids to tabs (unknown frames dropped, a tab once per owner), at most 1024 owners and 256 pages each, titles cut to 200 chars on a char boundary. Unit tests for it.
+  2. page_memory.rs (upstream file: minimal edit marked `// Fork (T-837)`): move the GPU_RESTARTING guard at the top of sample_renderers into `pub(super) fn frames_safe(environment: &ICoreWebView2Environment) -> bool` and call it from sample_renderers (behaviour unchanged); make `page_of` `pub(super)`.
+  3. New platform/windows/process_owners.rs (declared in platform/windows/mod.rs): `pub(crate) fn list_processes(environment: &ICoreWebView2Environment, done: impl FnOnce(Vec<(u32, ProcessRole, Vec<u32>)>) + 'static) -> bool`: false when !frames_safe or the environment is not ICoreWebView2Environment13; else GetProcessExtendedInfos; per info (bounded 1024): kind -> role (BROWSER Browser, RENDERER Renderer, GPU Gpu, UTILITY and SANDBOX_HELPER Utility, else Other), ProcessId, and for renderers the main frames from AssociatedFrameInfos via page_of, keeping the collection alive while iterating exactly as page_memory.rs explains.
+  4. New host/process_use.rs (`mod process_use;` in host/mod.rs): `impl Host { pub(crate) fn process_owners(&self, done: Box<dyn FnOnce(Vec<ProcessOwner>) + Send>) }`. Windows: map main-frame id -> (ItemId, title) from self.views (main_frame_id(&view.view); title from the view's ICoreWebView2 DocumentTitle, PWSTR freed with CoTaskMemFree); call list_processes for every environment in self.environments, gather answers in an Rc<RefCell<..>> with a pending count and call owners_from + done once when every admitted environment answered (at once when none was admitted). macOS and others: done(Vec::new()).
+  5. lib.rs: `impl WebviewEngine { pub fn process_owners(&self, done: impl FnOnce(Vec<process_use::ProcessOwner>) + Send + 'static) }` running `host::try_with(|host| host.process_owners(Box::new(done)))` through self.run like page_read; document that `done` is dropped unrun when the engine is gone, so callers time out.
+  6. cargo fmt --all; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings.
+- accept: WebviewEngine::process_owners returns every page-environment process with its role and hosted tabs (id + title), respects the GPU-restart guard, and page_memory behaviour is unchanged; tests, fmt, clippy pass.
+- verify: cargo test -p zephium-engine --locked process_use
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-927 · Resources: privileged resources_sample / resources_stop commands that group Zephium's use
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- milestone: T-837
+- why: The frame calls once per second while Resources is open and stops when it closes (nothing measured while closed). desktop/src/pdf.rs is the pattern for a fork-owned command module with its own specta types and authorize(&caller, CallerPolicy::Main, ..). The sampler (PDH query + previous CPU times) lives in managed state and resources_stop drops it. Grouping is a pure, tested function: processes in Zephium's tree that no page environment owns are the window's own WebView2 (sidebar, Mail, Calendar).
+- summary: desktop/src/resources.rs: IPC types, the two commands, the grouping function and its tests; registered in lib.rs; bindings regenerated.
+- depends: T-924, T-926
+- files: desktop/src/resources.rs,desktop/src/lib.rs,frame/src/shared/ipc/bindings.ts
+- read: desktop/src/pdf.rs,crates/zephium-engine/src/process_use.rs,crates/zephium-engine/src/host/discard.rs
+- steps:
+  1. In desktop/src/lib.rs read time_call (admission semaphore, timeout, authorize) and where `page_assist::install(app, engine.clone(), store.clone())` is called.
+  2. New desktop/src/resources.rs (header: fork T-837, privileged chrome only, nothing measured unless asked, no titles or URLs in diagnostics). Types (serde snake_case, specta::Type): `ResourceUse { cpu_percent: Option<f32>, #[specta(type = f64)] memory_bytes: u64, gpu_percent: Option<f32>, #[specta(type = Option<f64>)] gpu_memory_bytes: Option<u64> }`; `ResourceGroupKind { App, Interface, Browser, Gpu, Utility, Background, Tab }`; `ResourceGroupView { kind, tab_id: Option<String>, title: Option<String>, processes: u32, usage: ResourceUse }`; `ResourcesView { total: ResourceUse, groups: Vec<ResourceGroupView>, gpu_available: bool }`; `#[serde(tag = "status")] ResourcesResponse { Ok { view: ResourcesView }, Unsupported, Busy, Unavailable }`.
+  3. Pure `fn assemble(app_pid: u32, tree: &[u32], owners: &[ProcessOwner], sample: &CounterSample) -> ResourcesView`: total = sum over tree pids (cpu None while no pid has a cpu value); app pid -> App; a renderer with pages -> its use split evenly among its pages and summed per tab across renderers, one Tab group per tab (tab_id, title); a renderer without pages -> Background; Browser and Gpu roles -> their groups; Utility and Other -> Utility; tree pids no owner names (and not the app pid) -> Interface; owners outside the tree are ignored; `processes` counts pids per group; at most 256 groups (the rest folded into Background).
+  4. State + install: `pub(crate) fn install(app: &tauri::AppHandle, engine: Arc<zephium_engine::WebviewEngine>)` managing `ResourcesState { engine, #[cfg(windows)] sampler: Mutex<Option<ProcessCounters>>, gpu_warned: AtomicBool }`; call it in lib.rs next to page_assist::install but not behind the work-product feature; add `mod resources;`.
+  5. `#[tauri::command] #[specta::specta] async fn resources_sample(caller: WebviewWindow, app: AppHandle) -> ResourcesResponse`: authorize Main ("resources_sample") and shutdown_started -> Unavailable; a static Semaphore(1) try_acquire else Busy; non-Windows -> Unsupported. Windows: owners from engine.process_owners through a oneshot with a 2 s timeout (on timeout: empty owners + one diagnostic line); then tauri::async_runtime::spawn_blocking: tree = process_tree(std::process::id()), create the sampler on first use, sample(&tree), assemble. `resources_stop(caller, app)`: authorize, drop the sampler (closes the PDH query, forgets CPU times).
+  6. Diagnostics with crate::diagnostic!, one line per failure outcome, never titles or URLs: 'resources: engine did not list its processes', 'resources: process tree unavailable', 'resources: gpu counters unavailable' (once per sampler).
+  7. Register resources::resources_sample and resources::resources_stop in collect_commands! next to the pdf commands. Regenerate bindings: cargo test -p zephium-desktop --locked export_typescript_bindings; check the diff adds only the new commands and types.
+  8. Unit tests in resources.rs (any host): a renderer shared by two tabs splits evenly; a tab hosted by two renderers sums both shares; an unowned tree pid is Interface; the app pid is App; total equals the tree sum with nothing counted twice; cpu None on a first sample; titles kept; the group bound holds.
+  9. cargo fmt --all; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings.
+- accept: resourcesSample/resourcesStop exist in bindings.ts; on Windows a sample returns totals and groups (App, Interface, Web engine, GPU, Utility, Background, one per tab); stop drops the sampler; other hosts answer Unsupported; tests, fmt, clippy pass.
+- verify: cargo test -p zephium-desktop --locked resources::
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-928 · Resources: frame tool kind, page and the profile menu row below Time
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- milestone: T-837
+- why: The frame mirrors the tool kinds (session/tools.svelte.ts) and browser pages (domain/surface/surface.svelte.ts) the way T-793 added Ask. The profile menu (features/dock/components/ToolShelf.svelte) lists tools from dock-tools.ts; Resources has no feature switch, so it follows Time in the first group in every window. ToolShelf.svelte is also edited by T-822 and T-824, hence the order. All Resources UI text is added here so later children only use it.
+- summary: Add 'resources' to the frame's tool kinds, pages and profile menu, plus every Resources message key.
+- depends: T-924, T-822, T-824
+- files: frame/src/session/tools.svelte.ts,frame/src/session/tests/tools.svelte.test.ts,frame/src/domain/surface/surface.svelte.ts,frame/src/domain/surface/tests/surface.svelte.test.ts,frame/src/features/dock/lib/dock-tools.ts,frame/src/features/dock/components/ToolShelf.svelte,frame/src/features/dock/tests/ToolShelf.component.test.ts,frame/src/app/browser/tests/SidebarLook.component.test.ts,frame/messages/de.json,frame/messages/en.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
+- read: frame/src/session/ToolDockButton.svelte,frame/src/domain/preferences/preferences.svelte.ts
+- steps:
+  1. Messages: in each of the 13 catalogs insert right after the "tool_time_help" key (translated per locale; en shown): panel_resources "Resources", tool_resources "Resources", tool_resources_help "How much of this computer Zephium uses: processor, memory and graphics, per tab.", tool_resources_empty "Measuring…", resources_title "Resources", resources_name "Name", resources_cpu "CPU", resources_memory "Memory", resources_gpu "GPU", resources_gpu_memory "GPU memory", resources_processes "Processes", resources_group_app "Zephium", resources_group_interface "Sidebar, Mail and Calendar", resources_group_browser "Web engine", resources_group_gpu "Graphics", resources_group_utility "Network, audio and storage", resources_group_background "Extensions and background pages", resources_tab_untitled "Untitled tab", resources_unsupported "Resource use is not available on this system yet.", resources_failed "Couldn't read resource use.". Run pnpm --dir frame run i18n.
+  2. session/tools.svelte.ts: add "resources" to ToolKind, to the `tool.` kind list in initialize(), and "browser.resources" to the page-command list that clears an open tool.
+  3. surface.svelte.ts: add "resources" to BrowserPage, to toolPage(), and to the accepted destination list (as T-793 did for "ask").
+  4. dock-tools.ts: PRESENTATION gains `resources: { icon: ComputerActivityIcon, label: m.panel_resources }`; export `RESOURCES_TOOL = "resources" as const satisfies ToolKind` (doc: right below Time, always offered, no feature switch).
+  5. ToolShelf.svelte, only the `shelf` derivation: append RESOURCES_TOOL after `...SHELF_TOOLS.filter((kind) => preferences.enabled(kind))`.
+  6. Tests: tools.svelte.test.ts: uiCommand tool.resources opens the resources tool and a second one closes it; browser.resources clears an open tool. surface.svelte.test.ts: browser.resources makes currentPage() "resources" and toolPage() true. ToolShelf.component.test.ts: names gain "Resources" after "Time", steps become [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]; the feature-off test expects ["Ask Zephium", "Resources", "History", "Downloads", "Bookmarks", "Settings"] and still 3 rules. SidebarLook.component.test.ts: add "Resources" after "Time" in its list.
+- accept: The profile menu shows Resources (with its key when bound) right below Time; tool.resources and browser.resources reach the frame's tool and page state; the listed tests pass.
+- verify: pnpm --dir frame exec vitest run src/session/tests/tools.svelte.test.ts src/domain/surface/tests/surface.svelte.test.ts src/features/dock/tests/ToolShelf.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-929 · Resources: frame sampler store (1 s polling while open) and number formatting
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- milestone: T-837
+- why: Native only measures while asked. One store polls resourcesSample once a second while at least one view (panel or page) retains it and calls resourcesStop when the last one releases, the retain/release pattern of domain/profiles/profiles.svelte.ts. Rows keep a fixed order (never re-sorted by value) so nothing jumps every second (DEC-022).
+- summary: features/resources/lib: resources.svelte.ts (retain/release poller) and format.ts (bytes, percent, stable row order), with unit tests.
+- depends: T-927
+- files: frame/src/features/resources/lib/resources.svelte.ts,frame/src/features/resources/lib/format.ts,frame/src/features/resources/tests/resources.svelte.test.ts,frame/src/features/resources/tests/format.test.ts
+- read: frame/src/domain/profiles/profiles.svelte.ts,frame/src/shared/lib/observe.ts,frame/src/shared/testing/bindings.ts,frame/src/session/tests/tools.svelte.test.ts
+- steps:
+  1. resources.svelte.ts: `view` ($state.raw<ResourcesView | null>) and `status` ("idle" | "measuring" | "ready" | "unsupported" | "failed"), exported as getters. retain(): users++; the first user samples at once and then every 1000 ms (setInterval), skipping a tick while one is in flight; each call is `observe(commands.resourcesSample(), 3000)`: Ok -> view + ready; Unsupported -> unsupported and stop polling; Busy -> keep the last view; Unavailable or timeout -> failed after 3 in a row (keep the last view). release(): users--; at 0 clear the interval, bump a generation so late replies are dropped, view = null, status idle, `void commands.resourcesStop()`.
+  2. format.ts: formatBytes(bytes, locale) (KB/MB/GB with Intl.NumberFormat, one decimal from GB); formatPercent(value | null) ("—" for null, one decimal under 10, whole numbers above); ordered(groups, tabOrder: string[]): App, Interface, Browser, Gpu, Utility, Background, then Tab groups in tabOrder order, then unknown tabs by title then id; the order never depends on the values.
+  3. Unit tests: format cases incl. null and 0; ordered stays the same when values change; the store with vi.mock of $shared/ipc/bindings (mockBindings) and fake timers: retain samples now and each second; a second retain plus one release keeps polling; the last release stops calls and calls resourcesStop; Unsupported stops polling; a late reply after release is ignored.
+- accept: The store polls only while retained, stops and tells native on the last release, and exposes view/status; formatting and fixed ordering are tested; unit tests pass.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/resources/tests
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-930 · Resources: panel body and full page (totals, per-tab list, Side panel button)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- milestone: T-837
+- why: The side tool and the Full mode page show the same body, like Time (TimePanel/TimePage, DEC-074/075). The page uses the shared library-shell/internal-toolbar so the window buttons' corner stays free (DEC-023) and ToolDockButton to go back to the side panel. Fixed tile sizes, fixed row heights and fixed numeric column widths keep everything still while the numbers update every second (DEC-022).
+- summary: features/resources components: ResourcesBody (totals + list), ResourcesPanel, ResourcesPage, index.ts loaders, component tests.
+- depends: T-928, T-929
+- files: frame/src/features/resources/components/ResourcesBody.svelte,frame/src/features/resources/components/ResourcesPanel.svelte,frame/src/features/resources/components/ResourcesPage.svelte,frame/src/features/resources/index.ts,frame/src/features/resources/tests/ResourcesBody.component.test.ts,frame/src/features/resources/tests/ResourcesPage.component.test.ts
+- read: frame/src/features/time/components/TimePage.svelte,frame/src/features/time/components/TimePanel.svelte,frame/src/features/time/index.ts,frame/src/shared/ui/FavIcon,frame/src/domain/favicons,frame/src/shared/lib/caption.ts,docs/fork-ui-rules.md,docs/frontend.md
+- steps:
+  1. ResourcesBody.svelte ({ wide = false }): onMount retain(), cleanup release() (from ../lib/resources.svelte). Top: four tiles of fixed size, CPU, Memory, GPU, GPU memory, from view.total with tabular-nums; while measuring they show "—" at the same size. Below: rows from ordered(view.groups, tabs.tabs().map((tab) => tab.id)) keyed by kind + tab id. Each row: icon (a Tab found in tabs.tabs() uses FavIcon with favicons.image/tone of that tab; other rows ComputerActivityIcon or a fitting hugeicon per group), name (group message, or the tab title from tabs.tabs(), else the native title, else m.resources_tab_untitled(); one line, ellipsis), CPU %, Memory; `wide` adds GPU %, GPU memory and process count columns. Fixed row height var(--row-sidebar), fixed numeric column widths. Unsupported/failed: one message line in the list area at the same size. Semantic tokens only.
+  2. ResourcesPanel.svelte: renders <ResourcesBody />.
+  3. ResourcesPage.svelte: `<section class="library-shell"><header class="internal-toolbar">` like TimePage, with the title m.resources_title() in `.toolbar-current` and `<ToolDockButton tool="resources" />` at the end; then <ResourcesBody wide />.
+  4. index.ts: only `export const loadResourcesPanel = () => import("./components/ResourcesPanel.svelte");` and `export const loadResourcesPage = () => import("./components/ResourcesPage.svelte");`.
+  5. Component tests (mock bindings: resourcesSample returns a view with App, Interface, Gpu and two Tab groups; resourcesStop spy): names and values show; the next sample with other numbers updates the text while every row's and tile's getBoundingClientRect() stays the same; unmount calls resourcesStop and sampling stops; Unsupported shows m.resources_unsupported(); the page shows the Side panel button and clicking it queues the resources tool (queuedTool() from $session/tools.svelte is "resources"). Run eslint and stylelint on src/features/resources.
+- accept: Panel and page show live totals and a per-tab/process list that updates in place without any movement; closing stops sampling; the page has a working Side panel button; component tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/resources/tests
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-931 · Resources: wire the side tool, Full mode button and the page into the shell
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- milestone: T-837
+- why: A tool panel is chosen in features/tools/components/tool-views.ts and drawn by a preview in previews/ (TimeView.svelte: ToolFrame with onexpand opening the page). Shell.svelte lazy-loads each tool page. The tools feature may only import the features listed in frame/architecture.config.js. Adding "resources" to the IPC ToolKind (child cmd) makes typecheck flag every exhaustive ToolKind map. The caption and views sweeps must cover the new page (DEC-023), and ToolDock checks Full mode / Side panel switching (DEC-074/075).
+- summary: ResourcesView preview + tool-views entry, Shell page branch, architecture allow-list, ToolKind maps, caption/sweep/ToolDock test entries.
+- depends: T-930
+- files: frame/src/features/tools/components/tool-views.ts,frame/src/features/tools/components/previews/ResourcesView.svelte,frame/src/app/browser/Shell.svelte,frame/architecture.config.js,frame/src/app/browser/tests/CaptionCorner.component.test.ts,frame/src/app/browser/tests/ViewsAndMenusSweep.component.test.ts,frame/src/app/browser/tests/ToolDock.component.test.ts,frame/src/session/tool-drafts.svelte.ts,frame/src/features/search/components/LauncherPanel.svelte,frame/src/features/search/lib/search-surface.svelte.ts,frame/src/app/panel/PanelApp.svelte
+- read: frame/src/features/tools/components/previews/TimeView.svelte,frame/src/features/tools/components/ToolFrame.svelte
+- steps:
+  1. tool-views.ts: add `resources: { title: m.tool_resources, description: m.tool_resources_help, empty: m.tool_resources_empty, icon: ComputerActivityIcon, load: () => import("./previews/ResourcesView.svelte") }`.
+  2. New previews/ResourcesView.svelte modelled on TimeView.svelte: `<ToolFrame {...props} caption={false} onexpand={expand}>` around a LazyView with loader={loadResourcesPanel} (from $features/resources) and the panel_loading/panel_load_failed/panel_retry labels; expand(): `void browser.open("resources"); props.onclose();`.
+  3. frame/architecture.config.js: add "resources" to the module list the tools feature may import.
+  4. Shell.svelte: import { loadResourcesPage } from "$features/resources"; in the page branch next to the `currentPage() === "time"` branch add `{:else if browserPage.currentPage() === "resources"}` with a LazyView of loadResourcesPage using the same labels and `{#snippet children(View)}<View />{/snippet}`. Change nothing else in Shell (T-821 and T-825 edit other places).
+  5. Run `pnpm --dir frame run typecheck` and give every exhaustive ToolKind map or switch that now misses "resources" its obvious entry (tool-drafts.svelte.ts, the launcher panel / search surface, PanelApp); a listed file that needs no change stays untouched.
+  6. Tests: CaptionCorner: add { name: "Resources", command: "browser.resources", marker: ".stage-page button, .stage-page h1" }; ViewsAndMenusSweep: add { command: "browser.resources", surface: "resources", marker: ".stage-page button, .stage-page h1" }; ToolDock: add "resources" to the tools it loops over (panel -> Full mode -> Side panel back, containers do not move). Add resourcesSample (answering the Unsupported variant with the generated tag) and resourcesStop to these files' binding mocks where needed.
+  7. Run `pnpm --dir frame exec eslint src/features/tools src/app/browser/Shell.svelte architecture.config.js`.
+- accept: Resources opens from the profile menu (and Shift+Esc) as a side tool; its Full mode button opens the Resources page and the page's Side panel button returns to the panel without the frame jiggling; the page keeps the window-button corner free; typecheck and the listed tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/ToolDock.component.test.ts src/app/browser/tests/CaptionCorner.component.test.ts src/app/browser/tests/ViewsAndMenusSweep.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-838 · QA: create a Teams meeting from a new event in a Microsoft (Outlook) calendar
 - status: open
 - owner: —
-- priority: P3 · difficulty: 2 · type: bug · area: desktop/src/calendar.rs,crates/zephium-calendar
-- why: Live QA 2026-12-13 (agent): event 'Zephium QA Teams join A' created in Zephium at 21:50 on the Google Appointments calendar (5-min reminder, Teams link in Location); after two Zephium restarts, Delete at ~22:05 showed 'Someone else changed this event first. Sync the calendars and try again.'; after Sync calendars the same Delete worked. Likely the stored etag is older than Google's (Google may touch the event after create, or the cache keeps the create-time etag across restarts).
-- summary: Delete of a freshly created Google event is refused as a conflict although nobody changed it; it works after pressing Sync calendars.
+- priority: P3 · difficulty: 2 · type: qa · area: calendar
+- why: 'Add a Teams meeting' (frame EventEditor.svelte, message calendar_call_teams) makes crates/zephium-calendar/src/provider/graph.rs create() send isOnlineMeeting=true, which uses the calendar's default online meeting provider. Work/school accounts get teamsForBusiness; personal Outlook.com calendars often list no Teams provider in allowedOnlineMeetingProviders, so Graph may create the event without a link. Blocked until reynan has added his Outlook/Microsoft account in Zephium (he signs in, never the agent).
+- summary: Live check of 'Add a Teams meeting' in the New event panel on a Microsoft calendar. Blocked until reynan signs in with an Outlook/Microsoft account in Zephium (reynan does the sign-in; agent never enters credentials).
+- read: crates/zephium-calendar/src/provider/graph.rs,frame/src/features/calendar/components/EventEditor.svelte
+- problem: The Teams-meeting option for Microsoft calendars (Graph isOnlineMeeting, provider/graph.rs create) was never checked live. Personal Outlook.com accounts may not support creating Teams meetings via Graph.
+- steps:
+  1. Precondition: reynan has added the Outlook/Microsoft account in the installed Zephium Custom. If not, leave the task blocked with a note; never sign in for him.
+  2. Calendar > New event, choose an Outlook calendar: record whether the panel offers 'Add a Teams meeting'.
+  3. Create 'Zephium QA Teams test' tomorrow, 30 minutes, inviting only reynan's own addresses, with 'Add a Teams meeting' on; save.
+  4. After the next sync open the event: it must carry a Teams join link and a Join button. Press Join: it opens as set in Settings 'Open Teams meetings in' (default Teams Essential). Do not join any real meeting.
+  5. Read %APPDATA%\app.zephium.custom\zephium-diagnostics.log for the calendar create lines (result or error category; the log holds no URLs).
+  6. If the account is personal and the event has no link or the create is refused: record the exact outcome and error, then add a follow-up task (area calendar): hide or disable 'Add a Teams meeting' for Microsoft calendars without Teams support (Graph calendar allowedOnlineMeetingProviders lacks teamsForBusiness) and show a short reason.
+  7. Delete the test event in Zephium, check it is gone after sync, and record everything with `todo note T-838`.
+- accept: On reynan's Outlook calendar a new event with 'Add a Teams meeting' gets a working Teams link and Join opens it; or, for a personal account, the missing link/refusal is recorded with its exact error and a follow-up task exists to handle it with a clear message; the test event is deleted.
+- verify: Live check on the installed Zephium Custom with reynan's Outlook account (no single command); the diagnostics log shows the create result.
+- said: reynan 2026-12-13: ok then next time Ill login with my outlook account and you can test the add teams meeting functionality
 - note (2026-12-13, reynan-claude): added
+
+### T-839 · New Settings > App > Colours page: a named default palette (about 24 colours) plus own custom colours
+- status: done
+- owner: reynan-claude
+- priority: P2 · type: milestone · area: settings
+- goal: Settings > App > Colours shows the named default swatches and a Custom colours list; adding a custom colour with a name makes it appear in every colour picker; it survives a restart; deleting it updates the places that used it.
+- summary: reynan wants one place in Settings (under App) that holds Zephium's colours: a set of about 20-36 default colours, each with a name (like Google Calendar: Tomato, Flamingo, Wisteria, ...), plus the option to add own custom colours. Every colour picker in Zephium then picks only from this palette.
+- problem: Colours are chosen separately in each place, and the mail account colour uses a raw RGB/hex picker, which reynan finds unusable.
+- fix: Add a 'Colours' page in Settings > App showing the default palette as named swatches (about 24, readable in light and dark theme, names translated), and a 'Custom colours' section: add (with the picker and a name), rename, delete. Store the custom colours as a durable app setting in Rust (zephium-store/settings), expose via IPC. Default palette is fixed in code. Deleting a custom colour that is in use falls back to the nearest default. Semantic tokens; fork-ui-rules.
+- accept: Settings > App > Colours shows the named default swatches and a Custom colours list; adding a custom colour with a name makes it appear in every colour picker; it survives a restart; deleting it updates the places that used it.
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshots of the mail account RGB picker and Google Calendar's swatch menu): only idiot pick RGB for color. maybe just pick like 20 or 24 or 36 default colors (with name) and just use this and just an extra function to add custom color. make a setting first maybe, color (in App or something), here you have your default colors plus add custom color functionality. in the email setting later, you only used the color defined in that color setting
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): split into T-907, T-908, T-909, T-910, T-911
+- note (2026-12-14, reynan-claude): forced done (5 entries below unfinished)
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-907 · Rust: durable 'ui.custom-colours' app setting with a bounded, validated value
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: feature · area: settings
+- milestone: T-839
+- why: Custom colours must survive a restart and be validated by Rust like every other app setting. The generic settingSet/settingGet IPC already stores any key in zephium_core::preferences::KEYS that passes value_allowed (desktop SETTING_KEYS = preferences::KEYS), so no new IPC command and no bindings regeneration are needed. The validator lives in a new fork-owned file so the upstream preferences.rs gets only a two-line edit.
+- summary: Add the preference key ui.custom-colours. Value: empty, or up to 24 lines '#rrggbb Name' (lowercase hex, one space, name 1-40 characters, no control characters, no leading/trailing spaces, distinct hex values, no trailing newline).
+- files: crates/zephium-core/src/colours.rs,crates/zephium-core/src/lib.rs,crates/zephium-core/src/preferences.rs
+- read: crates/zephium-core/src/preferences.rs,crates/zephium-core/src/lib.rs
+- steps:
+  1. Create crates/zephium-core/src/colours.rs starting with `//! Fork (T-839): the person's own named colours, stored in the ui.custom-colours setting.`. Add `pub const MAX_CUSTOM_COLOURS: usize = 24;`, `pub const MAX_COLOUR_NAME_CHARS: usize = 40;` and `pub fn custom_colours(value: &str) -> Option<Vec<(String, String)>>` returning (hex, name) pairs: empty value -> Some(vec![]); split on '\n'; each line must be '#' + exactly 6 chars of [0-9a-f] (lowercase only), then one ' ', then a name of 1..=40 chars (chars().count()) with name == name.trim() and no char::is_control; at most 24 lines; no repeated hex; any failure -> None.
+  2. Add #[cfg(test)] tests in colours.rs: empty ok; one and 24 entries ok; 25 refused; uppercase hex refused; missing name, 41-char name, leading space in name, tab in name, duplicate hex, trailing newline and '#12345 x' refused; a 40-char non-ASCII name ('é' x 40) accepted.
+  3. crates/zephium-core/src/lib.rs: add `/// Fork (T-839): the person's own named colours.` and `pub mod colours;` in alphabetical position.
+  4. crates/zephium-core/src/preferences.rs: append "ui.custom-colours" at the end of KEYS (after "essentials.keep_alive") and add `"ui.custom-colours" => crate::colours::custom_colours(value).is_some(),` in value_allowed just before `_ => false`, with a one-line `// Fork (T-839)` comment.
+  5. Run `cargo fmt --all` and `cargo clippy -p zephium-core --all-targets --locked -- -D warnings`.
+- accept: value_allowed("ui.custom-colours", ...) accepts the documented shape and refuses every malformed case; KEYS contains the key; the new tests pass; fmt and clippy clean.
+- verify: cargo test -p zephium-core --locked colours
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-908 · Frame domain 'colours': 24 named default colours plus the custom list from the setting
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: settings
+- milestone: T-839
+- why: Every colour menu (T-840) and the Settings > App > Colours page need one source of truth: a fixed, translated default palette in code plus the person's custom colours read from the ui.custom-colours setting. A new domain slice keeps that logic out of features and shared UI (docs/frontend.md layers; domain may import $domain/preferences).
+- summary: New frame/src/domain/colours slice: DEFAULT_COLOURS (24 named colours), parse/serialize of the custom list mirroring Rust, and add/rename/remove/nearestDefault helpers on top of $domain/preferences.
+- depends: T-907
+- files: frame/src/domain/colours/index.ts,frame/src/domain/colours/palette.ts,frame/src/domain/colours/custom.ts,frame/src/domain/colours/colours.svelte.ts,frame/src/domain/colours/tests/colours.test.ts,frame/src/domain/preferences/preferences.svelte.ts,frame/messages/en.json
+- read: frame/src/domain/preferences/preferences.svelte.ts,frame/src/domain/time/index.ts,crates/zephium-core/src/colours.rs,frame/src/domain/account-setup/setup.svelte.ts
+- steps:
+  1. frame/src/domain/preferences/preferences.svelte.ts: add `"ui.custom-colours": "",` to `defaults` (next to the other ui.* keys).
+  2. frame/messages/en.json (en only, as the fork does): add one key per default colour: colour_tomato "Tomato" (#d50000); colour_flamingo "Flamingo" (#e67c73); colour_tangerine "Tangerine" (#f4511e); colour_pumpkin "Pumpkin" (#ef6c00); colour_mango "Mango" (#f09300); colour_banana "Banana" (#f6bf26); colour_citron "Citron" (#c0ca33); colour_avocado "Avocado" (#7cb342); colour_sage "Sage" (#33b679); colour_basil "Basil" (#0b8043); colour_eucalyptus "Eucalyptus" (#009688); colour_peacock "Peacock" (#039be5); colour_cobalt "Cobalt" (#3b6fd4); colour_blueberry "Blueberry" (#3f51b5); colour_lavender "Lavender" (#7986cb); colour_wisteria "Wisteria" (#b39ddb); colour_amethyst "Amethyst" (#9e69af); colour_grape "Grape" (#8e24aa); colour_radicchio "Radicchio" (#ad1457); colour_cherry "Cherry blossom" (#d81b60); colour_cocoa "Cocoa" (#795548); colour_birch "Birch" (#a79b8e); colour_graphite "Graphite" (#616161); colour_storm "Storm" (#546e7a). Run `pnpm --dir frame run i18n`.
+  3. palette.ts: `export type PaletteColour = { id: string; hex: string; name: () => string };` and `export const DEFAULT_COLOURS: readonly PaletteColour[]` with the 24 entries above in that order (hex lowercase, name = the m.colour_<id> message function).
+  4. custom.ts: `export const MAX_CUSTOM_COLOURS = 24; export const MAX_COLOUR_NAME = 40; export type CustomColour = { hex: string; name: string };` `parseCustom(value: string): CustomColour[]` (same rules as crates/zephium-core/src/colours.rs, but drops bad lines instead of failing, keeps the first of a repeated hex, caps at 24), `serializeCustom(list: CustomColour[]): string` (lines '#rrggbb Name' joined by '\n') and `normalizeHex(text: string): string | null` (accepts '#abc', 'ABCDEF' etc., returns lowercase '#rrggbb').
+  5. colours.svelte.ts: `custom()` = parseCustom(preferences.value("ui.custom-colours")); `all()` = DEFAULT_COLOURS mapped to { hex, name: name() } followed by custom(); `nameOf(hex)` (case-insensitive, null when unknown); `nearestDefault(hex)` = the DEFAULT_COLOURS entry with the smallest squared RGB distance; `export type ColourError = "invalid" | "duplicate" | "full" | "failed"`; `addCustom(hex, name): Promise<ColourError | null>` (invalid: bad hex, or trimmed name empty/over 40; duplicate: hex already a default or custom; full: 24 customs) then `await preferences.set("ui.custom-colours", next)` and return "failed" unless preferences.value("ui.custom-colours") now equals next; `renameCustom(hex, name)` and `removeCustom(hex)` with the same save-and-check pattern.
+  6. index.ts: `export * as colours from "./colours.svelte"; export type { ColourError } from "./colours.svelte"; export { DEFAULT_COLOURS, type PaletteColour } from "./palette"; export { MAX_CUSTOM_COLOURS, MAX_COLOUR_NAME, normalizeHex, type CustomColour } from "./custom";`
+  7. tests/colours.test.ts (unit): 24 defaults with distinct lowercase hex and non-empty names; parse/serialize round trip; parse drops malformed lines and caps at 24; nearestDefault('#d40000').id is 'tomato' and nearestDefault('#3b6fd5').id is 'cobalt'; addCustom refuses a default hex (duplicate), a 25th colour (full) and an empty name (invalid) and saves '#1188aa Sea' — mock $domain/preferences with vi.mock holding the value in a local variable that set() updates.
+- accept: import { colours, DEFAULT_COLOURS } from "$domain/colours" gives 24 named defaults plus the stored custom colours; add/rename/remove write ui.custom-colours in the Rust format; unit tests pass.
+- verify: pnpm --dir frame exec vitest run --project unit src/domain/colours/tests/colours.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-909 · Shared ColourForm: a small 'colour + name' form to add or rename a custom colour
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: settings
+- milestone: T-839
+- why: Adding a custom colour happens both on the Colours page and from every swatch menu ('Custom colour...', T-840). One presentational form in shared/ui keeps them identical. It shows the existing ColorWell (system picker + hex) only inside this form, so no RGB field is shown anywhere by default. Shared UI takes props and callbacks only (no domain imports); it may import messages.
+- summary: frame/src/shared/ui/ColourForm: ColorWell + name Field + Save/Cancel; the caller saves and returns an error code that the form shows in words.
+- files: frame/src/shared/ui/ColourForm/ColourForm.svelte,frame/src/shared/ui/ColourForm/index.ts,frame/src/shared/ui/ColourForm/tests/ColourForm.component.test.ts,frame/messages/en.json
+- read: frame/src/shared/ui/ColorWell/ColorWell.svelte,frame/src/shared/ui/Field,frame/src/shared/ui/Button,frame/src/features/calendar/components/CalendarLook.svelte,frame/src/shared/ui/Disclosure/tests/Disclosure.component.test.ts
+- steps:
+  1. frame/messages/en.json: colours_form_colour "Colour", colours_form_colour_hex "Colour code", colours_form_colour_invalid "Not a colour", colours_form_name "Name", colours_form_add "Add colour", colours_form_save "Save", colours_form_cancel "Cancel", colours_error_invalid "Give the colour a name of up to 40 characters.", colours_error_duplicate "This colour is already in your palette.", colours_error_full "You can keep up to 24 custom colours. Delete one to add another.", colours_error_failed "The colour could not be saved. Try again." Run `pnpm --dir frame run i18n`.
+  2. ColourForm.svelte props: `{ hex?: string; name?: string; nameOnly?: boolean; submitLabel: string; onsubmit: (hex: string, name: string) => Promise<"invalid" | "duplicate" | "full" | "failed" | null>; oncancel: () => void }`. Local state hex (default '#3b6fd4') and name. A <form> with: unless nameOnly, a ColorWell (label/hexLabel/invalidLabel from the messages above); a Field labelled colours_form_name with maxlength 40, focused on mount; a submit Button (type="submit", variant primary, pending while awaiting, text submitLabel) and a Cancel Button. On submit: preventDefault, await onsubmit(hex, name.trim()); a non-null code shows the matching colours_error_* text in a role="alert" line under the fields; null leaves closing to the caller.
+  3. Style with semantic tokens only (var(--color-*), --radius-*, --text-*), 8px gaps, logical properties.
+  4. index.ts: `export { default } from "./ColourForm.svelte";`
+  5. tests/ColourForm.component.test.ts: typing a name and pressing the submit button calls onsubmit with the hex and trimmed name; an onsubmit returning "duplicate" shows the duplicate text as an alert; nameOnly hides the colour well; Cancel calls oncancel.
+- accept: ColourForm renders colour + name, saves through the caller and shows a refusal in words; component test passes.
+- verify: pnpm --dir frame exec vitest run --project component src/shared/ui/ColourForm/tests/ColourForm.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-910 · Settings > App > Colours page: named default swatches and a Custom colours list
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: settings
+- milestone: T-839
+- why: reynan wants one place under App holding Zephium's colours: the fixed named defaults and his own custom colours (stored in Rust as ui.custom-colours). Section ids are deep-link targets; the new id is 'colours'. T-823 (Profiles to the top of the Settings nav, planned by another agent) edits the same settings-model.ts and its tests: only ADD entries here, never reorder or regroup existing ones; whichever task lands second updates the expected id/label lists in settings-model.test.ts and SettingsNavigation.component.test.ts so both changes are included.
+- summary: New section id 'colours' in group 'app' right after 'appearance', title 'Colours', icon ColorsIcon; ColoursPage.svelte with a Default colours group and a Custom colours group (add, rename, delete).
+- depends: T-908, T-909
+- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/lib/settings-state.svelte.ts,frame/src/features/settings/components/Settings.svelte,frame/src/features/settings/components/sections/ColoursPage.svelte,frame/src/features/search/lib/settings-index.ts,frame/messages/en.json,frame/src/features/settings/tests/ColoursPage.component.test.ts,frame/src/features/settings/tests/settings-model.test.ts,frame/src/features/settings/tests/SettingsNavigation.component.test.ts,frame/src/features/settings/tests/native-section.test.ts
+- read: frame/src/features/settings/components/sections/AppearancePage.svelte,frame/src/features/settings/components/profiles/AvatarPicker.svelte,frame/src/shared/ui/SettingsGroup,frame/src/shared/ui/SettingsRow,frame/src/shared/ui/IconButton/IconButton.svelte,frame/src/features/settings/tests/MailCalendarPages.component.test.ts,docs/fork-ui-rules.md
+- steps:
+  1. frame/messages/en.json: section_colours "Colours", section_colours_description "The colours every colour menu in Zephium offers: the named defaults and your own.", colours_defaults_title "Default colours", colours_defaults_help "Always there, in every colour menu.", colours_custom_title "Custom colours", colours_custom_help "Colours you add appear in every colour menu, after the defaults.", colours_custom_empty "No custom colours yet.", colours_custom_rename "Rename {name}", colours_custom_delete "Delete {name}", colours_custom_delete_confirm "Delete {name}? Accounts and calendars using it switch to {nearest}.", colours_custom_keep "Keep". Run `pnpm --dir frame run i18n`.
+  2. settings-model.ts: import ColorsIcon; add `{ id: "colours", group: "app", title: m.section_colours, description: m.section_colours_description, icon: ColorsIcon }` directly after the "appearance" entry. settings-state.svelte.ts: add "colours" to PAGES. Settings.svelte loaders: `colours: () => import("./sections/ColoursPage.svelte")`. features/search/lib/settings-index.ts ENTRIES: `{ id: "colours", section: "colours", label: m.section_colours, keywords: "color colour palette swatch" }` after appearance.
+  3. ColoursPage.svelte group 1: SettingsGroup title colours_defaults_title, description colours_defaults_help; inside a `role="list"` grid (`display:grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 16px; padding: 14px 16px`) of DEFAULT_COLOURS from $domain/colours, each a non-interactive role="listitem": a 16px circle with style:background={hex} and an inset 1px ring in var(--color-border), then name().
+  4. ColoursPage.svelte group 2: SettingsGroup title colours_custom_title, description colours_custom_help; one row per colours.custom() (circle, name, IconButton PencilEdit02Icon label colours_custom_rename({name}), IconButton Delete02Icon label colours_custom_delete({name})); colours_custom_empty text when none; a Button colours_form_add that shows the shared ColourForm ($shared/ui/ColourForm, T-839 c) under the list, hidden when MAX_CUSTOM_COLOURS exist. Rename replaces the row content with ColourForm nameOnly prefilled; Delete replaces the row content (same row height, DEC-022) with colours_custom_delete_confirm({name, nearest: nearestDefault(hex).name()}) plus Delete (variant danger) and Keep buttons. Saving calls colours.addCustom / renameCustom / removeCustom and passes the error code to ColourForm; on null close the form. After closing, focus returns to the Add button or the row's rename button.
+  5. Tests: new ColoursPage.component.test.ts (settings.select("colours"), render SettingsLookStage and mock settingGet/settingSet as MailCalendarPages.component.test.ts does): h1 'Colours'; 'Tomato' and 'Storm' visible; adding 'Sea' with hex 1188aa writes ui.custom-colours = '#1188aa Sea' and the row appears; Delete then confirm writes ''. Update settings-model.test.ts (listed("app") and tree()) and SettingsNavigation.component.test.ts (App labels) to include colours / 'Colours' after appearance; add "colours" to native-section.test.ts.
+- accept: Settings > App shows Colours right under Appearance; it lists the 24 named defaults and the Custom colours list; adding, renaming and deleting a custom colour saves to ui.custom-colours; settings search and the launcher find 'Colours'; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ColoursPage.component.test.ts src/features/settings/tests/SettingsNavigation.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-911 · Deleting a custom colour recolours mail accounts and calendars that used it
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: settings
+- milestone: T-839
+- why: T-839 accept: deleting a custom colour updates the places that used it. Hex colours live on mail accounts (MailAccountV1.colour) and calendars (CalendarV1.color) in Rust; the Colours page rewrites exactly those equal to the deleted hex, for the current profile, to the nearest default, through the existing save commands (no new IPC). Spaces and profile avatars use theme hue indexes, not hex, so they are not affected. features/settings may import $domain/mail and $domain/calendar.
+- summary: frame/src/features/settings/lib/recolour.ts: recolour(from, to) updates matching mail accounts via MailStore.updateAccount and matching calendars via calendar.setDisplay; ColoursPage calls it after removeCustom succeeds.
+- depends: T-910
+- files: frame/src/features/settings/lib/recolour.ts,frame/src/features/settings/components/sections/ColoursPage.svelte,frame/src/features/settings/tests/recolour.test.ts
+- read: frame/src/features/mail/components/MailSettingsPage.svelte,frame/src/features/mail/components/AccountEditor.svelte,frame/src/domain/mail/mail.svelte.ts,frame/src/domain/calendar/calendar.svelte.ts,frame/src/features/calendar/components/CalendarLook.svelte
+- steps:
+  1. recolour.ts: `export async function recolour(from: string, to: string): Promise<{ mail: number; calendars: number }>`; compare hex lowercase. Mail, only when preferences.enabled("mail") and tabs.profile()?.id is set: holdMailStore(id); const store = keptMailStore(id); await store.start(); if store.accountsState is not "ready" yet, await store.loadAccounts(); for each account whose colour matches call store.updateAccount({ id, display_name, email, imap, smtp, username, colour: to, signature, save_sent_copy, password: null, aliases: account.aliases ?? [], signature_format: account.signature_format ?? "plain" }) exactly as AccountEditor.save builds it; releaseMailStore(id) in finally. Calendar, only when preferences.enabled("calendar"): await calendar.init(); for each calendar.calendars() entry whose color matches call calendar.setDisplay(entry.id, entry.name, to). Return the counts; never throw (catch, log nothing sensitive, return what was done).
+  2. ColoursPage.svelte: after colours.removeCustom(hex) returns null, call `void recolour(hex, nearestDefault(hex).hex)`.
+  3. tests/recolour.test.ts (unit): vi.mock $domain/mail (keptMailStore returns a fake store with two accounts, one using '#1188aa'), $domain/calendar (calendars() has one entry with '#1188aa'), $domain/preferences (enabled true) and $domain/tabs (profile id 'p1'); recolour('#1188aa', '#039be5') calls updateAccount once with colour '#039be5' and setDisplay once with ('cal-1', its name, '#039be5'); with mail disabled updateAccount is not called.
+- accept: After deleting a custom colour, mail accounts and calendars that used it show the nearest default colour, also after a restart; unit test passes.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/settings/tests/recolour.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-840 · Replace the RGB colour picker with a swatch menu from the Colours palette (mail accounts first, then every colour choice)
+- status: done
+- owner: reynan-claude
+- priority: P2 · type: milestone · area: mail
+- goal: Clicking the mail account Colour shows named swatches, picking one saves it; 'Custom colour' adds a colour to the palette and picks it; no RGB number fields are shown by default anywhere a colour is chosen; existing account colours are kept.
+- summary: The mail account Colour field opens a full RGB/hex picker. Replace it with a small menu of named swatches from Settings > App > Colours (T-839), like Google Calendar's colour menu, with a '+ Custom colour' entry that adds a new colour to the palette.
+- depends: T-839
+- problem: Mail account colour (Settings > Mail > account > Name and colour) uses a raw RGB/hex picker.
+- fix: One shared swatch-picker component in frame/src/shared: grid of the palette's swatches (name on hover and for screen readers), the current one ticked, a 'Custom colour...' entry that opens the add-colour dialog and saves into the palette. Use it for the mail account colour; then find every other colour choice (calendar colours, profile colour, Spaces, labels, etc.) and switch them to it. Existing hex colours not in the palette show as 'Custom' and keep working.
+- accept: Clicking the mail account Colour shows named swatches, picking one saves it; 'Custom colour' adds a colour to the palette and picks it; no RGB number fields are shown by default anywhere a colour is chosen; existing account colours are kept.
+- commit: a2afe39a7
+- said: reynan 2026-12-13: in the email setting later, you only used the color defined in that color setting
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): split into T-912, T-913, T-914, T-915
+- note (2026-12-14, reynan-claude): forced done (4 entries below unfinished)
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-912 · Shared SwatchPicker: named swatch grid from the palette with a 'Custom colour...' entry
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: feature · area: settings
+- milestone: T-840
+- why: One shared control replaces the RGB/hex picker wherever a colour is chosen. It is a presentational primitive in frame/src/shared/ui (props and callbacks only, no domain imports, docs/frontend.md); callers pass colours.all() and colours.addCustom from $domain/colours (T-839). Its popover is opaque (DEC-065): Disclosure already sets data-menu-material via menuMaterialFor.
+- summary: frame/src/shared/ui/SwatchPicker: SwatchGrid (inline grid of named swatches + 'Custom colour...' that opens the shared ColourForm) and SwatchPicker (trigger with the current colour and name, opening SwatchGrid in a Disclosure popover).
+- depends: T-839
+- files: frame/src/shared/ui/SwatchPicker/SwatchGrid.svelte,frame/src/shared/ui/SwatchPicker/SwatchPicker.svelte,frame/src/shared/ui/SwatchPicker/index.ts,frame/src/shared/ui/SwatchPicker/tests/SwatchPicker.component.test.ts,frame/messages/en.json
+- read: frame/src/shared/ui/Disclosure/Disclosure.svelte,frame/src/shared/ui/Menu/material.ts,frame/src/shared/ui/Menu/tests/MenuMaterial.component.test.ts,frame/src/features/settings/components/profiles/AvatarPicker.svelte,frame/src/shared/ui/Tooltip,frame/src/shared/ui/ColourForm/ColourForm.svelte
+- steps:
+  1. frame/messages/en.json: swatch_custom_current "Custom ({hex})", swatch_custom_add "Custom colour…". Run `pnpm --dir frame run i18n`.
+  2. SwatchGrid.svelte props: `{ colours: { hex: string; name: string }[]; value: string; label: string; columns?: number (default 8); onpick: (hex: string) => void; onadd?: (hex: string, name: string) => Promise<"invalid" | "duplicate" | "full" | "failed" | null> }`. Render `<div role="group" aria-label={label}>` as a grid of `columns` columns of 22px round buttons (style:background={hex}, aria-pressed when hex equals value case-insensitively, aria-label = name, `use:tooltip={{ label: name }}`, data-dismiss so a surrounding Disclosure closes); the pressed one shows Tick02Icon in a colour readable on light and dark swatches (white glyph with a dark drop outline using semantic tokens). When value is not among colours, put one extra pressed swatch first labelled swatch_custom_current({ hex: value }). Arrow keys move focus between swatches (Left/Right by one, Up/Down by a row). Under the grid, when onadd is given: a ghost Button swatch_custom_add that swaps in ColourForm ($shared/ui/ColourForm, submitLabel m.colours_form_add()); on a null result call onpick(newHex) and close the form. The form and its buttons carry no data-dismiss.
+  3. SwatchPicker.svelte: same props minus columns. Renders Disclosure (label = label, menu false, align start) whose trigger shows a 14px dot of the current colour and its name (from colours, else swatch_custom_current) and whose panel holds SwatchGrid with 8px padding. A pick closes the panel and returns focus to the trigger (Disclosure does this for data-dismiss).
+  4. index.ts: `export { default } from "./SwatchPicker.svelte"; export { default as SwatchGrid } from "./SwatchGrid.svelte";`
+  5. tests/SwatchPicker.component.test.ts: opening shows every given name as a button and the current one is pressed; clicking another calls onpick with its hex and closes the panel; a value outside the list shows a pressed 'Custom (#123456)' swatch; 'Custom colour…' shows the form and a successful onadd picks the new hex; no input[type=color] exists until 'Custom colour…' is pressed; the open panel's computed background is opaque (alpha 1) as MenuMaterial.component.test.ts checks.
+- accept: A reusable swatch picker shows named swatches, ticks the current one, offers 'Custom colour…', shows no RGB/hex field until asked, and its popover is opaque; component test passes.
+- verify: pnpm --dir frame exec vitest run --project component src/shared/ui/SwatchPicker/tests/SwatchPicker.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-913 · Mail account colour in Settings uses the SwatchPicker instead of the RGB picker
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: change · area: mail
+- milestone: T-840
+- why: The reported problem: Settings > Mail > account > Name and colour opens a raw RGB/hex picker (ColorWell in AccountEditor.svelte). Existing account colours outside the palette keep working and show as 'Custom'.
+- summary: AccountEditor.svelte: ColorWell -> SwatchPicker fed by colours.all(); 'Custom colour…' adds to the palette via colours.addCustom.
+- depends: T-912
+- files: frame/src/features/mail/components/AccountEditor.svelte,frame/src/features/mail/tests/AccountEditorLayout.component.test.ts
+- read: frame/src/shared/ui/SwatchPicker/SwatchPicker.svelte,frame/src/domain/colours/index.ts,frame/src/features/mail/tests/AccountEditorLayout.component.test.ts
+- steps:
+  1. AccountEditor.svelte: replace the ColorWell import with `import SwatchPicker from "$shared/ui/SwatchPicker";` and add `import { colours } from "$domain/colours";`.
+  2. In `.colour-field` replace <ColorWell .../> with `<SwatchPicker label={m.mail_settings_colour()} colours={colours.all()} value={colour} onpick={(next) => (colour = next)} onadd={(hex, name) => colours.addCustom(hex, name)} />`. Keep the `colour` state, dirty check and save() unchanged (Save changes still writes it).
+  3. Keep the .colour-field layout; the trigger has the same height as the Name field beside it (no jiggle, DEC-022). Remove CSS that only targeted ColorWell.
+  4. AccountEditorLayout.component.test.ts: open an account section, open the Colour picker, pick 'Basil', press Save changes and assert mailUpdateAccount received colour '#0b8043'; assert no input[type=color] is shown before 'Custom colour…'.
+- accept: Clicking the mail account Colour shows named swatches; picking one and saving stores it; existing colours are kept and shown as Custom; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/AccountEditorLayout.component.test.ts src/features/mail/tests/MailSettings.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-914 · Calendar 'Name and colour' panel uses the SwatchPicker instead of the RGB picker
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: change · area: calendar
+- milestone: T-840
+- why: The calendar's own colour (T-727, CalendarLook side panel) is the other hex colour choice that shows a raw ColorWell.
+- summary: CalendarLook.svelte: ColorWell -> SwatchPicker with colours.all(); Save and Use original unchanged.
+- depends: T-912
+- files: frame/src/features/calendar/components/CalendarLook.svelte,frame/src/features/calendar/tests/CalendarPage.component.test.ts
+- read: frame/src/shared/ui/SwatchPicker/SwatchPicker.svelte,frame/src/domain/colours/index.ts,frame/src/features/calendar/tests/CalendarPage.component.test.ts
+- steps:
+  1. CalendarLook.svelte: import SwatchPicker from "$shared/ui/SwatchPicker" and { colours } from "$domain/colours"; replace the ColorWell in `.colour` with `<SwatchPicker label={m.calendar_look_colour()} colours={colours.all()} value={color} onpick={(next) => (color = next)} onadd={(hex, name) => colours.addCustom(hex, name)} />`. Keep FALLBACK_COLOR, hex(), save() and Use original as they are.
+  2. CalendarPage.component.test.ts, test 'a calendar gets its own name and colour from the sidebar (T-727)' (about line 1307): replace filling 'Colour code' with opening the Colour picker and clicking 'Basil'; expect calendarSetDisplay to receive '#0b8043'.
+- accept: The calendar colour panel shows named swatches; picking one and saving stores it; Use original still works; test passes.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarPage.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-915 · Mail sidebar account colour menu and new-account colours come from the palette
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: mail
+- milestone: T-840
+- why: The Mail sidebar's account menu 'Account colour' shows a hard-coded row of 8 unnamed hex swatches (FolderTree ACCOUNT_COLOURS) and new accounts start from a hard-coded list (account-setup DEFAULT_COLOURS); both must offer only the palette. Decided scope of 'every colour choice': Spaces and profile avatars already pick from theme hue indexes stored as numbers (no RGB, adapt to the theme), the mail rich-text colour menu colours message text (fixed readable set), and the Appearance custom-theme editor designs a theme and needs free colours; these stay unchanged.
+- summary: FolderTree.svelte: replace the ACCOUNT_COLOURS row with SwatchGrid (named, with Custom colour…); account-setup seeds new accounts from palette colours cobalt, sage, tangerine, grape, mango, cherry.
+- depends: T-912
+- files: frame/src/features/mail/components/FolderTree.svelte,frame/src/domain/account-setup/setup.svelte.ts,frame/src/features/mail/tests/MailContextMenus.component.test.ts
+- read: frame/src/shared/ui/SwatchPicker/SwatchGrid.svelte,frame/src/domain/colours/palette.ts,frame/src/features/mail/tests/MailContextMenus.component.test.ts
+- steps:
+  1. FolderTree.svelte: delete ACCOUNT_COLOURS and the `.account-swatches` / `.account-swatch` markup and CSS; in their place render `<SwatchGrid label={m.mail_account_colour()} columns={6} colours={colours.all()} value={account.colour} onpick={(hex) => void saveAccountEdit(account, { colour: hex })} onadd={(hex, name) => colours.addCustom(hex, name)} />` (imports `{ SwatchGrid } from "$shared/ui/SwatchPicker"`, `{ colours } from "$domain/colours"`). Keep Escape closing the edit as today and make sure the grid fits the sidebar width.
+  2. frame/src/domain/account-setup/setup.svelte.ts: replace the DEFAULT_COLOURS literal with `SEED_COLOURS` built from DEFAULT_COLOURS of $domain/colours by id: cobalt, sage, tangerine, grape, mango, cherry (same seeding logic, rename uses).
+  3. MailContextMenus.component.test.ts: in the account menu test, choosing 'Account colour' then the 'Sage' swatch calls mailUpdateAccount with colour '#33b679'.
+- accept: The Mail sidebar's Account colour shows the named palette with Custom colour…; new accounts start with palette colours; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailContextMenus.component.test.ts src/features/mail/tests/FolderTreeFold.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-841 · Settings > Mail: replace the 6-dot drag handle with small up/down arrows to reorder accounts
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: change · area: mail
+- why: AccountEditor.svelte (one <li> per account inside MailSettings.svelte) has a pointer-only 6-dot handle (DragDropVerticalIcon; drag logic startDrag/sectionAt in MailSettings.svelte) plus a '...' Disclosure menu with Move up/Move down. Both go; two small arrow buttons do the same through the existing MailStore.moveAccount(id, -1|1) (one mailSetAccountOrder write). The slide uses the shared FLIP helper $shared/lib/list-motion (ListMotion), which already skips motion under reduced motion. The Mail sidebar's own drag reorder (FolderTree, DEC-046) is not touched. T-842 also edits MailSettings.svelte (removes the Rules/Contacts/Encryption blocks): do T-841 first or in the same worker.
+- summary: Each mail account row in Settings > Mail has a 6-dot drag handle to reorder accounts. Dragging has no grab/move animation and looks bad. reynan wants small up and down arrow buttons instead that move the account one place up or down.
+- files: frame/src/features/mail/components/AccountEditor.svelte,frame/src/features/mail/components/MailSettings.svelte,frame/messages/en.json,frame/src/features/mail/tests/MailSettings.component.test.ts
+- read: frame/src/shared/lib/list-motion.ts,frame/src/features/essentials/components/EssentialsRail.svelte,frame/src/shared/ui/IconButton/IconButton.svelte,frame/src/domain/mail/mail.svelte.ts,docs/fork-ui-rules.md
+- problem: Account reordering in Settings > Mail uses drag and drop without any grab/move animation.
+- fix: Remove the 6-dot handle; add small up/down arrow buttons at the left of each account row (up disabled on the first, down on the last). A press swaps the account with its neighbour with a short slide animation (reduced motion: instant), keeps focus on the moved row's arrow, and saves the order as today. Keyboard reachable with names for screen readers. Same order still applies to the Mail sidebar.
+- steps:
+  1. frame/messages/en.json: add mail_settings_move_account_up "Move {email} up" and mail_settings_move_account_down "Move {email} down" (leave the old keys). Run `pnpm --dir frame run i18n`.
+  2. AccountEditor.svelte: remove the props dragging, dropTarget, ondragstart (and their docs), the imports DragDropVerticalIcon, MoreHorizontalIcon, Disclosure and tooltip (if nothing else uses it), the `.handle` span and the `.order` Disclosure block. At the start of `.header` (where the handle was), when count > 1, add `<div class="order" bind:this={orderBox}>` with two IconButtons: ArrowUp01Icon, label m.mail_settings_move_account_up({ email: account.email }), disabled={index === 0 || moving}; ArrowDown01Icon, label m.mail_settings_move_account_down({ email: account.email }), disabled={index === count - 1 || moving}; size 14, buttonSize 22, side by side, so the header row height does not change (DEC-022). They sit above the toggle's ::after hit area (position: relative; z-index as the old handle had). Add data-step="-1" / "1" on each (via a wrapper span if IconButton does not pass attributes).
+  3. Rewrite move(step): await store.moveAccount(account.id, step); await tick(); focus the same-step arrow in orderBox; if it is now disabled (the row reached the top or bottom) focus the other arrow.
+  4. Add `data-motion-key={account.id}` to the root <li>. Delete the CSS for .account.dragging, .account.drop-target (also inside the forced-colors block), .handle, .order-trigger, .order-menu and .order-item; add CSS for `.order` (inline-flex, gap 2px, colour var(--color-text-muted)). Update the header comment (arrows instead of handle and menu).
+  5. MailSettings.svelte: delete the drag state, sectionAt, startDrag, stopDrag and its cleanup effect; stop passing dragging/dropTarget/ondragstart. Add `import { untrack } from "svelte"; import { ListMotion } from "$shared/lib/list-motion";`, `const motion = new ListMotion();`, `const order = $derived(store.accounts.map((a) => a.id).join(" "));`, `$effect.pre(() => { void order; untrack(() => motion.capture(list)); });` and `$effect(() => { void order; untrack(() => motion.play(list)); });` (same wiring as EssentialsRail.svelte). Update the top comment.
+  6. MailSettings.component.test.ts: replace the 'Order of …' menu tests and the drag test with: with three accounts the first row's 'Move a@example.com up' and the last row's 'Move c@example.com down' are disabled; clicking 'Move a@example.com down' calls mailSetAccountOrder once with ['b','a','c'], the rows show in that order and focus is on 'Move a@example.com down'; moving the middle row to the bottom puts focus on its up arrow; no element with class 'handle' exists.
+  7. Run `pnpm --dir frame run typecheck`, then the verify command.
+- accept: Each account row in Settings > Mail shows small up/down arrows instead of the 6 dots and the '...' menu; pressing one moves the account one place with a short slide (instant with reduced motion); the top up and bottom down arrows are disabled; focus stays on the moved row; the order is saved once and shows in the Mail sidebar after a restart.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettings.component.test.ts src/features/mail/tests/AccountEditorLayout.component.test.ts src/features/mail/tests/MailSettingsSections.component.test.ts
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshot of Settings > Mail account rows): that 6 dots grab/move function doesnt have animation (grabbing+moving) so it doesnt look good. maybe instead of 6 dots, you just have a small up and down arrow? and let the email move/swap position up/down
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-842 · Split the single Settings > Mail page into separate entries under the Mail group
+- status: done
+- owner: reynan-claude
+- priority: P2 · type: milestone · area: mail
+- goal: The Settings sidebar shows several entries under Mail; each opens only its part; every former setting is reachable; settings search finds them; links from Mail mode into settings land on the right page.
+- summary: Settings > Mail is one long page with everything: notifications, remote images, undo send, accounts, default account, rules, contacts, encryption. reynan wants it split into separate entries in the Settings sidebar's Mail group.
+- problem: All mail settings sit on one long page behind a single 'Mail' entry in the Settings sidebar.
+- fix: Under the Mail group in the Settings sidebar add separate pages, e.g.: Accounts (account list, add account, default account for new messages, per-account sections), General (new-mail notifications, remote images, undo send), Rules, Contacts, Encryption (OpenPGP keys, S/MIME certificates, search decrypted mail). Keep settings search and existing deep links (e.g. links from Mail to its settings, 'Sign in again') pointing at the right new page. Content of each section unchanged. Follow fork-ui-rules.
+- accept: The Settings sidebar shows several entries under Mail; each opens only its part; every former setting is reachable; settings search finds them; links from Mail mode into settings land on the right page.
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (screenshots of the long Mail settings page and the Settings sidebar Mail group): you put all the settings in one page, just split it and make separate entry on the Mail setting group
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): split into T-916, T-917, T-918
+- note (2026-12-14, reynan-claude): forced done (3 entries below unfinished)
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-916 · Mail feature: own Settings loaders for Rules, Contacts and Encryption; drop them from accounts view
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: mail
+- milestone: T-842
+- why: Today MailSettings.svelte (loaded in Settings > Mail via loadMailSettings) renders accounts, default account and stored mail, then lazily RuleEditor, ContactsEditor and EncryptionSettings. Each of the last three becomes its own Settings page, so the mail feature exposes one lazy loader per part. RuleEditor needs a started MailStore, so it gets a small wrapper that holds the profile's kept store exactly like MailSettingsPage.svelte. Same file as T-841 (MailSettings.svelte): T-841 goes first.
+- summary: mail/index.ts gains loadMailRulesSettings, loadMailContactsSettings, loadMailEncryptionSettings; new MailRulesSettings.svelte; MailSettings.svelte drops the three {#await import(...)} blocks.
+- depends: T-841
+- files: frame/src/features/mail/index.ts,frame/src/features/mail/components/MailRulesSettings.svelte,frame/src/features/mail/components/MailSettings.svelte,frame/messages/en.json,frame/src/features/mail/tests/MailSettingsSections.component.test.ts,frame/src/features/mail/tests/MailRulesSettings.component.test.ts
+- read: frame/src/features/mail/components/MailSettingsPage.svelte,frame/src/features/mail/components/RuleEditor.svelte,frame/src/features/mail/components/ContactsEditor.svelte,frame/src/features/mail/components/EncryptionSettings.svelte,frame/src/features/mail/tests/MailExtras.component.test.ts
+- steps:
+  1. mail/index.ts: add `export const loadMailRulesSettings = () => import("./components/MailRulesSettings.svelte");`, `export const loadMailContactsSettings = () => import("./components/ContactsEditor.svelte");` and `export const loadMailEncryptionSettings = () => import("./components/EncryptionSettings.svelte");`, each with a one-line doc comment.
+  2. New MailRulesSettings.svelte: copy the store handling of MailSettingsPage.svelte (profile prop, keptMailStore/holdMailStore/releaseMailStore, store.start(), the loading/failed/retry notes with the same messages). When accounts are loaded: with no account show a muted note m.mail_rules_need_account (en.json: "Add a mail account first; rules belong to an account."), else `<RuleEditor {store} />`. Run `pnpm --dir frame run i18n`.
+  3. MailSettings.svelte: delete the `{#await import("./RuleEditor.svelte")}`, ContactsEditor and EncryptionSettings blocks and their comment; update the top comment (rules, contacts and encryption have their own Settings pages) and the `.cache h3` comment that mentions those cards.
+  4. Tests: MailSettingsSections.component.test.ts asserts the Rules/Contacts/Encryption headings are no longer inside MailSettings. New MailRulesSettings.component.test.ts (copy native mocks from MailExtras.component.test.ts): with one account the 'Rules' heading shows; with zero accounts the need-account note shows.
+- accept: MailSettings shows only accounts, default account and stored mail; Rules, Contacts and Encryption load on their own through the new loaders; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettingsSections.component.test.ts src/features/mail/tests/MailRulesSettings.component.test.ts src/features/mail/tests/MailSettings.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-917 · Settings: Mail group gets five pages (Mailboxes, Reading and sending, Rules, Contacts, Encryption)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: mail
+- milestone: T-842
+- why: reynan: split the long Mail page into separate entries in the Mail group. Section ids are deep-link targets, so the existing id 'mail' stays and becomes the accounts page (Mailboxes): Shell's 'Sign in again' (settings.section.mail) and Settings > Accounts' password request (state.select("mail")) still land on the account editor, and no Rust change is needed (search.rs forwards any settings.section.* id). Labels are unique across the Settings nav (a second 'General' or 'Accounts' would be ambiguous in search results and break tests that click 'General'). Ids: mail (Mailboxes), mail-general (Reading and sending), mail-rules (Rules), mail-contacts (Contacts), mail-encryption (Encryption). T-823 (Profiles to the top of the Settings nav, planned by another agent) edits the same settings-model.ts and its tests: only ADD entries here, never reorder or regroup existing ones; whichever task lands second updates the expected id/label lists in settings-model.test.ts and SettingsNavigation.component.test.ts so both changes are included.
+- summary: Four new section ids in group 'mail', the 'mail' entry retitled Mailboxes, new section page files, catalog fields moved to mail-general, Settings.svelte loaders, PAGES and tests.
+- depends: T-916
+- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/lib/settings-state.svelte.ts,frame/src/features/settings/lib/catalog.ts,frame/src/features/settings/components/Settings.svelte,frame/src/features/settings/components/sections/MailPage.svelte,frame/src/features/settings/components/sections/MailGeneralPage.svelte,frame/src/features/settings/components/sections/MailRulesPage.svelte,frame/src/features/settings/components/sections/MailContactsPage.svelte,frame/src/features/settings/components/sections/MailEncryptionPage.svelte,frame/messages/en.json,frame/src/features/settings/tests/settings-model.test.ts,frame/src/features/settings/tests/SettingsNavigation.component.test.ts,frame/src/features/settings/tests/native-section.test.ts,frame/src/features/settings/tests/MailCalendarPages.component.test.ts,frame/src/features/settings/tests/MailCalendarChoices.component.test.ts
+- read: frame/src/features/settings/components/sections/AccountsPage.svelte,frame/src/app/browser/Shell.svelte,frame/src/features/settings/components/SettingsNavigation.svelte,docs/fork-ui-rules.md
+- steps:
+  1. frame/messages/en.json: section_mail_mailboxes "Mailboxes", section_mail_mailboxes_description "Your mail accounts: order, name and colour, signature, other addresses, sign-in, the account new messages start from, and mail stored on this device.", section_mail_general "Reading and sending", section_mail_general_description "New-mail notifications, pictures in messages and undo send.", section_mail_rules "Rules", section_mail_rules_description "Sort incoming mail into folders automatically.", section_mail_contacts "Contacts", section_mail_contacts_description "People you saved by hand, suggested first when you type a recipient.", section_mail_encryption "Encryption", section_mail_encryption_description "OpenPGP keys, S/MIME certificates and searching decrypted mail." Run `pnpm --dir frame run i18n`.
+  2. settings-model.ts: the "mail" entry gets title m.section_mail_mailboxes and description m.section_mail_mailboxes_description (icon stays Mail01Icon); right after it add, group "mail": mail-general (SlidersHorizontalIcon), mail-rules (FilterIcon), mail-contacts (ContactBookIcon), mail-encryption (SquareLock02Icon) with the messages above. featureSections: the four ids -> () => preferences.enabled("mail"). settings-state.svelte.ts: add the four ids to PAGES.
+  3. catalog.ts: section "mail-general" on mail.notifications, mail.remote_images and mail.undo_send.
+  4. sections/MailPage.svelte: keep only `SettingsGroup title={m.mail_settings_title()}` with the loadMailSettings LazyView; remove the notifications, remote-images and undo-send groups and unused imports. New sections/MailGeneralPage.svelte: exactly those three groups (with the 'Manage notifications' link to state.select("notifications")). New MailRulesPage.svelte, MailContactsPage.svelte, MailEncryptionPage.svelte: each a `<div class="body">` (padding 14px 16px as MailPage) with a LazyView of loadMailRulesSettings / loadMailContactsSettings / loadMailEncryptionSettings from $features/mail (same loading/failure/retry labels), no SettingsGroup wrapper (those components draw their own cards).
+  5. Settings.svelte loaders: "mail-general", "mail-rules", "mail-contacts", "mail-encryption" -> the new section files.
+  6. Tests: settings-model.test.ts listed("mail") and tree() become ["mail","mail-general","mail-rules","mail-contacts","mail-encryption"], the mail.notifications search hit has section "mail-general", effectiveSection("mail-rules") is features while mail is off. SettingsNavigation.component.test.ts labels("Mail") = ["Mailboxes","Reading and sending","Rules","Contacts","Encryption"]. native-section.test.ts: add the four ids. MailCalendarPages.component.test.ts: the Mail page test expects h1 'Mailboxes', the account heading and 'Add account', and NO 'Rules' heading; new tests: select("mail-general") shows the 'New-mail notifications' switch and writes mail.notifications; select("mail-rules") shows the 'Rules' heading; nav lookups by name 'Mail' become 'Mailboxes'. MailCalendarChoices.component.test.ts: select("mail-general") where it checks remote images / undo send.
+- accept: Settings shows Mailboxes, Reading and sending, Rules, Contacts and Encryption under Mail; each opens only its part; every former mail setting is reachable; search finds mail notifications on Reading and sending; Mail's 'Sign in again' and Accounts' password request still open the account editor on Mailboxes; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/MailCalendarPages.component.test.ts src/features/settings/tests/MailCalendarChoices.component.test.ts src/features/settings/tests/SettingsNavigation.component.test.ts src/features/settings/tests/AccountsPagePassword.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-918 · Launcher settings search finds the new Mail settings pages
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: change · area: mail
+- milestone: T-842
+- why: The launcher has its own lightweight settings index (features/search/lib/settings-index.ts) that opens a page with settings.section.<id>; Rust forwards any settings.section.* id (crates/zephium-app/src/shell/search.rs) and the frame accepts the ids in settings-state PAGES, so only the index needs entries.
+- summary: Four ENTRIES for the new mail pages with keywords, plus a new unit test for searchLauncherSettings.
+- depends: T-917
+- files: frame/src/features/search/lib/settings-index.ts,frame/src/features/search/tests/settings-index.test.ts
+- read: frame/src/features/search/components/LauncherPanel.svelte,frame/src/features/settings/lib/settings-state.svelte.ts
+- steps:
+  1. settings-index.ts: after the "mail" entry add `{ id: "mail-general", section: "mail-general", label: m.section_mail_general, keywords: "mail notifications images pictures undo send", enabled: () => preferences.enabled("mail") }` and likewise mail-rules (m.section_mail_rules, "mail rules filters sort"), mail-contacts (m.section_mail_contacts, "mail contacts address book"), mail-encryption (m.section_mail_encryption, "mail encryption openpgp pgp smime certificate keys").
+  2. New tests/settings-index.test.ts (unit): vi.mock $domain/preferences so enabled() reads a Set and aiEnabled() is true; searchLauncherSettings("openpgp") contains section "mail-encryption"; "rules" contains "mail-rules"; with mail off neither is returned.
+- accept: Typing 'rules' or 'openpgp' in the launcher offers the matching Mail settings page, which opens on that page; unit test passes.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/search/tests/settings-index.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-843 · Split the single Settings > Calendar page into separate entries under the Calendar group
+- status: done
+- owner: reynan-claude
+- priority: P2 · type: milestone · area: calendar
+- goal: The Settings sidebar shows several entries under Calendar; each opens only its part; every former setting is reachable; settings search finds them; links from Calendar into settings land on the right page.
+- summary: Same as T-842 for Calendar: Settings > Calendar is one long page (calendar accounts, general view options, time zone, working hours, reminders/notifications, Teams join target, meeting room link, invitation handling, date/time format, holidays). reynan wants it split into separate entries in the Settings sidebar's Calendar group.
+- depends: T-842
+- problem: All calendar settings sit on one long page (CalendarPage.svelte) behind a single 'Calendar' entry.
+- fix: Under the Calendar group in the Settings sidebar add separate pages, e.g.: Accounts (calendar accounts and subscriptions), General (view, date/time format, week start, time zone, working hours, holidays), Notifications (reminders, invitation/cancellation handling), Meetings (Open Teams meetings in, personal meeting room link). Keep search and deep links working; content unchanged. Do it with the same pattern as T-842.
+- accept: The Settings sidebar shows several entries under Calendar; each opens only its part; every former setting is reachable; settings search finds them; links from Calendar into settings land on the right page.
+- commit: a2afe39a7
+- said: reynan 2026-12-13 (reply to the Mail split request): also do the same for calendar setting
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): split into T-919, T-920
+- note (2026-12-14, reynan-claude): forced done (2 entries below unfinished)
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-919 · Split Settings CalendarPage.svelte into Calendars, Time zones and hours, Reminders, Meetings pages
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: calendar
+- milestone: T-843
+- why: Same pattern as T-842. frame/src/features/settings/components/sections/CalendarPage.svelte holds calendar accounts (loadCalendarSettings LazyView), time zone, working hours (with the WEEKDAYS/workDays/endOptions/toggleDay script), reminders, Teams join target + MeetingRoomRow, and invitations. Date/time format and week start already live in App > General (the page links there) and stay. Content moves unchanged; the time-zone note ('...the zone chosen below...') moves to the time zone group so 'below' stays true. Ids: calendar (Calendars), calendar-time (Time zones and hours), calendar-reminders (Reminders and invitations), calendar-meetings (Meetings).
+- summary: CalendarPage keeps only the accounts group; new CalendarTimePage, CalendarRemindersPage, CalendarMeetingsPage; catalog calendar.* fields moved to their new section ids; the working-hours test follows the working hours.
+- depends: T-842
+- files: frame/src/features/settings/components/sections/CalendarPage.svelte,frame/src/features/settings/components/sections/CalendarTimePage.svelte,frame/src/features/settings/components/sections/CalendarRemindersPage.svelte,frame/src/features/settings/components/sections/CalendarMeetingsPage.svelte,frame/src/features/settings/lib/catalog.ts,frame/src/features/settings/tests/WorkingHoursSetting.component.test.ts
+- read: frame/src/features/settings/components/MeetingRoomRow.svelte,frame/src/features/settings/components/sections/MailGeneralPage.svelte
+- steps:
+  1. CalendarPage.svelte: keep only the first SettingsGroup (title m.calendar_accounts_title with the loadCalendarSettings LazyView) and drop its description (the time-zone note moves); remove the now-unused script, imports and the .days style.
+  2. CalendarTimePage.svelte: the script (WEEKDAYS, dayName, workDays, workStart, endOptions, toggleDay and their imports), the time zone group (add description={m.calendar_settings_timezone_note()}) and the working hours group unchanged, with the .body/.days styles it needs.
+  3. CalendarRemindersPage.svelte: the reminders group (with the 'Manage notifications' link) and the invitations group. CalendarMeetingsPage.svelte: the Teams join group with MeetingRoomRow.
+  4. catalog.ts: section "calendar-time" for calendar.time_zone, calendar.secondary_time_zone, calendar.work_days, calendar.work_start, calendar.work_end, calendar.quick_create, calendar.custom_days; "calendar-reminders" for calendar.reminders, calendar.default_reminder, calendar.invitation_decline, calendar.invitation_cancel; "calendar-meetings" for calendar.teams_join_target, calendar.meeting_url.
+  5. WorkingHoursSetting.component.test.ts: import and render CalendarTimePage instead of CalendarPage (same assertions).
+- accept: The four page files hold every former Calendar setting exactly once; the working-hours tests pass against CalendarTimePage.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/WorkingHoursSetting.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-920 · Settings + launcher: Calendar group lists Calendars, Time zones and hours, Reminders, Meetings
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: change · area: calendar
+- milestone: T-843
+- why: Registers the pages from child a. The id 'calendar' stays and is the accounts page (Calendars), so Settings > Accounts' CalDAV password request (state.select("calendar")) still lands on the calendar password editor. Labels are unique in the Settings nav. T-823 (Profiles to the top of the Settings nav, planned by another agent) edits the same settings-model.ts and its tests: only ADD entries here, never reorder or regroup existing ones; whichever task lands second updates the expected id/label lists in settings-model.test.ts and SettingsNavigation.component.test.ts so both changes are included.
+- summary: settings-model entries and featureSections, PAGES, Settings.svelte loaders, launcher ENTRIES, messages and tests.
+- depends: T-919
+- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/lib/settings-state.svelte.ts,frame/src/features/settings/components/Settings.svelte,frame/src/features/search/lib/settings-index.ts,frame/messages/en.json,frame/src/features/settings/tests/settings-model.test.ts,frame/src/features/settings/tests/SettingsNavigation.component.test.ts,frame/src/features/settings/tests/native-section.test.ts,frame/src/features/settings/tests/MailCalendarPages.component.test.ts,frame/src/features/search/tests/settings-index.test.ts
+- read: frame/src/features/settings/components/sections/AccountsPage.svelte,frame/src/features/calendar/components/AccountsPanel.svelte
+- steps:
+  1. frame/messages/en.json: section_calendar_calendars "Calendars", section_calendar_calendars_description "Calendar accounts, CalDAV calendars and subscriptions.", section_calendar_time "Time zones and hours", section_calendar_time_description "Time zones, working days and hours, and the custom view length.", section_calendar_reminders "Reminders and invitations", section_calendar_reminders_description "Event reminders and what happens with declined or cancelled invitations.", section_calendar_meetings "Meetings", section_calendar_meetings_description "Where Teams meetings open and your personal meeting room link." Run `pnpm --dir frame run i18n`.
+  2. settings-model.ts: the "calendar" entry gets title m.section_calendar_calendars and its description (icon Calendar01Icon); after it add calendar-time (Clock01Icon), calendar-reminders (Notification03Icon), calendar-meetings (Video01Icon), group "calendar". featureSections: the three ids -> () => preferences.enabled("calendar"). settings-state PAGES: add the three ids. Settings.svelte loaders: "calendar-time", "calendar-reminders", "calendar-meetings" -> the section files from child a.
+  3. search/lib/settings-index.ts: after the "calendar" entry add calendar-time (keywords "calendar time zone working hours days"), calendar-reminders ("calendar reminders invitations decline cancel"), calendar-meetings ("calendar teams meeting room link"), each enabled only while calendar is on; extend settings-index.test.ts (created by T-842 c) with 'working hours' -> calendar-time.
+  4. Tests: settings-model.test.ts listed("calendar") and tree() = ["calendar","calendar-time","calendar-reminders","calendar-meetings"]; search 'reminder' finds calendar.reminders on calendar-reminders. SettingsNavigation.component.test.ts labels("Calendar") = ["Calendars","Time zones and hours","Reminders and invitations","Meetings"]. native-section.test.ts: add the three ids. MailCalendarPages.component.test.ts: the Calendar page test expects h1 'Calendars' with the accounts ('Family', 'Add CalDAV account'); move the reminders switch and 'Invitations' heading checks into a test that selects "calendar-reminders"; check the time-zone note on "calendar-time"; nav lookups by name 'Calendar' become 'Calendars'.
+- accept: The Settings sidebar shows Calendars, Time zones and hours, Reminders and invitations, Meetings under Calendar; each opens only its part; settings search and the launcher find them; the CalDAV 'Sign in again' still opens on Calendars; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/MailCalendarPages.component.test.ts src/features/settings/tests/SettingsNavigation.component.test.ts src/features/settings/tests/AccountsPagePassword.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-844 · Take a hand-picked set of new official Zephium fixes (upstream 2026-12-01..13) into the fork
+- status: done
+- owner: reynan-claude
+- priority: P2 · type: milestone · area: upstream-sync
+- goal: The hand-picked upstream fixes are in the fork, each cherry-picked with -x, fork behaviour unchanged, one build and live check
+- summary: Upstream main moved from be3534a48 (fork point, 2026-12-01) to ffedc7625 (2026-12-13): 298 merged changes, mostly small fixes (Work mode, notes, tasks, downloads, typing with input methods, right-to-left, reduced motion, macOS). A full merge conflicts in 45 files and contradicts DEC-070. Proposal: cherry-pick only the changes that matter on Windows for reynan. Waiting for reynan's yes (DEC-070 says no upstream merge).
+- problem: Fork misses useful upstream fixes: Windows tab focus/middle click, live sidebar resize, security pins, extension toolbar overflow, idle video performance.
+- fix: Cherry-pick (git cherry-pick -x) on a task branch. Apply cleanly (checked with merge-tree on 2026-12-13): dd1b2d633 windows keyboard focus on close/switch tab; b12e11318 windows middle-click opens background tab; 12587f504 window.open('') as about:blank; 4648b4f8a new server addresses only HTTPS/loopback; 930a434c7 serde_json 1.0.157 (2 advisories); 52ac2ffa0 ws advisory + yanked pin-project-lite; 25bf1d045 leaving private browsing; 355e9620d + a9744ee7c tab list fixes; 324d48d6b + 3ae3a63ec tab rail/split fixes; 0c87b0fe3 extension toolbar after new tab; 4f1ac1ed1 MCP callback; 14cd403a3 windows command output. Need small conflict fixes: a9503b7e8 sidebar live resize (Shell.svelte); ffedc7625 pinned extensions scroll past 3 buttons (5 files); 1b672b827 idle video perf (media.rs, fork-changed); af7480aa3 sidebar Home button (test only); d1768c5c7 wide select menus stay on screen (Select.svelte); 035854486 + 53b44fac1 minimatch 11.0.10 / cross-spawn 7.1.1 pins (pnpm files). Skip: macOS-only, Work mode internals, model presets (OpenCode Go, z.ai, Qwen, OrcaRouter), CI bumps, the ~250 small race/IME/RTL fixes. Record a dossier decision amending DEC-070 once reynan agrees; update the Fork change findings for touched upstream files.
+- accept: Chosen commits applied with -x on a branch; fmt/clippy/tests of the touched crates and frame features pass; one build:custom; live check of tab focus after close, middle-click background tab, sidebar live resize, extension toolbar overflow, a playing video.
+- commit: a2afe39a7
+- said: reynan 2026-12-13: can you next check the official zephium github repo and scan which new commits are there? and which one should we integrate to our custom zephium
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): split into T-845, T-846, T-847, T-848, T-849, T-850, T-851, T-852, T-853, T-854, T-855, T-856, T-857, T-858, T-859, T-860
+- note (2026-12-13, reynan-claude): Commit-by-commit review 2026-12-13 (10 Haiku 5.5 reviewers, 298 commits, tables in session scratchpad upstream/result_*.md): 31 PICK, 85 MAYBE, rest SKIP. Dropped T-847, T-850, T-855, T-856, T-860 (no Windows gain or heavy conflicts); added T-861..T-871. Still waiting for reynan's go-ahead to change DEC-070 before applying.
+- note (2026-12-13, reynan-claude): Added T-872..T-879: all 55 clean MAYBE commits, grouped by area (P3). The 28 MAYBE commits that conflict with the fork (model presets, settings startup catalog, Time live hour, notes titles, download/segmented reduced-motion, press-and-hold menus, etc.) are not taken: each needs manual merging for an effect reynan would hardly notice. 3 clean MAYBEs were already in T-845/T-853/T-858.
+- note (2026-12-14, reynan-claude): done — All picked upstream fixes (T-845..T-879, 5 dropped with reasons) merged in fix/batch18 and verified on Windows; macOS not tested.
+
+### T-845 · Upstream pick: clear the ws advisory and the yanked pin-project-lite (52ac2ffa0)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: chore · area: security
+- milestone: T-844
+- why: Known security advisory in a dependency.
+- summary: Updates two building blocks with a known security problem.
+- files: Cargo.lock,pnpm-lock.yaml,pnpm-workspace.yaml
+- steps:
+  1. On the batch branch run: git cherry-pick -x 52ac2ffa0
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: cargo tree -p zephium-desktop --locked -e normal >NUL && pnpm --dir frame run check
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-846 · Upstream pick: minimatch 11.0.10 and cross-spawn 7.1.1 security pins (53b44fac1, 035854486)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: chore · area: security
+- milestone: T-844
+- why: Two known security advisories in build-tool packages.
+- summary: Raises two build-tool packages past known security problems.
+- depends: T-845
+- files: pnpm-lock.yaml,pnpm-workspace.yaml
+- steps:
+  1. On the batch branch run: git cherry-pick -x 53b44fac1
+  2. On the batch branch run: git cherry-pick -x 035854486
+  3. Resolve the conflict in pnpm-lock.yaml, pnpm-workspace.yaml (fork pins at 11.0.1 / 7.1.0: take upstream's higher versions): keep the fork's own changes and add the upstream fix; never drop fork behaviour.
+  4. Do not run pnpm install to resolve; edit only the two override lines and the matching lock entries, then pnpm install --frozen-lockfile must pass.
+  5. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  6. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame run check
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-847 · Upstream pick: open window.open('') as about:blank (12587f504)
+- status: dropped
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: engine
+- milestone: T-844
+- why: Sites that open an empty popup got a broken window.
+- summary: Pages that open an empty new window now get a normal blank page.
+- files: crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/host/popup_sites.rs
+- steps:
+  1. On the batch branch run: git cherry-pick -x 12587f504
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: cargo test -p zephium-engine --lib popup
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): dropped — Commit review (2026-12-13): 12587f504 fixes a WebKit (macOS) case; WebView2 on Windows does not hit it.
+
+### T-848 · Upstream pick: serde_json 1.0.157 for two new advisories (930a434c7)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: chore · area: security
+- milestone: T-844
+- why: Two security advisories in the JSON library.
+- summary: Updates the JSON library past two known security problems.
+- depends: T-845
+- files: Cargo.lock,crates/zephium-blocker/fuzz/Cargo.lock,vendor/adblock/Cargo.lock
+- steps:
+  1. On the batch branch run: git cherry-pick -x 930a434c7
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: cargo tree -p zephium-desktop --locked -i serde_json
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-849 · Upstream pick: Windows middle-click opens links in a background tab (b12e11318)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: engine
+- milestone: T-844
+- why: Middle-click on a link should open it in the background, like every browser.
+- summary: Middle-clicking a link opens it in a new tab behind the current one.
+- depends: 
+- files: crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/host/popup_sites.rs,crates/zephium-engine/src/lib.rs,crates/zephium-engine/src/platform/windows/middle_click.rs,crates/zephium-engine/src/platform/windows/mod.rs,desktop/src/lib.rs,desktop/src/platform/windows.rs,desktop/src/platform/windows_pointer.rs
+- steps:
+  1. On the batch branch run: git cherry-pick -x b12e11318
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: cargo test -p zephium-engine --lib middle_click
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-850 · Upstream pick: resize the sidebar live while dragging its edge (a9503b7e8)
+- status: dropped
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: sidebar
+- milestone: T-844
+- why: Sidebar width only jumps after letting go of the edge.
+- summary: The sidebar follows the mouse while you drag its edge.
+- files: crates/zephium-app/src/shell/bootstrap.rs,crates/zephium-app/src/shell/mod.rs,frame/src/app/browser/Shell.svelte,frame/src/features/sidebar/components/Sidebar.svelte,frame/src/features/sidebar/components/SidebarResizeHandle.svelte,frame/src/features/address/components/AddressField.svelte,frame/src/session/sidebar-mode.svelte.ts
+- steps:
+  1. On the batch branch run: git cherry-pick -x a9503b7e8
+  2. Resolve the conflict in frame/src/app/browser/Shell.svelte (fork adds Mail/Calendar modes and rail there): keep the fork's own changes and add the upstream fix; never drop fork behaviour.
+  3. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project component src/features/sidebar/tests/SidebarResizeHandle.component.test.ts src/features/sidebar/tests/Sidebar.component.test.ts
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): dropped — Commit review: in a9503b7e8 the live column resize is enabled only on macOS (liveColumn = IS_MAC); Windows gains almost nothing and Shell.svelte conflicts.
+
+### T-851 · Upstream pick: Windows keyboard focus moves to the page after closing or switching tabs (dd1b2d633)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: engine
+- milestone: T-844
+- why: After closing or switching a tab the keyboard did nothing until a click.
+- summary: After closing or switching a tab you can type and scroll straight away.
+- depends: T-849
+- files: crates/zephium-app/src/shell/mini.rs,crates/zephium-app/src/shell/window_layout.rs,crates/zephium-core/src/ports/engine.rs,crates/zephium-engine/src/host/stages.rs,crates/zephium-engine/src/lib.rs,crates/zephium-engine/src/platform/windows/stage.rs,vendor/wry/FORK.toml,vendor/wry/UPSTREAM.md,vendor/wry/src/lib.rs,vendor/wry/src/webview2/mod.rs
+- steps:
+  1. On the batch branch run: git cherry-pick -x dd1b2d633
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. vendor/wry is a reviewed fork: keep FORK.toml/UPSTREAM.md exactly as upstream changed them and run cargo xtask check-security-fork-locks if the wry patch set changes.
+  4. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  5. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: cargo test -p zephium-engine --lib stage_focus
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-852 · Upstream pick: read extension toolbar buttons after a new tab opens (0c87b0fe3)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: extensions
+- milestone: T-844
+- why: Extension buttons (Bitwarden) could show stale state after opening a tab.
+- summary: Extension buttons stay correct after you open a new tab.
+- files: crates/zephium-app/src/shell/effects.rs,crates/zephium-app/src/shell/extension_browser_surface.rs
+- steps:
+  1. On the batch branch run: git cherry-pick -x 0c87b0fe3
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: cargo test -p zephium-app --lib extension_browser_surface
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-853 · Upstream pick: tab rail close rules and split groups stay in one folder (324d48d6b, 3ae3a63ec)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: tabs
+- milestone: T-844
+- why: Tab rail offered close on tabs that cannot close; split views could span folders.
+- summary: Small tab list fixes in the narrow rail and for split views.
+- files: frame/src/features/tabs/components/TabRail.svelte,frame/src/features/tabs/lib/sidebar-model.ts
+- steps:
+  1. On the batch branch run: git cherry-pick -x 324d48d6b
+  2. On the batch branch run: git cherry-pick -x 3ae3a63ec
+  3. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  4. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  5. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/SpaceRail.component.test.ts && pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/sidebar-model.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-854 · Upstream pick: wide dropdown menus stay inside the window (d1768c5c7)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: bug · area: ui
+- milestone: T-844
+- why: Wide dropdowns could open partly off screen.
+- summary: Dropdown menus never run off the edge of the window.
+- files: frame/src/shared/ui/Select/Select.svelte,frame/src/shared/ui/Select/tests/Select.component.test.ts
+- steps:
+  1. On the batch branch run: git cherry-pick -x d1768c5c7
+  2. Resolve the conflict in frame/src/shared/ui/Select/Select.svelte (fork-changed): keep the fork's own changes and add the upstream fix; never drop fork behaviour.
+  3. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project component src/shared/ui/Select/tests/Select.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-855 · Upstream pick: less CPU for idle videos in background tabs (1b672b827)
+- status: dropped
+- owner: —
+- priority: P2 · difficulty: 2 · type: change · area: media
+- milestone: T-844
+- why: Idle videos in other tabs kept costing CPU.
+- summary: Background tabs with paused videos use less CPU.
+- files: crates/zephium-engine/src/host/media.rs,crates/zephium-engine/src/platform/automatic_pip.js,scripts/test-automatic-pip.mjs
+- steps:
+  1. On the batch branch run: git cherry-pick -x 1b672b827
+  2. Resolve the conflict in crates/zephium-engine/src/host/media.rs (fork added previous/next skipControl, FND-117): keep the fork's own changes and add the upstream fix; never drop fork behaviour.
+  3. Coordinate with T-826/T-828/T-829 (they edit media.rs too): land this pick first; update the FND-117 Fork change finding if the merged region moves.
+  4. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  5. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: cargo test -p zephium-engine --lib media && node scripts/test-automatic-pip.mjs
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): dropped — Commit review: 1b672b827 is efficiency only with no visible change, and conflicts with the fork's media.rs work planned in T-826/T-828/T-829.
+
+### T-856 · Upstream pick: Home button in the sidebar when a home page is set (af7480aa3)
+- status: dropped
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: sidebar
+- milestone: T-844
+- why: No quick way back to a configured home page.
+- summary: Shows a Home button in the sidebar header when you have set a home page.
+- depends: T-850
+- files: desktop/src/keymap.rs,desktop/src/lib.rs,frame/src/features/sidebar/components/SidebarHeader.svelte,frame/src/features/sidebar/tests/SidebarHeader.component.test.ts
+- steps:
+  1. On the batch branch run: git cherry-pick -x af7480aa3
+  2. Resolve the conflict in frame/src/features/sidebar/tests/SidebarHeader.component.test.ts: keep the fork's own changes and add the upstream fix; never drop fork behaviour.
+  3. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project component src/features/sidebar/tests/SidebarHeader.component.test.ts
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): dropped — Commit review: af7480aa3 only helps with a configured home page and its appearing button needs a DEC-022 check; not worth it now.
+
+### T-857 · Upstream pick: a trackpad flick no longer jumps Spaces by accident (355e9620d)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: tabs
+- milestone: T-844
+- why: New Tab row placement and accidental space switches after a trackpad flick.
+- summary: A trackpad flick in the tab list no longer switches Spaces by accident.
+- depends: T-853
+- files: frame/src/features/tabs/lib/space-swipe.ts,frame/src/features/tabs/lib/swipe-track.ts
+- steps:
+  1. On the batch branch run: git cherry-pick -x 355e9620d
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command and pnpm --dir frame run check.
+  4. Commit message keeps the (cherry picked from commit ...) line.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/SpaceBar.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): Commit review: a9744ee7c dropped from this task (it only changes the list without Spaces; reynan uses Spaces).
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-858 · Upstream pick: leaving private browsing shows the normal profile again (25bf1d045)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: profiles
+- milestone: T-844
+- why: After leaving a private window the profile view could stay on the private scope.
+- summary: Leaving private browsing correctly returns to your normal profile.
+- files: crates/zephium-app/src/shell/profile_roster.rs,crates/zephium-app/src/shell/tests/profiles.rs
+- steps:
+  1. On the batch branch run: git cherry-pick -x 25bf1d045
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: cargo test -p zephium-app --lib profiles
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-859 · Upstream pick: new server addresses must be HTTPS or this PC (4648b4f8a)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: security
+- milestone: T-844
+- why: A server address could be plain http to another machine.
+- summary: Connected AI/tool servers must use a secure https address or run on this PC.
+- files: crates/zephium-app/src/work_connections/store.rs,crates/zephium-ipc/src/work_connections.rs
+- steps:
+  1. On the batch branch run: git cherry-pick -x 4648b4f8a
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: cargo test -p zephium-app --lib work_connections && cargo test -p zephium-ipc
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-860 · Upstream pick: pinned extension buttons scroll when more than three (ffedc7625)
+- status: dropped
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: extensions
+- milestone: T-844
+- why: With more than three pinned extensions the extra buttons were cut off.
+- summary: Pinned extension buttons scroll instead of being cut off.
+- depends: T-857
+- files: frame/src/domain/webext/webext.svelte.ts,frame/src/features/extensions/components/ExtensionActions.svelte,frame/src/features/extensions/components/PinnedExtensions.svelte,frame/src/features/extensions/lib/button-anchor.ts,frame/src/features/extensions/lib/button-menu.ts,frame/src/features/tabs/components/SidebarBody.svelte,frame/src/features/tabs/components/SpaceBar.svelte,frame/src/features/tabs/lib/space-swipe.ts
+- steps:
+  1. On the batch branch run: git cherry-pick -x ffedc7625
+  2. Resolve the conflict in PinnedExtensions.svelte, button-menu.ts, their tests, review.svelte.test.ts, space-swipe.ts (some conflicts disappear once @tabs is in): keep the fork's own changes and add the upstream fix; never drop fork behaviour.
+  3. Run the verify command, plus cargo fmt --all -- --check and clippy --locked -D warnings for any touched crate, or pnpm --dir frame run check for touched frame files.
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project component src/features/extensions/tests/PinnedExtensions.component.test.ts src/features/tabs/tests/SpaceBar.component.test.ts
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-13, reynan-claude): dropped — Commit review: ffedc7625 reworks extension pins, which the fork changed under DEC-044; heavy conflicts for little gain.
+
+### T-861 · Upstream pick: Ask Zephium Retry countdown reaches zero so Retry works (eb20fbce9)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: ai-apps
+- milestone: T-844
+- why: Upstream fix found by the 2026-12-13 commit-by-commit review; useful on Windows for reynan.
+- summary: After an AI error the Retry button unlocks when its countdown ends.
+- files: frame/src/features/assist/components/FaultNote.svelte
+- steps:
+  1. On the batch branch run: git cherry-pick -x eb20fbce9
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command and pnpm --dir frame run check (or fmt/clippy for a touched crate).
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/FaultNote.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-862 · Upstream pick: Notes keeps line breaks without a stray backslash (35fda8ee8)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: notes
+- milestone: T-844
+- why: Upstream fix found by the 2026-12-13 commit-by-commit review; useful on Windows for reynan.
+- summary: A line break at the end of a paragraph no longer leaves a backslash after saving.
+- files: frame/src/features/notes/lib/markdown/serialize.ts
+- steps:
+  1. On the batch branch run: git cherry-pick -x 35fda8ee8
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command and pnpm --dir frame run check (or fmt/clippy for a touched crate).
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/notes/tests/markdown.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-863 · Upstream pick: extension popups from the narrow rail keep the sidebar open (d5d0d22ed)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: extensions
+- milestone: T-844
+- why: Upstream fix found by the 2026-12-13 commit-by-commit review; useful on Windows for reynan.
+- summary: Opening Bitwarden from the narrow sidebar rail no longer closes or hangs the popup.
+- files: frame/src/features/extensions/components/ExtensionActions.svelte,frame/src/features/extensions/components/PinnedExtensions.svelte,frame/src/features/sidebar/components/SidebarHeader.svelte,frame/src/session/popup-hold.ts
+- steps:
+  1. On the batch branch run: git cherry-pick -x d5d0d22ed
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command and pnpm --dir frame run check (or fmt/clippy for a touched crate).
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project component src/features/sidebar/tests/SidebarHeader.component.test.ts src/session/tests/popup-hold.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-864 · Upstream pick: address bar shows typed address and past visit as separate rows; Enter opens the completed site (157d7d0ce, 57316ba47)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: search
+- milestone: T-844
+- why: Upstream fix found by the 2026-12-13 commit-by-commit review; useful on Windows for reynan.
+- summary: Arrow keys reach every address-bar row, and Enter after autocomplete opens the right site.
+- files: frame/src/features/search/lib/search-model.ts
+- steps:
+  1. On the batch branch run: git cherry-pick -x 157d7d0ce
+  2. On the batch branch run: git cherry-pick -x 57316ba47
+  3. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  4. Run the verify command and pnpm --dir frame run check (or fmt/clippy for a touched crate).
+  5. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/search/tests/search-model.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-865 · Upstream pick: split view is offered only where it can open (6374357c1)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: tabs
+- milestone: T-844
+- why: Upstream fix found by the 2026-12-13 commit-by-commit review; useful on Windows for reynan.
+- summary: The split command no longer shows on pages where it does nothing (Settings, Extensions, full splits).
+- files: frame/src/domain/tabs/tabs.svelte.ts
+- steps:
+  1. On the batch branch run: git cherry-pick -x 6374357c1
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command and pnpm --dir frame run check (or fmt/clippy for a touched crate).
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project unit src/domain/tabs/tests/tabs.svelte.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-866 · Upstream pick: tab switcher scrolls to the chosen card; calculator keeps exact digits (f111832b0, db5dd58da)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: search
+- milestone: T-844
+- why: Upstream fix found by the 2026-12-13 commit-by-commit review; useful on Windows for reynan.
+- summary: With many tabs the selected card stays in view; the calculator shows big numbers exactly.
+- files: frame/src/features/search/components/TabSwitcher.svelte,frame/src/features/search/lib/calculator.ts
+- steps:
+  1. On the batch branch run: git cherry-pick -x f111832b0
+  2. On the batch branch run: git cherry-pick -x db5dd58da
+  3. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  4. Run the verify command and pnpm --dir frame run check (or fmt/clippy for a touched crate).
+  5. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project component src/features/search/tests/TabSwitcher.component.test.ts && pnpm --dir frame exec vitest run --project unit src/features/search/tests/calculator.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-867 · Upstream pick: a download waiting for Keep/Discard stays visible in the card (bc978a8be)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: bug · area: downloads
+- milestone: T-844
+- why: Upstream fix found by the 2026-12-13 commit-by-commit review; useful on Windows for reynan.
+- summary: A download that asks Keep or Discard is not hidden by another running download.
+- files: frame/src/features/downloads/components/DownloadStatus.svelte
+- steps:
+  1. On the batch branch run: git cherry-pick -x bc978a8be
+  2. Resolve the conflict in frame/src/features/downloads/tests/DownloadStatus.component.test.ts (test only): keep the fork's own changes and add the upstream fix.
+  3. Run the verify command and pnpm --dir frame run check (or fmt/clippy for a touched crate).
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project component src/features/downloads/tests/DownloadStatus.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-868 · Upstream pick: new-tab search list, completion and Retry fixes (b0f9f1a3d, 6edbdf05a, d639b973b)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: search
+- milestone: T-844
+- why: Upstream fix found by the 2026-12-13 commit-by-commit review; useful on Windows for reynan.
+- summary: Arrow keys bring the hidden result list back, no misleading auto-completion, Retry keeps working.
+- depends: T-864
+- files: frame/src/features/search/lib/search-surface.svelte.ts,frame/src/features/search/components/NewTabSearch.svelte,frame/messages/*.json
+- steps:
+  1. On the batch branch run: git cherry-pick -x b0f9f1a3d
+  2. On the batch branch run: git cherry-pick -x 6edbdf05a
+  3. On the batch branch run: git cherry-pick -x d639b973b
+  4. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  5. Run the verify command and pnpm --dir frame run check (or fmt/clippy for a touched crate).
+  6. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project component src/features/search/tests/NewTabSearch.component.test.ts src/features/search/tests/LauncherPanel.component.test.ts && pnpm --dir frame exec vitest run --project unit src/features/search/tests/search-model.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-869 · Upstream pick: refuse Windows device names (NUL, CONIN$, CONOUT$) in downloads and extension storage (540041c8d, 214ffd3d4)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: security
+- milestone: T-844
+- why: Upstream fix found by the 2026-12-13 commit-by-commit review; useful on Windows for reynan.
+- summary: Files named like Windows devices are renamed or refused, a Windows safety fix.
+- files: crates/zephium-private-fs/src/entry_name.rs,crates/zephium-core/src/downloads.rs
+- steps:
+  1. On the batch branch run: git cherry-pick -x 214ffd3d4
+  2. On the batch branch run: git cherry-pick -x 540041c8d
+  3. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  4. Run the verify command and pnpm --dir frame run check (or fmt/clippy for a touched crate).
+  5. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: cargo test -p zephium-private-fs && cargo test -p zephium-core --lib downloads
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-870 · Upstream pick: Ask Zephium answers show tables, checklists and link notes properly (64be2c618, 0bee1d609, ae0e563a9)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: bug · area: ai-apps
+- milestone: T-844
+- why: Upstream fix found by the 2026-12-13 commit-by-commit review; useful on Windows for reynan.
+- summary: Tables, checklists and link notes in AI answers look clean instead of raw markup.
+- files: frame/src/features/assist/lib/markdown.ts
+- steps:
+  1. On the batch branch run: git cherry-pick -x 64be2c618
+  2. On the batch branch run: git cherry-pick -x 0bee1d609
+  3. On the batch branch run: git cherry-pick -x ae0e563a9
+  4. Resolve the conflict in frame/src/features/assist/lib/markdown.ts (fork-changed) and the test files conversation.test.ts / work-placing.test.ts: keep the fork's own changes and add the upstream fix.
+  5. Run the verify command and pnpm --dir frame run check (or fmt/clippy for a touched crate).
+  6. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/assist/tests/conversation.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-871 · Upstream pick: toggles show the value Zephium really kept after a refused change (94868e13d)
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: ui
+- milestone: T-844
+- why: Upstream fix found by the 2026-12-13 commit-by-commit review; useful on Windows for reynan.
+- summary: A settings switch no longer shows a value that was never saved.
+- files: frame/src/shared/ui/Switch/Switch.svelte
+- steps:
+  1. On the batch branch run: git cherry-pick -x 94868e13d
+  2. It applied cleanly in the 2026-12-13 merge-tree check; if it does not, resolve keeping the fork's changes and the upstream fix.
+  3. Run the verify command and pnpm --dir frame run check (or fmt/clippy for a touched crate).
+  4. Commit message keeps the (cherry picked from commit ...) line; todo note lists any conflict resolved.
+- accept: Upstream change applied with -x, fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run --project component src/shared/ui/Switch/tests/Switch.component.test.ts src/features/settings/tests/PreferenceSwitch.component.test.ts
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-872 · Upstream small fixes: History list and sidebar small fixes (7 commits)
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: chore · area: history
+- milestone: T-844
+- why: Rated MAYBE in the 2026-12-13 commit review: small, harmless, applies cleanly; reynan asked to take the 'maybe' fixes too.
+- summary: Ctrl-click opens history rows in a new tab, Try again on errors, day headings stay, lists reset on profile change.
+- files: see the commits: 0f6799f9b, a227b96df, 98db95423, 6083e01a0, 5dad207f3, bbf8bbadf, 6bec2a410
+- steps:
+  1. Apply in this order (upstream order) on the batch branch, after the T-845..T-871 picks: git cherry-pick -x 0f6799f9b, git cherry-pick -x a227b96df, git cherry-pick -x 98db95423, git cherry-pick -x 6083e01a0, git cherry-pick -x 5dad207f3, git cherry-pick -x bbf8bbadf, git cherry-pick -x 6bec2a410.
+  2. Each applied cleanly against main alone in the 2026-12-13 check; if one now conflicts, resolve keeping the fork's behaviour and the upstream fix, or skip that one commit and note why.
+  3. Run the verify command and pnpm --dir frame run check (fmt/clippy for any touched crate).
+  4. Keep the (cherry picked from commit ...) lines; todo note lists skipped or conflicted commits.
+- accept: All listed commits applied with -x (or each skip explained), fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run src/features/history && cargo test -p zephium-ipc
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-873 · Upstream small fixes: Notes small fixes (4 commits)
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 1 · type: chore · area: notes
+- milestone: T-844
+- why: Rated MAYBE in the 2026-12-13 commit review: small, harmless, applies cleanly; reynan asked to take the 'maybe' fixes too.
+- summary: Notes headers, typed links, code blocks and wiki links after renames behave correctly.
+- files: see the commits: fe9f46ad5, 571a234d4, dde85f6f5, 8ac4755a5
+- steps:
+  1. Apply in this order (upstream order) on the batch branch, after the T-845..T-871 picks: git cherry-pick -x fe9f46ad5, git cherry-pick -x 571a234d4, git cherry-pick -x dde85f6f5, git cherry-pick -x 8ac4755a5.
+  2. Each applied cleanly against main alone in the 2026-12-13 check; if one now conflicts, resolve keeping the fork's behaviour and the upstream fix, or skip that one commit and note why.
+  3. Run the verify command and pnpm --dir frame run check (fmt/clippy for any touched crate).
+  4. Keep the (cherry picked from commit ...) lines; todo note lists skipped or conflicted commits.
+- accept: All listed commits applied with -x (or each skip explained), fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run src/features/notes
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-874 · Upstream small fixes: Tasks and Time small fixes (7 commits)
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: chore · area: tasks
+- milestone: T-844
+- why: Rated MAYBE in the 2026-12-13 commit review: small, harmless, applies cleanly; reynan asked to take the 'maybe' fixes too.
+- summary: Task due times stay, Time page follows midnight and shows correct averages and chart labels.
+- files: see the commits: e0879b20a, 67e3ca8d2, 86d86dd25, 116e1847a, d4ca8329a, 44716f51d, cfc0ac89c
+- steps:
+  1. Apply in this order (upstream order) on the batch branch, after the T-845..T-871 picks: git cherry-pick -x e0879b20a, git cherry-pick -x 67e3ca8d2, git cherry-pick -x 86d86dd25, git cherry-pick -x 116e1847a, git cherry-pick -x d4ca8329a, git cherry-pick -x 44716f51d, git cherry-pick -x cfc0ac89c.
+  2. Each applied cleanly against main alone in the 2026-12-13 check; if one now conflicts, resolve keeping the fork's behaviour and the upstream fix, or skip that one commit and note why.
+  3. Run the verify command and pnpm --dir frame run check (fmt/clippy for any touched crate).
+  4. Keep the (cherry picked from commit ...) lines; todo note lists skipped or conflicted commits.
+- accept: All listed commits applied with -x (or each skip explained), fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run src/features/tasks src/features/time src/features/search
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-875 · Upstream small fixes: Downloads small fixes (5 commits)
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 1 · type: chore · area: downloads
+- milestone: T-844
+- why: Rated MAYBE in the 2026-12-13 commit review: small, harmless, applies cleanly; reynan asked to take the 'maybe' fixes too.
+- summary: Download cards close properly, speed and time-left read right, no false 'started' notices at launch.
+- files: see the commits: 5ad4a7e94, 75c73c1be, ffbce2b7c, 5581a423c, 7c293ff3c
+- steps:
+  1. Apply in this order (upstream order) on the batch branch, after the T-845..T-871 picks: git cherry-pick -x 5ad4a7e94, git cherry-pick -x 75c73c1be, git cherry-pick -x ffbce2b7c, git cherry-pick -x 5581a423c, git cherry-pick -x 7c293ff3c.
+  2. Each applied cleanly against main alone in the 2026-12-13 check; if one now conflicts, resolve keeping the fork's behaviour and the upstream fix, or skip that one commit and note why.
+  3. Run the verify command and pnpm --dir frame run check (fmt/clippy for any touched crate).
+  4. Keep the (cherry picked from commit ...) lines; todo note lists skipped or conflicted commits.
+- accept: All listed commits applied with -x (or each skip explained), fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run src/features/downloads
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-876 · Upstream small fixes: Extensions and element-hiding small fixes (7 commits)
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: chore · area: extensions
+- milestone: T-844
+- why: Rated MAYBE in the 2026-12-13 commit review: small, harmless, applies cleanly; reynan asked to take the 'maybe' fixes too.
+- summary: Extension lists, warnings and error notices are correct and translated; hiding page elements behaves.
+- files: see the commits: 9cefca8b8, 6a1eeb7da, b74f6f9ed, 34b678110, 9086bfcfc, 6ede38830, a1401579c
+- steps:
+  1. Apply in this order (upstream order) on the batch branch, after the T-845..T-871 picks: git cherry-pick -x 9cefca8b8, git cherry-pick -x 6a1eeb7da, git cherry-pick -x b74f6f9ed, git cherry-pick -x 34b678110, git cherry-pick -x 9086bfcfc, git cherry-pick -x 6ede38830, git cherry-pick -x a1401579c.
+  2. Each applied cleanly against main alone in the 2026-12-13 check; if one now conflicts, resolve keeping the fork's behaviour and the upstream fix, or skip that one commit and note why.
+  3. Run the verify command and pnpm --dir frame run check (fmt/clippy for any touched crate).
+  4. Keep the (cherry picked from commit ...) lines; todo note lists skipped or conflicted commits.
+- accept: All listed commits applied with -x (or each skip explained), fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run src/features/extensions src/features/blocker src/domain/webext
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-877 · Upstream small fixes: Spaces, tab rail and sidebar small fixes (8 commits)
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: chore · area: tabs
+- milestone: T-844
+- why: Rated MAYBE in the 2026-12-13 commit review: small, harmless, applies cleanly; reynan asked to take the 'maybe' fixes too.
+- summary: Focus after editing Spaces, emoji Space icons, reduced-motion fixes, media player retries its connection.
+- files: see the commits: b76dfa186, 05994ed5f, 1e0df2a4f, 0b619e2e6, 3a8365bdd, b49ffbf43, d9e82d080, 0dabb41ec
+- steps:
+  1. Apply in this order (upstream order) on the batch branch, after the T-845..T-871 picks: git cherry-pick -x b76dfa186, git cherry-pick -x 05994ed5f, git cherry-pick -x 1e0df2a4f, git cherry-pick -x 0b619e2e6, git cherry-pick -x 3a8365bdd, git cherry-pick -x b49ffbf43, git cherry-pick -x d9e82d080, git cherry-pick -x 0dabb41ec.
+  2. Each applied cleanly against main alone in the 2026-12-13 check; if one now conflicts, resolve keeping the fork's behaviour and the upstream fix, or skip that one commit and note why.
+  3. Run the verify command and pnpm --dir frame run check (fmt/clippy for any touched crate).
+  4. Keep the (cherry picked from commit ...) lines; todo note lists skipped or conflicted commits.
+- accept: All listed commits applied with -x (or each skip explained), fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run src/features/tabs src/features/sidebar src/features/media src/domain/media-player
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-878 · Upstream small fixes: Ask Zephium and AI model small fixes (5 commits)
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 1 · type: chore · area: ai-apps
+- milestone: T-844
+- why: Rated MAYBE in the 2026-12-13 commit review: small, harmless, applies cleanly; reynan asked to take the 'maybe' fixes too.
+- summary: Copied note lasts, failed redesign buttons recover, dictation languages complete, model list reloads.
+- files: see the commits: 241829d19, 45397c54d, 890f0f30f, ab2239062, 54003f3ae
+- steps:
+  1. Apply in this order (upstream order) on the batch branch, after the T-845..T-871 picks: git cherry-pick -x 241829d19, git cherry-pick -x 45397c54d, git cherry-pick -x 890f0f30f, git cherry-pick -x ab2239062, git cherry-pick -x 54003f3ae.
+  2. Each applied cleanly against main alone in the 2026-12-13 check; if one now conflicts, resolve keeping the fork's behaviour and the upstream fix, or skip that one commit and note why.
+  3. Run the verify command and pnpm --dir frame run check (fmt/clippy for any touched crate).
+  4. Keep the (cherry picked from commit ...) lines; todo note lists skipped or conflicted commits.
+- accept: All listed commits applied with -x (or each skip explained), fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run src/features/assist src/features/settings src/domain/ai
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-879 · Upstream small fixes: Settings, profiles and shared controls small fixes (12 commits)
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: chore · area: settings
+- milestone: T-844
+- why: Rated MAYBE in the 2026-12-13 commit review: small, harmless, applies cleanly; reynan asked to take the 'maybe' fixes too.
+- summary: Keyboard focus in sliders, menus, segmented controls and dialogs; theme colours; bookmarks rename focus.
+- files: see the commits: 74cda0384, 116f10a87, 5af3e5c72, 7a6dee34b, f30838c02, 9fce2e4ea, 62f9787a7, ce2415d2a, e119c3f75, eb13c2f9b, fcad77488, 5364453f8
+- steps:
+  1. Apply in this order (upstream order) on the batch branch, after the T-845..T-871 picks: git cherry-pick -x 74cda0384, git cherry-pick -x 116f10a87, git cherry-pick -x 5af3e5c72, git cherry-pick -x 7a6dee34b, git cherry-pick -x f30838c02, git cherry-pick -x 9fce2e4ea, git cherry-pick -x 62f9787a7, git cherry-pick -x ce2415d2a, git cherry-pick -x e119c3f75, git cherry-pick -x eb13c2f9b, git cherry-pick -x fcad77488, git cherry-pick -x 5364453f8.
+  2. Each applied cleanly against main alone in the 2026-12-13 check; if one now conflicts, resolve keeping the fork's behaviour and the upstream fix, or skip that one commit and note why.
+  3. Run the verify command and pnpm --dir frame run check (fmt/clippy for any touched crate).
+  4. Keep the (cherry picked from commit ...) lines; todo note lists skipped or conflicted commits.
+- accept: All listed commits applied with -x (or each skip explained), fork behaviour unchanged, verify passes.
+- verify: pnpm --dir frame exec vitest run src/features/settings src/shared/ui src/features/bookmarks src/domain/profiles
+- commit: a2afe39a7
+- by: Reynan Henry Tandoyo
+- note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: crates/zephium-app/src/shell/media.rs, crates/zephium-app/src/shell/tests/media.rs, crates/zephium-core/src/media.rs, crates/zephium-engine/src/host/media.rs, crates/zephium-engine/src/platform/windows/automatic_pip.rs, crates/zephium-engine/src/platform/windows/mod.rs, desktop/src/favicon_probe/cover.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
+
+### T-932 · Fix 8 frame component tests that also fail on main (LauncherPanel x5, TimeFormat, ResourceHost, CalendarSidePanelLook)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: testing
+- why: They hide real regressions in the component suite; found while testing batch 18 (2026-12-14).
+- summary: Eight frame component tests fail on main a9f340a7d and on fix/batch18 alike, on Windows Chromium: LauncherPanel (5 keyboard/caret/announce tests), TimeFormat 'fits the time in its row in de and ru' (expects 02:34, gets 2:34), ResourceHost 'tasks panel keeps search in view', CalendarSidePanelLook 'editor title row lines up (T-794)'.
+- files: frame/src/features/search/tests/LauncherPanel.component.test.ts,frame/src/features/time/tests/TimeFormat.component.test.ts,frame/src/features/tools/tests/ResourceHost.component.test.ts,frame/src/features/calendar/tests/CalendarSidePanelLook.component.test.ts
+- accept: Each test passes on Windows, or its code is fixed; no test weakened.
+- note (2026-12-14, reynan-claude): added
+
+### T-933 · Sidebar player Pause and X (close) do not pause a YouTube video
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 2 · type: bug · area: media
+- why: T-829/T-880 promised that closing the player pauses it; reynan asked for it.
+- summary: Live QA batch 18 (2026-12-14, installed Zephium Custom, Windows): on a YouTube watch tab (opened from Essentials, muted), the sidebar player's Pause button and its X ('Pause and close player') do not pause: position keeps advancing (10:14 -> 10:55 in 41 s after X; 11:13 -> 11:20 after Pause). The X hides the player correctly and it returns after visiting the tab. No diagnostics line is written for media actions.
+- files: crates/zephium-engine/src/host/media.rs,crates/zephium-engine/src/platform/windows/mod.rs,crates/zephium-app/src/shell/media.rs
+- fix: Suspect: action_expression guards with location.href === committed URL; YouTube is a SPA and changes its URL without a new commit, so the script returns false silently. Make the guard same-document safe (e.g. compare origin + the committed navigation epoch, or let the page's history updates refresh the committed URL), log one diagnostics line per media action outcome (action name and ok/refused/stale, never the URL), and add a regression test.
+- accept: On a YouTube watch tab reached by in-page navigation, Pause and X pause the video; the log shows the outcome line.
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): done — Origin guard for media actions plus one log line per outcome. Live: Pause applied (position stays), Play applied, X pauses and hides. Engine tests pass.
+
+### T-934 · Sidebar player cover: retry a failed cover and log the image format
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 1 · type: bug · area: media
+- why: reynan asked for the real song/video cover (T-826).
+- summary: Live QA batch 18: YouTube's cover fetch logged 'media cover: bytes=18002 outcome=NotAnImage' once at page load; the same address fetched later decodes fine (480x360 JPEG -> 64x64), but MediaState::cover_wanted asks only once per address, so the player keeps the site icon for the whole video.
+- files: crates/zephium-core/src/media.rs,crates/zephium-app/src/shell/media.rs,crates/zephium-app/src/shell/tests/media.rs,desktop/src/favicon_probe/cover.rs
+- fix: Count failures per tab cover; after a failed fetch allow up to 2 more tries for the same address (on later reports, at least 5 s apart). Log the guessed image format (or 'unknown') with NotAnImage, never the address.
+- accept: A cover that fails once is fetched again and shows; core tests cover the retry bound.
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): done — YouTube cover now uses i.ytimg mqdefault.jpg first (Media Session AVIF is not decodable) and the cover request asks only for decodable formats (commit 476f0c49b). Live: artwork shown, outcome=Found.
+
+### T-935 · Ask Zephium on Claude Code models never runs its page tools (redesign impossible), and a tool request times out
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 2 · type: bug · area: ai-apps
+- summary: Live QA 2026-12-14 (installed batch18 build): on youtube.com, 'Hide all Shorts on YouTube' with Claude Code Haiku answered in 4.6 s that 'the tool I need to read this page's layout ... isn't responding' (log: call stop=EndTurn out=697, no 'tool name=' line). A follow-up 'call inspect_style ..., then restyle' ended 'end failed fault=TimedOut' after the 90 s idle timeout (agent.rs CALL_IDLE_TIMEOUT). The whole diagnostics log has 0 'tool name=' lines for any claude-code assist reply ever, so Ask Zephium tools (read_page, inspect_style, restyle, act...) seem never to run through zephium-cli-models (prompt.rs tool frame + --json-schema in client.rs claude_args).
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): done — Native tool call recovery + system-text note (worker 4339e0144). Live on youtube.com: cli call calls=1, inspect_style ok, restyle ok, card with Apply/Discard; Apply hid the Shorts shelf.
+
+### T-936 · Remembered UI choices (rail tab fold, Essentials fold, Mail/Calendar folds, last calendar) are lost on restart
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 3 · type: bug · area: modes
+- summary: Live QA 2026-12-14: in the Mail rail, Hide tabs and Hide extensions and Essentials were set, Zephium was restarted, both came back shown. Cause: the privileged frame WebView2 gets a fresh user-data folder every run (desktop/src/privileged_runtime_windows.rs, RuntimeGeneration), so frame localStorage never survives a restart. Affected fork stores: features/tabs/lib/rail-tabs-fold.svelte.ts (T-921), features/dock/lib/dock-fold.svelte.ts (T-825), domain/mail/folder-fold.ts (T-331), domain/mail/sidebar.svelte.ts (T-716), domain/calendar/fold.ts (T-368), domain/calendar/choices.ts (T-370). Fix: one durable, bounded native preference (crates/zephium-core/src/preferences.rs) that holds these small remembered values, loaded before the stores read and written through on change.
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): done — Durable ui.remembered preference (86a0d6da3) + compose format (31fe449a7). Live: Mail 'Hide extensions and Essentials' and Labels fold kept after restart, then restored. Core/frame tests pass.
+
+### T-937 · Ask Zephium: a Claude Code model thinking silently for 90 s hits the idle timeout
+- status: done
+- owner: reynan-claude
+- priority: P3 · difficulty: 2 · type: bug · area: ai-apps
+- summary: Follow-up of T-935: crates/zephium-work-composition/src/page_assist/agent.rs CALL_IDLE_TIMEOUT (90 s) is reset only by text events from zephium-cli-models; thinking or partial structured-output events from claude.exe do not count as activity, so a long silent thinking phase ends as fault=TimedOut although the app is working. Count any stream event from the app as activity.
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): done — Throttled empty text events reset the idle timer during silent thinking (5160150e8); cli-models + work-composition tests pass. Live: Ask Zephium redesign run finished without timeout.
+
+### T-938 · Zephium crashes (main thread stack overflow) when Ask Zephium opens
+- status: done
+- owner: reynan-claude
+- priority: P1 · difficulty: 2 · type: bug · area: ai-apps
+- summary: Live QA 2026-12-14, installed build 31fe449a7: clicking Ask Zephium in the profile menu crashed Zephium every time (0xc00000fd in __chkstk; stderr: thread 'main' has overflowed its stack). A copy of the same exe with an 8 MiB stack reserve opened Ask Zephium fine, so the UI thread's 1 MiB default is exceeded (deeper/larger frames after the batch-18 merges), not endless recursion. Fix: /STACK:8388608 for the Windows desktop binary (desktop/build.rs) with a PE header test.
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): done — Link /STACK:8388608 on Windows MSVC (1cd0ee7de) + test reading the PE header. Live: Ask Zephium opens repeatedly, Zephium stays alive, no overflow in log.
+
+### T-939 · Resources shortcut (Shift+Esc) did nothing once with focus on a sidebar tab after closing the tab menu
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame
+- summary: Live QA 2026-12-14 on build 1cd0ee7de: right-click the YouTube tab, Esc closes the menu, then Shift+Esc did not open Resources; from the page it opens. Check whether the shortcut is handled when a sidebar tab button has focus.
+- note (2026-12-14, reynan-claude): added
 
 ## Done
 

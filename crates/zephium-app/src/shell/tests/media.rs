@@ -34,6 +34,7 @@ fn media(item: &str, playing: bool) -> MediaSnapshot {
         can_previous: false,
         can_next: false,
         item: item.into(),
+        artwork: String::new(),
     }
 }
 
@@ -116,18 +117,36 @@ fn the_player_follows_its_page_and_goes_when_the_media_or_the_tab_does() {
 }
 
 #[test]
-fn closing_the_player_holds_until_the_tab_plays_something_else() {
-    let (mut shell, _engine, screen, item) = ready();
+fn closing_the_player_pauses_it_and_it_comes_back_when_played_or_visited() {
+    let (mut shell, engine, screen, item) = ready();
     report(&mut shell, item, Some(media("1", true)));
-    behind(&mut shell, &screen);
+    let front = behind(&mut shell, &screen);
     let closed = shell.operation_media_player(item, MediaPlayerAction::Close);
     assert_eq!(closed.outcome, OperationOutcome::Applied);
     assert_eq!(player(&shell), None);
+    assert!(engine.calls().contains(&format!("media {item} Pause")));
     report(&mut shell, item, Some(media("1", false)));
-    report(&mut shell, item, Some(media("1", true)));
     assert_eq!(player(&shell), None);
-    report(&mut shell, item, Some(media("2", true)));
-    assert!(player(&shell).is_some());
+    report(&mut shell, item, Some(media("1", true)));
+    assert!(player(&shell).is_some(), "playing again brings it back");
+    shell.operation_media_player(item, MediaPlayerAction::Close);
+    assert_eq!(player(&shell), None);
+    report(&mut shell, item, Some(media("1", false)));
+    shell.handle(Command::Activate(item));
+    assert_eq!(player(&shell), None, "its own tab is in front");
+    shell.handle(Command::Activate(front));
+    assert!(!player(&shell).expect("visiting brought it back").playing);
+}
+
+#[test]
+fn closing_a_paused_player_sends_no_pause() {
+    let (mut shell, engine, screen, item) = ready();
+    report(&mut shell, item, Some(media("1", true)));
+    report(&mut shell, item, Some(media("1", false)));
+    behind(&mut shell, &screen);
+    shell.operation_media_player(item, MediaPlayerAction::Close);
+    assert_eq!(player(&shell), None);
+    assert!(!engine.calls().contains(&format!("media {item} Pause")));
 }
 
 #[test]
@@ -319,4 +338,198 @@ fn showing_the_player_tab_leaves_mail_and_calendar_but_not_work() {
         );
         assert_eq!(shell.active_browser_page() == Some(mode), stays, "{mode:?}");
     }
+}
+
+type CoverLog = Arc<Mutex<Vec<crate::MediaCoverRequest>>>;
+
+fn attach_cover_fetcher(shell: &mut Shell) -> CoverLog {
+    let log: CoverLog = Arc::new(Mutex::new(Vec::new()));
+    let sink = log.clone();
+    shell.handle(Command::AttachMediaCoverFetcher(
+        crate::MediaCoverFetcherAttachment(Arc::new(move |request| {
+            sink.lock().unwrap().push(request);
+        })),
+    ));
+    log
+}
+
+fn with_cover(item: &str, playing: bool, artwork: &str) -> MediaSnapshot {
+    MediaSnapshot {
+        artwork: artwork.into(),
+        ..media(item, playing)
+    }
+}
+
+fn cover_raster(byte: u8) -> Vec<u8> {
+    vec![byte; zephium_core::media::MEDIA_COVER_BYTES]
+}
+
+#[test]
+fn a_cover_is_asked_for_once_per_address_and_shown_as_a_64_square_raster() {
+    let (mut shell, _engine, screen, item) = ready();
+    let asked = attach_cover_fetcher(&mut shell);
+    report(
+        &mut shell,
+        item,
+        Some(with_cover("1", true, "https://i.scdn.co/image/a")),
+    );
+    behind(&mut shell, &screen);
+    assert_eq!(player(&shell).unwrap().cover, None, "the icon stands in");
+    report(
+        &mut shell,
+        item,
+        Some(with_cover("1", true, "https://i.scdn.co/image/a")),
+    );
+    let ticket = {
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), 1, "the same address is not asked again");
+        assert_eq!(asked[0].address, "https://i.scdn.co/image/a");
+        asked[0].ticket
+    };
+    shell.handle(Command::MediaCoverFetched {
+        ticket,
+        rgba: Some(cover_raster(7)),
+    });
+    assert_eq!(player(&shell).unwrap().cover.unwrap().len(), 21848);
+    // A new address asks again; the old ticket's late answer is ignored.
+    report(
+        &mut shell,
+        item,
+        Some(with_cover("2", true, "https://i.scdn.co/image/b")),
+    );
+    let next = {
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), 2);
+        asked[1].ticket
+    };
+    assert_ne!(next, ticket);
+    shell.handle(Command::MediaCoverFetched {
+        ticket,
+        rgba: Some(cover_raster(9)),
+    });
+    let held = player(&shell).unwrap().cover.unwrap();
+    shell.handle(Command::MediaCoverFetched {
+        ticket: next,
+        rgba: Some(cover_raster(9)),
+    });
+    assert_ne!(player(&shell).unwrap().cover.unwrap(), held);
+    // No usable image: the site icon stands in again.
+    report(
+        &mut shell,
+        item,
+        Some(with_cover("3", true, "https://i.scdn.co/image/c")),
+    );
+    let last = asked.lock().unwrap()[2].ticket;
+    shell.handle(Command::MediaCoverFetched {
+        ticket: last,
+        rgba: None,
+    });
+    assert_eq!(player(&shell).unwrap().cover, None);
+}
+
+#[test]
+fn a_cover_that_failed_is_asked_again_on_a_later_report_a_bounded_number_of_times() {
+    let (mut shell, _engine, screen, item) = ready();
+    let asked = attach_cover_fetcher(&mut shell);
+    let snapshot = with_cover("1", true, "https://i.ytimg.com/vi/a/mqdefault.jpg");
+    report(&mut shell, item, Some(snapshot.clone()));
+    behind(&mut shell, &screen);
+    let first = asked.lock().unwrap()[0].ticket;
+    shell.handle(Command::MediaCoverFetched {
+        ticket: first,
+        rgba: None,
+    });
+    assert_eq!(player(&shell).unwrap().cover, None);
+    // A report right after the failure does not ask again: too soon.
+    report(&mut shell, item, Some(snapshot.clone()));
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    // Later reports, five seconds on, do: twice, then never.
+    let mut later = std::time::Instant::now();
+    for tries in 2..=3 {
+        later += zephium_core::media::COVER_RETRY_AFTER;
+        shell.request_media_cover(item, later);
+        let ticket = {
+            let asked = asked.lock().unwrap();
+            assert_eq!(asked.len(), tries, "retry {tries}");
+            assert_eq!(asked[tries - 1].address, asked[0].address);
+            asked[tries - 1].ticket
+        };
+        shell.handle(Command::MediaCoverFetched { ticket, rgba: None });
+    }
+    later += zephium_core::media::COVER_RETRY_AFTER * 10;
+    shell.request_media_cover(item, later);
+    assert_eq!(asked.lock().unwrap().len(), 3, "no fourth request");
+}
+
+#[test]
+fn a_retried_cover_that_decodes_replaces_the_site_icon() {
+    let (mut shell, _engine, screen, item) = ready();
+    let asked = attach_cover_fetcher(&mut shell);
+    report(
+        &mut shell,
+        item,
+        Some(with_cover(
+            "1",
+            true,
+            "https://i.ytimg.com/vi/a/mqdefault.jpg",
+        )),
+    );
+    behind(&mut shell, &screen);
+    let first = asked.lock().unwrap()[0].ticket;
+    shell.handle(Command::MediaCoverFetched {
+        ticket: first,
+        rgba: None,
+    });
+    assert_eq!(player(&shell).unwrap().cover, None);
+    shell.request_media_cover(
+        item,
+        std::time::Instant::now() + zephium_core::media::COVER_RETRY_AFTER,
+    );
+    let second = asked.lock().unwrap()[1].ticket;
+    shell.handle(Command::MediaCoverFetched {
+        ticket: second,
+        rgba: Some(cover_raster(7)),
+    });
+    assert_eq!(player(&shell).unwrap().cover.unwrap().len(), 21848);
+    shell.request_media_cover(
+        item,
+        std::time::Instant::now() + zephium_core::media::COVER_RETRY_AFTER * 10,
+    );
+    assert_eq!(
+        asked.lock().unwrap().len(),
+        2,
+        "a shown cover is not asked again"
+    );
+}
+
+#[test]
+fn a_page_without_artwork_asks_for_nothing() {
+    let (mut shell, _engine, screen, item) = ready();
+    let asked = attach_cover_fetcher(&mut shell);
+    report(&mut shell, item, Some(media("1", true)));
+    behind(&mut shell, &screen);
+    assert!(asked.lock().unwrap().is_empty());
+    assert_eq!(player(&shell).unwrap().cover, None);
+}
+
+#[test]
+fn a_configured_proxy_fetches_no_cover() {
+    let store = Arc::new(FakeStore::default());
+    store.settings.lock().unwrap().extend([
+        ("network.proxy".into(), "socks5".into()),
+        ("network.proxy-address".into(), "proxy.example:1080".into()),
+    ]);
+    let (mut shell, _engine, screen) = setup_with(store);
+    shell.handle(Command::Bootstrap);
+    let item = active_id(&screen);
+    navigate_and_commit(&mut shell, item, "https://www.music.example/");
+    let asked = attach_cover_fetcher(&mut shell);
+    report(
+        &mut shell,
+        item,
+        Some(with_cover("1", true, "https://i.scdn.co/image/a")),
+    );
+    behind(&mut shell, &screen);
+    assert!(asked.lock().unwrap().is_empty());
+    assert_eq!(player(&shell).unwrap().cover, None);
 }

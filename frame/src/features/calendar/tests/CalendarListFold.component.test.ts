@@ -51,7 +51,7 @@ vi.mock("$domain/calendar", async (importOriginal) => {
   };
 });
 
-import { calendarFold } from "$domain/calendar";
+import { remembered } from "$domain/remembered";
 import CalendarList from "../components/CalendarList.svelte";
 
 interface Box {
@@ -74,16 +74,14 @@ function expectSameRect(a: Box, b: Box): void {
 }
 
 beforeEach(() => {
-  localStorage.removeItem("zephium.calendar.accounts.v1");
-  calendarFold.collapsed.clear();
+  remembered.remove("zephium.calendar.accounts.v1");
 });
 
 afterEach(async () => {
   delete document.documentElement.dataset.theme;
   await applyLanguage("en");
   document.body.innerHTML = "";
-  localStorage.removeItem("zephium.calendar.accounts.v1");
-  calendarFold.collapsed.clear();
+  remembered.remove("zephium.calendar.accounts.v1");
 });
 
 describe("CalendarList fold and read-only lock", () => {

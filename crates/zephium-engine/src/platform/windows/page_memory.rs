@@ -51,14 +51,8 @@ pub(crate) fn sample_renderers(
     environment: &ICoreWebView2Environment,
     done: impl FnOnce(Vec<(u64, Vec<u32>)>) + 'static,
 ) -> bool {
-    if let Some(identity) = identity(environment) {
-        let exited = GPU_RESTARTING.with(|restarting| restarting.borrow().get(&identity).copied());
-        if let Some(exited) = exited {
-            if exited.elapsed() < GPU_RESTART_WAIT && !gpu_listed(environment) {
-                return false;
-            }
-            GPU_RESTARTING.with(|restarting| restarting.borrow_mut().remove(&identity));
-        }
+    if !frames_safe(environment) {
+        return false;
     }
     let Ok(environment) = environment.cast::<ICoreWebView2Environment13>() else {
         return false;
@@ -74,6 +68,22 @@ pub(crate) fn sample_renderers(
         }));
     // SAFETY: the environment's own UI thread; the handler owns its state.
     unsafe { environment.GetProcessExtendedInfos(&handler) }.is_ok()
+}
+
+/// Fork (T-837): whether `environment`'s processes may be asked for their
+/// frames now, which is not while its GPU process restarts. Shared with the
+/// Resources tool's process listing.
+pub(super) fn frames_safe(environment: &ICoreWebView2Environment) -> bool {
+    if let Some(identity) = identity(environment) {
+        let exited = GPU_RESTARTING.with(|restarting| restarting.borrow().get(&identity).copied());
+        if let Some(exited) = exited {
+            if exited.elapsed() < GPU_RESTART_WAIT && !gpu_listed(environment) {
+                return false;
+            }
+            GPU_RESTARTING.with(|restarting| restarting.borrow_mut().remove(&identity));
+        }
+    }
+    true
 }
 
 /// Notes that `core`'s environment lost its GPU process; it is not sampled
@@ -171,7 +181,7 @@ fn renderers(infos: &ICoreWebView2ProcessExtendedInfoCollection) -> Vec<(u64, Ve
 }
 
 /// The main frame a frame belongs to, by walking its parents.
-fn page_of(frame: ICoreWebView2FrameInfo) -> Option<u32> {
+pub(super) fn page_of(frame: ICoreWebView2FrameInfo) -> Option<u32> {
     let mut frame = frame.cast::<ICoreWebView2FrameInfo2>().ok()?;
     for _ in 0..FRAME_DEPTH_LIMIT {
         // SAFETY: a live frame info snapshot; no parent ends the walk.

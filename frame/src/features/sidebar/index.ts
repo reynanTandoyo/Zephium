@@ -1,3 +1,5 @@
+// Loaded on the first browser menu request, so it stays out of startup.
+export const loadChromeMenu = () => import("./components/ChromeMenu.svelte");
 export { default as Sidebar } from "./components/Sidebar.svelte";
 export { default as SidebarSearch } from "./components/SidebarSearch.svelte";
 export { default as ModeTabs } from "./components/ModeTabs.svelte";

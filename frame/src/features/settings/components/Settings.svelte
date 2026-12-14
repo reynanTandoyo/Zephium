@@ -17,6 +17,7 @@
   import Button from "$shared/ui/Button";
   const loaders = {
     appearance: () => import("./sections/AppearancePage.svelte"),
+    colours: () => import("./sections/ColoursPage.svelte"),
     general: () => import("./sections/GeneralPage.svelte"),
     tabs: () => import("./sections/TabsPage.svelte"),
     profiles: () => import("./sections/ProfilesPage.svelte"),
@@ -35,7 +36,14 @@
     sites: () => import("./sections/SitesPage.svelte"),
     mcp: () => import("./sections/ConnectionsPage.svelte"),
     mail: () => import("./sections/MailPage.svelte"),
+    "mail-general": () => import("./sections/MailGeneralPage.svelte"),
+    "mail-rules": () => import("./sections/MailRulesPage.svelte"),
+    "mail-contacts": () => import("./sections/MailContactsPage.svelte"),
+    "mail-encryption": () => import("./sections/MailEncryptionPage.svelte"),
     calendar: () => import("./sections/CalendarPage.svelte"),
+    "calendar-time": () => import("./sections/CalendarTimePage.svelte"),
+    "calendar-reminders": () => import("./sections/CalendarRemindersPage.svelte"),
+    "calendar-meetings": () => import("./sections/CalendarMeetingsPage.svelte"),
     performance: () => import("./sections/PerformancePage.svelte"),
     about: () => import("./sections/AboutPage.svelte"),
   };

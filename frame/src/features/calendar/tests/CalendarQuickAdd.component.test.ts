@@ -136,3 +136,88 @@ test("More options carries the text into the full editor, Escape closes (T-719)"
   expect(native.created).toHaveLength(0);
   screen.unmount();
 });
+
+test("Escape cancels the quick card even when focus left it (T-832)", async () => {
+  const { host, screen, column } = await mount();
+  await page.elementLocator(column).click({ position: { x: 20, y: 394 } });
+  await expect.element(card(screen)).toBeVisible();
+  expect(host.querySelector(".placeholder")).not.toBeNull();
+
+  (document.activeElement as HTMLElement | null)?.blur();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(card(screen)).not.toBeInTheDocument();
+  expect(host.querySelector(".placeholder")).toBeNull();
+  expect(native.created).toHaveLength(0);
+  screen.unmount();
+});
+
+test("Cancel closes the quick card (T-832)", async () => {
+  const { host, screen, column } = await mount();
+  await page.elementLocator(column).click({ position: { x: 20, y: 394 } });
+  await expect.element(card(screen)).toBeVisible();
+  expect(host.querySelector(".placeholder")).not.toBeNull();
+
+  const cancelBtn = screen.getByRole("button", { name: m.action_cancel() });
+  const saveBtn = screen.getByRole("button", { name: m.calendar_save() });
+  // Action row stays on one line (DEC-022).
+  expect(
+    Math.abs(
+      cancelBtn.element().getBoundingClientRect().top -
+        saveBtn.element().getBoundingClientRect().top,
+    ),
+  ).toBeLessThanOrEqual(2);
+
+  await cancelBtn.click();
+  await expect.element(card(screen)).not.toBeInTheDocument();
+  expect(host.querySelector(".placeholder")).toBeNull();
+  expect(native.created).toHaveLength(0);
+  screen.unmount();
+});
+
+test("Escape cancels a quick card opened by dragging across a time slot (T-832)", async () => {
+  const { host, screen, column } = await mount();
+  await vi.waitFor(() => expect(calendar.writableCalendars().length).toBeGreaterThan(0));
+  column.setPointerCapture = () => {};
+  const box = column.getBoundingClientRect();
+  const x = box.left + 20;
+  const startY = box.top + 384; // 08:00
+  const endY = box.top + 480; // 10:00
+
+  column.dispatchEvent(
+    new PointerEvent("pointerdown", {
+      bubbles: true,
+      button: 0,
+      pointerId: 1,
+      clientX: x,
+      clientY: startY,
+    }),
+  );
+  column.dispatchEvent(
+    new PointerEvent("pointermove", {
+      bubbles: true,
+      button: 0,
+      pointerId: 1,
+      clientX: x,
+      clientY: endY,
+    }),
+  );
+  column.dispatchEvent(
+    new PointerEvent("pointerup", {
+      bubbles: true,
+      button: 0,
+      pointerId: 1,
+      clientX: x,
+      clientY: endY,
+    }),
+  );
+
+  await expect.element(card(screen)).toBeVisible();
+  expect(host.querySelector(".placeholder")).not.toBeNull();
+
+  (document.activeElement as HTMLElement | null)?.blur();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(card(screen)).not.toBeInTheDocument();
+  expect(host.querySelector(".placeholder")).toBeNull();
+  expect(native.created).toHaveLength(0);
+  screen.unmount();
+});

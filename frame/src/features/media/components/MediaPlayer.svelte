@@ -10,6 +10,7 @@
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
   import FavIcon from "$shared/ui/FavIcon";
+  import MediaCover from "./MediaCover.svelte";
   import { favicons } from "$domain/favicons";
   import { mediaPlayer } from "$domain/media-player";
   import { tabs } from "$domain/tabs";
@@ -22,6 +23,8 @@
   const RING = 17.25;
 
   let player = $derived(mediaPlayer.view());
+  // The real cover, when native holds one; the site icon stands in otherwise.
+  let cover = $derived(mediaPlayer.cover());
   // Native sends the position as of each change; between changes it is
   // arithmetic, redrawn once a second only while something plays.
   let now = $state(performance.now());
@@ -94,12 +97,16 @@
           />{/if}
       </svg>
       <span class="media-disc-icon">
-        <FavIcon
-          image={favicons.image(player.icon)}
-          tone={favicons.tone(player.icon)}
-          size={18}
-          lit
-        />
+        {#if cover}
+          <MediaCover image={cover} size={24} round />
+        {:else}
+          <FavIcon
+            image={favicons.image(player.icon)}
+            tone={favicons.tone(player.icon)}
+            size={18}
+            lit
+          />
+        {/if}
       </span>
       <span class="media-disc-glyph">{@render playGlyph(player.playing, 14)}</span>
     </button>
@@ -119,7 +126,11 @@
     >
       <!-- The site's own colour, as an ambient glow behind the card. -->
       <span class="media-ambient" aria-hidden="true">
-        <FavIcon image={favicons.image(player.icon)} size={56} lit />
+        {#if cover}
+          <MediaCover image={cover} size={56} />
+        {:else}
+          <FavIcon image={favicons.image(player.icon)} size={56} lit />
+        {/if}
       </span>
       <!-- The title and artist have the card's whole width on lines of their
            own, above the controls: beside four buttons in a 220px sidebar
@@ -137,12 +148,16 @@
           title={m.media_show_tab({ title: player.title })}
           onclick={() => mediaPlayer.show()}
         >
-          <FavIcon
-            image={favicons.image(player.icon)}
-            tone={favicons.tone(player.icon)}
-            size={20}
-            lit
-          />
+          {#if cover}
+            <MediaCover image={cover} size={30} />
+          {:else}
+            <FavIcon
+              image={favicons.image(player.icon)}
+              tone={favicons.tone(player.icon)}
+              size={20}
+              lit
+            />
+          {/if}
         </button>
         <span class="media-spacer"></span>
         {#if player.can_previous}<button
@@ -284,6 +299,7 @@
     width: 30px;
     height: 30px;
     padding: 0;
+    overflow: hidden;
     border: 0;
     border-radius: var(--radius-inset);
     background: var(--color-fill);
