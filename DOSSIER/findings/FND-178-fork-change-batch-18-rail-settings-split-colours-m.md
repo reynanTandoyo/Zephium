@@ -12,6 +12,7 @@
 - history: 2026-12-14T01:28:36+01:00 reynan via reynan-claude: created
 - history: 2026-12-14T01:28:36+01:00 reynan via reynan-claude: approved
 - history: 2026-12-14T03:54:31+01:00 reynan via reynan-claude: changed — section Observation
+- history: 2026-12-14T04:46:40+01:00 reynan via reynan-claude: changed — section Observation
 
 ## Observation
 
@@ -25,6 +26,7 @@ Batch 18 (branch fix/batch18, 2026-12-13/14) edits these upstream files beyond t
 - Calendar (T-820, T-832): calendar provider google.rs and service oauth.rs (delete without conflict), QuickCreate Esc/Cancel.
 - PDF (T-819): global.css imports fork-only styles/tokens/pdf.css.
 - QA fixes (2026-12-14): T-933 engine host media.rs (origin guard, one log line per action) and windows automatic_pip.rs/mod.rs (script result); T-934 core media.rs and app shell media.rs (bounded cover retry), fork-only desktop favicon_probe/cover.rs; T-935/T-937 fork-only crates/zephium-cli-models (native.rs, diagnostics.rs, prompt and stream activity), upstream zephium-app diagnostics.rs (sink, 3 lines) and work-composition page_assist/agent.rs (empty event resets idle timer); T-936 core preferences.rs (ui.remembered key) and lib.rs, fork-only core remembered.rs and frame domain/remembered, with the rail, dock, mail and calendar fold stores and Mail ComposePane format moved off localStorage (frame localStorage is per-run, FND-179).
+- Retest fixes (2026-12-14): T-934 engine host/media.rs artwork() prefers the YouTube JPEG thumbnail, scripts/test-automatic-pip.mjs test, upstream desktop favicon_probe.rs gains fetch_request (Accept for covers); T-938 upstream desktop/build.rs links /STACK:8388608 on Windows MSVC, test in fork-only desktop/src/resources.rs.
 
 ## Evidence
 

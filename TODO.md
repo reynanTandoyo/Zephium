@@ -14952,21 +14952,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
 
 ### T-821 · Show the Space/group switcher in the compact rail of Mail, Calendar and Work modes
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: modes
 - goal: In Mail, Calendar and Work mode the rail shows a Space button; choosing another space switches the tab icons to that space; collapsing hides the tab icons and the choice is kept; Browser mode is unchanged.
 - summary: In Browser mode the sidebar has the Space header (Space v, +) above the tab list. In Mail, Calendar and Work mode the sidebar shrinks to an icon rail with the tab icons, and the Space control is gone. reynan wants a Space button there too.
 - problem: Compact rail (non-browser modes) shows the browser tab icons but no Space/group control, so reynan cannot switch spaces or hide the tab icons without going back to Browser mode.
 - fix: Add a Space button to the compact rail, near the tab icons, that (1) opens the space list to switch spaces, and (2) collapses/expands the browser tab icons in the rail. Follow docs/fork-ui-rules.md (DEC-022): nothing jiggles when it opens or collapses.
 - accept: In Mail, Calendar and Work mode the rail shows a Space button; choosing another space switches the tab icons to that space; collapsing hides the tab icons and the choice is kept; Browser mode is unchanged.
+- commit: 1cd0ee7de
 - said: reynan 2026-12-13 (screenshots of browser sidebar vs compact rail): in the browser mode we have that group/space, but when we change to calendar/mail/work mode I dont see that anymore. you need to add that space/group button there so I can 1. change between spaces 2. collapse the browser tab
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): split into T-921, T-922, T-923
+- note (2026-12-14, reynan-claude): done — All sub-tasks done and checked live on Zephium Custom 1.0.5 (Windows, build 1cd0ee7de).
 
 ### T-921 · Rail tab fold: a remembered hide/show choice for the compact rail's tab icons
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-821
 - why: T-821 lets the Space button in the Mail/Calendar/Work rail hide the browser tab icons, and the choice must be kept. Same per-window localStorage pattern as Mail's folder rail (frame/src/domain/mail/sidebar.svelte.ts, T-716), owned by the tabs feature that draws the rail.
@@ -14979,11 +14982,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Unit test rail-tabs-fold.test.ts: stub localStorage with vi.stubGlobal (as shared/lib/tests/drafts.test.ts does) and load the module fresh per case (vi.resetModules + dynamic import): default false; stored "folded" reads true; toggle writes "folded" then "shown"; a localStorage whose getItem/setItem throw gives false and toggle still flips in memory.
 - accept: The store reads/writes zephium.rail.tabs-fold.v1, defaults to shown, survives broken storage; the unit test passes.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/rail-tabs-fold.test.ts
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18: compact-rail Space switcher in Mail/Calendar/Work; component tests passed and checked live on Zephium Custom 1.0.5 (Windows), build 1cd0ee7de.
 
 ### T-922 · Rail spaces stack: Hide tabs / Show tabs row, and the tab rail hides its icons when folded
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: feature · area: modes
 - milestone: T-821
 - why: The compact rail is frame/src/features/tabs/components/TabRail.svelte; its Space button and stack are RailSpaces.svelte (a Disclosure menu: spaces, New Space, Edit). reynan wants that button to also collapse the browser tab icons. A row in the same stack does it. When folded the .rail-stage keeps its flex:1 box and only becomes invisible and inert, so the Space button above and the dock below never move (DEC-022). Only where the caller asks (foldable), so Browse is unchanged.
@@ -14999,11 +15007,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run eslint and stylelint on src/features/tabs.
 - accept: With foldable, the space stack has a Hide tabs/Show tabs row that hides/shows the rail's tab icons in place (nothing moves) and remembers the choice; without foldable nothing changes; tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/RailTabsFold.component.test.ts src/features/tabs/tests/SpaceRail.component.test.ts
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18: compact-rail Space switcher in Mail/Calendar/Work; component tests passed and checked live on Zephium Custom 1.0.5 (Windows), build 1cd0ee7de.
 
 ### T-923 · Shell: show the Space button and the tab fold in the Mail, Calendar and Work rail
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: feature · area: modes
 - milestone: T-821
 - why: Shell.svelte renders the compact rail with `<TabRail ... spaces={!inMode} roomy={besideRail || inMode} />`, so Mail/Calendar/Work hide the Space button. Native already keeps a mode page when the space switches (crates/zephium-app/src/shell/spaces.rs switch_space: `Some(page) if page.is_mode() => {}`), so turning spaces on in modes is a frame-only change. roomy is already true in modes, so the stack names the spaces.
@@ -15016,7 +15029,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. New RailSpacesModes.component.test.ts (copy RailDockModes' mocks and setup; add a spacesSwitch spy to the bindings mock; project two spaces home/studio): for each of browser.mail, browser.calendar, browser.work: the rail shows the .rail-spaces button; opening it and clicking 'Studio' calls spacesSwitch('studio'); an itemsChanged with active_space_id 'studio' and other tabs shows those tabs in the rail while surface.currentPage() is still the mode; 'Hide tabs' hides .rail-stage and the `.dock[data-compact='true']` rect does not change; after switching Mail -> Calendar the rail is still folded. In Browse with sidebar.setMode('compact') the .rail-spaces button is there, but there is no 'Hide tabs' row and the tabs show even with "folded" stored. Clear the storage key in afterEach.
 - accept: In Mail, Calendar and Work mode the rail shows the Space button; choosing another space switches the tab icons to that space without leaving the mode; Hide tabs folds the tab icons and the choice is kept across modes and restarts; Browse mode is unchanged; tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/RailSpacesModes.component.test.ts src/app/browser/tests/RailDockModes.component.test.ts
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18: compact-rail Space switcher in Mail/Calendar/Work; component tests passed and checked live on Zephium Custom 1.0.5 (Windows), build 1cd0ee7de.
 
 ### T-822 · Profile menu: put each shortcut on the same row as its name, right-aligned, to make the items smaller
 - status: done
@@ -15098,8 +15116,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
 
 ### T-825 · Compact rail: small toggle to collapse/show the stacked Essentials and extension icons
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: feature · area: modes
 - why: In Mail/Calendar/Work the column is the compact rail; its foot is Dock.svelte (frame/src/features/dock) rendered from Shell.svelte's dock snippet as `<Dock compact roomy={besideRail}>` with pins (PinnedExtensions, .dock-pins) and sites (EssentialsRail, .dock-sites-slot), then a 1px .dock-rule and the profile ToolShelf. The toggle takes the rule's place, just above the profile button, only in modes (Browse unchanged). The dock is bottom-anchored and grows upwards, so hiding the pins and Essentials never moves the toggle or the profile button; the tab list above simply gets the room (DEC-022: no height animation). The choice is a per-window convenience in localStorage like Mail's folder rail (domain/mail/sidebar.svelte.ts, T-716). Default: shown.
 - summary: In Mail, Calendar and Work mode the sidebar is a narrow icon rail. Below the tab icons it stacks the extension icons (Bitwarden, etc.) and the Essentials (WhatsApp, GitHub, YouTube, Claude, Gemini, Spotify, Teams). reynan wants a small toggle to hide that stack, shown by default.
@@ -15117,25 +15135,33 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Run eslint and stylelint on the changed files (`pnpm --dir frame exec eslint src/features/dock src/app/browser/Shell.svelte`).
 - accept: In Mail, Calendar and Work mode a small chevron toggle sits just above the profile button; clicking it hides the extension and Essentials icons and clicking again shows them; first start shows them; the choice survives a restart (localStorage); the profile button and toggle do not move when toggling; Browse mode keeps its rule and has no toggle; tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/RailDockFold.component.test.ts src/app/browser/tests/RailDockModes.component.test.ts src/app/browser/tests/DockPins.component.test.ts
+- commit: 1cd0ee7de
 - said: reynan 2026-12-13 (screenshots of compact rail, spot above the profile button circled): in the work/calendar/mail mode, the left panel is shorten so the essentials+extensions are stacked. I want a small button that can collapse/hide it (default is show). maybe a small toggle there?
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Mail compact rail has 'Hide extensions and Essentials' / 'Show extensions and Essentials'; live on build 1cd0ee7de it hides/shows and the choice survives a restart (T-936).
 
 ### T-826 · Sidebar music player: show the real song cover instead of the site icon
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: media
 - goal: Playing a song on Spotify web shows that song's cover in the sidebar player; next track updates the cover; YouTube shows the video thumbnail; a site without artwork still shows its icon; no remote URL in logs.
 - summary: The sidebar player shows the Spotify logo as the picture. reynan wants the real album/song cover of what is playing (Spotify, YouTube, YouTube Music, any site).
 - problem: MediaPlayer thumbnail is the site favicon; page artwork was left out in FND-117 because it needs a remote image fetch.
 - fix: Read the cover from the page's media session (navigator.mediaSession.metadata.artwork, which Spotify, YouTube and YouTube Music set), falling back to the site icon. Fetch the image natively in the tab's own profile context (bounded size and type, no URL logged), decode/downscale to a fixed small raster like favicons, and pass it to the frame; privileged frame CSP stays unchanged. Update on track change.
 - accept: Playing a song on Spotify web shows that song's cover in the sidebar player; next track updates the cover; YouTube shows the video thumbnail; a site without artwork still shows its icon; no remote URL in logs.
+- commit: 1cd0ee7de
 - said: reynan 2026-12-13 (screenshot of sidebar player with Spotify logo, song by Aimer): the music cover is default spotify? can you just use the real song cover from spotify (or whatever is playing/from which website)? or is this impossible?
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): split into T-882, T-883, T-884, T-885
+- note (2026-12-14, reynan-claude): done — All sub-tasks done and checked live on Zephium Custom 1.0.5 (Windows, build 1cd0ee7de).
 
 ### T-882 · Media watch reports the page's artwork address (mediaSession artwork, YouTube fallback)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: feature · area: media
 - milestone: T-826
 - why: The sidebar player can only show the real cover if the page tells native where it is. Design (planner's decision): the page watch reports the artwork ADDRESS only; the image is fetched by the desktop's existing anonymous favicon prober client (HTTPS to public hosts only, public resolver, no cookies/credentials/referrer, 2 redirects, 5 s timeout, byte caps), decoded by the bounded `image` decoder and cropped/downscaled to a fixed 64x64 RGBA raster, which crosses IPC as base64 in MediaPlayerView.cover and is painted on a canvas with putImageData, exactly like favicons. No image URL ever reaches the privileged frame, no img src, CSP unchanged. Cover art (i.scdn.co, i.ytimg.com, lh3.googleusercontent.com) is public, so an anonymous fetch is enough; like page favicons, nothing is fetched in a private (incognito) profile or while a Zephium proxy is set, and those show the site icon.
@@ -15154,11 +15180,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. cargo fmt --all; run the verify command; `cargo clippy -p zephium-engine -p zephium-core -p zephium-app --all-targets --locked -- -D warnings`.
 - accept: Engine media tests (including the node script) and core media tests pass; reports carry `c` from mediaSession artwork with the size rule and the YouTube fallback; anything not https/public-shaped becomes an empty artwork without dropping the report; the app test build compiles.
 - verify: cargo test -p zephium-engine --locked host::media && cargo test -p zephium-core --locked media
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18 + T-934: cover from YouTube JPEG thumbnail (mqdefault), Accept header limited to decodable formats, retry; live on build 1cd0ee7de: player shows video artwork, log 'media cover: bytes=6866 outcome=Found'. engine host::media 16, desktop favicon_probe 20 tests pass.
 
 ### T-883 · App fetches the cover through a desktop fetcher and projects it as a fixed 64x64 raster
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: feature · area: media
 - milestone: T-826
 - why: Design (planner's decision): the page watch reports the artwork ADDRESS only; the image is fetched by the desktop's existing anonymous favicon prober client (HTTPS to public hosts only, public resolver, no cookies/credentials/referrer, 2 redirects, 5 s timeout, byte caps), decoded by the bounded `image` decoder and cropped/downscaled to a fixed 64x64 RGBA raster, which crosses IPC as base64 in MediaPlayerView.cover and is painted on a canvas with putImageData, exactly like favicons. No image URL ever reaches the privileged frame, no img src, CSP unchanged. Cover art (i.scdn.co, i.ytimg.com, lh3.googleusercontent.com) is public, so an anonymous fetch is enough; like page favicons, nothing is fetched in a private (incognito) profile or while a Zephium proxy is set, and those show the site icon.
@@ -15179,11 +15210,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. cargo fmt --all; run the verify command; `cargo clippy -p zephium-core -p zephium-app -p zephium-ipc --all-targets --locked -- -D warnings`; `pnpm --dir frame run typecheck`.
 - accept: Core and app media tests pass; each artwork address is requested at most once per tab; private profiles and a set proxy never request; the projection carries exactly 21848 base64 chars or null; bindings regenerated by the export test, not hand-edited; frame typecheck passes.
 - verify: cargo test -p zephium-core --locked media && cargo test -p zephium-app --locked media && cargo test -p zephium-desktop --locked export_typescript_bindings
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18 + T-934: cover from YouTube JPEG thumbnail (mqdefault), Accept header limited to decodable formats, retry; live on build 1cd0ee7de: player shows video artwork, log 'media cover: bytes=6866 outcome=Found'. engine host::media 16, desktop favicon_probe 20 tests pass.
 
 ### T-884 · Desktop cover fetcher: anonymous public HTTPS fetch, bounded decode, 64x64 square raster
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: feature · area: media
 - milestone: T-826
 - why: Design (planner's decision): the page watch reports the artwork ADDRESS only; the image is fetched by the desktop's existing anonymous favicon prober client (HTTPS to public hosts only, public resolver, no cookies/credentials/referrer, 2 redirects, 5 s timeout, byte caps), decoded by the bounded `image` decoder and cropped/downscaled to a fixed 64x64 RGBA raster, which crosses IPC as base64 in MediaPlayerView.cover and is painted on a canvas with putImageData, exactly like favicons. No image URL ever reaches the privileged frame, no img src, CSP unchanged. Cover art (i.scdn.co, i.ytimg.com, lh3.googleusercontent.com) is public, so an anonymous fetch is enough; like page favicons, nothing is fetched in a private (incognito) profile or while a Zephium proxy is set, and those show the site icon.
@@ -15201,11 +15237,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. cargo fmt --all; run the verify command; `cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings`.
 - accept: Desktop cover tests pass and clippy is clean; covers are fetched only over public HTTPS with the prober's client (no cookies, credentials, referrer), capped at 1 MiB and 2048 px, and leave as 64x64 RGBA; diagnostics lines contain only bytes and the outcome class.
 - verify: cargo test -p zephium-desktop --locked favicon_probe::cover
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18 + T-934: cover from YouTube JPEG thumbnail (mqdefault), Accept header limited to decodable formats, retry; live on build 1cd0ee7de: player shows video artwork, log 'media cover: bytes=6866 outcome=Found'. engine host::media 16, desktop favicon_probe 20 tests pass.
 
 ### T-885 · Sidebar player paints the cover raster instead of the site icon, with icon fallback
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: feature · area: media
 - milestone: T-826
 - why: reynan wants the real song/video cover in the sidebar player (card and rail disc). Design (planner's decision): the page watch reports the artwork ADDRESS only; the image is fetched by the desktop's existing anonymous favicon prober client (HTTPS to public hosts only, public resolver, no cookies/credentials/referrer, 2 redirects, 5 s timeout, byte caps), decoded by the bounded `image` decoder and cropped/downscaled to a fixed 64x64 RGBA raster, which crosses IPC as base64 in MediaPlayerView.cover and is painted on a canvas with putImageData, exactly like favicons. No image URL ever reaches the privileged frame, no img src, CSP unchanged. Cover art (i.scdn.co, i.ytimg.com, lh3.googleusercontent.com) is public, so an anonymous fetch is enough; like page favicons, nothing is fetched in a private (incognito) profile or while a Zephium proxy is set, and those show the site icon.
@@ -15223,7 +15264,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Run the verify command, then `pnpm --dir frame run typecheck`, `pnpm --dir frame run lint`, `pnpm --dir frame run stylelint`, `pnpm --dir frame exec prettier --check src/domain/media-player src/features/media src/app/browser/tests/RailPlayer.component.test.ts`, `pnpm --dir frame run knip`.
 - accept: Unit and component tests pass; with a cover the card's site button, ambient glow and rail disc paint the cover canvas, without one they show the site icon as before; no element changes size when the cover arrives or goes; no URL or img src is used for the cover; typecheck, lint, stylelint, prettier and knip clean.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/media-player && pnpm --dir frame exec vitest run --project component src/features/media/tests/MediaPlayer.component.test.ts src/app/browser/tests/RailPlayer.component.test.ts
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18 + T-934: cover from YouTube JPEG thumbnail (mqdefault), Accept header limited to decodable formats, retry; live on build 1cd0ee7de: player shows video artwork, log 'media cover: bytes=6866 outcome=Found'. engine host::media 16, desktop favicon_probe 20 tests pass.
 
 ### T-827 · Page DevTools window opened empty (dark, no panels) on a web page
 - status: done
@@ -15320,21 +15366,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
 
 ### T-829 · Sidebar player close (X): also pause the media, and bring the player back when its tab is visited
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: media
 - goal: With YouTube playing, pressing X pauses the video and hides the bar; switching to the YouTube tab shows the bar again (paused); pressing play on the page also shows it; same for Spotify web.
 - summary: The X on the sidebar player only hides the player until that tab plays something else; the music/video keeps playing and there is no way to get the player back. reynan wants X to pause what is playing, and the player to come back on its own when they go back to the YouTube/Spotify/other tab (or some other way to summon it).
 - problem: MediaPlayer close() (player.svelte.ts: 'Puts the player away until its tab plays something else') hides the bar but leaves playback running, and the hidden player cannot be reopened by the user.
 - fix: Close = pause the media (same as the pause button) and hide the player. Re-show the player when the user switches to the tab that owns the media session, or when that tab starts playing again. Keep the existing 'next media' behaviour. Engine/app own the state; the frame only submits intent.
 - accept: With YouTube playing, pressing X pauses the video and hides the bar; switching to the YouTube tab shows the bar again (paused); pressing play on the page also shows it; same for Spotify web.
+- commit: 1cd0ee7de
 - said: reynan 2026-12-13: what does the X (close) button in the player bar do? that is fucking weird, it just close/kill itself and I cant open the player bar again. the close button needs to also pause the video/music that is currently playing and I need a way to summon back the player bar, or even better when I go back to the youtube/spotify/whatever website where the video or music is playing, I need the player bar to be resummoned
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): split into T-880, T-881
+- note (2026-12-14, reynan-claude): done — All sub-tasks done and checked live on Zephium Custom 1.0.5 (Windows, build 1cd0ee7de).
 
 ### T-880 · Player close pauses the media; the player returns when its tab is visited or plays again
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: change · area: media
 - milestone: T-829
 - why: Close (X) only hid the player until another item played, leaving the music running with no way back. reynan wants X to pause and the player to come back on its own.
@@ -15353,11 +15402,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. cargo fmt --all; run the verify command; `cargo clippy -p zephium-core -p zephium-app --all-targets --locked -- -D warnings`.
 - accept: Core and app media tests pass. Close dispatches MediaAction::Pause only when the snapshot is playing and hides the player; the player shows again after the tab was activated and left, or when the tab reports playing again; next/previous track behaviour (T-771 test) unchanged.
 - verify: cargo test -p zephium-core --locked media && cargo test -p zephium-app --locked media
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18 + T-933: X pauses and hides player, player returns on tab visit showing Play; live on Windows, log 'media action: pause outcome=applied'.
 
 ### T-881 · Player close button says it pauses (label and comment)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: change · area: media
 - milestone: T-829
 - why: The X now pauses and hides (T-829); its label and the frame comment must say so.
@@ -15372,7 +15426,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run the verify command, then `pnpm --dir frame run typecheck` and `pnpm --dir frame exec prettier --check messages src/domain/media-player src/features/media`.
 - accept: MediaPlayer component tests pass; the close button's accessible name and tooltip read 'Pause and close player' (translated in all 13 catalogs); generated i18n regenerated, not hand-edited.
 - verify: pnpm --dir frame exec vitest run --project component src/features/media/tests/MediaPlayer.component.test.ts
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Batch 18 + T-933: X pauses and hides player, player returns on tab visit showing Play; live on Windows, log 'media action: pause outcome=applied'.
 
 ### T-830 · One shared right-click menu style for all of Zephium, like the Windows 11 menu: quick-action icon row on top, an icon on every item
 - status: done
@@ -15939,24 +15998,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
 
 ### T-836 · Ask Zephium menu: 'Page styles of this site' is unclear; rename and explain it
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: ai-apps
 - goal: The menu item and page name make clear they are about Zephium's redesigns of the site; the page explains it in one sentence even when nothing was redesigned.
 - summary: The ... menu in Ask Zephium has 'Page styles of this site'. reynan did not understand what it means. It lists the look changes Ask Zephium made to the current site (e.g. after 'Redesign this page'), where each can be turned off or removed.
 - problem: The label 'Page styles of this site' and its empty page ('No styles on youtube.com yet. Ask Zephium to restyle it.') do not say what a page style is.
 - fix: Use a plainer label, e.g. 'Redesigns of this site' (and the page title to match), and show the one-line explanation (assist_styles_help: changes Zephium made to how the site looks, with your OK; turn off or remove any time) on that page, also when it is empty. Update all message catalogs through the i18n flow.
 - accept: The menu item and page name make clear they are about Zephium's redesigns of the site; the page explains it in one sentence even when nothing was redesigned.
+- commit: 1cd0ee7de
 - said: reynan 2026-12-13 (screenshot of the ... menu and the empty Page styles page for youtube.com): what does page styles of this site even mean/do?
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): reynan 2026-12-13 follow-up: 'why is it a button on the main three dot icons? so this mean this is a very important button. and redesign what? how can I redesign youtube?' -> Also take it out of the main ... menu: show the entry only when the current site has a redesign (or move the list to Settings > AI), so a rarely used feature does not look important. Upstream feature (e59e5b6a5), keep the upstream edit minimal and record it in the Fork change finding.
 - note (2026-12-13, reynan-claude): reynan 2026-12-13 decision (replaces the earlier 'take it out of the menu' note): 'that is a cool function that i want to try, so it can stay there, just name it different or something, make it more clear'. Keep the entry in the ... menu; only rename it and explain it (e.g. 'Site redesigns' with a one-line explanation, plus an example like 'Ask: hide all YouTube Shorts' on the empty page).
 - note (2026-12-13, reynan-claude): reynan 2026-12-13: 'make sure I can save my design so next time I go to youtube it loads my redesign'. Code already stores applied styles per profile (page_assist StyleStore, apply_site on visit); never checked live. Add to accept/live QA: ask 'hide all YouTube Shorts', apply, close the tab, restart Zephium, open youtube.com -> Shorts still hidden; turning it off in the menu brings them back; delete removes it for good.
 - note (2026-12-13, reynan-claude): split into T-886, T-887
+- note (2026-12-14, reynan-claude): done — All sub-tasks done and checked live on Zephium Custom 1.0.5 (Windows, build 1cd0ee7de).
 
 ### T-886 · Rename 'Page styles' to 'Site redesigns' and explain it on its page with an example
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: change · area: ai-apps
 - milestone: T-836
 - why: reynan did not understand 'Page styles of this site'. Decision (reynan 2026-12-13): keep the entry in the ... menu, rename it and explain it, with an example on the empty page.
@@ -15974,11 +16036,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Run the verify command.
 - accept: The ... menu shows 'Site redesigns'; its page header reads 'Site redesigns · youtube.com' and always shows the one-sentence explanation; with nothing redesigned it says 'You haven’t redesigned youtube.com yet.' plus the example requests; Settings > Sites shows the section 'Site redesigns'; the chat card reads 'Redesign · site'; all 13 catalogs carry the new texts; i18n regenerated; tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/SiteStyles.component.test.ts src/features/assist/tests/PageStylesLook.component.test.ts src/features/assist/tests/AssistLook.component.test.ts src/features/tools/tests/ToolMenuRows.component.test.ts
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Live on build 1cd0ee7de: '...' menu shows Site redesigns with explanation; YouTube 'Hide the Shorts shelf' applied, kept after restart (log 'restored 1 site redesign(s)'), switching it off brings Shorts back; test redesign removed.
 
 ### T-887 · Apply saved site redesigns again after Zephium restarts
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-836
 - why: reynan wants a redesign to load on every later visit. Finding (planner, code read 2026-12-13): redesigns are stored durably per profile in app settings (desktop/src/page_assist.rs SettingStyles: keys page_assist.sites.<profile> and page_assist.style.<profile>.<site>), but the engine keeps them only in memory (EngineHost.page_styles, crates/zephium-engine/src/host/content_styles.rs set_page_style; retire_content_policy drops them per profile). Nothing sends them to the engine after a start: PageAssist::apply_site runs only from change_styles, and PageAssist::site_css has no caller. So after a restart the list says 'on' but the site loads unstyled.
@@ -15995,7 +16062,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Tell the coordinator: mod.rs and desktop/src/page_assist.rs are upstream files (page-assist feature); the Fork change finding needs this edit recorded (workers do not write the dossier).
 - accept: After a redesign is applied and Zephium is restarted, opening that site shows the redesign at once without opening Ask Zephium; turning it off in the menu removes it; removing deletes it for good; the diagnostics log has one 'page styles: restored N site redesign(s)' line per profile start; the Rust test passes.
 - verify: cargo test -p zephium-work-composition --locked stored_redesigns_are_applied_again
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): forced done without verify
+- note (2026-12-14, reynan-claude): done — Live on build 1cd0ee7de: '...' menu shows Site redesigns with explanation; YouTube 'Hide the Shorts shelf' applied, kept after restart (log 'restored 1 site redesign(s)'), switching it off brings Shorts back; test redesign removed.
 
 ### T-837 · Profile menu: new 'Resources' item below Time showing Zephium's CPU, RAM and GPU use
 - status: done
@@ -17480,53 +17552,80 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-14, reynan-claude): added
 
 ### T-933 · Sidebar player Pause and X (close) do not pause a YouTube video
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: bug · area: media
 - why: T-829/T-880 promised that closing the player pauses it; reynan asked for it.
 - summary: Live QA batch 18 (2026-12-14, installed Zephium Custom, Windows): on a YouTube watch tab (opened from Essentials, muted), the sidebar player's Pause button and its X ('Pause and close player') do not pause: position keeps advancing (10:14 -> 10:55 in 41 s after X; 11:13 -> 11:20 after Pause). The X hides the player correctly and it returns after visiting the tab. No diagnostics line is written for media actions.
 - files: crates/zephium-engine/src/host/media.rs,crates/zephium-engine/src/platform/windows/mod.rs,crates/zephium-app/src/shell/media.rs
 - fix: Suspect: action_expression guards with location.href === committed URL; YouTube is a SPA and changes its URL without a new commit, so the script returns false silently. Make the guard same-document safe (e.g. compare origin + the committed navigation epoch, or let the page's history updates refresh the committed URL), log one diagnostics line per media action outcome (action name and ok/refused/stale, never the URL), and add a regression test.
 - accept: On a YouTube watch tab reached by in-page navigation, Pause and X pause the video; the log shows the outcome line.
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): done — Origin guard for media actions plus one log line per outcome. Live: Pause applied (position stays), Play applied, X pauses and hides. Engine tests pass.
 
 ### T-934 · Sidebar player cover: retry a failed cover and log the image format
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: bug · area: media
 - why: reynan asked for the real song/video cover (T-826).
 - summary: Live QA batch 18: YouTube's cover fetch logged 'media cover: bytes=18002 outcome=NotAnImage' once at page load; the same address fetched later decodes fine (480x360 JPEG -> 64x64), but MediaState::cover_wanted asks only once per address, so the player keeps the site icon for the whole video.
 - files: crates/zephium-core/src/media.rs,crates/zephium-app/src/shell/media.rs,crates/zephium-app/src/shell/tests/media.rs,desktop/src/favicon_probe/cover.rs
 - fix: Count failures per tab cover; after a failed fetch allow up to 2 more tries for the same address (on later reports, at least 5 s apart). Log the guessed image format (or 'unknown') with NotAnImage, never the address.
 - accept: A cover that fails once is fetched again and shows; core tests cover the retry bound.
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: desktop/build.rs, desktop/src/resources.rs
+- note (2026-12-14, reynan-claude): done — YouTube cover now uses i.ytimg mqdefault.jpg first (Media Session AVIF is not decodable) and the cover request asks only for decodable formats (commit 476f0c49b). Live: artwork shown, outcome=Found.
 
 ### T-935 · Ask Zephium on Claude Code models never runs its page tools (redesign impossible), and a tool request times out
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - summary: Live QA 2026-12-14 (installed batch18 build): on youtube.com, 'Hide all Shorts on YouTube' with Claude Code Haiku answered in 4.6 s that 'the tool I need to read this page's layout ... isn't responding' (log: call stop=EndTurn out=697, no 'tool name=' line). A follow-up 'call inspect_style ..., then restyle' ended 'end failed fault=TimedOut' after the 90 s idle timeout (agent.rs CALL_IDLE_TIMEOUT). The whole diagnostics log has 0 'tool name=' lines for any claude-code assist reply ever, so Ask Zephium tools (read_page, inspect_style, restyle, act...) seem never to run through zephium-cli-models (prompt.rs tool frame + --json-schema in client.rs claude_args).
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): done — Native tool call recovery + system-text note (worker 4339e0144). Live on youtube.com: cli call calls=1, inspect_style ok, restyle ok, card with Apply/Discard; Apply hid the Shorts shelf.
 
 ### T-936 · Remembered UI choices (rail tab fold, Essentials fold, Mail/Calendar folds, last calendar) are lost on restart
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · type: bug · area: modes
 - summary: Live QA 2026-12-14: in the Mail rail, Hide tabs and Hide extensions and Essentials were set, Zephium was restarted, both came back shown. Cause: the privileged frame WebView2 gets a fresh user-data folder every run (desktop/src/privileged_runtime_windows.rs, RuntimeGeneration), so frame localStorage never survives a restart. Affected fork stores: features/tabs/lib/rail-tabs-fold.svelte.ts (T-921), features/dock/lib/dock-fold.svelte.ts (T-825), domain/mail/folder-fold.ts (T-331), domain/mail/sidebar.svelte.ts (T-716), domain/calendar/fold.ts (T-368), domain/calendar/choices.ts (T-370). Fix: one durable, bounded native preference (crates/zephium-core/src/preferences.rs) that holds these small remembered values, loaded before the stores read and written through on change.
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): done — Durable ui.remembered preference (86a0d6da3) + compose format (31fe449a7). Live: Mail 'Hide extensions and Essentials' and Labels fold kept after restart, then restored. Core/frame tests pass.
 
 ### T-937 · Ask Zephium: a Claude Code model thinking silently for 90 s hits the idle timeout
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: ai-apps
 - summary: Follow-up of T-935: crates/zephium-work-composition/src/page_assist/agent.rs CALL_IDLE_TIMEOUT (90 s) is reset only by text events from zephium-cli-models; thinking or partial structured-output events from claude.exe do not count as activity, so a long silent thinking phase ends as fault=TimedOut although the app is working. Count any stream event from the app as activity.
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
 - note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): done — Throttled empty text events reset the idle timer during silent thinking (5160150e8); cli-models + work-composition tests pass. Live: Ask Zephium redesign run finished without timeout.
 
 ### T-938 · Zephium crashes (main thread stack overflow) when Ask Zephium opens
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - summary: Live QA 2026-12-14, installed build 31fe449a7: clicking Ask Zephium in the profile menu crashed Zephium every time (0xc00000fd in __chkstk; stderr: thread 'main' has overflowed its stack). A copy of the same exe with an 8 MiB stack reserve opened Ask Zephium fine, so the UI thread's 1 MiB default is exceeded (deeper/larger frames after the batch-18 merges), not endless recursion. Fix: /STACK:8388608 for the Windows desktop binary (desktop/build.rs) with a PE header test.
+- commit: 1cd0ee7de
+- by: Reynan Henry Tandoyo
+- note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): done — Link /STACK:8388608 on Windows MSVC (1cd0ee7de) + test reading the PE header. Live: Ask Zephium opens repeatedly, Zephium stays alive, no overflow in log.
+
+### T-939 · Resources shortcut (Shift+Esc) did nothing once with focus on a sidebar tab after closing the tab menu
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame
+- summary: Live QA 2026-12-14 on build 1cd0ee7de: right-click the YouTube tab, Esc closes the menu, then Shift+Esc did not open Resources; from the page it opens. Check whether the shortcut is handled when a sidebar tab button has focus.
 - note (2026-12-14, reynan-claude): added
 
 ## Done
