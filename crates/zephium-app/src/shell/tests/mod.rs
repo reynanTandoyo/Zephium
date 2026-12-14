@@ -375,6 +375,7 @@ pub(crate) struct FakeEngine {
     fills_window_for_fullscreen: std::sync::atomic::AtomicBool,
     fullscreen_exits: Mutex<Vec<ItemId>>,
     layout_regions: Mutex<Vec<Option<Rect>>>,
+    layout_actives: Mutex<Vec<Option<ItemId>>>,
     tab_preview_completions: Mutex<Vec<HeldTabPreview>>,
     site_permission_reply: Mutex<Option<Option<Vec<zephium_core::permissions::SitePermission>>>>,
     /// Fork (T-785): snapshot reads wait, as the native read answers later.
@@ -768,6 +769,7 @@ impl Engine for FakeEngine {
     ) -> NativeDispatch {
         let admission = self.native_admission();
         if admission == NativeDispatch::Scheduled {
+            self.log(format!("extension-actions {profile} {tab}"));
             self.extension_action_requests
                 .lock()
                 .unwrap()
@@ -934,8 +936,10 @@ impl Engine for FakeEngine {
         window: WindowId,
         tree: Option<Pane>,
         region: Option<Rect>,
+        active: Option<ItemId>,
     ) -> NativeDispatch {
         self.layout_regions.lock().unwrap().push(region);
+        self.layout_actives.lock().unwrap().push(active);
         let ids: Vec<String> = match (tree, region) {
             (Some(t), Some(_)) => t.tabs().iter().map(|id| id.to_string()).collect(),
             _ => Vec::new(),
