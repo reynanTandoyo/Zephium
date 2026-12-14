@@ -11,7 +11,13 @@
   import Disclosure from "$shared/ui/Disclosure";
   import Icon from "$shared/ui/Icon";
   import ProfileAvatar from "$shared/ui/ProfileAvatar";
-  import { ASK_TOOL, RECORD_TOOLS, SHELF_TOOLS, toolPresentation } from "../lib/dock-tools";
+  import {
+    ASK_TOOL,
+    RECORD_TOOLS,
+    RESOURCES_TOOL,
+    SHELF_TOOLS,
+    toolPresentation,
+  } from "../lib/dock-tools";
   import NoticePip from "./NoticePip.svelte";
   import { keymap } from "$domain/keymap";
   import { acceleratorKeys } from "$shared/lib/accelerator";
@@ -43,6 +49,7 @@
   const shelf = $derived<ToolKind[]>([
     ...(preferences.aiEnabled() && !privately ? [ASK_TOOL] : []),
     ...SHELF_TOOLS.filter((kind) => preferences.enabled(kind)),
+    RESOURCES_TOOL,
   ]);
   const groups = $derived([shelf, RECORD_TOOLS].filter((group) => group.length > 0));
   // Rows settle in nearest the case first, so each counts from the bottom:

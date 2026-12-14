@@ -61,6 +61,8 @@ mod page_permissions;
 pub(crate) mod page_reader;
 mod permits;
 mod popup_sites;
+// Fork (T-837): process owners for the Resources tool.
+mod process_use;
 mod profiles;
 mod resources;
 #[cfg(any(target_os = "macos", target_os = "windows"))]

@@ -18,6 +18,7 @@ export type BrowserPage =
   | "tasks"
   | "notes"
   | "time"
+  | "resources"
   | "ask"
   | "source"
   | "pdf";
@@ -38,6 +39,7 @@ export const toolPage = () =>
   page === "tasks" ||
   page === "notes" ||
   page === "time" ||
+  page === "resources" ||
   page === "history" ||
   page === "downloads" ||
   page === "ask";
@@ -72,6 +74,7 @@ async function initialize(epoch: number) {
               destination === "tasks" ||
               destination === "notes" ||
               destination === "time" ||
+              destination === "resources" ||
               destination === "ask" ||
               destination === "source" ||
               destination === "pdf"

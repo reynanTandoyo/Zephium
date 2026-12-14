@@ -56,6 +56,7 @@
   import { loadCalendarPage } from "$features/calendar";
   import { loadMailPage } from "$features/mail";
   import { loadFocusCover, loadTimePage } from "$features/time";
+  import { loadResourcesPage } from "$features/resources";
   import { focus } from "$domain/time";
   import { loadNewTabSearch } from "$features/search";
   import { loadNewTab } from "$features/newtab";
@@ -870,6 +871,14 @@
                     retryLabel={m.surface_retry()}
                     >{#snippet children(View)}<View />{/snippet}</LazyView
                   >{/key}
+              {:else if browserPage.currentPage() === "resources"}
+                <LazyView
+                  loader={loadResourcesPage}
+                  loadingLabel={m.surface_loading()}
+                  failureLabel={m.surface_render_failed()}
+                  retryLabel={m.surface_retry()}
+                  >{#snippet children(View)}<View />{/snippet}</LazyView
+                >
               {:else if browserPage.currentPage() === "ask"}
                 {#key tabs.profile()?.id}<LazyView
                     loader={loadAssistPage}

@@ -319,7 +319,14 @@ impl Accelerator {
                 self.key,
                 Key::Left | Key::Right | Key::Home | Key::Letter(b'D')
             );
-        if !self.has_primary(platform) && !function && !alt_browser_key {
+        // Fork (T-837): Shift+Esc is the task manager key of other browsers on
+        // Windows (Resources). Ctrl+Shift+Esc stays reserved for the system.
+        let task_manager_key = platform == Platform::Other
+            && self.shift
+            && !self.ctrl
+            && !self.alt
+            && self.key == Key::Escape;
+        if !self.has_primary(platform) && !function && !alt_browser_key && !task_manager_key {
             return Err(AcceleratorError::Unbindable);
         }
         // Ctrl+Alt is AltGr on many Windows and Linux layouts: it types text.
@@ -474,6 +481,11 @@ mod tests {
         assert_eq!(parse("F6", other).bindable(other), Ok(()));
         assert_eq!(parse("Alt+Left", other).bindable(other), Ok(()));
         assert_eq!(parse("Alt+Home", other).bindable(other), Ok(()));
+        assert_eq!(parse("Shift+Escape", other).bindable(other), Ok(()));
+        assert_eq!(
+            parse("Shift+Escape", mac).bindable(mac),
+            Err(AcceleratorError::Unbindable)
+        );
         assert_eq!(parse("Alt+D", other).bindable(other), Ok(()));
         assert_eq!(
             parse("Alt+D", mac).bindable(mac),

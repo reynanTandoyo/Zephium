@@ -144,6 +144,8 @@ pub fn classify_command(id: &str) -> Option<CommandRisk> {
         | "browser.tasks"
         | "browser.notes"
         | "browser.time"
+        | "browser.resources"
+        | "tool.resources"
         | "tool.bookmarks"
         | "tool.notes"
         | "tool.ai"
@@ -592,6 +594,17 @@ pub const REGISTRY: &[CommandSpec] = &[
         split("CmdOrCtrl+Shift+U", "Ctrl+Shift+F"),
         Group::Window,
     ),
+    // Fork (T-837): Zephium's own CPU, memory and GPU use. Shift+Esc is the
+    // task manager key of other browsers on Windows; macOS has no default key.
+    command(
+        "tool.resources",
+        "Resources",
+        Keys {
+            mac: None,
+            other: Some("Shift+Escape"),
+        },
+        Group::Window,
+    ),
     command(
         "tool.history",
         "History",
@@ -614,6 +627,12 @@ pub const REGISTRY: &[CommandSpec] = &[
     command("browser.tasks", "Show All Tasks", Keys::NONE, Group::Window),
     command("browser.notes", "Show All Notes", Keys::NONE, Group::Window),
     command("browser.time", "Show Time", Keys::NONE, Group::Window),
+    command(
+        "browser.resources",
+        "Show Resources",
+        Keys::NONE,
+        Group::Window,
+    ),
     command(
         "settings.shortcuts",
         "Keyboard Shortcuts",
@@ -1054,6 +1073,35 @@ mod tests {
         let page = get("browser.history").expect("history page command");
         assert_eq!(page.keys.on(Platform::Mac), Some("CmdOrCtrl+Shift+Y"));
         assert_eq!(page.keys.on(Platform::Other), Some("Ctrl+Shift+H"));
+    }
+
+    #[test]
+    fn resources_is_a_read_only_tool_with_shift_escape_on_windows_only() {
+        for id in ["tool.resources", "browser.resources"] {
+            assert!(get(id).is_some(), "{id} is registered");
+            assert_eq!(classify_command(id), Some(CommandRisk::Read));
+            assert_eq!(feature_of(id), None);
+        }
+        let tool = get("tool.resources").expect("resources command");
+        assert_eq!(tool.keys.on(Platform::Other), Some("Shift+Escape"));
+        assert_eq!(tool.keys.on(Platform::Mac), None);
+        let resolved = resolve_on(&HashMap::new(), Platform::Other);
+        assert_eq!(
+            validate_binding_on(
+                &resolved,
+                "tool.resources",
+                Some("Shift+Escape"),
+                Platform::Other
+            ),
+            Ok(Some("Shift+Escape".to_string()))
+        );
+        assert!(resolve_on(&HashMap::new(), Platform::Mac)
+            .iter()
+            .any(|c| c.id == "tool.resources" && c.accelerator.is_none()));
+        assert_eq!(
+            get("browser.resources").and_then(|c| c.default_accelerator()),
+            None
+        );
     }
 
     #[test]

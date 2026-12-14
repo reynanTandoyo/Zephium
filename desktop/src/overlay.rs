@@ -960,6 +960,7 @@ fn destination(tool: ToolKind) -> &'static str {
         ToolKind::Bookmarks => "tool.bookmarks",
         ToolKind::Ai => "tool.ai",
         ToolKind::Time => "browser.time",
+        ToolKind::Resources => "browser.resources",
     }
 }
 pub fn update_context(app: &tauri::AppHandle, context: &PanelOwner) {

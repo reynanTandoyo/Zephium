@@ -963,6 +963,12 @@ export const commands = {
 	text: string,
 	truncated: boolean,
 } | null>("pdf_extract_text", { documentId }),
+	resourcesSample: () => __TAURI_INVOKE<ResourcesResponse>("resources_sample"),
+	/**
+	 *  Ends the measuring: the sampler is dropped, which closes its counter
+	 *  query and forgets the processor times.
+	 */
+	resourcesStop: () => __TAURI_INVOKE<void>("resources_stop"),
 	profilesDelete: (profile: string) => __TAURI_INVOKE<OperationAdmission>("profiles_delete", { profile }),
 	profilesGet: () => typedError<{
 	current: string | null,
@@ -4637,6 +4643,25 @@ export type ResourceDraft_Serialize = {
 
 export type ResourceError = "invalid" | "not_found" | "conflict" | "capacity" | "unavailable" | "outcome_unknown";
 
+export type ResourceGroupKind =
+/**  Zephium's own process. */
+"app" |
+/**  The window's own web views: sidebar, Mail, Calendar. */
+"interface" |
+/**  The web engine's browser processes. */
+"browser" | "gpu" | "utility" |
+/**  Renderers that host no tab: extensions and background pages. */
+"background" | "tab";
+
+export type ResourceGroupView = {
+	kind: ResourceGroupKind,
+	/**  Set for `Tab` groups. */
+	tab_id: string | null,
+	title: string | null,
+	processes: number,
+	usage: ResourceUse,
+};
+
 export type ResourceId = string;
 
 export type ResourceIntent = ResourceIntent_Serialize | ResourceIntent_Deserialize;
@@ -4735,6 +4760,29 @@ export type ResourceSummary = {
 	context: TaskContext | null,
 	sort_key: string | null,
 	work: string | null,
+};
+
+/**
+ *  What a process, or a group of them, uses. `None` means not read, never
+ *  zero.
+ */
+export type ResourceUse = {
+	cpu_percent: number | null,
+	memory_bytes: number | null,
+	gpu_percent: number | null,
+	gpu_memory_bytes: number | null,
+};
+
+export type ResourcesResponse = { status: "ok"; view: ResourcesView } |
+/**  This system cannot measure yet (macOS). */
+{ status: "unsupported" } |
+/**  A sample is already running. */
+{ status: "busy" } | { status: "unavailable" };
+
+export type ResourcesView = {
+	total: ResourceUse,
+	groups: ResourceGroupView[],
+	gpu_available: boolean,
 };
 
 /**  The user's answer. */
@@ -5341,7 +5389,9 @@ export type TimeResponse = { kind: "report"; buckets: TimeBucketView[];
 /**  The same span just before, for comparison. */
 previous: TimeBucketView; sites: SiteTimeView[] } | { kind: "focus_days"; days: FocusDayView[] } | { kind: "error"; error: TimeError };
 
-export type ToolKind = "notes" | "tasks" | "ai" | "history" | "downloads" | "bookmarks" | "time";
+export type ToolKind = "notes" | "tasks" | "ai" | "history" | "downloads" | "bookmarks" | "time" |
+/**  Fork (T-837): Zephium's own CPU, memory and GPU use. */
+"resources";
 
 export type TriggerChange = { type: "applied"; trigger: LauncherTrigger } | { type: "rejected"; reason: Rejection; trigger: LauncherTrigger };
 
