@@ -2205,6 +2205,13 @@ pub(crate) fn engine() -> Option<std::sync::Arc<zephium_engine::WebviewEngine>> 
     product::engine()
 }
 
+/// The page-assist service, for page translation (fork T-959).
+#[cfg(feature = "work-product")]
+pub(crate) fn translate_service(
+) -> Option<&'static zephium_work_composition::page_assist::PageAssist> {
+    product::service()
+}
+
 #[cfg(feature = "work-product")]
 pub(crate) fn tab_epoch_and_meta(tab: &str) -> Option<(u64, String, Option<String>)> {
     product::tab_epoch_and_meta(tab)

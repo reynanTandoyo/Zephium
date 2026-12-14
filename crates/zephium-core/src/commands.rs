@@ -163,6 +163,7 @@ pub fn classify_command(id: &str) -> Option<CommandRisk> {
         | "page.copyLink"
         | "page.qr"
         | "page.reader"
+        | "page.translate"
         | "url.focus"
         | "url.focus.alt"
         | "tab.next"
@@ -367,6 +368,7 @@ pub const REGISTRY: &[CommandSpec] = &[
     ),
     command("page.qr", "Show QR Code", Keys::NONE, Group::Edit),
     command("page.reader", "Reader View", Keys::NONE, Group::Edit),
+    command("page.translate", "Translate Page", Keys::NONE, Group::Edit),
     command(
         "page.autofillPassword",
         "AutoFill Password…",

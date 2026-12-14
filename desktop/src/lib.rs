@@ -131,6 +131,7 @@ mod onboarding_host;
 mod overlay;
 mod page_assist;
 mod page_source;
+mod page_translate;
 #[cfg(target_os = "macos")]
 mod panel;
 mod pdf;
@@ -2188,6 +2189,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             boost::site_boost_get,
             boost::site_boost_set,
             reader::page_reader_extract,
+            page_translate::page_translate_run,
+            page_translate::page_translate_show,
+            page_translate::page_translate_close,
             work_sites::work_sites,
             work_sites::work_set_site,
             work_sites::work_screenshot_sites,
@@ -4711,6 +4715,7 @@ fn execute_command_or(
             | "page.copyLink"
             | "page.qr"
             | "page.reader"
+            | "page.translate"
             | "find.show"
             | "find.next"
             | "find.previous"
@@ -7435,6 +7440,7 @@ fn build_chrome_menu(
     let copy_link = item("page.copyLink", page)?;
     let qr_code = item("page.qr", page)?;
     let reader_view = item("page.reader", page)?;
+    let translate_page = item("page.translate", page)?;
     let second = PredefinedMenuItem::separator(handle)?;
     let split = item("split.choose", can_split)?;
     let compact = item(SIDEBAR_COMPACT_COMMAND, true)?;
@@ -7451,6 +7457,7 @@ fn build_chrome_menu(
         &copy_link,
         &qr_code,
         &reader_view,
+        &translate_page,
         &second,
         &split,
         &compact,

@@ -16,6 +16,8 @@ pub use zephium_page_assist as core;
 mod readout;
 pub mod steps;
 mod tools;
+// Fork (T-959): whole-page translation through the Page model.
+pub mod translate;
 
 #[cfg(test)]
 mod tests;

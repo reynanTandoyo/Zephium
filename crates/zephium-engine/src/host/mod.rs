@@ -52,6 +52,7 @@ mod navigation;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod page_open;
 mod page_ops;
+// Fork (T-959): page translation scripts.
 #[cfg(target_os = "macos")]
 mod page_permissions;
 #[cfg(all(
@@ -59,6 +60,8 @@ mod page_permissions;
     any(target_os = "macos", target_os = "windows")
 ))]
 pub(crate) mod page_reader;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod page_translate;
 mod permits;
 mod popup_sites;
 // Fork (T-837): process owners for the Resources tool.

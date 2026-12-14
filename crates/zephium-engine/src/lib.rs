@@ -48,6 +48,8 @@ pub use reputation::{
 pub mod page_reader;
 #[cfg(all(target_os = "macos", feature = "blocker-bench"))]
 pub use platform::macos::qa_capture::capture_window_png;
+// Fork (T-959): in-place page translation scripts.
+pub mod page_translate;
 mod pane_geometry;
 mod platform;
 // Fork (T-837): Zephium's own CPU, memory and GPU use.
@@ -1999,6 +2001,31 @@ impl WebviewEngine {
         {
             let _ = (tab, epoch);
             done(Err(page_reader::PageReadFailure::Unavailable));
+        }
+    }
+
+    /// Runs one closed page-translation step on `tab`'s committed document
+    /// (fork T-959). `expect` binds it to the document a collect answered
+    /// for. `done` runs once on the main thread with the hostile raw answer,
+    /// or is dropped unrun when the engine is gone.
+    pub fn page_translate(
+        &self,
+        tab: ItemId,
+        expect: Option<u64>,
+        op: page_translate::PageTranslateOp,
+        done: impl FnOnce(
+                Result<page_translate::PageTranslateAnswer, page_translate::PageTranslateFailure>,
+            ) + Send
+            + 'static,
+    ) {
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        let _ = self.run(move || {
+            host::try_with(move |host| host.page_translate(tab, expect, op, Box::new(done)));
+        });
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            let _ = (tab, expect, op);
+            done(Err(page_translate::PageTranslateFailure::Unavailable));
         }
     }
 
