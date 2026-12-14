@@ -32,11 +32,11 @@ describe("chromeMenu", () => {
       expect(item.icon, item.id).toBeDefined();
     }
     const byId = Object.fromEntries(list.map((i) => [i.id, i]));
-    expect(byId["pdf.open"].hint).toBe("Ctrl+O");
-    expect(byId["bookmark.add"].disabled).toBe(true);
-    expect(byId["page.copyLink"].disabled).toBe(true);
-    expect(byId["split.choose"].disabled).toBe(true);
-    expect(byId[SIDEBAR_COMPACT_COMMAND].disabled).toBeFalsy();
+    expect(byId["pdf.open"]?.hint).toBe("Ctrl+O");
+    expect(byId["bookmark.add"]?.disabled).toBe(true);
+    expect(byId["page.copyLink"]?.disabled).toBe(true);
+    expect(byId["split.choose"]?.disabled).toBe(true);
+    expect(byId[SIDEBAR_COMPACT_COMMAND]?.disabled).toBeFalsy();
   });
 
   test("page true and canSplit true enable bookmark, copy link and split and forward hints", () => {
@@ -46,11 +46,11 @@ describe("chromeMenu", () => {
       keys: (id) => `key:${id}`,
     });
     const byId = Object.fromEntries(items(entries).map((i) => [i.id, i]));
-    expect(byId["bookmark.add"].disabled).toBe(false);
-    expect(byId["page.copyLink"].disabled).toBe(false);
-    expect(byId["split.choose"].disabled).toBe(false);
-    expect(byId["bookmark.add"].hint).toBe("key:bookmark.add");
-    expect(byId["split.choose"].hint).toBe("key:split.choose");
-    expect(byId[SIDEBAR_COMPACT_COMMAND].hint).toBe(`key:${SIDEBAR_COMPACT_COMMAND}`);
+    expect(byId["bookmark.add"]?.disabled).toBe(false);
+    expect(byId["page.copyLink"]?.disabled).toBe(false);
+    expect(byId["split.choose"]?.disabled).toBe(false);
+    expect(byId["bookmark.add"]?.hint).toBe("key:bookmark.add");
+    expect(byId["split.choose"]?.hint).toBe("key:split.choose");
+    expect(byId[SIDEBAR_COMPACT_COMMAND]?.hint).toBe(`key:${SIDEBAR_COMPACT_COMMAND}`);
   });
 });

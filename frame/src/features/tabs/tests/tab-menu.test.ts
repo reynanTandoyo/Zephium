@@ -23,7 +23,9 @@ function ctx(overrides: Partial<TabMenuContext> = {}): TabMenuContext {
 }
 
 function items(entries: MenuEntry[]) {
-  return entries.filter((entry): entry is Extract<MenuEntry, { kind: "item" }> => entry.kind === "item");
+  return entries.filter(
+    (entry): entry is Extract<MenuEntry, { kind: "item" }> => entry.kind === "item",
+  );
 }
 
 function assertEveryIcon(entries: MenuEntry[]) {
@@ -42,7 +44,13 @@ describe("tabMenuActions & tabMenuEntries", () => {
   test("web tab has 5 quick actions, full list, Move to Space submenu, and icons on every item", () => {
     const c = ctx();
     const actions = tabMenuActions(c);
-    expect(actions.map((a) => a.id)).toEqual(["reload", "duplicate", "copyLink", "bookmark", "close"]);
+    expect(actions.map((a) => a.id)).toEqual([
+      "reload",
+      "duplicate",
+      "copyLink",
+      "bookmark",
+      "close",
+    ]);
     for (const action of actions) {
       expect(action.icon, action.id).toBeDefined();
       expect(action.disabled).toBeFalsy();
@@ -63,19 +71,21 @@ describe("tabMenuActions & tabMenuEntries", () => {
     const c = ctx({ page: false, can_split: false, others: false, below: false });
     const actions = tabMenuActions(c);
     const byAction = Object.fromEntries(actions.map((a) => [a.id, a]));
-    expect(byAction.reload.disabled).toBeFalsy();
-    expect(byAction.duplicate.disabled).toBe(true);
-    expect(byAction.copyLink.disabled).toBe(true);
-    expect(byAction.bookmark.disabled).toBe(true);
-    expect(byAction.close.disabled).toBeFalsy();
+    expect(byAction.reload?.disabled).toBeFalsy();
+    expect(byAction.duplicate?.disabled).toBe(true);
+    expect(byAction.copyLink?.disabled).toBe(true);
+    expect(byAction.bookmark?.disabled).toBe(true);
+    expect(byAction.close?.disabled).toBeFalsy();
 
-    const byItem = Object.fromEntries(items(tabMenuEntries(c, spaces, "home", false)).map((i) => [i.id, i]));
-    expect(byItem.clearSiteData.disabled).toBe(true);
-    expect(byItem.keep.disabled).toBe(true);
-    expect(byItem.split.disabled).toBe(true);
-    expect(byItem.mute.disabled).toBe(true);
-    expect(byItem.closeOthers.disabled).toBe(true);
-    expect(byItem.closeBelow.disabled).toBe(true);
+    const byItem = Object.fromEntries(
+      items(tabMenuEntries(c, spaces, "home", false)).map((i) => [i.id, i]),
+    );
+    expect(byItem.clearSiteData?.disabled).toBe(true);
+    expect(byItem.keep?.disabled).toBe(true);
+    expect(byItem.split?.disabled).toBe(true);
+    expect(byItem.mute?.disabled).toBe(true);
+    expect(byItem.closeOthers?.disabled).toBe(true);
+    expect(byItem.closeBelow?.disabled).toBe(true);
   });
 
   test("essential tab shows unkeep and keepAlive checkbox disabled at cap", () => {
