@@ -31,6 +31,7 @@ let initializing: Promise<void> | null = null;
 let unlisten: Unlisten | null = null;
 
 function publishModelState() {
+  if (state.profile?.id !== model.value.profile?.id) menuTarget = null;
   state = model.value;
 }
 
@@ -105,6 +106,7 @@ export function init(): Promise<void> {
 }
 
 export function dispose() {
+  menuTarget = null;
   if (!initialized && initializing === null && unlisten === null) return;
 
   lifecycle += 1;

@@ -21,6 +21,7 @@ const native = vi.hoisted(() => ({
   floatOpen: vi.fn(async (..._args: unknown[]) => true),
   chromeModal: vi.fn(async (..._args: unknown[]) => undefined),
 }));
+vi.mock("$domain/tabs", () => ({ tabs: { profile: () => ({ id: "profile" }) } }));
 vi.mock("$domain/permissions", () => ({
   sitePermissions: { list: native.list, set: native.set },
   mediaDevices: { get: native.devices, set: native.setDevice },
@@ -282,7 +283,11 @@ test("a row at the default zoom opens with no zoom row, and one zoomed meanwhile
 test("Clear data asks the existing confirmation for this site", async () => {
   const screen = await details();
   await screen.getByRole("button", { name: "Clear data for this site…" }).click();
-  expect(clearRequest.pending()).toEqual({ url: MEET, host: "meet.example" });
+  expect(clearRequest.pending()).toEqual({
+    origin: "https://meet.example",
+    host: "meet.example",
+    profile: "profile",
+  });
 });
 
 test("Show QR Code floats the QR card over the page, without holding the chrome modal", async () => {
