@@ -22,9 +22,15 @@
   } from "../lib/dock-tools";
   import NoticePip from "./NoticePip.svelte";
   import { readingList } from "$domain/reading-list";
+  // Fork (T-957): the profile's pinned sites open as side panels from here.
+  import { webPanels } from "$domain/web-panels";
+  import { favicons } from "$domain/favicons";
+  import FavIcon from "$shared/ui/FavIcon";
+  import * as webPanel from "$session/web-panel.svelte";
+  import * as notices from "$session/notice.svelte";
   import { keymap } from "$domain/keymap";
   import { acceleratorKeys } from "$shared/lib/accelerator";
-  import { IS_MAC } from "$shared/platform";
+  import { IS_MAC, IS_WINDOWS } from "$shared/platform";
 
   let { compact = false, roomy = false }: { compact?: boolean; roomy?: boolean } = $props();
   // Down a rail alone the stack is glyphs; with a tool or Work beside the
@@ -57,7 +63,11 @@
   const groups = $derived([shelf, RECORD_TOOLS].filter((group) => group.length > 0));
   // Rows settle in nearest the case first, so each counts from the bottom:
   // Settings, the tools, then who you are.
-  const toolRows = $derived(groups.reduce((sum, group) => sum + group.length, 0));
+  // Pinned sites sit between the tools and Settings; a private window pins none.
+  const pinned = $derived(
+    privately || !IS_WINDOWS || !tabs.profile() ? [] : webPanels.list(tabs.profile()!.id),
+  );
+  const toolRows = $derived(groups.reduce((sum, group) => sum + group.length, 0) + pinned.length);
   const headStep = $derived(toolRows + 1);
   function pick(kind: ToolKind) {
     if (tools.activeTool() === kind) tools.close();
@@ -272,6 +282,30 @@
         )}
       {/each}
     {/each}
+    {#if pinned.length > 0}
+      <div class="shelf-rule" role="separator"></div>
+      {#each pinned as panel, index (panel.url)}
+        {@const icon = favicons.forPage(panel.url)}
+        <button
+          type="button"
+          role="menuitem"
+          class="ui-menu-item shelf-item"
+          style:--step={pinned.length - index}
+          title={panel.title}
+          aria-label={m.web_panel_open({ title: panel.title })}
+          aria-current={webPanel.activeUrl() === panel.url || undefined}
+          onclick={() => {
+            if (!webPanel.toggle(panel.url)) notices.show(m.web_panel_unavailable());
+          }}
+        >
+          <span class="ui-menu-icon shelf-icon-wrap"
+            ><FavIcon image={icon?.image ?? null} tone={icon?.tone ?? "mid"} size={16} /></span
+          >
+          {#if !glyphs}<span class="shelf-text"><span class="shelf-label">{panel.title}</span></span
+            >{/if}
+        </button>
+      {/each}
+    {/if}
     <div class="shelf-rule" role="separator"></div>
     {@render row(Settings02Icon, m.command_browser_settings(), keysFor("browser.settings"), 0, () =>
       run("browser.settings"),

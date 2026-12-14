@@ -42,6 +42,16 @@ impl Shell {
         } else {
             Vec::new()
         };
+        // Fork (T-948): the Glance toolbar's cut-out floats with the menus.
+        self.overlay.frame_menus = menus.clone();
+        // The toolbar leads, so the engine's bound on rectangles never drops it.
+        let menus: Vec<Rect> = self
+            .overlay
+            .toolbar_sent
+            .get()
+            .into_iter()
+            .chain(menus)
+            .collect();
         if menus.is_empty() && !floating {
             return;
         }

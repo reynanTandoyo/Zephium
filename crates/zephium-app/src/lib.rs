@@ -92,10 +92,10 @@ pub use api::AgentLifecycle;
 pub use api::{AppProxyAttachment, AppProxyReport};
 pub use api::{
     BrowserPage, ChromePresentation, ChromePresentationCallback, ChromePresentationDispatch,
-    Command, ContentPolicyStatusQueryOutcome, EmitFn, MiniAction, PagePermissionPromptDecision,
-    PageRequestDecision, PresentationChrome, SharedBlocker, SharedChrome, SharedEngine,
-    SharedStore, ShellTerminalFailure, ShellTerminalFailureCallback, ShutdownOutcome, TabMetadata,
-    WorkPaneTarget,
+    Command, ContentPolicyStatusQueryOutcome, EmitFn, GlanceAction, MiniAction,
+    PagePermissionPromptDecision, PageRequestDecision, PresentationChrome, SharedBlocker,
+    SharedChrome, SharedEngine, SharedStore, ShellTerminalFailure, ShellTerminalFailureCallback,
+    ShutdownOutcome, TabMetadata, WorkPaneTarget,
 };
 pub use lookup::{NoteMatch, TaskMatch};
 pub use media_cover::{MediaCoverFetcher, MediaCoverFetcherAttachment, MediaCoverRequest};

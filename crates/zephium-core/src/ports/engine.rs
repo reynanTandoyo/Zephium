@@ -695,6 +695,48 @@ pub enum StageMotion {
     Arrive,
 }
 
+/// Fork (T-948, T-957): pages that stand over the window at a rect of their
+/// own, outside the split tree: a Glance preview and a pinned web panel.
+/// Each leaf is rounded and raised above its sibling pages. `scrim` dims the
+/// split pages beneath while a Glance is open; it never takes input.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverlayLeaf {
+    pub item: ItemId,
+    pub rect: Rect,
+}
+
+/// The overlay leaves of one window, applied with its next content layout.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OverlayPlan {
+    pub leaves: Vec<OverlayLeaf>,
+    pub scrim: bool,
+}
+
+/// The most overlay leaves one window shows at once: a Glance and a panel.
+pub const MAX_OVERLAY_LEAVES: usize = 2;
+
+impl OverlayPlan {
+    /// The plan an engine accepts: bounded, finite, and without an item
+    /// twice. Anything else is refused whole rather than trimmed.
+    pub fn admitted(&self) -> bool {
+        self.leaves.len() <= MAX_OVERLAY_LEAVES
+            && self.leaves.iter().enumerate().all(|(index, leaf)| {
+                [leaf.rect.x, leaf.rect.y, leaf.rect.width, leaf.rect.height]
+                    .iter()
+                    .all(|value| value.is_finite())
+                    && leaf.rect.width > 0.0
+                    && leaf.rect.height > 0.0
+                    && self.leaves[..index]
+                        .iter()
+                        .all(|earlier| earlier.item != leaf.item)
+            })
+    }
+
+    pub fn items(&self) -> Vec<ItemId> {
+        self.leaves.iter().map(|leaf| leaf.item).collect()
+    }
+}
+
 /// A tab dragged over a pane's edge, shown before it is dropped: the pane's
 /// page slides aside by `shift` without being resized and the tint marks where
 /// the new pane will stand. Rects are relative to the content region; nothing
@@ -975,6 +1017,17 @@ pub trait Engine {
         active: Option<ItemId>,
     ) -> NativeDispatch;
     fn set_drop_indicator(&self, window: WindowId, preview: Option<DropPreview>) -> NativeDispatch;
+    /// Fork (T-948, T-957): the pages that stand over `window` outside its
+    /// split tree. Kept by the engine and applied with the window's next
+    /// `set_content`, so the shell calls this just before laying out. A
+    /// platform that cannot stand a page over the others refuses it.
+    fn set_overlays(&self, _window: WindowId, _plan: OverlayPlan) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
+    /// Whether `set_overlays` can stand pages over the window.
+    fn hosts_overlays(&self) -> bool {
+        false
+    }
     /// Whether a window other than the main one can host a page in its own
     /// native window, as a mini window does.
     fn hosts_mini_windows(&self) -> bool {
@@ -1998,6 +2051,12 @@ pub enum EngineEvent {
     },
     LinkedDownloadStarted {
         id: ItemId,
+    },
+    /// Fork (T-948): the person chose "Open in Glance" on a link in this
+    /// page's own context menu. Only an ordinary web address is carried.
+    GlanceRequested {
+        id: ItemId,
+        url: String,
     },
     NewWindowRequested {
         id: ItemId,

@@ -239,6 +239,18 @@ pub struct TabMetadata {
     pub url: Option<String>,
 }
 
+/// Fork (T-948): what the Glance toolbar asks of the preview.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlanceAction {
+    /// Ends the preview and its page.
+    Close,
+    /// Keeps the previewed page as a tab next to the one it came from and
+    /// brings it to the front.
+    OpenAsTab,
+    /// Keeps it beside the page it came from, as a split.
+    OpenInSplit,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum WorkPaneTarget {
     Tab(ItemId),
@@ -645,6 +657,25 @@ pub enum Command {
     },
     /// Hides the pane; its tab keeps every page state.
     WorkPaneHide,
+    /// Fork (T-948): the Glance toolbar's choice, carrying the generation of
+    /// the Glance it was drawn for.
+    GlanceAction {
+        action: GlanceAction,
+        generation: u32,
+    },
+    /// Fork (T-957): shows a pinned web panel in the tool column. `rect` is
+    /// window-local, as the frame measured the column's slot.
+    WebPanelShow {
+        url: String,
+        rect: Rect,
+    },
+    /// Replaceable geometry fact carrying the generation it measured.
+    WebPanelSetRect {
+        rect: Rect,
+        generation: u32,
+    },
+    /// Closes the panel's page; the pin itself is the frame's to keep.
+    WebPanelHide,
     BrowserChromeRestored {
         revision: u64,
         applied: bool,

@@ -124,6 +124,23 @@ impl Shell {
             && self.window_visible
             && native_policy_available;
         let work_pane = self.work_pane_layout(pane_admitted && present);
+        // Fork (T-948, T-957): pages standing over the window outside the
+        // split tree. A fullscreen page, a modal prompt, a browser page or an
+        // unready policy takes them off the stage; they keep their place.
+        let overlays = self.overlay_layouts(
+            filling.is_none()
+                && !browser_page_active
+                && self.window_visible
+                && native_policy_available
+                && !privileged_overlay_active,
+        );
+        if self.engine.set_overlays(win.id, overlays.plan.clone()) == NativeDispatch::Rejected {
+            crate::diagnostic!(
+                "overlay: outcome=refused leaves={}",
+                overlays.plan.leaves.len()
+            );
+        }
+        self.float_overlay_toolbar(win.id, overlays.toolbar);
         if let Some(pane) = work_pane.as_ref().filter(|pane| pane.presented) {
             l.content = Some(Rect::new(pane.x, pane.y, pane.width, pane.height));
         }
@@ -183,6 +200,8 @@ impl Shell {
         (self.emit)(Projection::Layout(LayoutState {
             dividers,
             work_pane,
+            glance: overlays.glance,
+            web_panel: overlays.panel,
         }));
         let active = l.content.and_then(|_| {
             tree.as_ref().and_then(|tree| {

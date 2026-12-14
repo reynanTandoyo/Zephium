@@ -405,6 +405,12 @@ impl Shell {
             self.project_mini(window);
             return;
         }
+        // Fork (T-948, T-957): a Glance's or panel's title and address reach
+        // the chrome with the layout, not as a tab of any list.
+        if self.overlay_page(id) {
+            let _ = self.relayout();
+            return;
+        }
         if self
             .windows
             .focused()

@@ -394,3 +394,30 @@ it("a dock landing after disposal does nothing", async () => {
   await landed();
   expect(tools.activeTool()).toBeNull();
 });
+it("a pinned site opens the column beside Browse at the list width (fork T-957)", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  expect(tools.openWeb()).toBe(true);
+  expect(tools.activeTool()).toBe("web");
+  expect(host.extent).toHaveBeenLastCalledWith(336);
+  expect(tools.overPage()).toBe(false);
+  tools.open("notes");
+  expect(tools.activeTool()).toBe("notes");
+  tools.close();
+  tools.dispose();
+});
+it("a pinned site never lies over a page: it opens only beside Browse and leaves with one", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  for (const page of ["work", "mail", "calendar", "settings", "history"]) {
+    host.page = page;
+    expect(tools.openWeb(), page).toBe(false);
+    expect(tools.activeTool(), page).toBeNull();
+  }
+  host.page = null;
+  tools.openWeb();
+  tools.followPage(true);
+  expect(tools.activeTool()).toBeNull();
+  expect(host.extent).toHaveBeenLastCalledWith(0);
+  tools.dispose();
+});

@@ -33,6 +33,7 @@ mod layout_queue;
 mod motion_curve;
 mod navigation_epoch;
 mod network;
+mod overlay_plan;
 #[cfg(any(target_os = "windows", test))]
 mod replay_witness;
 #[cfg(any(target_os = "windows", test))]
@@ -624,8 +625,9 @@ use zephium_core::ids::{ItemId, ProfileId, WindowId};
 use zephium_core::permissions::{PagePermissionRequestId, PagePermissionRequestSettlement};
 use zephium_core::ports::engine::{
     ContentScope, DiscardProbeId, Engine, EngineEvent, HistoryRequestId, NativeDispatch,
-    NavigationPresentationId, NavigationRequestId, Partition, ProfileDataErasureOutcome, Shortcut,
-    StageMotion, UserContent, UserContentGeneration, ZoomRequestId,
+    NavigationPresentationId, NavigationRequestId, OverlayPlan, Partition,
+    ProfileDataErasureOutcome, Shortcut, StageMotion, UserContent, UserContentGeneration,
+    ZoomRequestId,
 };
 use zephium_core::runtime_security::RuntimeSecurityAdvisories;
 use zephium_core::split::Pane;
@@ -1221,6 +1223,7 @@ impl RetirementGate {
             | event @ EngineEvent::NativeTabOpened { id, .. }
             | event @ EngineEvent::LinkedDownloadStarted { id }
             | event @ EngineEvent::NewWindowRequested { id, .. }
+            | event @ EngineEvent::GlanceRequested { id, .. }
             | event @ EngineEvent::DownloadRequested { id, .. }
             | event @ EngineEvent::Captured { id, .. }
             | event @ EngineEvent::HtmlExtracted { id, .. }
@@ -1410,6 +1413,7 @@ fn dispatch_layout_turn(
                         update.region,
                         update.active,
                         hint,
+                        update.overlays,
                     );
                     #[cfg(any(target_os = "macos", target_os = "windows"))]
                     if let Some(id) = update.focus.filter(|_| applied) {
@@ -1756,6 +1760,8 @@ struct PendingLayout {
     tab_preview: TabPreviewSlot,
     /// A page that takes the keyboard once this layout has placed it.
     focus: Option<ItemId>,
+    /// Fork (T-948, T-957): pages standing over the window outside `tree`.
+    overlays: OverlayPlan,
 }
 
 /// Install on the main thread at startup. macOS and Windows attach child
@@ -3373,12 +3379,16 @@ impl Engine for WebviewEngine {
     ) -> NativeDispatch {
         // Hiding content is cleanup and remains available. Any operation that
         // could show views must prove every leaf is a currently active item.
-        let visible_ids = if region.is_some() {
+        let mut visible_ids = if region.is_some() {
             tree.as_ref().map(Pane::tabs).unwrap_or_default()
         } else {
             Vec::new()
         };
         let active = active.filter(|id| visible_ids.contains(id));
+        // Fork (T-948, T-957): overlay pages are shown whatever the region,
+        // so they too must be live items.
+        let overlays = overlay_plan::get(window);
+        visible_ids.extend(overlays.items());
         let (item_tokens, already_terminal) = {
             let retirement = lock_retirement_gate(&self.retirement);
             (
@@ -3405,6 +3415,7 @@ impl Engine for WebviewEngine {
             item_tokens,
             tab_preview: self.tab_preview.clone(),
             focus: None,
+            overlays,
         };
         match self
             .layout_updates
@@ -3448,6 +3459,23 @@ impl Engine for WebviewEngine {
         cfg!(any(target_os = "macos", target_os = "windows"))
     }
 
+    fn hosts_overlays(&self) -> bool {
+        cfg!(target_os = "windows")
+    }
+
+    fn set_overlays(&self, window: WindowId, plan: OverlayPlan) -> NativeDispatch {
+        if !self.hosts_overlays() {
+            return NativeDispatch::Unsupported;
+        }
+        // Kept here and applied by the layout the shell asks for next, so a
+        // plan and its tree always land in one native pass.
+        if overlay_plan::set(window, plan) {
+            NativeDispatch::Scheduled
+        } else {
+            NativeDispatch::Rejected
+        }
+    }
+
     fn focus_page(&self, id: ItemId) -> NativeDispatch {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
@@ -3489,6 +3517,7 @@ impl Engine for WebviewEngine {
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .remove(&window);
             self.layout_updates.forget(window);
+            overlay_plan::forget(window);
             NativeDispatch::from_scheduled(self.run(move || {
                 // Refused only once the host is sealed or gone, when every
                 // native window and page is being torn down with it.
@@ -4259,6 +4288,7 @@ mod tests {
             item_tokens: Vec::new(),
             tab_preview: preview.clone(),
             focus: None,
+            overlays: OverlayPlan::default(),
         };
         let shown = || Some(Rect::new(0., 0., 800., 600.));
         let focus_page = |updates: &layout_queue::LatestLayouts<PendingLayout>| {
@@ -4307,6 +4337,7 @@ mod tests {
             item_tokens: Vec::new(),
             tab_preview: preview.clone(),
             focus: None,
+            overlays: OverlayPlan::default(),
         };
         let outgoing = ItemId::from(1);
         let incoming = ItemId::from(2);

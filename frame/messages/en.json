@@ -5173,5 +5173,18 @@
   "reader_stop": "Stop",
   "reader_extract_failed": "Could not extract article text from this page.",
   "reader_empty": "No readable article content found on this page.",
-  "reader_reading_time": "{minutes} min read"
+  "reader_reading_time": "{minutes} min read",
+  "glance_label": "Link preview",
+  "glance_open_tab": "Open as tab",
+  "glance_open_split": "Open in split",
+  "glance_close": "Close preview",
+  "glance_loading": "Loading",
+  "web_panel_pin": "Pin as side panel",
+  "web_panel_unpin": "Unpin side panel",
+  "web_panel_open_tab": "Open as tab",
+  "web_panel_close": "Close side panel",
+  "web_panel_open": "Open side panel: {title}",
+  "web_panel_group": "Side panels",
+  "web_panel_full": "Side panels are full. Unpin one first.",
+  "web_panel_unavailable": "Side panels are not available in this window."
 }

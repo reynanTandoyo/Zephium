@@ -1395,10 +1395,47 @@ pub struct MiniClosedView {
     pub reveal_main: bool,
 }
 
+/// Fork (T-948): the Glance preview standing over the page. The page itself
+/// is native; the chrome draws only its toolbar, in the cut-out `toolbar`
+/// (window logical coordinates). `generation` names this Glance, so a late
+/// button press from an earlier one is ignored.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
+pub struct GlanceLayout {
+    pub tab: String,
+    /// The previewed page's title and host, shown as text only.
+    pub title: String,
+    pub host: String,
+    pub toolbar: WorkPaneRect,
+    pub loading: bool,
+    pub generation: u32,
+}
+
+/// What the Glance toolbar can ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum GlanceActionV1 {
+    Close,
+    OpenAsTab,
+    OpenInSplit,
+}
+
+/// Fork (T-957): the web panel shown in the tool column. The page is native
+/// and stands over the rect the frame measured; `generation` names this
+/// showing, so a late rect from an earlier one is ignored.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
+pub struct WebPanelLayout {
+    pub tab: String,
+    pub title: String,
+    pub presented: bool,
+    pub generation: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 pub struct LayoutState {
     pub dividers: Vec<DividerView>,
     pub work_pane: Option<WorkPaneLayout>,
+    pub glance: Option<GlanceLayout>,
+    pub web_panel: Option<WebPanelLayout>,
 }
 
 /// Immediate result returned by a privileged IPC command. `accepted` with an

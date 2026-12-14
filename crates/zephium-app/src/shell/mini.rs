@@ -92,8 +92,14 @@ impl Shell {
             .map(|(window, _)| *window)
     }
 
+    /// Pages shown outside the split tree: a mini window's, and (fork T-948,
+    /// T-957) a Glance's and a web panel's.
     pub(super) fn mini_pages(&self) -> impl Iterator<Item = ItemId> + '_ {
-        self.mini.windows.values().map(|mini| mini.page)
+        self.mini
+            .windows
+            .values()
+            .map(|mini| mini.page)
+            .chain(self.overlay_pages())
     }
 
     /// Whether a link from another application should open in a mini window.
@@ -570,7 +576,7 @@ impl Shell {
         mutation_result(native)
     }
 
-    fn forget_mini_page(&mut self, id: ItemId) {
+    pub(super) fn forget_mini_page(&mut self, id: ItemId) {
         self.native_openers.remove(&id);
         self.cancel_page_permission_for_item(id);
         self.cancel_pending_presentation(id);

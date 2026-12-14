@@ -4,6 +4,8 @@
   import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
   import { tabs } from "$domain/tabs";
   import { readingList } from "$domain/reading-list";
+  import { pinTab } from "$session/web-panel.svelte";
+  import { IS_WINDOWS } from "$shared/platform";
   import { tabMenuActions, tabMenuEntries } from "../lib/tab-menu";
 
   let menu: ContextMenu | undefined;
@@ -26,7 +28,13 @@
       activeCapture = ctx.capture;
       label = tab?.title ?? "";
       actions = tabMenuActions(ctx);
-      entries = tabMenuEntries(ctx, tabs.spaces(), tabs.activeSpace()?.id ?? null, isPrivate);
+      entries = tabMenuEntries(
+        ctx,
+        tabs.spaces(),
+        tabs.activeSpace()?.id ?? null,
+        isPrivate,
+        IS_WINDOWS,
+      );
       menu?.open({ x: req.x, y: req.y });
     });
   });
@@ -39,6 +47,10 @@
       if (profile && tab?.url) {
         void readingList.add(profile, tab.url, tab.title || tab.url);
       }
+      return;
+    }
+    if (action === "pinPanel") {
+      pinTab(activeId);
       return;
     }
     void commands.tabMenuRun(activeId, action, activeCapture).catch(() => {});

@@ -10,6 +10,10 @@ use zephium_core::geometry::Rect;
 use zephium_core::ids::ItemId;
 use zephium_core::ports::engine::EngineEvent;
 
+// Fork (T-948): the "Open in Glance" context-menu item.
+mod glance_menu;
+#[cfg(target_os = "windows")]
+pub(super) use glance_menu::add_open_in_glance;
 #[cfg(target_os = "windows")]
 mod windows_save;
 #[cfg(target_os = "windows")]
