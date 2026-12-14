@@ -17542,14 +17542,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
 
 ### T-932 · Fix 8 frame component tests that also fail on main (LauncherPanel x5, TimeFormat, ResourceHost, CalendarSidePanelLook)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: testing
 - why: They hide real regressions in the component suite; found while testing batch 18 (2026-12-14).
 - summary: Eight frame component tests fail on main a9f340a7d and on fix/batch18 alike, on Windows Chromium: LauncherPanel (5 keyboard/caret/announce tests), TimeFormat 'fits the time in its row in de and ru' (expects 02:34, gets 2:34), ResourceHost 'tasks panel keeps search in view', CalendarSidePanelLook 'editor title row lines up (T-794)'.
 - files: frame/src/features/search/tests/LauncherPanel.component.test.ts,frame/src/features/time/tests/TimeFormat.component.test.ts,frame/src/features/tools/tests/ResourceHost.component.test.ts,frame/src/features/calendar/tests/CalendarSidePanelLook.component.test.ts
 - accept: Each test passes on Windows, or its code is fixed; no test weakened.
+- commit: f2b2b6627
+- by: Reynan Henry Tandoyo
 - note (2026-12-14, reynan-claude): added
+- note (2026-12-14, reynan-claude): forced done outside files: frame/src/domain/time/index.ts, frame/src/features/calendar/components/EventEditor.svelte, frame/src/features/time/components/TodayEvents.svelte
+- note (2026-12-14, reynan-claude): done — Launcher: tests now pass extraRows none for native-only asserts, new test pins the fork Ask row (40aefa1d0) and mocks runCommand. TodayEvents: 24h keeps two-digit hour (product fix). EventEditor title row border none (product fix, T-794). ResourceHost: header buttons Full mode + Close tool are direct (d41e19239), absence from More asserted by role. 4 files 51/51 pass on Windows Chromium, typecheck 0/0. macOS WebKit not run.
 
 ### T-933 · Sidebar player Pause and X (close) do not pause a YouTube video
 - status: done
@@ -17622,8 +17626,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-14, reynan-claude): done — Link /STACK:8388608 on Windows MSVC (1cd0ee7de) + test reading the PE header. Live: Ask Zephium opens repeatedly, Zephium stays alive, no overflow in log.
 
 ### T-939 · Resources shortcut (Shift+Esc) did nothing once with focus on a sidebar tab after closing the tab menu
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-14T05:10+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 1 · type: bug · area: frame
 - summary: Live QA 2026-12-14 on build 1cd0ee7de: right-click the YouTube tab, Esc closes the menu, then Shift+Esc did not open Resources; from the page it opens. Check whether the shortcut is handled when a sidebar tab button has focus.
 - note (2026-12-14, reynan-claude): added
