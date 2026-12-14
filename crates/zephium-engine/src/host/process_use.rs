@@ -51,7 +51,18 @@ impl EngineHost {
         let mut pages = HashMap::new();
         for (id, view) in &self.views {
             if let Some(frame) = main_frame_id(&view.view) {
-                pages.insert(frame, (*id, tab_title(&view.view.webview())));
+                // A private tab is named by its own window only: its title
+                // never reaches another window's list.
+                let private = matches!(
+                    self.partitions.get(id),
+                    Some(zephium_core::ports::engine::Partition::Ephemeral(_))
+                );
+                let title = if private {
+                    String::new()
+                } else {
+                    tab_title(&view.view.webview())
+                };
+                pages.insert(frame, (*id, title));
             }
         }
         let gather = Rc::new(RefCell::new(Gather {

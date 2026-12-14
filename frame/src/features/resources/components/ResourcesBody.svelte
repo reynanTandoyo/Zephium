@@ -119,7 +119,7 @@
         <span class="number" role="columnheader">{m.resources_processes()}</span>
       {/if}
     </div>
-    <div class="list">
+    <div class="list" role={message || rows.length === 0 ? undefined : "rowgroup"}>
       {#if message}
         <p class="note" role="status">{message}</p>
       {:else if rows.length === 0}
