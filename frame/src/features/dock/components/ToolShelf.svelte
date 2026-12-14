@@ -10,6 +10,7 @@
   import { drawn, profiles } from "$domain/profiles";
   import Disclosure from "$shared/ui/Disclosure";
   import Icon from "$shared/ui/Icon";
+  import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
   import ProfileAvatar from "$shared/ui/ProfileAvatar";
   import {
     ASK_TOOL,
@@ -78,12 +79,68 @@
    */
   const KEY_LEAD = 12;
   const run = (id: string) => void commands.runCommand(id).catch(() => {});
-  // The full native menu stays one gesture away, where a Mac user reaches for
-  // everything else a control can do.
-  function nativeMenu(event: MouseEvent) {
+  let menu: ContextMenu | undefined;
+  const menuActions = $derived<MenuAction[]>(
+    SHELF_TOOLS.filter((kind) => preferences.enabled(kind)).map((kind) => {
+      const view = toolPresentation(kind);
+      return { id: `tool.${kind}`, label: view.label(), icon: view.icon };
+    }),
+  );
+  const menuEntries = $derived.by<MenuEntry[]>(() => {
+    const entries: MenuEntry[] = [
+      {
+        kind: "item",
+        id: "tool.history",
+        label: m.native_history(),
+        icon: toolPresentation("history").icon,
+        hint: keysFor("tool.history") ?? undefined,
+      },
+      {
+        kind: "item",
+        id: "tool.downloads",
+        label: m.native_downloads(),
+        icon: toolPresentation("downloads").icon,
+        hint: keysFor("tool.downloads") ?? undefined,
+      },
+      {
+        kind: "item",
+        id: "tool.bookmarks",
+        label: m.native_bookmarks(),
+        icon: toolPresentation("bookmarks").icon,
+        hint: keysFor("tool.bookmarks") ?? undefined,
+      },
+      { kind: "separator" },
+    ];
+    if (preferences.enabled("notes")) {
+      entries.push({
+        kind: "item",
+        id: "browser.notes",
+        label: m.native_show_all_notes(),
+        icon: toolPresentation("notes").icon,
+        hint: keysFor("browser.notes") ?? undefined,
+      });
+    }
+    if (preferences.enabled("tasks")) {
+      entries.push({
+        kind: "item",
+        id: "browser.tasks",
+        label: m.native_show_all_tasks(),
+        icon: toolPresentation("tasks").icon,
+        hint: keysFor("browser.tasks") ?? undefined,
+      });
+    }
+    entries.push({
+      kind: "item",
+      id: "browser.settings",
+      label: m.native_settings_more(),
+      icon: Settings02Icon,
+      hint: keysFor("browser.settings") ?? undefined,
+    });
+    return entries;
+  });
+  function openMenu(event: MouseEvent) {
     event.preventDefault();
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    void commands.toolsMenuPopup(rect.left, rect.top);
+    menu?.open(event);
   }
 </script>
 
@@ -136,7 +193,7 @@
   style:--key-lead={`${KEY_LEAD}px`}
   data-morph="profile"
   role="presentation"
-  oncontextmenu={nativeMenu}
+  oncontextmenu={openMenu}
 >
   <Disclosure
     label={name ? `${m.dock_tools()} — ${name}` : m.dock_tools()}
@@ -207,6 +264,13 @@
     )}
   </Disclosure>
 </div>
+<ContextMenu
+  bind:this={menu}
+  label={m.dock_tools()}
+  actions={menuActions}
+  entries={menuEntries}
+  onselect={run}
+/>
 
 <style>
   .shelf {

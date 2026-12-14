@@ -141,7 +141,8 @@ test("the profile opens on a switcher of who you are, then the tools", async () 
   expect(native.run).toHaveBeenLastCalledWith("settings.profiles");
 
   await tools.click({ button: "right" });
-  expect(native.toolsMenu).toHaveBeenCalledOnce();
+  await expect.element(screen.getByRole("menu", { name: "Tools" })).toBeVisible();
+  expect(native.toolsMenu).not.toHaveBeenCalled();
 });
 
 test("with one profile the head is you alone, and a private window beside you", async () => {
