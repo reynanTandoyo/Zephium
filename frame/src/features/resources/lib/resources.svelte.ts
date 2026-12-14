@@ -15,8 +15,11 @@ export const SAMPLE_EVERY = 1000;
 const SAMPLE_WITHIN = 3000;
 /** Failures in a row before the view says it cannot read. */
 const FAILURE_LIMIT = 3;
+/** Bounded history of total memory samples (one per second, ~1 minute). */
+export const MEMORY_HISTORY_LIMIT = 60;
 
 let latest = $state.raw<ResourcesView | null>(null);
+let samples = $state.raw<number[]>([]);
 let state = $state<ResourcesStatus>("idle");
 let users = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -27,6 +30,7 @@ let flying = -1;
 let failures = 0;
 
 export const view = () => latest;
+export const history = () => samples;
 export const status = () => state;
 
 function stopTimer() {
@@ -55,6 +59,7 @@ async function sample(started: number) {
       }
       failures = 0;
       latest = answer.view;
+      samples = [...samples, answer.view.total.memory_bytes ?? 0].slice(-MEMORY_HISTORY_LIMIT);
       state = "ready";
       break;
     case "unsupported":
@@ -90,6 +95,7 @@ export function release() {
   flying = -1;
   stopTimer();
   latest = null;
+  samples = [];
   state = "idle";
   void (async () => commands.resourcesStop())().catch(() => {});
 }

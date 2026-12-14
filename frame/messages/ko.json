@@ -852,7 +852,7 @@
   "resources_gpu_memory": "GPU 메모리",
   "resources_processes": "프로세스",
   "resources_group_app": "Zephium",
-  "resources_group_interface": "사이드바, 메일, 캘린더",
+  "resources_group_interface": "Zephium interface",
   "resources_group_browser": "웹 엔진",
   "resources_group_gpu": "그래픽",
   "resources_group_utility": "네트워크, 오디오, 저장소",
@@ -4876,5 +4876,11 @@
   "native_show_qr_code": "QR 코드 표시",
   "page_qr_title": "이 페이지의 QR 코드",
   "page_qr_copied": "복사됨",
-  "page_qr_too_long": "이 주소는 QR 코드로 만들기에는 너무 깁니다."
+  "page_qr_too_long": "이 주소는 QR 코드로 만들기에는 너무 깁니다.",
+  "resources_group_interface_help": "Sidebar, Mail, Calendar, Ask and tools",
+  "resources_used_by_zephium": "used by Zephium",
+  "resources_chart_memory": "Memory over the last minute",
+  "resources_section_zephium": "Zephium",
+  "resources_section_tabs": "Tabs",
+  "resources_footer_local": "Measured live on this device only."
 }

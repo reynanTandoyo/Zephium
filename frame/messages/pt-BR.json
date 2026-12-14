@@ -852,7 +852,7 @@
   "resources_gpu_memory": "Memória da GPU",
   "resources_processes": "Processos",
   "resources_group_app": "Zephium",
-  "resources_group_interface": "Barra lateral, E-mail e Agenda",
+  "resources_group_interface": "Zephium interface",
   "resources_group_browser": "Mecanismo da Web",
   "resources_group_gpu": "Gráficos",
   "resources_group_utility": "Rede, áudio e armazenamento",
@@ -4876,5 +4876,11 @@
   "native_show_qr_code": "Mostrar código QR",
   "page_qr_title": "Código QR desta página",
   "page_qr_copied": "Copiado",
-  "page_qr_too_long": "Este endereço é longo demais para um código QR."
+  "page_qr_too_long": "Este endereço é longo demais para um código QR.",
+  "resources_group_interface_help": "Sidebar, Mail, Calendar, Ask and tools",
+  "resources_used_by_zephium": "used by Zephium",
+  "resources_chart_memory": "Memory over the last minute",
+  "resources_section_zephium": "Zephium",
+  "resources_section_tabs": "Tabs",
+  "resources_footer_local": "Measured live on this device only."
 }

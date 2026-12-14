@@ -63,30 +63,46 @@ afterEach(async () => {
 });
 
 const frames = (container: HTMLElement) =>
-  [...container.querySelectorAll<HTMLElement>(".tile, .line")].map((node) => {
+  [...container.querySelectorAll<HTMLElement>(".overview, .chart, .row, .local")].map((node) => {
     const box = node.getBoundingClientRect();
     return [box.x, box.y, box.width, box.height];
   });
 
-test("names and values show: totals, the fixed parts and a row per tab", async () => {
+test("headline, sections, sorted rows, interface help and footer show", async () => {
   native.resourcesSample.mockResolvedValue(ok(1));
   const screen = await render(ResourcesBody);
   await expect.poll(() => screen.container.textContent).toContain("Example docs");
   const text = screen.container.textContent ?? "";
   for (const expected of [
+    "900 MB",
+    m.resources_used_by_zephium(),
+    "13 %",
+    m.resources_section_zephium(),
+    m.resources_section_tabs(),
     m.resources_group_app(),
     m.resources_group_interface(),
+    m.resources_group_interface_help(),
     m.resources_group_gpu(),
+    "Example docs",
     "Another page",
-    "900 MB",
-    "13 %",
+    m.resources_footer_local(),
   ])
     expect(text).toContain(expected);
-  // The side panel keeps three columns; the page adds more.
-  expect(screen.container.querySelectorAll(".head .number")).toHaveLength(2);
+
+  // Zephium rows are sorted by memory descending: Interface (200 MB) before App (100 MB) before Graphics (50 MB).
+  const names = [...screen.container.querySelectorAll(".row .name")].map((n) => n.textContent);
+  expect(names).toEqual([
+    m.resources_group_interface(),
+    m.resources_group_app(),
+    m.resources_group_gpu(),
+    "Example docs",
+    "Another page",
+  ]);
+  // Every row has a share bar.
+  expect(screen.container.querySelectorAll(".row .meter .fill")).toHaveLength(5);
 });
 
-test("the next sample changes the text while every tile and row stays where it was", async () => {
+test("the next sample changes the text while container geometry stays stable", async () => {
   native.resourcesSample.mockResolvedValue(ok(1));
   const screen = await render(ResourcesBody, { wide: true });
   await expect.poll(() => screen.container.textContent).toContain("Example docs");
@@ -95,7 +111,6 @@ test("the next sample changes the text while every tile and row stays where it w
   native.resourcesSample.mockResolvedValue(ok(7));
   await expect.poll(() => screen.container.textContent, { timeout: 4000 }).not.toBe(text);
   expect(frames(screen.container)).toEqual(before);
-  expect(screen.container.querySelectorAll(".head .number")).toHaveLength(5);
 });
 
 test("closing stops the sampling and tells native", async () => {
@@ -109,9 +124,11 @@ test("closing stops the sampling and tells native", async () => {
   expect(native.resourcesSample).toHaveBeenCalledTimes(asked);
 });
 
-test("a system that cannot measure says so at the same size", async () => {
+test("a system that cannot measure says so with overview and chart kept in place", async () => {
   native.resourcesSample.mockResolvedValue({ status: "unsupported" });
   const screen = await render(ResourcesBody);
   await expect.poll(() => screen.container.textContent).toContain(m.resources_unsupported());
-  expect(screen.container.querySelectorAll(".tile")).toHaveLength(4);
+  expect(screen.container.querySelector(".overview")).not.toBeNull();
+  expect(screen.container.querySelector(".chart")).not.toBeNull();
+  expect(screen.container.querySelector(".local")).not.toBeNull();
 });
