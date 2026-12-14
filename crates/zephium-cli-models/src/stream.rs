@@ -97,6 +97,17 @@ pub(crate) struct Live {
     source: Source,
 }
 
+/// Whether `line` is one parsed event of the app's stream-json output (T-937):
+/// a JSON object with a string `type`. Thinking, partial structured output and
+/// every other frame are events; unreadable or oversized lines are not.
+pub(crate) fn is_event(line: &str) -> bool {
+    line.len() <= MAX_LINE_BYTES
+        && line.contains("\"type\"")
+        && serde_json::from_str::<Value>(line)
+            .ok()
+            .is_some_and(|value| value.get("type").is_some_and(Value::is_string))
+}
+
 impl Live {
     pub(crate) fn new() -> Self {
         Self {
@@ -536,6 +547,30 @@ mod tests {
         json!({"type": "stream_event", "event": {"type": "content_block_delta",
             "delta": {"type": "input_json_delta", "partial_json": partial}}})
         .to_string()
+    }
+
+    #[test]
+    fn any_parsed_typed_object_is_an_event_and_nothing_else_is() {
+        let thinking = json!({"type": "stream_event", "event": {"type": "content_block_delta",
+            "delta": {"type": "thinking_delta", "thinking": "hm"}}})
+        .to_string();
+        assert!(is_event(&thinking));
+        assert!(is_event(&delta("{\"te")));
+        assert!(is_event("{\"type\":\"system\"}"));
+        for line in [
+            "",
+            "not json",
+            "{\"type\":",
+            "{\"type\": 3}",
+            "{\"kind\": \"system\"}",
+            "[\"type\"]",
+            &format!(
+                "{{\"type\":\"x\",\"pad\":\"{}\"}}",
+                "a".repeat(MAX_LINE_BYTES)
+            ),
+        ] {
+            assert!(!is_event(line), "{line:.30}");
+        }
     }
 
     fn text_delta(text: &str) -> String {

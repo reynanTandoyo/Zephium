@@ -28,7 +28,8 @@ fn after(args: &[String], flag: &str) -> Option<String> {
 /// prints unreadable and unrelated partial lines first; `stream_mismatch`
 /// streams a draft that is not a prefix of the final answer;
 /// `stream_text_envelope` and `stream_text_only` write the answer JSON as a
-/// text block (then, for the first, as the tool call too).
+/// text block (then, for the first, as the tool call too); `stream_thinking`
+/// first thinks silently: only thinking frames, a pause between them (T-937).
 fn stream_lines(mode: &str, answer: &serde_json::Value) {
     let delta = |partial: &str| {
         serde_json::json!({"type": "stream_event", "event": {
@@ -41,6 +42,25 @@ fn stream_lines(mode: &str, answer: &serde_json::Value) {
         "{}",
         serde_json::json!({"type": "system", "subtype": "init", "session_id": "fake"})
     );
+    if mode == "stream_thinking" {
+        println!(
+            "{}",
+            serde_json::json!({"type": "stream_event", "event": {
+                "type": "content_block_start", "index": 0,
+                "content_block": {"type": "thinking"},
+            }})
+        );
+        for _ in 0..5 {
+            println!(
+                "{}",
+                serde_json::json!({"type": "stream_event", "event": {
+                    "type": "content_block_delta", "index": 0,
+                    "delta": {"type": "thinking_delta", "thinking": "hmm"},
+                }})
+            );
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        }
+    }
     if mode == "stream_garbage" {
         println!("this is not json");
         println!("{{\"type\":\"stream_event\",\"event\":");

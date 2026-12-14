@@ -171,6 +171,8 @@ impl Diagnostics for Notes {
 #[derive(Clone, Default)]
 struct Turn {
     deltas: Vec<String>,
+    /// Empty text events sent first: the model is alive but says nothing.
+    beats: usize,
     tools: Vec<(String, Value)>,
     hang: bool,
     error: Option<WorkModelError>,
@@ -220,6 +222,10 @@ impl WorkModelClient for FakeClient {
         Box::pin(async move {
             let _flag = flag;
             let mut assistant = Vec::new();
+            for _ in 0..turn.beats {
+                events(WorkModelEvent::Text(String::new()));
+                tokio::time::sleep(Duration::from_millis(3)).await;
+            }
             for delta in &turn.deltas {
                 events(WorkModelEvent::Text(delta.clone()));
                 assistant.push(WorkModelPart::Text(delta.clone()));
@@ -1966,6 +1972,39 @@ async fn model_stream_progress_resets_the_idle_timeout() {
         )
         .await,
         None
+    );
+}
+
+/// T-937: a model that thinks without any text, but keeps sending signs of
+/// life, outlasts the idle limit and its answer is unchanged.
+#[tokio::test]
+async fn silent_signs_of_life_reset_the_idle_timeout() {
+    assert_eq!(
+        model_call_with_timeouts(
+            Turn {
+                beats: 30,
+                deltas: vec!["Done.".into()],
+                ..Turn::default()
+            },
+            Duration::from_millis(40),
+            Duration::from_secs(2)
+        )
+        .await,
+        None
+    );
+    // They stop, and the call hangs: the idle limit still ends it.
+    assert_eq!(
+        model_call_with_timeouts(
+            Turn {
+                beats: 5,
+                hang: true,
+                ..Turn::default()
+            },
+            Duration::from_millis(40),
+            Duration::from_secs(2)
+        )
+        .await,
+        Some(PageAssistFaultV1::TimedOut)
     );
 }
 

@@ -21,6 +21,8 @@ use super::CliApp;
 
 /// Below the lead's own 240 s call limit, so the run ends here first.
 const CALL_TIMEOUT: Duration = Duration::from_secs(230);
+/// The least time between two sign-of-life events for frames without text.
+const HEARTBEAT_GAP: Duration = Duration::from_millis(500);
 const MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 /// The custom Antigravity agent each call runs as.
 const AGY_AGENT: &str = "zephium-model";
@@ -225,6 +227,11 @@ impl CliModelClient {
             &prompt::offered(&request)?,
             prompt::max_calls(&request),
         ));
+        // T-937: any parsed event of the app is a sign of life, even when it
+        // carries no answer text (thinking, partial structured output). It is
+        // relayed as an empty text event, at most once per `HEARTBEAT_GAP`, so
+        // a caller's idle timer sees it and no text is added to the answer.
+        let last_heartbeat = Mutex::new(None::<std::time::Instant>);
         let relay = |line: &str| {
             native
                 .lock()
@@ -235,7 +242,19 @@ impl CliModelClient {
                 .unwrap_or_else(PoisonError::into_inner)
                 .feed_line(line);
             if let Some(chunk) = chunk {
+                *last_heartbeat
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(std::time::Instant::now());
                 events(WorkModelEvent::Text(chunk));
+            } else if stream::is_event(line) {
+                let mut last = last_heartbeat
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                if last.is_none_or(|at| at.elapsed() >= HEARTBEAT_GAP) {
+                    *last = Some(std::time::Instant::now());
+                    drop(last);
+                    events(WorkModelEvent::Text(String::new()));
+                }
             }
         };
         let cut_short = || {
