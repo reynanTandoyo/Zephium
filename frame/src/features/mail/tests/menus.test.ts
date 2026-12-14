@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 import type { MenuAction } from "$shared/ui/Menu";
-import { accountMenu, folderMenu, messageMenu, type MailMenu, type MailMenuEntry } from "../lib/menus";
+import {
+  accountMenu,
+  folderMenu,
+  messageMenu,
+  type MailMenu,
+  type MailMenuEntry,
+} from "../lib/menus";
 
 type Item = Extract<MailMenuEntry, { kind: "item" }>;
 
@@ -192,9 +198,9 @@ describe("folder menu", () => {
     expect(find(junk, "folder.empty").danger).toBe(true);
     expect(find(trash, "folder.empty").label).not.toBe(find(junk, "folder.empty").label);
     for (const role of ["inbox", "sent", "drafts", "archive", "other"] as const) {
-      expect(ids(folderMenu({ role, protected: role !== "other", unread: 0 }).entries)).not.toContain(
-        "folder.empty",
-      );
+      expect(
+        ids(folderMenu({ role, protected: role !== "other", unread: 0 }).entries),
+      ).not.toContain("folder.empty");
     }
   });
 });

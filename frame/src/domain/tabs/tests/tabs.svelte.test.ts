@@ -206,20 +206,15 @@ describe("Svelte tab state lifecycle", () => {
       return state;
     }
 
-    const context = (id: string) => {
-      harness.tabMenuPopup.mockClear();
-      return {
-        id,
-        open: (state: { openTabMenu: (id: string, x: number, y: number) => void }) => {
-          state.openTabMenu(id, 1, 2);
-          return harness.tabMenuPopup.mock.calls.at(-1)![3] as {
-            essential: boolean;
-            keep_alive: boolean;
-            can_keep_alive: boolean;
-          };
-        },
-      };
-    };
+    // Fork (T-896): the tab menu is a DOM menu now; it reads the same context.
+    const context = (id: string) => ({
+      id,
+      open: (state: {
+        tabMenuContext: (
+          id: string,
+        ) => { essential: boolean; keep_alive: boolean; can_keep_alive: boolean };
+      }) => state.tabMenuContext(id),
+    });
 
     it("sends keep_alive true for a kept Essential", async () => {
       const state = await menuWith(["a", "b"], ["a.example"]);

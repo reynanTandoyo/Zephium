@@ -15,10 +15,7 @@ const view = (id: string, title: string, url: string | null, children = 0): Book
   parent: null,
 });
 
-const top = [
-  view("1", "Reading", null, 2),
-  view("2", "Zephium", "https://zephium.app/"),
-];
+const top = [view("1", "Reading", null, 2), view("2", "Zephium", "https://zephium.app/")];
 
 const native = vi.hoisted(() => ({
   call: vi.fn(),

@@ -2,14 +2,7 @@ import { surface as browser } from "$domain/surface";
 import { setPanelExtent } from "./sidebar-mode.svelte";
 import { events } from "$shared/ipc/native-events";
 export type ToolKind =
-  | "notes"
-  | "tasks"
-  | "ai"
-  | "time"
-  | "resources"
-  | "history"
-  | "downloads"
-  | "bookmarks";
+  "notes" | "tasks" | "ai" | "time" | "resources" | "history" | "downloads" | "bookmarks";
 let tool = $state<ToolKind | null>(null);
 /** The assistant's conversation breathes wider than a list. */
 const extentOf = (kind: ToolKind) => (kind === "ai" ? 372 : 336);

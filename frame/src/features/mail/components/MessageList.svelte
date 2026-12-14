@@ -25,7 +25,12 @@
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
-  import { ContextMenu, contextMenuTrigger, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
+  import {
+    ContextMenu,
+    contextMenuTrigger,
+    type MenuAction,
+    type MenuEntry,
+  } from "$shared/ui/Menu";
   import { messageMenu } from "../lib/menus";
   import { folderLabel, formatWhen, reasonText } from "../lib/text";
 

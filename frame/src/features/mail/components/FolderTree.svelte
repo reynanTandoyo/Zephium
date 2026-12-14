@@ -25,7 +25,12 @@
   import { colours } from "$domain/colours";
   import { SwatchGrid } from "$shared/ui/SwatchPicker";
   import Icon from "$shared/ui/Icon";
-  import { ContextMenu, contextMenuTrigger, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
+  import {
+    ContextMenu,
+    contextMenuTrigger,
+    type MenuAction,
+    type MenuEntry,
+  } from "$shared/ui/Menu";
   import { SignInAgain, type RetryResult } from "$features/accounts";
   import { splitFolders } from "../lib/folder-groups";
   import { accountMenu, folderMenu } from "../lib/menus";
@@ -244,7 +249,10 @@
     ["folder.new", "folder.new_sub", "folder.rename", "folder.delete", "folder.empty"].includes(id);
 
   /** The folder menu; Move to is a submenu of the account's user folders and the top level. */
-  function menuFor(account: string, folder: MailFolderV1): {
+  function menuFor(
+    account: string,
+    folder: MailFolderV1,
+  ): {
     actions: MenuAction[];
     entries: MenuEntry[];
   } {
@@ -340,8 +348,18 @@
     });
     accountActions = built.actions;
     accountEntries = [
-      { kind: "item", id: "account.rename", label: m.mail_account_rename(), icon: PencilEdit02Icon },
-      { kind: "item", id: "account.colour", label: m.mail_account_colour(), icon: PaintBrush01Icon },
+      {
+        kind: "item",
+        id: "account.rename",
+        label: m.mail_account_rename(),
+        icon: PencilEdit02Icon,
+      },
+      {
+        kind: "item",
+        id: "account.colour",
+        label: m.mail_account_colour(),
+        icon: PaintBrush01Icon,
+      },
       { kind: "separator" },
       ...built.entries,
     ];

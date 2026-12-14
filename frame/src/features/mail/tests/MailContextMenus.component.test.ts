@@ -103,8 +103,8 @@ const rows = () => [...document.querySelectorAll<HTMLElement>("button.row")];
 const rowEl = (uid: number) =>
   rows().find((row) => row.querySelector(".subject")?.textContent?.trim() === `Subject ${uid}`)!;
 const chosenSubjects = () =>
-  [...document.querySelectorAll<HTMLElement>('li[aria-selected="true"] .subject')].map((el) =>
-    el.getAttribute("aria-label") || el.textContent?.trim(),
+  [...document.querySelectorAll<HTMLElement>('li[aria-selected="true"] .subject')].map(
+    (el) => el.getAttribute("aria-label") || el.textContent?.trim(),
   );
 // The menu is named in the interface language, so the name is read when it is asked for.
 const menu = () => page.getByRole("menu", { name: m.mail_actions() });
@@ -461,8 +461,8 @@ const folderEl = (name: string) =>
   )!;
 const folderMenu = (name: string) => page.getByRole("menu", { name });
 const menuLabels = () =>
-  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((el) =>
-    el.getAttribute("aria-label") || el.textContent?.trim(),
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
+    (el) => el.getAttribute("aria-label") || el.textContent?.trim(),
   );
 const openLabels = () => page.getByRole("button", { name: m.mail_labels_group() }).click();
 const promptField = () => page.getByLabelText(m.mail_folder_prompt_name(), { exact: true });
