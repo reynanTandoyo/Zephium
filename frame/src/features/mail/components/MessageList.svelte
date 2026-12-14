@@ -279,7 +279,7 @@
       sameAccount,
       ai: aiRows,
       calendar: preferences.value("calendar.enabled") !== "false",
-      tasks: taskRows,
+      tasks: taskRows && preferences.value("tasks.enabled") !== "false",
     });
     return {
       actions: built.actions,

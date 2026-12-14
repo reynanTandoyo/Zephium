@@ -100,6 +100,7 @@
   // profile there is nothing to key a kept store by, so the page owns its own.
   // Mail's settings live in Settings > Mail, reached from the profile menu
   // (T-335, T-526); this page shows the mail itself or the account setup.
+  const activeProfile = $derived(profile ?? tabs.profile()?.id ?? null);
   const profileId = untrack(() => profile ?? tabs.profile()?.id ?? null);
   const store = profileId === null ? new MailStore() : keptMailStore(profileId);
   let searchField = $state<HTMLInputElement | undefined>();
@@ -502,10 +503,11 @@
 
   /** Adds a task to the Tasks inbox named after one message (T-713). */
   async function createTask(target: MailRow) {
-    if (!profile) return;
+    const idProfile = activeProfile;
+    if (!idProfile) return;
     const title = (target.message.subject || m.mail_no_subject()).trim();
     const { taskSession } = await import("$domain/resources");
-    const id = await taskSession(profile, "mail")
+    const id = await taskSession(idProfile, "mail")
       .create({ title, inbox: true })
       .catch(() => null);
     flashNotice(id ? m.mail_task_added({ title }) : m.mail_task_failed());
@@ -1099,7 +1101,7 @@
             onmenu={menuAction}
             onsavesearch={(anchor) => (searchAsk = { anchor, error: "" })}
             aiRows={aiUsable}
-            taskRows={Boolean(profile)}
+            taskRows={Boolean(activeProfile)}
           />
         {/if}
         {#if searchAsk}
