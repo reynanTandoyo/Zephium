@@ -549,15 +549,45 @@ fn log(command: &str, ok: bool) {
     write_diagnostic(format_args!("oauth: command={command} ok={ok}"));
 }
 
-fn log_outcome(command: &str, error: Option<OAuthErrorV1>) {
-    // Failure category only: never a client ID, address, token or URL (T-245).
+fn format_outcome_diagnostic(
+    command: &str,
+    error: Option<OAuthErrorV1>,
+    detail: Option<zephium_oauth::ProviderErrorDetail>,
+) -> String {
     match error {
-        None => write_diagnostic(format_args!("oauth: command={command} ok=true")),
-        Some(error) => write_diagnostic(format_args!(
-            "oauth: command={command} ok=false category={}",
-            error.category()
-        )),
+        None => format!("oauth: command={command} ok=true"),
+        Some(error) => {
+            let category = error.category();
+            if matches!(error, OAuthErrorV1::Rejected | OAuthErrorV1::SignInRequired) {
+                if let Some(detail) = detail {
+                    let keyword = detail.keyword.as_str();
+                    let codes = detail.codes();
+                    if codes.is_empty() {
+                        return format!(
+                            "oauth: command={command} ok=false category={category} provider_error={keyword}"
+                        );
+                    }
+                    let joined = codes
+                        .iter()
+                        .map(u64::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    return format!(
+                        "oauth: command={command} ok=false category={category} provider_error={keyword} codes={joined}"
+                    );
+                }
+            }
+            format!("oauth: command={command} ok=false category={category}")
+        }
     }
+}
+
+fn log_outcome(command: &str, error: Option<OAuthErrorV1>) {
+    // Failure category + allow-listed provider keyword/numeric codes only:
+    // never error_description, client ID, address, token or URL (T-245, T-962).
+    let detail = zephium_oauth::take_last_provider_error();
+    let line = format_outcome_diagnostic(command, error, detail);
+    write_diagnostic(format_args!("{line}"));
 }
 
 fn gate(caller: &WebviewWindow, command: &'static str) -> Reply<()> {
@@ -996,6 +1026,36 @@ mod tests {
         assert_eq!(
             OAuthErrorV1::BrowserUnavailable.category(),
             "browser_unavailable"
+        );
+    }
+
+    #[test]
+    fn outcome_diagnostic_includes_provider_error_and_codes() {
+        let detail = zephium_oauth::ProviderErrorDetail {
+            keyword: zephium_oauth::ProviderErrorKeyword::InvalidScope,
+            codes: [70011, 50076, 0, 0],
+            codes_len: 2,
+        };
+        assert_eq!(
+            format_outcome_diagnostic("sign_in", Some(OAuthErrorV1::Rejected), Some(detail)),
+            "oauth: command=sign_in ok=false category=rejected provider_error=invalid_scope codes=70011,50076"
+        );
+        let no_codes = zephium_oauth::ProviderErrorDetail {
+            keyword: zephium_oauth::ProviderErrorKeyword::Other,
+            codes: [0; 4],
+            codes_len: 0,
+        };
+        assert_eq!(
+            format_outcome_diagnostic(
+                "sign_in",
+                Some(OAuthErrorV1::SignInRequired),
+                Some(no_codes)
+            ),
+            "oauth: command=sign_in ok=false category=sign_in_required provider_error=other"
+        );
+        assert_eq!(
+            format_outcome_diagnostic("sign_in", Some(OAuthErrorV1::Cancelled), Some(detail)),
+            "oauth: command=sign_in ok=false category=cancelled"
         );
     }
 }

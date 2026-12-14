@@ -58,3 +58,90 @@ impl From<zephium_credentials::VaultError> for OAuthError {
 
 /// `Result` over [`OAuthError`].
 pub type Result<T> = std::result::Result<T, OAuthError>;
+
+/// Maximum number of numeric provider error codes kept per refused response.
+pub const MAX_PROVIDER_ERROR_CODES: usize = 4;
+
+/// Fixed allow-list of OAuth 2.0 / OIDC `error` keywords. Any other server
+/// string maps to [`Self::Other`] so arbitrary server text is never kept.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProviderErrorKeyword {
+    /// `invalid_request`
+    InvalidRequest,
+    /// `invalid_client`
+    InvalidClient,
+    /// `invalid_grant`
+    InvalidGrant,
+    /// `unauthorized_client`
+    UnauthorizedClient,
+    /// `unsupported_grant_type`
+    UnsupportedGrantType,
+    /// `invalid_scope`
+    InvalidScope,
+    /// `access_denied`
+    AccessDenied,
+    /// `interaction_required`
+    InteractionRequired,
+    /// `consent_required`
+    ConsentRequired,
+    /// `temporarily_unavailable`
+    TemporarilyUnavailable,
+    /// Any keyword outside the fixed allow-list.
+    Other,
+}
+
+impl ProviderErrorKeyword {
+    /// Maps a raw OAuth `error` wire value onto the closed allow-list.
+    pub fn from_wire(raw: &str) -> Self {
+        match raw {
+            "invalid_request" => Self::InvalidRequest,
+            "invalid_client" => Self::InvalidClient,
+            "invalid_grant" => Self::InvalidGrant,
+            "unauthorized_client" => Self::UnauthorizedClient,
+            "unsupported_grant_type" => Self::UnsupportedGrantType,
+            "invalid_scope" => Self::InvalidScope,
+            "access_denied" => Self::AccessDenied,
+            "interaction_required" => Self::InteractionRequired,
+            "consent_required" => Self::ConsentRequired,
+            "temporarily_unavailable" => Self::TemporarilyUnavailable,
+            _ => Self::Other,
+        }
+    }
+
+    /// Stable wire name for diagnostics logging.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::InvalidClient => "invalid_client",
+            Self::InvalidGrant => "invalid_grant",
+            Self::UnauthorizedClient => "unauthorized_client",
+            Self::UnsupportedGrantType => "unsupported_grant_type",
+            Self::InvalidScope => "invalid_scope",
+            Self::AccessDenied => "access_denied",
+            Self::InteractionRequired => "interaction_required",
+            Self::ConsentRequired => "consent_required",
+            Self::TemporarilyUnavailable => "temporarily_unavailable",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// Sanitized provider error metadata from a refused token response.
+/// Never carries `error_description`, tokens, URLs, or free-form server text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ProviderErrorDetail {
+    /// Allow-listed OAuth `error` keyword (or [`ProviderErrorKeyword::Other`]).
+    pub keyword: ProviderErrorKeyword,
+    /// Up to [`MAX_PROVIDER_ERROR_CODES`] numeric provider error codes.
+    pub codes: [u64; MAX_PROVIDER_ERROR_CODES],
+    /// Number of valid entries in `codes` (`0..=MAX_PROVIDER_ERROR_CODES`).
+    pub codes_len: u8,
+}
+
+impl ProviderErrorDetail {
+    /// The slice of valid numeric provider error codes.
+    pub fn codes(&self) -> &[u64] {
+        let len = usize::from(self.codes_len).min(MAX_PROVIDER_ERROR_CODES);
+        &self.codes[..len]
+    }
+}

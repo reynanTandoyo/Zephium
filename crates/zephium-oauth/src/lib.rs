@@ -19,5 +19,8 @@ pub mod provider;
 pub mod token;
 pub mod vault;
 
-pub use error::{OAuthError, Result};
+pub use error::{
+    OAuthError, ProviderErrorDetail, ProviderErrorKeyword, Result, MAX_PROVIDER_ERROR_CODES,
+};
 pub use futures::future::BoxFuture;
+pub use token::take_last_provider_error;
