@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render } from "vitest-browser-svelte";
 import ReaderView from "../components/ReaderView.svelte";
-import { closeReader, openReader, readerState } from "../lib/reader-state.svelte";
+import { closeReader, openReader, readerState } from "$session/reader.svelte";
 
 const mocks = vi.hoisted(() => ({
   pageReaderExtract: vi.fn(),

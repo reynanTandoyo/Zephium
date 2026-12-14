@@ -286,7 +286,7 @@
 
   .chip {
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm, 6px);
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--color-text);
     font: inherit;

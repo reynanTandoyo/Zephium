@@ -1,13 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import {
-    ArrowLeft01Icon,
-    PauseIcon,
-    PlayIcon,
-    StopIcon,
-  } from "@hugeicons/core-free-icons";
+  import { ArrowLeft01Icon, PauseIcon, PlayIcon, StopIcon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
-  import { captionReserve } from "$shared/lib/caption";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
@@ -19,7 +13,7 @@
     type ReaderSize,
     type ReaderTheme,
     type ReaderWidth,
-  } from "../lib/reader-state.svelte";
+  } from "$session/reader.svelte";
 
   let article = $derived(readerState.article());
   let loading = $derived(readerState.loading());
@@ -54,9 +48,7 @@
   );
   let speaking = $state<"idle" | "playing" | "paused">("idle");
 
-  let readingMinutes = $derived(
-    article ? Math.max(1, Math.round(article.word_count / 220)) : 0,
-  );
+  let readingMinutes = $derived(article ? Math.max(1, Math.round(article.word_count / 220)) : 0);
 
   function articlePlainText(): string {
     if (!article) return "";
@@ -127,7 +119,7 @@
   data-width={prefs.width}
   aria-label={m.reader_title()}
 >
-  <header class="toolbar" style:padding-inline-end={captionReserve}>
+  <header class="toolbar">
     <Button size="compact" onclick={handleBack}>
       <Icon icon={ArrowLeft01Icon} size={14} />
       {m.reader_back()}
@@ -277,7 +269,7 @@
     --reader-fg: var(--color-text);
     --reader-muted: var(--color-muted);
     --reader-border: var(--color-border-subtle);
-    --reader-font: Georgia, "Times New Roman", serif;
+    --reader-font: georgia, "Times New Roman", serif;
     --reader-size: 18px;
     --reader-max: 68ch;
 
@@ -291,36 +283,36 @@
   }
 
   .reader-root[data-theme="light"] {
-    --reader-bg: #ffffff;
-    --reader-fg: #1b1b1f;
-    --reader-muted: #5a5a66;
-    --reader-border: #e4e4ea;
+    --reader-bg: var(--reader-light-bg);
+    --reader-fg: var(--reader-light-fg);
+    --reader-muted: var(--reader-light-muted);
+    --reader-border: var(--reader-light-border);
   }
 
   .reader-root[data-theme="sepia"] {
-    --reader-bg: #f6eedc;
-    --reader-fg: #3b2f1e;
-    --reader-muted: #705e45;
-    --reader-border: #e1d4b8;
+    --reader-bg: var(--reader-sepia-bg);
+    --reader-fg: var(--reader-sepia-fg);
+    --reader-muted: var(--reader-sepia-muted);
+    --reader-border: var(--reader-sepia-border);
   }
 
   .reader-root[data-theme="dark"] {
-    --reader-bg: #16161a;
-    --reader-fg: #e8e8ee;
-    --reader-muted: #9c9ca8;
-    --reader-border: #2a2a32;
+    --reader-bg: var(--reader-dark-bg);
+    --reader-fg: var(--reader-dark-fg);
+    --reader-muted: var(--reader-dark-muted);
+    --reader-border: var(--reader-dark-border);
   }
 
   .reader-root[data-font="sans"] {
-    --reader-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --reader-font: system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
   }
 
   .reader-root[data-font="serif"] {
-    --reader-font: Georgia, "Times New Roman", serif;
+    --reader-font: georgia, "Times New Roman", serif;
   }
 
   .reader-root[data-font="mono"] {
-    --reader-font: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --reader-font: ui-monospace, "Cascadia Mono", consolas, monospace;
   }
 
   .reader-root[data-size="sm"] {
@@ -369,17 +361,13 @@
 
   .pill {
     border: 1px solid var(--reader-border);
-    border-radius: var(--radius-sm, 6px);
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--reader-fg);
     font: inherit;
     font-size: var(--text-label);
     padding: 3px 8px;
     cursor: pointer;
-  }
-
-  .pill:hover:not(:disabled) {
-    background: var(--row-active);
   }
 
   .pill.active {
@@ -396,6 +384,10 @@
   .pill:focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 1px;
+  }
+
+  .pill:hover:not(:disabled) {
+    background: var(--row-active);
   }
 
   .scroll-area {
@@ -423,7 +415,11 @@
     display: flex;
     gap: 12px;
     margin-block-end: 24px;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family:
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      sans-serif;
     font-size: var(--text-label);
     color: var(--reader-muted);
   }
@@ -452,7 +448,11 @@
 
   .status {
     color: var(--reader-muted);
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family:
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      sans-serif;
     font-size: var(--text-body);
   }
 </style>

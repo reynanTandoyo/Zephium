@@ -749,8 +749,8 @@
             loader={loadReaderView}
             loadingLabel={m.surface_loading()}
             failureLabel={m.surface_render_failed()}
-            retryLabel={m.surface_retry()}
-          />
+            retryLabel={m.surface_retry()}>{#snippet children(View)}<View />{/snippet}</LazyView
+          >
         </div>
       </main>
     {:else if pdfCovered(tabs.activeTab())}

@@ -9,6 +9,6 @@ export {
   type ReaderWidth,
   type ReaderTheme,
   type ReaderPrefs,
-} from "./lib/reader-state.svelte";
+} from "$session/reader.svelte";
 
 export const loadReaderView = () => import("./components/ReaderView.svelte");

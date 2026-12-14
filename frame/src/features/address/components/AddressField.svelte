@@ -23,7 +23,7 @@
   import CaptureControl from "$shared/ui/CaptureControl";
   import { preferences } from "$domain/preferences";
   import * as find from "../lib/find.svelte";
-  import { looksLikeArticleUrl, openReader, readerState } from "$features/reader";
+  import { looksLikeArticleUrl, openReader, readerState } from "$session/reader.svelte";
   import { flushSync, untrack, type Snippet } from "svelte";
   import { duration, easing, reducedMotion } from "$shared/lib/motion";
   import { isComposing } from "$shared/lib/keyboard";
@@ -465,7 +465,7 @@
           label={m.reader_title()}
           size={14}
           buttonSize={24}
-          pressed={readerState.isOpenFor(tabs.activeId())}
+          active={readerState.isOpenFor(tabs.activeId())}
           onclick={() => void openReader(tabs.activeId())}
         />
       {/if}

@@ -27,10 +27,25 @@ function loadPrefs(): ReaderPrefs {
     if (!raw) return { ...DEFAULT_PREFS };
     const parsed = JSON.parse(raw) as Partial<ReaderPrefs>;
     return {
-      font: parsed.font === "sans" || parsed.font === "serif" || parsed.font === "mono" ? parsed.font : DEFAULT_PREFS.font,
-      size: parsed.size === "sm" || parsed.size === "md" || parsed.size === "lg" || parsed.size === "xl" ? parsed.size : DEFAULT_PREFS.size,
-      width: parsed.width === "narrow" || parsed.width === "medium" || parsed.width === "wide" ? parsed.width : DEFAULT_PREFS.width,
-      theme: parsed.theme === "auto" || parsed.theme === "light" || parsed.theme === "sepia" || parsed.theme === "dark" ? parsed.theme : DEFAULT_PREFS.theme,
+      font:
+        parsed.font === "sans" || parsed.font === "serif" || parsed.font === "mono"
+          ? parsed.font
+          : DEFAULT_PREFS.font,
+      size:
+        parsed.size === "sm" || parsed.size === "md" || parsed.size === "lg" || parsed.size === "xl"
+          ? parsed.size
+          : DEFAULT_PREFS.size,
+      width:
+        parsed.width === "narrow" || parsed.width === "medium" || parsed.width === "wide"
+          ? parsed.width
+          : DEFAULT_PREFS.width,
+      theme:
+        parsed.theme === "auto" ||
+        parsed.theme === "light" ||
+        parsed.theme === "sepia" ||
+        parsed.theme === "dark"
+          ? parsed.theme
+          : DEFAULT_PREFS.theme,
     };
   } catch {
     return { ...DEFAULT_PREFS };
@@ -94,7 +109,8 @@ export function updateReaderPrefs(patch: Partial<ReaderPrefs>): void {
 export function looksLikeArticleUrl(url: string | null | undefined): boolean {
   if (!url) return false;
   try {
-    const parsed = new URL(url);
+    const parsed = URL.parse(url);
+    if (parsed === null) return false;
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
     const path = parsed.pathname.replace(/\/+$/, "");
     return path.length > 1;

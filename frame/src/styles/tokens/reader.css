@@ -1,0 +1,17 @@
+/* Fork (T-947): reader view paper themes. Like PDF paper they are fixed
+   colours chosen for reading, not the app theme, so "auto" follows the app
+   and these three keep their own paper and ink. */
+:root {
+  --reader-light-bg: #fff;
+  --reader-light-fg: #1b1b1f;
+  --reader-light-muted: #5a5a66;
+  --reader-light-border: #e4e4ea;
+  --reader-sepia-bg: #f6eedc;
+  --reader-sepia-fg: #3b2f1e;
+  --reader-sepia-muted: #705e45;
+  --reader-sepia-border: #e1d4b8;
+  --reader-dark-bg: #16161a;
+  --reader-dark-fg: #e8e8ee;
+  --reader-dark-muted: #9c9ca8;
+  --reader-dark-border: #2a2a32;
+}

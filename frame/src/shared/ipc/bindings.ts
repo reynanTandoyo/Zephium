@@ -680,6 +680,18 @@ export const commands = {
 	pageStyleToggleFor: (profile: string, site: string, style: string, enabled: boolean) => __TAURI_INVOKE<PageStylesAllV1>("page_style_toggle_for", { profile, site, style, enabled }),
 	/**  Deletes one of a site's styles from Settings. */
 	pageStyleRemoveFor: (profile: string, site: string, style: string) => __TAURI_INVOKE<PageStylesAllV1>("page_style_remove_for", { profile, site, style }),
+	/**  Reads the current per-site boost state for `tab`. */
+	siteBoostGet: (tab: string) => __TAURI_INVOKE<SiteBoostV1>("site_boost_get", { tab }),
+	/**
+	 *  Updates (or resets when `force_dark == false && font == Default`) the
+	 *  per-site boost for `tab`.
+	 */
+	siteBoostSet: (tab: string, forceDark: boolean, font: SiteBoostFontV1) => __TAURI_INVOKE<SiteBoostV1>("site_boost_set", { tab, forceDark, font }),
+	/**
+	 *  Extracts readable article content from `tab` using the engine's isolated
+	 *  `page_read` pipeline.
+	 */
+	pageReaderExtract: (tab: string) => __TAURI_INVOKE<ReaderArticleV1>("page_reader_extract", { tab }),
 	workSites: (expectedProfile: string) => __TAURI_INVOKE<WorkSiteAccessResponseV1>("work_sites", { expectedProfile }),
 	workSetSite: (expectedProfile: string, change: WorkSiteChangeV1) => __TAURI_INVOKE<WorkSiteAccessResponseV1>("work_set_site", { expectedProfile, change }),
 	workScreenshotSites: (expectedProfile: string) => __TAURI_INVOKE<WorkScreenshotSitesResponseV1>("work_screenshot_sites", { expectedProfile }),
@@ -4508,6 +4520,24 @@ export type ProtectionSummaryView = {
 	paused: boolean,
 };
 
+export type ReaderArticleV1 = {
+	tab: string,
+	title: string,
+	site: string | null,
+	url: string | null,
+	word_count: number,
+	blocks: ReaderBlockV1[],
+	readable: boolean,
+};
+
+export type ReaderBlockKindV1 = "heading" | "paragraph" | "list_item" | "quote";
+
+export type ReaderBlockV1 = {
+	kind: ReaderBlockKindV1,
+	level: number,
+	text: string,
+};
+
 /**  One request from the Reading List tool or page/tab menus. */
 export type ReadingListCall = { kind: "list" } | { kind: "add"; url: string; title: string } | { kind: "mark_read"; id: string; read: boolean } | { kind: "remove"; id: string };
 
@@ -4686,7 +4716,7 @@ export type ResourceError = "invalid" | "not_found" | "conflict" | "capacity" | 
 export type ResourceGroupKind =
 /**  Zephium's own process. */
 "app" |
-/**  The window's own web views: sidebar, Mail, Calendar. */
+/**  The window's own web views: sidebar, Mail, Calendar, Ask and tools. */
 "interface" |
 /**  The web engine's browser processes. */
 "browser" | "gpu" | "utility" |
@@ -4998,6 +5028,14 @@ export type SidebarSectionView = "favorites" | "pinned" | "today";
 export type SignInCredentials = {
 	username: string,
 	password: string,
+};
+
+export type SiteBoostFontV1 = "default" | "sans" | "serif" | "mono" | "dyslexia";
+
+export type SiteBoostV1 = {
+	site: string | null,
+	force_dark: boolean,
+	font: SiteBoostFontV1,
 };
 
 /**  A site the profile holds data for. */
