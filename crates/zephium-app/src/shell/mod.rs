@@ -567,6 +567,11 @@ impl Shell {
                 store.app_setting("privacy.strip-tracking").as_deref(),
             ),
         );
+        zephium_core::gestures::set_mouse_gestures_enabled(
+            zephium_core::gestures::mouse_gestures_value(
+                store.app_setting("tabs.mouse-gestures").as_deref(),
+            ),
+        );
         Self {
             profiles: Profiles::default(),
             spaces: Spaces::default(),

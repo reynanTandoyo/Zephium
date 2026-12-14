@@ -927,6 +927,10 @@ pub trait Engine {
     /// `profile`; an empty sheet removes it. The CSS must come from the
     /// page-assist validator, never from a page or a model directly.
     fn set_page_style(&self, _profile: ProfileId, _site: String, _css: Arc<str>) {}
+    /// Fork (T-950): sets the page programs of a profile's enabled user
+    /// scripts, one per script, replacing the earlier ones; empty removes
+    /// them. Only documents created afterwards run them.
+    fn set_user_scripts(&self, _profile: ProfileId, _programs: Vec<Arc<str>>) {}
     /// Clears or lists the website data of one persistent profile's engine
     /// store. Only trusted Shell admission supplies the partition; a private
     /// partition, another profile's or Work's own store is never reachable
@@ -1170,6 +1174,12 @@ pub trait Engine {
     /// None clears the profile; this never closes an active page.
     fn forget_discarded_state(&self, _profile: ProfileId, _item: Option<ItemId>) {}
     fn print(&self, id: ItemId) -> NativeDispatch;
+    /// Fork (T-958): puts letter labels on the links and buttons in view of
+    /// the page; typing them clicks one, Escape ends it. Browser chrome never
+    /// gets hints.
+    fn link_hints(&self, _id: ItemId) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
     /// Opens the page's own inspector. Browser chrome is never inspectable.
     fn open_devtools(&self, _id: ItemId) -> NativeDispatch {
         NativeDispatch::Rejected

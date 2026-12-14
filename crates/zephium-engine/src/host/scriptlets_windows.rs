@@ -41,7 +41,11 @@ struct Wait {
 
 /// The script one view runs.
 #[derive(Default)]
-pub(super) struct ViewScriptlet(RefCell<Option<Installed>>);
+// Fork (T-950): the second field is the view's per-site user scripts.
+pub(super) struct ViewScriptlet(
+    RefCell<Option<Installed>>,
+    pub(super) super::userscripts_windows::ViewUserScripts,
+);
 
 struct Installed {
     digest: [u8; 32],
@@ -116,6 +120,9 @@ impl EngineHost {
         view: &wry::WebView,
         slot: &ViewScriptlet,
     ) {
+        // Fork (T-958): a page view is where a mouse gesture may start.
+        crate::platform::imp::gesture_input::note_view(view.hwnd());
+        super::userscripts_windows::ensure_view(profile, view, &slot.1);
         let source = self.scriptlet_source(profile);
         let wanted = source.as_deref().map(digest);
         let current = slot.0.borrow().as_ref().map(|installed| installed.digest);

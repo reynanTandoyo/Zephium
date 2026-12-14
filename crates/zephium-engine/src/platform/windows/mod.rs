@@ -31,6 +31,9 @@ mod content_filter;
 mod find;
 mod leftover_processes;
 pub(crate) mod middle_click;
+// Fork (T-958): mouse gestures from the raw-input sink.
+pub(crate) mod gesture_input;
+pub use gesture_input::{gesture_pointer_moved, record_gesture_button, set_gesture_handler};
 pub use leftover_processes::{
     browser_process_record, generation_report_lines, WindowsLeftoverProcesses,
 };

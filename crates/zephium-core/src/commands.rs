@@ -238,6 +238,7 @@ pub fn classify_command(id: &str) -> Option<CommandRisk> {
         | "window.showRegular"
         | "window.showPrivate"
         | "page.autofillPassword"
+        | "page.linkHints"
         | "settings.clearData"
         | "page.save"
         | "page.print"
@@ -395,6 +396,13 @@ pub const REGISTRY: &[CommandSpec] = &[
         "page.screenshot.region",
         "Screenshot Region",
         Keys::NONE,
+        Group::Edit,
+    ),
+    // Fork (T-958): letters on the links of the page; typing them clicks one.
+    command(
+        "page.linkHints",
+        "Show Link Hints",
+        split("CmdOrCtrl+Alt+F", "Ctrl+Shift+E"),
         Group::Edit,
     ),
     command(

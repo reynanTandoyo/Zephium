@@ -8,6 +8,7 @@
 mod catalog;
 mod compatibility;
 mod metadata;
+mod program;
 mod runtime;
 
 pub use catalog::{
@@ -31,4 +32,9 @@ pub use runtime::{
     prepare_userscript_runtime, PreparedUserscriptAccounting, PreparedUserscriptEnvironment,
     PreparedUserscriptFrameScope, PreparedUserscriptRunAt, PreparedUserscriptRuntime,
     UserscriptRuntimePreparationError, MAX_PREPARED_USERSCRIPT_RETAINED_BYTES,
+};
+// Fork (T-950): per-site page programs.
+pub use program::{
+    build_userscript_programs, match_expression, program_source, runs_on_the_web,
+    unsupported_grants, UserscriptProgram, UserscriptPrograms, MAX_USERSCRIPT_PROGRAMS_BYTES,
 };

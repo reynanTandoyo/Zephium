@@ -126,6 +126,7 @@ pub(crate) fn foreground(opener: HWND, clicked: bool, fallback: bool) -> bool {
 }
 
 pub(crate) fn forget_view(opener: HWND) {
+    super::gesture_input::forget_view(opener);
     if CLICK
         .get()
         .is_some_and(|click| belongs_to(opener, click.target))
