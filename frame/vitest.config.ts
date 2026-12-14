@@ -119,6 +119,19 @@ export default defineConfig({
               new URL("../crates/zephium-agentic/assets/work-human-wall-v1.js", import.meta.url),
               "utf8",
             ),
+            // Fork (T-959): the page-translation programs the engine embeds.
+            pageTranslateScripts: Object.fromEntries(
+              ["collect", "apply", "show", "close"].map((name) => [
+                name,
+                readFileSync(
+                  new URL(
+                    `../crates/zephium-engine/src/page_translate_js/${name}.js`,
+                    import.meta.url,
+                  ),
+                  "utf8",
+                ),
+              ]),
+            ),
             contentStyleSource: readFileSync(
               new URL("../crates/zephium-engine/src/host/content_style.js", import.meta.url),
               "utf8",

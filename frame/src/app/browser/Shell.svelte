@@ -58,6 +58,7 @@
   import { loadHistoryPage } from "$features/history";
   import { loadSourcePage } from "$features/source";
   import { loadReaderView, openReader, readerState } from "$features/reader";
+  import { TranslateBar, translateActiveTab } from "$features/translate";
   import { bookmarkReveal } from "$features/bookmarks";
   import { loadTasksPage } from "$features/tasks";
   import { loadAssistPage } from "$features/assist";
@@ -398,6 +399,8 @@
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
       if (command.id === "page.qr") qrRequest.open(tabs.activeTab()?.url);
       if (command.id === "page.reader") void openReader(tabs.activeId());
+      if (command.id === "page.translate")
+        void translateActiveTab(tabs.activeId(), tabs.activeTab()?.url ?? null);
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
       // The PDF reader finds in its own text (T-814).
@@ -594,6 +597,7 @@
                 <!-- A mode floats its page over the whole window, sidebar included. -->
                 {#if !inMode}<SidebarPagePermission />{/if}
                 <HidingBar />
+                <TranslateBar />
                 {#if splitting}<div class="flex shrink-0 items-center gap-1 px-3 py-1">
                     <p class="flex-1 text-[12px] text-accent" aria-live="polite">
                       {m.choose_split()}
