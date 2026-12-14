@@ -11,6 +11,7 @@
 - topic: upstream-sync
 - history: 2026-12-14T01:28:36+01:00 reynan via reynan-claude: created
 - history: 2026-12-14T01:28:36+01:00 reynan via reynan-claude: approved
+- history: 2026-12-14T03:54:31+01:00 reynan via reynan-claude: changed — section Observation
 
 ## Observation
 
@@ -23,6 +24,7 @@ Batch 18 (branch fix/batch18, 2026-12-13/14) edits these upstream files beyond t
 - Resources (T-924..T-931): core commands.rs and accelerator.rs (Shift+Esc task_manager_key exception on Windows), ipc lib.rs, app api.rs, engine lib.rs/host mod.rs/windows mod.rs/page_memory.rs and Cargo.toml (Win32_System_Performance), desktop lib.rs and overlay.rs, frame surface/tools/tool-views/architecture.config.js; fork-only engine process_use.rs, windows process_counters.rs and process_owners.rs, desktop resources.rs, frame features/resources.
 - Calendar (T-820, T-832): calendar provider google.rs and service oauth.rs (delete without conflict), QuickCreate Esc/Cancel.
 - PDF (T-819): global.css imports fork-only styles/tokens/pdf.css.
+- QA fixes (2026-12-14): T-933 engine host media.rs (origin guard, one log line per action) and windows automatic_pip.rs/mod.rs (script result); T-934 core media.rs and app shell media.rs (bounded cover retry), fork-only desktop favicon_probe/cover.rs; T-935/T-937 fork-only crates/zephium-cli-models (native.rs, diagnostics.rs, prompt and stream activity), upstream zephium-app diagnostics.rs (sink, 3 lines) and work-composition page_assist/agent.rs (empty event resets idle timer); T-936 core preferences.rs (ui.remembered key) and lib.rs, fork-only core remembered.rs and frame domain/remembered, with the rail, dock, mail and calendar fold stores and Mail ComposePane format moved off localStorage (frame localStorage is per-run, FND-179).
 
 ## Evidence
 
