@@ -25,6 +25,9 @@
   import { flushSync, untrack, type Snippet } from "svelte";
   import { duration, easing, reducedMotion } from "$shared/lib/motion";
   import { isComposing } from "$shared/lib/keyboard";
+
+  const hasModifier = (event: KeyboardEvent) =>
+    event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
   import {
     addressSecurity,
     editingAddress,
@@ -382,7 +385,8 @@
             event.preventDefault();
             draft = "";
           }
-          if (event.key === "Escape" && !isComposing(event)) {
+          // Shift+Esc is an app shortcut (Resources); only the bare key leaves the field.
+          if (event.key === "Escape" && !hasModifier(event) && !isComposing(event)) {
             event.preventDefault();
             failed = false;
             input.blur();
@@ -415,7 +419,7 @@
             if (event.key === "Enter") {
               event.preventDefault();
               find.step(!event.shiftKey, tabs.activeId());
-            } else if (event.key === "Escape" && !isComposing(event)) {
+            } else if (event.key === "Escape" && !hasModifier(event) && !isComposing(event)) {
               event.preventDefault();
               find.hide();
             }
