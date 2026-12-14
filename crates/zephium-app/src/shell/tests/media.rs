@@ -428,6 +428,81 @@ fn a_cover_is_asked_for_once_per_address_and_shown_as_a_64_square_raster() {
 }
 
 #[test]
+fn a_cover_that_failed_is_asked_again_on_a_later_report_a_bounded_number_of_times() {
+    let (mut shell, _engine, screen, item) = ready();
+    let asked = attach_cover_fetcher(&mut shell);
+    let snapshot = with_cover("1", true, "https://i.ytimg.com/vi/a/mqdefault.jpg");
+    report(&mut shell, item, Some(snapshot.clone()));
+    behind(&mut shell, &screen);
+    let first = asked.lock().unwrap()[0].ticket;
+    shell.handle(Command::MediaCoverFetched {
+        ticket: first,
+        rgba: None,
+    });
+    assert_eq!(player(&shell).unwrap().cover, None);
+    // A report right after the failure does not ask again: too soon.
+    report(&mut shell, item, Some(snapshot.clone()));
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    // Later reports, five seconds on, do: twice, then never.
+    let mut later = std::time::Instant::now();
+    for tries in 2..=3 {
+        later += zephium_core::media::COVER_RETRY_AFTER;
+        shell.request_media_cover(item, later);
+        let ticket = {
+            let asked = asked.lock().unwrap();
+            assert_eq!(asked.len(), tries, "retry {tries}");
+            assert_eq!(asked[tries - 1].address, asked[0].address);
+            asked[tries - 1].ticket
+        };
+        shell.handle(Command::MediaCoverFetched { ticket, rgba: None });
+    }
+    later += zephium_core::media::COVER_RETRY_AFTER * 10;
+    shell.request_media_cover(item, later);
+    assert_eq!(asked.lock().unwrap().len(), 3, "no fourth request");
+}
+
+#[test]
+fn a_retried_cover_that_decodes_replaces_the_site_icon() {
+    let (mut shell, _engine, screen, item) = ready();
+    let asked = attach_cover_fetcher(&mut shell);
+    report(
+        &mut shell,
+        item,
+        Some(with_cover(
+            "1",
+            true,
+            "https://i.ytimg.com/vi/a/mqdefault.jpg",
+        )),
+    );
+    behind(&mut shell, &screen);
+    let first = asked.lock().unwrap()[0].ticket;
+    shell.handle(Command::MediaCoverFetched {
+        ticket: first,
+        rgba: None,
+    });
+    assert_eq!(player(&shell).unwrap().cover, None);
+    shell.request_media_cover(
+        item,
+        std::time::Instant::now() + zephium_core::media::COVER_RETRY_AFTER,
+    );
+    let second = asked.lock().unwrap()[1].ticket;
+    shell.handle(Command::MediaCoverFetched {
+        ticket: second,
+        rgba: Some(cover_raster(7)),
+    });
+    assert_eq!(player(&shell).unwrap().cover.unwrap().len(), 21848);
+    shell.request_media_cover(
+        item,
+        std::time::Instant::now() + zephium_core::media::COVER_RETRY_AFTER * 10,
+    );
+    assert_eq!(
+        asked.lock().unwrap().len(),
+        2,
+        "a shown cover is not asked again"
+    );
+}
+
+#[test]
 fn a_page_without_artwork_asks_for_nothing() {
     let (mut shell, _engine, screen, item) = ready();
     let asked = attach_cover_fetcher(&mut shell);

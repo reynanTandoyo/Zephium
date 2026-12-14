@@ -378,14 +378,11 @@ pub(super) fn next_watch(
     (media || after_media).then(|| (report.token.clone(), media))
 }
 
-/// The action for the document at `url` only; `None` for a seek that is not a
-/// finite time.
-pub(super) fn action_expression(
-    url: &str,
-    action: zephium_core::ports::engine::MediaAction,
-) -> Option<String> {
+/// The script's name for an action and its numeric argument; `None` for a
+/// seek that is not a finite time.
+fn action_parts(action: zephium_core::ports::engine::MediaAction) -> Option<(&'static str, f64)> {
     use zephium_core::ports::engine::MediaAction;
-    let (name, value) = match action {
+    Some(match action {
         MediaAction::Play => ("play", 0.0),
         MediaAction::Pause => ("pause", 0.0),
         MediaAction::Seek(seconds) if seconds.is_finite() && seconds >= 0.0 => ("seek", seconds),
@@ -393,12 +390,107 @@ pub(super) fn action_expression(
         MediaAction::PictureInPicture => ("pip", 0.0),
         MediaAction::Previous => ("previous", 0.0),
         MediaAction::Next => ("next", 0.0),
-    };
-    let url = serde_json::to_string(url).ok()?;
+    })
+}
+
+/// What the wrapper answers when the page in the view is no longer on the
+/// origin of the document the action was meant for.
+const STALE_DOCUMENT: &str = "stale-document";
+
+/// The action for the document at `url`; `None` for a seek that is not a
+/// finite time or an address without a web origin.
+///
+/// The guard compares the page's origin, not its whole address (T-933): a
+/// single-page site such as YouTube changes `location.href` on its own, with
+/// no new commit, so an exact address match refused every action on a page
+/// that had navigated in place. A new document is kept out by the caller's
+/// navigation epoch check, which runs before the script is sent; the origin
+/// is the guard that travels with the script itself.
+pub(super) fn action_expression(
+    url: &str,
+    action: zephium_core::ports::engine::MediaAction,
+) -> Option<String> {
+    let (name, value) = action_parts(action)?;
+    let origin = url::Url::parse(url).ok()?.origin();
+    if !origin.is_tuple() {
+        return None;
+    }
+    let origin = serde_json::to_string(&origin.ascii_serialization()).ok()?;
     let script = MEDIA_ACTION_JS.replace("__CHOOSE__", CHOOSE_JS);
     Some(format!(
-        "location.href === {url} ? ({script})('{name}', {value}) : false"
+        "location.origin === {origin} ? ({script})('{name}', {value}) : '{STALE_DOCUMENT}'"
     ))
+}
+
+/// How one media action ended, as one diagnostics line. Never the address,
+/// the title or the artist.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+pub(super) enum MediaOutcome {
+    /// The page did what was asked.
+    Applied,
+    /// The page's media refused or was not there (no element, a play the
+    /// page declined, a seek on a live stream).
+    Refused,
+    /// The document changed before or while the script ran.
+    Stale,
+    /// The tab has no view.
+    NoView,
+    /// The tab has no committed web document.
+    NoDocument,
+    /// The action itself was not valid (a seek that is not a finite time).
+    Invalid,
+    /// The script could not run, or its answer could not be read.
+    Failed,
+    /// Sent to the page; this host does not read an answer back.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Sent,
+}
+
+impl MediaOutcome {
+    pub(super) const fn label(self) -> &'static str {
+        match self {
+            Self::Applied => "applied",
+            Self::Refused => "refused",
+            Self::Stale => "stale",
+            Self::NoView => "no-view",
+            Self::NoDocument => "no-document",
+            Self::Invalid => "invalid",
+            Self::Failed => "failed",
+            Self::Sent => "sent",
+        }
+    }
+
+    /// The outcome of a script answer, as the page's value of the expression.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub(super) fn from_answer(answer: Option<&serde_json::Value>) -> Self {
+        match answer {
+            Some(serde_json::Value::Bool(true)) => Self::Applied,
+            Some(serde_json::Value::Bool(false)) => Self::Refused,
+            Some(serde_json::Value::String(text)) if text == STALE_DOCUMENT => Self::Stale,
+            _ => Self::Failed,
+        }
+    }
+}
+
+/// The diagnostics line for one media action.
+pub(super) fn outcome_line(
+    action: zephium_core::ports::engine::MediaAction,
+    outcome: MediaOutcome,
+) -> String {
+    format!(
+        "media action: {} outcome={}",
+        action_parts(action).map_or("seek", |(name, _)| name),
+        outcome.label()
+    )
+}
+
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+fn media_note(line: &str) {
+    #[cfg(feature = "agentic-browser")]
+    crate::page_reader::note(format_args!("{line}"));
+    #[cfg(not(feature = "agentic-browser"))]
+    eprintln!("{line}");
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -498,16 +590,21 @@ mod supported {
         }
 
         pub(crate) fn media_action(&self, id: ItemId, action: MediaAction) {
+            let note = move |outcome: MediaOutcome| media_note(&outcome_line(action, outcome));
             let Some(view) = self.views.get(&id) else {
+                note(MediaOutcome::NoView);
                 return;
             };
             let Some((epoch, url)) = view.navigation.committed_snapshot() else {
+                note(MediaOutcome::NoDocument);
                 return;
             };
             if !web(&url) {
+                note(MediaOutcome::NoDocument);
                 return;
             }
             let Some(script) = action_expression(&url, action) else {
+                note(MediaOutcome::Invalid);
                 return;
             };
             let permit = view.event_permit.clone();
@@ -515,8 +612,49 @@ mod supported {
             let current: Rc<dyn Fn() -> bool> = Rc::new(move || {
                 permit.active_token().is_some() && navigation.current_committed() == Some(epoch)
             });
-            crate::platform::imp::automatic_pip(&view.view, script, current);
+            run_script(&view.view, script, current, Rc::new(note));
         }
+    }
+
+    /// Sends the script and reports how it ended, once.
+    #[cfg(target_os = "windows")]
+    fn run_script(
+        view: &wry::WebView,
+        script: String,
+        current: Rc<dyn Fn() -> bool>,
+        report: Rc<dyn Fn(MediaOutcome)>,
+    ) {
+        use crate::platform::imp::ScriptRun;
+        crate::platform::imp::automatic_pip_reporting(
+            view,
+            script,
+            current,
+            Rc::new(move |run| {
+                report(match run {
+                    ScriptRun::Stale => MediaOutcome::Stale,
+                    ScriptRun::Failed => MediaOutcome::Failed,
+                    ScriptRun::Answer(answer) => MediaOutcome::from_answer(answer.as_ref()),
+                })
+            }),
+        );
+    }
+
+    /// WebKit's evaluation does not answer for an async script here: the
+    /// action is reported as sent, and the page's own state comes back
+    /// through the watch.
+    #[cfg(target_os = "macos")]
+    fn run_script(
+        view: &wry::WebView,
+        script: String,
+        current: Rc<dyn Fn() -> bool>,
+        report: Rc<dyn Fn(MediaOutcome)>,
+    ) {
+        if !current() {
+            report(MediaOutcome::Stale);
+            return;
+        }
+        crate::platform::imp::automatic_pip(view, script, current);
+        report(MediaOutcome::Sent);
     }
 }
 
@@ -598,27 +736,134 @@ mod tests {
     }
 
     #[test]
-    fn an_action_names_its_document_and_carries_only_a_finite_time() {
+    fn an_action_names_its_origin_and_carries_only_a_finite_time() {
         let url = "https://a.example/watch?v=1\"; alert(1); \"";
         let play = action_expression(url, MediaAction::Play).unwrap();
-        assert!(play
-            .starts_with(r#"location.href === "https://a.example/watch?v=1\"; alert(1); \"" ? "#));
-        assert!(play.ends_with("('play', 0) : false"));
+        assert!(play.starts_with(r#"location.origin === "https://a.example" ? "#));
+        assert!(play.ends_with("('play', 0) : 'stale-document'"));
         assert!(action_expression(url, MediaAction::Seek(12.5))
             .unwrap()
-            .ends_with("('seek', 12.5) : false"));
+            .ends_with("('seek', 12.5) : 'stale-document'"));
         assert!(action_expression(url, MediaAction::PictureInPicture)
             .unwrap()
-            .ends_with("('pip', 0) : false"));
+            .ends_with("('pip', 0) : 'stale-document'"));
         for bad in [f64::NAN, f64::INFINITY, -1.0] {
             assert!(action_expression(url, MediaAction::Seek(bad)).is_none());
         }
         assert!(action_expression(url, MediaAction::Previous)
             .unwrap()
-            .ends_with("('previous', 0) : false"));
+            .ends_with("('previous', 0) : 'stale-document'"));
         assert!(action_expression(url, MediaAction::Next)
             .unwrap()
-            .ends_with("('next', 0) : false"));
+            .ends_with("('next', 0) : 'stale-document'"));
+    }
+
+    #[test]
+    fn an_action_survives_a_single_page_site_changing_its_address() {
+        // T-933: YouTube moves between videos and rewrites its query with the
+        // History API, so `location.href` leaves the committed address while
+        // the document, and its origin, stay. The guard must not name the path.
+        let committed = "https://www.youtube.com/watch?v=aaaaaaaaaaa";
+        let moved = "https://www.youtube.com/watch?v=bbbbbbbbbbb&list=RD&t=71s";
+        let from_committed = action_expression(committed, MediaAction::Pause).unwrap();
+        let from_moved = action_expression(moved, MediaAction::Pause).unwrap();
+        assert_eq!(from_committed, from_moved);
+        assert!(!from_committed.contains("watch?v="));
+        assert!(!from_committed.starts_with("location.href"));
+        // Default ports are left out, as `location.origin` leaves them out,
+        // so the guard matches the live page.
+        assert!(
+            action_expression("https://example.com:443/x", MediaAction::Play)
+                .unwrap()
+                .starts_with(r#"location.origin === "https://example.com" ? "#)
+        );
+        assert!(
+            action_expression("http://example.com:8080/x", MediaAction::Play)
+                .unwrap()
+                .starts_with(r#"location.origin === "http://example.com:8080" ? "#)
+        );
+    }
+
+    #[test]
+    fn an_action_for_another_origin_is_not_the_same_script() {
+        let a = action_expression("https://a.example/x", MediaAction::Pause).unwrap();
+        let b = action_expression("https://b.example/x", MediaAction::Pause).unwrap();
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn an_address_without_a_web_origin_gets_no_script() {
+        for url in [
+            "about:blank",
+            "data:text/html,x",
+            "file:///c:/a.html",
+            "not a url",
+        ] {
+            assert!(
+                action_expression(url, MediaAction::Pause).is_none(),
+                "{url}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_script_answer_maps_to_one_outcome_class() {
+        use serde_json::json;
+        assert_eq!(
+            MediaOutcome::from_answer(Some(&json!(true))),
+            MediaOutcome::Applied
+        );
+        assert_eq!(
+            MediaOutcome::from_answer(Some(&json!(false))),
+            MediaOutcome::Refused
+        );
+        assert_eq!(
+            MediaOutcome::from_answer(Some(&json!("stale-document"))),
+            MediaOutcome::Stale
+        );
+        for other in [json!(null), json!("applied"), json!(1), json!({"a": 1})] {
+            assert_eq!(
+                MediaOutcome::from_answer(Some(&other)),
+                MediaOutcome::Failed
+            );
+        }
+        assert_eq!(MediaOutcome::from_answer(None), MediaOutcome::Failed);
+    }
+
+    #[test]
+    fn the_outcome_line_names_the_action_and_the_class_only() {
+        assert_eq!(
+            outcome_line(MediaAction::Pause, MediaOutcome::Applied),
+            "media action: pause outcome=applied"
+        );
+        assert_eq!(
+            outcome_line(MediaAction::Seek(61.5), MediaOutcome::Stale),
+            "media action: seek outcome=stale"
+        );
+        assert_eq!(
+            outcome_line(MediaAction::Next, MediaOutcome::NoView),
+            "media action: next outcome=no-view"
+        );
+        // A seek that is not a finite time still names itself, without the time.
+        assert_eq!(
+            outcome_line(MediaAction::Seek(f64::NAN), MediaOutcome::Invalid),
+            "media action: seek outcome=invalid"
+        );
+        let labels = [
+            MediaOutcome::Applied,
+            MediaOutcome::Refused,
+            MediaOutcome::Stale,
+            MediaOutcome::NoView,
+            MediaOutcome::NoDocument,
+            MediaOutcome::Invalid,
+            MediaOutcome::Failed,
+            MediaOutcome::Sent,
+        ]
+        .map(MediaOutcome::label);
+        let mut sorted = labels.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), labels.len());
     }
 
     fn answer(token: &str, media: bool) -> zephium_core::media::MediaReport {

@@ -26,6 +26,13 @@ pub const MEDIA_COVER_SIDE: usize = 64;
 /// Bytes of a cover raster: RGBA, `MEDIA_COVER_SIDE` square.
 pub const MEDIA_COVER_BYTES: usize = MEDIA_COVER_SIDE * MEDIA_COVER_SIDE * 4;
 
+/// How many more times an address whose fetch failed is asked for (T-934):
+/// a cover that did not decode once often does later (a page that was still
+/// loading, a slow image host).
+pub const MAX_COVER_RETRIES: u8 = 2;
+/// Least time between two requests for the same cover address.
+pub const COVER_RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// A cover raster as base64 for chrome; `None` unless it is exactly
 /// `MEDIA_COVER_BYTES`.
 pub fn encode_cover(rgba: &[u8]) -> Option<String> {
@@ -207,6 +214,10 @@ struct Cover {
     address: String,
     ticket: u64,
     rgba: Option<Vec<u8>>,
+    /// Answers without a usable raster for `address` so far.
+    failures: u8,
+    /// When `address` was last asked for.
+    asked: Option<Instant>,
 }
 
 #[derive(Debug)]
@@ -284,20 +295,35 @@ impl MediaPlayers {
     }
 
     /// The cover address to fetch for this tab, with the ticket its answer
-    /// must carry: asked once per address. The raster held so far stays on
-    /// show until the answer; no address clears it.
-    pub fn cover_wanted(&mut self, id: ItemId) -> Option<(u64, String)> {
+    /// must carry: asked once per address, and again after a failed answer
+    /// (at most `MAX_COVER_RETRIES` more times, `COVER_RETRY_AFTER` apart,
+    /// as of `now`). The raster held so far stays on show until the answer;
+    /// no address clears it.
+    pub fn cover_wanted(&mut self, id: ItemId, now: Instant) -> Option<(u64, String)> {
         let tab = self.tabs.get_mut(&id)?;
         if tab.snapshot.artwork.is_empty() {
             tab.cover = Cover::default();
             return None;
         }
         if tab.snapshot.artwork == tab.cover.address {
-            return None;
+            let retry = tab.cover.ticket == 0
+                && tab.cover.rgba.is_none()
+                && tab.cover.failures > 0
+                && tab.cover.failures <= MAX_COVER_RETRIES
+                && tab
+                    .cover
+                    .asked
+                    .is_none_or(|asked| now.saturating_duration_since(asked) >= COVER_RETRY_AFTER);
+            if !retry {
+                return None;
+            }
+        } else {
+            tab.cover.failures = 0;
         }
         self.next_ticket = self.next_ticket.wrapping_add(1).max(1);
         tab.cover.address = tab.snapshot.artwork.clone();
         tab.cover.ticket = self.next_ticket;
+        tab.cover.asked = Some(now);
         Some((self.next_ticket, tab.cover.address.clone()))
     }
 
@@ -314,6 +340,11 @@ impl MediaPlayers {
         };
         tab.cover.ticket = 0;
         let new = rgba.filter(|rgba| rgba.len() == MEDIA_COVER_BYTES);
+        tab.cover.failures = if new.is_some() {
+            0
+        } else {
+            tab.cover.failures.saturating_add(1)
+        };
         let changed = new != tab.cover.rgba;
         tab.cover.rgba = new;
         changed
@@ -358,6 +389,7 @@ impl MediaPlayers {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     fn media(item: &str, playing: bool) -> MediaSnapshot {
         MediaSnapshot {
@@ -547,11 +579,19 @@ mod tests {
     fn a_cover_is_wanted_once_per_address_and_a_stale_answer_is_ignored() {
         let a = ItemId::generate();
         let mut players = MediaPlayers::default();
-        assert_eq!(players.cover_wanted(a), None, "an unknown tab");
+        assert_eq!(
+            players.cover_wanted(a, Instant::now()),
+            None,
+            "an unknown tab"
+        );
         players.observe(a, Some(covered("1", "https://i.scdn.co/a")), Instant::now());
-        let (first, address) = players.cover_wanted(a).unwrap();
+        let (first, address) = players.cover_wanted(a, Instant::now()).unwrap();
         assert_eq!(address, "https://i.scdn.co/a");
-        assert_eq!(players.cover_wanted(a), None, "asked once per address");
+        assert_eq!(
+            players.cover_wanted(a, Instant::now()),
+            None,
+            "asked once per address"
+        );
         assert!(!players.cover_fetched(first + 1, Some(vec![1; MEDIA_COVER_BYTES])));
         assert!(players.cover_fetched(first, Some(vec![1; MEDIA_COVER_BYTES])));
         assert_eq!(players.cover(a).map(<[u8]>::len), Some(MEDIA_COVER_BYTES));
@@ -561,7 +601,7 @@ mod tests {
         );
         // A new address asks again; the old raster stays until the answer.
         players.observe(a, Some(covered("2", "https://i.scdn.co/b")), Instant::now());
-        let (second, _) = players.cover_wanted(a).unwrap();
+        let (second, _) = players.cover_wanted(a, Instant::now()).unwrap();
         assert_ne!(first, second);
         assert!(players.cover(a).is_some());
         assert!(players.cover_fetched(second, Some(vec![2; MEDIA_COVER_BYTES])));
@@ -569,29 +609,113 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_cover_is_asked_again_a_bounded_number_of_times_five_seconds_apart() {
+        let a = ItemId::generate();
+        let mut players = MediaPlayers::default();
+        let start = Instant::now();
+        players.observe(a, Some(covered("1", "https://i.ytimg.com/a")), start);
+        let (first, address) = players.cover_wanted(a, start).unwrap();
+        // While the first request is in flight nothing else is asked.
+        assert_eq!(players.cover_wanted(a, start + COVER_RETRY_AFTER * 2), None);
+        assert!(!players.cover_fetched(first, None), "nothing held changed");
+        // Too soon after the last request.
+        assert_eq!(
+            players.cover_wanted(a, start + Duration::from_secs(4)),
+            None
+        );
+        let at = start + COVER_RETRY_AFTER;
+        let (second, again) = players.cover_wanted(a, at).unwrap();
+        assert_eq!(again, address);
+        assert_ne!(first, second);
+        // The late answer of the first ticket is ignored.
+        assert!(!players.cover_fetched(first, Some(vec![1; MEDIA_COVER_BYTES])));
+        assert_eq!(players.cover(a), None);
+        assert!(!players.cover_fetched(second, None));
+        // The spacing runs from the latest request.
+        assert_eq!(players.cover_wanted(a, at + Duration::from_secs(4)), None);
+        let at = at + COVER_RETRY_AFTER;
+        let (third, _) = players.cover_wanted(a, at).unwrap();
+        assert!(!players.cover_fetched(third, None));
+        // One try and two retries: no more, however long it waits.
+        for minutes in 1..4 {
+            assert_eq!(
+                players.cover_wanted(a, at + Duration::from_secs(60 * minutes)),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn a_retried_cover_that_decodes_is_kept_and_not_asked_again() {
+        let a = ItemId::generate();
+        let mut players = MediaPlayers::default();
+        let start = Instant::now();
+        players.observe(a, Some(covered("1", "https://i.ytimg.com/a")), start);
+        let (first, _) = players.cover_wanted(a, start).unwrap();
+        players.cover_fetched(first, None);
+        let at = start + COVER_RETRY_AFTER;
+        let (second, _) = players.cover_wanted(a, at).unwrap();
+        assert!(players.cover_fetched(second, Some(vec![5; MEDIA_COVER_BYTES])));
+        assert_eq!(players.cover(a).unwrap()[0], 5);
+        assert_eq!(players.cover_wanted(a, at + COVER_RETRY_AFTER * 4), None);
+    }
+
+    #[test]
+    fn a_new_address_starts_its_own_retry_count() {
+        let a = ItemId::generate();
+        let mut players = MediaPlayers::default();
+        let start = Instant::now();
+        players.observe(a, Some(covered("1", "https://i.ytimg.com/a")), start);
+        let mut at = start;
+        for _ in 0..=MAX_COVER_RETRIES {
+            let (ticket, _) = players.cover_wanted(a, at).unwrap();
+            players.cover_fetched(ticket, None);
+            at += COVER_RETRY_AFTER;
+        }
+        assert_eq!(players.cover_wanted(a, at), None, "retries are used up");
+        // Another item's address is asked at once, and retried in its turn.
+        players.observe(a, Some(covered("2", "https://i.ytimg.com/b")), at);
+        let (ticket, address) = players.cover_wanted(a, at).unwrap();
+        assert_eq!(address, "https://i.ytimg.com/b");
+        players.cover_fetched(ticket, None);
+        assert!(players.cover_wanted(a, at + COVER_RETRY_AFTER).is_some());
+    }
+
+    #[test]
+    fn a_wrong_sized_raster_counts_as_a_failed_answer_to_retry() {
+        let a = ItemId::generate();
+        let mut players = MediaPlayers::default();
+        let start = Instant::now();
+        players.observe(a, Some(covered("1", "https://i.ytimg.com/a")), start);
+        let (ticket, _) = players.cover_wanted(a, start).unwrap();
+        players.cover_fetched(ticket, Some(vec![1; 10]));
+        assert!(players.cover_wanted(a, start + COVER_RETRY_AFTER).is_some());
+    }
+
+    #[test]
     fn a_wrong_sized_raster_or_no_artwork_leaves_no_cover() {
         let a = ItemId::generate();
         let mut players = MediaPlayers::default();
         players.observe(a, Some(covered("1", "https://i.scdn.co/a")), Instant::now());
-        let (ticket, _) = players.cover_wanted(a).unwrap();
+        let (ticket, _) = players.cover_wanted(a, Instant::now()).unwrap();
         assert!(!players.cover_fetched(ticket, Some(vec![1; 10])));
         assert_eq!(players.cover(a), None);
         let (ticket, _) = {
             players.observe(a, Some(covered("1", "https://i.scdn.co/b")), Instant::now());
-            players.cover_wanted(a).unwrap()
+            players.cover_wanted(a, Instant::now()).unwrap()
         };
         assert!(players.cover_fetched(ticket, Some(vec![1; MEDIA_COVER_BYTES])));
         assert!(players.cover(a).is_some());
         // None answered after a raster clears it; no artwork clears it too.
         players.observe(a, Some(covered("1", "https://i.scdn.co/c")), Instant::now());
-        let (ticket, _) = players.cover_wanted(a).unwrap();
+        let (ticket, _) = players.cover_wanted(a, Instant::now()).unwrap();
         assert!(players.cover_fetched(ticket, None));
         assert_eq!(players.cover(a), None);
         players.observe(a, Some(covered("1", "https://i.scdn.co/d")), Instant::now());
-        let (ticket, _) = players.cover_wanted(a).unwrap();
+        let (ticket, _) = players.cover_wanted(a, Instant::now()).unwrap();
         players.cover_fetched(ticket, Some(vec![3; MEDIA_COVER_BYTES]));
         players.observe(a, Some(covered("1", "")), Instant::now());
-        assert_eq!(players.cover_wanted(a), None);
+        assert_eq!(players.cover_wanted(a, Instant::now()), None);
         assert_eq!(players.cover(a), None);
     }
 
@@ -600,7 +724,7 @@ mod tests {
         let a = ItemId::generate();
         let mut players = MediaPlayers::default();
         players.observe(a, Some(covered("1", "https://i.scdn.co/a")), Instant::now());
-        let (ticket, _) = players.cover_wanted(a).unwrap();
+        let (ticket, _) = players.cover_wanted(a, Instant::now()).unwrap();
         players.cover_fetched(ticket, Some(vec![1; MEDIA_COVER_BYTES]));
         assert!(players.forget(a));
         assert_eq!(players.cover(a), None);
