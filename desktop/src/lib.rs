@@ -4926,7 +4926,12 @@ fn run_command(
     {
         return rejected_operation();
     }
-    execute_command(&app, &id)
+    let admission = execute_command(&app, &id);
+    // Fork (T-939): one line per command the chrome sends, so a shortcut
+    // pressed in the chrome shows whether it reached native. Ids are registry
+    // names, never URLs.
+    diagnostic!("chrome command: id={id} accepted={}", admission.accepted);
+    admission
 }
 
 /// New Tab has its own main-only entry. The actor revalidates the bound blank
