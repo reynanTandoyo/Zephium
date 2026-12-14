@@ -1,4 +1,5 @@
 import { MailStore } from "./mail.svelte";
+import { clearSanitizeCache } from "./sanitize-client";
 
 const IDLE_DISPOSE_MS = 15 * 60 * 1000;
 const MAX_STORES = 4;
@@ -72,10 +73,15 @@ export function holdMailStore(profileId: string): void {
   entry.releasedAt = null;
 }
 
-/** Starts the 15-minute idle disposal timer for `profileId`. */
+/**
+ * Releases heavy message bodies and starts the 15-minute idle disposal timer
+ * for `profileId` (T-943).
+ */
 export function releaseMailStore(profileId: string): void {
   const entry = cache.get(profileId);
   if (!entry) return;
+  entry.store.releaseBodies();
+  clearSanitizeCache();
   if (entry.timer !== null) clearTimeout(entry.timer);
   entry.releasedAt = ++seq;
   entry.timer = setTimeout(() => {
@@ -99,6 +105,7 @@ export function disposeMailStores(
     if (keep !== undefined && keep !== null && (keep === id || keep === entry.store)) continue;
     evict(id);
   }
+  if (cache.size === 0) clearSanitizeCache();
 }
 
 /** Immediately disposes and removes every cached Mail store (for tests and profile removal). */
@@ -106,4 +113,5 @@ export function disposeAllMailStores(): void {
   for (const id of [...cache.keys()]) {
     evict(id);
   }
+  clearSanitizeCache();
 }

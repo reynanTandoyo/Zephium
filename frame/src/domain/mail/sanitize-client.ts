@@ -131,3 +131,15 @@ export async function sanitizeAsync(
   }
   return ticket === latest ? result : null;
 }
+
+/**
+ * Drops cached sanitized HTML and terminates the idle worker when leaving
+ * Mail or disposing stores (T-943). A subsequent call starts a fresh worker.
+ */
+export function clearSanitizeCache(): void {
+  cache.clear();
+  if (thread && waiting.size === 0) {
+    thread.terminate();
+    thread = undefined;
+  }
+}

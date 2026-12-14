@@ -112,3 +112,17 @@ test("without a Worker the main thread cleans the message at once", async () => 
   expect(await sanitizeAsync(html, {}, "a1/INBOX/5")).toEqual(sanitizeMailHtml(html));
   expect(FakeWorker.made).toHaveLength(0);
 });
+
+test("clearSanitizeCache drops cached HTML and terminates the idle worker", async () => {
+  const { sanitizeAsync, clearSanitizeCache } = await load();
+  await sanitizeAsync("<p>cached</p>", {}, "a1/INBOX/7");
+  expect(FakeWorker.made).toHaveLength(1);
+  expect(FakeWorker.made[0]!.terminated).toBe(false);
+
+  clearSanitizeCache();
+  expect(FakeWorker.made[0]!.terminated).toBe(true);
+
+  await sanitizeAsync("<p>cached</p>", {}, "a1/INBOX/7");
+  expect(FakeWorker.made).toHaveLength(2);
+  expect(FakeWorker.made[1]!.posted).toHaveLength(1);
+});

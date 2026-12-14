@@ -852,7 +852,7 @@
   "resources_gpu_memory": "GPU 記憶體",
   "resources_processes": "處理程序",
   "resources_group_app": "Zephium",
-  "resources_group_interface": "側邊欄、郵件和日曆",
+  "resources_group_interface": "Zephium interface",
   "resources_group_browser": "網頁引擎",
   "resources_group_gpu": "圖形",
   "resources_group_utility": "網路、音訊和儲存空間",
@@ -4876,5 +4876,11 @@
   "native_show_qr_code": "顯示 QR 碼",
   "page_qr_title": "此頁面的 QR 碼",
   "page_qr_copied": "已複製",
-  "page_qr_too_long": "此網址過長，無法產生 QR 碼。"
+  "page_qr_too_long": "此網址過長，無法產生 QR 碼。",
+  "resources_group_interface_help": "Sidebar, Mail, Calendar, Ask and tools",
+  "resources_used_by_zephium": "used by Zephium",
+  "resources_chart_memory": "Memory over the last minute",
+  "resources_section_zephium": "Zephium",
+  "resources_section_tabs": "Tabs",
+  "resources_footer_local": "Measured live on this device only."
 }

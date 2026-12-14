@@ -36,7 +36,7 @@ pub struct ResourceUse {
 pub enum ResourceGroupKind {
     /// Zephium's own process.
     App,
-    /// The window's own web views: sidebar, Mail, Calendar.
+    /// The window's own web views: sidebar, Mail, Calendar, Ask and tools.
     Interface,
     /// The web engine's browser processes.
     Browser,

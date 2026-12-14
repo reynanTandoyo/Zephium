@@ -53,3 +53,17 @@ export function ordered(groups: ResourceGroupView[], tabOrder: string[]): Resour
     );
   return [...fixed, ...known, ...unknown];
 }
+
+/**
+ * Sorts resource groups by memory use descending, with a deterministic
+ * tie-breaker so equal rows never shuffle between samples.
+ */
+export function byMemory(groups: ResourceGroupView[]): ResourceGroupView[] {
+  return [...groups].sort(
+    (a, b) =>
+      (b.usage.memory_bytes ?? 0) - (a.usage.memory_bytes ?? 0) ||
+      a.kind.localeCompare(b.kind) ||
+      (a.title ?? "").localeCompare(b.title ?? "") ||
+      (a.tab_id ?? "").localeCompare(b.tab_id ?? ""),
+  );
+}

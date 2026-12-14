@@ -1081,6 +1081,16 @@ export class MailStore {
     this.open = null;
   }
 
+  /**
+   * Releases cached message bodies and remote-image payloads when leaving Mail
+   * while keeping accounts, folders and the row list intact for instant return
+   * (T-943).
+   */
+  releaseBodies() {
+    this.peeked.clear();
+    this.close();
+  }
+
   /** Bodies read for the conversation view, newest last (T-707). */
   private peeked = new SvelteMap<string, MailBodyV1>();
 

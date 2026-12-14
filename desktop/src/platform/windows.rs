@@ -750,6 +750,67 @@ thread_local! {
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
+/// Sets the chrome WebView2's `MemoryUsageTargetLevel` to `Low` while the
+/// window is hidden or minimized and restores the previous target when shown
+/// (T-943). Logs one diagnostic line per transition.
+unsafe fn apply_chrome_memory_target(
+    controller: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
+    label: &str,
+    visible: bool,
+) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+    };
+    let Ok(memory) = controller
+        .CoreWebView2()
+        .and_then(|core| core.cast::<ICoreWebView2_19>())
+    else {
+        return;
+    };
+    if !visible {
+        let already_low = CHROME_VISIBILITY.with(|views| {
+            views
+                .borrow()
+                .get(label)
+                .is_some_and(|view| view.memory.is_some())
+        });
+        if already_low {
+            return;
+        }
+        let mut level = COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL::default();
+        if memory.MemoryUsageTargetLevel(&mut level).is_ok()
+            && memory
+                .SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW)
+                .is_ok()
+        {
+            CHROME_VISIBILITY.with(|views| {
+                if let Some(view) = views.borrow_mut().get_mut(label) {
+                    view.memory = Some(level);
+                }
+            });
+            crate::write_diagnostic(format_args!("chrome: memory_target=low window={label}"));
+        } else {
+            crate::write_diagnostic(format_args!(
+                "chrome: memory_target=low_failed window={label}"
+            ));
+        }
+    } else if let Some(level) = CHROME_VISIBILITY.with(|views| {
+        views
+            .borrow_mut()
+            .get_mut(label)
+            .and_then(|view| view.memory.take())
+    }) {
+        if memory.SetMemoryUsageTargetLevel(level).is_ok() {
+            crate::write_diagnostic(format_args!("chrome: memory_target=normal window={label}"));
+        } else {
+            crate::write_diagnostic(format_args!(
+                "chrome: memory_target=normal_failed window={label}"
+            ));
+        }
+    }
+}
+
 /// Hides or shows the chrome WebView while its window stays on screen, so the
 /// window shows only its material, never a document that is still loading.
 pub fn set_chrome_hidden(window: &WebviewWindow, hidden: bool) -> bool {
@@ -760,16 +821,22 @@ pub fn set_chrome_hidden(window: &WebviewWindow, hidden: bool) -> bool {
         .with_webview(move |webview| {
             let visible = CHROME_VISIBILITY.with(|views| {
                 let mut views = views.borrow_mut();
-                let view = views.entry(label).or_default();
+                let view = views.entry(label.clone()).or_default();
                 view.hidden = hidden;
                 !view.hidden && !view.minimized
             });
             // SAFETY: Tauri supplies the live controller for the duration of
             // this UI-thread callback.
-            if unsafe { webview.controller().SetIsVisible(visible) }.is_err() {
-                crate::write_diagnostic(format_args!("chrome: WebView2 visibility was refused"));
-            } else {
-                completed.store(true, Ordering::Release);
+            unsafe {
+                let controller = webview.controller();
+                if controller.SetIsVisible(visible).is_err() {
+                    crate::write_diagnostic(format_args!(
+                        "chrome: WebView2 visibility was refused"
+                    ));
+                } else {
+                    completed.store(true, Ordering::Release);
+                }
+                apply_chrome_memory_target(&controller, &label, visible);
             }
         })
         .is_ok();
@@ -779,10 +846,6 @@ pub fn set_chrome_hidden(window: &WebviewWindow, hidden: bool) -> bool {
 /// WebView2 keeps a minimized window's chrome painting and its timers
 /// running. Hidden, it stops both, and its memory target drops until restore.
 pub fn set_chrome_minimized(window: &WebviewWindow, minimized: bool) {
-    use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL,
-        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
-    };
     let label = window.label().to_owned();
     let _ = window.with_webview(move |webview| {
         // No borrow is held across WebView2 calls, which can pump messages.
@@ -802,33 +865,7 @@ pub fn set_chrome_minimized(window: &WebviewWindow, minimized: bool) {
         unsafe {
             let controller = webview.controller();
             let _ = controller.SetIsVisible(visible);
-            let Ok(memory) = controller
-                .CoreWebView2()
-                .and_then(|core| core.cast::<ICoreWebView2_19>())
-            else {
-                return;
-            };
-            if minimized {
-                let mut level = COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL::default();
-                if memory.MemoryUsageTargetLevel(&mut level).is_ok()
-                    && memory
-                        .SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW)
-                        .is_ok()
-                {
-                    CHROME_VISIBILITY.with(|views| {
-                        if let Some(view) = views.borrow_mut().get_mut(&label) {
-                            view.memory = Some(level);
-                        }
-                    });
-                }
-            } else if let Some(level) = CHROME_VISIBILITY.with(|views| {
-                views
-                    .borrow_mut()
-                    .get_mut(&label)
-                    .and_then(|view| view.memory.take())
-            }) {
-                let _ = memory.SetMemoryUsageTargetLevel(level);
-            }
+            apply_chrome_memory_target(&controller, &label, visible);
         }
     });
 }
