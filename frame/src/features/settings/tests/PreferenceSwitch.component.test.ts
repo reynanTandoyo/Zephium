@@ -20,7 +20,10 @@ afterEach(() => {
 });
 
 test("a refused preference stays checked and can be retried", async () => {
-  native.get.mockResolvedValue(null);
+  // Automatic picture-in-picture is off by default (T-828); start it on.
+  native.get.mockImplementation(async (key: string) =>
+    key === "tabs.automatic-pip" ? "true" : null,
+  );
   await preferences.init();
   const screen = await render(PreferenceSwitch, {
     id: "tabs.automatic-pip",
