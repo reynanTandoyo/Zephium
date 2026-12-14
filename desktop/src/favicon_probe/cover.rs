@@ -72,6 +72,14 @@ pub(super) fn rasterize_cover(bytes: &[u8]) -> Option<Vec<u8>> {
     (raw.len() == MEDIA_COVER_BYTES).then_some(raw)
 }
 
+/// The container format the bytes declare, by name; `unknown` when they
+/// declare none the decoder knows. Diagnostics only (T-934): a body that
+/// does not decode is told apart as a page, a format the decoder lacks (AVIF)
+/// or a damaged image, without the address.
+fn guessed_format(bytes: &[u8]) -> String {
+    image::guess_format(bytes).map_or_else(|_| "unknown".to_owned(), |format| format!("{format:?}"))
+}
+
 /// One cover: the raster, the bytes read, and the outcome class.
 async fn fetch_cover(
     client: &Client,
@@ -84,7 +92,13 @@ async fn fetch_cover(
     match super::fetch(client, url, MAX_COVER_BYTES, false).await {
         Ok((bytes, _)) => match rasterize_cover(&bytes) {
             Some(rgba) => (Some(rgba), bytes.len(), ProbeOutcome::Found),
-            None => (None, bytes.len(), ProbeOutcome::NotAnImage),
+            None => {
+                crate::work_provider::record_diagnostic(format_args!(
+                    "media cover: undecodable body, format={}",
+                    guessed_format(&bytes)
+                ));
+                (None, bytes.len(), ProbeOutcome::NotAnImage)
+            }
         },
         Err(outcome) => (None, 0, outcome),
     }
@@ -185,6 +199,22 @@ mod tests {
         assert!(rasterize_cover(b"<svg xmlns='http://www.w3.org/2000/svg'/>").is_none());
         assert!(rasterize_cover(&[]).is_none());
         assert!(rasterize_cover(&encoded(3000, 10, image::ImageFormat::Png)).is_none());
+    }
+
+    #[test]
+    fn the_guessed_format_names_the_container_or_says_unknown() {
+        assert_eq!(
+            guessed_format(&encoded(8, 8, image::ImageFormat::Jpeg)),
+            "Jpeg"
+        );
+        assert_eq!(
+            guessed_format(&encoded(8, 8, image::ImageFormat::Png)),
+            "Png"
+        );
+        assert_eq!(guessed_format(b"<html></html>"), "unknown");
+        assert_eq!(guessed_format(&[]), "unknown");
+        // Only the format's name is ever logged, never what the bytes hold.
+        assert!(!guessed_format(b"https://secret.example/a.jpg").contains("secret"));
     }
 
     #[test]

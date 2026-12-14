@@ -33,17 +33,18 @@ impl Shell {
             self.project_media_player();
         }
         self.follow_running(id, was_running);
-        self.request_media_cover(id);
+        self.request_media_cover(id, std::time::Instant::now());
     }
 
     pub(super) fn attach_media_cover(&mut self, attachment: MediaCoverFetcherAttachment) {
         self.media_cover.get_or_insert(attachment);
     }
 
-    /// Asks for the tab's cover once per address. Like page icons, nothing
+    /// Asks for the tab's cover once per address, and again on a later report
+    /// after a failed answer, a bounded number of times (T-934). Like page icons, nothing
     /// is fetched for a private profile or under a Zephium proxy; the site
     /// icon stands in there.
-    fn request_media_cover(&mut self, id: ItemId) {
+    pub(super) fn request_media_cover(&mut self, id: ItemId, now: std::time::Instant) {
         let Some(fetcher) = self.media_cover.as_ref().map(|cover| cover.0.clone()) else {
             return;
         };
@@ -54,7 +55,7 @@ impl Shell {
         {
             return;
         }
-        if let Some((ticket, address)) = self.media.cover_wanted(id) {
+        if let Some((ticket, address)) = self.media.cover_wanted(id, now) {
             fetcher(MediaCoverRequest { ticket, address });
         }
     }
