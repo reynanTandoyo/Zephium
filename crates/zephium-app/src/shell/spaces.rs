@@ -168,10 +168,17 @@ impl Shell {
         if !self.bootstrapped {
             return rejected(OperationReason::NoFocusedWindow);
         }
+        // Fork (T-949): groups also work in a private window, which has no
+        // space scope of its own.
+        let command = match command {
+            SpaceCommand::Group(group) => return self.operation_group(group),
+            command => command,
+        };
         let Some((profile, current)) = self.space_scope() else {
             return rejected(OperationReason::InvalidScope);
         };
         match command {
+            SpaceCommand::Group(_) => unchanged(),
             SpaceCommand::Create { name, look } => self.create_space(profile, &name, look),
             SpaceCommand::Update { id, name, look } => {
                 if !self.owned_space(profile, id) {

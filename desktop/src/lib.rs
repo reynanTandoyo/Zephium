@@ -159,6 +159,7 @@ mod startup_recovery;
 mod startup_styles;
 mod swipe;
 mod system_time;
+mod tab_groups;
 mod tab_previews;
 mod tab_switcher;
 #[cfg(all(target_os = "windows", feature = "work-product"))]
@@ -2311,6 +2312,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             spaces::spaces_step,
             spaces::spaces_move_tab,
             spaces::spaces_menu_popup,
+            tab_groups::tab_groups_run,
             operation_status,
             operations_reconcile,
             operation_acknowledge,

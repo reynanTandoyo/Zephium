@@ -164,6 +164,18 @@ impl Shell {
         if before.is_some_and(|before| !self.item_in_focused_scope(before)) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
+        // Fork (T-949): a drop onto a group's member joins that group.
+        if !essential {
+            if let Some((group, member)) = self.group_of_drop_target(id, before) {
+                if !self.items.move_tab_to_group(id, group, Some(member)) {
+                    return operation_result(
+                        OperationOutcome::Rejected,
+                        OperationReason::InvalidInput,
+                    );
+                }
+                return mutation_result(self.commit(Vec::new()));
+            }
+        }
         if !self.items.move_tab_to_root(id, placement, before) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
         }
@@ -245,7 +257,8 @@ impl Shell {
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
-        let today = self.today_tabs(space);
+        // Fork (T-949): the tabs of a group are open tabs too.
+        let today = self.regular_tabs(space);
         let closing: Vec<ItemId> = if below {
             let Some(at) = today.iter().position(|tab| *tab == id) else {
                 return operation_result(OperationOutcome::NoOp, OperationReason::InvalidScope);

@@ -9,6 +9,8 @@ import {
   Copy01Icon,
   Delete02Icon,
   Folder01Icon,
+  FolderAddIcon,
+  FolderMinusIcon,
   LayoutTwoColumnIcon,
   Link01Icon,
   MoveToIcon,
@@ -67,6 +69,59 @@ export function tabMenuActions(ctx: TabMenuContext): MenuAction[] {
   ];
 }
 
+/**
+ * Fork (T-949): what the menu knows of tab groups. `groupable` is true for an
+ * open tab (not an Essential or a pinned one); `groups` are the space's groups
+ * and `current` the one this tab is in.
+ */
+export type TabMenuGroups = {
+  groupable: boolean;
+  groups: readonly { id: string; name: string }[];
+  current: string | null;
+};
+
+export const GROUP_NEW = "group=new";
+export const GROUP_OUT = "group=out";
+const GROUP_PREFIX = "group=";
+
+/** The group a menu id names: `null` for "no group", `undefined` for any other id. */
+export function parseGroupId(id: string): string | null | undefined {
+  if (id === GROUP_OUT) return null;
+  if (!id.startsWith(GROUP_PREFIX) || id === GROUP_NEW) return undefined;
+  const group = id.slice(GROUP_PREFIX.length);
+  return group === "" ? undefined : group;
+}
+
+function groupEntries(info: TabMenuGroups): MenuEntry[] {
+  if (!info.groupable) return [];
+  const others = info.groups.filter((group) => group.id !== info.current);
+  const entries: MenuEntry[] = [
+    { kind: "item", id: GROUP_NEW, label: m.tab_group_add_to_new(), icon: FolderAddIcon },
+  ];
+  if (others.length > 0) {
+    entries.push({
+      kind: "submenu",
+      label: m.tab_group_move_to(),
+      icon: MoveToIcon,
+      entries: others.map((group) => ({
+        kind: "item" as const,
+        id: `${GROUP_PREFIX}${group.id}`,
+        label: group.name,
+        icon: Folder01Icon,
+      })),
+    });
+  }
+  if (info.current !== null) {
+    entries.push({
+      kind: "item",
+      id: GROUP_OUT,
+      label: m.tab_group_remove(),
+      icon: FolderMinusIcon,
+    });
+  }
+  return entries;
+}
+
 export function tabMenuEntries(
   ctx: TabMenuContext,
   spaces: readonly SpaceView[],
@@ -74,6 +129,7 @@ export function tabMenuEntries(
   isPrivate: boolean,
   /** Fork (T-957): whether this platform can stand a site in the tool column (Windows). */
   sidePanels = true,
+  tabGroups: TabMenuGroups = { groupable: false, groups: [], current: null },
 ): MenuEntry[] {
   if (ctx.media_only) {
     const entries: MenuEntry[] = [];
@@ -147,6 +203,7 @@ export function tabMenuEntries(
     icon: PanelRightIcon,
     disabled: !ctx.page || isPrivate || !sidePanels,
   });
+  entries.push(...groupEntries(tabGroups));
 
   if (!isPrivate) {
     const otherSpaces = spaces.filter((space) => space.id !== activeSpaceId);

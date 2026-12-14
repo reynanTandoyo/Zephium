@@ -6,8 +6,9 @@
     VolumeHighIcon,
     VolumeOffIcon,
     FolderTransferIcon,
+    FolderAddIcon,
   } from "@hugeicons/core-free-icons";
-  import { tabs } from "$domain/tabs";
+  import { tabs, tabGroups } from "$domain/tabs";
   import { settle, type Settlement } from "$domain/operations";
   import { commands } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
@@ -37,6 +38,17 @@
         ),
     ),
   );
+  // Fork (T-949): only open tabs can be grouped, not Essentials or pinned ones.
+  const todayIds = $derived(
+    new Set(
+      tabs
+        .sidebarNodes()
+        .flatMap((node) =>
+          node.section === "today" && node.kind.type === "tab" ? [node.kind.tab_id] : [],
+        ),
+    ),
+  );
+  const groupable = $derived(selected.filter((tab) => todayIds.has(tab.id)));
   const removeEssential = $derived(selected.every((tab) => essentialIds.has(tab.id)));
   const keepable = $derived(selected.filter((tab) => tab.url && (tab.content ?? "web") === "web"));
   const audio = $derived(selected.filter((tab) => tab.audio?.can_mute));
@@ -114,6 +126,30 @@
         }}
       >
         <Icon icon={StarIcon} size={16} />
+      </button>
+      <button
+        type="button"
+        class="selection-action"
+        title={m.tab_group_selection()}
+        aria-label={m.tab_group_selection()}
+        disabled={groupable.length === 0}
+        onclick={() => {
+          if (busy) return;
+          busy = true;
+          void tabGroups
+            .createGroup(
+              groupable.map((tab) => tab.id),
+              m.tab_group_default_name(),
+            )
+            .then((result) => {
+              if (result.outcome === "failed" || result.outcome === "rejected")
+                notice.show(m.tab_selection_failed(), "data");
+              else selection.clear();
+            })
+            .finally(() => (busy = false));
+        }}
+      >
+        <Icon icon={FolderAddIcon} size={16} />
       </button>
       <button
         type="button"

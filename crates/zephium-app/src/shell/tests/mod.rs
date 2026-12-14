@@ -2876,3 +2876,5 @@ mod extension_page_marks;
 mod extension_popouts;
 // Fork (T-955, T-956): tracking parameter stripping and clear-on-quit.
 mod privacy_fork;
+// Fork (T-949): tab groups.
+mod tab_groups;

@@ -2,15 +2,19 @@
   import * as tabDrag from "$session/tab-drag.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type { SidebarSectionView, TabView } from "$shared/ipc/bindings";
-  import { tabs } from "$domain/tabs";
+  import { tabs, tabGroups } from "$domain/tabs";
   import { preferences } from "$domain/preferences";
   import type { Snippet } from "svelte";
   import type { TabTileProps } from "../lib/tab-tile";
   import FolderRow from "./FolderRow.svelte";
+  import GroupRow from "./GroupRow.svelte";
+  import GroupMenu from "./GroupMenu.svelte";
+  import "./group-hue.css";
   import {
     sidebarDisplayUnits,
     collapsedSidebarUnits,
     type SidebarEntry,
+    type SidebarDisplayUnit,
   } from "../lib/sidebar-model";
   import SplitGroupRow from "./SplitGroupRow.svelte";
   import TabRow from "./TabRow.svelte";
@@ -57,7 +61,60 @@
 
   let displayUnits = $derived(sidebarDisplayUnits(section, entries, tabs.splitGroup()));
   const folded = new SvelteSet<string>();
-  let hiddenUnits = $derived(collapsedSidebarUnits(displayUnits, folded, tabs.activeId()));
+  // Fork (T-949): a group in the Today section is a tab group. Its colour and
+  // fold are remembered across restarts; any other folder folds locally.
+  const isGroup = (unit: SidebarDisplayUnit) =>
+    unit.kind === "folder" && variant === "list" && tabGroups.isGroupNode(unit.node);
+  const groupIds = (units: readonly SidebarDisplayUnit[]) =>
+    units.flatMap((unit) => (unit.kind === "folder" && isGroup(unit) ? [unit.node.id] : []));
+  let foldedKeys = $derived(
+    new Set([
+      ...folded,
+      ...displayUnits
+        .filter((unit) => isGroup(unit) && tabGroups.groupFolded(unit.key.slice("folder:".length)))
+        .map((unit) => unit.key),
+    ]),
+  );
+  let hiddenUnits = $derived(collapsedSidebarUnits(displayUnits, foldedKeys, tabs.activeId()));
+  // What each group's rows need: its tab count, and for each member its
+  // group's colour and whether it is the last one (where the edge ends).
+  let groupRows = $derived.by(() => {
+    const groups = new Set(groupIds(displayUnits));
+    const counts: Record<string, number> = {};
+    const members: Record<string, { colour: number; last: boolean }> = {};
+    displayUnits.forEach((unit, index) => {
+      if (unit.kind !== "tab" || unit.node.parent_id === null) return;
+      const parent = unit.node.parent_id;
+      if (!groups.has(parent)) return;
+      counts[parent] = (counts[parent] ?? 0) + 1;
+      const next = displayUnits[index + 1];
+      members[unit.key] = {
+        colour: tabGroups.groupColour(parent),
+        last: !(next?.kind === "tab" && next.node.parent_id === parent),
+      };
+    });
+    return { counts, members };
+  });
+
+  let groupMenu = $state<GroupMenu>();
+  let renamingId = $state<string | null>(null);
+  let knownGroups = new Set<string>();
+  // A group just made from the menu or the selection opens its name for
+  // editing as soon as the projection brings it in.
+  $effect(() => {
+    const ids = groupIds(displayUnits);
+    untrack(() => {
+      const fresh = ids.find((id) => !knownGroups.has(id));
+      knownGroups = new Set(ids);
+      if (fresh !== undefined && tabGroups.takeExpectedGroup()) renamingId = fresh;
+    });
+  });
+
+  function renameGroup(id: string, current: string, next: string) {
+    renamingId = null;
+    const name = next.trim();
+    if (name !== "" && name !== current) void tabGroups.renameGroup(id, name);
+  }
 
   const selectable = $derived(selection !== undefined && variant === "list" && !splitting);
   const selectedIds = $derived(selectable ? (selection?.value.ids ?? []) : []);
@@ -111,6 +168,12 @@
     // this list among them.
     reorder: () => (variant === "list" && section === "today" ? { essential: false } : null),
     drop: ({ id, x, y, over, before, page }) => {
+      // Fork (T-949): let go on a group's header and the tab joins that group.
+      const header = over?.closest<HTMLElement>("[data-tab-group]");
+      if (header?.dataset.tabGroup && !tabs.inSplit(id)) {
+        void tabGroups.moveTabToGroup(id, header.dataset.tabGroup);
+        return;
+      }
       // A split's tabs share one row, so they never reorder in place; let go
       // anywhere in the sidebar and the tab leaves its split for there.
       // A tab that cannot be kept goes back where it was.
@@ -172,6 +235,11 @@
   $effect(() => () => drag.abandon());
 
   function toggleFolder(key: string) {
+    const unit = displayUnits.find((candidate) => candidate.key === key);
+    if (unit !== undefined && isGroup(unit)) {
+      tabGroups.toggleGroupFolded(key.slice("folder:".length));
+      return;
+    }
     if (folded.has(key)) folded.delete(key);
     else folded.add(key);
   }
@@ -235,10 +303,27 @@
     role="list"
   >
     {#each displayUnits as unit, index (unit.key)}
-      {#if unit.kind === "folder"}
+      {#if unit.kind === "folder" && isGroup(unit)}
+        {@const groupId = unit.node.id}
+        <GroupRow
+          id={groupId}
+          motionKey={unit.key}
+          name={unit.node.kind.name}
+          count={groupRows.counts[groupId] ?? 0}
+          colour={tabGroups.groupColour(groupId)}
+          expanded={!foldedKeys.has(unit.key) || showsChild(index, unit.depth)}
+          renaming={renamingId === groupId}
+          class={hiddenUnits.has(unit.key) ? "hidden" : ""}
+          ontoggle={() => toggleFolder(unit.key)}
+          oncontextmenu={(event) =>
+            groupMenu?.open(event, { id: groupId, name: unit.node.kind.name })}
+          onrename={(next) => renameGroup(groupId, unit.node.kind.name, next)}
+          oncancel={() => (renamingId = null)}
+        />
+      {:else if unit.kind === "folder"}
         <FolderRow
           motionKey={unit.key}
-          expanded={!folded.has(unit.key) || showsChild(index, unit.depth)}
+          expanded={!foldedKeys.has(unit.key) || showsChild(index, unit.depth)}
           ontoggle={() => toggleFolder(unit.key)}
           name={unit.node.kind.name}
           depth={unit.depth}
@@ -280,6 +365,7 @@
           onPointerCancel: handlePointerCancel,
         })}
       {:else}
+        {@const member = groupRows.members[unit.key]}
         <TabRow
           cascade={cascadeFrom + index}
           tab={unit.tab}
@@ -291,6 +377,9 @@
           class={[
             variant === "essentials" ? "col-span-full" : "",
             hiddenUnits.has(unit.key) ? "hidden" : "",
+            member ? "group-member" : "",
+            member?.last ? "group-member-last" : "",
+            member ? `group-hue-${member.colour}` : "",
           ].join(" ")}
           splitCandidate={splitting && unit.tab.id !== tabs.activeId()}
           onSelect={select}
@@ -305,6 +394,10 @@
     {/each}
   </ul>
 </nav>
+
+{#if variant === "list" && section === "today"}
+  <GroupMenu bind:this={groupMenu} onrename={(id) => (renamingId = id)} />
+{/if}
 
 {#if drag.ghost !== null}{@const held = tabs
     .tabs()

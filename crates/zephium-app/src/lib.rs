@@ -155,9 +155,9 @@ mod work_synthesis;
 pub mod work_trace;
 pub use api::{
     ArchiveCompletion, BookmarkCompletion, BrowsingDataCompletion, ExportCompletion,
-    FaviconPageSource, FaviconProbe, FaviconProber, FaviconProberAttachment, HistoryCompletion,
-    HistoryListCompletion, ImportCompletion, ImportDestination, ImportDestinationCompletion,
-    NoteCompletion, NotesAttachment, PageSource, PdfCompletion, PdfDocument, ReadingListCompletion,
-    ResourceCompletion, SourceCompletion, SpaceCommand, TabAction, TabCompletion, TimeCompletion,
-    ZoomCompletion,
+    FaviconPageSource, FaviconProbe, FaviconProber, FaviconProberAttachment, GroupCommand,
+    HistoryCompletion, HistoryListCompletion, ImportCompletion, ImportDestination,
+    ImportDestinationCompletion, NoteCompletion, NotesAttachment, PageSource, PdfCompletion,
+    PdfDocument, ReadingListCompletion, ResourceCompletion, SourceCompletion, SpaceCommand,
+    TabAction, TabCompletion, TimeCompletion, ZoomCompletion,
 };

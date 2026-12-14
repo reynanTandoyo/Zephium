@@ -297,6 +297,35 @@ pub enum SpaceCommand {
     },
     /// Moves the tab in front, for the menu bar.
     MoveActive(zephium_core::ids::SpaceId),
+    /// Fork (T-949): tab groups of the focused space's open tabs.
+    Group(GroupCommand),
+}
+
+/// Fork (T-949): what the sidebar and the tab menu do to tab groups. A group
+/// is a named folder of open tabs; its colour and fold are the frame's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GroupCommand {
+    /// Makes a group of these open tabs, where the first stood. One tab is
+    /// "add tab to new group".
+    Create {
+        tabs: Vec<ItemId>,
+        name: String,
+    },
+    Rename {
+        group: ItemId,
+        name: String,
+    },
+    /// Dissolves the group; its tabs stay, in its place.
+    Ungroup(ItemId),
+    /// Closes the group and every tab in it.
+    Close(ItemId),
+    /// Moves a tab into `group` (before `before`, a member), or out of its
+    /// group when `group` is `None` (before `before`, a top-level item).
+    MoveTab {
+        tab: ItemId,
+        group: Option<ItemId>,
+        before: Option<ItemId>,
+    },
 }
 
 /// Something the toolbar of a mini window asks of its page.

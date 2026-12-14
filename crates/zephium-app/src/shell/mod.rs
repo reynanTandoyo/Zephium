@@ -217,6 +217,7 @@ impl AgentLifecycleOwner {
 }
 
 mod browser_pages;
+mod groups;
 mod kept_sites;
 mod spaces;
 mod work_pane;

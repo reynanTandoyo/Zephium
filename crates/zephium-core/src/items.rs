@@ -14,6 +14,9 @@ use crate::navigation;
 use crate::ports::engine::NavigationRequestId;
 use crate::spaces::RemovedProfileSpaces;
 
+mod groups;
+pub use groups::{group_name, MAX_GROUP_NAME_CHARS};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
     CreateView {
@@ -363,6 +366,10 @@ impl Items {
             item.parent = None;
             item.placement = placement;
         }
+        // Fork (T-949): a group this leaves empty dissolves.
+        if let Some(parent) = parent {
+            self.dissolve_if_empty(parent);
+        }
         true
     }
 
@@ -370,7 +377,8 @@ impl Items {
         let Some(item) = self.items.get(&id) else {
             return Vec::new();
         };
-        match item.parent {
+        let parent = item.parent;
+        match parent {
             Some(parent) => {
                 if let Some(list) = self.children.get_mut(&parent) {
                     list.retain(|x| *x != id);
@@ -393,6 +401,10 @@ impl Items {
                     effects.push(Effect::Close { id: next });
                 }
             }
+        }
+        // Fork (T-949): a group this leaves empty dissolves.
+        if let Some(parent) = parent {
+            self.dissolve_if_empty(parent);
         }
         effects
     }
