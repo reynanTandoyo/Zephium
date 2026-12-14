@@ -10,6 +10,7 @@ mod bookmarks;
 mod bootstrap;
 mod browsing_data;
 mod certificates;
+mod clear_on_quit;
 mod effects;
 mod engine_events;
 mod extension_actions;
@@ -549,6 +550,11 @@ impl Shell {
             chrome,
             emit,
         } = ports;
+        zephium_core::tracking::set_strip_tracking_enabled(
+            zephium_core::preferences::strip_tracking_enabled(
+                store.app_setting("privacy.strip-tracking").as_deref(),
+            ),
+        );
         Self {
             profiles: Profiles::default(),
             spaces: Spaces::default(),
@@ -2044,6 +2050,14 @@ impl Shell {
                 crate::diagnostic!("shutdown: focus admission preflight panicked");
                 terminal_clean = false;
             }
+        }
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.run_clear_on_quit_until(storage_deadline);
+        }))
+        .is_err()
+        {
+            crate::diagnostic!("shutdown: clear-on-quit panicked");
+            terminal_clean = false;
         }
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.persist())).is_err() {
             crate::diagnostic!("shutdown: final session snapshot panicked");

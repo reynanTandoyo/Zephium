@@ -2854,3 +2854,5 @@ mod extension_page_marks;
 // Fork (T-796): closing a popout opened as a tab returns to its opener.
 #[cfg(target_os = "windows")]
 mod extension_popouts;
+// Fork (T-955, T-956): tracking parameter stripping and clear-on-quit.
+mod privacy_fork;

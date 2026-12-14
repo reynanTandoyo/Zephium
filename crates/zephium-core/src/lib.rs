@@ -7,6 +7,8 @@ pub mod blocker;
 pub mod bookmarks;
 pub mod browsing_data;
 pub mod certificates;
+/// Fork (T-956): per-profile clear-on-quit configuration and validation.
+pub mod clear_on_quit;
 /// Fork (T-839): the person's own named colours.
 pub mod colours;
 pub mod commands;
@@ -43,6 +45,8 @@ pub mod spaces;
 pub mod split;
 /// Time on the web and focus sessions.
 pub mod time;
+/// Fork (T-955): strip known tracking query parameters from navigations.
+pub mod tracking;
 pub mod userscripts;
 pub mod webkitgtk;
 pub mod webview2;

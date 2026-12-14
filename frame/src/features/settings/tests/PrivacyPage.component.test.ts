@@ -76,3 +76,14 @@ test("the release page offers browsing data that works and none of the previews"
   expect(text).not.toContain("Site exceptions");
   expect(text).not.toContain("Clear site data when Zephium closes");
 });
+
+test("offers strip tracking parameters and clear on quit controls", async () => {
+  await render(PrivacyPage);
+
+  await expect
+    .element(page.getByRole("heading", { name: "Strip tracking parameters", exact: true }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("heading", { name: "Clear when Zephium quits", exact: true }))
+    .toBeVisible();
+});

@@ -440,6 +440,12 @@ export const fields = {
     description: m.pref_privacy_blocking_help,
     initial: true,
   },
+  "privacy.strip-tracking": {
+    section: "privacy",
+    label: m.privacy_strip_tracking,
+    description: m.privacy_strip_tracking_help,
+    initial: true,
+  },
   "privacy.camera": {
     preview: true,
     section: "privacy",
@@ -495,6 +501,12 @@ export const fields = {
     section: "privacy",
     label: m.pref_privacy_clear,
     description: m.pref_privacy_clear_help,
+    initial: "",
+  },
+  "privacy.clear-on-quit": {
+    section: "privacy",
+    label: m.privacy_clear_on_quit,
+    description: m.privacy_clear_on_quit_help,
     initial: "",
   },
   "privacy.site-data": {

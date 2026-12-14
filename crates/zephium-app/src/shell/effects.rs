@@ -182,6 +182,7 @@ impl Shell {
                         continue;
                     }
                     self.clear_capacity_status(id);
+                    let url = self.strip_tracking_url(&url).unwrap_or(url);
                     let url = self.https_first(id, &url).unwrap_or(url);
                     if !self
                         .engine
@@ -223,6 +224,7 @@ impl Shell {
                         // that this batch deliberately did not create.
                         continue;
                     }
+                    let url = self.strip_tracking_url(&url).unwrap_or(url);
                     let url = self.https_first(id, &url).unwrap_or(url);
                     if !self.engine.navigate(id, &url, request) {
                         self.items.navigation_failed(id, request);
@@ -240,5 +242,18 @@ impl Shell {
             }
         }
         native
+    }
+
+    /// Fork (T-955): strip known tracking parameters from browser-started
+    /// navigations when `privacy.strip-tracking` is enabled (default on).
+    pub(super) fn strip_tracking_url(&self, url: &str) -> Option<String> {
+        if !zephium_core::preferences::strip_tracking_enabled(
+            self.store.app_setting("privacy.strip-tracking").as_deref(),
+        ) {
+            return None;
+        }
+        let (clean, count) = zephium_core::tracking::strip_tracking_str(url)?;
+        crate::diagnostic!("tracking: stripped n={count}");
+        Some(clean)
     }
 }

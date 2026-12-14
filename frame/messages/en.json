@@ -5075,5 +5075,14 @@
   "calendar_menu_show_only": "Show only this calendar",
   "calendar_menu_hide": "Hide",
   "calendar_menu_show": "Show",
-  "calendar_menu_look": "Name and colour"
+  "calendar_menu_look": "Name and colour",
+  "privacy_strip_tracking": "Strip tracking parameters",
+  "privacy_strip_tracking_help": "Remove known tracking parameters such as utm_ and fbclid from web addresses before opening them.",
+  "privacy_clear_on_quit": "Clear when Zephium quits",
+  "privacy_clear_on_quit_help": "Remove chosen browsing data or specific sites automatically when Zephium closes.",
+  "privacy_clear_on_quit_site_data": "Site data",
+  "privacy_clear_on_quit_sites": "Sites to forget on quit",
+  "privacy_clear_on_quit_sites_placeholder": "example.com",
+  "privacy_clear_on_quit_sites_add": "Add site",
+  "privacy_clear_on_quit_sites_remove": "Remove"
 }
