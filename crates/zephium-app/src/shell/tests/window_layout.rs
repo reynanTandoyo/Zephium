@@ -30,6 +30,65 @@ fn split_shows_both_panes_close_collapses() {
 }
 
 #[test]
+fn split_dismisses_active_browser_page_and_shows_both_panes() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    shell.handle(Command::Navigate {
+        id: first,
+        input: "example.com".into(),
+    });
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    shell.handle(Command::Navigate {
+        id: second,
+        input: "github.com".into(),
+    });
+
+    shell.handle(Command::ShowBrowserPage(Some(crate::BrowserPage::Work)));
+    assert_eq!(shell.active_browser_page(), Some(crate::BrowserPage::Work));
+
+    shell.handle(Command::SplitWith {
+        other: first,
+        axis: Axis::Row,
+    });
+    assert_eq!(shell.active_browser_page(), None);
+    let panes = engine.last_layout();
+    assert_eq!(panes.len(), 2);
+    assert!(panes.contains(&first.to_string()) && panes.contains(&second.to_string()));
+}
+
+#[test]
+fn split_with_essentials_tab_shows_both_panes() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let essential = active_id(&screen);
+    shell.handle(Command::Navigate {
+        id: essential,
+        input: "example.com".into(),
+    });
+    shell.handle(Command::SetTabEssential {
+        id: essential,
+        essential: true,
+        before: None,
+    });
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    shell.handle(Command::Navigate {
+        id: second,
+        input: "github.com".into(),
+    });
+
+    shell.handle(Command::SplitWith {
+        other: essential,
+        axis: Axis::Row,
+    });
+    let panes = engine.last_layout();
+    assert_eq!(panes.len(), 2);
+    assert!(panes.contains(&essential.to_string()) && panes.contains(&second.to_string()));
+}
+
+#[test]
 fn split_layout_enforces_native_renderer_ceiling() {
     let (mut shell, engine, screen) = setup();
     shell.handle(Command::Bootstrap);

@@ -811,10 +811,14 @@ impl Shell {
             .focused()
             .and_then(|win| win.active.map(|active| (active, win.profile, win.space)))
         else {
+            crate::diagnostic!("split: outcome=refused reason=no_focused_window other={other}");
             return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
         };
         if !self.item_in_scope(active, profile, space) || !self.item_in_scope(other, profile, space)
         {
+            crate::diagnostic!(
+                "split: outcome=refused reason=invalid_scope active={active} other={other}"
+            );
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
         }
         if [active, other].into_iter().any(|id| {
@@ -822,27 +826,66 @@ impl Shell {
                 matches!(tab.content, zephium_core::item::TabContent::BrowserOwned(_))
             })
         }) {
+            crate::diagnostic!(
+                "split: outcome=refused reason=browser_owned active={active} other={other}"
+            );
             return operation_result(
                 OperationOutcome::Rejected,
                 OperationReason::LayoutUnavailable,
             );
         }
         if active == other {
+            crate::diagnostic!("split: outcome=noop reason=same_tab active={active} other={other}");
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
+        if self.active_browser_page().is_some() && !self.browser_return_ready {
+            crate::diagnostic!(
+                "split: outcome=deferred reason=browser_page_in_front active={active} other={other}"
+            );
+            self.browser_after_return = Some(Box::new(Command::SplitWith { other, axis }));
+            return self.operation_show_browser_page(None);
+        }
+        let mut native = NativeWork::default();
+        if self
+            .items
+            .tab(active)
+            .is_some_and(|tab| !tab.has_view() && !tab.page_covered() && tab.url.is_some())
+        {
+            let active_effects = self.items.ensure_view(active);
+            native.merge(self.apply(active_effects));
+        }
         let Some(mut tree) = self.pane_tree() else {
+            crate::diagnostic!(
+                "split: outcome=refused reason=active_not_present active={active} other={other}"
+            );
             return operation_result(
                 OperationOutcome::Rejected,
                 OperationReason::LayoutUnavailable,
             );
         };
-        if !self.pane_in_scope(&tree, profile, space) || tree.tabs().len() >= MAX_VISIBLE_PANES {
+        if !self.pane_in_scope(&tree, profile, space) {
+            crate::diagnostic!(
+                "split: outcome=refused reason=pane_out_of_scope active={active} other={other}"
+            );
+            return operation_result(
+                OperationOutcome::Rejected,
+                OperationReason::LayoutUnavailable,
+            );
+        }
+        if tree.tabs().len() >= MAX_VISIBLE_PANES {
+            crate::diagnostic!(
+                "split: outcome=refused reason=pane_limit active={active} other={other} panes={}",
+                tree.tabs().len()
+            );
             return operation_result(
                 OperationOutcome::Rejected,
                 OperationReason::LayoutUnavailable,
             );
         }
         if tree.contains(other) {
+            crate::diagnostic!(
+                "split: outcome=noop reason=already_in_split active={active} other={other}"
+            );
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
         let closing = [active, other].into_iter().any(|id| {
@@ -852,21 +895,36 @@ impl Shell {
             )
         });
         let effects = self.items.ensure_view(other);
-        let mut native = self.apply(effects);
+        native.merge(self.apply(effects));
         if !self.items.tab(other).is_some_and(TabState::has_view) {
             // A synchronous create-dispatch refusal already rolled back the
             // optimistic view bit. Do not install a split whose new leaf can
             // never be represented by the native layout admitted below.
+            crate::diagnostic!(
+                "split: outcome=refused reason=other_view_unavailable active={active} other={other}"
+            );
             return mutation_result(native);
         }
         self.touch(other);
         if !tree.split(active, other, axis, false) {
+            crate::diagnostic!(
+                "split: outcome=noop reason=split_unchanged active={active} other={other}"
+            );
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
+        let panes = tree.tabs().len();
         if let Some(win) = self.windows.focused_mut() {
             win.splits = Some(tree);
         }
         native.merge(self.commit(Vec::new()));
+        let outcome = if native.rejected {
+            "rejected"
+        } else if closing {
+            "deferred"
+        } else {
+            "accepted"
+        };
+        crate::diagnostic!("split: outcome={outcome} active={active} other={other} panes={panes}");
         if closing && !native.rejected {
             operation_result(
                 OperationOutcome::Deferred,
