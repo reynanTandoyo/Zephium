@@ -57,6 +57,11 @@ fn main() {
         let heap = Path::new(env!("CARGO_MANIFEST_DIR")).join("segment-heap.manifest");
         println!("cargo:rerun-if-changed={}", heap.display());
         println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", heap.display());
+        // Fork (T-938): the UI thread runs the shell, the engine callbacks and
+        // the futures blocked on there; the 1 MiB Windows default overflowed
+        // when Ask Zephium opened. Reserve 8 MiB (address space, committed
+        // only as used), as Chromium's browser process does.
+        println!("cargo:rustc-link-arg=/STACK:8388608");
     } else {
         tauri_build::build();
     }

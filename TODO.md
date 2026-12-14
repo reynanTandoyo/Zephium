@@ -17522,6 +17522,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Follow-up of T-935: crates/zephium-work-composition/src/page_assist/agent.rs CALL_IDLE_TIMEOUT (90 s) is reset only by text events from zephium-cli-models; thinking or partial structured-output events from claude.exe do not count as activity, so a long silent thinking phase ends as fault=TimedOut although the app is working. Count any stream event from the app as activity.
 - note (2026-12-14, reynan-claude): added
 
+### T-938 · Zephium crashes (main thread stack overflow) when Ask Zephium opens
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: ai-apps
+- summary: Live QA 2026-12-14, installed build 31fe449a7: clicking Ask Zephium in the profile menu crashed Zephium every time (0xc00000fd in __chkstk; stderr: thread 'main' has overflowed its stack). A copy of the same exe with an 8 MiB stack reserve opened Ask Zephium fine, so the UI thread's 1 MiB default is exceeded (deeper/larger frames after the batch-18 merges), not endless recursion. Fix: /STACK:8388608 for the Windows desktop binary (desktop/build.rs) with a PE header test.
+- note (2026-12-14, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)

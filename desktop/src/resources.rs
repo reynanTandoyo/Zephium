@@ -569,3 +569,24 @@ mod tests {
         assert_eq!(json, r#"{"status":"busy"}"#);
     }
 }
+
+/// Fork (T-938): the UI thread's stack reserve, which `build.rs` raises from
+/// the 1 MiB Windows default. Test binaries are linked with the same flag.
+#[cfg(all(test, windows))]
+mod stack_reserve_tests {
+    #[test]
+    fn the_ui_thread_reserves_eight_mib_of_stack() {
+        let image = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        let word = |at: usize| u32::from_le_bytes(image[at..at + 4].try_into().unwrap());
+        let header = word(0x3c) as usize;
+        assert_eq!(&image[header..header + 4], b"PE\0\0");
+        let optional = header + 24;
+        // PE32+ keeps SizeOfStackReserve at offset 72 of the optional header.
+        assert_eq!(
+            u16::from_le_bytes([image[optional], image[optional + 1]]),
+            0x20b
+        );
+        let reserve = u64::from_le_bytes(image[optional + 72..optional + 80].try_into().unwrap());
+        assert!(reserve >= 8 * 1024 * 1024, "stack reserve {reserve}");
+    }
+}
