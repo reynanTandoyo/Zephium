@@ -85,6 +85,7 @@ mod external_links;
 mod favicon_probe;
 mod focus_alerts;
 mod reading_list_commands;
+mod screenshot;
 // Fork (T-817): toast clicks from the Windows notification center.
 mod haptics;
 mod help;
@@ -1841,11 +1842,15 @@ struct SearchChanged(zephium_ipc::SearchResults);
 struct FindChanged(zephium_ipc::FindResultView);
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
+struct ScreenshotCaptured(zephium_ipc::ScreenshotCapturedView);
+
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
 struct MediaPlayerChanged(Option<zephium_ipc::MediaPlayerView>);
 
 const EVENT_MEDIA_PLAYER: &str = "zephium:media-player";
 
 const EVENT_FIND: &str = "zephium:find";
+const EVENT_SCREENSHOT: &str = "zephium:screenshot";
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
 struct LayoutChanged(zephium_ipc::LayoutState);
@@ -2389,6 +2394,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             browser_import::import_cancel,
             browser_import::import_open_permission,
             data_export::export_browser_data,
+            screenshot::save_screenshot,
             history_menu::history_menu_popup,
             page_source::page_source,
             resource_close_ready,
@@ -2439,6 +2445,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             PagePermissionPromptChanged,
             UiCommand,
             FindChanged,
+            ScreenshotCaptured,
             MediaPlayerChanged,
             SearchChanged,
             LayoutChanged,
@@ -4789,6 +4796,7 @@ fn execute_command_or(
             | "page.qr"
             | "page.reader"
             | "page.translate"
+            | "page.screenshot"
             | "find.show"
             | "find.next"
             | "find.previous"
@@ -7514,6 +7522,9 @@ fn build_chrome_menu(
     let qr_code = item("page.qr", page)?;
     let reader_view = item("page.reader", page)?;
     let translate_page = item("page.translate", page)?;
+    let screenshot_visible = item("page.screenshot.visible", page)?;
+    let screenshot_region = item("page.screenshot.region", page)?;
+    let screenshot_full = item("page.screenshot.full", page)?;
     let second = PredefinedMenuItem::separator(handle)?;
     let split = item("split.choose", can_split)?;
     let compact = item(SIDEBAR_COMPACT_COMMAND, true)?;
@@ -7531,6 +7542,9 @@ fn build_chrome_menu(
         &qr_code,
         &reader_view,
         &translate_page,
+        &screenshot_visible,
+        &screenshot_region,
+        &screenshot_full,
         &second,
         &split,
         &compact,
@@ -8444,6 +8458,9 @@ fn finish_browser_setup(
         ),
         Projection::FindResult(result) => {
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_FIND, &result)
+        }
+        Projection::ScreenshotCaptured(capture) => {
+            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_SCREENSHOT, &capture)
         }
         Projection::UiCommand(id) => {
             if id.starts_with("preference.search.") {

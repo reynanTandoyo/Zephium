@@ -30,6 +30,9 @@
   import { EssentialsRail } from "$features/essentials";
   import { chooseFromButtonMenu, ExtensionsSection, PinnedExtensions } from "$features/extensions";
   import { loadWebExtensionManager, StoreInstallRail } from "$features/webext";
+  import { ScreenshotOverlay, createScreenshotStore } from "$features/screenshot";
+  import { events as screenshotNativeEvents } from "$shared/ipc/native-events";
+  import type { ScreenshotModeView } from "$shared/ipc/bindings";
   import { sidebarTree } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
   import { TabList, loadTabMenu } from "$features/tabs";
@@ -393,6 +396,39 @@
   }
 
   let handledCommand = 0;
+  const screenshot = createScreenshotStore();
+
+  $effect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void screenshotNativeEvents.screenshot
+      .listen((event) => {
+        if (!active) return;
+        screenshot.onCaptured(event.payload);
+        if (event.payload.error) {
+          notices.show(m.screenshot_capture_failed());
+        }
+      })
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  });
+
+  function requestScreenshot(mode: ScreenshotModeView) {
+    screenshot.beginCapture(mode);
+    const id =
+      mode === "full"
+        ? "page.screenshot.full"
+        : mode === "region"
+          ? "page.screenshot.region"
+          : "page.screenshot.visible";
+    void commands.runCommand(id);
+  }
   $effect(() => {
     const command = ui.uiCommand();
     if (command.seq === 0 || command.seq === handledCommand) return;
@@ -406,6 +442,7 @@
       if (command.id === "page.reader") void openReader(tabs.activeId());
       if (command.id === "page.translate")
         void translateActiveTab(tabs.activeId(), tabs.activeTab()?.url ?? null);
+      if (command.id === "page.screenshot") screenshot.openChooser();
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
       // The PDF reader finds in its own text (T-814).
@@ -972,6 +1009,12 @@
 <GlanceBar />
 {#if ClearSiteData}<ClearSiteData />{/if}
 {#if PageQrDialog}<PageQrDialog />{/if}
+<ScreenshotOverlay
+  store={screenshot}
+  onCapture={requestScreenshot}
+  onSave={(pngDataUrl) => commands.saveScreenshot(pngDataUrl)}
+  onNotice={(msg) => notices.show(msg)}
+/>
 {#if tabs.tabMenuRequest()}
   {#await loadTabMenu() then { default: TabMenu }}
     <TabMenu />

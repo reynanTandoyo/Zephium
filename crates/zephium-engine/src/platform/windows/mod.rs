@@ -43,6 +43,7 @@ mod audio;
 pub use audio::{install_audio_observer, AudioObserver};
 mod automatic_pip;
 mod favicon;
+pub(crate) mod screenshot;
 pub use favicon::{install_favicon_observer, FaviconObserver};
 // Fork (T-812): web PDFs for Zephium's own reader.
 mod pdf_documents;

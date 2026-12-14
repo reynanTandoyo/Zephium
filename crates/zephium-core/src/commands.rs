@@ -241,6 +241,10 @@ pub fn classify_command(id: &str) -> Option<CommandRisk> {
         | "settings.clearData"
         | "page.save"
         | "page.print"
+        | "page.screenshot"
+        | "page.screenshot.visible"
+        | "page.screenshot.full"
+        | "page.screenshot.region"
         | "pdf.open"
         | "work.dictate"
         | "launcher.toggle" => CommandRisk::Denied,
@@ -369,6 +373,30 @@ pub const REGISTRY: &[CommandSpec] = &[
     command("page.qr", "Show QR Code", Keys::NONE, Group::Edit),
     command("page.reader", "Reader View", Keys::NONE, Group::Edit),
     command("page.translate", "Translate Page", Keys::NONE, Group::Edit),
+    command(
+        "page.screenshot",
+        "Screenshot…",
+        Keys::same("CmdOrCtrl+Shift+X"),
+        Group::Edit,
+    ),
+    command(
+        "page.screenshot.visible",
+        "Screenshot Visible Area",
+        Keys::NONE,
+        Group::Edit,
+    ),
+    command(
+        "page.screenshot.full",
+        "Screenshot Full Page",
+        Keys::NONE,
+        Group::Edit,
+    ),
+    command(
+        "page.screenshot.region",
+        "Screenshot Region",
+        Keys::NONE,
+        Group::Edit,
+    ),
     command(
         "page.autofillPassword",
         "AutoFill Password…",
