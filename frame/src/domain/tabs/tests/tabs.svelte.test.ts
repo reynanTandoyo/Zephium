@@ -210,9 +210,11 @@ describe("Svelte tab state lifecycle", () => {
     const context = (id: string) => ({
       id,
       open: (state: {
-        tabMenuContext: (
-          id: string,
-        ) => { essential: boolean; keep_alive: boolean; can_keep_alive: boolean };
+        tabMenuContext: (id: string) => {
+          essential: boolean;
+          keep_alive: boolean;
+          can_keep_alive: boolean;
+        };
       }) => state.tabMenuContext(id),
     });
 
