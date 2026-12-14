@@ -21,6 +21,9 @@ use super::{ProbeOutcome, ProbePolicy, REPLY_ATTEMPTS, REPLY_RETRY};
 
 /// Most cover bytes read: 1 MiB.
 const MAX_COVER_BYTES: usize = 1024 * 1024;
+/// The formats the decoder reads, so a server that negotiates sends one of
+/// them rather than AVIF (T-934).
+const COVER_ACCEPT: &str = "image/jpeg,image/png,image/webp,image/gif;q=0.9,image/bmp;q=0.5";
 /// Largest declared side of a cover the decoder accepts.
 const MAX_COVER_SIDE: u32 = 2048;
 /// Most memory the decoder may allocate for one cover.
@@ -89,7 +92,10 @@ async fn fetch_cover(
     let Some(url) = Url::parse(address).ok().filter(|url| policy.admits(url)) else {
         return (None, 0, ProbeOutcome::Refused);
     };
-    match super::fetch(client, url, MAX_COVER_BYTES, false).await {
+    let request = client
+        .get(url)
+        .header(reqwest::header::ACCEPT, COVER_ACCEPT);
+    match super::fetch_request(request, MAX_COVER_BYTES, false).await {
         Ok((bytes, _)) => match rasterize_cover(&bytes) {
             Some(rgba) => (Some(rgba), bytes.len(), ProbeOutcome::Found),
             None => {
@@ -233,16 +239,43 @@ mod tests {
     }
 
     fn serve_once(response: Vec<u8>) -> String {
+        serve_once_seeing(response).0
+    }
+
+    /// Serves one response and hands back the request head it answered.
+    fn serve_once_seeing(response: Vec<u8>) -> (String, std::sync::mpsc::Receiver<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
+        let (seen, heard) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             if let Ok((mut stream, _)) = listener.accept() {
                 let mut request = [0u8; 2048];
-                let _ = stream.read(&mut request);
+                let read = stream.read(&mut request).unwrap_or(0);
+                let _ = seen.send(String::from_utf8_lossy(&request[..read]).into_owned());
                 let _ = stream.write_all(&response);
             }
         });
-        origin
+        (origin, heard)
+    }
+
+    #[test]
+    fn a_cover_request_names_only_formats_the_decoder_reads() {
+        let client = super::super::client(ProbePolicy::Local).unwrap();
+        let jpeg = encoded(64, 64, image::ImageFormat::Jpeg);
+        let (origin, heard) = serve_once_seeing(ok("image/jpeg", &jpeg));
+        let (_, _, outcome) = run(fetch_cover(
+            &client,
+            ProbePolicy::Local,
+            &format!("{origin}/cover.jpg"),
+        ));
+        assert_eq!(outcome, ProbeOutcome::Found);
+        let head = heard.recv().unwrap().to_ascii_lowercase();
+        let accept = head
+            .lines()
+            .find_map(|line| line.strip_prefix("accept:"))
+            .expect("an Accept header");
+        assert!(accept.contains("image/jpeg") && accept.contains("image/png"));
+        assert!(!accept.contains("avif") && !accept.contains("*/*"));
     }
 
     fn ok(content_type: &str, body: &[u8]) -> Vec<u8> {

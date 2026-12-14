@@ -403,6 +403,10 @@ test('the watch reports the Media Session artwork: smallest side of 128 or more,
   const tube = { hostname: 'www.youtube.com', href: 'https://www.youtube.com/watch', search: '?v=dQw4w9WgXcQ&t=1' };
   const bare = { ...context([], tube), navigator: {} };
   assert.equal((await read(bare)).m.c, 'https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg');
+  // On YouTube the JPEG thumbnail wins over its Media Session artwork, which
+  // is served as AVIF (T-934).
+  const sessionArt = [art('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg?sqp=x&rs=y', '256x256')];
+  assert.equal((await read(context(sessionArt, tube))).m.c, 'https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg');
   assert.equal((await read({ ...bare, location: { ...tube, hostname: 'example.com' } })).m.c, '');
   assert.equal((await read({ ...bare, location: { ...tube, search: '?v=short' } })).m.c, '');
   // A page without URL or location reports no address and still answers.

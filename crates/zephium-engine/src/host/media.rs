@@ -99,12 +99,19 @@ const CHOOSE_JS: &str = r#"
     if (!match) return null;
     return (Number(match[1] || 0) * 60 + Number(match[2])) * 60 + Number(match[3]);
   }
-  // The cover's https address from the page's Media Session: the smallest
-  // artwork at least 128 px on its short side, else the largest declared, else
-  // the first; on a YouTube watch page without one, the video's thumbnail.
-  // Only the address leaves the page (T-826); '' on any failure.
+  // The cover's https address. On a YouTube watch page, the video's plain
+  // JPEG thumbnail: its Media Session artwork is served as AVIF, which the
+  // cover decoder cannot read (T-934). Elsewhere the page's Media Session: the
+  // smallest artwork at least 128 px on its short side, else the largest
+  // declared, else the first. Only the address leaves the page (T-826); ''
+  // on any failure.
   function artwork(meta) {
     try {
+      var host = String(location.hostname || '');
+      if (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') {
+        var id = /[?&]v=([A-Za-z0-9_-]{11})(?:&|$)/.exec(String(location.search || ''));
+        if (id) return 'https://i.ytimg.com/vi/' + id[1] + '/mqdefault.jpg';
+      }
       var list = meta && meta.artwork, best = null, bestSide = -1, wide = null, wideSide = -1;
       var count = list && typeof list.length === 'number' ? Math.min(list.length, 16) : 0;
       for (var i = 0; i < count; i++) {
@@ -119,11 +126,6 @@ const CHOOSE_JS: &str = r#"
       if (chosen && typeof URL === 'function') {
         var address = new URL(String(chosen.src), document.baseURI || location.href).href;
         if (address.indexOf('https://') === 0 && address.length <= 2048) return address;
-      }
-      var host = String(location.hostname || '');
-      if (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') {
-        var id = /[?&]v=([A-Za-z0-9_-]{11})(?:&|$)/.exec(String(location.search || ''));
-        if (id) return 'https://i.ytimg.com/vi/' + id[1] + '/mqdefault.jpg';
       }
     } catch (_) {}
     return '';

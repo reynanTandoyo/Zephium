@@ -303,8 +303,17 @@ async fn fetch(
     cap: usize,
     truncate: bool,
 ) -> Result<(Vec<u8>, Url), ProbeOutcome> {
-    let mut response = client
-        .get(url)
+    fetch_request(client.get(url), cap, truncate).await
+}
+
+/// [`fetch`] for a prepared request, such as one naming the image formats
+/// it accepts (fork T-934).
+async fn fetch_request(
+    request: reqwest::RequestBuilder,
+    cap: usize,
+    truncate: bool,
+) -> Result<(Vec<u8>, Url), ProbeOutcome> {
+    let mut response = request
         .send()
         .await
         .map_err(|_| ProbeOutcome::Unavailable)?;
