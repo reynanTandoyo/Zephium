@@ -16301,6 +16301,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P3 · difficulty: 2 · type: qa · area: calendar
 - why: 'Add a Teams meeting' (frame EventEditor.svelte, message calendar_call_teams) makes crates/zephium-calendar/src/provider/graph.rs create() send isOnlineMeeting=true, which uses the calendar's default online meeting provider. Work/school accounts get teamsForBusiness; personal Outlook.com calendars often list no Teams provider in allowedOnlineMeetingProviders, so Graph may create the event without a link. Blocked until reynan has added his Outlook/Microsoft account in Zephium (he signs in, never the agent).
 - summary: Live check of 'Add a Teams meeting' in the New event panel on a Microsoft calendar. Blocked until reynan signs in with an Outlook/Microsoft account in Zephium (reynan does the sign-in; agent never enters credentials).
+- depends: T-963
 - read: crates/zephium-calendar/src/provider/graph.rs,frame/src/features/calendar/components/EventEditor.svelte
 - problem: The Teams-meeting option for Microsoft calendars (Graph isOnlineMeeting, provider/graph.rs create) was never checked live. Personal Outlook.com accounts may not support creating Teams meetings via Graph.
 - steps:
@@ -16315,6 +16316,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: Live check on the installed Zephium Custom with reynan's Outlook account (no single command); the diagnostics log shows the create result.
 - said: reynan 2026-12-13: ok then next time Ill login with my outlook account and you can test the add teams meeting functionality
 - note (2026-12-13, reynan-claude): added
+- note (2026-12-14, reynan-claude): 2026-12-14: reynan tried to add reynan.henry.tandoyo@outlook.com; sign-in failed (AADSTS70011, no scope on redemption). Fixed in 086ce40f4; next build lets reynan sign in, then run this check. Personal Outlook.com may offer no Teams provider: record what happens.
 
 ### T-839 · New Settings > App > Colours page: a named default palette (about 24 colours) plus own custom colours
 - status: done
@@ -17640,20 +17642,38 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P2 · difficulty: 3 · type: bug · area: tabs
+- milestone: T-963
 - why: reynan 2026-12-14: Split view shows up everywhere (tab menu, profile menu 'Split View…') but clicking it always does nothing. Screenshot: right-click on an Essentials tab (not the active one), 'Open in Split View' enabled. Code: tab-menu id 'split' -> desktop lib.rs execute_tab_menu_action -> Command::SplitWith{other:id, axis:Row} (pairs the right-clicked tab with the active tab). The diagnostics log has no split line at all, so the outcome is invisible. Reproduce live first (Essential tab vs normal tab, while Mail/Calendar/a tool page is in front), add one log line per outcome, then fix. Do not change code before reynan says go.
+- read: frame/src/features/tabs/lib/tab-menu.ts,frame/src/app/browser/Shell.svelte,desktop/src/lib.rs (execute_tab_menu_action ~4825, 'split' ~4903),crates/zephium-app/src/shell/operations.rs (operation_split ~808),crates/zephium-app/src/shell/window_layout.rs,crates/zephium-app/src/shell/tests/window_layout.rs
+- steps:
+  1. Reproduce live on the installed app: right-click an Essentials tab and a normal Today tab that are not active > Open in Split View; also ... menu > Split View… then click a tab; once with Mail/Calendar/a tool page in front
+  2. Add one diagnostics line per outcome of operation_split (accepted/refused with reason: same tab, browser-owned page, pane limit, Essentials/placement, mode page in front), ids only
+  3. Fix every refusal or no-op found (e.g. Essentials/Favorites placement not admitted, split admitted but the mode page stays in front so nothing is visible); keep MAX_VISIBLE_PANES and browser-owned rules
+  4. Add a shell test for each fixed case next to split_shows_both_panes_close_collapses
+- accept: Open in Split View from the tab menu and from Split View… shows both pages side by side for a normal tab and for an Essentials tab, also when Mail/Calendar was in front (it returns to Browse); the log shows one split line per try
+- verify: cargo test -p zephium-app --locked split; live check on the installed build
 - note (2026-12-14, reynan-claude): added
 
 ### T-941 · Mail message menu: check 'Add as task' row is missing
 - status: open
 - owner: —
 - priority: P3 · difficulty: 2 · type: bug · area: mail
+- milestone: T-963
 - why: reynan 2026-12-14 screenshot of the message right-click menu shows 'Create event…' but no 'Add as task' row under it. menus.ts messageMenu shows it when taskRows (MailPage.svelte ~1102 Boolean(profile)). Check live why it is absent; fix if it is a bug. Do not change code before reynan says go.
+- read: frame/src/features/mail/lib/menus.ts (messageMenu 113-170),frame/src/features/mail/components/MessageList.svelte (261-323),frame/src/features/mail/components/MailPage.svelte (taskRows ~1102)
+- steps:
+  1. Find why taskRows is false in the installed app although a profile exists (MailPage passes Boolean(profile)); check the profile value's timing (undefined until loaded) and the MessageList prop chain
+  2. Fix so 'Add as task' shows under 'Create event…' whenever Tasks is available
+  3. Add a MailPage/MessageList component test that the row is present with a profile and absent without
+- accept: Right-click on a mail shows 'Add as task'; choosing it creates a task prefilled from the mail (T-713 behaviour)
+- verify: vitest run --project component frame/src/features/mail/tests (menus + the new test)
 - note (2026-12-14, reynan-claude): added
 
 ### T-942 · Mail list: expand a conversation into its messages in the middle panel
 - status: open
 - owner: —
 - priority: P2 · difficulty: 4 · type: feature · area: mail
+- milestone: T-964
 - why: reynan 2026-12-14 wish: the middle list shows one row per conversation with a count (e.g. '2'), but the chain itself is only visible in the reading pane. Proposal (Outlook-style): the count becomes a small chevron button; clicking it expands the row into indented sub-rows under it, one per message (sender, time, one-line snippet), joined by a thin thread line on the left; the newest stays on top. Clicking a sub-row selects the conversation and scrolls the reading pane to that message's card (DEC-091 cards). Only one conversation expanded at a time; arrow keys Right/Left expand/collapse; the row container and height of other rows never jump (DEC-022). Optional setting later: 'Always show conversations expanded'. Do not change code before reynan says go.
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14 approved the proposal as written (see DEC). Still: no code until reynan says go.
@@ -17662,6 +17682,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P2 · difficulty: 4 · type: perf · area: resources
+- milestone: T-964
 - why: reynan 2026-12-14 screenshot: Resources shows 'Sidebar, Mail and Calendar' 356 MB, the largest row (tabs/web engine 20 MB, extensions 56 MB). desktop/src/resources.rs assemble(): every process in Zephium's tree with no page owner goes to the Interface group, i.e. the whole privileged chrome WebView2 (its own browser, renderer, GPU and utility processes) that runs the complete UI: sidebar, Mail, Calendar, Ask Zephium, Notes, Settings, tool panels. Steps: 1) probe: per-process breakdown of that group and the chrome renderer's JS heap right after start vs after opening Mail, Calendar, Ask Zephium; 2) look for what stays in memory: mail bodies/HTML iframes and avatars kept after leaving Mail, lazily loaded views never released, large caches (message list, calendar range), detached DOM; 3) fix the biggest causes (release closed views, cap caches, WebView2 memory target 'low' when the window is hidden/idle); 4) consider a clearer row label ('Zephium interface'). Report before/after numbers. Do not change code before reynan says go.
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: yes, improve it; and split the row: show Mail and Calendar separately, not all under 'Sidebar, …'. Fact: sidebar, Mail (bodies in a shadow root, ReadingPane.svelte), Calendar and all tools render in ONE chrome WebView2 renderer, so the OS cannot split their memory. Plan: probe first (<=10 min) whether the chrome renderer can measure per-screen memory (performance.measureUserAgentSpecificMemory needs crossOriginIsolated; or heap snapshots per feature root). If it can: rows Sidebar / Mail / Calendar / Other screens, labelled as an estimate. If not: a real split needs Mail and Calendar in their own WebView2 (own renderer process, which can also be closed when not in use to free memory); that is a large architectural change across upstream files: describe it to reynan and wait for go before building.
@@ -17670,7 +17691,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P2 · difficulty: 3 · type: feature · area: resources
+- milestone: T-964
 - why: reynan 2026-12-14: Time looks much nicer than Resources; update the Resources GUI. Proposal (match Time, frame/src/features/time): 1) headline like '2h 28m on the web': big total memory ('563 MB') with 'used by Zephium' and CPU/GPU as one quiet line under it, replacing the four boxed tiles; 2) a small live chart of memory (or CPU) over the last minutes, same bar style as Time's day chart; 3) rows like Time's SITES list: icon, full name (no truncation: today 'Sidebar, …' and 'Extension…' are cut off), value on the right, a thin bar under each row showing its share of total memory, CPU as small secondary text; sorted by memory; 4) section headings in Time's small caps style (e.g. ZEPHIUM, TABS) and open tabs listed with their favicons when present; 5) a quiet footer line like Time's. Keep the panel container/width/background constant (DEC-022, docs/fork-ui-rules.md); use semantic tokens. Update ResourcesBody component tests. Do not change code before reynan says go.
+- depends: T-943
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): Row split for Mail/Calendar comes from T-943; the redesign shows whatever rows T-943 provides.
 
@@ -17678,14 +17701,33 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P3 · difficulty: 2 · type: ux · area: tasks
+- milestone: T-963
 - why: reynan 2026-12-14 asked why the Tasks tool (scope Today) shows 'Nothing due' while Calendar's Tasks drawer lists 'rfc-ed'. Cause, not a bug: the Tasks tool opens on scope 'today' (features/tasks/lib/page-view.svelte.ts initial scope; task-sections.ts today = overdue+today only), and 'rfc-ed' has no due date (section 'anytime'); Calendar's TaskDrawer.svelte lists every open task. Proposal: when Today is empty but open undated or later tasks exist, the empty state says e.g. '1 task without a date' with a 'Show all tasks' button (switches scope to All); also remember the last chosen scope (ui.remembered, T-936) instead of always opening on Today. Do not change code before reynan says go.
+- read: frame/src/features/tasks/lib/page-view.svelte.ts,frame/src/features/tasks/lib/task-sections.ts,frame/src/features/tasks/components/TaskList.svelte,frame/src/domain/remembered/remembered.svelte.ts,frame/src/features/tabs/lib/rail-tabs-fold.svelte.ts
+- steps:
+  1. When the Today scope is empty but open tasks exist in other sections, the empty state shows a count line (e.g. '1 task without a date' / '2 tasks later') and a 'Show all tasks' button that switches the scope to All
+  2. Remember the last chosen scope in ui.remembered (pattern rail-tabs-fold) and open with it next time; default stays Today
+  3. New messages in frame/messages/en.json (and de etc. as the catalog requires); regenerate i18n, never hand-edit generated files
+  4. Component tests for the empty-state line, the button and the remembered scope
+- accept: Tasks tool on Today with only an undated task shows the hint and the button; after choosing All and reopening, All is kept
+- verify: vitest run --project component frame/src/features/tasks/tests; pnpm --dir frame run check
 - note (2026-12-14, reynan-claude): added
 
 ### T-946 · Take hand-picked upstream fixes from 2026-12-14 (after ffedc7625)
 - status: open
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
+- milestone: T-963
 - why: Review 2026-12-14 (subagent, read-only, git apply --check): 14 new upstream commits, all 2026-12-14. Take (apply cleanly): 59c9398e0 adblock trailing ^ separator matches like wildcard (vendor/adblock: keep FORK.toml/UPSTREAM_FILES in step), 6cc7e5220 yanked serde in blocker fuzz lockfile, ab16d235d sidebar reduced motion at window open, fc09620a9 Work bar attachments don't send the half-typed draft, dec7341fe Spaces editor stays open when save fails, 182227e27 keep active shortcuts when a change can't be queued, d2f15725c consistent system language tag matching. Maybe (conflicts): aadea3204 notes trash confirm (notes.svelte.ts), aea82598d site-data clear stays with its profile (drop deleted AccountDialog part), d704b4866 settings recovery (NewTabPage.svelte), cd1e4e7d9 new-tab search beside wide sidebar (NewTab.svelte), 4643740c6 tasks profile scoping (tasks.svelte.ts, TasksNavigation.svelte). Skip: beddac845 translations (conflicts de/es/fr/it/ja), 46cbb978f generated Work bindings. Cherry-pick -x on a task branch per DEC-094; update Fork change findings. Do not change code before reynan says go.
+- read: upstream-merge-report.md,DOSSIER (dossier list --topic upstream-sync)
+- steps:
+  1. On the batch branch: git cherry-pick -x 59c9398e0 6cc7e5220 ab16d235d fc09620a9 dec7341fe 182227e27 d2f15725c (clean per git apply --check 2026-12-14)
+  2. For 59c9398e0 (vendor/adblock): keep vendor/adblock FORK.toml / UPSTREAM_FILES.toml in step; run cargo xtask check-security-fork-locks if the vendor inventory changed
+  3. Maybe-group (aadea3204 notes, aea82598d site data without AccountDialog, d704b4866, cd1e4e7d9, 4643740c6): take only those that resolve in under 15 minutes each, keeping fork behaviour; skip the rest with a note
+  4. Skip beddac845 (translations) and 46cbb978f (generated Work bindings)
+  5. Update the upstream-sync 'Fork change' findings for any upstream file whose fork edit was touched
+- accept: The 7 clean commits are on the branch with -x; each maybe-commit is taken or skipped with a reason; fmt, clippy and tests of the touched crates and frame features pass
+- verify: cargo test -p zephium-blocker --locked; frame vitest for touched features (sidebar, work bar, spaces, shortcuts)
 - note (2026-12-14, reynan-claude): added
 
 ### T-952 · QR code for the current page
@@ -17693,7 +17735,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 2
 - type: feature
+- milestone: T-963
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Chrome/Brave/Firefox. Show a QR code to open the page on the phone. Size small. Waits for reynan's go.
+- read: frame/src/features/sidebar/lib/chrome-menu.ts,frame/src/features/address/components/SiteDetails.svelte,crates/zephium-core/src/commands.rs (page.* 160-243),frame/src/app/browser/Shell.svelte (377-399),desktop/src/lib.rs (build_chrome_menu ~7401, forwarding allow-list ~4696)
+- steps:
+  1. Add a small QR encoder to the frame: a vetted npm package (e.g. qrcode-generator or uqr, pinned, pnpm add in frame only) or a tiny self-written encoder in frame/src/shared/lib/qr with tests; record the dependency in the fork findings
+  2. New command page.qr ('Show QR code') in the core command registry, the chrome ... menu (frame and native build_chrome_menu) and a QR button in SiteDetails
+  3. A small popover shows the active tab's URL as a QR (SVG, theme-aware quiet zone, dark modules on white for scanning), the host under it, and Copy link; only http/https pages, hidden for browser pages and private profiles show it too
+  4. Component tests: QR renders for a normal page, absent for settings pages; encoder unit tests with known vectors
+- accept: ... menu > Show QR code shows a scannable QR of the current page (checked with a phone camera by reynan later or with a decoder)
+- verify: vitest run --project component (new QR tests, chrome-menu tests); cargo test -p zephium-core --locked commands; pnpm --dir frame run check, build, check:styles
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
 
@@ -17702,7 +17753,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 3
 - type: feature
+- milestone: T-963
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Brave query_filter (brave/brave-core components/query_filter), LibreWolf, Firefox. Size small-medium. Waits for reynan's go.
+- read: crates/zephium-app/src/shell/effects.rs (185,226 https_first),crates/zephium-app/src/shell/https_first.rs,crates/zephium-engine/src/host/construction.rs (1238-1264 navigation handler),crates/zephium-engine/src/platform/windows/mod.rs (570-592 NavigationStarting),crates/zephium-agentic/src/provider_transport/decision/read.rs (1078 strip list),crates/zephium-core/src/preferences.rs
+- steps:
+  1. Core: a pure fn strip_tracking(url) -> Option<Url> in zephium-core (new fork-owned module) removing a fixed list (utm_*, fbclid, gclid, dclid, gbraid, wbraid, msclkid, mc_cid, mc_eid, igshid, yclid, _hsenc, _hsmsi, oly_*, vero_*, ref_src for twitter.com/x.com), keeping order of the rest; never touches the fragment; exceptions for sites that break (list in code)
+  2. App: apply it next to https_first for browser-started navigations (address bar, links opened by Zephium, restored tabs)
+  3. Engine (Windows): in NavigationStarting for top-level user navigations, if strip_tracking changes the URL, cancel and re-navigate to the clean URL once (guard against loops with a per-view last-rewrite marker); one diagnostics line 'tracking: stripped n=<count>' without URLs
+  4. Preference privacy.strip-tracking (default on) in preferences.rs KEYS + frame Settings > Privacy switch
+  5. Unit tests for the stripper (keeps other params, idempotent, malformed URLs untouched) and an app test for the https_first path
+- accept: Opening https://example.com/?utm_source=x&id=5 lands on https://example.com/?id=5; with the switch off nothing changes
+- verify: cargo test -p zephium-core -p zephium-app --locked tracking; clippy for touched crates; live check on the installed build
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
 
@@ -17711,7 +17772,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 3
 - type: feature
+- milestone: T-963
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Firefox/LibreWolf/Brave. Size small. Waits for reynan's go.
+- read: crates/zephium-app/src/shell/mod.rs (shutdown_until ~1977, persist ~2048, storage_deadline),crates/zephium-app/src/shell/browsing_data.rs (clear_browsing_data 309, forget_site 209),crates/zephium-core/src/browsing_data.rs,crates/zephium-engine/src/platform/windows/browsing_data.rs,crates/zephium-core/src/preferences.rs (KEYS, value_allowed),frame/src/features/settings/components/sections/PrivacyPage.svelte
+- steps:
+  1. Preference privacy.clear-on-quit: JSON {kinds:[cookies,history,cache,site-data,downloads], sites:[...] } validated in value_allowed (bounded sizes), default off; per profile via a profile-keyed map in the same value
+  2. In shutdown_until, before persist, for each persistent non-private profile with the setting on: issue EngineDataCall Clear (whole kinds) or ForgetSite (listed sites only), bypassing the focused-profile gate, and wait until storage_deadline; history clear through the store before it shuts down
+  3. One diagnostics line per profile outcome: 'clear-on-quit: profile=<n> kinds=<list> ok=<bool>'
+  4. Settings > Privacy: 'Clear when Zephium quits' with checkboxes and an optional site list (frame), using existing Field/Switch components
+  5. Tests: preference validation, a shell shutdown test with a fake engine that records the clear calls and respects the deadline
+- accept: With 'Clear cookies when Zephium quits' on, a site login is gone after restart; history is empty when that kind is chosen; off by default
+- verify: cargo test -p zephium-core -p zephium-app --locked clear_on_quit; frame component tests for PrivacyPage; live check after restart
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
 
@@ -17720,7 +17791,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 3
 - type: feature
+- milestone: T-963
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Chrome reading list / Pocket-style. Separate from bookmarks. Size small. Waits for reynan's go.
+- depends: T-954
+- read: crates/zephium-core/src/bookmarks.rs,crates/zephium-store/src/hub/bookmarks.rs,crates/zephium-app/src/shell/bookmarks.rs,desktop/src/lib.rs (bookmark_call ~5730),frame/src/features/bookmarks,frame/src/session/tools.svelte.ts,frame/src/features/dock/lib/dock-tools.ts,frame/src/features/tools/components/tool-views.ts
+- steps:
+  1. Fork table reading_list (FORK_META v15 after T-954's v14: profile, url, title, added_at, read_at nullable; cap 1000) with a hub module
+  2. IPC ReadingListCall {List, Add{url,title}, MarkRead{id,read}, Remove{id}} like bookmark_call (authorize, validate, semaphore, timeout); bindings regenerated
+  3. Frame: a 'Reading list' tool (dock/tool registry) with Unread/All, item rows (favicon, title, host, added age), click opens the page and marks it read, Remove; 'Add to reading list' in the ... page menu and tab menu; unread count badge on the tool icon
+  4. When T-947 reader mode lands, open items in reader mode (leave a TODO note in code? no: add a follow-up note to T-947)
+  5. Tests: hub round trip, IPC validation, component tests for the tool and the menu entry
+- accept: ... > Add to reading list adds the page; the Reading list tool shows it as unread with a badge; opening it marks it read
+- verify: cargo test -p zephium-store -p zephium-desktop --locked reading_list; frame component tests for the new tool; pnpm --dir frame run check, build, check:styles
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
 
@@ -17729,7 +17811,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 3
 - type: feature
+- milestone: T-963
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Arc/Zen. Sleeping tabs free memory but keep the list long. Size small. Waits for reynan's go.
+- read: crates/zephium-app/src/shell/archive.rs,crates/zephium-app/src/shell/tabs.rs (ArchiveAfter ~52, closed_record 675, remember_closed 710),crates/zephium-store/src/fork_migrations.rs (FORK_META, FORK_SCHEMA_FINGERPRINTS),crates/zephium-store/src/hub/site_media_devices.rs (template),frame/src/features/history/components/ClosedTabs.svelte,crates/zephium-ipc/src/lib.rs (HistoryCall)
+- steps:
+  1. Fork table archived_tabs (FORK_META v14: profile, space, url, title, archived_at, FTS on title+url; cap 2000 per profile, oldest dropped) with a hub module following site_media_devices
+  2. archive.rs archive_tab also writes the archived tab there (still closes it); private profiles never
+  3. IPC ArchiveCall {List{query,limit}, Restore{id}, Remove{id}, Clear} authorized for the Main caller, on the store-read worker; regenerate bindings (cargo test -p zephium-desktop export_typescript_bindings)
+  4. Frame: an 'Archived tabs' section in the History tool (search box, list with favicon/title/host/age, Restore opens it as a tab in its space, Remove); add 'Every 3 days' and 'Every month' choices to the tabs.archive setting if cheap
+  5. Tests: migration fingerprint + version asserts updated, hub round trip, archive writes a row, restore reopens, component test for the section
+- accept: A Today tab idle past the archive time disappears from the sidebar and is found under History > Archived tabs, where Restore brings it back
+- verify: cargo test -p zephium-store -p zephium-app -p zephium-desktop --locked archive; frame component tests history; bindings drift none after regeneration
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
 
@@ -17738,6 +17830,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 3
 - type: feature
+- milestone: T-964
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Arc Boosts / Firefox. Overlaps Site redesigns and the Dark Reader extension; a simple per-site toggle panel. Size small. Waits for reynan's go.
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
@@ -17747,6 +17840,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 3
 - type: feature
+- milestone: T-964
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Firefox Screenshots / Vivaldi capture. Zephium has no user screenshot tool (only Work's page pictures). WebView2 DevTools Page.captureScreenshot. Size small-medium. Waits for reynan's go.
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
@@ -17756,6 +17850,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 3
 - type: feature
+- milestone: T-964
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Firefox Reader View / Brave Speedreader. Inject mozilla/readability into the page, show the result in a Zephium view. Not in Zephium today (only the PDF reader). Size small-medium. Waits for reynan's go.
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
@@ -17765,6 +17860,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 4
 - type: feature
+- milestone: T-965
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Tampermonkey/Zen mods/Floorp. Zephium already has custom site CSS via Ask Zephium Site redesigns; scripts are the missing part. WebView2 runs scripts at document start. Size medium. Waits for reynan's go.
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
@@ -17774,6 +17870,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 4
 - type: feature
+- milestone: T-965
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Chrome/Firefox/Vivaldi: lighter than folders, collapsible. Zephium-side tab model. Size medium. Waits for reynan's go.
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
@@ -17783,6 +17880,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 4
 - type: feature
+- milestone: T-965
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Zen Browser glance (zen-browser/desktop src/zen/glance): floating preview, then expand to tab/split or close. Needs a second WebView2 view over the page. Size medium. Waits for reynan's go.
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
@@ -17792,6 +17890,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 4
 - type: feature
+- milestone: T-965
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Vivaldi/Floorp. Zephium has side views for its own tools; this adds arbitrary sites. Size medium. Waits for reynan's go.
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
@@ -17801,6 +17900,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 4
 - type: feature
+- milestone: T-965
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Vivaldi gestures; qutebrowser/Vimium hint mode (qutebrowser/browser/hints.py). Injected scripts; not on pages that block them. Size medium. Waits for reynan's go.
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
@@ -17810,9 +17910,46 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 4
 - type: feature
+- milestone: T-965
 - why: From the 2026-12-14 open-source browser review (subagent, web research). Firefox Translations (Bergamot) / Edge. Zephium only offers translation; in-page translation via the existing AI setup is realistic, local models heavy. Size large. Waits for reynan's go.
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-14, reynan-claude): reynan 2026-12-14: go ('add everything', DEC-097).
+
+### T-962 · OAuth: log the provider's error code (e.g. AADSTS70011) on a refused sign-in
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: oauth
+- milestone: T-963
+- why: 2026-12-14 the Microsoft sign-in failure showed only 'oauth: command=sign_in ok=false category=rejected'; finding the cause needed a standalone probe and two extra sign-ins by reynan. token.rs parse_response keeps server text out on purpose (test errors_map_without_server_text). Add only the OAuth 'error' keyword (fixed vocabulary, e.g. invalid_scope) and the numeric error_codes to the diagnostics line, never error_description, tokens or URLs (LES-019 rule 4).
+- read: crates/zephium-oauth/src/token.rs (parse_response),crates/zephium-oauth/src/error.rs,desktop/src/oauth.rs (diagnostic lines 'oauth: command=...')
+- steps:
+  1. Keep the OAuth 'error' keyword (only from a fixed allow-list: invalid_request, invalid_client, invalid_grant, unauthorized_client, unsupported_grant_type, invalid_scope, access_denied, interaction_required, consent_required, temporarily_unavailable) and the numeric error_codes (max 4, digits only) next to OAuthError::Rejected/SignInRequired
+  2. Add them to the existing 'oauth: command=... ok=false category=...' line as provider_error=<keyword> codes=<n,n>; never error_description, tokens, codes or URLs
+  3. Unit tests: allow-listed keyword kept, unknown keyword becomes 'other', codes are digits only, description never appears
+- accept: A refused sign-in logs e.g. 'category=rejected provider_error=invalid_scope codes=70011' and nothing else from the server
+- verify: cargo test -p zephium-oauth --locked; cargo test -p zephium-desktop --locked oauth
+- note (2026-12-14, reynan-claude): added
+
+### T-963 · Batch 21: fixes, upstream picks and small features (one installer)
+- status: open
+- owner: —
+- priority: P1 · type: milestone · area: browser,mail,tasks,oauth,upstream-sync
+- goal: Microsoft sign-in fix (086ce40f4), T-946 upstream picks, T-940 split view, T-941 Add as task, T-945 Tasks Today, T-962 OAuth error code, T-952 QR, T-955 tracking parameters, T-956 clear on quit, T-954 tab archive list, T-953 reading list: code, targeted checks, one pnpm build:custom, one live QA pass; then reynan signs in to Outlook and T-838 runs.
+- note (2026-12-14, reynan-claude): added
+
+### T-964 · Batch 22: mail list, memory, Resources, screenshots, boost, reader (one installer)
+- status: open
+- owner: —
+- priority: P2 · type: milestone · area: mail,resources,browser
+- goal: T-942 conversation expand, T-943 interface memory (probe first), T-944 Resources redesign, T-951 screenshots with markup, T-960 per-site boost, T-947 reader mode: code, checks, one build, one live QA pass.
+- note (2026-12-14, reynan-claude): added
+
+### T-965 · Batch 23: engine features (one installer)
+- status: open
+- owner: —
+- priority: P2 · type: milestone · area: browser,tabs,engine
+- goal: T-949 tab groups, T-950 user scripts, T-948 Glance, T-957 web panels, T-958 gestures and link hints, T-959 page translation: each starts with a 10-minute probe on the real engine (LES-019); code, checks, one build, one live QA pass.
+- note (2026-12-14, reynan-claude): added
 
 ## Done
 
