@@ -49,6 +49,7 @@ mod media;
 // Fork (T-787): which camera and microphone a site gets on Windows.
 mod media_devices;
 mod navigation;
+mod page_menu;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod page_open;
 mod page_ops;
@@ -698,6 +699,7 @@ pub(crate) struct EngineHost {
     /// open pages without rebuilding them.
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     shortcuts: Arc<std::sync::RwLock<Vec<Shortcut>>>,
+    page_menu: std::rc::Rc<std::cell::RefCell<Vec<zephium_core::ports::engine::PageMenuEntry>>>,
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     fullscreen: crate::fullscreen::FullscreenLedger,
     #[cfg(target_os = "macos")]
