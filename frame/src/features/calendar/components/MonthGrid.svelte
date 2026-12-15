@@ -190,6 +190,7 @@
             type="button"
             class="bar"
             data-kind={event.occurrence.kind ?? undefined}
+            data-past={event.end <= now || undefined}
             data-selected={selected === event.id || undefined}
             data-timed={!event.allDay || undefined}
             data-dragging={dragged || undefined}
@@ -325,6 +326,11 @@
 
   /* Solid calendar colour (like Google Calendar): the text is near-white on dark
      colours and near-black on light ones, chosen from the colour's lightness. */
+  /* Fork (T-977): an event that has ended fades, as in Google Calendar. */
+  .bar[data-past]:not([data-selected], [data-dragging]) {
+    opacity: 0.6;
+  }
+
   .bar {
     --ink-auto: var(--color-text);
     --event-ink: var(--ink-auto);
