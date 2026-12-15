@@ -607,6 +607,8 @@
   "pref_performance_after": "Metti in pausa le schede inattive dopo",
   "pref_performance_after_help": "Le schede più recenti restano pronte. Le schede che riproducono contenuti multimediali o contengono dati non salvati non vanno mai in pausa.",
   "pref_performance_after_help_windows": "Le schede più recenti restano pronte. Le schede che riproducono contenuti multimediali o usano la fotocamera o il microfono non vanno mai in pausa. Le schede con dati non salvati vengono congelate invece che ricaricate, quindi li conservano.",
+  "tab_sleep_now": "Metti in pausa la scheda",
+  "tab_selection_sleep": "Metti in pausa le schede selezionate",
   "pref_performance_after_option_0": "5 minuti",
   "pref_performance_after_option_1": "15 minuti",
   "pref_performance_after_option_2": "30 minuti",

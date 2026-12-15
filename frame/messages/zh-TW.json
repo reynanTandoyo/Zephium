@@ -607,6 +607,8 @@
   "pref_performance_after": "未使用的分頁在此時間後休眠",
   "pref_performance_after_help": "最近使用的分頁會保持就緒。正在播放媒體或含有未儲存輸入內容的分頁，永遠不會休眠。",
   "pref_performance_after_help_windows": "最近使用的分頁會保持就緒。正在播放媒體或使用相機、麥克風的分頁，永遠不會休眠。含有未儲存輸入內容的分頁會被凍結而不是重新載入，因此輸入內容會保留。",
+  "tab_sleep_now": "讓分頁休眠",
+  "tab_selection_sleep": "讓所選分頁休眠",
   "pref_performance_after_option_0": "5 分鐘",
   "pref_performance_after_option_1": "15 分鐘",
   "pref_performance_after_option_2": "30 分鐘",

@@ -607,6 +607,8 @@
   "pref_performance_after": "闲置多久后休眠",
   "pref_performance_after_help": "最近使用的标签页始终保持就绪。正在播放媒体或含有未保存输入的标签页永不休眠。",
   "pref_performance_after_help_windows": "最近使用的标签页始终保持就绪。正在播放媒体或使用摄像头、麦克风的标签页永不休眠。含有未保存输入的标签页会被冻结而不是重新载入，因此输入内容会保留。",
+  "tab_sleep_now": "让标签页休眠",
+  "tab_selection_sleep": "让所选标签页休眠",
   "pref_performance_after_option_0": "5 分钟",
   "pref_performance_after_option_1": "15 分钟",
   "pref_performance_after_option_2": "30 分钟",

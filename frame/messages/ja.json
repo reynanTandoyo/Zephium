@@ -607,6 +607,8 @@
   "pref_performance_after": "非アクティブなタブをスリープするまで",
   "pref_performance_after_help": "直近のタブは、すぐに使える状態のままです。メディアを再生中のタブや、未保存の入力があるタブは、スリープしません。",
   "pref_performance_after_help_windows": "直近のタブは、すぐに使える状態のままです。メディアを再生中のタブや、カメラ・マイクを使用中のタブは、スリープしません。未保存の入力があるタブは再読み込みされずに凍結されるため、入力は保たれます。",
+  "tab_sleep_now": "タブをスリープ",
+  "tab_selection_sleep": "選択したタブをスリープ",
   "pref_performance_after_option_0": "5分",
   "pref_performance_after_option_1": "15分",
   "pref_performance_after_option_2": "30分",

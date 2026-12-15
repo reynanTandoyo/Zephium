@@ -607,6 +607,8 @@
   "pref_performance_after": "사용하지 않는 탭을 재우기까지",
   "pref_performance_after_help": "가장 최근 탭은 바로 쓸 수 있게 유지돼요. 미디어를 재생 중이거나 저장되지 않은 입력이 있는 탭은 잠들지 않아요.",
   "pref_performance_after_help_windows": "가장 최근 탭은 바로 쓸 수 있게 유지돼요. 미디어를 재생 중이거나 카메라 또는 마이크를 쓰는 탭은 잠들지 않아요. 저장되지 않은 입력이 있는 탭은 다시 불러오지 않고 멈춰 두기 때문에 입력이 유지돼요.",
+  "tab_sleep_now": "탭 재우기",
+  "tab_selection_sleep": "선택한 탭 재우기",
   "pref_performance_after_option_0": "5분",
   "pref_performance_after_option_1": "15분",
   "pref_performance_after_option_2": "30분",
