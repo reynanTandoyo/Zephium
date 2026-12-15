@@ -15,8 +15,14 @@ const STEP_PX: i32 = 20;
 /// A move is horizontal or vertical only when its main axis is this many
 /// times the other, so a diagonal waits for more movement.
 const DOMINANCE: i32 = 2;
-/// Directions kept for one stroke; a longer scribble is no gesture.
-const MAX_DIRECTIONS: usize = 6;
+/// Raw direction changes kept for one stroke; a longer scribble is no
+/// gesture.
+const MAX_DIRECTIONS: usize = 12;
+/// A leg of the stroke shorter than this (screen pixels along its axis) is
+/// hand wobble, not part of the shape: a hand drawing "down" drifts sideways
+/// for a step or two, which must not turn "down, right" into
+/// "down, right, down, right" (T-970).
+const NOISE_PX: i32 = 40;
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 
@@ -40,6 +46,18 @@ pub enum Direction {
     Right,
     Up,
     Down,
+}
+
+impl Direction {
+    /// For diagnostics.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Up => "up",
+            Self::Down => "down",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,7 +96,8 @@ pub struct StrokeRecogniser {
     start: (i32, i32),
     anchor: (i32, i32),
     last: (i32, i32),
-    directions: Vec<Direction>,
+    /// Each leg of the stroke: its direction and length along that axis.
+    legs: Vec<(Direction, i32)>,
     overflowed: bool,
 }
 
@@ -88,7 +107,7 @@ impl StrokeRecogniser {
             start: (x, y),
             anchor: (x, y),
             last: (x, y),
-            directions: Vec::with_capacity(MAX_DIRECTIONS),
+            legs: Vec::with_capacity(MAX_DIRECTIONS),
             overflowed: false,
         }
     }
@@ -99,29 +118,77 @@ impl StrokeRecogniser {
         let dx = x.saturating_sub(self.anchor.0);
         let dy = y.saturating_sub(self.anchor.1);
         let (ax, ay) = (dx.saturating_abs(), dy.saturating_abs());
-        let direction = if ax >= STEP_PX && ax >= ay.saturating_mul(DOMINANCE) {
-            if dx < 0 {
-                Direction::Left
-            } else {
-                Direction::Right
-            }
+        let (direction, length) = if ax >= STEP_PX && ax >= ay.saturating_mul(DOMINANCE) {
+            (
+                if dx < 0 {
+                    Direction::Left
+                } else {
+                    Direction::Right
+                },
+                ax,
+            )
         } else if ay >= STEP_PX && ay >= ax.saturating_mul(DOMINANCE) {
-            if dy < 0 {
-                Direction::Up
-            } else {
-                Direction::Down
-            }
+            (
+                if dy < 0 {
+                    Direction::Up
+                } else {
+                    Direction::Down
+                },
+                ay,
+            )
         } else {
             return;
         };
         self.anchor = (x, y);
-        if self.directions.last() != Some(&direction) {
-            if self.directions.len() >= MAX_DIRECTIONS {
-                self.overflowed = true;
-            } else {
-                self.directions.push(direction);
+        if let Some((last, total)) = self.legs.last_mut() {
+            if *last == direction {
+                *total = total.saturating_add(length);
+                return;
             }
         }
+        if self.legs.len() >= MAX_DIRECTIONS {
+            self.overflowed = true;
+        } else {
+            self.legs.push((direction, length));
+        }
+    }
+
+    /// The shape of the stroke: its legs without wobble. The shortest leg
+    /// under [`NOISE_PX`] goes first and its neighbours join when they share
+    /// a direction, so a "down" broken by a sideways twitch is one leg again.
+    /// A stroke that is mostly wobble (a staircase, a scribble) has no shape.
+    pub fn shape(&self) -> Vec<Direction> {
+        let mut legs = self.legs.clone();
+        let mut dropped: i32 = 0;
+        loop {
+            let shortest = legs
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, length))| *length < NOISE_PX)
+                .min_by_key(|(_, (_, length))| *length)
+                .map(|(index, _)| index);
+            let Some(index) = shortest else {
+                break;
+            };
+            dropped = dropped.saturating_add(legs.remove(index).1);
+            if index > 0 && index < legs.len() && legs[index - 1].0 == legs[index].0 {
+                let (_, length) = legs.remove(index);
+                legs[index - 1].1 = legs[index - 1].1.saturating_add(length);
+            }
+        }
+        let kept = legs
+            .iter()
+            .fold(0_i32, |total, (_, length)| total.saturating_add(*length));
+        if dropped.saturating_mul(2) > kept {
+            return Vec::new();
+        }
+        legs.into_iter().map(|(direction, _)| direction).collect()
+    }
+
+    /// Whether the pointer moved far enough along an axis to count at all;
+    /// a plain right click has no legs.
+    pub fn has_legs(&self) -> bool {
+        !self.legs.is_empty()
     }
 
     /// The gesture the stroke drew, at the release of the button.
@@ -136,7 +203,7 @@ impl StrokeRecogniser {
         {
             return None;
         }
-        match self.directions.as_slice() {
+        match self.shape().as_slice() {
             [Direction::Left] => Some(Gesture::Back),
             [Direction::Right] => Some(Gesture::Forward),
             [Direction::Up] => Some(Gesture::NewTab),
@@ -233,6 +300,45 @@ mod tests {
             stroke(&[(500, 300), (520, 320), (540, 340), (560, 360)]),
             None
         );
+    }
+
+    #[test]
+    fn a_hand_drawn_close_stroke_with_wobble_still_closes() {
+        // T-970: drawing "down" drifts right for a step, then back left, then
+        // the real right leg. The short sideways legs are wobble.
+        assert_eq!(
+            stroke(&[
+                (500, 300),
+                (501, 330),
+                (524, 335),
+                (523, 365),
+                (502, 370),
+                (503, 400),
+                (540, 402),
+                (590, 404),
+            ]),
+            Some(Gesture::CloseTab)
+        );
+        // A short dip down at the end of a back stroke is wobble too.
+        assert_eq!(
+            stroke(&[(500, 300), (460, 300), (420, 301), (419, 325)]),
+            Some(Gesture::Back)
+        );
+        // A real second leg still counts: right then a long down is nothing.
+        assert_eq!(
+            stroke(&[(500, 300), (560, 300), (560, 340), (561, 400)]),
+            None
+        );
+    }
+
+    #[test]
+    fn the_shape_names_the_legs_without_wobble() {
+        let mut recogniser = StrokeRecogniser::new(500, 300);
+        for (x, y) in [(500, 340), (525, 342), (526, 380), (580, 381)] {
+            recogniser.push(x, y);
+        }
+        assert_eq!(recogniser.shape(), vec![Direction::Down, Direction::Right]);
+        assert_eq!(Direction::Down.name(), "down");
     }
 
     #[test]

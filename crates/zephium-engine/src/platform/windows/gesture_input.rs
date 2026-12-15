@@ -7,7 +7,7 @@
 //! (`take_menu_suppression`) when, and only when, the stroke was a gesture.
 //!
 //! Nothing here logs a position or a page: one diagnostics line names the
-//! recognised gesture.
+//! recognised gesture, or the directions of a drag that was none.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -100,14 +100,30 @@ pub fn record_gesture_button(buttons: u16, position: POINT, _shift: bool, _age: 
         };
         stroke.push(position.x, position.y);
         let Some(gesture) = stroke.finish() else {
+            // T-970: a drag that drew something but no gesture says which
+            // legs it saw, so a missed close-tab stroke can be read back. A
+            // plain right click has no legs and logs nothing.
+            if stroke.has_legs() {
+                let shape: Vec<&str> = stroke.shape().iter().map(|leg| leg.name()).collect();
+                super::pdf_documents::note(format_args!(
+                    "gestures: none shape={}",
+                    if shape.is_empty() {
+                        "wobble".to_owned()
+                    } else {
+                        shape.join(",")
+                    }
+                ));
+            }
             return;
         };
         SUPPRESS_UNTIL.set(Some(Instant::now() + SUPPRESS_FOR));
-        eprintln!("gestures: recognised {}", gesture.name());
+        super::pdf_documents::note(format_args!("gestures: recognised {}", gesture.name()));
         let handler = HANDLER.with(|slot| slot.borrow().clone());
         match handler {
             Some(handler) => handler(gesture),
-            None => eprintln!("gestures: no command runner is installed"),
+            None => {
+                super::pdf_documents::note(format_args!("gestures: no command runner is installed"))
+            }
         }
     }
 }
