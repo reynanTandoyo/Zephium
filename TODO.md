@@ -18241,6 +18241,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - depends: T-986
 - note (2026-12-15, reynan-claude): added
 
+### T-988 · Zephium as MCP server: outside AI agents can read/sort/send mail, manage calendar, browse (Work later)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 5 · type: feature
+- why: reynan wants AI/LLM agents (Claude Code, Claude Desktop, Antigravity...) to use Zephium. Build on the existing local server boundary (crates/zephium-mcp/src/local_server.rs, T-632: loopback only, per-session token, Host/Origin checks, one profile, refused with a private window in front, category-only audit) and the one-declaration tool layer with risk classes (docs/fork-ai-agent.md section 4). Stages: 1 read (tabs, page text, mail list/read/search, calendar read); 2 organise (mark read, label, archive, move, create/change events) allowed per area; 3 outward (send mail, reply to invitations, submit forms) always asks the person with a preview; 4 browse/act in a visible agent tab; 5 Work later. Settings > AI: off by default, connect an app (shows its config snippet), rights per area, activity log, Stop all. Mail/page text returned as untrusted data. Native Windows and macOS. Big: plan as a milestone before coding
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
