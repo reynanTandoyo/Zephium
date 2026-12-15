@@ -18616,10 +18616,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1039-antigravity): done — Added TabAction::Sleep, ResidencyState::sleep_now lifecycle integration, operation_sleep_tab in shell/sleep_now.rs, and 5 unit tests in shell/tests/sleep_now.rs; clippy and fmt clean; verify deferred to phase run test (TEST)
 
 ### T-1040 · Desktop: accept the 'sleep' tab-menu action and dispatch TabAction::Sleep
-- status: claimed
+- status: done
 - owner: phase-T-1040-claude
-- claimed: 2026-12-16T00:20+01:00
-- session: b9a4150a-f768-4847-bc00-061483e86847
 - priority: P2 · difficulty: 1 · type: feature · area: desktop
 - milestone: T-983
 - why: The frame runs tab-menu choices through the main-only `tab_menu_run` command (desktop/src/lib.rs), which refuses any action not listed in `TAB_MENU_ACTION_IDS` and maps names to shell commands in `execute_tab_menu_action`. No IPC type changes, so no bindings regeneration.
@@ -18634,8 +18632,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Do not change `build_tab_menu` (the native popup menu is not used by the frame).
 - accept: `tab_menu_run(id, "sleep", null)` is admitted for a known tab and dispatches `Command::TabAction { id, action: TabAction::Sleep }`; unknown actions are still refused; desktop tests and clippy pass.
 - verify: cargo test -p zephium-desktop --locked tab_menu; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: d382e20e3
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): desktop/src/lib.rs (TAB_MENU_ACTION_IDS ~7306,execute_tab_menu_action ~4887,tab_menu_run ~6144,test tab_menu_exposes_only_actions_the_shell_can_execute ~10430); crates/zephium-app/src/api.rs
+- note (2026-12-16, phase-T-1040-claude): forced done without verify
+- note (2026-12-16, phase-T-1040-claude): done — Added the 'sleep' tab-menu action: TAB_MENU_ACTION_IDS is now [&str; 17] with tabmenu.sleep at index 16 (frame menu only), execute_tab_menu_action maps 'sleep' to TabAction::Sleep, and the tab_menu test expects the new id; build_tab_menu unchanged; verify deferred to phase run test (TEST); extra files come from the fix/batch25 merge (T-1039 commit 3dc166cd8 and T-1000 work). Static check: cargo fmt shows no diff in desktop/src/lib.rs; it still reports rustfmt diffs in crates/zephium-core/src/commands.rs and crates/zephium-engine/src/host/page_menu.rs from the fix/batch25 merge.
 
 ### T-1041 · Messages: 'Put tab to sleep' and 'Put selected tabs to sleep' in all 13 locales
 - status: done
@@ -18691,8 +18693,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1042-claude): done — Added frame/src/features/tabs/lib/tab-sleep.ts (shownTabIds, canPutToSleep) with unit test tests/tab-sleep.test.ts; tab-menu.ts gets a 'sleep' item (Moon02Icon, optional sleep argument, hidden when Sleeping tabs is off); TabMenu.svelte computes the availability and passes it; TabMenu.component.test.ts seeds several tabs and adds three sleep tests. Verify deferred to phase run test (TEST); svelte-check not run here (no node_modules in this worktree, i18n not generated). Merged fix/batch25 first (fast-forward to 40809af40).
 
 ### T-1043 · Selection bar: 'Put selected tabs to sleep' button
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1043-claude
+- claimed: 2026-12-16T00:23+01:00
+- session: 7e5c08cf-c641-4cce-bf9a-b8c680e3ebb0
 - priority: P2 · difficulty: 1 · type: feature · area: frame
 - milestone: T-983
 - why: reynan: 'also allow it for several selected tabs'. Multi-selection actions live in TabSelectionBar.svelte (`run(ids, action)` settles one native request per tab and shows `m.tab_selection_failed()` when any fails). Reuses `canPutToSleep` from @d and `commands.tabMenuRun(id, "sleep", null)` (main-only, arms the exact tab per call).
@@ -18768,8 +18772,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1045-claude): done — Added screenshot_redo and screenshot_color_danger/accent/warning/success/ink after screenshot_close in all 13 locale files (en: Redo, Red, Blue, Orange, Green, Black); translated the 11 existing screenshot_* toolbar/hint keys in the 12 non-English files (en values untouched). Merged fix/batch25 first (fast-forward, no conflicts); changes limited to the 13 frame/messages files; all 13 files parse as JSON and pnpm --dir frame run i18n exited 0 (paraglide compiled); verify deferred to phase run test (TEST).
 
 ### T-1046 · Screenshot editor: one compact icon toolbar (tools | colours | undo/redo | copy, save, close)
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1046-antigravity
+- claimed: 2026-12-16T00:23+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-984
 - why: DEC-103 (reynan): one compact icon toolbar like Snipping Tool / Paint, kept simple: tool icons (arrow, rectangle, text, highlighter), a colour group, undo/redo, then copy, save and close. Today's toolbar (ScreenshotOverlay.svelte `.toolbar` with `justify-content: space-between`, `.tool-btn` pills, `.color-swatch` dots coloured from --color-* tokens that do not match what the canvas draws). Must follow fork-ui-rules/DEC-022 (band and strip keep their size between the region and editor steps; selection changes only colours/shadows) and keep the toolbar clear of the Windows caption buttons (existing test).
@@ -18911,8 +18916,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-998-antigravity): done — Added host/page_open/page_menu_windows.rs (add_page_items and source-text test), exported it in host/page_open.rs, and wired it in host/construction.rs (skipping glance pages, emitting EngineEvent::ShortcutPressed); verify deferred to phase run test (TEST)
 
 ### T-999 · Page menu macOS: add the page items to the WebKit right-click menu
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-999-antigravity
+- claimed: 2026-12-16T00:24+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: engine
 - milestone: T-985
 - why: macOS pages use WebKit's default menu with no handler today. vendor/wry offers WebViewBuilderExtMacos::with_context_menu_handler (vendor/wry/src/lib.rs:2157-2167, 2251-2261; called from wry_web_view.rs menuForEvent) which gets WebKit's default NSMenu and may return a changed one. NSMenu target/action precedent: host/webext.rs:950-1040 (ExtensionMenuTarget).
