@@ -4257,6 +4257,7 @@
   "mail_error_missing_key": "Бракує ключа, потрібного для підпису або шифрування.",
   "mail_error_crypto_unavailable": "GnuPG не встановлено на цьому комп’ютері.",
   "mail_error_crypto_failed": "GnuPG не вдалося підписати або зашифрувати повідомлення.",
+  "mail_error_already_added": "Цю адресу вже додано.",
   "mail_crypto_none": "Без захисту",
   "mail_crypto_openpgp": "OpenPGP",
   "mail_crypto_smime": "S/MIME",

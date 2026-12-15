@@ -192,7 +192,10 @@
     <AddAccountForm
       embedded
       colourSeed={directory.entries.length}
-      options={adding}
+      options={{
+        ...adding,
+        known: () => directory.entries.flatMap((entry) => (entry.mail ? [entry.mail.email] : [])),
+      }}
       onadded={added}
       oncancel={() => (adding = null)}
     />

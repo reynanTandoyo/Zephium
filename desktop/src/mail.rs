@@ -106,6 +106,8 @@ pub(crate) enum MailErrorV1 {
     CryptoUnavailable,
     /// GnuPG refused, failed or was cancelled (T-712).
     CryptoFailed,
+    /// An account with this address exists already (T-973).
+    AlreadyAdded,
 }
 
 impl From<MailError> for MailErrorV1 {
@@ -129,6 +131,7 @@ impl From<MailError> for MailErrorV1 {
             MailError::MissingKey => Self::MissingKey,
             MailError::CryptoUnavailable => Self::CryptoUnavailable,
             MailError::CryptoFailed => Self::CryptoFailed,
+            MailError::AlreadyAdded => Self::AlreadyAdded,
         }
     }
 }
@@ -2785,6 +2788,15 @@ pub(crate) async fn mail_add_account(
         .map_err(Into::into)
 }
 
+/// Whether `email` equals one of the `existing` addresses, ignoring ASCII case
+/// and surrounding spaces (T-973).
+fn address_taken<'a>(existing: impl IntoIterator<Item = &'a str>, email: &str) -> bool {
+    let wanted = email.trim();
+    existing
+        .into_iter()
+        .any(|have| have.trim().eq_ignore_ascii_case(wanted))
+}
+
 async fn add_account(
     app: &tauri::AppHandle,
     input: &MailNewAccountV1,
@@ -2799,8 +2811,12 @@ async fn add_account(
         auth,
     );
     account.validate()?;
-    if db(|cache| cache.accounts()).await?.len() >= MAX_ACCOUNTS {
+    let existing = db(|cache| cache.accounts()).await?;
+    if existing.len() >= MAX_ACCOUNTS {
         return Err(MailError::Busy);
+    }
+    if address_taken(existing.iter().map(|a| a.email.as_str()), &account.email) {
+        return Err(MailError::AlreadyAdded);
     }
     let vault = OsVault;
     match &input.oauth_grant {
@@ -5537,6 +5553,17 @@ pub(crate) async fn mail_watch_folder(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_address_is_taken_ignoring_case_and_surrounding_spaces() {
+        let existing = ["Reynan@Outlook.com", "other@example.org"];
+        assert!(address_taken(existing, "reynan@outlook.com"));
+        assert!(address_taken(existing, "  REYNAN@OUTLOOK.COM "));
+        assert!(address_taken(["  a@b.c "], "a@b.c"));
+        assert!(!address_taken(existing, "someone@outlook.com"));
+        assert!(!address_taken(existing, "reynan@outlook.co"));
+        assert!(!address_taken([], "reynan@outlook.com"));
+    }
 
     #[test]
     fn a_draft_attachment_goes_back_with_a_name_and_type_within_the_compose_cap() {
