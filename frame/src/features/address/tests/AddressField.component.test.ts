@@ -6,6 +6,7 @@ import { revision, tabFixture } from "$shared/testing/fixtures";
 import { tabs } from "$domain/tabs";
 import { preferences } from "$domain/preferences";
 import { uiCommands } from "$domain/ui-commands";
+import * as m from "$shared/i18n/messages";
 import AddressFieldHost from "./AddressFieldHost.svelte";
 
 const native = vi.hoisted(() => ({
@@ -68,8 +69,9 @@ afterEach(() => {
 });
 
 async function field(
-  props: { compact?: boolean } = {},
+  props: { compact?: boolean; plainTrailing?: boolean } = {},
   overrides: Partial<Parameters<typeof tabFixture>[0]> = {},
+  target?: HTMLElement,
 ) {
   await tabs.init();
   const tab = tabFixture({
@@ -87,7 +89,7 @@ async function field(
     active: tab.id,
     split_group: null,
   });
-  const screen = await render(AddressFieldHost, props);
+  const screen = await render(AddressFieldHost, target ? { target, props } : props);
   const input = screen.container.querySelector<HTMLInputElement>("[data-zephium-address]")!;
   return { screen, input };
 }
@@ -367,6 +369,50 @@ async function pageWithout(change: Record<string, unknown>) {
   await expect.poll(() => input.value).toBe("");
   return screen;
 }
+
+// T-968: with Reader and Translate showing, the host takes the free width and
+// is not centred in a padding meant for the tray alone.
+test("with Reader and Translate showing, the host gets the whole free width", async () => {
+  const host = document.createElement("div");
+  host.style.cssText = "width:240px;margin:0";
+  document.body.append(host);
+  const { screen, input } = await field(
+    { plainTrailing: true },
+    { url: "https://de.wikipedia.org/wiki/Webbrowser" },
+    host,
+  );
+  await expect.element(screen.getByRole("button", { name: m.reader_title() })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: m.translate_title() })).toBeVisible();
+  expect(getComputedStyle(input).paddingLeft).toBe("0px");
+  expect(input.value).toBe("de.wikipedia.org");
+  expect(input.title).toBe("de.wikipedia.org");
+  expect(input.scrollWidth).toBeLessThanOrEqual(input.clientWidth);
+  host.remove();
+});
+
+test("a page without Reader/Translate keeps the centring padding", async () => {
+  const blank = await pageWithout({ url: null });
+  const input = blank.container.querySelector<HTMLInputElement>("[data-zephium-address]")!;
+  expect(getComputedStyle(input).paddingLeft).toBe("20px");
+});
+
+// DEC-022: the field's box stays put when Reader and Translate appear.
+test("the field keeps its box when Reader/Translate appear", async () => {
+  const box = (element: Element) => {
+    const rect = element.getBoundingClientRect();
+    return [rect.x, rect.y, rect.width, rect.height];
+  };
+  const blank = await pageWithout({ url: null });
+  const before = box(blank.container.querySelector(".address-field")!);
+
+  emitNativeEvent("tabChanged", {
+    ...tabs.activeTab()!,
+    projection_revision: stamp(),
+    url: "https://de.wikipedia.org/wiki/Webbrowser",
+  });
+  await expect.element(blank.getByRole("button", { name: m.translate_title() })).toBeVisible();
+  expect(box(blank.container.querySelector(".address-field")!)).toEqual(before);
+});
 
 test("address shortcut activates on Space and deactivates on empty Backspace", async () => {
   await preferences.init();
