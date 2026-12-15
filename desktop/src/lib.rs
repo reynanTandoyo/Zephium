@@ -4934,6 +4934,7 @@ fn execute_tab_menu_action(
         "bookmark" => dispatch_operation(app, &shell, tab_action(TabAction::Bookmark)),
         "closeOthers" => dispatch_operation(app, &shell, tab_action(TabAction::CloseOthers)),
         "closeBelow" => dispatch_operation(app, &shell, tab_action(TabAction::CloseBelow)),
+        "sleep" => dispatch_operation(app, &shell, tab_action(TabAction::Sleep)),
         "keep" => dispatch_operation(app, &shell, keep(true)),
         "keepAlive" | "unkeepAlive" => dispatch_operation(
             app,
@@ -7304,7 +7305,7 @@ const BOOKMARK_MENU_ACTION_IDS: [&str; 6] = [
     "bookmarkmenu.removeFolder",
 ];
 
-const TAB_MENU_ACTION_IDS: [&str; 16] = [
+const TAB_MENU_ACTION_IDS: [&str; 17] = [
     "tabmenu.reload",
     "tabmenu.duplicate",
     "tabmenu.copyLink",
@@ -7321,6 +7322,7 @@ const TAB_MENU_ACTION_IDS: [&str; 16] = [
     "tabmenu.clearSiteData",
     "tabmenu.keepAlive",
     "tabmenu.unkeepAlive",
+    "tabmenu.sleep", // Fork (T-983): frame menu only; the native tab menu does not show it.
 ];
 const TAB_MENU_CLEAR_SITE_DATA: usize = 13;
 const TAB_MENU_KEEP_ALIVE: usize = 14;
@@ -10457,9 +10459,11 @@ mod tests {
                 "tabmenu.stopCapture",
                 "tabmenu.clearSiteData",
                 "tabmenu.keepAlive",
-                "tabmenu.unkeepAlive"
+                "tabmenu.unkeepAlive",
+                "tabmenu.sleep"
             ]
         );
+        assert_eq!(super::TAB_MENU_ACTION_IDS[16], "tabmenu.sleep");
         assert_eq!(
             super::TAB_MENU_ACTION_IDS[super::TAB_MENU_KEEP_ALIVE],
             "tabmenu.keepAlive"
