@@ -302,3 +302,14 @@ test("password field includes a show/hide toggle button", async () => {
   await hideBtn.click();
   await expect.element(input).toHaveAttribute("type", "password");
 });
+
+test("an address that is added already is said so and cannot be signed in again", async () => {
+  render(AddAccountForm, {
+    onadded: vi.fn(),
+    options: { known: () => ["Me@Gmail.com"] },
+  });
+  await pickGoogle();
+  await expect.element(page.getByText("This address is already added.")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Sign in with Google" })).toBeDisabled();
+  expect(native.signIn).not.toHaveBeenCalled();
+});

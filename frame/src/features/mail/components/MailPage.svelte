@@ -914,7 +914,10 @@
     <div class="scroll">
       <AddAccountForm
         colourSeed={store.accounts.length}
-        options={{ focus: "mail" }}
+        options={{
+          focus: "mail",
+          known: () => store.accounts.map((account) => account.email),
+        }}
         onadded={(accounts) => void added(accounts)}
         oncancel={store.accounts.length ? () => (store.view = "mail") : undefined}
       />

@@ -4257,6 +4257,7 @@
   "mail_error_missing_key": "缺少簽署或加密所需的金鑰。",
   "mail_error_crypto_unavailable": "這部電腦未安裝 GnuPG。",
   "mail_error_crypto_failed": "GnuPG 無法簽署或加密此郵件。",
+  "mail_error_already_added": "此地址已新增。",
   "mail_crypto_none": "不保護",
   "mail_crypto_openpgp": "OpenPGP",
   "mail_crypto_smime": "S/MIME",

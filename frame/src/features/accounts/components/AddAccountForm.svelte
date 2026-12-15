@@ -343,6 +343,9 @@
   {/if}
 
   <div class="status" aria-live="polite">
+    {#if setup.alreadyAdded && !setup.partial}
+      <p class="problem" role="alert">{m.mail_error_already_added()}</p>
+    {/if}
     {#if setup.failure}
       <p class="problem" role="alert">{reasonText(setup.failure)}</p>
     {/if}

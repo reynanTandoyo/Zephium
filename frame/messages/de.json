@@ -4257,6 +4257,7 @@
   "mail_error_missing_key": "Ein Schlüssel zum Signieren oder Verschlüsseln fehlt.",
   "mail_error_crypto_unavailable": "GnuPG ist auf diesem Computer nicht installiert.",
   "mail_error_crypto_failed": "GnuPG konnte die Nachricht nicht signieren oder verschlüsseln.",
+  "mail_error_already_added": "Diese Adresse ist bereits hinzugefügt.",
   "mail_crypto_none": "Nicht geschützt",
   "mail_crypto_openpgp": "OpenPGP",
   "mail_crypto_smime": "S/MIME",
