@@ -18211,6 +18211,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: reynan asked for a way to force a website to sleep from the tab's right-click menu. Today tabs only sleep after the inactivity timer or under low memory (DEC-080: on Windows frozen like Edge, shown dimmed). Not for the active tab; also allow it for several selected tabs
 - note (2026-12-15, reynan-claude): added
 
+### T-984 · Screenshot editor: redesign the top toolbar like Snipping Tool / Paint, but simple
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature
+- why: reynan likes the page screenshot feature but finds the toolbar ugly (pill text buttons Arrow/Rectangle/Text/Highlighter, loose colour dots, text Undo/Copy/Save/Close). Wanted: one compact toolbar with icon buttons (with tooltips) grouped as tools | colours | undo/redo | copy, save, close; clear selected state; follow DEC-022/fork-ui-rules and semantic tokens. Owner: frame/src/features/screenshot/components/ScreenshotOverlay.svelte
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
