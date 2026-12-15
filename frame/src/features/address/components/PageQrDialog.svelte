@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Copy01Icon, Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+  import { holdChromeModal } from "$domain/surface";
   import * as m from "$shared/i18n/messages";
   import { qrSvgPath } from "$shared/lib/qr";
   import Button from "$shared/ui/Button";
@@ -12,6 +13,11 @@
   let qr = $derived(target ? qrSvgPath(target.url) : null);
   let copied = $state(false);
   let copyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // Pages leave the screen while it is open, or they would cover it (T-969, as SettingsDialog).
+  $effect(() => {
+    if (target) return holdChromeModal();
+  });
 
   $effect(() => {
     const el = dialog;
@@ -99,6 +105,7 @@
 
 <style>
   .qr-dialog {
+    box-sizing: border-box;
     padding: 0;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
@@ -114,6 +121,8 @@
   }
 
   .qr-card {
+    box-sizing: border-box;
+    inline-size: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -122,15 +131,19 @@
   }
 
   .qr-head {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
+    column-gap: 8px;
     inline-size: 100%;
-    gap: 8px;
   }
 
   h2 {
     margin: 0;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--text-body);
     font-weight: 600;
   }
