@@ -1023,7 +1023,7 @@ impl Shell {
     /// source, routed through the same navigation policy. The split group
     /// survives: the new tab shows alone, the group stays a tab away.
     pub(super) fn open_linked_tab(&mut self, source: ItemId, url: &str) {
-        // Fork (T-948, T-957): a page in a Glance or web panel that asks for a
+        // Fork (T-948): a page in a Glance that asks for a
         // new window opens it as a tab of the space in front.
         if self.overlay_page(source) {
             if let Some((profile, space)) =

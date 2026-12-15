@@ -79,7 +79,8 @@
   let reducedMotion = $state(false);
   let marqueePlan = $state<MarqueePlan | null>(null);
   let marqueeActive = $derived(marqueePlan?.active === true);
-  let engaged = $derived(active || hovered || focused);
+  // Fork (T-966): a split pane is too narrow for a title that runs by itself; it scrolls only while pointed at or focused.
+  let engaged = $derived((active && !grouped) || hovered || focused);
 
   $effect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;

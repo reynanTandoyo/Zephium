@@ -660,7 +660,9 @@ impl CalendarService {
 
     // -- reading --------------------------------------------------------------
 
-    /// Occurrences overlapping `[from, to)` in visible calendars.
+    /// Occurrences overlapping `[from, to)` in visible calendars. A provider's
+    /// separately stored instances of a series are listed as part of that
+    /// series (see crate::fold).
     pub fn events(&self, from: Timestamp, to: Timestamp) -> Result<CalendarEventsV1> {
         if to <= from || to.duration_since(from) > SignedDuration::from_hours(24 * MAX_QUERY_DAYS) {
             return Err(CalendarError::InvalidInput);
@@ -673,33 +675,38 @@ impl CalendarService {
             let Some(cache) = inner.caches.get(&calendar.id) else {
                 continue;
             };
-            for resource in cache.resources.values() {
-                for event in &resource.events {
-                    let budget = MAX_OCCURRENCES_PER_QUERY - keyed.len();
-                    let expansion = recur::expand_within(
-                        event,
-                        from,
-                        to,
-                        budget.min(MAX_OCCURRENCES_PER_EVENT),
-                        &mut walk,
-                    );
-                    out.truncated |= expansion.truncated;
-                    for occurrence in &expansion.occurrences {
-                        if keyed.len() >= MAX_OCCURRENCES_PER_QUERY {
-                            out.truncated = true;
-                            break 'calendars;
-                        }
-                        keyed.push((
-                            occurrence.start.to_utc(),
-                            occurrence_wire(
-                                occurrence,
-                                &calendar.id,
-                                calendar.color.as_deref(),
-                                calendar.read_only,
-                                event,
-                            ),
-                        ));
+            let events = crate::fold::fold_instances(
+                cache
+                    .resources
+                    .values()
+                    .flat_map(|resource| resource.events.iter()),
+            );
+            for folded in &events {
+                let event: &Event = folded;
+                let budget = MAX_OCCURRENCES_PER_QUERY - keyed.len();
+                let expansion = recur::expand_within(
+                    event,
+                    from,
+                    to,
+                    budget.min(MAX_OCCURRENCES_PER_EVENT),
+                    &mut walk,
+                );
+                out.truncated |= expansion.truncated;
+                for occurrence in &expansion.occurrences {
+                    if keyed.len() >= MAX_OCCURRENCES_PER_QUERY {
+                        out.truncated = true;
+                        break 'calendars;
                     }
+                    keyed.push((
+                        occurrence.start.to_utc(),
+                        occurrence_wire(
+                            occurrence,
+                            &calendar.id,
+                            calendar.color.as_deref(),
+                            calendar.read_only,
+                            event,
+                        ),
+                    ));
                 }
             }
         }
@@ -730,35 +737,40 @@ impl CalendarService {
             let Some(cache) = inner.caches.get(&calendar.id) else {
                 continue;
             };
-            for resource in cache.resources.values() {
-                for event in &resource.events {
-                    if !search_matches(event, &needle) {
-                        continue;
-                    }
-                    let expansion =
-                        recur::expand_within(event, from, to, MAX_OCCURRENCES_PER_EVENT, &mut walk);
-                    truncated |= expansion.truncated;
-                    let next = expansion
-                        .occurrences
-                        .iter()
-                        .find(|occurrence| occurrence.start.to_utc() >= now);
-                    let chosen = next.or_else(|| expansion.occurrences.last());
-                    let Some(occurrence) = chosen else {
-                        continue;
-                    };
-                    let at = occurrence.start.to_utc();
-                    let wire = occurrence_wire(
-                        occurrence,
-                        &calendar.id,
-                        calendar.color.as_deref(),
-                        calendar.read_only,
-                        event,
-                    );
-                    if at >= now {
-                        upcoming.push((at, wire));
-                    } else {
-                        past.push((at, wire));
-                    }
+            let events = crate::fold::fold_instances(
+                cache
+                    .resources
+                    .values()
+                    .flat_map(|resource| resource.events.iter()),
+            );
+            for folded in &events {
+                let event: &Event = folded;
+                if !search_matches(event, &needle) {
+                    continue;
+                }
+                let expansion =
+                    recur::expand_within(event, from, to, MAX_OCCURRENCES_PER_EVENT, &mut walk);
+                truncated |= expansion.truncated;
+                let next = expansion
+                    .occurrences
+                    .iter()
+                    .find(|occurrence| occurrence.start.to_utc() >= now);
+                let chosen = next.or_else(|| expansion.occurrences.last());
+                let Some(occurrence) = chosen else {
+                    continue;
+                };
+                let at = occurrence.start.to_utc();
+                let wire = occurrence_wire(
+                    occurrence,
+                    &calendar.id,
+                    calendar.color.as_deref(),
+                    calendar.read_only,
+                    event,
+                );
+                if at >= now {
+                    upcoming.push((at, wire));
+                } else {
+                    past.push((at, wire));
                 }
             }
         }
@@ -800,46 +812,51 @@ impl CalendarService {
                 .iter()
                 .find(|account| account.id == calendar.account_id)
                 .and_then(|account| account.username.as_deref());
-            for resource in cache.resources.values() {
-                for event in &resource.events {
-                    let expansion =
-                        recur::expand_within(event, from, to, MAX_OCCURRENCES_PER_EVENT, &mut walk);
-                    for occurrence in &expansion.occurrences {
-                        scanned += 1;
-                        if scanned > reminders::MAX_SCANNED_OCCURRENCES {
-                            break 'calendars;
-                        }
-                        if reminders::declined_by(&occurrence.event.attendees, address) {
+            let events = crate::fold::fold_instances(
+                cache
+                    .resources
+                    .values()
+                    .flat_map(|resource| resource.events.iter()),
+            );
+            for folded in &events {
+                let event: &Event = folded;
+                let expansion =
+                    recur::expand_within(event, from, to, MAX_OCCURRENCES_PER_EVENT, &mut walk);
+                for occurrence in &expansion.occurrences {
+                    scanned += 1;
+                    if scanned > reminders::MAX_SCANNED_OCCURRENCES {
+                        break 'calendars;
+                    }
+                    if reminders::declined_by(&occurrence.event.attendees, address) {
+                        continue;
+                    }
+                    for trigger in reminders::occurrence_triggers(occurrence, default_minutes) {
+                        if trigger < from || trigger > to {
                             continue;
                         }
-                        for trigger in reminders::occurrence_triggers(occurrence, default_minutes) {
-                            if trigger < from || trigger > to {
-                                continue;
-                            }
-                            out.push(Reminder {
-                                key: reminders::reminder_key(
-                                    &calendar.id,
-                                    &occurrence.event.uid,
-                                    occurrence.instance.as_ref(),
-                                    trigger,
-                                ),
-                                calendar_id: calendar.id.clone(),
-                                uid: occurrence.event.uid.clone(),
-                                at: crate::api::format_time(
-                                    occurrence.instance.as_ref().unwrap_or(&occurrence.start),
-                                ),
-                                title: occurrence.event.summary.clone(),
-                                start: occurrence.start.to_utc(),
-                                all_day: occurrence.start.is_date(),
-                                location: occurrence.event.location.clone(),
+                        out.push(Reminder {
+                            key: reminders::reminder_key(
+                                &calendar.id,
+                                &occurrence.event.uid,
+                                occurrence.instance.as_ref(),
                                 trigger,
-                                meeting_url: reminders::meeting_url(
-                                    occurrence.event.url.as_deref(),
-                                    &occurrence.event.location,
-                                    &occurrence.event.description,
-                                ),
-                            });
-                        }
+                            ),
+                            calendar_id: calendar.id.clone(),
+                            uid: occurrence.event.uid.clone(),
+                            at: crate::api::format_time(
+                                occurrence.instance.as_ref().unwrap_or(&occurrence.start),
+                            ),
+                            title: occurrence.event.summary.clone(),
+                            start: occurrence.start.to_utc(),
+                            all_day: occurrence.start.is_date(),
+                            location: occurrence.event.location.clone(),
+                            trigger,
+                            meeting_url: reminders::meeting_url(
+                                occurrence.event.url.as_deref(),
+                                &occurrence.event.location,
+                                &occurrence.event.description,
+                            ),
+                        });
                     }
                 }
             }

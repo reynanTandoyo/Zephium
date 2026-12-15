@@ -6,7 +6,8 @@
 //!
 //! * only URLs that the message's own HTML references, at most
 //!   [`MAX_REMOTE_IMAGES`] per request;
-//! * `https:` on the default port, no credentials in the URL, no address
+//! * `https:` on the default port (a plain `http:` address is fetched at its
+//!   `https:` form, never over `http:`), no credentials in the URL, no address
 //!   that is not public (loopback, private, link-local, shared, multicast,
 //!   documentation, unique-local, mapped or tunnelled forms of those);
 //! * at most [`MAX_REMOTE_REDIRECTS`] redirects, each one checked again;
@@ -191,6 +192,25 @@ pub fn check_url(raw: &str) -> Result<Url, MailError> {
     } else {
         Err(MailError::InvalidInput)
     }
+}
+
+/// The address an image is fetched from: `raw` itself, or for a plain `http:`
+/// address its `https:` form (browsers upgrade mixed-content images the same
+/// way). The result always passes [`check_url`]; `check_url` itself still
+/// refuses `http:`.
+///
+/// # Errors
+/// [`MailError::InvalidInput`] when the address may not be fetched.
+pub fn fetch_address(raw: &str) -> Result<Url, MailError> {
+    if raw.is_empty() || raw.len() > MAX_REMOTE_URL_BYTES || raw.chars().any(char::is_control) {
+        return Err(MailError::InvalidInput);
+    }
+    let mut url = Url::parse(raw).map_err(|_| MailError::InvalidInput)?;
+    if url.scheme() == "http" {
+        url.set_scheme("https")
+            .map_err(|()| MailError::InvalidInput)?;
+    }
+    check_url(url.as_str())
 }
 
 /// Whether a redirect from a request that already followed `followed`
@@ -471,7 +491,7 @@ fn data_url(kind: &str, bytes: &[u8]) -> String {
 }
 
 async fn fetch_one(fetcher: &dyn ImageFetcher, raw: String) -> Option<RemoteImage> {
-    let url = check_url(&raw).ok()?;
+    let url = fetch_address(&raw).ok()?;
     let fetched = tokio::time::timeout(
         REMOTE_IMAGE_TIMEOUT,
         fetcher.fetch(&url, MAX_REMOTE_IMAGE_BYTES),
@@ -682,7 +702,6 @@ mod tests {
     #[tokio::test]
     async fn unsafe_urls_are_left_out_and_never_fetched() {
         let bad = [
-            "http://img.example.com/a.png",
             "ftp://img.example.com/a.png",
             "https://user:pw@img.example.com/a.png",
             "https://img.example.com:8443/a.png",
@@ -833,6 +852,87 @@ mod tests {
         assert!(started.elapsed() <= REMOTE_TOTAL_TIMEOUT + Duration::from_secs(1));
     }
 
+    #[tokio::test]
+    async fn an_http_image_is_fetched_at_its_https_address_and_answered_under_its_own() {
+        let fake = Fake::with("https://img.example.com/a.png", Some("image/png"), PNG);
+        let images = run(&fake, &["http://img.example.com/a.png"]).await.unwrap();
+        assert_eq!(images.len(), 1);
+        assert_eq!(images[0].url, "http://img.example.com/a.png");
+        assert!(images[0].data_url.starts_with("data:image/png;base64,"));
+        assert_eq!(fake.calls(), vec!["https://img.example.com/a.png"]);
+    }
+
+    #[tokio::test]
+    async fn unsafe_http_urls_stay_refused_after_the_upgrade() {
+        let urls = [
+            "http://img.example.com:8080/a.png",
+            "http://user:pw@img.example.com/a.png",
+            "http://localhost/a.png",
+            "http://intranet/a.png",
+            "http://127.0.0.1/a.png",
+            "http://10.0.0.5/a.png",
+            "http://[::1]/a.png",
+        ];
+        let mut fake = Fake::default();
+        for url in urls {
+            fake.add(url, Some("image/png"), PNG);
+            fake.add(
+                &url.replacen("http://", "https://", 1),
+                Some("image/png"),
+                PNG,
+            );
+        }
+        let images = run(&fake, &urls).await.unwrap();
+        assert!(images.is_empty(), "{images:?}");
+        assert!(fake.calls().is_empty(), "{:?}", fake.calls());
+    }
+
+    #[test]
+    fn fetch_address_upgrades_http_and_keeps_every_other_check() {
+        for raw in [
+            "http://img.example.com/a.png",
+            "HTTP://img.example.com/a.png",
+            "http://img.example.com:80/a.png",
+        ] {
+            assert_eq!(
+                fetch_address(raw).unwrap().as_str(),
+                "https://img.example.com/a.png",
+                "{raw}"
+            );
+        }
+        assert_eq!(
+            fetch_address("https://img.example.com/a.png")
+                .unwrap()
+                .as_str(),
+            "https://img.example.com/a.png"
+        );
+        for raw in [
+            "http://img.example.com:8080/a.png",
+            "ftp://img.example.com/a.png",
+            "data:image/png;base64,AAAA",
+            "",
+            "http://img.example.com/a\u{1}.png",
+        ] {
+            assert!(fetch_address(raw).is_err(), "{raw}");
+        }
+        let too_long = format!(
+            "http://img.example.com/{}",
+            "a".repeat(MAX_REMOTE_URL_BYTES)
+        );
+        assert!(fetch_address(&too_long).is_err());
+        assert!(check_url("http://img.example.com/a.png").is_err());
+    }
+
+    #[tokio::test]
+    async fn an_http_address_the_message_does_not_write_is_not_fetched() {
+        let fake = Fake::with("https://img.example.com/ok.png", Some("image/png"), PNG);
+        let html = html_for(&["https://img.example.com/ok.png"]);
+        let requested = vec!["http://img.example.com/ok.png".to_owned()];
+        let images = fetch_remote_images(&html, &requested, &fake).await.unwrap();
+        assert!(images.is_empty());
+        assert!(fake.calls().is_empty());
+    }
+
     #[test]
     fn redirects_are_counted_and_rechecked() {
         let public = Url::parse("https://cdn.example.com/a.png").unwrap();
@@ -867,7 +967,7 @@ mod tests {
     }
 
     /// The same fixture the frame's `sanitize.test.ts` reads: both scanners
-    /// must find the same `https:` image addresses.
+    /// must find the same fetchable `http:`/`https:` image addresses.
     #[test]
     fn the_scanner_agrees_with_the_frames_sanitiser_on_shared_fixtures() {
         const FIXTURE: &str = include_str!(concat!(
@@ -879,7 +979,7 @@ mod tests {
         for case in cases {
             let name = case["name"].as_str().unwrap();
             let html = case["html"].as_str().unwrap();
-            let expected: Vec<&str> = case["https"]
+            let expected: Vec<&str> = case["fetchable"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -889,7 +989,7 @@ mod tests {
             let found: Vec<&str> = found
                 .iter()
                 .map(String::as_str)
-                .filter(|url| url.starts_with("https://"))
+                .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
                 .collect();
             assert_eq!(found, expected, "{name}");
         }

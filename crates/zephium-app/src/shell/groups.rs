@@ -107,6 +107,17 @@ impl Shell {
         {
             return rejected(OperationReason::InvalidScope);
         }
+        let mut tabs = tabs;
+        for tab in tabs.clone() {
+            for partner in self.split_partners(tab) {
+                if !tabs.contains(&partner) {
+                    tabs.push(partner);
+                }
+            }
+        }
+        if tabs.len() > MAX_GROUP_COMMAND_TABS {
+            return rejected(OperationReason::InvalidInput);
+        }
         for _ in 0..8 {
             let group = ItemId::generate();
             if self.items.get(group).is_some() {
@@ -142,7 +153,13 @@ impl Shell {
                     return rejected(OperationReason::InvalidScope);
                 }
                 // Already the last tab of that group: nothing to move.
-                if before.is_none() && self.items.children(group).last() == Some(&tab) {
+                if before.is_none()
+                    && self.items.children(group).last() == Some(&tab)
+                    && self
+                        .split_partners(tab)
+                        .iter()
+                        .all(|partner| self.items.group_of(*partner) == Some(group))
+                {
                     return operation_result(
                         OperationOutcome::NoOp,
                         OperationReason::StateUnchanged,
@@ -163,6 +180,7 @@ impl Shell {
         if !moved {
             return rejected(OperationReason::InvalidInput);
         }
+        self.keep_split_together(tab);
         crate::diagnostic!("tab groups: moved joined={}", group.is_some());
         mutation_result(self.commit(Vec::new()))
     }
@@ -183,5 +201,68 @@ impl Shell {
             .zip(self.items.get(group))
             .is_some_and(|(item, group)| item.tab().is_some() && item.placement == group.placement);
         same_section.then_some((group, target))
+    }
+
+    /// Fork (T-967): the other tabs of the focused window's split with `tab`,
+    /// in pane order, that sit in `tab`'s own section. Empty when `tab` is not
+    /// in the split.
+    fn split_partners(&self, tab: ItemId) -> Vec<ItemId> {
+        let Some(tree) = self
+            .windows
+            .focused()
+            .and_then(|window| window.splits.as_ref())
+        else {
+            return Vec::new();
+        };
+        if !tree.contains(tab) {
+            return Vec::new();
+        }
+        let placement = self.items.get(tab).map(|item| item.placement);
+        tree.tabs()
+            .into_iter()
+            .filter(|id| *id != tab && self.items.get(*id).map(|item| item.placement) == placement)
+            .collect()
+    }
+
+    fn next_sibling(&self, id: ItemId) -> Option<ItemId> {
+        let item = self.items.get(id)?;
+        let siblings = match self.items.group_of(id) {
+            Some(group) => self.items.children(group),
+            None => self.items.roots(item.placement),
+        };
+        siblings
+            .get(siblings.iter().position(|x| *x == id)? + 1)
+            .copied()
+    }
+
+    /// Fork (T-967): a split is drawn as one row only while its tabs share one
+    /// place in the tree, so after `tab` moved its split partners follow it,
+    /// right after it, in pane order. Returns how many moved.
+    pub(super) fn keep_split_together(&mut self, tab: ItemId) -> usize {
+        let Some(placement) = self.items.get(tab).map(|item| item.placement) else {
+            return 0;
+        };
+        let group = self.items.group_of(tab);
+        let mut after = tab;
+        let mut moved = 0;
+        for partner in self.split_partners(tab) {
+            if self.items.group_of(partner) == group {
+                after = partner;
+                continue;
+            }
+            let before = self.next_sibling(after);
+            let ok = match group {
+                Some(group) => self.items.move_tab_to_group(partner, group, before),
+                None => self.items.move_tab_to_root(partner, placement, before),
+            };
+            if ok {
+                moved += 1;
+                after = partner;
+            }
+        }
+        if moved > 0 {
+            crate::diagnostic!("tab groups: split partners moved={moved}");
+        }
+        moved
     }
 }

@@ -124,7 +124,7 @@ impl Shell {
             && self.window_visible
             && native_policy_available;
         let work_pane = self.work_pane_layout(pane_admitted && present);
-        // Fork (T-948, T-957): pages standing over the window outside the
+        // Fork (T-948): pages standing over the window outside the
         // split tree. A fullscreen page, a modal prompt, a browser page or an
         // unready policy takes them off the stage; they keep their place.
         let overlays = self.overlay_layouts(
@@ -201,7 +201,6 @@ impl Shell {
             dividers,
             work_pane,
             glance: overlays.glance,
-            web_panel: overlays.panel,
         }));
         let active = l.content.and_then(|_| {
             tree.as_ref().and_then(|tree| {

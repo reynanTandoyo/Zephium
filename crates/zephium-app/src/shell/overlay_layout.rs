@@ -1,7 +1,7 @@
-//! Fork (T-948, T-957): the pages that stand over the window outside its
-//! split tree, a Glance and a web panel, as one plan for the engine and one
-//! projection for the chrome. Both are tabs that live outside every space
-//! (`Placement::Mini`), so no list shows them and no session keeps them.
+//! Fork (T-948): the pages that stand over the window outside its
+//! split tree, the Glance, as one plan for the engine and one projection for
+//! the chrome. It is a tab that lives outside every space
+//! (`Placement::Mini`), so no list shows it and no session keeps it.
 
 use super::*;
 use zephium_core::ports::engine::{OverlayLeaf, OverlayPlan};
@@ -10,8 +10,6 @@ use zephium_core::ports::engine::{OverlayLeaf, OverlayPlan};
 pub(super) struct OverlayState {
     pub(super) glance: Option<glance::Glance>,
     pub(super) glance_generation: u32,
-    pub(super) panel: Option<web_panels::WebPanel>,
-    pub(super) panel_generation: u32,
     /// The frame's open context menus as last reported, so the Glance
     /// toolbar's cut-out can join them when the chrome floats over the pages.
     pub(super) frame_menus: Vec<Rect>,
@@ -24,7 +22,6 @@ pub(super) struct OverlayState {
 pub(super) struct OverlayLayouts {
     pub(super) plan: OverlayPlan,
     pub(super) glance: Option<zephium_ipc::GlanceLayout>,
-    pub(super) panel: Option<zephium_ipc::WebPanelLayout>,
     /// Where chrome must come over the pages for the Glance toolbar.
     pub(super) toolbar: Option<Rect>,
 }
@@ -47,7 +44,6 @@ impl Shell {
             .as_ref()
             .map(|glance| glance.tab)
             .into_iter()
-            .chain(self.overlay.panel.as_ref().map(|panel| panel.tab))
     }
 
     pub(super) fn overlay_page(&self, id: ItemId) -> bool {
@@ -63,31 +59,6 @@ impl Shell {
             return layouts;
         };
         let live = |id: ItemId| self.items.tab(id).is_some_and(TabState::has_view);
-        // Listed bottom to top: the panel, then the Glance over it.
-        if let Some(panel) = self
-            .overlay
-            .panel
-            .as_ref()
-            .filter(|panel| panel.window == win.id)
-        {
-            let placed = shown && live(panel.tab) && panel.rect.is_some();
-            if let (true, Some(rect)) = (placed, panel.rect) {
-                layouts.plan.leaves.push(OverlayLeaf {
-                    item: panel.tab,
-                    rect,
-                });
-            }
-            layouts.panel = Some(zephium_ipc::WebPanelLayout {
-                tab: panel.tab.to_string(),
-                title: self
-                    .items
-                    .tab(panel.tab)
-                    .map(|tab| tab.title.clone())
-                    .unwrap_or_default(),
-                presented: placed,
-                generation: panel.generation,
-            });
-        }
         if let Some(glance) = self
             .overlay
             .glance

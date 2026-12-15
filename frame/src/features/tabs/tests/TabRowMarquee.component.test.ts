@@ -4,7 +4,7 @@ import { userEvent } from "vitest/browser";
 import { tabFixture } from "$shared/testing/fixtures";
 import TabRow from "../components/TabRow.svelte";
 
-function mountInSidebar(title: string, active: boolean) {
+function mountInSidebar(title: string, active: boolean, grouped = false) {
   const host = document.createElement("ul");
   host.style.width = "220px";
   host.style.listStyle = "none";
@@ -17,6 +17,7 @@ function mountInSidebar(title: string, active: boolean) {
     props: {
       tab: tabFixture({ title }),
       active,
+      grouped,
       closable: true,
       splitCandidate: false,
       onSelect: vi.fn(),
@@ -62,6 +63,39 @@ test("row and label rectangles stay identical before, during, and after marquee 
 
     const before = { row: box(row), label: box(label) };
     expect(host.querySelector(".tab-label-track")).toBeNull();
+
+    await userEvent.hover(row);
+    await expect
+      .poll(() => translateX(host.querySelector(".tab-label-track")), { timeout: 2500 })
+      .toBeLessThan(-2);
+    const during = { row: box(row), label: box(label) };
+    expect(during).toEqual(before);
+
+    await userEvent.unhover(row);
+    await expect.poll(() => host.querySelector(".tab-label-track"), { timeout: 1000 }).toBeNull();
+    const after = { row: box(row), label: box(label) };
+    expect(after).toEqual(before);
+  } finally {
+    cleanup();
+  }
+});
+
+test("a split pane in front rests on the start of its title and scrolls only on hover", async () => {
+  const { host, rendered, cleanup } = mountInSidebar(
+    "Example Domain with a long title that overflows",
+    true,
+    true,
+  );
+  try {
+    host.style.width = "120px";
+    await rendered;
+    const row = host.querySelector<HTMLElement>("[data-zephium-tab-id]")!;
+    const label = host.querySelector<HTMLElement>("[data-zephium-tab-label]")!;
+
+    await new Promise((done) => setTimeout(done, 1500));
+    expect(host.querySelector(".tab-label-track")).toBeNull();
+
+    const before = { row: box(row), label: box(label) };
 
     await userEvent.hover(row);
     await expect

@@ -538,10 +538,6 @@
       "js": 10432,
       "css": 3762
     },
-    "lazy:features/web-panels/components/WebPanelSlot.svelte": {
-      "js": 3744,
-      "css": 759
-    },
     "lazy:features/webext/components/WebExtensionManager.svelte": {
       "js": 240689,
       "css": 16168

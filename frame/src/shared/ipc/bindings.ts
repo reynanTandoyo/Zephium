@@ -802,13 +802,6 @@ export const commands = {
 	 *  the button was drawn for; the shell ignores a press for an earlier one.
 	 */
 	glanceAction: (action: GlanceActionV1, generation: number) => __TAURI_INVOKE<void>("glance_action", { action, generation }),
-	/**
-	 *  Fork (T-957): shows a pinned site as the tool column's web panel. The rect
-	 *  is the column slot the frame measured.
-	 */
-	webPanelShow: (url: string, rect: WorkPaneRect) => __TAURI_INVOKE<void>("web_panel_show", { url, rect }),
-	webPanelSetRect: (rect: WorkPaneRect, generation: number) => __TAURI_INVOKE<void>("web_panel_set_rect", { rect, generation }),
-	webPanelHide: () => __TAURI_INVOKE<void>("web_panel_hide"),
 	tabsSplit: (other: string) => __TAURI_INVOKE<OperationAdmission>("tabs_split", { other }),
 	tabsUnsplit: () => __TAURI_INVOKE<OperationAdmission>("tabs_unsplit"),
 	tabsLeaveSplit: (id: string) => __TAURI_INVOKE<OperationAdmission>("tabs_leave_split", { id }),
@@ -2757,7 +2750,6 @@ export type LayoutState = {
 	dividers: DividerView[],
 	work_pane: WorkPaneLayout | null,
 	glance: GlanceLayout | null,
-	web_panel: WebPanelLayout | null,
 };
 
 export type LoginItemStatus = {
@@ -5795,18 +5787,6 @@ export type WebExtensionView = {
 	held_update: string | null,
 	sideloaded: boolean,
 	pinned: boolean,
-};
-
-/**
- *  Fork (T-957): the web panel shown in the tool column. The page is native
- *  and stands over the rect the frame measured; `generation` names this
- *  showing, so a late rect from an earlier one is ignored.
- */
-export type WebPanelLayout = {
-	tab: string,
-	title: string,
-	presented: boolean,
-	generation: number,
 };
 
 /**
