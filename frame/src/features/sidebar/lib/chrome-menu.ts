@@ -10,7 +10,6 @@ import {
   IncognitoIcon,
   LayoutTwoColumnIcon,
   Link01Icon,
-  PanelRightIcon,
   QrCodeIcon,
   Settings01Icon,
   SidebarLeft01Icon,
@@ -22,10 +21,6 @@ export const SIDEBAR_COMPACT_COMMAND = "sidebar.toggleCompact";
 
 export type ChromeMenuContext = {
   page: boolean;
-  /** A private window pins nothing (fork T-957). */
-  private?: boolean;
-  /** Whether this platform can stand a site in the tool column (Windows). */
-  sidePanels?: boolean;
   canSplit: boolean;
   keys: (id: string) => string | undefined;
 };
@@ -65,13 +60,6 @@ export function chromeMenu(ctx: ChromeMenuContext): {
       label: m.reading_list_add_page(),
       icon: BookOpen01Icon,
       disabled: !ctx.page,
-    },
-    {
-      kind: "item",
-      id: "web_panel.pin",
-      label: m.web_panel_pin(),
-      icon: PanelRightIcon,
-      disabled: !ctx.page || (ctx.private ?? false) || !(ctx.sidePanels ?? true),
     },
     {
       kind: "item",

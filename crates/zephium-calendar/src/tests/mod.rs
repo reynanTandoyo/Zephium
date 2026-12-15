@@ -2,6 +2,7 @@
 //! answered by [`Fake`].
 
 mod caldav;
+mod fold;
 mod http;
 mod ical;
 mod invite;

@@ -1447,23 +1447,11 @@ pub enum GlanceActionV1 {
     OpenInSplit,
 }
 
-/// Fork (T-957): the web panel shown in the tool column. The page is native
-/// and stands over the rect the frame measured; `generation` names this
-/// showing, so a late rect from an earlier one is ignored.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
-pub struct WebPanelLayout {
-    pub tab: String,
-    pub title: String,
-    pub presented: bool,
-    pub generation: u32,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 pub struct LayoutState {
     pub dividers: Vec<DividerView>,
     pub work_pane: Option<WorkPaneLayout>,
     pub glance: Option<GlanceLayout>,
-    pub web_panel: Option<WebPanelLayout>,
 }
 
 /// Immediate result returned by a privileged IPC command. `accepted` with an

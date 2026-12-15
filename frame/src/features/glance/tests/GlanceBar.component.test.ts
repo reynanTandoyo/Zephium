@@ -35,7 +35,6 @@ async function show(value: ReturnType<typeof glance> | null) {
     dividers: [],
     work_pane: null,
     glance: value,
-    web_panel: null,
   });
 }
 
@@ -79,7 +78,6 @@ test("Escape closes the glance, and does nothing when none is up", async () => {
     dividers: [],
     work_pane: null,
     glance: null,
-    web_panel: null,
   });
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   expect(native.act).not.toHaveBeenCalled();
@@ -99,7 +97,6 @@ test("a page without a title shows its host, and none shows the loading word", a
     dividers: [],
     work_pane: null,
     glance: glance({ title: "", host: "" }),
-    web_panel: null,
   });
   await expect.element(screen.getByText("Loading")).toBeVisible();
 });

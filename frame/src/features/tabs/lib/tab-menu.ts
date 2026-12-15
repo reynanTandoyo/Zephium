@@ -15,7 +15,6 @@ import {
   Link01Icon,
   MoveToIcon,
   PinIcon,
-  PanelRightIcon,
   PinOffIcon,
   VideoOffIcon,
   VolumeHighIcon,
@@ -127,8 +126,6 @@ export function tabMenuEntries(
   spaces: readonly SpaceView[],
   activeSpaceId: string | null,
   isPrivate: boolean,
-  /** Fork (T-957): whether this platform can stand a site in the tool column (Windows). */
-  sidePanels = true,
   tabGroups: TabMenuGroups = { groupable: false, groups: [], current: null },
 ): MenuEntry[] {
   if (ctx.media_only) {
@@ -195,14 +192,6 @@ export function tabMenuEntries(
     disabled: !ctx.can_split,
   });
 
-  // Fork (T-957): the tab's site becomes a side panel in the tool column.
-  entries.push({
-    kind: "item",
-    id: "pinPanel",
-    label: m.web_panel_pin(),
-    icon: PanelRightIcon,
-    disabled: !ctx.page || isPrivate || !sidePanels,
-  });
   entries.push(...groupEntries(tabGroups));
 
   if (!isPrivate) {
