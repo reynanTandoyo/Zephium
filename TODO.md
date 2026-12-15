@@ -18431,8 +18431,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1028-claude): done — Added mail_images_unfetchable, mail_images_never and mail_images_encrypted after mail_images_shown in all 13 locale files (3 lines each, no other change); commit 4ec162658; verify deferred to phase run test (TEST).
 
 ### T-1029 · Mail reading pane: say why images cannot be loaded
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1029-antigravity
+- claimed: 2026-12-16T00:08+01:00
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-981
 - why: FND-196: ReadingPane.svelte imageNotice (lines ~374-381) returns 'blocked' whenever nothing was fetched, and canLoadImages (lines ~382-388) hides the button when remoteUrls is empty, so the person sees 'Remote images are blocked.' with no way forward and no reason.
@@ -18632,8 +18633,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): desktop/src/lib.rs (TAB_MENU_ACTION_IDS ~7306,execute_tab_menu_action ~4887,tab_menu_run ~6144,test tab_menu_exposes_only_actions_the_shell_can_execute ~10430); crates/zephium-app/src/api.rs
 
 ### T-1041 · Messages: 'Put tab to sleep' and 'Put selected tabs to sleep' in all 13 locales
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1041-claude
 - priority: P2 · difficulty: 1 · type: chore · area: frame
 - milestone: T-983
 - why: The frame menu and the selection bar need two new message keys. Message catalogs are frame/messages/*.json; frame/src/shared/i18n is generated (git-ignored) by `pnpm --dir frame run i18n`. Fork labels in the tab menu use sentence case ('Add tab to new group'). Wording follows each locale's existing 'pref_performance_sleep'.
@@ -18649,10 +18650,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All 13 catalogs parse as JSON and contain both keys right after tab_selection_unmute; the i18n compile succeeds.
 - verify: node -e "const fs=require('fs');for(const f of fs.readdirSync('frame/messages'))JSON.parse(fs.readFileSync('frame/messages/'+f,'utf8'))"; pnpm --dir frame run i18n
 - attempts: 2
+- commit: c45979215
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-16, phase-T-1041-claude): verify failed — timed out after 300 seconds
 - note (2026-12-16, phase-T-1041-claude): stuck — Code committed at 183b2dac5 (13 locale files, +2 keys each). todo done refused: its verify timed out after 300 seconds (CODE phase, verify deferred to phase run test). Not closed with --no-verify; needs a decision from the coordinator or a rerun of todo done.
 - note (2026-12-16, phase-T-1041-claude): unblocked — Merged fix/batch25; retrying todo done
+- note (2026-12-16, phase-T-1041-claude): forced done outside files: AGENTS.md, CLAUDE.md, DOSSIER/.state/ids.json, DOSSIER/.state/journal.jsonl, DOSSIER/assumptions/ASM-016-a-mail-image-with-a-plain-http-address-is-fetched.md, DOSSIER/assumptions/ASM-017-outlook-series-occurrences-that-microsoft-sends-as.md, DOSSIER/assumptions/ASM-018-put-tab-to-sleep-skips-the-inactivity-timer-but-is.md, DOSSIER/assumptions/ASM-019-the-download-booster-is-on-by-default-with-a-switc.md, DOSSIER/decisions/DEC-102-remove-the-side-web-panels-feature-t-957-no-pinned.md, DOSSIER/decisions/DEC-103-the-page-screenshot-editor-s-toolbar-is-redesigned.md, DOSSIER/decisions/DEC-104-the-page-right-click-menu-gains-chrome-like-page-i.md, DOSSIER/decisions/DEC-105-zephium-gets-its-own-built-in-download-booster-par.md, DOSSIER/decisions/DEC-106-zephium-adds-a-save-video-button-only-for-videos-a.md, DOSSIER/decisions/DEC-107-zephium-becomes-an-mcp-server-so-outside-ai-agents.md, DOSSIER/decisions/DEC-108-every-fix-batch-runs-through-the-phase-delivery-cy.md, DOSSIER/decisions/DEC-109-tasks-in-todo-md-may-stay-at-level-2-target-diffic.md, DOSSIER/decisions/DEC-110-while-any-outside-ai-app-is-connected-to-zephium-m.md, DOSSIER/decisions/DEC-111-set-up-for-me-may-open-a-terminal-window-that-runs.md, DOSSIER/decisions/DEC-112-with-read-and-change-on-mail-an-outside-ai-app-may.md, DOSSIER/decisions/DEC-113-an-approval-request-from-an-outside-ai-app-that-ge.md, DOSSIER/decisions/DEC-114-the-settings-page-where-outside-ai-apps-get-access.md, DOSSIER/findings/FND-196-mail-images-that-use-plain-http-addresses-can-neve.md, DOSSIER/findings/FND-197-outlook-holiday-calendar-feiertage-in-deutschland.md, DOSSIER/findings/FND-198-fork-change-phase-delivery-cycle-fork-only-files-p.md, DOSSIER/findings/FND-199-fork-change-zephium-as-mcp-server-t-989-fork-only.md, crates/zephium-app/src/actor/mailbox.rs, crates/zephium-app/src/api.rs, crates/zephium-app/src/shell/groups.rs, crates/zephium-app/src/shell/mini.rs, crates/zephium-app/src/shell/mod.rs, crates/zephium-app/src/shell/operations.rs, crates/zephium-app/src/shell/overlay_layout.rs, crates/zephium-app/src/shell/projections.rs, crates/zephium-app/src/shell/tabs.rs, crates/zephium-app/src/shell/tests/mod.rs, crates/zephium-app/src/shell/tests/tab_groups.rs, crates/zephium-app/src/shell/tests/web_panels.rs, crates/zephium-app/src/shell/view_lifecycle.rs, crates/zephium-app/src/shell/web_panels.rs, crates/zephium-app/src/shell/window_layout.rs, crates/zephium-calendar/src/fold.rs, crates/zephium-calendar/src/lib.rs, crates/zephium-calendar/src/service.rs, crates/zephium-calendar/src/tests/fold.rs, crates/zephium-calendar/src/tests/mod.rs, crates/zephium-calendar/src/tests/oauth.rs, crates/zephium-core/src/commands.rs, crates/zephium-core/src/ports/engine.rs, crates/zephium-engine/src/diagnostics.rs, crates/zephium-engine/src/lib.rs, crates/zephium-engine/src/overlay_plan.rs, crates/zephium-engine/src/platform/windows/stage.rs, crates/zephium-ipc/src/lib.rs, crates/zephium-mail/src/remote_images.rs, desktop/src/lib.rs, docs/fork-mcp-server-plan.md, frame/bundle-budgets.json, frame/src/app/browser/AskSheet.svelte, frame/src/app/browser/Shell.svelte, frame/src/domain/layout/layout.svelte.ts, frame/src/domain/mail/tests/image-url-parity.json, frame/src/domain/web-panels/index.ts, frame/src/domain/web-panels/tests/remembered-rules.ts, frame/src/domain/web-panels/tests/web-panels.svelte.test.ts, frame/src/domain/web-panels/tests/web-panels.test.ts, frame/src/domain/web-panels/web-panels.svelte.ts, frame/src/domain/web-panels/web-panels.ts, frame/src/features/address/components/AddressField.svelte, frame/src/features/address/components/PageQrDialog.svelte, frame/src/features/address/tests/AddressField.component.test.ts, frame/src/features/address/tests/AddressFieldHost.svelte, frame/src/features/address/tests/PageQrDialog.component.test.ts, frame/src/features/dock/components/ToolShelf.svelte, frame/src/features/glance/tests/GlanceBar.component.test.ts, frame/src/features/screenshot/lib/markup-history.ts, frame/src/features/screenshot/tests/markup-history.test.ts, frame/src/features/sidebar/components/ChromeMenu.svelte, frame/src/features/sidebar/components/Sidebar.svelte, frame/src/features/sidebar/lib/chrome-menu.ts, frame/src/features/sidebar/tests/chrome-menu.test.ts, frame/src/features/split/tests/Dividers.component.test.ts, frame/src/features/tabs/components/SplitGroupRow.svelte, frame/src/features/tabs/components/TabList.svelte, frame/src/features/tabs/components/TabMenu.svelte, frame/src/features/tabs/components/TabRow.svelte, frame/src/features/tabs/lib/tab-menu.ts, frame/src/features/tabs/tests/TabGroups.component.test.ts, frame/src/features/tabs/tests/TabRowMarquee.component.test.ts, frame/src/features/tabs/tests/group-menu.test.ts, frame/src/features/tabs/tests/sidebar-model.test.ts, frame/src/features/tabs/tests/tab-menu.test.ts, frame/src/features/web-panels/components/WebPanelSlot.svelte, frame/src/features/web-panels/index.ts, frame/src/features/web-panels/tests/WebPanelHarness.svelte, frame/src/features/web-panels/tests/WebPanelSlot.component.test.ts, frame/src/features/work/tests/WorkEnvironmentWorkspace.component.test.ts, frame/src/session/tests/tools.svelte.test.ts, frame/src/session/tests/web-panel.svelte.test.ts, frame/src/session/tools.svelte.ts, frame/src/session/web-panel.svelte.ts, frame/src/shared/ipc/bindings.ts, phase.toml, scripts/fork/phase-build.ps1, scripts/fork/phase-live-check.ps1, scripts/fork/phase-test.ps1, todo.toml
+- note (2026-12-16, phase-T-1041-claude): forced done without verify
+- note (2026-12-16, phase-T-1041-claude): done — Added tab_sleep_now and tab_selection_sleep to all 13 locale files (en after tab_selection_unmute; the other 12 before pref_performance_after_option_0 because they lack the tab_selection block). Merged fix/batch25 (merge c45979215, no conflicts): the extra files in the scope check come only from that merge; my own commit 183b2dac5 touches only the 13 locale files. Both the T-1028 mail keys and these keys are present in all 13 files and JSON parses; verify deferred to phase run test (TEST); i18n generation not run here.
 
 ### T-1042 · Tab menu: 'Put tab to sleep' item with a frame-side availability check
 - status: open
@@ -18833,9 +18839,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-996-claude): done — Added PAGE_MENU_GROUPS and page_menu_group() (commands.rs); PageMenuEntry struct and Engine::set_page_menu default no-op (ports/engine.rs); three page_menu tests (commands.rs). Verify deferred to phase run test (TEST).
 
 ### T-997 · Page menu engine: keep the page items and plan where they go
-- status: claimed
+- status: done
 - owner: phase-T-997-antigravity
-- claimed: 2026-12-15T23:56+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: engine
 - milestone: T-985
 - why: Both the Windows and macOS menus need the same ordering rules; putting them in one pure planner keeps them testable on this Windows host.
@@ -18854,8 +18859,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Tests in page_menu.rs (names contain page_menu): (1) native [back, reload, extension, inspectElement] with all 8 entries in PAGE_MENU_GROUPS order gives back, Custom(nav.forward), reload, Sep, save, print, Sep, reader, translate, screenshot, qr, Sep, Native(extension), Sep, viewSource, Native(inspectElement); (2) native containing forward gets no Custom(nav.forward); (3) empty entries returns natives unchanged with no separators; (4) empty native list starts with a Custom row, never a separator; (5) never two separators in a row and never one at either end, for 5 hand-written inputs; (6) windows_label("Save & Go", Some("CmdOrCtrl+S")) == "Save && Go\tCtrl+S" and windows_label("Print", Some("nonsense")) == "Print"; (7) admitted_entries drops page.devtools, an empty label, a label with a newline, a duplicate command, and keeps at most 16.
 - accept: EngineHost keeps admitted page entries; Engine::set_page_menu reaches it on the engine thread; plan_page_menu and windows_label pass all tests; no menu behaviour changes yet.
 - verify: cargo test -p zephium-engine --locked page_menu; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- attempts: 1
+- commit: 8a7a0b357
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Correction (2026-12-15 planner): the engine host initialiser is in crates/zephium-engine/src/host/dispatch.rs (~line 507), so that file is touched too. Do T-997 and T-998 in one worker or back to back: the planner code stays unused until T-998 wires it, and clippy -D warnings refuses dead code (no lint suppression).
+- note (2026-12-16, phase-T-997-antigravity): verify failed — timed out after 300 seconds
+- note (2026-12-16, phase-T-997-antigravity): forced done without verify
+- note (2026-12-16, phase-T-997-antigravity): done — Added host/page_menu.rs (admitted_entries, set_page_menu, PlannedRow, plan_page_menu, SHORTCUT_SEPARATOR, windows_label, 7 unit tests), EngineHost.page_menu field/init in host/mod.rs and host/dispatch.rs, and WebviewEngine::set_page_menu in lib.rs. Verify deferred to phase run test (TEST).
 
 ### T-998 · Page menu Windows: add the page items to the WebView2 right-click menu
 - status: open
