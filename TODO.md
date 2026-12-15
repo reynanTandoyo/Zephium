@@ -18204,6 +18204,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): reynan also saw it on 31 Dec 2026 (next to Silvester) and 1 Jan 2027 (next to Neujahrstag); same stored exception copies (RECURRENCE-ID 20261231T000000Z, 20270101T000000Z).
 
+### T-983 · Tab menu: add 'Put tab to sleep' to send a background tab to sleep at once
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature
+- why: reynan asked for a way to force a website to sleep from the tab's right-click menu. Today tabs only sleep after the inactivity timer or under low memory (DEC-080: on Windows frozen like Edge, shown dimmed). Not for the active tab; also allow it for several selected tabs
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
