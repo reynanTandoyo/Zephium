@@ -18616,8 +18616,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1039-antigravity): done — Added TabAction::Sleep, ResidencyState::sleep_now lifecycle integration, operation_sleep_tab in shell/sleep_now.rs, and 5 unit tests in shell/tests/sleep_now.rs; clippy and fmt clean; verify deferred to phase run test (TEST)
 
 ### T-1040 · Desktop: accept the 'sleep' tab-menu action and dispatch TabAction::Sleep
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1040-claude
+- claimed: 2026-12-16T00:20+01:00
+- session: b9a4150a-f768-4847-bc00-061483e86847
 - priority: P2 · difficulty: 1 · type: feature · area: desktop
 - milestone: T-983
 - why: The frame runs tab-menu choices through the main-only `tab_menu_run` command (desktop/src/lib.rs), which refuses any action not listed in `TAB_MENU_ACTION_IDS` and maps names to shell commands in `execute_tab_menu_action`. No IPC type changes, so no bindings regeneration.
@@ -18664,10 +18666,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1041-claude): done — Added tab_sleep_now and tab_selection_sleep to all 13 locale files (en after tab_selection_unmute; the other 12 before pref_performance_after_option_0 because they lack the tab_selection block). Merged fix/batch25 (merge c45979215, no conflicts): the extra files in the scope check come only from that merge; my own commit 183b2dac5 touches only the 13 locale files. Both the T-1028 mail keys and these keys are present in all 13 files and JSON parses; verify deferred to phase run test (TEST); i18n generation not run here.
 
 ### T-1042 · Tab menu: 'Put tab to sleep' item with a frame-side availability check
-- status: claimed
+- status: done
 - owner: phase-T-1042-claude
-- claimed: 2026-12-16T00:09+01:00
-- session: 841bc661-c14b-4fe7-a90b-ce6f0ffe4063
 - priority: P2 · difficulty: 1 · type: feature · area: frame
 - milestone: T-983
 - why: The frame menu is TabMenu.svelte + lib/tab-menu.ts (`tabMenuEntries`), and the click goes through the default `commands.tabMenuRun(activeId, action, activeCapture)` path (desktop child @b). Availability is a projection of state the frame already has (TabView: availability, audio, capture, loading, content, url; split group; keep-alive from `tabs.tabMenuContext`), so no new IPC field: the shell checks again (@a). Fork-only helper file keeps upstream edits small.
@@ -18683,8 +18683,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. In tests/TabMenu.component.test.ts extend `seed` to accept several tabs and an active id (or add `seedTwo`), then add tests: 'a background tab offers Put tab to sleep and runs it': two tabs, menu on the hidden one -> menuitem named 'Put tab to sleep' enabled; click -> `native.tabMenuRun` called once with `(hidden.id, "sleep", null)`; 'the tab in front offers it disabled': menu on the active tab -> the item has `aria-disabled="true"` (or is disabled, as the shared Menu renders disabled items) and clicking does not call tabMenuRun; 'a frozen tab offers it disabled': hidden tab with `availability: { state: "frozen" }`.
 - accept: Right-click on a tab not in front shows 'Put tab to sleep' (moon icon) after Mute; it is disabled for the tab in front, shown split panes, asleep/loading/blank tabs, tabs with sound or camera/microphone and kept-running Essentials, and absent when Sleeping tabs is off; choosing it calls tabMenuRun(id, 'sleep'). Unit and component tests pass.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/tab-sleep.test.ts; pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabMenu.component.test.ts src/features/tabs/tests/TabGroups.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- commit: 251d1cf1f
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): frame/src/features/tabs/components/TabMenu.svelte; frame/src/features/tabs/lib/tab-menu.ts; frame/src/features/tabs/lib/tab-asleep.ts; frame/src/domain/tabs/tabs.svelte.ts (tabMenuContext ~190,splitGroup); frame/src/domain/preferences/preferences.svelte.ts (performance.sleep default); frame/src/features/tabs/tests/TabMenu.component.test.ts
+- note (2026-12-16, phase-T-1042-claude): forced done without verify
+- note (2026-12-16, phase-T-1042-claude): done — Added frame/src/features/tabs/lib/tab-sleep.ts (shownTabIds, canPutToSleep) with unit test tests/tab-sleep.test.ts; tab-menu.ts gets a 'sleep' item (Moon02Icon, optional sleep argument, hidden when Sleeping tabs is off); TabMenu.svelte computes the availability and passes it; TabMenu.component.test.ts seeds several tabs and adds three sleep tests. Verify deferred to phase run test (TEST); svelte-check not run here (no node_modules in this worktree, i18n not generated). Merged fix/batch25 first (fast-forward to 40809af40).
 
 ### T-1043 · Selection bar: 'Put selected tabs to sleep' button
 - status: open
@@ -18740,10 +18744,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1044-claude): done — Added frame/src/features/screenshot/lib/markup-history.ts (MarkupHistory, MAX_MARKUP_SHAPES=500, emptyHistory, pushShape, undoShape, redoShape, canUndo, canRedo; pure, never mutates, same object when nothing to undo/redo) and tests/markup-history.test.ts (redo order, push clears redo, same-object on empty, frozen inputs, 505-push cap keeps newest 500); ScreenshotOverlay.svelte not changed. Verify deferred to phase run test (TEST); the todo verify step (whole-project svelte-check) failed with 560 errors from missing generated i18n modules, none in the touched files.
 
 ### T-1045 · Messages: Redo, colour names and translated screenshot toolbar labels (13 locales)
-- status: claimed
+- status: done
 - owner: phase-T-1045-claude
-- claimed: 2026-12-16T00:09+01:00
-- session: 45a9ad2f-2bcd-4ebc-83e5-1b2179f21a22
 - priority: P2 · difficulty: 1 · type: chore · area: frame
 - milestone: T-984
 - why: Icon-only buttons need translated labels/tooltips. Today the colour dots use the raw token name as aria-label ('danger', 'ink') and every screenshot_* toolbar key is English in all 13 catalogs. The canvas draws fixed colours (markup-model.ts fallbacks: #dc2626 red, #2563eb blue, #d97706 orange, #16a34a green, #111827 black, because the --danger/--accent/... variables it reads do not exist), so the names are colour names.
@@ -18758,8 +18760,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run `pnpm --dir frame run i18n` (generated output is git-ignored; never hand-edit frame/src/shared/i18n).
 - accept: All 13 catalogs parse, contain the six new keys after screenshot_close, and the toolbar keys are translated in the 12 non-English catalogs; the i18n compile succeeds.
 - verify: node -e "const fs=require('fs');for(const f of fs.readdirSync('frame/messages'))JSON.parse(fs.readFileSync('frame/messages/'+f,'utf8'))"; pnpm --dir frame run i18n
+- commit: c3f9a9d8a
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): frame/messages/en.json (screenshot_* keys ~5220-5262); frame/src/features/screenshot/lib/markup-model.ts
+- note (2026-12-16, phase-T-1045-claude): forced done without verify
+- note (2026-12-16, phase-T-1045-claude): done — Added screenshot_redo and screenshot_color_danger/accent/warning/success/ink after screenshot_close in all 13 locale files (en: Redo, Red, Blue, Orange, Green, Black); translated the 11 existing screenshot_* toolbar/hint keys in the 12 non-English files (en values untouched). Merged fix/batch25 first (fast-forward, no conflicts); changes limited to the 13 frame/messages files; all 13 files parse as JSON and pnpm --dir frame run i18n exited 0 (paraglide compiled); verify deferred to phase run test (TEST).
 
 ### T-1046 · Screenshot editor: one compact icon toolbar (tools | colours | undo/redo | copy, save, close)
 - status: open
@@ -18876,9 +18882,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-997-antigravity): done — Added host/page_menu.rs (admitted_entries, set_page_menu, PlannedRow, plan_page_menu, SHORTCUT_SEPARATOR, windows_label, 7 unit tests), EngineHost.page_menu field/init in host/mod.rs and host/dispatch.rs, and WebviewEngine::set_page_menu in lib.rs. Verify deferred to phase run test (TEST).
 
 ### T-998 · Page menu Windows: add the page items to the WebView2 right-click menu
-- status: claimed
+- status: done
 - owner: phase-T-998-antigravity
-- claimed: 2026-12-16T00:12+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: engine
 - milestone: T-985
 - why: The WebView2 menu is filtered in page_open.rs:325-377 (filter_windows_context_menu, allowlist windows_menu_item_allowed 379-415) and extended in construction.rs:1626-1674 (Open in Glance). A chosen item travels exactly like a page shortcut: EngineEvent::ShortcutPressed { item, command } (core ports/engine.rs:2174), which desktop/src/lib.rs:8184-8196 routes to execute_command, including mini windows via mini::route_page_key.
@@ -18898,8 +18903,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   9. Add a source-text test in page_menu_windows.rs (cfg(test)): include_str! construction.rs and assert that the text of the with_native_context_menu_handler closure contains filter_windows_context_menu before add_page_items, and that it emits EngineEvent::ShortcutPressed. Keep page_open.rs's existing test native_windows_context_menu_keeps_file_actions_but_denies_unbrokered_surfaces unchanged (print and savePageAs stay denied: our items replace them).
 - accept: On Windows the plain-page menu gets the custom items in plan order, separators between groups, Forward disabled when there is no forward history, nothing added for links, selections, editable fields, media or Glance pages; choosing an item emits ShortcutPressed with the chosen command; every outcome writes one diagnostics line without a URL; all engine tests pass.
 - verify: cargo test -p zephium-engine --locked page_menu; cargo test -p zephium-engine --locked native_windows_context_menu; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: cefcf2497
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/page_open.rs; crates/zephium-engine/src/host/page_open/glance_menu.rs; crates/zephium-engine/src/host/construction.rs; crates/zephium-engine/src/host/page_menu.rs; crates/zephium-engine/src/platform/windows/mod.rs; desktop/src/lib.rs
+- note (2026-12-16, phase-T-998-antigravity): forced done without verify
+- note (2026-12-16, phase-T-998-antigravity): done — Added host/page_open/page_menu_windows.rs (add_page_items and source-text test), exported it in host/page_open.rs, and wired it in host/construction.rs (skipping glance pages, emitting EngineEvent::ShortcutPressed); verify deferred to phase run test (TEST)
 
 ### T-999 · Page menu macOS: add the page items to the WebKit right-click menu
 - status: open
