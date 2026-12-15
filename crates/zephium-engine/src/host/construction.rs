@@ -1632,6 +1632,10 @@ impl EngineHost {
                 // Fork (T-948): a link's menu also offers "Open in Glance".
                 let glance_item = id.clone();
                 let glance_sink = self.sink.clone();
+                // Fork (T-985): a page's menu also offers Chrome-like page items.
+                let page_entries = self.page_menu.clone();
+                let page_item = id.clone();
+                let page_sink = self.sink.clone();
                 builder = builder.with_native_context_menu_handler(move |controller, args| {
                     let admitted = super::page_open::filter_windows_context_menu(
                         &menu_permit,
@@ -1668,6 +1672,34 @@ impl EngineHost {
                                 );
                             }),
                         );
+                        if !crate::overlay_plan::is_glance_page(page_item.get()) {
+                            let entries = page_entries.borrow().clone();
+                            let owner = controller.clone();
+                            let (permit, presented) =
+                                (menu_permit.clone(), menu_presentation.clone());
+                            let (emit_permit, emit_sink, item) =
+                                (menu_permit.clone(), page_sink.clone(), page_item.clone());
+                            super::page_open::add_page_items(
+                                controller,
+                                args,
+                                &menu_navigation,
+                                &entries,
+                                Rc::new(move || {
+                                    super::page_open::windows_context_foreground(
+                                        &permit, &presented, &owner,
+                                    )
+                                }),
+                                Rc::new(move |command| {
+                                    emit_permit.emit(
+                                        &emit_sink,
+                                        EngineEvent::ShortcutPressed {
+                                            item: item.get(),
+                                            command,
+                                        },
+                                    );
+                                }),
+                            );
+                        }
                     }
                     admitted
                 });
