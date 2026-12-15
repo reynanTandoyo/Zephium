@@ -972,6 +972,66 @@ async fn graph_delta_sync_applies_changes_and_removals() {
 }
 
 #[tokio::test]
+async fn a_graph_holiday_series_lists_each_day_once_with_its_title() {
+    let rig = graph_rig().await;
+    let master = json!({"id": "AQMkSERIES1", "subject": "Heilige Drei Könige",
+        "type": "seriesMaster", "isAllDay": true,
+        "start": {"dateTime": "2012-01-06T00:00:00.0000000", "timeZone": "UTC"},
+        "end": {"dateTime": "2012-01-07T00:00:00.0000000", "timeZone": "UTC"},
+        "location": {"displayName": "Deutschland"},
+        "recurrence": {"pattern": {"type": "absoluteYearly", "interval": 1, "month": 1,
+                                   "dayOfMonth": 6},
+                       "range": {"type": "noEnd", "startDate": "2012-01-06"}}});
+    // Graph's delta sends an occurrence of a series with only its id, type, times and series.
+    let sparse = json!({"id": "AQMkOCC2027", "type": "occurrence",
+        "seriesMasterId": "AQMkSERIES1",
+        "start": {"dateTime": "2027-01-06T00:00:00.0000000", "timeZone": "UTC"},
+        "end": {"dateTime": "2027-01-07T00:00:00.0000000", "timeZone": "UTC"}});
+    rig.http.push(
+        200,
+        &json!({"value": [master, sparse], "@odata.deltaLink": delta_link("d1")}),
+    );
+    let report = rig.service.sync_all().await;
+    assert!(
+        report.outcomes.iter().all(|o| o.error.is_none()),
+        "{report:?}"
+    );
+    assert_eq!(
+        summaries(&rig, "2027-01-05T00:00:00Z", "2027-01-08T00:00:00Z"),
+        ["Heilige Drei Könige 2027-01-06"]
+    );
+    let found = rig
+        .service
+        .search("heilige", utc("2026-12-20T00:00:00Z"))
+        .expect("search");
+    assert_eq!(found.occurrences.len(), 1);
+    assert_eq!(found.occurrences[0].summary, "Heilige Drei Könige");
+    assert!(found.occurrences[0].all_day);
+    assert_eq!(found.occurrences[0].start, "2027-01-06");
+}
+
+#[tokio::test]
+async fn a_graph_occurrence_without_its_series_is_still_listed() {
+    let rig = graph_rig().await;
+    let sparse = json!({"id": "AQMkOCC2027", "type": "occurrence",
+        "seriesMasterId": "AQMkSERIES1",
+        "start": {"dateTime": "2027-01-06T00:00:00.0000000", "timeZone": "UTC"},
+        "end": {"dateTime": "2027-01-07T00:00:00.0000000", "timeZone": "UTC"}});
+    rig.http.push(
+        200,
+        &json!({"value": [sparse], "@odata.deltaLink": delta_link("d1")}),
+    );
+    let report = rig.service.sync_all().await;
+    assert!(
+        report.outcomes.iter().all(|o| o.error.is_none()),
+        "{report:?}"
+    );
+    let listed = summaries(&rig, "2027-01-05T00:00:00Z", "2027-01-08T00:00:00Z");
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert!(listed[0].ends_with("2027-01-06T00:00:00Z"), "{listed:?}");
+}
+
+#[tokio::test]
 async fn an_expired_graph_delta_link_falls_back_to_the_full_window() {
     let rig = graph_rig().await;
     rig.http.push(
