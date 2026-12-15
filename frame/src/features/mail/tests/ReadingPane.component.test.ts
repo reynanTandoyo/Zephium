@@ -136,12 +136,17 @@ test("remote images stay blocked until Load images, which fetches them through t
   await expect.element(page.getByText("Remote images are blocked.")).not.toBeInTheDocument();
 });
 
-test("images the backend left out are reported, and http images offer no load", async () => {
+test("images the backend left out are reported; http images are asked for as written", async () => {
   native.images.mockResolvedValue(ok([{ url: "https://a.example/a.png", data_url: PIXEL }]));
   await openWith({
     html: '<img src="https://a.example/a.png"><img src="https://b.example/b.png"><img src="http://c.example/c.png">',
   });
   await page.getByRole("button", { name: "Load images" }).click();
+  expect(native.images).toHaveBeenCalledExactlyOnceWith("acc-1", "INBOX", 1, [
+    "https://a.example/a.png",
+    "https://b.example/b.png",
+    "http://c.example/c.png",
+  ]);
   await expect.element(page.getByText(/Some images were left out/u)).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Load images" })).not.toBeInTheDocument();
   expect(frameDoc()).toContain(PIXEL);
@@ -170,16 +175,48 @@ test("with Always, a refused fetch (private window) is not retried in a loop and
 test("with Never, images are never fetched and there is no Load images button", async () => {
   await imagePolicy("never");
   await openWith({ html: '<img src="https://a.example/a.png">' });
-  await expect.element(page.getByText("Remote images are blocked.")).toBeVisible();
+  await expect
+    .element(page.getByText("Remote images are blocked: your settings say never to load them."))
+    .toBeVisible();
   await expect.element(page.getByRole("button", { name: "Load images" })).not.toBeInTheDocument();
   await vi.waitFor(() => expect(frame()?.shadowRoot).not.toBeNull());
   expect(frameDoc()).not.toContain("a.example");
   expect(native.images).not.toHaveBeenCalled();
 });
 
-test("a message with only http images has nothing to load", async () => {
+test("a message with only http images offers Load images and shows what came back", async () => {
+  native.images.mockResolvedValue(ok([{ url: "http://c.example/c.png", data_url: PIXEL }]));
   await openWith({ html: '<img src="http://c.example/c.png">' });
   await expect.element(page.getByText("Remote images are blocked.")).toBeVisible();
+  await page.getByRole("button", { name: "Load images" }).click();
+  expect(native.images).toHaveBeenCalledExactlyOnceWith("acc-1", "INBOX", 1, [
+    "http://c.example/c.png",
+  ]);
+  await vi.waitFor(() => expect(frameDoc()).toContain(PIXEL));
+  expect(frameDoc()).not.toMatch(/c\.example/u);
+});
+
+test("an image whose address cannot be loaded safely says so and offers no button", async () => {
+  await openWith({ html: '<img src="https://a.example/a b.png">' });
+  await expect
+    .element(page.getByText("Remote images are blocked: their addresses cannot be loaded safely."))
+    .toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Load images" })).not.toBeInTheDocument();
+  expect(native.images).not.toHaveBeenCalled();
+});
+
+test("an encrypted message says why its images stay blocked", async () => {
+  await openWith({
+    html: '<img src="https://a.example/a.png">',
+    security: { protocol: "openpgp", encrypted: true, signature: null, problem: null },
+  });
+  await expect
+    .element(
+      page.getByText(
+        "Remote images stay blocked in encrypted mail, so the sender cannot tell that you read it.",
+      ),
+    )
+    .toBeVisible();
   await expect.element(page.getByRole("button", { name: "Load images" })).not.toBeInTheDocument();
   expect(native.images).not.toHaveBeenCalled();
 });
