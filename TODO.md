@@ -18090,37 +18090,37 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): In build 31e61e5f0 (installed 09:13, not merged). Waiting for reynan to try down-then-right; log lines 'gestures: recognised ...' or 'gestures: none shape=...' show the result.
 
 ### T-971 · OAuth: log why a token request was offline
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-15T08:44+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: bug · area: mail
 - summary: Outlook sign-in (2026-12-15) failed with category=offline 3 s after the browser opened; a standalone probe with the same client, scopes and form got 200 with tokens. The log now names the send stage or the provider 5xx/429 status.
 - files: desktop/src/oauth.rs
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Built 31e61e5f0 (branch fix/gestures-oauth-log, not merged yet), installed 09:13. Outlook sign-in then succeeded (oauth sign_in ok, add_account ok) with no token_post failure lines; the earlier offline failures did not come back after the app restart. Logging stays for any next failure. Close after merge.
+- note (2026-12-15, reynan-claude): done — Outlook sign-in works after rebuild 31e61e5f0; token_post failure logging (stage+cause, no address) stays. cargo test -p zephium-desktop 818 pass.
 
 ### T-972 · Mail Load more adds only one message (pages by UID number, not by message count)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-15T20:57+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 3 · type: bug · area: mail
 - summary: reynan 2026-12-15: in the Outlook inbox, Load more adds about one mail per click. ImapSession::headers fetches the UID window top-49..top; Outlook UIDs are sparse, so a 50-UID window holds about one message. Planned fix: find the real UIDs with UID SEARCH over a widening window (x8, bounded rounds), take the newest 50, fetch those, next_before = lowest taken UID. Add tests for sparse UIDs.
 - files: crates/zephium-mail/src/imap.rs
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): PLAN: imap.rs ImapSession::headers: replace the fixed UID window (top-limit+1..top) with UID SEARCH UID low:top over a widening window (span = limit, then x8, at most 10 rounds or until low=1) to collect real UIDs; take the newest 'limit'; fetch_headers on uid_set(page) with page min/max as bounds; next_before = lowest taken UID when older ones remain (low>1 or more found), else None. Covers the first page too (Outlook showed only 4 conversations). Tests: sparse UIDs (gaps of 1000s) give a full page, dense mailbox unchanged, end of mailbox gives next_before None. Checks: cargo test -p zephium-mail, clippy.
+- note (2026-12-15, reynan-claude): done — Mail list pages by real UIDs (search window grows x8, then newest N). cargo test -p zephium-mail all pass (fake IMAP answers UID ranges); clippy clean. Live Win11 build af52db4bf: Outlook inbox first page 47 conversations (was 4), Load more -> 75.
 
 ### T-973 · Refuse adding a mail account whose address is already added
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-15T20:57+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: bug · area: mail
 - summary: 2026-12-15: reynan.henry.tandoyo@outlook.com was added twice (two sign-ins 6 s apart, two mail_add_account ok; mail_accounts positions 2 and 3; calendar added once). mail_add_account has no duplicate-address guard (case-insensitive). Also check why the form allowed a second sign-in after the first added the account.
 - files: desktop/src/mail.rs, frame/src/domain/account-setup/setup.svelte.ts
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): PLAN: (1) frame account-setup: when Mail is on and the typed address (case-insensitive) already belongs to a mail account, show 'This address is already added' and disable Sign in / Add, so no second sign-in starts. (2) native mail add_account: refuse a duplicate address with a new MailError::AlreadyAdded -> wire already_added; regenerate bindings via export_typescript_bindings; message mail_error_already_added in all 13 locales. Tests: desktop add refuses duplicate (mixed case), frame setup test blocks sign-in for a known address. Calendar-only add for the same address stays allowed.
+- note (2026-12-15, reynan-claude): done — Native AlreadyAdded guard + form message. cargo test -p zephium-mail/-p zephium-desktop pass, bindings regenerated, frame check + accounts component tests pass. Live: re-entering the Outlook address shows 'This address is already added.' and disables sign-in; other address not blocked.
 
 ### T-974 · reynan: remove the duplicate Outlook mail account in Settings > Accounts
 - status: open
@@ -18130,48 +18130,48 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): added
 
 ### T-975 · Translate: an English page can never be translated into another language
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-15T20:57+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: bug · area: modes
 - summary: reynan 2026-12-15: the target starts at the interface language (English); on an English page the bar shows the same_language notice ('already in English') with only Close and no 'Translate to' select, so German, French etc. cannot be chosen. Fix: keep the language select in the same_language notice (and other retryable notices), so choosing a language runs translatePage with it.
 - files: frame/src/features/translate/components/TranslateBar.svelte
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): PLAN: TranslateBar.svelte: show the 'Translate to' select also in the same_language notice (and nothing/failed/page_changed notices where a retry makes sense); choosing a language calls translatePage(tab, target, url). Test: component test renders the select in the same_language notice and a change starts a translation to that language. Checks: frame check, vitest component for features/translate.
+- note (2026-12-15, reynan-claude): done — Translate-to select shown in same-language/failed/page-changed notices. Component tests pass. Live: English NASA page -> German, log outcome=Translated segments=128.
 
 ### T-976 · Mail list: calmer text hierarchy (sender, softer subject, darker preview line)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-15T20:57+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: feature · area: mail
 - summary: reynan 2026-12-15: the mail list is white on white; wants the 3rd line (preview) darker. Design: sender white semibold, bold only when unread; subject ~85% text; preview a solid darker grey (~55%, not a translucent mix that brightens on the colourful backdrop), regular weight; date grey, accent colour when unread; read rows slightly dimmer; conversation child rows grey. Follow docs/fork-ui-rules.md; keep high-contrast mode unchanged.
 - files: frame/src/features/mail/components/MessageList.svelte
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): PLAN: MessageList.svelte styles only: .from weight 600 (700 unread); .subject colour mix ~85% text, weight 500 (600 unread); .snippet and .sub-snippet a solid grey (color-mix of text into the surface, not transparent) ~55%; .when muted, accent when unread; read rows slightly dimmer; high-contrast mode unchanged. No layout change (DEC-022). Checks: frame check, check:styles, mail component tests.
+- note (2026-12-15, reynan-claude): done — Calmer mail list hierarchy (DEC-101), DEC-055 weights kept, preview line 55% text. Mail component tests pass. Live: preview line visibly darker grey.
 
 ### T-977 · Calendar events: solid calendar-colour fill like Google Calendar
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-15T20:57+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: feature · area: calendar
 - summary: reynan 2026-12-15: event blocks look very dark (fill is 24% event colour mixed into the dark surface plus a 3px stripe). Design: solid fill in the calendar colour; text white or near-black picked from the colour's lightness (CSS relative colour, e.g. oklch(from var(--event-color) ...)); past events faded; out-of-office stripes and focus-time outline kept in full colour. Apply to TimeGrid (week/day), MonthGrid and the all-day row. Keep high-contrast mode readable.
 - files: frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/components/MonthGrid.svelte
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): PLAN: TimeGrid.svelte and MonthGrid.svelte: event background = var(--event-color) (solid), no 24% mix and no 3px stripe; text colour from the colour's lightness with CSS relative colour (oklch(from var(--event-color) ...) -> white or near-black); past events opacity ~0.6; out_of_office stripes use full and lighter colour; focus_time keeps inset outline; all-day row same. Checks: frame check, check:styles, calendar component tests; live look in week and month view.
+- note (2026-12-15, reynan-claude): done — Solid calendar colours with luminance-based text (inkFor), ended events faded (DEC-100). color.test.ts + calendar component tests (28 files/187) pass. Live: week/month views solid, readable text.
 
 ### T-978 · Site menu lists only extensions that are not pinned to the sidebar
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-15T20:57+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: feature · area: modes
 - summary: reynan 2026-12-15: the site popover's Extensions list repeats Bitwarden and NordVPN, which already sit pinned in the sidebar. Show only unpinned extensions there; when all are pinned, show just the 'Extensions >' row (pin, unpin and manage stay reachable there). Upstream component: keep the edit minimal and record it in the fork-change finding.
 - files: frame/src/features/extensions/components/ExtensionActions.svelte
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): PLAN: ExtensionActions.svelte: render rows only for extensions not pinned; keep the keyboard-shortcut path working for pinned ones (find the pinned sidebar button via data-pinned-extension instead of the hidden row; enabled check from the action). ManageExtensions ('Extensions >') stays as is for pin/unpin/manage; right-click on a pinned sidebar icon keeps Unpin. Upstream file: minimal edit, update the fork-change finding. Tests: component test hides pinned rows and the shortcut still invokes a pinned extension.
+- note (2026-12-15, reynan-claude): done — Site menu lists only unpinned extensions (DEC-099); shortcut falls back to pinned icon. ExtensionsSection tests pass. Live: site menu shows Manage extensions, no Bitwarden/NordVPN rows.
 
 ## Done
 
