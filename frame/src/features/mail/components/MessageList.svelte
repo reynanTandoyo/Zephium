@@ -716,9 +716,9 @@
   .from {
     flex: 1;
     overflow: hidden;
-    color: var(--color-text);
+    color: color-mix(in srgb, var(--color-text) 90%, var(--color-surface));
     font-size: var(--text-body);
-    font-weight: 550;
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -844,20 +844,22 @@
   .sub-from {
     flex: 1;
     overflow: hidden;
-    color: var(--color-text);
+    color: color-mix(in srgb, var(--color-text) 90%, var(--color-surface));
     font-size: var(--text-label);
-    font-weight: 500;
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .sub-row.unread .sub-from {
+    color: var(--color-text);
     font-weight: 700;
   }
 
   .sub-snippet {
     overflow: hidden;
-    color: var(--color-muted);
+    color: color-mix(in srgb, var(--color-text) 55%, var(--color-surface));
+    font-weight: 400;
     font-size: var(--text-caption);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -893,33 +895,51 @@
   }
 
   .when {
-    color: var(--color-faint);
+    color: var(--color-muted);
     font-size: var(--text-caption);
     white-space: nowrap;
   }
 
+  .unread .when {
+    color: var(--color-accent);
+  }
+
   .subject {
     overflow: hidden;
-    color: var(--color-text);
+    color: color-mix(in srgb, var(--color-text) 85%, var(--color-surface));
     font-size: var(--text-label);
-    font-weight: 450;
+    font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .unread .from,
-  .unread .subject {
+  .unread .from {
     color: var(--color-text);
     font-weight: 700;
+  }
+
+  .unread .subject {
+    color: var(--color-text);
+    font-weight: 600;
   }
 
   .snippet {
     flex: 1;
     overflow: hidden;
-    color: var(--color-muted);
+    color: color-mix(in srgb, var(--color-text) 55%, var(--color-surface));
+    font-weight: 400;
     font-size: var(--text-label);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  :global(:root[data-contrast="true"]) .from,
+  :global(:root[data-contrast="true"]) .subject,
+  :global(:root[data-contrast="true"]) .snippet,
+  :global(:root[data-contrast="true"]) .sub-from,
+  :global(:root[data-contrast="true"]) .sub-snippet,
+  :global(:root[data-contrast="true"]) .when {
+    color: var(--color-text);
   }
 
   .icon {
