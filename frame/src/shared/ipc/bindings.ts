@@ -3039,7 +3039,9 @@ export type MailErrorV1 = "invalid_input" | "not_found" | "offline" | "timeout" 
 /**  GnuPG is not installed (T-712). */
 "crypto_unavailable" |
 /**  GnuPG refused, failed or was cancelled (T-712). */
-"crypto_failed";
+"crypto_failed" |
+/**  An account with this address exists already (T-973). */
+"already_added";
 
 export type MailFlagV1 = "seen" | "flagged" | "deleted";
 

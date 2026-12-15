@@ -4257,6 +4257,7 @@
   "mail_error_missing_key": "İmzalamak veya şifrelemek için gereken bir anahtar eksik.",
   "mail_error_crypto_unavailable": "Bu bilgisayarda GnuPG yüklü değil.",
   "mail_error_crypto_failed": "GnuPG iletiyi imzalayamadı veya şifreleyemedi.",
+  "mail_error_already_added": "Bu adres zaten eklenmiş.",
   "mail_crypto_none": "Korumasız",
   "mail_crypto_openpgp": "OpenPGP",
   "mail_crypto_smime": "S/MIME",

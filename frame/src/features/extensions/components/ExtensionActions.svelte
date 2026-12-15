@@ -19,6 +19,11 @@
   let actions = $derived(extensions.activeActions(profileId, tabId));
   let shortcut = $derived(extensions.actionShortcut(profileId, tabId));
   let actionRoot = $state<HTMLDivElement>();
+  // Fork (T-978): pinned extensions already have their button in the sidebar,
+  // so the menu lists only the ones that are not pinned. No whitespace is left
+  // inside the group, so `.actions:empty` still hides it when no rows remain.
+  const isPinned = (installId: string) => webext.byInstall(installId)?.pinned ?? false;
+  let rows = $derived(actions.filter((action) => !isPinned(action.runtime.install_id)));
 
   // The menu holding the rows closes when one is chosen, so a popup hangs
   // from the extension's pinned button when it has one, else from the
@@ -81,10 +86,18 @@
         candidate.revision === request.action_revision,
     );
     if (action === undefined || !action.enabled) return;
-    const button = [
-      ...root.querySelectorAll<HTMLButtonElement>("button[data-extension-install]"),
-    ].find((candidate) => candidate.dataset.extensionInstall === request.runtime.install_id);
-    if (button === undefined || button.disabled) return;
+    const installId = request.runtime.install_id;
+    // Fork (T-978): a pinned extension has no row here; its sidebar button
+    // anchors the popup (the group itself when that button is not drawn), and
+    // the action's own state stands for the row's disabled check.
+    const pinned = isPinned(installId);
+    const button = pinned
+      ? (document.querySelector<HTMLElement>(`[data-pinned-extension="${installId}"]`) ?? root)
+      : [...root.querySelectorAll<HTMLButtonElement>("button[data-extension-install]")].find(
+          (candidate) => candidate.dataset.extensionInstall === installId,
+        );
+    if (button === undefined) return;
+    if (pinned ? extensions.isInvoking(installId) : (button as HTMLButtonElement).disabled) return;
     if (!extensions.consumeActionShortcut(request.projection_revision)) return;
     void extensions.invoke(profileId, tabId, action, anchor(button));
   });
@@ -103,7 +116,7 @@
   aria-label={m.webext_page_title()}
   data-zephium-extension-actions
 >
-  {#each actions as action (action.runtime.install_id)}
+  {#each rows as action (action.runtime.install_id)}
     {@const installed = webext.byInstall(action.runtime.install_id)}
     {@const name = action.label || installed?.name || m.webext_action()}
     {@const pinned = installed?.pinned ?? false}

@@ -40,6 +40,7 @@
     eventWhen,
     hourLabel,
     kindText,
+    inkFor,
     safeColor,
     timeLabel,
     titleWithKind,
@@ -492,6 +493,7 @@
           <button
             type="button"
             class="chip"
+            data-past={event.end <= now || undefined}
             data-selected={selected === event.id || undefined}
             data-movable={canMove(event) || undefined}
             data-dragging={bannerMoving?.id === event.id || undefined}
@@ -503,6 +505,7 @@
             style:grid-column="{segment.column + 1} / span {segment.span}"
             style:grid-row={segment.lane + 1}
             style:--event-color={safeColor(event.occurrence.color)}
+            style:--event-ink-auto={inkFor(event.occurrence.color)}
             aria-label={label(event)}
             use:contextMenuTrigger={(e) => oncontext?.({ kind: "event", event }, e)}
             onpointerdown={(pointer) => bannerDown(pointer, event)}
@@ -672,6 +675,7 @@
                 type="button"
                 class="event"
                 data-kind={event.occurrence.kind ?? undefined}
+                data-past={event.end <= now || undefined}
                 data-selected={selected === event.id || undefined}
                 data-dragging={dragged || undefined}
                 data-movable={canMove(event) || undefined}
@@ -682,6 +686,7 @@
                 style:inset-inline-start="{(segment.column / segment.columns) * 100}%"
                 style:inline-size="{(1 / segment.columns) * 100}%"
                 style:--event-color={safeColor(event.occurrence.color)}
+                style:--event-ink-auto={inkFor(event.occurrence.color)}
                 style:transform={dragged ? `translate(${moving!.x}px, ${moving!.y}px)` : undefined}
                 aria-label={label(event)}
                 use:contextMenuTrigger={(e) => oncontext?.({ kind: "event", event }, e)}
@@ -788,16 +793,23 @@
     border-inline-start: 1px solid var(--color-border);
   }
 
+  /* Solid calendar colour (like Google Calendar): the text is near-white on dark
+     colours and near-black on light ones (inkFor, from the colour's luminance). */
+  .chip,
+  .event {
+    --event-ink: var(--event-ink-auto, var(--color-text));
+  }
+
   .chip {
     z-index: 1;
     overflow: hidden;
     margin-inline: 2px;
     padding: 0 8px;
     border: 0;
-    border-inline-start: 3px solid var(--event-color);
+    border-inline-start: 3px solid transparent;
     border-radius: var(--radius-inset);
-    background: color-mix(in srgb, var(--event-color) 24%, var(--color-surface));
-    color: var(--color-text);
+    background: var(--event-color);
+    color: var(--event-ink);
     font: inherit;
     font-size: var(--text-caption);
     line-height: 22px;
@@ -932,16 +944,22 @@
     box-sizing: border-box;
     padding: 2px 6px;
     border: 0;
-    border-inline-start: 3px solid var(--event-color);
+    border-inline-start: 3px solid transparent;
     border-radius: var(--radius-inset);
-    background: color-mix(in srgb, var(--event-color) 24%, var(--color-surface));
+    background: var(--event-color);
     box-shadow: 0 0 0 1px var(--color-surface);
-    color: var(--color-text);
+    color: var(--event-ink);
     font: inherit;
     font-size: var(--text-caption);
     text-align: start;
     cursor: pointer;
     touch-action: none;
+  }
+
+  /* Fork (T-977): an event that has ended fades, as in Google Calendar. */
+  .event[data-past]:not([data-selected], [data-dragging]),
+  .chip[data-past]:not([data-selected], [data-dragging]) {
+    opacity: 0.6;
   }
 
   .event[data-movable] {
@@ -955,16 +973,19 @@
     cursor: grabbing;
   }
 
-  /* Away: stripes; focus time: an inner line in the calendar's colour (T-721). */
+  /* Away: stripes between the full colour and a lighter mix of it; focus time: a
+     light fill with an inner line in the calendar's colour (T-721). */
   .event[data-kind="out_of_office"] {
     background: repeating-linear-gradient(
       135deg,
-      color-mix(in srgb, var(--event-color) 24%, var(--color-surface)) 0 6px,
-      color-mix(in srgb, var(--event-color) 10%, var(--color-surface)) 6px 12px
+      var(--event-color) 0 6px,
+      color-mix(in srgb, var(--event-color) 60%, var(--color-surface)) 6px 12px
     );
   }
 
   .event[data-kind="focus_time"] {
+    --event-ink: var(--color-text);
+
     background: color-mix(in srgb, var(--event-color) 12%, var(--color-surface));
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--event-color) 55%, transparent);
   }
@@ -981,6 +1002,8 @@
      The all-day one sits at the top of its day column, sticky while the hours
      scroll, so no banner row has to appear and nothing below it moves. */
   .placeholder {
+    --event-ink: var(--color-text);
+
     z-index: 2;
     box-sizing: border-box;
     overflow: hidden;
@@ -1061,22 +1084,24 @@
   }
 
   .time {
-    color: var(--color-muted);
+    color: color-mix(in srgb, var(--event-ink) 80%, transparent);
   }
 
   .placeholder .title {
     min-inline-size: 0;
   }
 
+  /* The ring sits just outside a solid fill, in the text colour, so it stays visible on any calendar colour. */
   .event[data-selected],
   .chip[data-selected] {
-    outline: 2px solid var(--color-ring);
-    outline-offset: 0;
+    outline: 2px solid var(--color-text);
+    outline-offset: 1px;
   }
 
   .event:focus-visible,
   .chip:focus-visible {
-    outline: 2px solid var(--color-ring);
+    outline: 2px solid var(--color-text);
+    outline-offset: 1px;
   }
 
   .drop {

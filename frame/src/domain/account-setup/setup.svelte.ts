@@ -58,6 +58,12 @@ export type SetupOptions = {
   mail?: boolean;
   calendar?: boolean;
   lock?: boolean;
+  /**
+   * The addresses of the mail accounts that exist already, read when asked so
+   * it follows the caller's list. A mailbox with one of these addresses is not
+   * added twice (T-973).
+   */
+  known?: () => readonly string[];
 };
 
 type EndpointForm = { host: string; port: string; security: MailSecurityV1 };
@@ -162,6 +168,7 @@ export class AccountSetup {
   auto = $state.raw<AddedAccounts | null>(null);
   /** Set when the signed-in provider address does not match the typed address. */
   identityMismatch = $state.raw<{ typed: string; signedIn: string } | null>(null);
+  private readonly known: () => readonly string[];
   private generation = 0;
   private lifetime = new AbortController();
 
@@ -169,6 +176,7 @@ export class AccountSetup {
     this.colour = SEED_COLOURS[seedColour % SEED_COLOURS.length]!;
     this.focus = options.focus ?? "mail";
     this.locked = options.lock === true;
+    this.known = options.known ?? (() => []);
     this.wantMail = options.mail ?? true;
     this.wantCalendar = options.calendar ?? true;
     if (options.email) this.email = options.email;
@@ -285,6 +293,17 @@ export class AccountSetup {
   get busy() {
     return this.phase !== "form";
   }
+  /**
+   * The mailbox being added has the typed address of a mail account that
+   * exists already (ignoring case): nothing is started, the form says so
+   * (T-973). A calendar-only setup is not a mailbox and is never refused.
+   */
+  get alreadyAdded() {
+    if (!this.mailOn) return false;
+    const typed = this.email.trim().toLowerCase();
+    if (typed.length === 0) return false;
+    return this.known().some((address) => address.trim().toLowerCase() === typed);
+  }
   get emailValid() {
     return isEmailAddress(this.email.trim());
   }
@@ -296,7 +315,7 @@ export class AccountSetup {
     return this.test !== null && this.test.imap === null && this.test.smtp === null;
   }
   get canDetect() {
-    return this.emailValid && !this.busy;
+    return this.emailValid && !this.alreadyAdded && !this.busy;
   }
   /** There is something to sign in with: a typed password or a finished sign-in. */
   get credentialReady() {
@@ -306,13 +325,19 @@ export class AccountSetup {
     return (
       this.oauthProvider !== null &&
       (this.emailValid || !this.mailOn) &&
+      !this.alreadyAdded &&
       (this.usesBuiltIn || this.clientId.trim().length > 0) &&
       !this.busy
     );
   }
   get canTest() {
     return (
-      this.mailOn && this.emailValid && this.credentialReady && this.serversReady && !this.busy
+      this.mailOn &&
+      this.emailValid &&
+      !this.alreadyAdded &&
+      this.credentialReady &&
+      this.serversReady &&
+      !this.busy
     );
   }
   get canAdd() {

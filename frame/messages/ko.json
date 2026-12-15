@@ -4257,6 +4257,7 @@
   "mail_error_missing_key": "서명 또는 암호화에 필요한 키가 없습니다.",
   "mail_error_crypto_unavailable": "이 컴퓨터에 GnuPG가 설치되어 있지 않습니다.",
   "mail_error_crypto_failed": "GnuPG가 메시지에 서명하거나 암호화하지 못했습니다.",
+  "mail_error_already_added": "이 주소는 이미 추가되어 있습니다.",
   "mail_crypto_none": "보호 안 함",
   "mail_crypto_openpgp": "OpenPGP",
   "mail_crypto_smime": "S/MIME",

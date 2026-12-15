@@ -86,3 +86,44 @@ test("a partial translation says so", async () => {
   await expect.element(screen.getByText("Translated to English")).toBeVisible();
   await expect.element(screen.getByText("Some text could not be translated.")).toBeVisible();
 });
+
+const sameLanguage = {
+  tab: "t1",
+  outcome: "same_language",
+  source_lang: "en",
+  target_lang: "en",
+  segments: 0,
+  partial: false,
+};
+
+test("the same-language notice offers the target language, and choosing one translates to it", async () => {
+  mocks.pageTranslateRun.mockResolvedValueOnce(sameLanguage);
+  const screen = await render(TranslateBar);
+  await translatePage("t1", "en", "https://a.test/");
+  await expect.element(screen.getByText("This page is already in English.")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Close" })).toBeVisible();
+
+  mocks.pageTranslateRun.mockResolvedValueOnce({
+    tab: "t1",
+    outcome: "translated",
+    source_lang: "en",
+    target_lang: "de",
+    segments: 3,
+    partial: false,
+  });
+  await screen.getByRole("button", { name: "Translate to", exact: true }).click();
+  await screen.getByRole("option", { name: "German" }).click();
+  expect(mocks.pageTranslateRun).toHaveBeenLastCalledWith("t1", "de");
+  await expect.element(screen.getByText("Translated from English")).toBeVisible();
+});
+
+test("a notice no other language can resolve has no language select", async () => {
+  mocks.pageTranslateRun.mockResolvedValueOnce({
+    ...sameLanguage,
+    outcome: "nothing_to_translate",
+  });
+  const screen = await render(TranslateBar);
+  await translatePage("t1", "en", "https://a.test/");
+  await expect.element(screen.getByRole("button", { name: "Close" })).toBeVisible();
+  expect(screen.container.querySelector(".language")).toBeNull();
+});

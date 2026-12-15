@@ -23,6 +23,7 @@
     dayOfMonth,
     dayTitle,
     eventWhen,
+    inkFor,
     safeColor,
     timeLabel,
     titleWithKind,
@@ -190,6 +191,7 @@
             type="button"
             class="bar"
             data-kind={event.occurrence.kind ?? undefined}
+            data-past={event.end <= now || undefined}
             data-selected={selected === event.id || undefined}
             data-timed={!event.allDay || undefined}
             data-dragging={dragged || undefined}
@@ -198,6 +200,7 @@
             style:grid-column="{segment.column + 1} / span {segment.span}"
             style:grid-row={segment.lane + 2}
             style:--event-color={safeColor(event.occurrence.color)}
+            style:--event-ink-auto={inkFor(event.occurrence.color)}
             style:transform={dragged ? `translate(${moving!.x}px, ${moving!.y}px)` : undefined}
             aria-label="{titleWithKind(
               event.occurrence.summary || m.calendar_untitled(),
@@ -323,16 +326,26 @@
     cursor: pointer;
   }
 
+  /* Fork (T-977): an event that has ended fades, as in Google Calendar. */
+  .bar[data-past]:not([data-selected], [data-dragging]) {
+    opacity: 0.6;
+  }
+
+  /* Solid calendar colour (like Google Calendar): the text is near-white on dark
+     colours and near-black on light ones (inkFor, from the colour's luminance). */
   .bar {
+    --ink-auto: var(--event-ink-auto, var(--color-text));
+    --event-ink: var(--ink-auto);
+
     z-index: 1;
     overflow: hidden;
     margin: 0 2px 2px;
     padding: 0 6px;
     border: 0;
-    border-inline-start: 3px solid var(--event-color);
+    border-inline-start: 3px solid transparent;
     border-radius: var(--radius-inset);
-    background: color-mix(in srgb, var(--event-color) 24%, var(--color-surface));
-    color: var(--color-text);
+    background: var(--event-color);
+    color: var(--event-ink);
     font: inherit;
     font-size: var(--text-caption);
     line-height: 18px;
@@ -343,7 +356,10 @@
     touch-action: none;
   }
 
+  /* Timed events are a dot and plain text on the day, not a filled bar. */
   .bar[data-timed] {
+    --event-ink: var(--color-text);
+
     background: transparent;
     border-inline-start-color: transparent;
   }
@@ -361,7 +377,7 @@
 
   .time {
     margin-inline-end: 4px;
-    color: var(--color-muted);
+    color: color-mix(in srgb, var(--event-ink) 80%, transparent);
   }
 
   .bar[data-continues-before] {
@@ -379,29 +395,39 @@
   .bar[data-dragging] {
     z-index: 3;
     pointer-events: none;
-    background: var(--color-card);
     box-shadow: var(--shadow-card);
   }
 
-  /* Away: stripes; focus time: an inner line in the calendar's colour (T-721). */
+  .bar[data-timed][data-dragging] {
+    background: var(--color-card);
+  }
+
+  /* Away: stripes between the full colour and a lighter mix of it; focus time: a
+     light fill with an inner line in the calendar's colour (T-721). */
   .bar[data-kind="out_of_office"] {
+    --event-ink: var(--ink-auto);
+
     background: repeating-linear-gradient(
       135deg,
-      color-mix(in srgb, var(--event-color) 24%, var(--color-surface)) 0 6px,
-      color-mix(in srgb, var(--event-color) 10%, var(--color-surface)) 6px 12px
+      var(--event-color) 0 6px,
+      color-mix(in srgb, var(--event-color) 60%, var(--color-surface)) 6px 12px
     );
   }
 
   .bar[data-kind="focus_time"] {
+    --event-ink: var(--color-text);
+
     background: color-mix(in srgb, var(--event-color) 12%, var(--color-surface));
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--event-color) 55%, transparent);
   }
 
-  .bar[data-selected] {
-    outline: 2px solid var(--color-ring);
+  /* The ring sits just outside a solid fill, in the text colour, so it stays visible on any calendar colour. */
+  .bar[data-selected],
+  .bar:focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: 1px;
   }
 
-  .bar:focus-visible,
   .more:focus-visible {
     outline: 2px solid var(--color-ring);
   }

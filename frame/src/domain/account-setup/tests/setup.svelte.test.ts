@@ -613,3 +613,80 @@ test("missing account_email does not auto-add and password setup never auto-adds
   expect(host.add).not.toHaveBeenCalled();
   expect(pw.auto).toBeNull();
 });
+
+test("a known address, in any case, blocks detecting, signing in, testing and adding, and says so", async () => {
+  const known = ["Me@Example.com"];
+  const setup = new AccountSetup(0, { known: () => known });
+  setup.email = "  me@example.COM ";
+  setup.password = "secret";
+  setup.imap = { host: "imap.example.com", port: "993", security: "tls" };
+  setup.smtp = { host: "smtp.example.com", port: "465", security: "tls" };
+  expect(setup.alreadyAdded).toBe(true);
+  expect(setup.canDetect).toBe(false);
+  expect(setup.canTest).toBe(false);
+  expect(setup.canAdd).toBe(false);
+  await setup.detect();
+  await setup.runTest();
+  expect(await setup.add()).toBeNull();
+  expect(host.auto).not.toHaveBeenCalled();
+  expect(host.test).not.toHaveBeenCalled();
+  expect(host.add).not.toHaveBeenCalled();
+
+  const oauth = new AccountSetup(0, { focus: "mail", calendar: false, known: () => known });
+  oauth.chooseProvider("google");
+  oauth.clientId = "id";
+  oauth.email = "ME@example.com";
+  expect(oauth.alreadyAdded).toBe(true);
+  expect(oauth.canSignIn).toBe(false);
+  await oauth.signIn();
+  expect(host.signIn).not.toHaveBeenCalled();
+});
+
+test("a tested form is blocked when its address turns out to be known", async () => {
+  const known: string[] = [];
+  host.auto.mockReturnValue(found());
+  host.test.mockReturnValue(ok({ imap: null, smtp: null }));
+  const setup = new AccountSetup(0, { known: () => known });
+  setup.email = "me@example.com";
+  setup.password = "secret";
+  await setup.detect();
+  await setup.runTest();
+  expect(setup.alreadyAdded).toBe(false);
+  expect(setup.canAdd).toBe(true);
+  known.push("me@example.com");
+  expect(setup.alreadyAdded).toBe(true);
+  expect(setup.canAdd).toBe(false);
+  expect(await setup.add()).toBeNull();
+  expect(host.add).not.toHaveBeenCalled();
+});
+
+test("another address is not blocked by the known ones", async () => {
+  host.auto.mockReturnValue(found());
+  const setup = new AccountSetup(0, { known: () => ["someone.else@example.com"] });
+  setup.email = "me@example.com";
+  setup.password = "secret";
+  expect(setup.alreadyAdded).toBe(false);
+  expect(setup.canDetect).toBe(true);
+  await setup.detect();
+  expect(host.auto).toHaveBeenCalledWith("me@example.com");
+  expect(setup.canTest).toBe(true);
+
+  const oauth = new AccountSetup(0, { known: () => ["someone.else@example.com"] });
+  oauth.chooseProvider("google");
+  oauth.clientId = "id";
+  oauth.email = "me@example.com";
+  expect(oauth.canSignIn).toBe(true);
+});
+
+test("a calendar-only setup is not blocked by a known mail address", () => {
+  const setup = new AccountSetup(0, {
+    focus: "calendar",
+    mail: false,
+    email: "me@example.com",
+    known: () => ["me@example.com"],
+  });
+  setup.clientId = "id.apps.googleusercontent.com";
+  expect(setup.mailOn).toBe(false);
+  expect(setup.alreadyAdded).toBe(false);
+  expect(setup.canSignIn).toBe(true);
+});

@@ -63,6 +63,9 @@ pub enum MailError {
     /// GnuPG refused, failed or was cancelled while signing or encrypting.
     #[error("crypto failed")]
     CryptoFailed,
+    /// An account with this address exists already (T-973).
+    #[error("already added")]
+    AlreadyAdded,
 }
 
 impl From<&async_imap::error::Error> for MailError {

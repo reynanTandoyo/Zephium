@@ -69,6 +69,11 @@
     void translatePage(tab, target, url);
   }
 
+  // The notices another language can resolve: a page already in the target
+  // (the target starts as the interface language), or a pass that did not land.
+  const retargetable = (outcome: string) =>
+    outcome === "same_language" || outcome === "failed" || outcome === "page_changed";
+
   const settingsFix = (outcome: string) => outcome === "no_model" || outcome === "model_error";
 </script>
 
@@ -87,6 +92,17 @@
       <button type="button" class="action" onclick={() => void closeTranslate(tab)}
         >{m.translate_close()}</button
       >
+      {#if retargetable(view.outcome)}
+        <div class="language">
+          <Select
+            label={m.translate_language()}
+            {options}
+            value={view.target}
+            placement="below"
+            onchange={retarget}
+          />
+        </div>
+      {/if}
     {:else}
       <span class="text">
         <span class="title"

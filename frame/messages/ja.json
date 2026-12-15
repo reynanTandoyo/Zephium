@@ -4257,6 +4257,7 @@
   "mail_error_missing_key": "署名または暗号化に必要な鍵がありません。",
   "mail_error_crypto_unavailable": "このコンピューターに GnuPG がインストールされていません。",
   "mail_error_crypto_failed": "GnuPG がメッセージに署名または暗号化できませんでした。",
+  "mail_error_already_added": "このアドレスはすでに追加されています。",
   "mail_crypto_none": "保護なし",
   "mail_crypto_openpgp": "OpenPGP",
   "mail_crypto_smime": "S/MIME",
