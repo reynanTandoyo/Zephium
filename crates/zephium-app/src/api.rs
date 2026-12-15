@@ -268,6 +268,8 @@ pub enum TabAction {
     CloseOthers,
     /// Closes the open tabs listed after this one.
     CloseBelow,
+    /// Fork (T-983): puts a background tab to sleep now, as the sleep timer would later.
+    Sleep,
 }
 
 /// Space mutations from chrome, menus and keys. The shell checks each

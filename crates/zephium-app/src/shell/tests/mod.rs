@@ -2878,3 +2878,5 @@ mod extension_popouts;
 mod privacy_fork;
 // Fork (T-949): tab groups.
 mod tab_groups;
+// Fork (T-983): put a tab to sleep from its menu.
+mod sleep_now;
