@@ -18431,9 +18431,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1028-claude): done — Added mail_images_unfetchable, mail_images_never and mail_images_encrypted after mail_images_shown in all 13 locale files (3 lines each, no other change); commit 4ec162658; verify deferred to phase run test (TEST).
 
 ### T-1029 · Mail reading pane: say why images cannot be loaded
-- status: claimed
+- status: done
 - owner: phase-T-1029-antigravity
-- claimed: 2026-12-16T00:08+01:00
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-981
 - why: FND-196: ReadingPane.svelte imageNotice (lines ~374-381) returns 'blocked' whenever nothing was fetched, and canLoadImages (lines ~382-388) hides the button when remoteUrls is empty, so the person sees 'Remote images are blocked.' with no way forward and no reason.
@@ -18454,7 +18453,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. If the m.mail_images_* functions are missing, run `pnpm --dir frame run i18n` first (the messages come from sibling task c).
 - accept: Ask policy with fetchable images: 'Remote images are blocked.' + Load images (http images included, asked for as written). Only unsafe addresses: unfetchable text, no button, no fetch. Never: settings text, no button. Encrypted: encrypted text, no button. Partial/shown/failed unchanged; the notice keeps its place (ReadingPaneConversation test still passes).
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/ReadingPane.component.test.ts src/features/mail/tests/ReadingPaneConversation.component.test.ts; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/features/mail/components/ReadingPane.svelte src/features/mail/tests/ReadingPane.component.test.ts; pnpm --dir frame exec prettier --check src/features/mail/components/ReadingPane.svelte src/features/mail/tests/ReadingPane.component.test.ts
+- commit: b20d10255
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-16, phase-T-1029-antigravity): forced done without verify
+- note (2026-12-16, phase-T-1029-antigravity): done — Updated ReadingPane.svelte imageNotice and notice markup for encrypted, never, and unfetchable image-blocking reasons, and updated/added component tests in ReadingPane.component.test.ts; eslint and prettier passed; verify deferred to phase run test (TEST)
 
 ### T-1030 · Live check: http mail images load on the installed Zephium Custom
 - status: open
@@ -18661,8 +18664,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1041-claude): done — Added tab_sleep_now and tab_selection_sleep to all 13 locale files (en after tab_selection_unmute; the other 12 before pref_performance_after_option_0 because they lack the tab_selection block). Merged fix/batch25 (merge c45979215, no conflicts): the extra files in the scope check come only from that merge; my own commit 183b2dac5 touches only the 13 locale files. Both the T-1028 mail keys and these keys are present in all 13 files and JSON parses; verify deferred to phase run test (TEST); i18n generation not run here.
 
 ### T-1042 · Tab menu: 'Put tab to sleep' item with a frame-side availability check
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1042-claude
+- claimed: 2026-12-16T00:09+01:00
+- session: 841bc661-c14b-4fe7-a90b-ce6f0ffe4063
 - priority: P2 · difficulty: 1 · type: feature · area: frame
 - milestone: T-983
 - why: The frame menu is TabMenu.svelte + lib/tab-menu.ts (`tabMenuEntries`), and the click goes through the default `commands.tabMenuRun(activeId, action, activeCapture)` path (desktop child @b). Availability is a projection of state the frame already has (TabView: availability, audio, capture, loading, content, url; split group; keep-alive from `tabs.tabMenuContext`), so no new IPC field: the shell checks again (@a). Fork-only helper file keeps upstream edits small.
@@ -18735,8 +18740,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1044-claude): done — Added frame/src/features/screenshot/lib/markup-history.ts (MarkupHistory, MAX_MARKUP_SHAPES=500, emptyHistory, pushShape, undoShape, redoShape, canUndo, canRedo; pure, never mutates, same object when nothing to undo/redo) and tests/markup-history.test.ts (redo order, push clears redo, same-object on empty, frozen inputs, 505-push cap keeps newest 500); ScreenshotOverlay.svelte not changed. Verify deferred to phase run test (TEST); the todo verify step (whole-project svelte-check) failed with 560 errors from missing generated i18n modules, none in the touched files.
 
 ### T-1045 · Messages: Redo, colour names and translated screenshot toolbar labels (13 locales)
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1045-claude
+- claimed: 2026-12-16T00:09+01:00
+- session: 45a9ad2f-2bcd-4ebc-83e5-1b2179f21a22
 - priority: P2 · difficulty: 1 · type: chore · area: frame
 - milestone: T-984
 - why: Icon-only buttons need translated labels/tooltips. Today the colour dots use the raw token name as aria-label ('danger', 'ink') and every screenshot_* toolbar key is English in all 13 catalogs. The canvas draws fixed colours (markup-model.ts fallbacks: #dc2626 red, #2563eb blue, #d97706 orange, #16a34a green, #111827 black, because the --danger/--accent/... variables it reads do not exist), so the names are colour names.
@@ -18869,8 +18876,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-997-antigravity): done — Added host/page_menu.rs (admitted_entries, set_page_menu, PlannedRow, plan_page_menu, SHORTCUT_SEPARATOR, windows_label, 7 unit tests), EngineHost.page_menu field/init in host/mod.rs and host/dispatch.rs, and WebviewEngine::set_page_menu in lib.rs. Verify deferred to phase run test (TEST).
 
 ### T-998 · Page menu Windows: add the page items to the WebView2 right-click menu
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-998-antigravity
+- claimed: 2026-12-16T00:12+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: engine
 - milestone: T-985
 - why: The WebView2 menu is filtered in page_open.rs:325-377 (filter_windows_context_menu, allowlist windows_menu_item_allowed 379-415) and extended in construction.rs:1626-1674 (Open in Glance). A chosen item travels exactly like a page shortcut: EngineEvent::ShortcutPressed { item, command } (core ports/engine.rs:2174), which desktop/src/lib.rs:8184-8196 routes to execute_command, including mini windows via mini::route_page_key.
