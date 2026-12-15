@@ -17,7 +17,6 @@ mod caption_keys;
 mod card_geometry;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 mod data_kinds;
-#[cfg(all(target_os = "macos", feature = "native-agentic-work-resource-probe"))]
 mod diagnostics;
 mod erasure;
 #[cfg(any(target_os = "windows", test))]
@@ -67,6 +66,8 @@ pub use platform::windows::{gesture_pointer_moved, record_gesture_button, set_ge
 // Fork (T-812): where the PDF observer's facts go.
 #[cfg(target_os = "windows")]
 pub use platform::windows::set_pdf_diagnostics;
+// Fork (T-995): where the engine's closed facts go on every platform.
+pub use diagnostics::set_engine_diagnostics;
 // Fork (T-948): what a Glance page reports when Escape is pressed in it.
 #[cfg(target_os = "windows")]
 pub use platform::windows::GLANCE_ESCAPE;
