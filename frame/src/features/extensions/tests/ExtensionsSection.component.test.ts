@@ -165,11 +165,75 @@ test("a row pins its extension to the address field, up to three", async () => {
   native.actions = [action("a"), action("b"), action("c"), action("d")];
   native.pinned = ["b", "c", "d"];
   const screen = await render(ExtensionsSection);
+  // The three pinned ones are in the sidebar, so only "a" is left to pin, and the sidebar is full.
   await expect.element(screen.getByRole("button", { name: "Pin to sidebar" })).toBeDisabled();
-  const unpin = screen.getByRole("button", { name: "Unpin from sidebar" }).first();
-  await expect.element(unpin).toHaveAttribute("aria-pressed", "true");
-  await unpin.click();
-  expect(native.setPinned).toHaveBeenCalledExactlyOnceWith("ext-b", false);
+  expect(screen.container.querySelectorAll("button.pin")).toHaveLength(1);
+
+  native.pinned = ["b", "c"];
+  const room = await render(ExtensionsSection);
+  const pin = room.getByRole("button", { name: "Pin to sidebar" }).first();
+  await expect.element(pin).toBeEnabled();
+  await pin.click();
+  expect(native.setPinned).toHaveBeenCalledExactlyOnceWith("ext-a", true);
+});
+
+test("pinned extensions have no row in the menu, the others do", async () => {
+  native.actions = [action("a"), action("b"), action("c")];
+  native.pinned = ["b"];
+  const screen = await render(ExtensionsSection);
+  const rows = [...screen.container.querySelectorAll("button[data-extension-install]")];
+  expect(rows.map((row) => row.getAttribute("data-extension-install"))).toEqual(["a", "c"]);
+});
+
+test("with every extension pinned the group of rows is empty and hidden", async () => {
+  native.actions = [action("a"), action("b")];
+  native.pinned = ["a", "b"];
+  const screen = await render(ExtensionsSection);
+  const group = screen.container.querySelector<HTMLElement>("[data-zephium-extension-actions]")!;
+  expect(group.matches(":empty")).toBe(true);
+  expect(getComputedStyle(group).display).toBe("none");
+  await expect.element(screen.getByRole("button", { name: "Manage extensions" })).toBeVisible();
+});
+
+test("a pinned extension's key still opens it, from its sidebar button", async () => {
+  native.actions = [action("a")];
+  native.pinned = ["a"];
+  native.shortcut = {
+    runtime: { install_id: "a", generation: "g" },
+    action_revision: "r1",
+    projection_revision: "p1",
+  };
+  const sidebar = document.createElement("button");
+  sidebar.dataset.pinnedExtension = "a";
+  document.body.append(sidebar);
+  try {
+    const screen = await render(ExtensionsSection);
+    expect(screen.container.querySelector("button[data-extension-install]")).toBeNull();
+    await expect.poll(() => native.invoke.mock.calls.length).toBe(1);
+    expect(native.consume).toHaveBeenCalledWith("p1");
+    expect(native.invoke).toHaveBeenCalledWith(
+      "profile",
+      "tab",
+      native.actions[0],
+      expect.any(DOMRect),
+    );
+  } finally {
+    sidebar.remove();
+  }
+});
+
+test("a pinned extension whose action is disabled is not opened by its key", async () => {
+  native.actions = [action("a", { enabled: false })];
+  native.pinned = ["a"];
+  native.shortcut = {
+    runtime: { install_id: "a", generation: "g" },
+    action_revision: "r1",
+    projection_revision: "p1",
+  };
+  await render(ExtensionsSection);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(native.invoke).not.toHaveBeenCalled();
+  expect(native.consume).not.toHaveBeenCalled();
 });
 
 test("many extensions stay inside the panel", async () => {
