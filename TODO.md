@@ -18078,6 +18078,51 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P3 · difficulty: 2 · area: frame
 - note (2026-12-15, reynan-claude): added
 
+### T-970 · Mouse gestures: forgive hand wobble so down-then-right closes the tab
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-15T08:44+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 2 · type: bug · area: modes
+- summary: reynan (2026-12-15): left, right and up work, down-then-right did not. The recogniser needed a perfect L; a sideways twitch made extra legs. Legs under 40 px now count as wobble, and every drag logs its outcome.
+- files: crates/zephium-core/src/gestures.rs, crates/zephium-engine/src/platform/windows/gesture_input.rs
+- note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): In build 31e61e5f0 (installed 09:13, not merged). Waiting for reynan to try down-then-right; log lines 'gestures: recognised ...' or 'gestures: none shape=...' show the result.
+
+### T-971 · OAuth: log why a token request was offline
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-15T08:44+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P1 · difficulty: 2 · type: bug · area: mail
+- summary: Outlook sign-in (2026-12-15) failed with category=offline 3 s after the browser opened; a standalone probe with the same client, scopes and form got 200 with tokens. The log now names the send stage or the provider 5xx/429 status.
+- files: desktop/src/oauth.rs
+- note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Built 31e61e5f0 (branch fix/gestures-oauth-log, not merged yet), installed 09:13. Outlook sign-in then succeeded (oauth sign_in ok, add_account ok) with no token_post failure lines; the earlier offline failures did not come back after the app restart. Logging stays for any next failure. Close after merge.
+
+### T-972 · Mail Load more adds only one message (pages by UID number, not by message count)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: mail
+- summary: reynan 2026-12-15: in the Outlook inbox, Load more adds about one mail per click. ImapSession::headers fetches the UID window top-49..top; Outlook UIDs are sparse, so a 50-UID window holds about one message. Planned fix: find the real UIDs with UID SEARCH over a widening window (x8, bounded rounds), take the newest 50, fetch those, next_before = lowest taken UID. Add tests for sparse UIDs.
+- files: crates/zephium-mail/src/imap.rs
+- note (2026-12-15, reynan-claude): added
+
+### T-973 · Refuse adding a mail account whose address is already added
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: mail
+- summary: 2026-12-15: reynan.henry.tandoyo@outlook.com was added twice (two sign-ins 6 s apart, two mail_add_account ok; mail_accounts positions 2 and 3; calendar added once). mail_add_account has no duplicate-address guard (case-insensitive). Also check why the form allowed a second sign-in after the first added the account.
+- files: desktop/src/mail.rs, frame/src/domain/account-setup/setup.svelte.ts
+- note (2026-12-15, reynan-claude): added
+
+### T-974 · reynan: remove the duplicate Outlook mail account in Settings > Accounts
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: mail
+- summary: Hand step for reynan: two Outlook mail sections show in Mail; remove one in Settings > Accounts. Agents do not delete profile data.
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
