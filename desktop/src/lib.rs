@@ -131,6 +131,7 @@ mod oauth_builtin;
 mod onboarding_host;
 mod overlay;
 mod page_assist;
+mod page_menu;
 mod page_source;
 mod page_translate;
 #[cfg(target_os = "macos")]
@@ -8284,6 +8285,9 @@ fn finish_browser_setup(
     let keys_engine = engine.clone();
     app.state::<keymap::Keymap>()
         .attach_engine(Box::new(move |table| keys_engine.set_shortcuts(table)));
+    let menu_engine = engine.clone();
+    app.state::<keymap::Keymap>()
+        .attach_page_menu(Box::new(move |entries| menu_engine.set_page_menu(entries)));
     #[cfg(target_os = "macos")]
     let _ = std::thread::Builder::new()
         .name("webkit-private-api".into())
@@ -8461,6 +8465,9 @@ fn finish_browser_setup(
                 }
                 if let Some(keymap) = emit_handle.try_state::<keymap::Keymap>() {
                     let language = key == "ui.language" && menu_text::set_language(Some(value));
+                    if language {
+                        keymap.refresh_page_menu();
+                    }
                     if keymap.follow_preference(key, value) || language {
                         keymap.rebuild_menu_bar(&emit_handle);
                     }
