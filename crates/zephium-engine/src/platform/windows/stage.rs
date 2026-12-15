@@ -1744,7 +1744,7 @@ fn placement_may_reveal(state: &Rc<RefCell<State>>, placement: &NativePlacement)
     placement.show
         && placement.presentation_permit.load(Ordering::Acquire)
         && state.try_borrow().is_ok_and(|state| {
-            // Fork (T-948, T-957): a Glance or web panel page stands outside
+            // Fork (T-948, T-957): a Glance page stands outside
             // the split tree and shows whether or not the split region does,
             // as `sync` decided when it placed the page.
             let overlay = state.overlays.iter().any(|leaf| leaf.item == placement.id);
@@ -2029,7 +2029,7 @@ fn sync(state: &Rc<RefCell<State>>) {
 /// Fork (T-948, T-957): one diagnostic line each time what an overlay page
 /// waits on changes (its native view, readiness, visibility, geometry,
 /// presentation permit, and whether it is on screen), so one live try shows
-/// where a Glance or web panel stays hidden. Ids and sizes only, never a URL.
+/// where a Glance stays hidden. Ids and sizes only, never a URL.
 fn note_overlay_outcomes(
     state: &State,
     overlays: &[zephium_core::ports::engine::OverlayLeaf],
@@ -2994,7 +2994,7 @@ mod tests {
 
     #[test]
     fn an_overlay_page_is_raised_once_and_keeps_its_corners() {
-        // Fork (T-948, T-957): a Glance or web panel stands above its sibling
+        // Fork (T-948, T-957): a Glance stands above its sibling
         // pages, rounded as they are, and is raised again only when asked to.
         let rect = Some((300, 120, 960, 640));
         let first = placement_delta(AppliedPlacement::default(), true, rect, 16, true, None);
