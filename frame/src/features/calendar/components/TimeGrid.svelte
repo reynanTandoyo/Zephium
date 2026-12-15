@@ -788,16 +788,30 @@
     border-inline-start: 1px solid var(--color-border);
   }
 
+  /* Solid calendar colour (like Google Calendar): the text is near-white on dark
+     colours and near-black on light ones, chosen from the colour's lightness. */
+  .chip,
+  .event {
+    --event-ink: var(--color-text);
+  }
+
+  @supports (color: oklch(from red l c h)) {
+    .chip,
+    .event {
+      --event-ink: oklch(from var(--event-color) calc(0.98 - 0.8 * clamp(0, (l - 0.68) * 1000, 1)) 0 0);
+    }
+  }
+
   .chip {
     z-index: 1;
     overflow: hidden;
     margin-inline: 2px;
     padding: 0 8px;
     border: 0;
-    border-inline-start: 3px solid var(--event-color);
+    border-inline-start: 3px solid transparent;
     border-radius: var(--radius-inset);
-    background: color-mix(in srgb, var(--event-color) 24%, var(--color-surface));
-    color: var(--color-text);
+    background: var(--event-color);
+    color: var(--event-ink);
     font: inherit;
     font-size: var(--text-caption);
     line-height: 22px;
@@ -932,11 +946,11 @@
     box-sizing: border-box;
     padding: 2px 6px;
     border: 0;
-    border-inline-start: 3px solid var(--event-color);
+    border-inline-start: 3px solid transparent;
     border-radius: var(--radius-inset);
-    background: color-mix(in srgb, var(--event-color) 24%, var(--color-surface));
+    background: var(--event-color);
     box-shadow: 0 0 0 1px var(--color-surface);
-    color: var(--color-text);
+    color: var(--event-ink);
     font: inherit;
     font-size: var(--text-caption);
     text-align: start;
@@ -955,16 +969,19 @@
     cursor: grabbing;
   }
 
-  /* Away: stripes; focus time: an inner line in the calendar's colour (T-721). */
+  /* Away: stripes between the full colour and a lighter mix of it; focus time: a
+     light fill with an inner line in the calendar's colour (T-721). */
   .event[data-kind="out_of_office"] {
     background: repeating-linear-gradient(
       135deg,
-      color-mix(in srgb, var(--event-color) 24%, var(--color-surface)) 0 6px,
-      color-mix(in srgb, var(--event-color) 10%, var(--color-surface)) 6px 12px
+      var(--event-color) 0 6px,
+      color-mix(in srgb, var(--event-color) 60%, var(--color-surface)) 6px 12px
     );
   }
 
   .event[data-kind="focus_time"] {
+    --event-ink: var(--color-text);
+
     background: color-mix(in srgb, var(--event-color) 12%, var(--color-surface));
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--event-color) 55%, transparent);
   }
@@ -984,6 +1001,8 @@
     z-index: 2;
     box-sizing: border-box;
     overflow: hidden;
+    --event-ink: var(--color-text);
+
     border: 1px dashed var(--event-color);
     border-inline-start: 3px solid var(--event-color);
     border-radius: var(--radius-inset);
@@ -1061,22 +1080,24 @@
   }
 
   .time {
-    color: var(--color-muted);
+    color: color-mix(in srgb, var(--event-ink) 80%, transparent);
   }
 
   .placeholder .title {
     min-inline-size: 0;
   }
 
+  /* The ring sits just outside a solid fill, in the text colour, so it stays visible on any calendar colour. */
   .event[data-selected],
   .chip[data-selected] {
-    outline: 2px solid var(--color-ring);
-    outline-offset: 0;
+    outline: 2px solid var(--color-text);
+    outline-offset: 1px;
   }
 
   .event:focus-visible,
   .chip:focus-visible {
-    outline: 2px solid var(--color-ring);
+    outline: 2px solid var(--color-text);
+    outline-offset: 1px;
   }
 
   .drop {
