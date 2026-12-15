@@ -453,3 +453,173 @@ fn the_tabs_of_a_group_are_open_tabs_for_the_window() {
     );
     assert_eq!(listed.len(), 4);
 }
+
+fn split_pair(shell: &mut Shell, screen: &Screen) -> [ItemId; 4] {
+    let [first, second, third, fourth] = four(shell, screen);
+    shell.handle(Command::Activate(second));
+    shell.handle(Command::SplitWith {
+        other: third,
+        axis: Axis::Row,
+    });
+    assert!(last(screen).split_group.is_some());
+    [first, second, third, fourth]
+}
+
+#[test]
+fn grouping_one_pane_of_a_split_takes_its_partner_along() {
+    let (mut shell, _engine, screen) = setup();
+    let [first, second, third, fourth] = split_pair(&mut shell, &screen);
+
+    let result = run(
+        &mut shell,
+        GroupCommand::Create {
+            tabs: vec![second],
+            name: "Work".into(),
+        },
+    );
+    assert!(changed(&result), "{:?}", result.outcome);
+
+    let group = group_id(&screen);
+    assert_eq!(
+        today(&screen)
+            .into_iter()
+            .map(|(id, parent, _)| (id, parent))
+            .collect::<Vec<_>>(),
+        vec![
+            (first, None),
+            (group, None),
+            (second, Some(group)),
+            (third, Some(group)),
+            (fourth, None),
+        ]
+    );
+    let members = last(&screen)
+        .split_group
+        .expect("split group remains")
+        .members;
+    assert!(members.contains(&second.to_string()));
+    assert!(members.contains(&third.to_string()));
+}
+
+#[test]
+fn moving_a_split_pane_into_another_group_or_out_takes_its_partner_along() {
+    let (mut shell, _engine, screen) = setup();
+    let [first, second, third, fourth] = split_pair(&mut shell, &screen);
+
+    let made = run(
+        &mut shell,
+        GroupCommand::Create {
+            tabs: vec![first],
+            name: "A".into(),
+        },
+    );
+    assert!(changed(&made), "{:?}", made.outcome);
+    let a = group_id(&screen);
+
+    let into = run(
+        &mut shell,
+        GroupCommand::MoveTab {
+            tab: second,
+            group: Some(a),
+            before: None,
+        },
+    );
+    assert!(changed(&into), "{:?}", into.outcome);
+    let in_a: Vec<_> = today(&screen)
+        .into_iter()
+        .filter(|(_, parent, _)| *parent == Some(a))
+        .map(|(id, _, _)| id)
+        .collect();
+    assert_eq!(in_a, vec![first, second, third]);
+
+    let out = run(
+        &mut shell,
+        GroupCommand::MoveTab {
+            tab: third,
+            group: None,
+            before: None,
+        },
+    );
+    assert!(changed(&out), "{:?}", out.outcome);
+    assert_eq!(
+        today(&screen)
+            .into_iter()
+            .map(|(id, parent, _)| (id, parent))
+            .collect::<Vec<_>>(),
+        vec![
+            (a, None),
+            (first, Some(a)),
+            (third, None),
+            (second, None),
+            (fourth, None),
+        ]
+    );
+}
+
+#[test]
+fn dropping_a_split_pane_on_a_group_member_takes_its_partner_along() {
+    let (mut shell, _engine, screen) = setup();
+    let [first, second, third, _fourth] = split_pair(&mut shell, &screen);
+
+    let made = run(
+        &mut shell,
+        GroupCommand::Create {
+            tabs: vec![first],
+            name: "A".into(),
+        },
+    );
+    assert!(changed(&made), "{:?}", made.outcome);
+    let group = group_id(&screen);
+
+    let dropped = shell.handle_operation(Command::SetTabEssential {
+        id: second,
+        essential: false,
+        before: Some(first),
+    });
+    assert!(changed(&dropped), "{:?}", dropped.outcome);
+    let in_group: Vec<_> = today(&screen)
+        .into_iter()
+        .filter(|(_, parent, _)| *parent == Some(group))
+        .map(|(id, _, _)| id)
+        .collect();
+    assert_eq!(in_group, vec![second, third, first]);
+}
+
+#[test]
+fn a_tab_that_is_not_split_moves_alone() {
+    let (mut shell, _engine, screen) = setup();
+    let [first, second, third, fourth] = four(&mut shell, &screen);
+
+    let made = run(
+        &mut shell,
+        GroupCommand::Create {
+            tabs: vec![first],
+            name: "A".into(),
+        },
+    );
+    assert!(changed(&made), "{:?}", made.outcome);
+    let group = group_id(&screen);
+
+    let moved = run(
+        &mut shell,
+        GroupCommand::MoveTab {
+            tab: second,
+            group: Some(group),
+            before: None,
+        },
+    );
+    assert!(changed(&moved), "{:?}", moved.outcome);
+    assert_eq!(
+        today(&screen)
+            .into_iter()
+            .map(|(id, parent, _)| (id, parent))
+            .collect::<Vec<_>>(),
+        vec![
+            (group, None),
+            (first, Some(group)),
+            (second, Some(group)),
+            (third, None),
+            (fourth, None),
+        ]
+    );
+}
