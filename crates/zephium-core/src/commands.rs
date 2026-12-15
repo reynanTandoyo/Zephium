@@ -894,7 +894,12 @@ pub fn runs_as(id: &str) -> &str {
 pub const PAGE_MENU_GROUPS: &[&[&str]] = &[
     &["nav.forward"],
     &["page.save", "page.print"],
-    &["page.reader", "page.translate", "page.screenshot", "page.qr"],
+    &[
+        "page.reader",
+        "page.translate",
+        "page.screenshot",
+        "page.qr",
+    ],
     &["page.viewSource"],
 ];
 

@@ -52,10 +52,7 @@ impl super::EngineHost {
     }
 }
 
-#[cfg_attr(
-    not(any(target_os = "macos", target_os = "windows")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PlannedRow {
     Native(usize),
@@ -63,10 +60,7 @@ pub(crate) enum PlannedRow {
     Separator,
 }
 
-#[cfg_attr(
-    not(any(target_os = "macos", target_os = "windows")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub(crate) fn plan_page_menu(native: &[&str], entries: &[PageMenuEntry]) -> Vec<PlannedRow> {
     if entries.is_empty() {
         return (0..native.len()).map(PlannedRow::Native).collect();
@@ -146,16 +140,10 @@ pub(crate) fn plan_page_menu(native: &[&str], entries: &[PageMenuEntry]) -> Vec<
     out
 }
 
-#[cfg_attr(
-    not(any(target_os = "macos", target_os = "windows")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub(crate) const SHORTCUT_SEPARATOR: Option<&str> = Some("\t");
 
-#[cfg_attr(
-    not(any(target_os = "macos", target_os = "windows")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub(crate) fn windows_label(label: &str, accelerator: Option<&str>) -> String {
     let mut out = label.replace('&', "&&");
     if let (Some(sep), Some(acc)) = (SHORTCUT_SEPARATOR, accelerator) {
