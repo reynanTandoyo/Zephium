@@ -1,0 +1,4 @@
+# todo settings for this fork (read by the todo command).
+# A level-1 task may list up to 14 files: adding one message key touches all
+# 13 language catalogs in frame/messages at once, which is one mechanical edit.
+level1_max_files = 14

@@ -13712,6 +13712,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 2 · area: mail
 - why: OpenPGP passed live on 2026-12-11 (throwaway key, sign+encrypt to self). Still open: S/MIME, the pinentry passphrase prompt, a tampered message, the decrypted-search switch, Thunderbird interop, macOS. Facts checked 2026-12-13: Gpg4win is NOT installed; Zephium finds Git's GnuPG (C:\Program Files\Git\usr\bin\gpg.exe and gpgsm.exe); Thunderbird is NOT installed; OpenSSL is available in Git Bash (/mingw64/bin/openssl). Zephium cannot import a raw .eml, so the tampered test uses an inline OpenPGP clear-signed block pasted into a plain mail (crypto/mime.rs reads inline PGP). Without dirmngr Zephium shows S/MIME signatures as not verified (gnupg.rs untrusted_without_dirmngr): expected with Git's GnuPG.
+- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - read: crates/zephium-mail/src/crypto/roundtrip.rs,crates/zephium-mail/src/crypto/gnupg.rs,crates/zephium-mail/src/crypto/mime.rs,frame/src/features/mail/components/SecurityBanner.svelte,frame/src/features/mail/components/EncryptionSettings.svelte
 - steps:
   1. Use the installed Zephium Custom where reynan is signed in (DEC-076). Mail only to and from the account's own address (ADDR). Never enter the person's credentials; the passphrases below belong to throwaway keys the agent makes. Work files go in the session scratchpad, never the repo.
@@ -16301,6 +16302,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P3 · difficulty: 2 · type: qa · area: calendar
 - why: 'Add a Teams meeting' (frame EventEditor.svelte, message calendar_call_teams) makes crates/zephium-calendar/src/provider/graph.rs create() send isOnlineMeeting=true, which uses the calendar's default online meeting provider. Work/school accounts get teamsForBusiness; personal Outlook.com calendars often list no Teams provider in allowedOnlineMeetingProviders, so Graph may create the event without a link. Blocked until reynan has added his Outlook/Microsoft account in Zephium (he signs in, never the agent).
 - summary: Live check of 'Add a Teams meeting' in the New event panel on a Microsoft calendar. Blocked until reynan signs in with an Outlook/Microsoft account in Zephium (reynan does the sign-in; agent never enters credentials).
+- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-963
 - read: crates/zephium-calendar/src/provider/graph.rs,frame/src/features/calendar/components/EventEditor.svelte
 - problem: The Teams-meeting option for Microsoft calendars (Graph isOnlineMeeting, provider/graph.rs create) was never checked live. Personal Outlook.com accounts may not support creating Teams meetings via Graph.
@@ -18201,6 +18203,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: modes
 - summary: reynan (2026-12-15): left, right and up work, down-then-right did not. The recogniser needed a perfect L; a sideways twitch made extra legs. Legs under 40 px now count as wobble, and every drag logs its outcome.
+- final: Already coded; waits for reynan to try the gesture and for the log line
 - files: crates/zephium-core/src/gestures.rs, crates/zephium-engine/src/platform/windows/gesture_input.rs
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): In build 31e61e5f0 (installed 09:13, not merged). Waiting for reynan to try down-then-right; log lines 'gestures: recognised ...' or 'gestures: none shape=...' show the result.
@@ -18245,7 +18248,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: Two Outlook sign-ins 6 s apart (2026-12-15, before T-973 refused duplicates) added reynan.henry.tandoyo@outlook.com twice; Mail shows two sections for it. Agents never delete profile data, so reynan removes one
 - summary: Hand step for reynan: two Outlook mail sections show in Mail; remove one in Settings > Accounts. Agents do not delete profile data.
 - files: none (hand step in the installed app)
-- read: none (hand step)
 - steps:
   1. Open Zephium Custom > Settings > Accounts
   2. Pick one of the two reynan.henry.tandoyo@outlook.com entries and choose Remove account
@@ -18253,6 +18255,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Mail shows one Outlook section with its inbox; Settings > Accounts lists the Outlook address once
 - verify: manual: reynan checks Mail and Settings > Accounts
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): none (hand step)
 
 ### T-975 · Translate: an English page can never be translated into another language
 - status: done
@@ -18313,6 +18316,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: chore
 - why: reynan does not want extra website bookmarks in the profile menu; drops T-957 from DEC-097, Glance stays
+- final: Already coded and merged on fix/batch25; only the batch tests and live check remain
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Code merged on branch fix/remove-web-panels (worker commit bdb993607, merge ef844ea43): frame, zephium-app, zephium-ipc, desktop, messages, bindings regenerated. Worker ran only the bindings generator, svelte-check (0 errors) and cargo fmt. Still to run with the next batch: cargo test/clippy -p zephium-app -p zephium-ipc -p zephium-desktop, frame check, component tests of dock/sidebar/tabs/glance/split/work, then installer + live check. T-979 becomes obsolete when this ships.
 
@@ -18431,6 +18435,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-981
 - why: FND-196 was seen live on an Outlet46 newsletter with policy 'Ask for each message'; compiling and component tests do not prove the native fetch path (DEC-068, LES-019 step 6).
 - summary: On the installed Zephium Custom, open the Outlet46 newsletter and check that Load images now shows its pictures, and that other newsletters still work.
+- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1026, T-1027, T-1028, T-1029
 - read: CLAUDE.md,docs/fork-ui-rules.md
 - steps:
@@ -18490,7 +18495,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The calendar views, search and reminders use the merged series, so Outlook holidays show once with their name and no extra '(No title)' event.
 - depends: T-1031
 - files: crates/zephium-calendar/src/service.rs,crates/zephium-calendar/src/tests/oauth.rs
-- read: crates/zephium-calendar/src/service.rs,crates/zephium-calendar/src/fold.rs,crates/zephium-calendar/src/tests/oauth.rs,crates/zephium-calendar/src/provider/graph.rs
+- read: crates/zephium-calendar/src/service.rs,crates/zephium-calendar/src/tests/oauth.rs,crates/zephium-calendar/src/provider/graph.rs
 - steps:
   1. In crates/zephium-calendar/src/service.rs `pub fn events` (~line 664): replace `for resource in cache.resources.values() { for event in &resource.events {` with `let events = crate::fold::fold_instances(cache.resources.values().flat_map(|resource| resource.events.iter()));` and `for folded in &events { let event: &Event = folded;`, keeping the loop body unchanged (remove one closing brace; the `'calendars` label and `break 'calendars` stay on the outer loop).
   2. Do the same in `pub fn search` (~line 733) and `pub fn reminders` (~line 803). Do not change any other function (locate, master_of, graph_series_instances, export, sync and writes keep reading the stored resources as they are).
@@ -18501,6 +18506,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: events(), search() and reminders() list a Graph holiday series once per day with its title and all-day form when the master and a sparse occurrence are both cached; an occurrence without a cached master is still listed; all zephium-calendar tests pass.
 - verify: cargo test -p zephium-calendar --locked; cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): crates/zephium-calendar/src/service.rs; crates/zephium-calendar/src/fold.rs; crates/zephium-calendar/src/tests/oauth.rs; crates/zephium-calendar/src/provider/graph.rs
 
 ### T-1033 · Live check: Outlook holidays show once, with names, on the installed Zephium Custom
 - status: open
@@ -18509,6 +18515,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-982
 - why: FND-197 was seen live (6 Jan 2027 next to Heilige Drei Koenige, 31 Dec 2026, 1 Jan 2027). The fix folds at read time, so the rows already cached must render correctly right after install, without a re-sync.
 - summary: On the installed Zephium Custom, look at the Outlook holiday calendar around Christmas, New Year and 6 January and check that each holiday shows once with its name and no '(No title)' event.
+- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1031, T-1032
 - read: CLAUDE.md
 - steps:
@@ -18574,7 +18581,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Let the tab menu's new 'Put tab to sleep' choice reach the browser core: the desktop layer accepts the action name 'sleep' and hands it to the sleep request.
 - depends: T-1039
 - files: desktop/src/lib.rs
-- read: desktop/src/lib.rs (TAB_MENU_ACTION_IDS ~7306, execute_tab_menu_action ~4887, tab_menu_run ~6144, test tab_menu_exposes_only_actions_the_shell_can_execute ~10430),crates/zephium-app/src/api.rs
+- read: desktop/src/lib.rs,crates/zephium-app/src/api.rs
 - steps:
   1. In desktop/src/lib.rs change `const TAB_MENU_ACTION_IDS: [&str; 16]` to `[&str; 17]` and append `"tabmenu.sleep",` as the last entry (index 16) with comment `// Fork (T-983): frame menu only; the native tab menu does not show it.`. Do not add a new const for the index (it would be unused outside tests and fail clippy -D warnings).
   2. In `execute_tab_menu_action` add the arm `"sleep" => dispatch_operation(app, &shell, tab_action(TabAction::Sleep)),` right after the `"closeBelow"` arm.
@@ -18583,6 +18590,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: `tab_menu_run(id, "sleep", null)` is admitted for a known tab and dispatches `Command::TabAction { id, action: TabAction::Sleep }`; unknown actions are still refused; desktop tests and clippy pass.
 - verify: cargo test -p zephium-desktop --locked tab_menu; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): desktop/src/lib.rs (TAB_MENU_ACTION_IDS ~7306,execute_tab_menu_action ~4887,tab_menu_run ~6144,test tab_menu_exposes_only_actions_the_shell_can_execute ~10430); crates/zephium-app/src/api.rs
 
 ### T-1041 · Messages: 'Put tab to sleep' and 'Put selected tabs to sleep' in all 13 locales
 - status: open
@@ -18612,7 +18620,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Right-click a tab that is not in front and choose 'Put tab to sleep'; the item is greyed out for the tab in front, a tab already asleep, a page playing sound or using the camera, and hidden when Sleeping tabs is off.
 - depends: T-1041
 - files: frame/src/features/tabs/lib/tab-sleep.ts,frame/src/features/tabs/tests/tab-sleep.test.ts,frame/src/features/tabs/lib/tab-menu.ts,frame/src/features/tabs/components/TabMenu.svelte,frame/src/features/tabs/tests/TabMenu.component.test.ts
-- read: frame/src/features/tabs/components/TabMenu.svelte,frame/src/features/tabs/lib/tab-menu.ts,frame/src/features/tabs/lib/tab-asleep.ts,frame/src/domain/tabs/tabs.svelte.ts (tabMenuContext ~190, splitGroup),frame/src/domain/preferences/preferences.svelte.ts (performance.sleep default),frame/src/features/tabs/tests/TabMenu.component.test.ts
+- read: frame/src/features/tabs/components/TabMenu.svelte,frame/src/features/tabs/lib/tab-menu.ts,frame/src/features/tabs/lib/tab-asleep.ts,frame/src/domain/tabs/tabs.svelte.ts,frame/src/domain/preferences/preferences.svelte.ts,frame/src/features/tabs/tests/TabMenu.component.test.ts
 - steps:
   1. New fork-only file frame/src/features/tabs/lib/tab-sleep.ts: `import type { SplitGroupView, TabView } from "$shared/ipc/bindings";` and export (a) `shownTabIds(activeId: string | null, split: SplitGroupView | null): string[]` = `[]` when activeId is null; `split.members` (copied) when split?.members includes activeId; else `[activeId]`; (b) `canPutToSleep(tab: TabView | undefined, scope: { activeId: string | null; shownIds: readonly string[]; keepAlive: boolean }): boolean` returning false when: no tab; `tab.id === scope.activeId`; `scope.shownIds.includes(tab.id)`; `(tab.content ?? "web") !== "web"` or `!tab.url`; `tab.loading`; `tab.availability != null` (sleeping, frozen, waiting/blocked); `tab.audio != null`; `tab.capture != null`; `scope.keepAlive`; else true. Doc comment: `/** Fork (T-983): whether a tab may be offered 'Put tab to sleep'. Only availability: the shell checks again. */`.
   2. New unit test frame/src/features/tabs/tests/tab-sleep.test.ts using `tabFixture` from `$shared/testing/fixtures`: true for a hidden loaded web tab; false for the active tab, a shown split member, a tab with availability `{ state: "frozen" }` and `{ state: "sleeping" }`, loading, `url: null`, `content: "settings"`, audio `{ muted: false, can_mute: true }`, a capture object, keepAlive true, and `undefined`; and `shownTabIds` cases (null active, active outside split, active inside split).
@@ -18622,6 +18630,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Right-click on a tab not in front shows 'Put tab to sleep' (moon icon) after Mute; it is disabled for the tab in front, shown split panes, asleep/loading/blank tabs, tabs with sound or camera/microphone and kept-running Essentials, and absent when Sleeping tabs is off; choosing it calls tabMenuRun(id, 'sleep'). Unit and component tests pass.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/tab-sleep.test.ts; pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabMenu.component.test.ts src/features/tabs/tests/TabGroups.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): frame/src/features/tabs/components/TabMenu.svelte; frame/src/features/tabs/lib/tab-menu.ts; frame/src/features/tabs/lib/tab-asleep.ts; frame/src/domain/tabs/tabs.svelte.ts (tabMenuContext ~190,splitGroup); frame/src/domain/preferences/preferences.svelte.ts (performance.sleep default); frame/src/features/tabs/tests/TabMenu.component.test.ts
 
 ### T-1043 · Selection bar: 'Put selected tabs to sleep' button
 - status: open
@@ -18632,7 +18641,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: With several tabs selected, a moon button in the selection bar puts every selected tab that may sleep to sleep in one click.
 - depends: T-1042
 - files: frame/src/features/tabs/components/TabSelectionBar.svelte,frame/src/features/tabs/tests/TabSelection.component.test.ts
-- read: frame/src/features/tabs/components/TabSelectionBar.svelte,frame/src/features/tabs/lib/tab-sleep.ts,frame/src/domain/operations (settle),frame/src/features/tabs/tests/TabSelection.component.test.ts
+- read: frame/src/features/tabs/components/TabSelectionBar.svelte,frame/src/domain/operations,frame/src/features/tabs/tests/TabSelection.component.test.ts
 - steps:
   1. In TabSelectionBar.svelte import `Moon02Icon` (add to the existing @hugeicons import), `preferences` from `$domain/preferences` and `canPutToSleep, shownTabIds` from `../lib/tab-sleep`.
   2. Add `const sleepable = $derived(preferences.value("performance.sleep") === "false" ? [] : selected.filter((tab) => canPutToSleep(tab, { activeId: tabs.activeId(), shownIds: shownTabIds(tabs.activeId(), tabs.splitGroup()), keepAlive: tabs.tabMenuContext(tab.id).keep_alive })));` and `const sleepOn = $derived(preferences.value("performance.sleep") !== "false");`.
@@ -18641,6 +18650,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Selecting two background tabs shows an enabled moon button 'Put selected tabs to sleep' that sends one sleep request per eligible tab (never the tab in front); it is disabled when none is eligible and hidden when Sleeping tabs is off; a refused request shows the usual 'Could not apply an action to every selected tab' notice. Component test passes.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabSelection.component.test.ts src/features/tabs/tests/TabSelectionMac.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): frame/src/features/tabs/components/TabSelectionBar.svelte; frame/src/features/tabs/lib/tab-sleep.ts; frame/src/domain/operations (settle); frame/src/features/tabs/tests/TabSelection.component.test.ts
 
 ### T-984 · Screenshot editor: redesign the top toolbar like Snipping Tool / Paint, but simple
 - status: open
@@ -18678,7 +18688,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Add the words the new screenshot toolbar needs (Redo and the five colour names) and translate the toolbar's tooltips, which today are English in every language.
 - depends: T-1041
 - files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
-- read: frame/messages/en.json (screenshot_* keys ~5220-5262),frame/src/features/screenshot/lib/markup-model.ts
+- read: frame/messages/en.json,frame/src/features/screenshot/lib/markup-model.ts
 - steps:
   1. NOTE: the T-983 messages child also edits these 13 files (after "tab_selection_unmute"); insert only at the anchor named here so both merge cleanly.
   2. In each of the 13 files insert, directly after the line with `"screenshot_close"`, six keys: `screenshot_redo`, `screenshot_color_danger`, `screenshot_color_accent`, `screenshot_color_warning`, `screenshot_color_success`, `screenshot_color_ink`. English values: 'Redo', 'Red', 'Blue', 'Orange', 'Green', 'Black'.
@@ -18687,6 +18697,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All 13 catalogs parse, contain the six new keys after screenshot_close, and the toolbar keys are translated in the 12 non-English catalogs; the i18n compile succeeds.
 - verify: node -e "const fs=require('fs');for(const f of fs.readdirSync('frame/messages'))JSON.parse(fs.readFileSync('frame/messages/'+f,'utf8'))"; pnpm --dir frame run i18n
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): frame/messages/en.json (screenshot_* keys ~5220-5262); frame/src/features/screenshot/lib/markup-model.ts
 
 ### T-1046 · Screenshot editor: one compact icon toolbar (tools | colours | undo/redo | copy, save, close)
 - status: open
@@ -18856,6 +18867,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-985
 - why: Compiling is not a behaviour test (CLAUDE.md section 6); WebView2's own menu rendering of separators, disabled items and the shortcut text after a tab character can only be seen live.
 - summary: Installs the new build and checks by hand that the page right-click menu looks like Chrome's and every new item does its job.
+- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-998, T-999, T-1000
 - read: CLAUDE.md,docs/fork-ui-rules.md
 - steps:
@@ -18887,6 +18899,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-986
 - why: LES-019 rule 1: prove the core idea against the real network and engine APIs before writing the booster. Every later child depends on this result.
 - summary: A 10-minute test that measures whether downloading one big public file in 8 pieces at once is faster than in one piece, and confirms the browser engines expose what Zephium needs (cookies, download hold, file size).
+- final: A short probe against the real engine/app (LES-019): its outcome decides the next steps, so it cannot be fixed in advance
 - read: CLAUDE.md,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/platform/windows/browsing_data.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs
 - steps:
   1. Make NO repository change. Work in a new empty folder %TEMP%/zeph-boost-probe; time-box the whole probe to 10 minutes.
@@ -18958,7 +18971,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Adds a small, tested rule that picks the cookies a web address should receive, so macOS can send the page's cookies with boosted downloads.
 - depends: T-1004
 - files: crates/zephium-download-booster/src/cookie.rs,crates/zephium-download-booster/src/lib.rs
-- read: crates/zephium-download-booster/src/lib.rs
 - steps:
   1. Add `pub mod cookie;` to lib.rs.
   2. cookie.rs: `#[derive(Clone, Debug)] pub struct CookieFact { pub name: String, pub value: String, pub domain: String, pub path: String, pub secure: bool, pub host_only: bool, pub expires: Option<i64> }` (implement Debug by hand so value is never printed) and `pub fn cookie_header(cookies: &[CookieFact], url: &url::Url, now: i64) -> Option<String>`.
@@ -18968,6 +18980,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: cookie_header follows the rules and all booster_cookie tests pass.
 - verify: cargo test -p zephium-download-booster --locked booster_cookie; cargo clippy -p zephium-download-booster --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): crates/zephium-download-booster/src/lib.rs
 
 ### T-1006 · Download core types: booster preferences, journal store calls and view fields
 - status: open
@@ -19249,6 +19262,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-986
 - why: Compiling and loopback tests do not prove the WebView2 takeover with real cookies, the held-deferral fallback, or restart recovery (CLAUDE.md section 6, LES-019).
 - summary: Installs the build and checks by hand that big downloads are faster, survive pause and restart, follow the speed limit and later-start, and that everything else still downloads normally.
+- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1013, T-1017, T-1018
 - read: CLAUDE.md,docs/fork-ui-rules.md
 - steps:
@@ -19384,6 +19398,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-987
 - why: Hover, CSP-proof drawing, trusted clicks and the booster hand-off can only be seen live.
 - summary: Installs the build and checks by hand that the Save video button appears only on plain video files and saves them correctly, and never on streamed or protected video.
+- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1022, T-1024
 - read: CLAUDE.md
 - steps:
@@ -19441,6 +19456,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-990
 - why: LES-019 step 1 (prove the core idea first). The plan (T-988, section 2) runs the MCP bridge inside zephium-desktop.exe, which uses windows_subsystem = windows in release (desktop/src/main.rs). If a GUI-subsystem program cannot serve stdio when Claude Code or agy start it, the plan switches to a console sidecar (bundle.externalBin in desktop/tauri.custom.conf.json).
 - summary: A ten-minute check that a Windows program built like Zephium (no console window) can talk to Claude Code and Antigravity through plain input and output, before any real code is written.
+- final: A short probe against the real engine/app (LES-019): its outcome decides the next steps, so it cannot be fixed in advance
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/main.rs
 - steps:
   1. Work only in a new empty folder outside the repo: C:/Users/reyna/AppData/Local/Temp/zeph-mcp-probe. Do not touch the repo.
@@ -19715,7 +19731,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Switches on the new read tools (mail lists, page reading, calendar list) for connected apps.
 - depends: T-1056, T-1057, T-1058, T-1059
 - files: desktop/src/mcp_server/catalog.rs
-- read: desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/tools/browse.rs,desktop/src/mcp_server/tools/calendar.rs
 - steps:
   1. In catalog.rs fn tools(..): add Arc::new(tools::mail::McpMailTools), Arc::new(tools::browse::McpBrowseTools::new(app.clone())) and Arc::new(tools::calendar::McpCalendarTools::new(app.clone())) to the members AFTER the assist_tools members (a name offered twice belongs to the first member; the MCP names are new, so there is no clash).
   2. Add CATALOG rows (MCP name = inner name): mail_accounts, mail_folders, mail_list (Mail, ReadPrivate); page_read (Browse, ReadPrivate); calendar_calendars (Calendar, ReadPrivate).
@@ -19723,6 +19738,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: tools/list for an app with Read on all three areas shows exactly: tabs_list, page_read, mail_accounts, mail_folders, mail_list, mail_search, mail_read, calendar_calendars, calendar_list, calendar_free_slots.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): desktop/src/mcp_server/catalog.rs; desktop/src/mcp_server/tools/mail.rs; desktop/src/mcp_server/tools/browse.rs; desktop/src/mcp_server/tools/calendar.rs
 
 ### T-1061 · Desktop: commands and events for the AI apps settings screen
 - status: open
@@ -19794,7 +19810,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Rebuilds the generated file that tells the screens about the new commands and data shapes; never edited by hand.
 - depends: T-1063
 - files: frame/src/shared/ipc/bindings.ts,frame/src/shared/ipc/work-constants.ts,frame/src/shared/ipc/theme-presets.json
-- read: AGENTS.md (Generated files),desktop/src/mcp_server/commands.rs
+- read: AGENTS.md
 - steps:
   1. Run cmd /c cargo test -p zephium-desktop --locked export_typescript_bindings.
   2. Run git diff --stat frame/src/shared/ipc. Expect changes only in bindings.ts: the mcpServer* commands, the McpServer*V1 types and the zephium:mcp-server-changed event. If work-constants.ts or theme-presets.json changed, stop and report (unrelated drift).
@@ -19802,6 +19818,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: bindings.ts contains mcpServerState, mcpServerSetEnabled, mcpServerConnect, mcpServerSnippet, mcpServerSetRights, mcpServerDisconnect, mcpServerActivity, mcpServerClearActivity, mcpServerStopAll, mcpServerSetUp and the McpServer*V1 types, produced by the export test only.
 - verify: cargo test -p zephium-desktop --locked export_typescript_bindings; git diff --stat frame/src/shared/ipc
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): AGENTS.md (Generated files); desktop/src/mcp_server/commands.rs
 
 ### T-1065 · Messages for the AI apps settings screen in all 13 languages
 - status: open
@@ -19903,6 +19920,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-990
 - why: LES-019 steps 2-8 and DEC-076 (agents may drive the installed Zephium Custom; never enter credentials; mail only to or from the person's own address; read-only in this stage).
 - summary: One pass on this PC with the installed Zephium Custom: switch on, connect Claude Code and Antigravity, let them read tabs, a page, mail and the calendar, and check every refusal and the Stop button.
+- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1047, T-1048, T-1049, T-1050, T-1051, T-1052, T-1053, T-1054, T-1055, T-1056, T-1057, T-1058, T-1059, T-1060, T-1061, T-1062, T-1063, T-1064, T-1065, T-1066, T-1067, T-1068, T-1069
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,CLAUDE.md (section 5 and 6)
 - steps:
@@ -20018,13 +20036,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Rebuilds the generated file for the new approval and Undo commands; never edited by hand.
 - depends: T-1074
 - files: frame/src/shared/ipc/bindings.ts
-- read: AGENTS.md (Generated files)
+- read: AGENTS.md
 - steps:
   1. cmd /c cargo test -p zephium-desktop --locked export_typescript_bindings.
   2. git diff --stat frame/src/shared/ipc: only bindings.ts changes (mcpServerApprovals, mcpServerDecide, mcpServerUndo, the zephium:mcp-server-approvals event). Anything else: stop and report.
 - accept: bindings.ts has the three new commands and the approvals event, produced by the export test only.
 - verify: cargo test -p zephium-desktop --locked export_typescript_bindings; git diff --stat frame/src/shared/ipc
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): AGENTS.md (Generated files)
 
 ### T-1076 · Messages for approval cards, Undo and sorting tools in all 13 languages
 - status: open
@@ -20125,6 +20144,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-991
 - why: LES-019; DEC-076 (mail only to or from the person's own address; never delete the person's data other than the test items made here).
 - summary: One pass on the installed Zephium Custom: Claude Code marks, flags, labels and archives a test mail the person sent to themselves, creates, moves and deletes a test event, and the person's approval, denial, time-out and Undo all behave.
+- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1071, T-1072, T-1073, T-1074, T-1075, T-1076, T-1077, T-1078, T-1079, T-1080
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md
 - steps:
@@ -20198,7 +20218,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Lets an AI app ask to accept, decline or tentatively accept an invitation; the person always approves first.
 - depends: T-1083
 - files: desktop/src/mcp_server/catalog.rs
-- read: desktop/src/assist_tools/calendar_write.rs (RESPOND ~30, specs ~535),desktop/src/mcp_server/catalog.rs
+- read: desktop/src/assist_tools/calendar_write.rs
 - steps:
   1. Add CATALOG row calendar_respond -> calendar_respond (Calendar, Outward).
   2. Read calendar_write.rs's preview for RESPOND: if its preview rows do not include the event title, start time, organizer and the chosen answer, write that in the done note as a follow-up (do not change the Ask adapter here).
@@ -20206,6 +20226,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: calendar_respond is offered only with Read and change on Calendar and always waits for approval.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): desktop/src/assist_tools/calendar_write.rs (RESPOND ~30,specs ~535); desktop/src/mcp_server/catalog.rs
 
 ### T-1085 · Approval card: clear email preview
 - status: open
@@ -20269,6 +20290,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-992
 - why: LES-019; DEC-076 (send mail only to or from the person's own address; accept invitations only from the person's own address).
 - summary: One pass on the installed Zephium Custom: Claude Code drafts a reply to a test mail, then sends one email to the person's own address after approval; a denied and an unanswered send do not go out.
+- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1082, T-1083, T-1084, T-1085, T-1086, T-1087
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md
 - steps:
@@ -20363,13 +20385,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Rebuilds the generated file for the agent-tab commands and event; never edited by hand.
 - depends: T-1089
 - files: frame/src/shared/ipc/bindings.ts
-- read: AGENTS.md (Generated files)
+- read: AGENTS.md
 - steps:
   1. cmd /c cargo test -p zephium-desktop --locked export_typescript_bindings.
   2. git diff --stat frame/src/shared/ipc: only bindings.ts (mcpServerAgentTabs, mcpServerStopAgentTab, zephium:mcp-server-agent-tabs). Anything else: stop and report.
 - accept: bindings.ts gains the agent-tab command pair and event from the export test only.
 - verify: cargo test -p zephium-desktop --locked export_typescript_bindings; git diff --stat frame/src/shared/ipc
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): AGENTS.md (Generated files)
 
 ### T-1093 · Messages for agent tabs and browsing in all 13 languages
 - status: open
@@ -20433,6 +20456,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-993
 - why: LES-019; DEC-076; DEC-107 (never sign in, never buy).
 - summary: One pass on the installed Zephium Custom: Claude Code opens a public test form in its visible tab, fills it, and its submit waits for the person; no sign-in and no purchase anywhere.
+- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1089, T-1090, T-1091, T-1092, T-1093, T-1094, T-1095
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md
 - steps:
@@ -20500,6 +20524,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-994
 - why: LES-019; DEC-076.
 - summary: One pass on the installed Zephium Custom: Claude Code starts a harmless Work task, follows it to the end, and every Work confirm card is answered by the person in Zephium.
+- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1097, T-1098
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,docs/work.md
 - steps:
