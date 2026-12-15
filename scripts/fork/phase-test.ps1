@@ -7,12 +7,12 @@
 # Rust steps are keyed on the committed Rust sources and lockfile, frame steps
 # on the committed frame tree, so after a fix only what it touched runs again.
 #
-#   pwsh -NoProfile -File scripts/fork/phase-test.ps1 [-Base main] [-Only step,step] [-List]
+#   pwsh -NoProfile -File scripts/fork/phase-test.ps1 [-Base origin/main] [-Only step,step] [-List]
 #
 # -Only reruns just the named steps (names as printed in the summary).
 # -List prints the steps it would run and runs nothing.
 param(
-  [string]$Base = "main",
+  [string]$Base = "origin/main",
   [string[]]$Only = @(),
   [switch]$List
 )

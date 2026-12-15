@@ -196,7 +196,7 @@ reynan's time is the cost that matters. Every agent follows these steps:
   the commands; the guard hooks in `.claude/settings.json` and
   `.agents/hooks.json` (both local) block test and build runs during CODE.
 - `phase run test` runs `scripts/fork/phase-test.ps1`: only the checks of
-  what the branch changed against `main` (DEC-068), every failure listed.
+  what changed since the last push (`origin/main`) (DEC-068), every failure listed.
   After the fixes are committed, the next `phase run test` repeats only the
   steps that failed or whose inputs changed (passes are remembered in
   `target\phase-test`). `-List` shows the plan without running it.
