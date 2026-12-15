@@ -18123,6 +18123,38 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Hand step for reynan: two Outlook mail sections show in Mail; remove one in Settings > Accounts. Agents do not delete profile data.
 - note (2026-12-15, reynan-claude): added
 
+### T-975 · Translate: an English page can never be translated into another language
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: modes
+- summary: reynan 2026-12-15: the target starts at the interface language (English); on an English page the bar shows the same_language notice ('already in English') with only Close and no 'Translate to' select, so German, French etc. cannot be chosen. Fix: keep the language select in the same_language notice (and other retryable notices), so choosing a language runs translatePage with it.
+- files: frame/src/features/translate/components/TranslateBar.svelte
+- note (2026-12-15, reynan-claude): added
+
+### T-976 · Mail list: calmer text hierarchy (sender, softer subject, darker preview line)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: mail
+- summary: reynan 2026-12-15: the mail list is white on white; wants the 3rd line (preview) darker. Design: sender white semibold, bold only when unread; subject ~85% text; preview a solid darker grey (~55%, not a translucent mix that brightens on the colourful backdrop), regular weight; date grey, accent colour when unread; read rows slightly dimmer; conversation child rows grey. Follow docs/fork-ui-rules.md; keep high-contrast mode unchanged.
+- files: frame/src/features/mail/components/MessageList.svelte
+- note (2026-12-15, reynan-claude): added
+
+### T-977 · Calendar events: solid calendar-colour fill like Google Calendar
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: calendar
+- summary: reynan 2026-12-15: event blocks look very dark (fill is 24% event colour mixed into the dark surface plus a 3px stripe). Design: solid fill in the calendar colour; text white or near-black picked from the colour's lightness (CSS relative colour, e.g. oklch(from var(--event-color) ...)); past events faded; out-of-office stripes and focus-time outline kept in full colour. Apply to TimeGrid (week/day), MonthGrid and the all-day row. Keep high-contrast mode readable.
+- files: frame/src/features/calendar/components/TimeGrid.svelte, frame/src/features/calendar/components/MonthGrid.svelte
+- note (2026-12-15, reynan-claude): added
+
+### T-978 · Site menu lists only extensions that are not pinned to the sidebar
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- summary: reynan 2026-12-15: the site popover's Extensions list repeats Bitwarden and NordVPN, which already sit pinned in the sidebar. Show only unpinned extensions there; when all are pinned, show just the 'Extensions >' row (pin, unpin and manage stay reachable there). Upstream component: keep the edit minimal and record it in the fork-change finding.
+- files: frame/src/features/extensions/components/ExtensionActions.svelte
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
