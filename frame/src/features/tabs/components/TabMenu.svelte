@@ -5,8 +5,6 @@
   import * as m from "$shared/i18n/messages";
   import { tabs, tabGroups } from "$domain/tabs";
   import { readingList } from "$domain/reading-list";
-  import { pinTab } from "$session/web-panel.svelte";
-  import { IS_WINDOWS } from "$shared/platform";
   import { tabMenuActions, tabMenuEntries, GROUP_NEW, parseGroupId } from "../lib/tab-menu";
 
   let menu: ContextMenu | undefined;
@@ -39,20 +37,12 @@
             ? [{ id: candidate.id, name: candidate.kind.name }]
             : [],
         );
-      entries = tabMenuEntries(
-        ctx,
-        tabs.spaces(),
-        tabs.activeSpace()?.id ?? null,
-        isPrivate,
-        IS_WINDOWS,
-        {
-          // An open tab: not an Essential or a pinned one, not the media menu.
-          groupable: !req.media && node?.section === "today",
-          groups,
-          current:
-            node?.parent_id !== null && node?.parent_id !== undefined ? node.parent_id : null,
-        },
-      );
+      entries = tabMenuEntries(ctx, tabs.spaces(), tabs.activeSpace()?.id ?? null, isPrivate, {
+        // An open tab: not an Essential or a pinned one, not the media menu.
+        groupable: !req.media && node?.section === "today",
+        groups,
+        current: node?.parent_id !== null && node?.parent_id !== undefined ? node.parent_id : null,
+      });
       menu?.open({ x: req.x, y: req.y });
     });
   });
@@ -65,10 +55,6 @@
       if (profile && tab?.url) {
         void readingList.add(profile, tab.url, tab.title || tab.url);
       }
-      return;
-    }
-    if (action === "pinPanel") {
-      pinTab(activeId);
       return;
     }
     // Fork (T-949): group choices go to the groups command, not the tab menu's.

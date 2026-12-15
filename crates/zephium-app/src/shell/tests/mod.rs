@@ -320,7 +320,7 @@ pub(crate) struct FakeEngine {
     calls: Mutex<Vec<String>>,
     chrome_raises: Mutex<Vec<ChromeRaise>>,
     menu_floats: Mutex<Vec<(WindowId, Vec<Rect>)>>,
-    /// Fork (T-948, T-957): the overlay plans handed over, and an engine
+    /// Fork (T-948): the overlay plans handed over, and an engine
     /// that cannot stand pages over the others (macOS).
     overlay_plans: Mutex<Vec<(WindowId, zephium_core::ports::engine::OverlayPlan)>>,
     overlays_unsupported: std::sync::atomic::AtomicBool,
@@ -2854,9 +2854,8 @@ mod time;
 mod view_lifecycle;
 mod window_layout;
 mod work_pane;
-// Fork (T-948, T-957).
+// Fork (T-948).
 mod glance;
-mod web_panels;
 mod zoom;
 
 mod blocker_sites;

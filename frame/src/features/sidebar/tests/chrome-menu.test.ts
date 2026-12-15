@@ -53,18 +53,4 @@ describe("chromeMenu", () => {
     expect(byId["split.choose"]?.hint).toBe("key:split.choose");
     expect(byId[SIDEBAR_COMPACT_COMMAND]?.hint).toBe(`key:${SIDEBAR_COMPACT_COMMAND}`);
   });
-
-  test("pinning the page as a side panel needs a page and a regular window (fork T-957)", () => {
-    const pin = (page: boolean, isPrivate: boolean) =>
-      items(
-        chromeMenu({ page, private: isPrivate, canSplit: false, keys: () => undefined }).entries,
-      ).find((entry) => entry.id === "web_panel.pin");
-    expect(pin(true, false)?.disabled).toBe(false);
-    expect(pin(false, false)?.disabled).toBe(true);
-    expect(pin(true, true)?.disabled).toBe(true);
-    const elsewhere = items(
-      chromeMenu({ page: true, sidePanels: false, canSplit: false, keys: () => undefined }).entries,
-    ).find((entry) => entry.id === "web_panel.pin");
-    expect(elsewhere?.disabled).toBe(true);
-  });
 });

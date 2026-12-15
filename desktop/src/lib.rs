@@ -2244,9 +2244,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             work_pane_set_rect,
             work_pane_hide,
             glance_action,
-            web_panel_show,
-            web_panel_set_rect,
-            web_panel_hide,
             tabs_split,
             tabs_unsplit,
             tabs_leave_split,
@@ -3957,54 +3954,6 @@ fn glance_action(
         zephium_ipc::GlanceActionV1::OpenInSplit => zephium_app::GlanceAction::OpenInSplit,
     };
     shell.dispatch(Command::GlanceAction { action, generation });
-}
-
-/// Fork (T-957): shows a pinned site as the tool column's web panel. The rect
-/// is the column slot the frame measured.
-#[tauri::command]
-#[specta::specta]
-fn web_panel_show(
-    caller: WebviewWindow,
-    shell: State<'_, Handle>,
-    url: String,
-    rect: zephium_ipc::WorkPaneRect,
-) {
-    if !authorize(&caller, CallerPolicy::Main, "web_panel_show") {
-        return;
-    }
-    let Some(rect) = work_pane_rect(rect) else {
-        return;
-    };
-    if !trusted_web_url(&url) {
-        return;
-    }
-    shell.dispatch(Command::WebPanelShow { url, rect });
-}
-
-#[tauri::command]
-#[specta::specta]
-fn web_panel_set_rect(
-    caller: WebviewWindow,
-    shell: State<'_, Handle>,
-    rect: zephium_ipc::WorkPaneRect,
-    generation: u32,
-) {
-    if !authorize(&caller, CallerPolicy::Main, "web_panel_set_rect") {
-        return;
-    }
-    let Some(rect) = work_pane_rect(rect) else {
-        return;
-    };
-    shell.dispatch(Command::WebPanelSetRect { rect, generation });
-}
-
-#[tauri::command]
-#[specta::specta]
-fn web_panel_hide(caller: WebviewWindow, shell: State<'_, Handle>) {
-    if !authorize(&caller, CallerPolicy::Main, "web_panel_hide") {
-        return;
-    }
-    shell.dispatch(Command::WebPanelHide);
 }
 
 #[tauri::command]
@@ -9309,6 +9258,8 @@ pub fn run() {
     // Fork (T-812): why a web PDF did or did not reach Zephium's reader.
     #[cfg(target_os = "windows")]
     zephium_engine::set_pdf_diagnostics(write_diagnostic);
+    // Fork (T-995): the engine's closed facts reach the diagnostics log on every platform.
+    zephium_engine::set_engine_diagnostics(write_diagnostic);
     APP_STARTED.get_or_init(std::time::Instant::now);
     let context = tauri::generate_context!();
     focus_alerts::claim_identity(&context.config().identifier);

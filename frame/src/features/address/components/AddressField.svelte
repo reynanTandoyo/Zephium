@@ -166,6 +166,8 @@
         }
       : null,
   );
+  // Fork (T-968): Reader and Translate share the row with the host.
+  let pageActions = $derived(!compact && !finding && sitePage !== null && !editing);
 
   /** ⌘L edits a page's address in the launcher, which has room for what a
    *  sidebar-wide field cannot show; a click edits it here. False where
@@ -351,8 +353,10 @@
       Resting, the text centres on the field rather than on the input. The
       trailing tray takes 26px and the field's own gutters differ by 6px, so
       the input's centre sits 10px left of the field's; padding twice that on
-      the leading edge puts it back. Editing drops the padding and returns to
-      the start, where a long URL has to begin.
+      the leading edge puts it back. That padding is sized for the trailing
+      tray alone. With Reader and Translate showing, the host centres in the
+      space left and gives none of it to centring (T-968). Editing drops the
+      padding and returns to the start, where a long URL has to begin.
     -->
     <span class="address-clip">
       <!-- Stays mounted and correct while find borrows the field: native
@@ -402,7 +406,8 @@
         onblur={endEditing}
         style:text-align={editing ? "start" : "center"}
         style:direction={editing || named ? null : "rtl"}
-        style:padding-left={editing ? "0" : "var(--address-centering)"}
+        style:padding-left={editing || pageActions ? "0" : "var(--address-centering)"}
+        title={editing ? undefined : value}
         class="min-w-0 flex-1 bg-transparent text-[13.5px] text-ellipsis text-label-secondary outline-none placeholder:text-faint focus:text-text"
       />
       {#if finding}
@@ -461,29 +466,31 @@
         onclick={() => find.hide()}
       />
     {:else if !compact}
-      {#if sitePage && !editing && looksLikeArticleUrl(sitePage.url)}
-        <IconButton
-          icon={BookOpen01Icon}
-          label={m.reader_title()}
-          size={14}
-          buttonSize={24}
-          active={readerState.isOpenFor(tabs.activeId())}
-          onclick={() => void openReader(tabs.activeId())}
-        />
-      {/if}
-      {#if sitePage && !editing}
-        <!-- Fork (T-959): translates the page in place; pressed while its bar is open. -->
-        <IconButton
-          icon={LanguageSquareIcon}
-          label={m.translate_title()}
-          size={14}
-          buttonSize={24}
-          active={translateState.view(tabs.activeId()) !== null}
-          onclick={() =>
-            translateState.view(tabs.activeId()) !== null
-              ? void closeTranslate(tabs.activeId())
-              : void translateActiveTab(tabs.activeId(), tabs.activeTab()?.url ?? null)}
-        />
+      {#if pageActions}
+        <span class="page-actions">
+          {#if sitePage && looksLikeArticleUrl(sitePage.url)}
+            <IconButton
+              icon={BookOpen01Icon}
+              label={m.reader_title()}
+              size={14}
+              buttonSize={24}
+              active={readerState.isOpenFor(tabs.activeId())}
+              onclick={() => void openReader(tabs.activeId())}
+            />
+          {/if}
+          <!-- Fork (T-959): translates the page in place; pressed while its bar is open. -->
+          <IconButton
+            icon={LanguageSquareIcon}
+            label={m.translate_title()}
+            size={14}
+            buttonSize={24}
+            active={translateState.view(tabs.activeId()) !== null}
+            onclick={() =>
+              translateState.view(tabs.activeId()) !== null
+                ? void closeTranslate(tabs.activeId())
+                : void translateActiveTab(tabs.activeId(), tabs.activeTab()?.url ?? null)}
+          />
+        </span>
       {/if}
       {#if trailing}{@render trailing(sitePage)}{/if}
     {/if}
@@ -673,6 +680,15 @@
     font-variant-numeric: tabular-nums;
     color: var(--color-faint);
     white-space: nowrap;
+  }
+
+  /* Reader and Translate sit edge to edge; the field's gap still separates the
+     group from the host and from the tray. */
+  .page-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0;
   }
 
   /* The input's travel is clipped here rather than by the field, whose tray

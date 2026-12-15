@@ -221,10 +221,9 @@ mod groups;
 mod kept_sites;
 mod spaces;
 mod work_pane;
-// Fork (T-948, T-957): Glance and web panels, pages over the window.
+// Fork (T-948): Glance, a page over the window.
 mod glance;
 mod overlay_layout;
-mod web_panels;
 
 /// Pages a run may queue for a seat in its page group at once.
 #[cfg(feature = "work-execution")]
@@ -360,7 +359,7 @@ pub struct Shell {
     browser_return: Option<browser_pages::PendingBrowserReturn>,
     work_pane: Option<work_pane::WorkPane>,
     work_pane_generation: u32,
-    /// Fork (T-948, T-957): the Glance and the web panel standing over the window.
+    /// Fork (T-948): the Glance standing over the window.
     overlay: overlay_layout::OverlayState,
     runtime_restart_required: bool,
     /// Profiles whose browser engine only a restart can trust again.
@@ -1343,15 +1342,6 @@ impl Shell {
                 let _ = self.operation_glance_action(action, generation);
             }
             Command::GlanceEscape { tab } => self.escape_glance(tab),
-            Command::WebPanelShow { url, rect } => {
-                let _ = self.operation_web_panel_show(&url, rect);
-            }
-            Command::WebPanelSetRect { rect, generation } => {
-                self.web_panel_set_rect(rect, generation);
-            }
-            Command::WebPanelHide => {
-                let _ = self.operation_web_panel_hide();
-            }
             Command::ResourceCall {
                 expected_profile,
                 call,

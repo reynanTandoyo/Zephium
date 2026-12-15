@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { flushSync } from "svelte";
 import "$styles/global.css";
-import type { ItemsState, SidebarNodeView } from "$shared/ipc/bindings";
+import type { ItemsState, SidebarNodeView, SplitGroupView } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { revision, spaceFixture, tabFixture } from "$shared/testing/fixtures";
 import { tabs, tabGroups } from "$domain/tabs";
@@ -64,7 +64,7 @@ const grouped: SidebarNodeView[] = [
   { id: "d", parent_id: null, section: "today", kind: { type: "tab", tab_id: "d" } },
 ];
 
-function snapshot(nodes: SidebarNodeView[]): ItemsState {
+function snapshot(nodes: SidebarNodeView[], split: SplitGroupView | null = null): ItemsState {
   return {
     projection_revision: revision(++sequence),
     profile: null,
@@ -73,14 +73,14 @@ function snapshot(nodes: SidebarNodeView[]): ItemsState {
     nodes,
     tabs: all.map((tab) => ({ ...tab, projection_revision: revision(++sequence) })),
     active: "a",
-    split_group: null,
+    split_group: split,
   };
 }
 
-async function list(nodes: SidebarNodeView[] = grouped) {
+async function list(nodes: SidebarNodeView[] = grouped, split: SplitGroupView | null = null) {
   await page.viewport(300, 500);
   await tabs.init();
-  const state = snapshot(nodes);
+  const state = snapshot(nodes, split);
   flushSync(() => emitNativeEvent("itemsChanged", state));
   const tree = sidebarTree(nodes, state.tabs);
   const screen = await render(TabList, {
@@ -94,8 +94,8 @@ async function list(nodes: SidebarNodeView[] = grouped) {
   const toggle = () => header().querySelector<HTMLButtonElement>(".group-toggle")!;
   const row = (id: string) =>
     screen.container.querySelector<HTMLElement>(`[data-zephium-tab-id="${id}"]`)!;
-  const rerender = (next: SidebarNodeView[]) => {
-    const updated = snapshot(next);
+  const rerender = (next: SidebarNodeView[], nextSplit: SplitGroupView | null = null) => {
+    const updated = snapshot(next, nextSplit);
     flushSync(() => emitNativeEvent("itemsChanged", updated));
     return screen.rerender({
       entries: sidebarTree(next, updated.tabs).today,
@@ -130,6 +130,28 @@ test("a group is a coloured header with its name and count, and its tabs wear it
   const edge = getComputedStyle(row("b"), "::before");
   expect(edge.inlineSize).toBe("3px");
   expect(edge.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+});
+
+test("a split inside a group is one row with the group's edge and both panes counted", async () => {
+  const { screen, header, row, rerender } = await list();
+  const before = { tab: rect(row("a")), header: rect(header()) };
+  await rerender(grouped, { members: ["b", "c"] });
+  await vi.waitFor(() =>
+    expect(screen.container.querySelectorAll('ul[aria-label="Split group"]')).toHaveLength(1),
+  );
+  const split = screen.container.querySelector<HTMLElement>('ul[aria-label="Split group"]')!;
+  const splitRow = split.closest<HTMLElement>("li")!;
+  const hue = tabGroups.groupColour("G");
+  expect(splitRow.classList.contains("group-member")).toBe(true);
+  expect(splitRow.classList.contains("group-member-last")).toBe(true);
+  expect(splitRow.classList.contains(`group-hue-${hue}`)).toBe(true);
+  // The panes start clear of the 3px edge drawn at 4px, and the edge is not clipped.
+  expect(parseFloat(getComputedStyle(splitRow).paddingInlineStart)).toBeGreaterThanOrEqual(7);
+  expect(getComputedStyle(splitRow).overflowY).toBe("visible");
+  expect(header().querySelector(".group-count")?.textContent).toBe("2");
+  // DEC-022: the split changes only its own row; the rows around it do not move.
+  expect(rect(row("a"))).toEqual(before.tab);
+  expect(rect(header())).toEqual(before.header);
 });
 
 test("folding hides the members, keeps the header in place, and is remembered", async () => {

@@ -14,6 +14,7 @@ pub mod api;
 pub mod caldav;
 pub mod diagnostics;
 pub mod error;
+mod fold;
 pub mod http;
 pub mod ical;
 pub mod invite;

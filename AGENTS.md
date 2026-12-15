@@ -147,3 +147,13 @@ broader "reproduce the CI jobs" wording above):
    code changes first, then test once at the end.
 3. When tests fail, list every failure, fix them all, then rerun only the
    tests that failed.
+
+<!-- phase:begin -->
+## Delivery cycle (phase)
+
+phase enforces this repository's delivery cycle: CODE -> TEST -> BUILD -> LIVE_TEST -> DONE.
+
+- Orchestrator: run `phase help orchestrator` and follow it.
+- Worker: run `phase help worker` and follow it.
+- Task workers start only through `phase dispatch <task-id>`, which sets the model and effort for the task's level. Never start a task worker any other way.
+<!-- phase:end -->
