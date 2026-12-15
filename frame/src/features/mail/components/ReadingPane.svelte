@@ -369,14 +369,19 @@
    * images the notice keeps its place: after "Load images" it says the images
    * are shown instead of leaving, so the body does not jump (DEC-022). With
    * "always" the images are on their way at once, so it shows only when some
-   * could not come.
+   * could not come. When nothing can be asked for, it says why: encrypted
+   * mail, the Never setting, or addresses that cannot be loaded safely.
    */
-  type ImageNotice = "blocked" | "shown" | "partial" | "failed";
+  type ImageNotice =
+    "blocked" | "shown" | "partial" | "failed" | "encrypted" | "never" | "unfetchable";
   const imageNotice = $derived.by((): ImageNotice | null => {
     if (!rendered || rendered.remoteImages === 0) return null;
     const automatic = imagePolicy === "always" && !encrypted && rendered.remoteUrls.length > 0;
     if (remote?.state === "failed") return "failed";
     if (remote?.state === "ready") return imagesLeft > 0 ? "partial" : automatic ? null : "shown";
+    if (encrypted) return "encrypted";
+    if (imagePolicy === "never") return "never";
+    if (rendered.remoteUrls.length === 0) return "unfetchable";
     return automatic ? null : "blocked";
   });
   const canLoadImages = $derived(
@@ -540,6 +545,12 @@
             <span>{m.mail_images_partial()}</span>
           {:else if imageNotice === "shown"}
             <span>{m.mail_images_shown()}</span>
+          {:else if imageNotice === "encrypted"}
+            <span>{m.mail_images_encrypted()}</span>
+          {:else if imageNotice === "never"}
+            <span>{m.mail_images_never()}</span>
+          {:else if imageNotice === "unfetchable"}
+            <span>{m.mail_images_unfetchable()}</span>
           {:else}
             <span>{m.mail_images_blocked()}</span>
           {/if}
