@@ -4060,6 +4060,37 @@ impl Engine for WebviewEngine {
         }
     }
 
+    fn set_page_menu(&self, entries: Vec<zephium_core::ports::engine::PageMenuEntry>) {
+        if lock_retirement_gate(&self.retirement).retire_all_profiles {
+            return;
+        }
+        let queued_retirement = self.retirement.clone();
+        let queued_delivery = self.event_delivery.clone();
+        let queued_fatal = self.fatal_security_failure.clone();
+        let dispatched_retirement = queued_retirement.clone();
+        let dispatched_delivery = queued_delivery.clone();
+        let dispatched_fatal = queued_fatal.clone();
+        if !self.run(move || {
+            if !lock_retirement_gate(&queued_retirement).retire_all_profiles
+                && !host::try_with(move |h| h.set_page_menu(entries))
+            {
+                fail_native_host_admission(
+                    &queued_delivery,
+                    &queued_retirement,
+                    &queued_fatal,
+                    "page-menu policy was not admitted by the engine host",
+                );
+            }
+        }) {
+            fail_native_host_admission(
+                &dispatched_delivery,
+                &dispatched_retirement,
+                &dispatched_fatal,
+                "page-menu policy was not admitted by the main event loop",
+            );
+        }
+    }
+
     fn install_content_rules(
         &self,
         profile: ProfileId,
