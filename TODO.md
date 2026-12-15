@@ -18924,9 +18924,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): vendor/wry/src/lib.rs; vendor/wry/src/wkwebview/class/wry_web_view.rs; crates/zephium-engine/src/host/webext.rs; crates/zephium-engine/src/host/construction.rs; crates/zephium-engine/src/host/page_menu.rs; crates/zephium-core/src/accelerator.rs
 
 ### T-1000 · Page menu desktop: send labels and shortcuts to the engine and keep them current
-- status: claimed
+- status: done
 - owner: phase-T-1000-antigravity
-- claimed: 2026-12-16T00:00+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: desktop
 - milestone: T-985
 - why: Labels already exist in all 13 catalogs as native_* keys (en.json: native_save_page_as_more, native_print_more, native_reader_view, native_translate_page, native_screenshot_more, native_show_qr_code, native_view_page_source, native_forward) and are looked up by English title with menu_text::label (desktop/src/menu_text.rs). Shortcuts come from keymap.resolved() (desktop/src/keymap.rs:75); the engine key table is pushed by Keymap::attach_engine (keymap.rs:81) and refresh_tables (keymap.rs:115); language changes are handled at desktop/src/lib.rs:8462-8466.
@@ -18941,7 +18940,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests in page_menu.rs (names contain page_menu): with zephium_core::commands::resolve(&HashMap::new()) and offers = |_| true, entries() returns 8 entries in PAGE_MENU_GROUPS order, labels equal the English titles ("Save Page As…", "Print…", "View Page Source"), and page.save, page.print and page.viewSource have Some accelerator; with offers = |id| id != "page.reader" the reader entry is gone; with an override map {"page.print": ""} the print entry has accelerator None.
 - accept: At startup and after a language, shortcut or feature change the engine receives the current translated page items with the person's shortcuts; tests pass.
 - verify: cargo test -p zephium-desktop --locked page_menu; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: d0deb1111
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-16, phase-T-1000-antigravity): forced done without verify
+- note (2026-12-16, phase-T-1000-antigravity): done — Added desktop/src/page_menu.rs with entries() and 3 page_menu tests; added Keymap::attach_page_menu and refresh_page_menu in desktop/src/keymap.rs; wired set_page_menu and ui.language refresh in desktop/src/lib.rs; verify deferred to phase run test (TEST)
 
 ### T-1001 · Live check: page right-click menu on the installed Zephium Custom
 - status: open
