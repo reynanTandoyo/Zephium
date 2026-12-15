@@ -20,6 +20,10 @@ const native = vi.hoisted(() => ({
   })),
   mute: vi.fn(async (_id: string, _muted: boolean) => ({ accepted: true, operation_id: null })),
   move: vi.fn(async (_id: string, _space: string) => ({ accepted: true, operation_id: null })),
+  tabMenuRun: vi.fn(async (_id: string, _action: string, _capture: string | null) => ({
+    accepted: true,
+    operation_id: "sleep",
+  })),
 }));
 
 vi.mock("$shared/platform", () => ({ IS_MAC: false, IS_WINDOWS: true }));
@@ -32,6 +36,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     tabsSetEssential: native.essential,
     tabSetMuted: native.mute,
     spacesMoveTab: native.move,
+    tabMenuRun: native.tabMenuRun,
     tabDragOver: async () => {},
     swipeRegion: async () => false,
   });
@@ -469,4 +474,39 @@ test("a rejected close does not prevent closing the other selected tabs", async 
   await screen.getByRole("button", { name: "Close selected tabs" }).click();
   await expect.poll(() => native.close.mock.calls).toEqual([["a"], ["b"]]);
   await expect.poll(() => notice()?.text).toContain("Could not apply an action");
+});
+
+test("the selection bar puts the selected background tabs to sleep", async () => {
+  const plain = ["a", "b", "c"].map((id) => tabFixture({ id, title: `Tab ${id}` }));
+  const { click, screen } = await list({ all: plain });
+  click("b", { ctrlKey: true });
+  click("c", { ctrlKey: true });
+  const sleep = screen.getByRole("button", { name: "Put selected tabs to sleep" });
+  await expect.element(sleep).toBeEnabled();
+  const bar = screen.container.querySelector<HTMLElement>(".selection-bar")!;
+  const rect = (element: HTMLElement) => {
+    const box = element.getBoundingClientRect();
+    return [box.x, box.y, box.width, box.height];
+  };
+  const before = rect(bar);
+  await sleep.click();
+  await expect
+    .poll(() => native.tabMenuRun.mock.calls)
+    .toEqual([
+      ["b", "sleep", null],
+      ["c", "sleep", null],
+    ]);
+  // DEC-022: the bar keeps its box; the selection stays, like Mute.
+  expect(rect(bar)).toEqual(before);
+  expect(screen.container.querySelector(".selection-bar")).not.toBeNull();
+});
+
+test("Put selected tabs to sleep is disabled when only the tab in front and an asleep tab are selected", async () => {
+  const asleep = tabFixture({ id: "b", title: "Tab b", availability: { state: "frozen" } });
+  const { click, screen } = await list({ all: [tabFixture({ id: "a", title: "Tab a" }), asleep] });
+  click("b", { ctrlKey: true });
+  await expect
+    .element(screen.getByRole("button", { name: "Put selected tabs to sleep" }))
+    .toBeDisabled();
+  expect(native.tabMenuRun).not.toHaveBeenCalled();
 });
