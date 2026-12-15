@@ -2,3 +2,7 @@
 # A level-1 task may list up to 14 files: adding one message key touches all
 # 13 language catalogs in frame/messages at once, which is one mechanical edit.
 level1_max_files = 14
+
+# Tasks may stay at level 2 (reynan 2026-12-15): Sonnet-class workers take them;
+# only a level above 2 has to be split or kept with --final.
+target_difficulty = "2"

@@ -5206,7 +5206,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-292
 - why: The pane is blank for every message in the built app, which makes Mail unusable.
 - summary: Makes the reading pane and Load images draw content in the built app.
-- final: The exact fix depends on which case of the paint test fails; the steps list each candidate fix, but the worker must pick one from the measurements.
 - depends: T-326
 - files: frame/src/features/mail/components/ReadingPane.svelte, frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/ReadingPanePaint.component.test.ts
 - steps:
@@ -10819,7 +10818,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: Chats must be saved message by message without any size or count drop, reopen with their checkpoint and permission, and old chats must still open once and then move to the new store.
 - summary: The Ask service saves each chat incrementally to the session store, opens it with its checkpoint, lists history from it, keeps the privacy rules for Mail text, and moves an old chat over when opened.
-- final: The persistence, open and history code of the service is tightly coupled to its 2,800-line test file; the worker must adapt existing tests, not only add new ones.
 - depends: T-575,T-552
 - files: crates/zephium-work-composition/src/page_assist/mod.rs, crates/zephium-work-composition/src/page_assist/tests.rs
 - read: crates/zephium-work-composition/src/page_assist/mod.rs, crates/zephium-work-composition/src/page_assist/port.rs, crates/zephium-page-assist/src/conversation.rs, docs/fork-ask-sessions.md
@@ -11010,7 +11008,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: The assistant should help with tabs in every Space of the profile, not only the one the message was sent from.
 - summary: The assistant can list the tabs of every Space, bring one to the front and close one, with each action shown as a card.
-- final: The adapter has to find how tabs of other Spaces are listed, focused and closed in the shell; the code is in upstream-owned files.
 - depends: T-582,T-579
 - files: desktop/src/assist_tools/browser.rs, desktop/src/assist_tools/mod.rs, desktop/src/page_assist.rs
 - read: desktop/src/page_assist.rs, crates/zephium-app/src/api.rs
@@ -11041,7 +11038,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: The assistant can help with a PDF the person has open, but PDF edits run in the frame and are a separate planned task; reading is safe to add now.
 - summary: The assistant can list the PDFs that are open and read a bounded amount of text from one.
-- final: The PDF store has no profile or private-window marker today; the worker has to add it safely.
 - depends: T-582,T-579
 - files: desktop/src/assist_tools/pdf.rs, desktop/src/pdf.rs, desktop/src/assist_tools/mod.rs
 - read: desktop/src/pdf.rs, frame/src/features/pdf/lib/pdf-host.ts, docs/fork-pdf-reader.md
@@ -11073,7 +11069,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: The assistant can only help with mail if it can look for messages and read one, with the same limits and private-window refusal as the Ask AI from Mail path.
 - summary: The assistant can search the local mail cache for message headers and read one message as bounded text, never in a private window and never with attachments or Bcc.
-- final: The adapter has to find the cached search and the bounded reader of the Mail module; DEC-008 and the bounded-text rules make a person's review sensible.
 - depends: T-582,T-579
 - files: desktop/src/assist_tools/mail_read.rs, desktop/src/assist_tools/mod.rs, desktop/src/mail.rs
 - read: desktop/src/mail.rs, desktop/src/page_assist.rs, crates/zephium-mail/src/ask_text.rs, crates/zephium-store/src/mail_cache.rs, docs/fork-mail-ai.md
@@ -11106,7 +11101,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: Asking what is on the calendar and when there is room is the most common calendar question for an assistant.
 - summary: The assistant can list events in a date range and find free time slots that respect the person's working hours.
-- final: The adapter has to find how the calendar module lists events and what it exposes without Tauri state.
 - depends: T-582,T-579
 - files: desktop/src/assist_tools/calendar_read.rs, desktop/src/assist_tools/mod.rs, desktop/src/calendar.rs
 - read: desktop/src/calendar.rs, crates/zephium-calendar/src/service.rs, crates/zephium-calendar/src/model.rs, crates/zephium-core/src/preferences.rs
@@ -11137,7 +11131,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: Notes are where people keep what they want an assistant to know; reading and writing them with bounds makes the assistant useful for writing and recall.
 - summary: The assistant can search notes, read one, create one and edit one, with edits refused when the note changed in the meantime.
-- final: The adapter dispatches note commands through the app's command queue; the worker has to find the exact request and reply shapes.
 - depends: T-582,T-579
 - files: desktop/src/assist_tools/notes.rs, desktop/src/assist_tools/mod.rs
 - read: desktop/src/notes.rs, crates/zephium-core/src/notes.rs, crates/zephium-app/src/lookup.rs, crates/zephium-app/src/work_personal/tools.rs
@@ -11168,7 +11161,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: Changing a setting such as the theme or the new-tab page is a natural request, but the assistant must never be able to touch security, AI, mail, permission or network settings.
 - summary: The assistant can read and change a short list of appearance and behaviour settings and nothing else.
-- final: The change path must reuse the privileged preference setter so side effects run; the worker has to find and expose it without weakening its checks.
 - depends: T-582,T-579
 - files: desktop/src/assist_tools/settings.rs, desktop/src/assist_tools/mod.rs, desktop/src/lib.rs
 - read: desktop/src/lib.rs, crates/zephium-core/src/preferences.rs
@@ -11199,7 +11191,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: A Job Object alone does not stop file or network access; the sandbox is only real if the script runs in an AppContainer with no capabilities inside a Job Object, and the tests prove what it cannot do.
 - summary: A Windows runner starts a program with no network and no access to the person's files, a memory and time limit, and no way to start another process, and tests prove each refusal.
-- final: Native Windows confinement (AppContainer, Job Object, ACLs) is the heart of the security promise; the worker has an upstream implementation to follow, and a person should review it before the setting can be turned on.
 - depends: T-588
 - files: crates/zephium-sandbox/src/windows.rs, crates/zephium-sandbox/src/lib.rs, crates/zephium-sandbox/Cargo.toml
 - read: crates/zephium-app/src/work_commands/windows.rs, crates/zephium-app/src/work_commands/runner/windows.rs, crates/zephium-cli-models/src/spawn_windows.rs, crates/zephium-cli-models/Cargo.toml, docs/security-model.md
@@ -11312,7 +11303,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: Forever-persistent chats live in the app-wide fork database, so profile deletion and Clear browsing data do not reach them unless they are wired in; otherwise chat text would survive an erasure.
 - summary: Clearing browsing data and deleting a profile also delete that profile's Ask chats, their checkpoints and their labels.
-- final: The exact hook points in the store actor and the profile deletion path have to be found in code that carries upstream data-erasure guarantees; a person should review the result.
 - depends: T-551
 - files: crates/zephium-store/src/actor.rs, crates/zephium-store/src/hub/deletion.rs, crates/zephium-store/src/hub/assist_meta.rs
 - read: crates/zephium-store/src/assist_meta.rs, crates/zephium-store/src/hub/chats.rs, crates/zephium-store/src/hub/deletion.rs, crates/zephium-app/src/store_reads.rs
@@ -11560,7 +11550,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: Every Zephium-app tool call must pass one place that asks Rust's permission rules, shows a card, waits for the person when needed, wraps the result as untrusted data and marks Mail reads, so no adapter can skip a check.
 - summary: The assistant's loop now offers the app tools to the model and runs each call through the permission decision, a card the person can allow or decline, and a fenced result.
-- final: This is the security choke point for every tool; the worker must read the existing step-confirmation code in agent.rs and a person should review the result.
 - depends: T-578,T-574,T-558,T-572,T-571
 - files: crates/zephium-work-composition/src/page_assist/app_run.rs, crates/zephium-work-composition/src/page_assist/agent.rs, crates/zephium-work-composition/src/page_assist/tests.rs
 - read: crates/zephium-work-composition/src/page_assist/agent.rs, crates/zephium-work-composition/src/page_assist/mod.rs, crates/zephium-page-assist/src/prompt.rs
@@ -11670,7 +11659,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: The assistant should find and keep the person's bookmarks, find pages from their history and see their downloads, without exposing paths or secrets in addresses.
 - summary: The assistant can search bookmarks, add or remove one, search history and list downloads, each with the right permission class.
-- final: The adapter has to find the bookmark, history and download reads in the store port; the exact calls are not written down.
 - depends: T-582,T-579
 - files: desktop/src/assist_tools/data.rs, desktop/src/assist_tools/mod.rs
 - read: crates/zephium-core/src/ports/store.rs, crates/zephium-core/src/bookmarks.rs, desktop/src/history_menu.rs, crates/zephium-app/src/api.rs
@@ -11701,7 +11689,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: Sorting mail is what people ask an assistant for, but it must stay reversible and bounded, so it never deletes for good.
 - summary: The assistant can mark mail read, flag it, move it, archive it or move it to Trash, up to 50 messages per call.
-- final: The adapter has to find the existing mark, flag, move and delete functions of the Mail module and their Trash rules.
 - depends: T-562
 - files: desktop/src/assist_tools/mail_org.rs, desktop/src/assist_tools/mod.rs, desktop/src/mail.rs
 - read: desktop/src/mail.rs, crates/zephium-mail/src/engine.rs, docs/fork-mail-ai.md
@@ -11732,7 +11719,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: Sending mail for the person must be previewable, bounded and impossible to widen after approval: no Bcc, no hidden recipients, no header injection.
 - summary: The assistant can open an unsent compose window, or send an email after the person sees a preview with sender, recipients, subject and body.
-- final: Sending email is the most sensitive tool; the worker must reuse the Mail module's send path and a person should review the result.
 - depends: T-562
 - files: desktop/src/assist_tools/mail_send.rs, desktop/src/assist_tools/mod.rs, desktop/src/mail.rs
 - read: desktop/src/mail.rs, crates/zephium-mail/src/mailto.rs, crates/zephium-mail/src/smtp.rs, crates/zephium-mail/src/model.rs, docs/fork-mail-ai.md
@@ -11764,7 +11750,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: Creating and moving events is part of a personal assistant, but deleting and answering invitations are not undoable, so they must carry the right risk class.
 - summary: The assistant can create and edit a single event without guests, delete an event, and answer an invitation, each with its permission class.
-- final: The adapter has to find the calendar module's create, edit and delete paths and their write-back rules; deleting and answering invitations deserve a person's review.
 - depends: T-563
 - files: desktop/src/assist_tools/calendar_write.rs, desktop/src/assist_tools/mod.rs, desktop/src/calendar.rs
 - read: desktop/src/calendar.rs, crates/zephium-calendar/src/service.rs, crates/zephium-calendar/src/service/invite.rs, crates/zephium-calendar/src/model.rs
@@ -11794,7 +11779,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-545
 - why: Tasks are the other half of what people ask an assistant to manage.
 - summary: The assistant can list tasks, add one, change one and mark one done.
-- final: The adapter dispatches task commands through the resource queue; the worker has to find the intents for create, edit and complete.
 - depends: T-564
 - files: desktop/src/assist_tools/tasks.rs, desktop/src/assist_tools/mod.rs
 - read: crates/zephium-app/src/lookup.rs, crates/zephium-core/src/resources.rs, crates/zephium-app/src/work_personal/tools.rs, desktop/src/media.rs
@@ -13712,7 +13696,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P2 · difficulty: 2 · area: mail
 - why: OpenPGP passed live on 2026-12-11 (throwaway key, sign+encrypt to self). Still open: S/MIME, the pinentry passphrase prompt, a tampered message, the decrypted-search switch, Thunderbird interop, macOS. Facts checked 2026-12-13: Gpg4win is NOT installed; Zephium finds Git's GnuPG (C:\Program Files\Git\usr\bin\gpg.exe and gpgsm.exe); Thunderbird is NOT installed; OpenSSL is available in Git Bash (/mingw64/bin/openssl). Zephium cannot import a raw .eml, so the tampered test uses an inline OpenPGP clear-signed block pasted into a plain mail (crypto/mime.rs reads inline PGP). Without dirmngr Zephium shows S/MIME signatures as not verified (gnupg.rs untrusted_without_dirmngr): expected with Git's GnuPG.
-- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
+- files: TODO.md
 - read: crates/zephium-mail/src/crypto/roundtrip.rs,crates/zephium-mail/src/crypto/gnupg.rs,crates/zephium-mail/src/crypto/mime.rs,frame/src/features/mail/components/SecurityBanner.svelte,frame/src/features/mail/components/EncryptionSettings.svelte
 - steps:
   1. Use the installed Zephium Custom where reynan is signed in (DEC-076). Mail only to and from the account's own address (ADDR). Never enter the person's credentials; the passphrases below belong to throwaway keys the agent makes. Work files go in the session scratchpad, never the repo.
@@ -16302,8 +16286,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P3 · difficulty: 2 · type: qa · area: calendar
 - why: 'Add a Teams meeting' (frame EventEditor.svelte, message calendar_call_teams) makes crates/zephium-calendar/src/provider/graph.rs create() send isOnlineMeeting=true, which uses the calendar's default online meeting provider. Work/school accounts get teamsForBusiness; personal Outlook.com calendars often list no Teams provider in allowedOnlineMeetingProviders, so Graph may create the event without a link. Blocked until reynan has added his Outlook/Microsoft account in Zephium (he signs in, never the agent).
 - summary: Live check of 'Add a Teams meeting' in the New event panel on a Microsoft calendar. Blocked until reynan signs in with an Outlook/Microsoft account in Zephium (reynan does the sign-in; agent never enters credentials).
-- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-963
+- files: TODO.md
 - read: crates/zephium-calendar/src/provider/graph.rs,frame/src/features/calendar/components/EventEditor.svelte
 - problem: The Teams-meeting option for Microsoft calendars (Graph isOnlineMeeting, provider/graph.rs create) was never checked live. Personal Outlook.com accounts may not support creating Teams meetings via Graph.
 - steps:
@@ -18203,7 +18187,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: modes
 - summary: reynan (2026-12-15): left, right and up work, down-then-right did not. The recogniser needed a perfect L; a sideways twitch made extra legs. Legs under 40 px now count as wobble, and every drag logs its outcome.
-- final: Already coded; waits for reynan to try the gesture and for the log line
 - files: crates/zephium-core/src/gestures.rs, crates/zephium-engine/src/platform/windows/gesture_input.rs
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): In build 31e61e5f0 (installed 09:13, not merged). Waiting for reynan to try down-then-right; log lines 'gestures: recognised ...' or 'gestures: none shape=...' show the result.
@@ -18316,7 +18299,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: chore
 - why: reynan does not want extra website bookmarks in the profile menu; drops T-957 from DEC-097, Glance stays
-- final: Already coded and merged on fix/batch25; only the batch tests and live check remain
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Code merged on branch fix/remove-web-panels (worker commit bdb993607, merge ef844ea43): frame, zephium-app, zephium-ipc, desktop, messages, bindings regenerated. Worker ran only the bindings generator, svelte-check (0 errors) and cargo fmt. Still to run with the next batch: cargo test/clippy -p zephium-app -p zephium-ipc -p zephium-desktop, frame check, component tests of dock/sidebar/tabs/glance/split/work, then installer + live check. T-979 becomes obsolete when this ships.
 
@@ -18435,8 +18417,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-981
 - why: FND-196 was seen live on an Outlet46 newsletter with policy 'Ask for each message'; compiling and component tests do not prove the native fetch path (DEC-068, LES-019 step 6).
 - summary: On the installed Zephium Custom, open the Outlet46 newsletter and check that Load images now shows its pictures, and that other newsletters still work.
-- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1026, T-1027, T-1028, T-1029
+- files: TODO.md
 - read: CLAUDE.md,docs/fork-ui-rules.md
 - steps:
   1. Precondition: one `pnpm build:custom` installer of the batch containing @a..@d is installed into %LOCALAPPDATA%\Zephium (never plain `pnpm build`). Check the PC is unlocked (a foreground window exists) before any keyboard step.
@@ -18515,8 +18497,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-982
 - why: FND-197 was seen live (6 Jan 2027 next to Heilige Drei Koenige, 31 Dec 2026, 1 Jan 2027). The fix folds at read time, so the rows already cached must render correctly right after install, without a re-sync.
 - summary: On the installed Zephium Custom, look at the Outlook holiday calendar around Christmas, New Year and 6 January and check that each holiday shows once with its name and no '(No title)' event.
-- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1031, T-1032
+- files: TODO.md
 - read: CLAUDE.md
 - steps:
   1. Precondition: the batch installer from `pnpm build:custom` containing @a and @b is installed (never plain `pnpm build`). Check the PC is unlocked before keyboard steps.
@@ -18708,7 +18690,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Replace the screenshot editor's pill text buttons and loose colour dots with one tidy, centred row of icon buttons with tooltips, grouped like the Snipping Tool, with Redo added and a clear highlight on the chosen tool and colour.
 - depends: T-1044, T-1045
 - files: frame/src/features/screenshot/components/ScreenshotOverlay.svelte,frame/src/features/screenshot/tests/ScreenshotOverlay.component.test.ts
-- read: frame/src/features/screenshot/components/ScreenshotOverlay.svelte,frame/src/features/screenshot/lib/markup-history.ts,frame/src/features/screenshot/lib/markup-model.ts,frame/src/shared/ui/IconButton/IconButton.svelte,frame/src/shared/ui/Tooltip/index.ts,frame/src/shared/lib/accelerator.ts (acceleratorKeys),frame/src/features/blocker/components/HidingBar.svelte (undo key hint pattern),frame/src/styles/controls.css,frame/src/features/screenshot/tests/ScreenshotOverlay.component.test.ts,docs/fork-ui-rules.md,docs/frontend.md
+- read: frame/src/features/screenshot/components/ScreenshotOverlay.svelte,frame/src/features/screenshot/lib/markup-model.ts,frame/src/shared/ui/IconButton/IconButton.svelte,frame/src/shared/ui/Tooltip/index.ts,frame/src/shared/lib/accelerator.ts,frame/src/features/blocker/components/HidingBar.svelte,frame/src/styles/controls.css,frame/src/features/screenshot/tests/ScreenshotOverlay.component.test.ts,docs/fork-ui-rules.md,docs/frontend.md
 - steps:
   1. Imports in ScreenshotOverlay.svelte: `ArrowUpRight01Icon, SquareIcon, TextIcon, HighlighterIcon, Undo02Icon, Redo02Icon, Copy01Icon, Download04Icon, Cancel01Icon` from `@hugeicons/core-free-icons` (all verified to exist in 4.4.0); `IconButton` from `$shared/ui/IconButton`; `{ tooltip }` from `$shared/ui/Tooltip`; `{ acceleratorKeys }` from `$shared/lib/accelerator`; `{ IS_MAC }` from `$shared/platform`; `{ emptyHistory, pushShape, undoShape, redoShape, canUndo, canRedo, type MarkupHistory }` from `../lib/markup-history`.
   2. State: replace `let shapes = $state<MarkupShape[]>([]);` by `let history = $state<MarkupHistory>(emptyHistory()); const shapes = $derived(history.shapes);`. Update every write: phase-reset effect `history = emptyHistory();`; `onCanvasPointerUp` -> `history = pushShape(history, draftShape);`; `commitTextDraft` -> `history = pushShape(history, { kind: "text", ... })`; `undo()` -> `history = undoShape(history)`; new `redo()` -> `history = redoShape(history)`. Where `renderAnnotatedCanvas`/`drawShape` loops need a mutable array, pass `[...shapes]`.
@@ -18725,6 +18707,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Ctrl+Shift+X / ... > Screenshot opens an editor whose top band holds one centred strip: 4 tool icons, 5 colour dots matching the drawn colours, Undo/Redo (with key hints), Copy, Save, Close, each with a tooltip; the chosen tool and colour are clearly marked without anything moving; Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) undo and redo; nothing sits under the Windows caption buttons; the band keeps its size from region selection to editing. Component, unit and svelte-check pass; live look checked in the batch QA (Windows).
 - verify: pnpm --dir frame exec vitest run --project component src/features/screenshot/tests/ScreenshotOverlay.component.test.ts; pnpm --dir frame exec vitest run --project unit src/features/screenshot/tests; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings; pnpm --dir frame exec stylelint "src/features/screenshot/**/*.svelte"
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/src/features/screenshot/components/ScreenshotOverlay.svelte; frame/src/features/screenshot/lib/markup-history.ts; frame/src/features/screenshot/lib/markup-model.ts; frame/src/shared/ui/IconButton/IconButton.svelte; frame/src/shared/ui/Tooltip/index.ts; frame/src/shared/lib/accelerator.ts (acceleratorKeys); frame/src/features/blocker/components/HidingBar.svelte (undo key hint pattern); frame/src/styles/controls.css; frame/src/features/screenshot/tests/ScreenshotOverlay.component.test.ts; docs/fork-ui-rules.md; docs/frontend.md
 
 ### T-985 · Page right-click menu: add Chrome-like page items wired to existing commands
 - status: open
@@ -18805,7 +18788,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: On Windows, right-clicking an empty part of a page shows the new items in Chrome's order, and choosing one runs the same Zephium command as its keyboard shortcut.
 - depends: T-997
 - files: crates/zephium-engine/src/host/page_open/page_menu_windows.rs,crates/zephium-engine/src/host/page_open.rs,crates/zephium-engine/src/host/construction.rs
-- read: crates/zephium-engine/src/host/page_open.rs,crates/zephium-engine/src/host/page_open/glance_menu.rs,crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/host/page_menu.rs,crates/zephium-engine/src/platform/windows/mod.rs,desktop/src/lib.rs
+- read: crates/zephium-engine/src/host/page_open.rs,crates/zephium-engine/src/host/page_open/glance_menu.rs,crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/platform/windows/mod.rs,desktop/src/lib.rs
 - steps:
   1. In host/page_open.rs, after the glance_menu lines (13-20), add `#[cfg(target_os = "windows")] mod page_menu_windows;` and `#[cfg(target_os = "windows")] pub(super) use page_menu_windows::add_page_items;`.
   2. Create host/page_open/page_menu_windows.rs (doc: 'Fork (T-985): the page items of a page's native WebView2 menu. Custom items added after the runtime's menu was filtered, bound to the document the menu was opened on.'). Write `pub(in crate::host) fn add_page_items(controller: &ICoreWebView2Controller, args: &ICoreWebView2ContextMenuRequestedEventArgs, navigation: &NavigationEpochTracker, entries: &[PageMenuEntry], foreground: Rc<dyn Fn() -> bool>, on_select: Rc<dyn Fn(String)>)` using glance_menu.rs as the template for COM calls and name reading.
@@ -18819,6 +18802,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: On Windows the plain-page menu gets the custom items in plan order, separators between groups, Forward disabled when there is no forward history, nothing added for links, selections, editable fields, media or Glance pages; choosing an item emits ShortcutPressed with the chosen command; every outcome writes one diagnostics line without a URL; all engine tests pass.
 - verify: cargo test -p zephium-engine --locked page_menu; cargo test -p zephium-engine --locked native_windows_context_menu; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/page_open.rs; crates/zephium-engine/src/host/page_open/glance_menu.rs; crates/zephium-engine/src/host/construction.rs; crates/zephium-engine/src/host/page_menu.rs; crates/zephium-engine/src/platform/windows/mod.rs; desktop/src/lib.rs
 
 ### T-999 · Page menu macOS: add the page items to the WebKit right-click menu
 - status: open
@@ -18829,7 +18813,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: On macOS, the same page items appear in WebKit's right-click menu with their native shortcut hints, and choosing one runs the same Zephium command.
 - depends: T-998
 - files: crates/zephium-engine/src/host/page_open/page_menu_macos.rs,crates/zephium-engine/src/host/page_open.rs,crates/zephium-engine/src/host/construction.rs
-- read: vendor/wry/src/lib.rs,vendor/wry/src/wkwebview/class/wry_web_view.rs,crates/zephium-engine/src/host/webext.rs,crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/host/page_menu.rs,crates/zephium-core/src/accelerator.rs
+- read: vendor/wry/src/lib.rs,vendor/wry/src/wkwebview/class/wry_web_view.rs,crates/zephium-engine/src/host/webext.rs,crates/zephium-engine/src/host/construction.rs,crates/zephium-core/src/accelerator.rs
 - steps:
   1. In host/page_open.rs add `#[cfg(target_os = "macos")] mod page_menu_macos;` and `#[cfg(target_os = "macos")] pub(super) use page_menu_macos::page_menu_handler;`. Also declare the pure helper module so its tests run on Windows: put the pure functions in page_menu_macos.rs behind `#[cfg(any(target_os = "macos", test))]` and the AppKit code behind `#[cfg(target_os = "macos")]` (compile the file with `#[cfg(any(target_os = "macos", test))] mod page_menu_macos;`).
   2. Pure helpers: `fn native_name(identifier: &str) -> &'static str` mapping WKMenuItemIdentifierGoBack -> back, WKMenuItemIdentifierGoForward -> forward, WKMenuItemIdentifierReload -> reload, WKMenuItemIdentifierInspectElement -> inspectElement, anything else -> other; and `fn plain_page(identifiers: &[&str]) -> bool` true only when the menu contains GoBack, GoForward or Reload and none of: WKMenuItemIdentifierOpenLink, WKMenuItemIdentifierOpenLinkInNewWindow, WKMenuItemIdentifierDownloadLinkedFile, WKMenuItemIdentifierCopyLink, WKMenuItemIdentifierCopy, WKMenuItemIdentifierCut, WKMenuItemIdentifierPaste, WKMenuItemIdentifierCopyImage, WKMenuItemIdentifierDownloadImage, WKMenuItemIdentifierOpenImageInNewWindow, WKMenuItemIdentifierDownloadMedia, WKMenuItemIdentifierShowHideMediaControls, WKMenuItemIdentifierToggleFullScreen, WKMenuItemIdentifierLookUp, WKMenuItemIdentifierSearchWeb. Tests for both.
@@ -18840,6 +18824,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Pure helpers tested on Windows; the macOS handler code follows the existing objc2 patterns and is wired into the macOS builder; Windows build and tests unaffected; macOS recorded as untested.
 - verify: cargo test -p zephium-engine --locked page_menu; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): vendor/wry/src/lib.rs; vendor/wry/src/wkwebview/class/wry_web_view.rs; crates/zephium-engine/src/host/webext.rs; crates/zephium-engine/src/host/construction.rs; crates/zephium-engine/src/host/page_menu.rs; crates/zephium-core/src/accelerator.rs
 
 ### T-1000 · Page menu desktop: send labels and shortcuts to the engine and keep them current
 - status: open
@@ -18867,8 +18852,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-985
 - why: Compiling is not a behaviour test (CLAUDE.md section 6); WebView2's own menu rendering of separators, disabled items and the shortcut text after a tab character can only be seen live.
 - summary: Installs the new build and checks by hand that the page right-click menu looks like Chrome's and every new item does its job.
-- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-998, T-999, T-1000
+- files: TODO.md
 - read: CLAUDE.md,docs/fork-ui-rules.md
 - steps:
   1. Check free disk space (Get-PSDrive C); below 50 GB delete target/debug and target folders inside .claude/worktrees. Run the targeted gates of the children once (fmt, clippy for zephium-core, zephium-engine, zephium-desktop; the page_menu tests). Then `pnpm build:custom` in the background (never plain pnpm build) and install target/release/bundle/nsis/Zephium Custom_<version>_x64-setup.exe.
@@ -18899,7 +18884,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-986
 - why: LES-019 rule 1: prove the core idea against the real network and engine APIs before writing the booster. Every later child depends on this result.
 - summary: A 10-minute test that measures whether downloading one big public file in 8 pieces at once is faster than in one piece, and confirms the browser engines expose what Zephium needs (cookies, download hold, file size).
-- final: A short probe against the real engine/app (LES-019): its outcome decides the next steps, so it cannot be fixed in advance
+- files: TODO.md
 - read: CLAUDE.md,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/platform/windows/browsing_data.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs
 - steps:
   1. Make NO repository change. Work in a new empty folder %TEMP%/zeph-boost-probe; time-box the whole probe to 10 minutes.
@@ -18948,7 +18933,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Adds the part of the booster that actually downloads: several connections at once into one file, automatic retries, pause and continue, a speed limit, and a plain one-connection mode for servers that cannot split.
 - depends: T-1003
 - files: crates/zephium-download-booster/Cargo.toml,crates/zephium-download-booster/src/lib.rs,crates/zephium-download-booster/src/client.rs,crates/zephium-download-booster/src/fetch.rs,crates/zephium-download-booster/src/runtime.rs,Cargo.lock
-- read: crates/zephium-download-booster/src/lib.rs,crates/zephium-download-booster/src/plan.rs,crates/zephium-download-booster/src/journal.rs,crates/zephium-download-booster/src/probe.rs,crates/zephium-download-booster/src/limit.rs,crates/zephium-core/src/proxy.rs,crates/zephium-public-fetch/src/reader.rs
+- read: crates/zephium-core/src/proxy.rs,crates/zephium-public-fetch/src/reader.rs
 - steps:
   1. Cargo.toml: add `reqwest = { version = "=0.13.4", default-features = false, features = ["rustls", "stream", "system-proxy"] }` and `tokio = { workspace = true, features = ["rt-multi-thread", "time", "sync", "net"] }`; [dev-dependencies] `tokio = { workspace = true, features = ["rt-multi-thread", "time", "sync", "net", "macros", "io-util"] }`. Run `cargo check -p zephium-download-booster --offline` once without --locked; `git diff Cargo.lock` may only add dependency lines under the zephium-download-booster package; otherwise revert and stop.
   2. lib.rs: add `mod client; mod fetch; mod runtime;` and `pub use runtime::{Booster, BoostRequest, JobEvent, JobHandle, PauseReason};`.
@@ -18961,6 +18946,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The booster runs parallel ranged downloads with retries, pause/resume via journal, speed limit and single-stream mode; all booster_ tests pass offline; Cargo.lock only gains dependency edges for the new crate.
 - verify: cargo test -p zephium-download-booster --locked; cargo clippy -p zephium-download-booster --all-targets --locked -- -D warnings; cargo fmt --all -- --check; git diff --stat Cargo.lock
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-download-booster/src/lib.rs; crates/zephium-download-booster/src/plan.rs; crates/zephium-download-booster/src/journal.rs; crates/zephium-download-booster/src/probe.rs; crates/zephium-download-booster/src/limit.rs; crates/zephium-core/src/proxy.rs; crates/zephium-public-fetch/src/reader.rs
 
 ### T-1005 · Booster crate: build a Cookie header from cookie facts (for macOS)
 - status: open
@@ -19035,7 +19021,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Prepares the existing download code so a download can keep going without the browser engine's own transfer, and adds the tested rules for when Zephium may take a download over. Nothing changes for people yet.
 - depends: T-1003, T-1006, T-995
 - files: crates/zephium-engine/Cargo.toml,Cargo.lock,crates/zephium-engine/src/host/downloads.rs,crates/zephium-engine/src/host/downloads/boost_policy.rs,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs
-- read: crates/zephium-engine/src/host/downloads.rs,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs,crates/zephium-engine/src/host/downloads/ui.rs,crates/zephium-download-booster/src/probe.rs,crates/zephium-download-booster/src/plan.rs,crates/zephium-engine/src/diagnostics.rs
+- read: crates/zephium-engine/src/host/downloads.rs,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs,crates/zephium-engine/src/host/downloads/ui.rs,crates/zephium-engine/src/diagnostics.rs
 - steps:
   1. crates/zephium-engine/Cargo.toml [dependencies]: add `zephium-download-booster.workspace = true`. Run `cargo check -p zephium-engine --offline` once without --locked; `git diff Cargo.lock` may only add that dependency line under zephium-engine.
   2. Create host/downloads/boost_policy.rs (pure, no native types): `pub(super) struct BoostCandidate { pub(super) url: String, pub(super) total: Option<u64>, pub(super) mime: Option<String> }` with a hand-written Debug that never prints url; `pub(super) struct BoostHeaders { pub(super) cookie: Option<String>, pub(super) user_agent: Option<String> }` (Debug prints neither value); `pub(super) fn candidate(uri: &str, total: Option<u64>, mime: Option<String>) -> Option<BoostCandidate>` accepting only http/https with a host, no credentials, at most 8192 bytes, and total None or >= zephium_download_booster::plan::MIN_BOOST_BYTES, mime trimmed to 128 bytes; `pub(super) fn admit(private: bool, preferences: &DownloadPreferences, candidate: Option<&BoostCandidate>, boosting_now: usize, socks_proxy: bool) -> Result<(), DeclineReason>` returning, in this order, Private, Off (preferences.booster_off), Scheme (no candidate), Busy (boosting_now >= 4), Proxy; `pub(super) fn note_declined(reason: DeclineReason)` writing crate::diagnostics::note(format_args!("downloads: boost declined ({})", reason.name())).
@@ -19046,6 +19032,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The engine compiles on Windows with optional native transfers, all existing download tests still pass, boost_policy tests pass, and no download behaves differently yet.
 - verify: cargo test -p zephium-engine --locked boost_policy; cargo test -p zephium-engine --locked state_tests; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/downloads.rs; crates/zephium-engine/src/host/downloads/platform_windows.rs; crates/zephium-engine/src/host/downloads/platform_macos.rs; crates/zephium-engine/src/host/downloads/ui.rs; crates/zephium-download-booster/src/probe.rs; crates/zephium-download-booster/src/plan.rs; crates/zephium-engine/src/diagnostics.rs
 
 ### T-1009 · Engine Windows: boost candidate, silent hand-over and page cookies from WebView2
 - status: open
@@ -19056,7 +19043,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: On Windows, a starting download records what the booster needs, can be handed over without showing a failure, and Zephium can read the page's cookies and browser identity for it.
 - depends: T-1008
 - files: crates/zephium-engine/src/host/downloads/platform_windows.rs
-- read: crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/platform/windows/browsing_data.rs,crates/zephium-engine/src/host/downloads/boost_policy.rs,crates/zephium-engine/src/host/downloads.rs
+- read: crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/platform/windows/browsing_data.rs,crates/zephium-engine/src/host/downloads.rs
 - steps:
   1. In admit, read operation.MimeType() with take_string(.., 256) and pass `boost_policy::candidate(&uri, total, mime)` into Transfer::admitted as boost_candidate.
   2. Replace `DestinationReply::new(...)` at about line 486 with `DestinationReply::with_boost(done, boosted)` where boosted clones the event args and deferral COM pointers and does `event.SetCancel(true)` then `deferral.Complete()`, never calls native_failed_with_error, and notes `downloads: native transfer handed to the booster` via crate::diagnostics::note. Only one of the two closures can ever run, so share the deferral through a cloned COM pointer.
@@ -19068,6 +19055,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Windows admits record a boost candidate, a handed-over download ends its native transfer silently, cookies and user agent can be fetched for a URL with one diagnostics line and no URL; tests pass.
 - verify: cargo test -p zephium-engine --locked boost; cargo test -p zephium-engine --locked native_retry; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/downloads/platform_windows.rs; crates/zephium-engine/src/platform/windows/browsing_data.rs; crates/zephium-engine/src/host/downloads/boost_policy.rs; crates/zephium-engine/src/host/downloads.rs
 
 ### T-1010 · Engine macOS: boost candidate, silent hand-over and page cookies from WebKit
 - status: open
@@ -19078,7 +19066,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The same preparation as on Windows, for macOS: record what the booster needs, hand over silently and read the page's cookies from WebKit.
 - depends: T-1008, T-1005
 - files: crates/zephium-engine/src/host/downloads/platform_macos.rs,crates/zephium-engine/Cargo.toml
-- read: crates/zephium-engine/src/host/downloads/platform_macos.rs,crates/zephium-engine/Cargo.toml,crates/zephium-engine/src/platform/macos/work_human_presentation.rs,crates/zephium-download-booster/src/cookie.rs,crates/zephium-engine/src/host/downloads/boost_policy.rs
+- read: crates/zephium-engine/src/host/downloads/platform_macos.rs,crates/zephium-engine/Cargo.toml,crates/zephium-engine/src/platform/macos/work_human_presentation.rs
 - steps:
   1. Cargo.toml: add "WKHTTPCookieStore" to the default objc2-web-kit feature list (alphabetical place). If objc2-foundation needs the NSHTTPCookie feature, add it the same way. Confirm `git diff Cargo.lock` is empty.
   2. In destination(): from the response read URL (absoluteString), expectedContentLength and MIMEType, and set transfer.boost_candidate = boost_policy::candidate(..).
@@ -19089,6 +19077,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: macOS code records candidates, hands over silently and reads cookies through WKHTTPCookieStore; cookie_fact tests pass on Windows; Windows build unaffected; macOS recorded as untested.
 - verify: cargo test -p zephium-engine --locked boost; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/downloads/platform_macos.rs; crates/zephium-engine/Cargo.toml; crates/zephium-engine/src/platform/macos/work_human_presentation.rs; crates/zephium-download-booster/src/cookie.rs; crates/zephium-engine/src/host/downloads/boost_policy.rs
 
 ### T-1011 · Engine coordinator: take a download over, run it with the booster, finish or fall back
 - status: open
@@ -19097,6 +19086,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-986
 - why: Cross-cutting design inside the downloads owner: the takeover must sit at the one point where the native download is still held (the Persisted handler, crates/zephium-engine/src/host/downloads.rs:999-1025, right before reply.finish(Some(path))), so a server that refuses (no ranges, POST answer, one-time link) falls back to the untouched original response. Finishing must reuse the existing publish path (native_finished ~455, Destination::finish, Held for dangerous types, Mark-of-the-Web / quarantine).
 - summary: The heart of the booster: when a big download starts, Zephium checks with the server, takes it over with several connections if allowed, shows its progress, saves where it stands, and otherwise lets the normal download continue untouched.
+- final: Booster design core: split after the probe T-1002 shows how WebView2 hands a download over
 - depends: T-1009, T-1010, T-1004, T-1007
 - files: crates/zephium-engine/src/host/downloads/boost.rs,crates/zephium-engine/src/host/downloads.rs
 - read: crates/zephium-engine/src/host/downloads.rs,crates/zephium-engine/src/host/downloads/lifecycle.rs,crates/zephium-engine/src/host/downloads/boost_policy.rs,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs,crates/zephium-engine/src/network.rs,crates/zephium-download-booster/src/runtime.rs,crates/zephium-download-booster/src/journal.rs,crates/zephium-download-booster/src/plan.rs
@@ -19124,7 +19114,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Makes the Downloads panel's buttons and the new settings work for boosted downloads: pause, continue, start later, turn faster downloads on or off and set a speed limit.
 - depends: T-1011
 - files: crates/zephium-core/src/downloads.rs,crates/zephium-engine/src/host/downloads/ui.rs,crates/zephium-engine/src/host/downloads/boost.rs
-- read: crates/zephium-engine/src/host/downloads/ui.rs,crates/zephium-engine/src/host/downloads/boost.rs,crates/zephium-core/src/downloads.rs,crates/zephium-download-booster/src/limit.rs
+- read: crates/zephium-engine/src/host/downloads/ui.rs,crates/zephium-core/src/downloads.rs
 - steps:
   1. DownloadCall (core): add `SetBooster { enabled: bool }`, `SetSpeedLimit { kib_per_second: Option<u32> }` and `Later { id: String, at: String }` with doc comments; validate(): SetSpeedLimit needs None or a SPEED_LIMIT_CHOICES_KIB value; Later needs canonical_id(id) and `at` parsing as an i64 > 0.
   2. ui.rs Pause: when the transfer has boost Some, call its JobHandle.pause() (the Paused(User) event does the rest) and mark user_paused; reply Accepted. Resume: when boost Some and state Paused, clear scheduled_at and user_paused, fetch headers again through the platform boost_headers (source still present) and start booster.run with the saved journal; when the source is gone, return Error(Unavailable) (the restart child adds the profile lookup).
@@ -19135,6 +19125,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Pause, Resume, Later, SetBooster and SetSpeedLimit work for boosted downloads and are refused safely otherwise; views carry connections and scheduled time; tests pass.
 - verify: cargo test -p zephium-core --locked downloads; cargo test -p zephium-engine --locked boost; cargo clippy -p zephium-core --all-targets --locked -- -D warnings; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/downloads/ui.rs; crates/zephium-engine/src/host/downloads/boost.rs; crates/zephium-core/src/downloads.rs; crates/zephium-download-booster/src/limit.rs
 
 ### T-1013 · Engine restart: restore boosted downloads from their journals and continue them
 - status: open
@@ -19145,7 +19136,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: After Zephium restarts, boosted downloads come back in the Downloads panel; the ones that were running continue by themselves, the ones the person paused wait for Resume.
 - depends: T-1012
 - files: crates/zephium-engine/src/host/downloads/recovery.rs,crates/zephium-engine/src/host/downloads/boost.rs,crates/zephium-engine/src/host/downloads/ui.rs,crates/zephium-engine/src/host/download_files_windows.rs,crates/zephium-engine/src/host/download_files.rs
-- read: crates/zephium-engine/src/host/downloads/recovery.rs,crates/zephium-engine/src/host/downloads/boost.rs,crates/zephium-engine/src/host/downloads/ui.rs,crates/zephium-engine/src/host/download_files_windows.rs,crates/zephium-engine/src/host/download_files.rs,crates/zephium-engine/src/host/mod.rs
+- read: crates/zephium-engine/src/host/downloads/recovery.rs,crates/zephium-engine/src/host/downloads/ui.rs,crates/zephium-engine/src/host/download_files_windows.rs,crates/zephium-engine/src/host/download_files.rs,crates/zephium-engine/src/host/mod.rs
 - steps:
   1. download_files_windows.rs and download_files.rs: add `Destination::reopen(record: &DownloadRecord) -> Result<Destination, DownloadError>` that accepts only a record whose staging folder and destination are set, whose staging payload exists and whose file identity equals record.staging_identity (reuse the existing identity/verify helpers), and returns the Destination for it; anything else is Err(MissingFile) or Err(ChangedFile).
   2. recovery.rs: when a non-Ephemeral profile's recovery finishes (finish_recovery_page with no next page), send DownloadStoreCall::BoostJournals. For each (id, json): Journal::from_json; refused -> ClearBoost and note `downloads: boost journal refused`. Valid -> AdoptBoost { id, session: self.session }; on Record(Some(record)) -> Destination::reopen; failure -> ClearBoost, save the record as Interrupted with the error, note `downloads: boost restore failed (<error>)`.
@@ -19157,6 +19148,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: After a restart boosted downloads reappear, running ones continue automatically once a page of the same profile exists, paused and scheduled ones wait; partial files are never deleted while a valid journal exists; other profiles' cookies are never used; tests pass.
 - verify: cargo test -p zephium-engine --locked boost; cargo test -p zephium-engine --locked download_files; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/downloads/recovery.rs; crates/zephium-engine/src/host/downloads/boost.rs; crates/zephium-engine/src/host/downloads/ui.rs; crates/zephium-engine/src/host/download_files_windows.rs; crates/zephium-engine/src/host/download_files.rs; crates/zephium-engine/src/host/mod.rs
 
 ### T-1014 · IPC: regenerate TypeScript bindings for the booster download types
 - status: open
@@ -19262,8 +19254,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-986
 - why: Compiling and loopback tests do not prove the WebView2 takeover with real cookies, the held-deferral fallback, or restart recovery (CLAUDE.md section 6, LES-019).
 - summary: Installs the build and checks by hand that big downloads are faster, survive pause and restart, follow the speed limit and later-start, and that everything else still downloads normally.
-- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1013, T-1017, T-1018
+- files: TODO.md
 - read: CLAUDE.md,docs/fork-ui-rules.md
 - steps:
   1. Run once, for everything the children touched: cargo fmt --all -- --check; cargo clippy --all-targets --locked -- -D warnings for zephium-download-booster, zephium-core, zephium-store, zephium-engine, zephium-desktop; their targeted tests (booster, downloads, download_boost, boost); pnpm --dir frame run check. List every failure, fix all, rerun only the failed ones.
@@ -19356,7 +19348,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Lets Zephium start a download on its own (for Save video) that goes through the same steps as any download: where to save, the site's download rules, the list, and the booster, with one connection when the server cannot split.
 - depends: T-986
 - files: crates/zephium-engine/src/host/downloads/boost.rs,crates/zephium-engine/src/host/downloads.rs,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs
-- read: crates/zephium-engine/src/host/downloads.rs,crates/zephium-engine/src/host/downloads/boost.rs,crates/zephium-engine/src/host/downloads/boost_policy.rs,crates/zephium-engine/src/host/downloads/site.rs,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs,crates/zephium-download-booster/src/runtime.rs
+- read: crates/zephium-engine/src/host/downloads.rs,crates/zephium-engine/src/host/downloads/site.rs,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs
 - steps:
   1. Platform files: add `Source::for_view(...)` constructors that build a Source from the same facts admit() uses (Windows: permit, surface intent, navigation, activity, controller, parent and root HWND; macOS: the same fields as its admit) so the save panel has its parent window.
   2. boost.rs: `pub(in crate::host) struct DirectDownload { pub url: String, pub filename: String, pub headers: BoostHeaders, pub referer: Option<String>, pub source: Source }` (Debug without url/cookie) and `pub(in crate::host) fn start_direct(self: &Rc<Self>, partition: Partition, direct: DirectDownload)`.
@@ -19367,6 +19359,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A direct download goes through site rules, the save dialog, the downloads list and the booster (or one connection), never in private windows; one diagnostics line per outcome without URLs; tests pass.
 - verify: cargo test -p zephium-engine --locked direct; cargo test -p zephium-engine --locked boost; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/downloads.rs; crates/zephium-engine/src/host/downloads/boost.rs; crates/zephium-engine/src/host/downloads/boost_policy.rs; crates/zephium-engine/src/host/downloads/site.rs; crates/zephium-engine/src/host/downloads/platform_windows.rs; crates/zephium-engine/src/host/downloads/platform_macos.rs; crates/zephium-download-booster/src/runtime.rs
 
 ### T-1024 · Engine: Save video button script and its host watch
 - status: open
@@ -19377,7 +19370,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Adds the small button that appears over a qualifying video when the mouse is on it; a real click makes Zephium check the video natively and save it.
 - depends: T-1020, T-1023
 - files: crates/zephium-engine/src/host/video_save.rs,crates/zephium-engine/src/host/video_save.js,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/host/navigation.rs,crates/zephium-engine/src/lib.rs
-- read: crates/zephium-engine/src/host/media.rs,crates/zephium-engine/src/platform/cosmetic_pull.rs,crates/zephium-engine/src/host/store_button.rs,crates/zephium-engine/src/host/navigation.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/lib.rs,crates/zephium-core/src/video_save.rs,crates/zephium-engine/src/host/downloads/boost.rs
+- read: crates/zephium-engine/src/host/media.rs,crates/zephium-engine/src/platform/cosmetic_pull.rs,crates/zephium-engine/src/host/store_button.rs,crates/zephium-engine/src/host/navigation.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/lib.rs
 - steps:
   1. host/mod.rs: add `mod video_save;`, an EngineHost field `video_save_label: String` (default empty) and a per-view field `video_save_watch: Cell<(u64, bool)>` next to media_watch (mod.rs:232); initialise it as `Cell::new((0, false))` next to `media_watch: Cell::new((0, false))` in construction.rs (about line 2946).
   2. lib.rs: implement `fn set_video_save_label(&self, label: String)` in the Engine impl like set_shortcuts (lib.rs:4032), storing at most 64 chars without control characters into host.video_save_label.
@@ -19390,6 +19383,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: On ordinary http(s) pages outside private windows a qualifying video shows the button on hover; only a trusted click leads to a natively re-validated save through start_direct; refused cases log one line; tests pass.
 - verify: cargo test -p zephium-engine --locked video_save; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/media.rs; crates/zephium-engine/src/platform/cosmetic_pull.rs; crates/zephium-engine/src/host/store_button.rs; crates/zephium-engine/src/host/navigation.rs; crates/zephium-engine/src/host/mod.rs; crates/zephium-engine/src/host/construction.rs; crates/zephium-engine/src/lib.rs; crates/zephium-core/src/video_save.rs; crates/zephium-engine/src/host/downloads/boost.rs
 
 ### T-1025 · Live check: Save video button on the installed Zephium Custom
 - status: open
@@ -19398,8 +19392,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-987
 - why: Hover, CSP-proof drawing, trusted clicks and the booster hand-off can only be seen live.
 - summary: Installs the build and checks by hand that the Save video button appears only on plain video files and saves them correctly, and never on streamed or protected video.
-- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1022, T-1024
+- files: TODO.md
 - read: CLAUDE.md
 - steps:
   1. Run once the targeted gates for the changed crates (fmt; clippy for zephium-core, zephium-engine, zephium-desktop; tests video_save, direct, boost); check disk space; `pnpm build:custom` in the background; install Zephium Custom; check the PC is unlocked.
@@ -19456,7 +19450,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-990
 - why: LES-019 step 1 (prove the core idea first). The plan (T-988, section 2) runs the MCP bridge inside zephium-desktop.exe, which uses windows_subsystem = windows in release (desktop/src/main.rs). If a GUI-subsystem program cannot serve stdio when Claude Code or agy start it, the plan switches to a console sidecar (bundle.externalBin in desktop/tauri.custom.conf.json).
 - summary: A ten-minute check that a Windows program built like Zephium (no console window) can talk to Claude Code and Antigravity through plain input and output, before any real code is written.
-- final: A short probe against the real engine/app (LES-019): its outcome decides the next steps, so it cannot be fixed in advance
+- files: TODO.md
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/main.rs
 - steps:
   1. Work only in a new empty folder outside the repo: C:/Users/reyna/AppData/Local/Temp/zeph-mcp-probe. Do not touch the repo.
@@ -19501,6 +19495,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-990
 - why: Plan section 2: no TCP port; docs/fork-ai-agent.md 4.2.8 prefers a pipe. The bridge sends a proof of the key over this pipe, so both ends must check that the other end is the same Zephium program, and the server must refuse to start if another process already owns the pipe name.
 - summary: Adds the private connection between the small bridge program an AI app starts and the running Zephium, which no web page can reach and which only the same Zephium program may use.
+- final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1048
 - files: crates/zephium-mcp/Cargo.toml,crates/zephium-mcp/src/server/mod.rs,crates/zephium-mcp/src/server/endpoint.rs,crates/zephium-mcp/src/server/endpoint_windows.rs,crates/zephium-mcp/src/server/endpoint_macos.rs,Cargo.lock
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,crates/zephium-mcp/src/stdio_windows.rs,crates/zephium-mcp/Cargo.toml
@@ -19568,7 +19563,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Saves the list of connected AI apps (never their keys) and the activity list in Zephium's own database, with hard size limits.
 - depends: T-1051
 - files: crates/zephium-store/src/mcp_server_v16.sql,crates/zephium-store/src/fork_migrations.rs,crates/zephium-store/src/hub/mcp_server.rs,crates/zephium-store/src/hub/mod.rs,crates/zephium-store/src/actor/mcp_server.rs,crates/zephium-store/src/actor.rs,crates/zephium-store/src/hub/deletion.rs
-- read: crates/zephium-store/src/reading_list_v15.sql,crates/zephium-store/src/fork_migrations.rs,crates/zephium-store/src/hub/reading_list.rs,crates/zephium-store/src/actor/reading_list.rs,crates/zephium-store/src/actor.rs,crates/zephium-store/src/hub/deletion.rs,crates/zephium-core/src/mcp_server.rs
+- read: crates/zephium-store/src/reading_list_v15.sql,crates/zephium-store/src/fork_migrations.rs,crates/zephium-store/src/hub/reading_list.rs,crates/zephium-store/src/actor/reading_list.rs,crates/zephium-store/src/actor.rs,crates/zephium-store/src/hub/deletion.rs
 - steps:
   1. Use the next free FORK_META version (16 unless another branch already took it; then the next one, and rename the file to match).
   2. mcp_server_v16.sql (header comment 'Fork (T-989)...'): table mcp_server_apps (id TEXT PRIMARY KEY CHECK length 24 and only 0-9a-f via a GLOB check, profile_id TEXT NOT NULL with the same bounds as reading_list, kind TEXT NOT NULL CHECK IN ('claude_code','claude_desktop','antigravity','other'), label TEXT NOT NULL CHECK 1..64 bytes and no NUL, key_check TEXT NOT NULL CHECK length 16, mail/calendar/browse TEXT NOT NULL DEFAULT 'off' CHECK IN ('off','read','change'), created_at INTEGER NOT NULL CHECK >= 0, last_used_at INTEGER CHECK NULL or >= 0) STRICT; index on profile_id. Table mcp_server_activity (id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id TEXT NOT NULL bounded, at INTEGER NOT NULL >= 0, app_id TEXT NOT NULL length 24, area TEXT NOT NULL 1..16 bytes, tool TEXT NOT NULL 1..64 bytes, risk TEXT NOT NULL 1..16 bytes, result TEXT NOT NULL 1..64 bytes, duration_ms INTEGER NOT NULL >= 0, undo TEXT CHECK NULL or <= 2048 bytes) STRICT; index (profile_id, at DESC, id DESC).
@@ -19580,6 +19575,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Migration applies on a fresh and on a v15 fork database; all caps and validations hold; fingerprints test passes; profile deletion purges the rows.
 - verify: cargo test -p zephium-store --locked mcp_server; cargo test -p zephium-store --locked fork_migrations; cargo clippy -p zephium-store --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-store/src/reading_list_v15.sql; crates/zephium-store/src/fork_migrations.rs; crates/zephium-store/src/hub/reading_list.rs; crates/zephium-store/src/actor/reading_list.rs; crates/zephium-store/src/actor.rs; crates/zephium-store/src/hub/deletion.rs; crates/zephium-core/src/mcp_server.rs
 
 ### T-1053 · zephium-ipc: message types for the AI apps settings screen and approvals
 - status: open
@@ -19609,7 +19605,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: Plan section 4 (stage 1). The existing ask_tools module in desktop/src/mail.rs has search and read but no account, folder or newest-first list; runtime() and load_account() are private to mail.rs, so the helpers must live inside ask_tools.
 - summary: Adds three safe, read-only ways for the server to list mail accounts, their folders and the newest messages of a folder, from the copy Zephium already keeps.
 - files: desktop/src/mail.rs
-- read: desktop/src/mail.rs (ask_tools module ~3580-3980, mail_accounts ~3037, mail_folders ~3073, mail_cached_messages ~3220, admission ~1558),desktop/src/assist_tools/mail_read.rs
+- read: desktop/src/mail.rs,desktop/src/assist_tools/mail_read.rs
 - steps:
   1. Change only the pub(crate) mod ask_tools block of desktop/src/mail.rs (fork-owned block of an upstream file); add nothing outside it.
   2. pub(crate) async fn ask_accounts() -> Result<Vec<(String, String)>, MailErrorV1>: live_admission()?; returns (account id, email address) for every account, the same source as the mail_accounts command; no display names, no secrets. log("ask_accounts", ok).
@@ -19619,6 +19615,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Three new pub(crate) helpers exist inside ask_tools, use the same admission and private-window refusal as ask_search, read only the local cache, and their argument tests pass.
 - verify: cargo test -p zephium-desktop --locked ask_tools; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/mail.rs (ask_tools module ~3580-3980,mail_accounts ~3037,mail_folders ~3073,mail_cached_messages ~3220,admission ~1558); desktop/src/assist_tools/mail_read.rs
 
 ### T-1055 · Desktop: the AI apps server core (listener, sessions, Stop all, private windows)
 - status: open
@@ -19627,6 +19624,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-990
 - why: Plan sections 2, 3, 6 and 9. Composes zephium-mcp's endpoint, handshake, policy and limits with the store rows and the OS credential store inside a new fork-owned desktop module.
 - summary: Starts Zephium's private connection point when the person switches the feature on, checks each connecting AI app, keeps track of live connections, and ends them all on Stop or when a private window opens.
+- final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1048, T-1049, T-1050, T-1052
 - files: desktop/Cargo.toml,Cargo.lock,desktop/src/lib.rs,desktop/src/mcp_server/mod.rs,desktop/src/mcp_server/sessions.rs,desktop/src/mcp_server/credentials.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/tools/browse.rs,desktop/src/mcp_server/tools/calendar.rs
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/lib.rs (install calls ~7912, Profiles projection ~8549, write_diagnostic ~882),desktop/src/private_window.rs,desktop/src/page_assist.rs (store() ~2201, on_private_window_active ~1715),crates/zephium-mcp/src/server/,crates/zephium-credentials/src/lib.rs
@@ -19650,6 +19648,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-990
 - why: Plan sections 4, 7, 8 and 9. Reuses the Ask tool layer (assist_tools::build, AppTools preview/run, ToolRefusal) instead of a second tool system, with one exhaustive table of what the server offers.
 - summary: Decides which Zephium tools an AI app sees and how each call is checked, run, marked as untrusted data and written to the activity list.
+- final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1055
 - files: desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/mod.rs
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,crates/zephium-work-composition/src/page_assist/app_tools.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-page-assist/src/prompt.rs (tool_block ~173),desktop/src/assist_tools/mod.rs,desktop/src/mcp_server/
@@ -19675,7 +19674,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Lets a connected AI app see which mail accounts and folders exist and list the newest messages, as short header lines only.
 - depends: T-1054, T-1055
 - files: desktop/src/mcp_server/tools/mail.rs
-- read: desktop/src/assist_tools/mail_read.rs (header_row, tool_specs, mail_gate),desktop/src/mail.rs (ask_tools: ask_accounts, ask_folders, ask_recent),crates/zephium-work-composition/src/page_assist/app_tools.rs
+- read: desktop/src/assist_tools/mail_read.rs,desktop/src/mail.rs,crates/zephium-work-composition/src/page_assist/app_tools.rs
 - steps:
   1. Implement pub(crate) struct McpMailTools; impl AppTools with three specs (Source::Mail, Risk::ReadPrivate, closed schemas with additionalProperties false): mail_accounts {} -> one line per account 'account_id | address'; mail_folders { account (string, max 128) } -> 'path | role or - | unread count or -'; mail_list { account, folder (max 512), before_uid (integer >= 1, optional), limit (1..50, optional, default 20), unread_only (bool, optional) } -> header lines in exactly the mail_search format (account|folder|uid | from | subject | date | unread or read) so mail_read takes the ids.
   2. preview: validate args with only_keys/str_arg/opt_str_arg (app_tools helpers); return a label like 'List 20 messages in a folder' (no folder name, no address). run: call crate::mail::ask_tools::{ask_accounts, ask_folders, ask_recent}; map MailErrorV1::Private to ToolRefusal::Private, a disabled mail to Disabled, invalid input to Invalid, anything else to Unavailable; join lines and keep under MAX_RESULT_BYTES.
@@ -19684,6 +19683,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: McpMailTools offers mail_accounts, mail_folders and mail_list with closed schemas, refuses bad input and private windows, and returns bounded header lines only; not yet registered in the catalog.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::mail; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/assist_tools/mail_read.rs (header_row,tool_specs,mail_gate); desktop/src/mail.rs (ask_tools: ask_accounts,ask_folders,ask_recent); crates/zephium-work-composition/src/page_assist/app_tools.rs
 
 ### T-1058 · Desktop: outside-app page reading tool (page_read)
 - status: open
@@ -19694,7 +19694,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Lets a connected AI app read the visible text of one open normal tab, never the content of password, card or code fields, and never in a private window.
 - depends: T-1055
 - files: desktop/src/mcp_server/tools/browse.rs
-- read: desktop/src/page_assist.rs (all_tabs ~193, DesktopPage ~495, tab_epoch_and_meta ~2218),crates/zephium-work-composition/src/page_assist/port.rs (Readout, FieldKind::protected),crates/zephium-work-composition/src/page_assist/readout.rs,desktop/src/assist_tools/browser.rs
+- read: desktop/src/page_assist.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/readout.rs,desktop/src/assist_tools/browser.rs
 - steps:
   1. Implement pub(crate) struct McpBrowseTools { app: AppHandle }; impl AppTools with one spec page_read { tab (string, the tab id from tabs_list, max 64) } Source::Browser, Risk::ReadPrivate.
   2. preview: validate the tab id with crate::page_assist::valid_id or the same rule; the tab must be in all_tabs(profile) (normal tabs of that profile only; private tabs are never listed) else NotFound; label 'Read the text of one tab'.
@@ -19703,6 +19703,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: page_read returns bounded plain text of one normal tab of the app's profile, never protected field values, and refuses private windows, unknown tabs and bad ids; not yet registered in the catalog.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::browse; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/page_assist.rs (all_tabs ~193,DesktopPage ~495,tab_epoch_and_meta ~2218); crates/zephium-work-composition/src/page_assist/port.rs (Readout,FieldKind::protected); crates/zephium-work-composition/src/page_assist/readout.rs; desktop/src/assist_tools/browser.rs
 
 ### T-1059 · Desktop: outside-app list of calendars (calendar_calendars)
 - status: open
@@ -19713,7 +19714,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Lets a connected AI app see the names and ids of the person's calendars, so it can ask for the events of one calendar.
 - depends: T-1055
 - files: desktop/src/mcp_server/tools/calendar.rs
-- read: desktop/src/calendar.rs (ask_service ~567, calendar_calendars ~765),desktop/src/assist_tools/calendar_read.rs,crates/zephium-calendar/src/service.rs (calendars ~642)
+- read: desktop/src/calendar.rs,desktop/src/assist_tools/calendar_read.rs,crates/zephium-calendar/src/service.rs
 - steps:
   1. Implement pub(crate) struct McpCalendarTools { app: AppHandle }; impl AppTools with one spec calendar_calendars {} (no arguments; schema additionalProperties false), Source::Calendar, Risk::ReadPrivate.
   2. run: refuse Private when crate::private_window::private_in_front(); service = crate::calendar::ask_service(&app) (None -> Unavailable); calendars() -> one line per calendar 'calendar_id | name | read-only or writable' (names through a one_line cleaner, at most 80 chars); at most 100 lines; no account addresses, no colours.
@@ -19721,6 +19722,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: calendar_calendars returns bounded id/name/writable lines and refuses private windows and extra arguments; not yet registered in the catalog.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::calendar; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/calendar.rs (ask_service ~567,calendar_calendars ~765); desktop/src/assist_tools/calendar_read.rs; crates/zephium-calendar/src/service.rs (calendars ~642)
 
 ### T-1060 · Desktop: register the stage-1 read tools in the catalog
 - status: open
@@ -19749,7 +19751,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Gives the Settings screen its buttons' backend: switch on or off, connect an app and get its setup text, change rights, disconnect, show and clear the activity list, and Stop all.
 - depends: T-1055, T-1053
 - files: desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/snippets.rs,desktop/src/mcp_server/mod.rs,desktop/src/lib.rs
-- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/work_sites.rs,desktop/src/reading_list_commands.rs,desktop/src/lib.rs (specta_builder ~2011, collect_events ~2422),crates/zephium-ipc/src/mcp_server.rs,desktop/src/mcp_server/
+- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/work_sites.rs,desktop/src/reading_list_commands.rs,desktop/src/lib.rs
 - steps:
   1. Commands (each #[tauri::command] #[specta::specta], first line authorize(&caller, CallerPolicy::Main, "<name>"), refusing when not allowed): mcp_server_state() -> McpServerStateV1; mcp_server_set_enabled(enabled: bool) -> McpServerStateV1; mcp_server_connect(request: McpServerConnectV1) -> Result<McpServerSnippetV1, McpServerErrorV1> (the closed error enum from zephium-ipc); mcp_server_snippet(app_id) -> Result<McpServerSnippetV1, McpServerErrorV1>; mcp_server_set_rights(request: McpServerRightsV1) -> Result<McpServerStateV1, McpServerErrorV1>; mcp_server_disconnect(app_id) -> Result<McpServerStateV1, McpServerErrorV1>; mcp_server_activity(limit: u32) -> Vec<McpServerActivityV1> (limit clamped 1..=200; app_label from the app row, '-' when the app was removed; can_undo = undo.is_some()); mcp_server_clear_activity() -> bool; mcp_server_stop_all() -> McpServerStateV1.
   2. Profile: use the profile of the calling main window the way other per-profile commands find it (see work_sites.rs); refuse Private when private_window::private_in_front().
@@ -19761,6 +19763,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Every settings action has a typed command that refuses bad input and private windows, never exposes the key, emits zephium:mcp-server-changed, and the snippet is valid JSON / a correct command for each app kind.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; desktop/src/work_sites.rs; desktop/src/reading_list_commands.rs; desktop/src/lib.rs (specta_builder ~2011,collect_events ~2422); crates/zephium-ipc/src/mcp_server.rs; desktop/src/mcp_server/
 
 ### T-1062 · Desktop: the --mcp-bridge mode of Zephium's program
 - status: open
@@ -19771,7 +19774,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Makes Zephium's own program, when an AI app starts it with --mcp-bridge, quietly pass messages between that app and the running Zephium instead of opening a window.
 - depends: T-1061, T-1047
 - files: desktop/src/main.rs,desktop/src/lib.rs,desktop/src/mcp_server/bridge.rs,desktop/src/mcp_server/mod.rs
-- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/main.rs,crates/zephium-mcp/src/server/handshake.rs,crates/zephium-mcp/src/server/endpoint.rs,desktop/src/mcp_server/credentials.rs
+- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/main.rs
 - steps:
   1. If the probe (@a) failed, stop and report: this child must then become the console sidecar variant (separate bin plus bundle.externalBin in desktop/tauri.custom.conf.json), which needs a re-plan.
   2. desktop/src/main.rs: as the FIRST statement of main(), add: if std::env::args_os().nth(1).is_some_and(|a| a == "--mcp-bridge") { return zephium_desktop_lib::mcp_bridge_main(); } with a one-line comment 'Fork (T-989): stdio bridge for outside AI apps; returns before any window or Tauri starts.' Nothing else in main.rs.
@@ -19781,6 +19784,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: zephium-desktop.exe --mcp-bridge --identity <id> --app <app> relays MCP lines between stdio and the running Zephium after a successful handshake, exits 2 with one closed stderr code on every failure, and never starts the browser.
 - verify: cargo test -p zephium-desktop --locked mcp_server::bridge; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; desktop/src/main.rs; crates/zephium-mcp/src/server/handshake.rs; crates/zephium-mcp/src/server/endpoint.rs; desktop/src/mcp_server/credentials.rs
 
 ### T-1063 · Desktop: 'Set up for me' for Claude Code and Antigravity
 - status: open
@@ -19791,7 +19795,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Adds a button that runs the one setup command for Claude Code or Antigravity in a visible terminal window, and the matching remove command on Disconnect, so the person does not have to paste anything.
 - depends: T-1062
 - files: desktop/src/mcp_server/setup_apps.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/mod.rs,desktop/src/lib.rs
-- read: desktop/src/ai_apps.rs (APP_COMMANDS, work_ai_app_install),desktop/src/mcp_server/snippets.rs,desktop/src/mcp_server/commands.rs
+- read: desktop/src/ai_apps.rs
 - steps:
   1. setup_apps.rs: fn add_command(kind, exe, identity, app_id) -> Option<Vec<String>> and fn remove_command(kind) -> Option<Vec<String>> as argument vectors (never one shell string built from untrusted text): claude: [claude, mcp, add, --scope, user, zephium, --, <exe>, --mcp-bridge, --identity, <identity>, --app, <app_id>] and [claude, mcp, remove, --scope, user, zephium]; antigravity: [agy, mcp, add, zephium, --, <exe>, ...] and [agy, mcp, remove, zephium]; other kinds None.
   2. Run them in a visible terminal window the same way ai_apps.rs runs its install commands (reuse its spawn helper if it is pub(crate); else copy the minimal Windows and macOS launch code), with the program located through the same locate code (zephium_cli_models locate) so a missing app gives a closed error.
@@ -19800,6 +19804,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Set up for me opens a visible terminal running exactly the fixed add command for Claude Code or Antigravity; Disconnect runs the remove command; other kinds refuse cleanly.
 - verify: cargo test -p zephium-desktop --locked mcp_server::setup_apps; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/ai_apps.rs (APP_COMMANDS,work_ai_app_install); desktop/src/mcp_server/snippets.rs; desktop/src/mcp_server/commands.rs
 
 ### T-1064 · Regenerate the IPC bindings for AI apps using Zephium
 - status: open
@@ -19828,7 +19833,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: frame/messages/*.json are the catalogs; new keys go into en.json first (i18n-locales.ts reads key order from en.json), then the same keys in the 12 other files.
 - summary: Adds the words of the new Settings screen and the activity list in all 13 languages Zephium ships.
 - files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
-- read: frame/messages/en.json (keys section_sites, settings_sites_*, ai_app_*),frame/project.inlang
+- read: frame/messages/en.json,frame/project.inlang
 - steps:
   1. Add these keys to en.json, as one block after the settings_sites_* keys, with exactly this English: section_mcp_server 'AI apps using Zephium'; section_mcp_server_description 'Let AI apps on this computer read and sort your mail, calendar and tabs'; settings_mcp_server_switch 'Let AI apps use Zephium'; settings_mcp_server_switch_hint 'Off by default. Each app gets its own connection, and you choose what it may do.'; settings_mcp_server_connect 'Connect an app'; settings_mcp_server_kind_claude_code 'Claude Code'; settings_mcp_server_kind_claude_desktop 'Claude Desktop'; settings_mcp_server_kind_antigravity 'Antigravity'; settings_mcp_server_kind_other 'Other app'; settings_mcp_server_name 'Name'; settings_mcp_server_setup_title 'Add Zephium to {app}'; settings_mcp_server_setup_command 'Run this command once:'; settings_mcp_server_setup_file 'Or add this to {place}:'; settings_mcp_server_setup_restart 'Then restart {app}.'; settings_mcp_server_set_up 'Set up for me'; settings_mcp_server_copy 'Copy'; settings_mcp_server_copied 'Copied'; settings_mcp_server_area_mail 'Mail'; settings_mcp_server_area_calendar 'Calendar'; settings_mcp_server_area_browse 'Tabs and pages'; settings_mcp_server_right_off 'Off'; settings_mcp_server_right_read 'Read'; settings_mcp_server_right_change 'Read and change'; settings_mcp_server_mail_notice 'Mail this app reads is sent to that app's AI service.'; settings_mcp_server_outward_note 'Sending mail, answering invitations and submitting forms always ask you first.'; settings_mcp_server_last_used 'Last used {when}'; settings_mcp_server_never_used 'Not used yet'; settings_mcp_server_show_setup 'Show setup'; settings_mcp_server_disconnect 'Disconnect'; settings_mcp_server_disconnect_confirm 'Disconnect {app}? It will no longer be able to use Zephium.'; settings_mcp_server_activity 'Activity'; settings_mcp_server_activity_empty 'Nothing yet.'; settings_mcp_server_activity_clear 'Clear activity'; settings_mcp_server_activity_more 'Show more'; settings_mcp_server_result_ok 'Done'; settings_mcp_server_result_refused 'Refused'; settings_mcp_server_result_denied 'You said no'; settings_mcp_server_result_timeout 'No answer'; settings_mcp_server_result_failed 'Failed'; settings_mcp_server_stop_all 'Stop all AI apps'; settings_mcp_server_stop_all_hint 'Ends every connection now and switches this off.'; settings_mcp_server_live '{count} connected now'; settings_mcp_server_private_note 'AI apps cannot use Zephium while a private window is in front.'; settings_mcp_server_limit 'You can connect up to 10 apps.'; settings_mcp_server_error 'That did not work. Try again.'.
   2. Tool labels for the activity list (same block): mcp_tool_connect_app 'Connected', mcp_tool_disconnect_app 'Disconnected', mcp_tool_connect 'Started a session', mcp_tool_tabs_list 'Listed tabs', mcp_tool_page_read 'Read a page', mcp_tool_mail_accounts 'Listed mail accounts', mcp_tool_mail_folders 'Listed mail folders', mcp_tool_mail_list 'Listed messages', mcp_tool_mail_search 'Searched mail', mcp_tool_mail_read 'Read a message', mcp_tool_calendar_calendars 'Listed calendars', mcp_tool_calendar_list 'Listed events', mcp_tool_calendar_free_slots 'Looked for free time', mcp_tool_unknown 'Other'.
@@ -19837,6 +19842,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All 13 files have the same new keys with translated text and identical placeholders; the i18n compile succeeds.
 - verify: pnpm --dir frame run i18n; node -e "const f=require('fs');const en=Object.keys(JSON.parse(f.readFileSync('frame/messages/en.json'))).filter(k=>k.includes('mcp_'));for(const l of ['de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){const o=JSON.parse(f.readFileSync('frame/messages/'+l+'.json'));const miss=en.filter(k=>!(k in o));if(miss.length){console.error(l,miss);process.exit(1)}}console.log('ok')"
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/messages/en.json (keys section_sites,settings_sites_*,ai_app_*); frame/project.inlang
 
 ### T-1066 · Frame domain: AI apps using Zephium session
 - status: open
@@ -19847,7 +19853,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Adds the screen-side state for the new settings page: it asks Zephium's core for the list of apps and the activity, and sends the person's choices back.
 - depends: T-1064
 - files: frame/src/domain/mcp-server/index.ts,frame/src/domain/mcp-server/session.svelte.ts,frame/src/domain/mcp-server/tests/session.test.ts
-- read: docs/frontend.md,frame/src/domain/work-context/sites.svelte.ts,frame/src/domain/work-context/index.ts,frame/src/domain/ai/apps.svelte.ts,frame/src/shared/ipc/bindings.ts (mcpServer*)
+- read: docs/frontend.md,frame/src/domain/work-context/sites.svelte.ts,frame/src/domain/work-context/index.ts,frame/src/domain/ai/apps.svelte.ts,frame/src/shared/ipc/bindings.ts
 - steps:
   1. session.svelte.ts: class McpServerSession with $state fields state (McpServerStateV1 | null), activity (McpServerActivityV1[]), busy, error (closed string or null), lastSnippet (McpServerSnippetV1 | null). Methods load(), setEnabled(on), connect(kind, label), snippet(appId), setRights(rights), disconnect(appId), setUp(appId), loadActivity(limit), clearActivity(), stopAll(); each calls the matching commands.* from $shared/ipc/bindings through the same observe/timeout helper apps.svelte.ts uses, and keeps Rust's answer as the truth (no optimistic success). Subscribe to events.mcpServerChanged in start() and update state; stop() unsubscribes.
   2. index.ts: export the class and the types the page needs.
@@ -19855,6 +19861,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: McpServerSession mirrors Rust state through the generated commands and the changed event, with unit tests for success, refusal and event paths.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mcp-server; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/domain/mcp-server --max-warnings 0
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): docs/frontend.md; frame/src/domain/work-context/sites.svelte.ts; frame/src/domain/work-context/index.ts; frame/src/domain/ai/apps.svelte.ts; frame/src/shared/ipc/bindings.ts (mcpServer*)
 
 ### T-1067 · Settings page: AI apps using Zephium
 - status: open
@@ -19863,6 +19870,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-990
 - why: Plan sections 0, 2, 3 and 6; DEC-107. Follow docs/fork-ui-rules.md (DEC-022: container constant, no layout push; notices in overlay layers) and the SitesPage per-item rights pattern.
 - summary: The screen where the person switches the feature on, connects Claude Code, Claude Desktop or Antigravity, sets Off / Read / Read and change for Mail, Calendar and Tabs per app, sees the activity, and presses Stop all.
+- final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1066, T-1065
 - files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/components/Settings.svelte,frame/src/features/settings/components/sections/McpServerPage.svelte,frame/src/features/settings/tests/McpServerPage.component.test.ts
 - read: docs/fork-ui-rules.md,frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/components/Settings.svelte,frame/src/features/settings/components/sections/SitesPage.svelte,frame/src/features/settings/components/sections/AiPage.svelte,frame/src/features/settings/tests/AiPage.component.test.ts,frame/src/domain/mcp-server/
@@ -19885,7 +19893,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Proves with automatic tests that Zephium says no when it must: no key, removed app, wrong key, switch off, private window, area off, oversized messages, too many calls, unknown tools, and that mail text with hidden instructions comes back only as data.
 - depends: T-1060, T-1062
 - files: desktop/src/mcp_server/tests.rs,desktop/src/mcp_server/mod.rs
-- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/mcp_server/,crates/zephium-mcp/src/server/
+- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md
 - steps:
   1. Add #[cfg(test)] mod tests; in mcp_server/mod.rs and write the tests in tests.rs, using a fake AppTools (one Read mail tool returning a fixed text, one Change tool, one Outward tool) and an in-memory fork store, driving the handler and the handshake through tokio::io::duplex (no real pipe, no real mail).
   2. Handshake refusals: unknown app id -> unknown_app; app removed after connecting (revoked) -> next handshake unknown_app; wrong key -> bad_key; switch off -> off; private_in_front true -> private_window; a 4th session of one app -> busy.
@@ -19895,6 +19903,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All listed refusal and injection tests pass on Windows; any case that cannot be expressed without the real app is listed in the done note for the live check.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tests; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; desktop/src/mcp_server/; crates/zephium-mcp/src/server/
 
 ### T-1069 · Docs: design note for AI apps using Zephium
 - status: open
@@ -19920,9 +19929,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-990
 - why: LES-019 steps 2-8 and DEC-076 (agents may drive the installed Zephium Custom; never enter credentials; mail only to or from the person's own address; read-only in this stage).
 - summary: One pass on this PC with the installed Zephium Custom: switch on, connect Claude Code and Antigravity, let them read tabs, a page, mail and the calendar, and check every refusal and the Stop button.
-- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1047, T-1048, T-1049, T-1050, T-1051, T-1052, T-1053, T-1054, T-1055, T-1056, T-1057, T-1058, T-1059, T-1060, T-1061, T-1062, T-1063, T-1064, T-1065, T-1066, T-1067, T-1068, T-1069
-- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,CLAUDE.md (section 5 and 6)
+- files: TODO.md
+- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,CLAUDE.md
 - steps:
   1. Disk: Get-PSDrive C; below 50 GB free delete target/debug and .claude/worktrees/*/target first.
   2. Targeted gates once for everything stage 1 touched (DEC-068): the verify commands of the stage's children that have not been run since the last merge; list every failure, fix all, rerun only failures.
@@ -19937,6 +19946,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All checklist steps pass on the installed Zephium Custom on Windows, or each failure is recorded with its log lines; macOS is reported as not run.
 - verify: cmd /c claude mcp list; cmd /c agy mcp list
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; CLAUDE.md (section 5 and 6)
 
 ### T-991 · MCP server stage 2: sort mail and change the calendar
 - status: open
@@ -19958,7 +19968,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Adds two small mail helpers: put a message into a label (a Gmail label is a folder in Zephium) and look up whether messages are read or flagged, so a change can be undone.
 - depends: T-990
 - files: desktop/src/mail.rs
-- read: desktop/src/mail.rs (ask_tools ~3580-3980, mail_copy ~4800, ask_organize ~3754),crates/zephium-mail/src/engine.rs (copy_messages ~818)
+- read: desktop/src/mail.rs,crates/zephium-mail/src/engine.rs
 - steps:
   1. Only inside the pub(crate) mod ask_tools block.
   2. pub(crate) async fn ask_copy(refs: &[MailRefV1], target_folder: &str) -> Result<(), MailErrorV1>: permit()?; 1..=50 refs (zephium_ipc mail_refs_ok), all of one account and one source folder (else InvalidInput); folder_path_input(target_folder)?; the target must exist in the cached folder list and must not be the source; call the engine's copy_messages as mail_copy does; emit the same MailChanged as mail_copy; log("ask_copy", ok).
@@ -19967,6 +19977,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: ask_copy copies into an existing other folder with the same checks as mail_copy; ask_flag_state reads cached flags; refusal tests pass.
 - verify: cargo test -p zephium-desktop --locked ask_tools; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/mail.rs (ask_tools ~3580-3980,mail_copy ~4800,ask_organize ~3754); crates/zephium-mail/src/engine.rs (copy_messages ~818)
 
 ### T-1072 · Desktop: sorting tools for outside apps (mail and calendar changes)
 - status: open
@@ -19977,7 +19988,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Lets an AI app that has 'Read and change' mark mail read or unread, flag, label, move, archive and put in Trash, and create or change the person's own events; deleting an event always asks first.
 - depends: T-1071
 - files: desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/catalog.rs
-- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/tools/mail.rs,desktop/src/assist_tools/mail_org.rs,desktop/src/assist_tools/calendar_write.rs
+- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/assist_tools/mail_org.rs,desktop/src/assist_tools/calendar_write.rs
 - steps:
   1. tools/mail.rs: add spec mail_label { refs: array of 1..50 {account, folder, uid}, label: string (the target folder path, max 512) } Source::Mail, Risk::Change; preview label 'Add a label to N messages'; run calls ask_copy. Reuse parse_ref logic (copy it from assist_tools/mail_read.rs if it is pub(super) there).
   2. catalog.rs rows (MCP name = inner name unless stated): mail_mark_read, mail_flag, mail_move, mail_archive, mail_trash (Mail, Change; mail_trash only moves to Trash as the Ask adapter does); mail_label (Mail, Change); calendar_create, calendar_update (Calendar, Change); calendar_delete (Calendar, Destructive). Do NOT add calendar_respond or mail_send here (stage 3).
@@ -19986,6 +19997,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: With Read and change on Mail and Calendar an app sees the nine sorting tools; calendar_delete is Destructive (asks); calendar_update cannot change events the person does not own; tests pass.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; desktop/src/mcp_server/catalog.rs; desktop/src/mcp_server/tools/mail.rs; desktop/src/assist_tools/mail_org.rs; desktop/src/assist_tools/calendar_write.rs
 
 ### T-1073 · Desktop: approvals shown in Zephium (events, decide command, timeout, attention)
 - status: open
@@ -19996,7 +20008,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Sends each waiting approval to Zephium's window, takes the person's Approve or Deny back, treats no answer within 2 minutes as No, and flashes the taskbar when Zephium is in the background.
 - depends: T-990
 - files: desktop/src/mcp_server/approvals_ui.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/mod.rs,desktop/src/lib.rs
-- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,crates/zephium-mcp/src/server/approvals.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/commands.rs,crates/zephium-ipc/src/mcp_server.rs (McpServerApprovalV1, McpServerDecisionV1)
+- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md
 - steps:
   1. approvals_ui.rs: fn views(now) -> Vec<McpServerApprovalV1> from broker.pending (app_label from the app row, area, risk as_str, label, rows -> McpServerRowV1, body, expires_in_ms). Event McpServerApprovals(Vec<McpServerApprovalV1>) with event_name zephium:mcp-server-approvals, emitted whenever the pending list changes (new request, decision, timeout, revoke).
   2. handler.rs Ask path: after broker.request emit the event, and if the main window is not focused call window.request_user_attention(Some(UserAttentionType::Informational)). After the wait: Approved -> consume with the same args then run; Denied/Timeout/Revoked -> is_error with a closed sentence ('The person did not approve this.', 'No answer within 2 minutes, so it did not run.', 'Stopped by the person.') and activity result denied/timeout/revoked; line mcp: approval result=<...>.
@@ -20007,6 +20019,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Pending approvals reach the frame as events and a command; Approve runs exactly the previewed call once; Deny, timeout, Stop all, Disconnect and a private window all end as No; the window asks for attention when in the background.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; crates/zephium-mcp/src/server/approvals.rs; desktop/src/mcp_server/handler.rs; desktop/src/mcp_server/commands.rs; crates/zephium-ipc/src/mcp_server.rs (McpServerApprovalV1,McpServerDecisionV1)
 
 ### T-1074 · Desktop: Undo for outside-app sorting (read or unread, flags, created events)
 - status: open
@@ -20017,7 +20030,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Lets the person undo, from the activity list, an AI app's marking as read or unread, flagging, or an event it created.
 - depends: T-1072, T-1073
 - files: desktop/src/mcp_server/undo.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/mod.rs,desktop/src/lib.rs
-- read: desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/commands.rs,desktop/src/mail.rs (ask_flag_state, ask_organize),desktop/src/assist_tools/calendar_write.rs
+- read: desktop/src/mail.rs,desktop/src/assist_tools/calendar_write.rs
 - steps:
   1. undo.rs: serde enum UndoOp { MarkRead { refs: Vec<MailRefV1>, read: bool }, Flag { refs: Vec<MailRefV1>, flagged: bool }, DeleteCreated { calendar: String, uid: String } } serialised to at most MAX_MCP_UNDO_BYTES (else no undo). fn before(entry, args) -> Option<UndoOp>: for mail_mark_read and mail_flag read ask_flag_state first and store the opposite only for refs whose state actually changes; for calendar_create the op is made after success from the created uid in the tool output (if the adapter output does not contain the uid in a parseable way, skip Undo for create and say so in the done note).
   2. handler.rs: on a successful Change call with an UndoOp, write it in the activity row's undo field.
@@ -20026,6 +20039,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Activity rows of mark read/unread, flag and created events carry a single-use Undo that restores the earlier state; others have none.
 - verify: cargo test -p zephium-desktop --locked mcp_server::undo; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/mcp_server/handler.rs; desktop/src/mcp_server/commands.rs; desktop/src/mail.rs (ask_flag_state,ask_organize); desktop/src/assist_tools/calendar_write.rs
 
 ### T-1075 · Regenerate the IPC bindings for approvals and Undo
 - status: open
@@ -20054,7 +20068,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Adds the words of the approval card, the Undo button and the new activity labels in all 13 languages.
 - depends: T-990
 - files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
-- read: frame/messages/en.json (the settings_mcp_server_* block)
+- read: frame/messages/en.json
 - steps:
   1. Add to en.json after the existing mcp_tool_* keys: mcp_approval_title '{app} wants to {action}'; mcp_approval_area 'Area: {area}'; mcp_approval_time_left '{seconds} s left'; mcp_approval_approve 'Approve'; mcp_approval_deny 'Deny'; mcp_approval_more '+{count} waiting'; mcp_approval_stop_all 'Stop all AI apps'; mcp_approval_body_label 'Exactly this will be used:'; settings_mcp_server_undo 'Undo'; settings_mcp_server_undone 'Undone'; mcp_tool_mail_mark_read 'Marked mail read or unread'; mcp_tool_mail_flag 'Flagged mail'; mcp_tool_mail_move 'Moved mail'; mcp_tool_mail_archive 'Archived mail'; mcp_tool_mail_trash 'Moved mail to Trash'; mcp_tool_mail_label 'Labelled mail'; mcp_tool_calendar_create 'Created an event'; mcp_tool_calendar_update 'Changed an event'; mcp_tool_calendar_delete 'Deleted an event'; mcp_tool_undo 'Undid a change'.
   2. Add the same keys translated to the 12 other files in the same position; keep {app}, {action}, {area}, {seconds}, {count}.
@@ -20062,6 +20076,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All 13 files have the new keys with identical placeholders; i18n compiles.
 - verify: pnpm --dir frame run i18n; node -e "const f=require('fs');const en=Object.keys(JSON.parse(f.readFileSync('frame/messages/en.json'))).filter(k=>k.includes('mcp_'));for(const l of ['de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){const o=JSON.parse(f.readFileSync('frame/messages/'+l+'.json'));const miss=en.filter(k=>!(k in o));if(miss.length){console.error(l,miss);process.exit(1)}}console.log('ok')"
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/messages/en.json (the settings_mcp_server_* block)
 
 ### T-1077 · Frame domain: pending approvals and Undo
 - status: open
@@ -20072,7 +20087,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Adds the screen-side list of waiting approvals and the Undo call, both mirroring what Zephium's core says.
 - depends: T-1075
 - files: frame/src/domain/mcp-server/approvals.svelte.ts,frame/src/domain/mcp-server/session.svelte.ts,frame/src/domain/mcp-server/index.ts,frame/src/domain/mcp-server/tests/approvals.test.ts
-- read: frame/src/domain/mcp-server/session.svelte.ts,frame/src/shared/ipc/bindings.ts (mcpServerApprovals, mcpServerDecide, mcpServerUndo)
+- read: frame/src/shared/ipc/bindings.ts
 - steps:
   1. approvals.svelte.ts: class McpApprovals with $state list: McpServerApprovalV1[]; start() loads commands.mcpServerApprovals() and listens to events.mcpServerApprovals; decide(id, approve) calls commands.mcpServerDecide({id, approve}) once (ignore double clicks while in flight) and never removes the card itself: the next event does. A derived current (first item) and waiting count. A local 1 s ticker only for the countdown text (from expires_in_ms at receipt); it never decides.
   2. session.svelte.ts: undo(id) calls commands.mcpServerUndo(id) then reloads activity.
@@ -20080,6 +20095,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Approvals and Undo are mirrored from Rust with unit tests for the event, decide and undo paths.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mcp-server; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/domain/mcp-server --max-warnings 0
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/src/domain/mcp-server/session.svelte.ts; frame/src/shared/ipc/bindings.ts (mcpServerApprovals,mcpServerDecide,mcpServerUndo)
 
 ### T-1078 · Approval card for AI apps (shown over the window)
 - status: open
@@ -20088,6 +20104,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-991
 - why: Plan section 5; DEC-107 (outward always asks with a preview); DEC-022 (an overlay, never a row that pushes the layout).
 - summary: The card that appears when an AI app wants to do something that needs the person's yes: it says which app, what exactly, shows the time left, and has Deny (default) and Approve.
+- final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1077, T-1076
 - files: frame/src/features/mcp-approval/index.ts,frame/src/features/mcp-approval/components/ApprovalCard.svelte,frame/src/features/mcp-approval/tests/ApprovalCard.component.test.ts,frame/src/app/browser/Shell.svelte
 - read: docs/fork-ui-rules.md,frame/src/app/browser/Shell.svelte (notice-layer ~636 and its CSS ~1055),frame/src/features/permissions/components/PagePermissionPrompt.svelte,frame/src/features/permissions/tests/PagePermissionPrompt.component.test.ts,frame/src/domain/mcp-server/approvals.svelte.ts
@@ -20109,13 +20126,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Adds an Undo button to activity rows that can be undone.
 - depends: T-1077, T-1076
 - files: frame/src/features/settings/components/sections/McpServerPage.svelte,frame/src/features/settings/tests/McpServerPage.component.test.ts
-- read: frame/src/features/settings/components/sections/McpServerPage.svelte,frame/src/features/settings/tests/McpServerPage.component.test.ts,frame/src/domain/mcp-server/session.svelte.ts
 - steps:
   1. In each activity row with can_undo, show a small ghost button settings_mcp_server_undo in a slot that is reserved in every row (so rows without Undo keep the same layout); on click call session.undo(row.id); while running disable it; the reloaded list then shows the new undo row.
   2. Test: a row with can_undo shows Undo and calls mcpServerUndo with its id; rows without it show no button and keep the same height.
 - accept: Undo appears only where Rust says it can, calls the command, and does not shift rows.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/McpServerPage.component.test.ts; pnpm --dir frame run typecheck
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/src/features/settings/components/sections/McpServerPage.svelte; frame/src/features/settings/tests/McpServerPage.component.test.ts; frame/src/domain/mcp-server/session.svelte.ts
 
 ### T-1080 · Tests: change rights, approvals and Undo of the AI apps server
 - status: open
@@ -20126,7 +20143,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Proves automatically that changes need the right, deleting asks every time, an approval works only for the exact action shown, no answer means No, Stop all cancels, and Undo restores.
 - depends: T-1074
 - files: desktop/src/mcp_server/tests.rs
-- read: desktop/src/mcp_server/tests.rs,desktop/src/mcp_server/approvals_ui.rs,desktop/src/mcp_server/undo.rs
 - steps:
   1. With the fake AppTools and in-memory store of the stage-1 tests: Change tool with Read right -> changes_not_allowed, with Read and change -> runs; Destructive tool -> always pending, never runs before decide; decide(approve) runs it once; a second decide is refused.
   2. Approval binding: approve the pending id, then simulate the handler consuming with different args -> args_mismatch and the tool did not run.
@@ -20136,6 +20152,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All listed cases pass on Windows.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tests; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/mcp_server/tests.rs; desktop/src/mcp_server/approvals_ui.rs; desktop/src/mcp_server/undo.rs
 
 ### T-1081 · Live check stage 2: sort mail and change the calendar through Claude Code
 - status: open
@@ -20144,8 +20161,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-991
 - why: LES-019; DEC-076 (mail only to or from the person's own address; never delete the person's data other than the test items made here).
 - summary: One pass on the installed Zephium Custom: Claude Code marks, flags, labels and archives a test mail the person sent to themselves, creates, moves and deletes a test event, and the person's approval, denial, time-out and Undo all behave.
-- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1071, T-1072, T-1073, T-1074, T-1075, T-1076, T-1077, T-1078, T-1079, T-1080
+- files: TODO.md
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md
 - steps:
   1. Disk: Get-PSDrive C; below 50 GB free delete target/debug and .claude/worktrees/*/target first.
@@ -20179,6 +20196,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-992
 - why: Plan section 4 (stage 3). Reply and forward are built only in frame/src/domain/mail/compose.ts (composeFor); the server must build them in Rust from the original message (Message-ID, References, recipients, subject prefix, quoted text) and never trust the AI app for headers.
 - summary: Teaches Zephium's core to write a draft, a reply or a forward on its own (today only the mail screen can), so an AI app can prepare mail that the person then approves.
+- final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-991
 - files: desktop/src/mail.rs,crates/zephium-mail/src/compose_reply.rs,crates/zephium-mail/src/lib.rs
 - read: frame/src/domain/mail/compose.ts (composeFor ~172),crates/zephium-mail/src/model.rs (Draft ~475),crates/zephium-mail/src/engine.rs (save_draft ~1186, send ~1153),desktop/src/mail.rs (ask_tools, ask_send ~3863, mail_save_draft ~4970)
@@ -20199,7 +20217,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Lets an AI app prepare drafts, replies and forwards (saved as drafts), and ask to send one; sending always shows the person the exact email first.
 - depends: T-1082
 - files: desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/catalog.rs
-- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/mail.rs (ask_compose, ask_save_draft, ask_send_draft),desktop/src/assist_tools/mail_send.rs (preview format),desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/tools/mod.rs
+- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/mail.rs,desktop/src/assist_tools/mail_send.rs
 - steps:
   1. tools/mod.rs: add pub(super) mod mail_write;.
   2. tools/mail_write.rs: McpMailWriteTools implementing AppTools with specs (closed schemas, additionalProperties false): mail_draft { account?, to: [1..20], cc?: [..], subject, body } Change; mail_reply { reference {account,folder,uid}, all?: bool, body } Change (saves a draft); mail_forward { reference, to, cc?, body } Change (saves a draft); mail_send { account?, to, cc?, subject, body, reply_to?: reference, reply_all?: bool, forward_of?: reference } Outward. No bcc or attachments keys exist (extra keys -> Invalid).
@@ -20208,6 +20226,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Four writing tools exist; drafts need the Change right; mail_send always goes through an approval whose preview shows the exact From, To, Cc, Subject and body.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; desktop/src/mail.rs (ask_compose,ask_save_draft,ask_send_draft); desktop/src/assist_tools/mail_send.rs (preview format); desktop/src/mcp_server/catalog.rs; desktop/src/mcp_server/tools/mod.rs
 
 ### T-1084 · Desktop: answering invitations for outside apps (calendar_respond)
 - status: open
@@ -20237,13 +20256,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Makes the approval card show an email the way the person reads one: who it is from and to, the subject, and the full text, in a scroll box.
 - depends: T-991
 - files: frame/src/features/mcp-approval/components/ApprovalCard.svelte,frame/src/features/mcp-approval/tests/ApprovalCard.component.test.ts
-- read: frame/src/features/mcp-approval/components/ApprovalCard.svelte,frame/src/features/mcp-approval/tests/ApprovalCard.component.test.ts
 - steps:
   1. When rows contain From/To/Subject (labels as sent by Rust), show them as a compact header block in that order, Subject in bold; the body below in the existing scroll box with a visible border; long addresses wrap, never overflow the card.
   2. Tests: an email approval renders From, To, Cc, Subject in order and the body literally (including '<b>' as text); a 20 000-character body scrolls inside the box and the card height stays within its max; German locale fits.
 - accept: Email approvals read like an email and never overflow; tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mcp-approval; pnpm --dir frame run typecheck
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/src/features/mcp-approval/components/ApprovalCard.svelte; frame/src/features/mcp-approval/tests/ApprovalCard.component.test.ts
 
 ### T-1086 · Messages for mail writing and invitations in all 13 languages
 - status: open
@@ -20254,7 +20273,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Adds the activity labels for drafting, sending and answering invitations in all 13 languages.
 - depends: T-991
 - files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
-- read: frame/messages/en.json (mcp_tool_* keys)
+- read: frame/messages/en.json
 - steps:
   1. Add to en.json after the mcp_tool_* keys: mcp_tool_mail_draft 'Saved a draft'; mcp_tool_mail_reply 'Drafted a reply'; mcp_tool_mail_forward 'Drafted a forward'; mcp_tool_mail_send 'Sent an email'; mcp_tool_calendar_respond 'Answered an invitation'.
   2. Same keys translated in the 12 other files.
@@ -20262,6 +20281,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All 13 files have the keys; i18n compiles.
 - verify: pnpm --dir frame run i18n; node -e "const f=require('fs');const en=Object.keys(JSON.parse(f.readFileSync('frame/messages/en.json'))).filter(k=>k.includes('mcp_'));for(const l of ['de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){const o=JSON.parse(f.readFileSync('frame/messages/'+l+'.json'));const miss=en.filter(k=>!(k in o));if(miss.length){console.error(l,miss);process.exit(1)}}console.log('ok')"
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/messages/en.json (mcp_tool_* keys)
 
 ### T-1087 · Tests: nothing goes out without the person's yes
 - status: open
@@ -20272,7 +20292,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Proves automatically that sending mail and answering invitations never happen without approval, that a changed email after approval is refused, and that a mail asking the AI to send something changes nothing.
 - depends: T-1083, T-1084
 - files: desktop/src/mcp_server/tests.rs
-- read: desktop/src/mcp_server/tests.rs,desktop/src/mcp_server/tools/mail_write.rs
 - steps:
   1. With a fake send adapter that counts sends: mail_send with no decision -> timeout, 0 sends; Deny -> 0 sends; Approve -> exactly 1 send with the previewed args; approve then consume with a different body -> args_mismatch, 0 sends; a second consume -> refused.
   2. mail_send with 21 recipients, a bcc key, an attachments key, a 201-char subject -> Invalid before any approval is created.
@@ -20282,6 +20301,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All cases pass; the send counter proves zero sends without an explicit Approve.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tests; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/mcp_server/tests.rs; desktop/src/mcp_server/tools/mail_write.rs
 
 ### T-1088 · Live check stage 3: drafts and sending with approval (own address only)
 - status: open
@@ -20290,8 +20310,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-992
 - why: LES-019; DEC-076 (send mail only to or from the person's own address; accept invitations only from the person's own address).
 - summary: One pass on the installed Zephium Custom: Claude Code drafts a reply to a test mail, then sends one email to the person's own address after approval; a denied and an unanswered send do not go out.
-- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1082, T-1083, T-1084, T-1085, T-1086, T-1087
+- files: TODO.md
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md
 - steps:
   1. Disk: Get-PSDrive C; below 50 GB free delete target/debug and .claude/worktrees/*/target first.
@@ -20326,6 +20346,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-993
 - why: Plan section 4 (stage 4): browse and act in a tab the person can see and stop. No visible agent tab exists today (Work uses hidden pages; present_human_page in zephium-work-composition/src/human.rs only shows a held page).
 - summary: Gives each connected AI app one ordinary tab the person can see, where the app may browse; the app cannot act in any other tab, and closing the tab ends its browsing.
+- final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-992
 - files: desktop/src/mcp_server/agent_tab.rs,desktop/src/mcp_server/mod.rs,desktop/src/mcp_server/commands.rs,desktop/src/lib.rs
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,crates/zephium-work-composition/src/page_assist/port.rs (Tabs trait ~308),desktop/src/page_assist.rs (DesktopTabs ~1046-1120, all_tabs ~193),desktop/src/assist_tools/browser.rs
@@ -20345,6 +20366,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-993
 - why: Plan section 4 (stage 4). Reuses the Ask page machinery: PagePort read/resolve/act with element references from the last readout and the tab epoch (zephium-page-assist actions Verb).
 - summary: Lets an AI app open a web address in its agent tab, read it, scroll, click, type into ordinary fields and pick options, never in password, card or code fields.
+- final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1089
 - files: desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/catalog.rs
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,crates/zephium-page-assist/src/actions.rs,crates/zephium-work-composition/src/page_assist/port.rs (PagePort ~196, FieldKind),crates/zephium-work-composition/src/page_assist/tools.rs (act call shape ~145),desktop/src/page_assist.rs (DesktopPage ~495),desktop/src/mcp_server/tools/browse.rs
@@ -20365,6 +20387,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-993
 - why: DEC-107: submitting forms, purchases and sign-ins always ask the person first; passwords, 2FA and payments stay with the person.
 - summary: Makes any click that would send a form, sign in or buy wait for the person's approval, and refuses to act at all on pages that ask for card details.
+- final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1090
 - files: desktop/src/mcp_server/tools/browse_classify.rs,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/handler.rs
 - read: desktop/src/mcp_server/tools/browse_act.rs,crates/zephium-work-composition/src/page_assist/port.rs (Readout, FieldKind, Role),crates/zephium-page-assist/src/actions.rs (Verb::Submit),crates/zephium-mcp/src/server/policy.rs
@@ -20403,7 +20426,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Adds the words for the agent tab badge and the browsing activity in all 13 languages.
 - depends: T-992
 - files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
-- read: frame/messages/en.json (mcp_* keys)
+- read: frame/messages/en.json
 - steps:
   1. Add to en.json after the mcp_tool_* keys: mcp_agent_tab_badge '{app} is using this tab'; mcp_agent_tab_stop 'Stop'; mcp_tool_browse_open 'Opened a page'; mcp_tool_browse_read 'Read its page'; mcp_tool_browse_scroll 'Scrolled'; mcp_tool_browse_click 'Clicked'; mcp_tool_browse_type 'Typed into a field'; mcp_tool_browse_select 'Picked an option'.
   2. Same keys translated in the 12 other files; keep {app}.
@@ -20411,6 +20434,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All 13 files have the keys; i18n compiles.
 - verify: pnpm --dir frame run i18n; node -e "const f=require('fs');const en=Object.keys(JSON.parse(f.readFileSync('frame/messages/en.json'))).filter(k=>k.includes('mcp_'));for(const l of ['de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){const o=JSON.parse(f.readFileSync('frame/messages/'+l+'.json'));const miss=en.filter(k=>!(k in o));if(miss.length){console.error(l,miss);process.exit(1)}}console.log('ok')"
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/messages/en.json (mcp_* keys)
 
 ### T-1094 · Tab badge and Stop for an AI app's agent tab
 - status: open
@@ -20421,7 +20445,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Shows on the agent tab which AI app is using it, with a Stop button, without moving anything else in the tab list.
 - depends: T-1092, T-1093
 - files: frame/src/domain/mcp-server/agent-tabs.svelte.ts,frame/src/domain/mcp-server/index.ts,frame/src/features/tabs/components/TabRow.svelte,frame/src/features/tabs/tests/TabRowAgentBadge.component.test.ts
-- read: docs/fork-ui-rules.md,frame/src/features/tabs/components/TabRow.svelte,frame/src/features/tabs/components/TabList.svelte,frame/src/features/tabs/tests/TabMenu.component.test.ts,frame/src/shared/ipc/bindings.ts (mcpServerAgentTabs, mcpServerStopAgentTab)
+- read: docs/fork-ui-rules.md,frame/src/features/tabs/components/TabRow.svelte,frame/src/features/tabs/components/TabList.svelte,frame/src/features/tabs/tests/TabMenu.component.test.ts,frame/src/shared/ipc/bindings.ts
 - steps:
   1. agent-tabs.svelte.ts: class McpAgentTabs mirroring commands.mcpServerAgentTabs() and events.mcpServerAgentTabs; fn appFor(tabId) -> string | null; stop(tabId) calls commands.mcpServerStopAgentTab(tabId).
   2. In TabRow.svelte, when appFor(tab.id) is set: a small accent badge in the row's existing trailing slot (the same slot other row indicators use, so the title width does not change) with tooltip mcp_agent_tab_badge and a Stop icon button (aria-label mcp_agent_tab_stop) that calls stop. The compact rail (TabRail.svelte) shows no badge in this child; note it as a follow-up.
@@ -20429,6 +20453,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The agent tab shows the app's badge and a working Stop; other rows and the title do not move.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabRowAgentBadge.component.test.ts; pnpm --dir frame exec vitest run --project unit src/domain/mcp-server; pnpm --dir frame run typecheck
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): docs/fork-ui-rules.md; frame/src/features/tabs/components/TabRow.svelte; frame/src/features/tabs/components/TabList.svelte; frame/src/features/tabs/tests/TabMenu.component.test.ts; frame/src/shared/ipc/bindings.ts (mcpServerAgentTabs,mcpServerStopAgentTab)
 
 ### T-1095 · Tests: browsing refusals and approvals
 - status: open
@@ -20439,7 +20464,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Proves automatically that the AI app cannot touch password or card fields, cannot act outside its tab, must ask before submitting or buying, and is refused in private windows.
 - depends: T-1091
 - files: desktop/src/mcp_server/tests.rs
-- read: desktop/src/mcp_server/tests.rs,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs,desktop/src/mcp_server/agent_tab.rs
 - steps:
   1. With fake page and tab adapters: browse_type into a Password field -> refused; into a Card field page -> payment refused; a login submit -> approval created, no act before decide; Deny -> no act; Approve -> exactly one act.
   2. Acting with no agent tab -> NotFound; acting after the person closed the tab -> NotFound; a stale epoch -> Invalid.
@@ -20448,6 +20472,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All cases pass on Windows.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tests; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/mcp_server/tests.rs; desktop/src/mcp_server/tools/browse_act.rs; desktop/src/mcp_server/tools/browse_classify.rs; desktop/src/mcp_server/agent_tab.rs
 
 ### T-1096 · Live check stage 4: browse a harmless test form through Claude Code
 - status: open
@@ -20456,8 +20481,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-993
 - why: LES-019; DEC-076; DEC-107 (never sign in, never buy).
 - summary: One pass on the installed Zephium Custom: Claude Code opens a public test form in its visible tab, fills it, and its submit waits for the person; no sign-in and no purchase anywhere.
-- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1089, T-1090, T-1091, T-1092, T-1093, T-1094, T-1095
+- files: TODO.md
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md
 - steps:
   1. Disk: Get-PSDrive C; below 50 GB free delete target/debug and .claude/worktrees/*/target first.
@@ -20490,6 +20515,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-994
 - why: DEC-107 'and later do Work'. Needs a new right column (next FORK_META migration), the area in policy, IPC and the settings page. Start only when Work is usable for the person; re-read docs/work.md then.
 - summary: Adds a fourth area, Work, to each connected AI app's rights (Off, Read, Read and change), once the Work feature is ready.
+- final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-993
 - files: crates/zephium-store/src/mcp_server_work_v17.sql,crates/zephium-store/src/fork_migrations.rs,crates/zephium-store/src/hub/mcp_server.rs,crates/zephium-core/src/mcp_server.rs,crates/zephium-mcp/src/server/policy.rs,crates/zephium-ipc/src/mcp_server.rs,desktop/src/mcp_server/commands.rs,frame/src/shared/ipc/bindings.ts,frame/src/features/settings/components/sections/McpServerPage.svelte,frame/messages/*.json
 - read: docs/work.md,crates/zephium-store/src/mcp_server_v16.sql,crates/zephium-mcp/src/server/policy.rs,crates/zephium-ipc/src/mcp_server.rs,frame/src/features/settings/components/sections/McpServerPage.svelte
@@ -20507,6 +20533,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-994
 - why: DEC-107. Work keeps its own authority (zephium-app work.rs, work_product.rs work_call, WorkConfirmV1 confirm steps approved only by the person); the outside app never approves a Work confirm step.
 - summary: Lets an AI app start a Work task, see its progress and answer its questions, while Work's own confirm cards still ask the person in Zephium.
+- final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1097
 - files: desktop/src/mcp_server/tools/work.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/tests.rs
 - read: docs/work.md,desktop/src/work_product.rs (work_call ~510),crates/zephium-app/src/work.rs,crates/zephium-core/src/work/runtime.rs (WorkConfirmV1 ~1602),desktop/src/mcp_server/catalog.rs
@@ -20524,8 +20551,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-994
 - why: LES-019; DEC-076.
 - summary: One pass on the installed Zephium Custom: Claude Code starts a harmless Work task, follows it to the end, and every Work confirm card is answered by the person in Zephium.
-- final: Live QA on the installed app: what is seen needs judgement, so it cannot be written as fixed level-1 steps
 - depends: T-1097, T-1098
+- files: TODO.md
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,docs/work.md
 - steps:
   1. Disk: Get-PSDrive C; below 50 GB free delete target/debug and .claude/worktrees/*/target first.
@@ -20978,5 +21005,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - difficulty: 5
 - type: idea · area: browser
 - why: reynan 2026-12-14: for the future, not now. Brave bundles a Tor daemon and routes Tor windows through its SOCKS proxy. Zephium: ship/start tor.exe (Tor Expert Bundle), give that window its own WebView2 environment with --proxy-server=socks5://127.0.0.1:<port>, DNS through the proxy (--host-resolver-rules), WebRTC limited (--force-webrtc-ip-handling-policy=disable_non_proxied_udp), extensions off, no history/storage kept. Limit: hides the IP and reaches .onion, but WebView2 looks like Edge, so it is not Tor Browser-grade anonymity (Brave says the same). Size medium-large. Not part of rounds 1-2.
+- summary: A private window that sends its traffic through Tor, like Brave does. Kept for the future.
+- final: Future idea (reynan 2026-12-14: for the future, not now); not planned
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-15, reynan-claude): Kept for the future (reynan 2026-12-14: 'for the future, not now'); not split in the 2026-12-15 planning.
