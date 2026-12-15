@@ -6,7 +6,7 @@ AI (Ask Zephium, Work, the CLI model backends of DEC-010) does not change.
 
 ## 0. In one paragraph (for reynan)
 
-You switch on **"AI apps using Zephium"** in Settings. You connect each AI app
+You switch on **"AI access"** in Settings. You connect each AI app
 (Claude Code, Claude Desktop, Antigravity) separately. Zephium gives each one its
 own secret key, keeps it in Windows Credential Manager (or the macOS Keychain),
 and shows you one line to paste or a **Set up for me** button. For each app
@@ -229,7 +229,7 @@ A test checks that any tool not in the catalog is refused.
   risk class, a result code from a closed set (`ok`, `refused:<code>`, `denied`,
   `timeout`, `revoked`, `failed`), the duration and an optional internal Undo
   record. **It never holds arguments, mail or page text, or URLs.**
-- **Settings > AI apps using Zephium > Activity:** the newest 50 rows (up to 200
+- **Settings > AI access > Activity:** the newest 50 rows (up to 200
   with "Show more"), each as time, app, area, action (a translated label per
   tool) and result. It has an **Undo** button where one exists (stage 2) and a
   **Clear activity** button.
@@ -352,3 +352,14 @@ lines), `desktop/src/mail.rs` (inside `ask_tools` only), `desktop/Cargo.toml`,
   Claude Code and Antigravity (`agy`) are installed and are checked.
 - A6. Antigravity's IDE reads `~/.gemini/antigravity/mcp_config.json` and the
   CLI uses `agy mcp add`. The probe confirms which one the person uses.
+
+## 14. reynan's answers (2026-12-15)
+
+1. The settings page is called **AI access** (Settings > AI access).
+2. Yes: while any outside AI app is connected, a small sign is always visible
+   in the window, with Stop all.
+3. Yes: **Set up for me** may open a terminal that runs the app's own setup
+   command; copy and paste stays available.
+4. Yes: with _Read and change_ on Mail, an AI app may move mail to Trash
+   without asking. Deleting events and every outward action still ask.
+5. Yes: an approval with no answer within 2 minutes counts as **No**.

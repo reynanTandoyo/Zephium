@@ -19410,8 +19410,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): added
 
 ### T-988 · Zephium as MCP server: outside AI agents can read/sort/send mail, manage calendar, browse (Work later)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 1 · type: feature
 - milestone: T-989
 - why: reynan wants AI/LLM agents (Claude Code, Claude Desktop, Antigravity...) to use Zephium. Build on the existing local server boundary (crates/zephium-mcp/src/local_server.rs, T-632: loopback only, per-session token, Host/Origin checks, one profile, refused with a private window in front, category-only audit) and the one-declaration tool layer with risk classes (docs/fork-ai-agent.md section 4). Stages: 1 read (tabs, page text, mail list/read/search, calendar read); 2 organise (mark read, label, archive, move, create/change events) allowed per area; 3 outward (send mail, reply to invitations, submit forms) always asks the person with a preview; 4 browse/act in a visible agent tab; 5 Work later. Settings > AI: off by default, connect an app (shows its config snippet), rights per area, activity log, Stop all. Mail/page text returned as untrusted data. Native Windows and macOS. Big: plan as a milestone before coding
@@ -19423,9 +19423,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The agent records the answers as decisions, updates the plan and the T-990..T-994 children that depend on them
 - accept: reynan approved the plan and answered the five questions; answers recorded with dossier decide
 - verify: manual: reynan's answers are recorded in the dossier
+- commit: 3ad6208ef
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Stage 0 of milestone T-989: write the detailed plan (tool list per area, risk class of each tool, approval flow, settings screen, activity log, Stop all, how each AI app connects) and show it to reynan before any code.
 - note (2026-12-15, reynan-claude): Plan written 2026-12-15 by the planner: docs/fork-mcp-server-plan.md (stage 0). Stages split: T-990 (24 tasks), T-991 (11), T-992 (7), T-993 (8), T-994 (3). Waiting for reynan's review and five answers.
+- note (2026-12-15, reynan-claude): forced done with uncommitted changes: docs/fork-mcp-server-plan.md
+- note (2026-12-15, reynan-claude): forced done without verify
+- note (2026-12-15, reynan-claude): done — reynan answered the five plan questions on 2026-12-15 (page name 'AI access', always-visible sign with Stop all, Set up for me may open a terminal, Trash without asking is fine, 2-minute timeout = No); recorded as decisions and in docs/fork-mcp-server-plan.md section 14.
 
 ### T-989 · Milestone: Zephium as MCP server for outside AI agents
 - status: open
@@ -19439,7 +19444,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P1 · type: milestone
 - milestone: T-989
-- goal: Zephium Custom has an off-by-default 'AI apps using Zephium' setting; Claude Code and Antigravity on this PC connect through Zephium's own program with their own key and can list tabs, read page text, list, search and read mail and read the calendar in the areas the person allowed; every call is in the activity list, Stop all ends everything, and private windows refuse it (Windows checked live, macOS code only).
+- goal: Zephium Custom has an off-by-default 'AI access' setting; Claude Code and Antigravity on this PC connect through Zephium's own program with their own key and can list tabs, read page text, list, search and read mail and read the calendar in the areas the person allowed; every call is in the activity list, Stop all ends everything, and private windows refuse it (Windows checked live, macOS code only).
 - why: Settings > AI: off by default, connect an app with its own key (shows the config snippet for Claude Code / Claude Desktop / Antigravity), rights per area (Mail, Calendar, Browse), activity log, Stop all; refused with a private window in front. Read tools: list/search/read mail, read calendar events, list tabs, read page text. Mail and page text returned as untrusted data. Builds on crates/zephium-mcp/src/local_server.rs (T-632)
 - depends: T-988
 - note (2026-12-15, reynan-claude): added
@@ -19808,7 +19813,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/ai_apps.rs (APP_COMMANDS,work_ai_app_install); desktop/src/mcp_server/snippets.rs; desktop/src/mcp_server/commands.rs
 
-### T-1064 · Regenerate the IPC bindings for AI apps using Zephium
+### T-1064 · Regenerate the IPC bindings for AI access
 - status: open
 - owner: —
 - priority: P1 · difficulty: 1 · type: chore · area: ipc
@@ -19845,8 +19850,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame run i18n; node -e "const f=require('fs');const en=Object.keys(JSON.parse(f.readFileSync('frame/messages/en.json'))).filter(k=>k.includes('mcp_'));for(const l of ['de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){const o=JSON.parse(f.readFileSync('frame/messages/'+l+'.json'));const miss=en.filter(k=>!(k in o));if(miss.length){console.error(l,miss);process.exit(1)}}console.log('ok')"
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/messages/en.json (keys section_sites,settings_sites_*,ai_app_*); frame/project.inlang
+- note (2026-12-15, reynan-claude): Also add the texts of the always-visible sign (T-1100): its tooltip ('{count} AI apps connected'), 'Open AI access settings' and 'Stop all AI apps', in all 13 languages.
 
-### T-1066 · Frame domain: AI apps using Zephium session
+### T-1066 · Frame domain: AI access session
 - status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: feature · area: frame
@@ -19865,7 +19871,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): docs/frontend.md; frame/src/domain/work-context/sites.svelte.ts; frame/src/domain/work-context/index.ts; frame/src/domain/ai/apps.svelte.ts; frame/src/shared/ipc/bindings.ts (mcpServer*)
 
-### T-1067 · Settings page: AI apps using Zephium
+### T-1067 · Settings page: AI access
 - status: open
 - owner: —
 - priority: P1 · difficulty: 3 · type: feature · area: frame
@@ -19907,7 +19913,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; desktop/src/mcp_server/; crates/zephium-mcp/src/server/
 
-### T-1069 · Docs: design note for AI apps using Zephium
+### T-1069 · Docs: design note for AI access
 - status: open
 - owner: —
 - priority: P1 · difficulty: 1 · type: chore · area: docs
@@ -19949,6 +19955,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cmd /c claude mcp list; cmd /c agy mcp list
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; CLAUDE.md (section 5 and 6)
+- note (2026-12-15, reynan-claude): Also check the always-visible sign (T-1100): shown while Claude Code is connected, Stop all from it disconnects.
 
 ### T-991 · MCP server stage 2: sort mail and change the calendar
 - status: open
@@ -20565,6 +20572,25 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Record each result with todo note; a check failing twice for the same reason: stop and report in plain words (LES-019 step 8). Report macOS as not run.
 - accept: The task runs and finishes or stops as written; confirm cards only answerable in Zephium.
 - verify: cmd /c claude mcp list
+- note (2026-12-15, reynan-claude): added
+
+### T-1100 · Always-visible sign while an outside AI app is connected, with Stop all
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: frame
+- milestone: T-990
+- why: reynan 2026-12-15 (T-988 answer 2): yes to a small sign that is always visible while an AI app is connected, besides Stop all on the AI access page and on approval cards. Must follow docs/fork-ui-rules.md (DEC-022): the sign appears in a fixed slot and never pushes or jiggles neighbours
+- summary: While Claude Code or another AI app is connected to Zephium, a small sign stays visible in the window, and clicking it offers Stop all.
+- depends: T-1066,T-1065
+- files: frame/src/features/ai-access/components/AiAccessSign.svelte,frame/src/features/ai-access/index.ts,frame/src/features/ai-access/tests/AiAccessSign.component.test.ts,frame/src/features/sidebar/components/Sidebar.svelte
+- read: docs/fork-ui-rules.md,docs/fork-mcp-server-plan.md,frame/src/features/sidebar/components/Sidebar.svelte,frame/src/features/dock/components/ToolShelf.svelte
+- steps:
+  1. Read the AI access session from T-1066 (connected apps, stopAll) and the sign texts added by T-1065
+  2. Add a small sign (icon + count of connected apps, tooltip naming them) in a fixed slot of the sidebar footer that already reserves its space, so nothing moves when it appears (DEC-022); hidden when no app is connected or the feature is off
+  3. Clicking it opens a small menu: the connected apps, Open AI access settings, Stop all (calls the session stopAll and settles explicitly)
+  4. Component tests: hidden with no app, shown with one app, Stop all calls stopAll, the footer layout box does not change when the sign appears
+- accept: With an AI app connected a sign is visible in the sidebar footer; Stop all from it disconnects every app; the footer layout does not shift when the sign appears or disappears
+- verify: pnpm --dir frame exec vitest run --project component src/features/ai-access
 - note (2026-12-15, reynan-claude): added
 
 ## Done
