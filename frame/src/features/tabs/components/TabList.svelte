@@ -76,21 +76,28 @@
     ]),
   );
   let hiddenUnits = $derived(collapsedSidebarUnits(displayUnits, foldedKeys, tabs.activeId()));
+  // The parent a unit sits in: undefined for a folder (it has no row of its
+  // own to colour), null for a loose tab, the group id otherwise.
+  const parentOf = (unit: SidebarDisplayUnit | undefined): string | null | undefined =>
+    unit === undefined || unit.kind === "folder"
+      ? undefined
+      : unit.kind === "split"
+        ? (unit.tabs[0]?.node.parent_id ?? null)
+        : unit.node.parent_id;
   // What each group's rows need: its tab count, and for each member its
   // group's colour and whether it is the last one (where the edge ends).
+  // Fork (T-967): a split row inside a group counts its panes and wears the edge.
   let groupRows = $derived.by(() => {
     const groups = new Set(groupIds(displayUnits));
     const counts: Record<string, number> = {};
     const members: Record<string, { colour: number; last: boolean }> = {};
     displayUnits.forEach((unit, index) => {
-      if (unit.kind !== "tab" || unit.node.parent_id === null) return;
-      const parent = unit.node.parent_id;
-      if (!groups.has(parent)) return;
-      counts[parent] = (counts[parent] ?? 0) + 1;
-      const next = displayUnits[index + 1];
+      const parent = parentOf(unit);
+      if (parent === undefined || parent === null || !groups.has(parent)) return;
+      counts[parent] = (counts[parent] ?? 0) + (unit.kind === "split" ? unit.tabs.length : 1);
       members[unit.key] = {
         colour: tabGroups.groupColour(parent),
-        last: !(next?.kind === "tab" && next.node.parent_id === parent),
+        last: parentOf(displayUnits[index + 1]) !== parent,
       };
     });
     return { counts, members };
@@ -333,6 +340,7 @@
           ].join(" ")}
         />
       {:else if unit.kind === "split"}
+        {@const member = groupRows.members[unit.key]}
         <SplitGroupRow
           motionKey={unit.key}
           tabs={unit.tabs.map((entry) => entry.tab)}
@@ -340,9 +348,13 @@
           {selectedIds}
           {splitting}
           closable={section === "today"}
+          inGroup={member !== undefined}
           class={[
             variant === "essentials" ? "col-span-full" : "",
             hiddenUnits.has(unit.key) ? "hidden" : "",
+            member ? "group-member" : "",
+            member?.last ? "group-member-last" : "",
+            member ? `group-hue-${member.colour}` : "",
           ].join(" ")}
           onSelect={select}
           onClose={tabs.close}

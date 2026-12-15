@@ -17,7 +17,6 @@ mod caption_keys;
 mod card_geometry;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 mod data_kinds;
-#[cfg(all(target_os = "macos", feature = "native-agentic-work-resource-probe"))]
 mod diagnostics;
 mod erasure;
 #[cfg(any(target_os = "windows", test))]
@@ -67,6 +66,8 @@ pub use platform::windows::{gesture_pointer_moved, record_gesture_button, set_ge
 // Fork (T-812): where the PDF observer's facts go.
 #[cfg(target_os = "windows")]
 pub use platform::windows::set_pdf_diagnostics;
+// Fork (T-995): where the engine's closed facts go on every platform.
+pub use diagnostics::set_engine_diagnostics;
 // Fork (T-948): what a Glance page reports when Escape is pressed in it.
 #[cfg(target_os = "windows")]
 pub use platform::windows::GLANCE_ESCAPE;
@@ -4056,6 +4057,37 @@ impl Engine for WebviewEngine {
                 &dispatched_retirement,
                 &dispatched_fatal,
                 "shortcut policy was not admitted by the main event loop",
+            );
+        }
+    }
+
+    fn set_page_menu(&self, entries: Vec<zephium_core::ports::engine::PageMenuEntry>) {
+        if lock_retirement_gate(&self.retirement).retire_all_profiles {
+            return;
+        }
+        let queued_retirement = self.retirement.clone();
+        let queued_delivery = self.event_delivery.clone();
+        let queued_fatal = self.fatal_security_failure.clone();
+        let dispatched_retirement = queued_retirement.clone();
+        let dispatched_delivery = queued_delivery.clone();
+        let dispatched_fatal = queued_fatal.clone();
+        if !self.run(move || {
+            if !lock_retirement_gate(&queued_retirement).retire_all_profiles
+                && !host::try_with(move |h| h.set_page_menu(entries))
+            {
+                fail_native_host_admission(
+                    &queued_delivery,
+                    &queued_retirement,
+                    &queued_fatal,
+                    "page-menu policy was not admitted by the engine host",
+                );
+            }
+        }) {
+            fail_native_host_admission(
+                &dispatched_delivery,
+                &dispatched_retirement,
+                &dispatched_fatal,
+                "page-menu policy was not admitted by the main event loop",
             );
         }
     }

@@ -505,6 +505,7 @@ pub(crate) fn install(
             discarded_state_revision: 0,
             user_content,
             shortcuts: Arc::default(),
+            page_menu: Default::default(),
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             fullscreen: crate::fullscreen::FullscreenLedger::default(),
             #[cfg(target_os = "macos")]

@@ -88,17 +88,24 @@ test("a fetched answer is checked again: svg, other types and oversized data sta
   }
 });
 
-test("only https images can be fetched: http is counted and stays blocked", () => {
-  const out = clean('<img src="http://x.example/a.png"><img src="https://x.example/a.png">', {
-    remoteImages: new Map([
-      ["http://x.example/a.png", "data:image/png;base64,iVBORw0KGgo="],
-      ["https://x.example/a.png", "data:image/png;base64,iVBORw0KGgo="],
-    ]),
+test("an http image is asked for as written and shown once the backend fetched it", () => {
+  const html = '<img src="http://x.example/a.png"><img src="https://x.example/b.png">';
+  const blocked = clean(html);
+  expect(blocked.remoteImages).toBe(2);
+  expect(blocked.remoteLoaded).toBe(0);
+  expect(blocked.remoteUrls).toEqual(["http://x.example/a.png", "https://x.example/b.png"]);
+  expect(blocked.html.match(/data-zephium-blocked/gu)).toHaveLength(2);
+  const shown = clean(html, {
+    remoteImages: new Map([["http://x.example/a.png", "data:image/png;base64,iVBORw0KGgo="]]),
   });
+  expect(shown.remoteLoaded).toBe(1);
+  expect(shown.html).not.toContain("x.example");
+});
+
+test("an http image whose address is unsafe is counted but never listed", () => {
+  const out = clean('<img src="http://x.example/a b.png"><img src="http://x.example/&#1;.png">');
   expect(out.remoteImages).toBe(2);
-  expect(out.remoteLoaded).toBe(1);
-  expect(out.remoteUrls).toEqual(["https://x.example/a.png"]);
-  expect(out.html).not.toContain("x.example");
+  expect(out.remoteUrls).toEqual([]);
 });
 
 test("the same image is asked for once", () => {
@@ -246,12 +253,12 @@ test("remote image addresses are listed once and capped at what the backend acce
   expect(out.html.match(/data-zephium-blocked/gu)).toHaveLength(80);
 });
 
-type ParityCase = { name: string; html: string; https: string[] };
+type ParityCase = { name: string; html: string; fetchable: string[] };
 
 test.each(parity as ParityCase[])(
-  "the https image addresses match the backend scanner: $name",
-  ({ html, https }) => {
-    expect(clean(html).remoteUrls).toEqual(https);
+  "the fetchable image addresses match the backend scanner: $name",
+  ({ html, fetchable }) => {
+    expect(clean(html).remoteUrls).toEqual(fetchable);
   },
 );
 

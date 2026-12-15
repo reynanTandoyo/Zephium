@@ -7,14 +7,17 @@
     VolumeOffIcon,
     FolderTransferIcon,
     FolderAddIcon,
+    Moon02Icon,
   } from "@hugeicons/core-free-icons";
   import { tabs, tabGroups } from "$domain/tabs";
+  import { preferences } from "$domain/preferences";
   import { settle, type Settlement } from "$domain/operations";
   import { commands } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
   import * as notice from "$session/notice.svelte";
   import type { TabSelection } from "../lib/tab-selection.svelte";
+  import { canPutToSleep, shownTabIds } from "../lib/tab-sleep";
 
   let { selection }: { selection: TabSelection } = $props();
   let busy = $state(false);
@@ -53,6 +56,19 @@
   const keepable = $derived(selected.filter((tab) => tab.url && (tab.content ?? "web") === "web"));
   const audio = $derived(selected.filter((tab) => tab.audio?.can_mute));
   const unmute = $derived(audio.length > 0 && audio.every((tab) => tab.audio?.muted));
+  // Fork (T-1043): the same availability rules as the tab menu; the shell checks again.
+  const sleepOn = $derived(preferences.value("performance.sleep") !== "false");
+  const sleepable = $derived(
+    preferences.value("performance.sleep") === "false"
+      ? []
+      : selected.filter((tab) =>
+          canPutToSleep(tab, {
+            activeId: tabs.activeId(),
+            shownIds: shownTabIds(tabs.activeId(), tabs.splitGroup()),
+            keepAlive: tabs.tabMenuContext(tab.id).keep_alive,
+          }),
+        ),
+  );
   const spaces = $derived(tabs.spaces().filter((space) => space.id !== tabs.activeSpaceId()));
 
   async function run(ids: readonly string[], action: (id: string) => Promise<Settlement>) {
@@ -165,6 +181,21 @@
       >
         <Icon icon={unmute ? VolumeHighIcon : VolumeOffIcon} size={16} />
       </button>
+      {#if sleepOn}
+        <button
+          type="button"
+          class="selection-action"
+          title={m.tab_selection_sleep()}
+          aria-label={m.tab_selection_sleep()}
+          disabled={sleepable.length === 0}
+          onclick={() =>
+            void run(sleepable.map((tab) => tab.id), (id) =>
+              settle(commands.tabMenuRun(id, "sleep", null)),
+            )}
+        >
+          <Icon icon={Moon02Icon} size={16} />
+        </button>
+      {/if}
       {#if tabs.spaces().length > 1 && spaces.length > 0}
         <label class="selection-move">
           <Icon icon={FolderTransferIcon} size={16} />

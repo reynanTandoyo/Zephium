@@ -1632,6 +1632,10 @@ impl EngineHost {
                 // Fork (T-948): a link's menu also offers "Open in Glance".
                 let glance_item = id.clone();
                 let glance_sink = self.sink.clone();
+                // Fork (T-985): a page's menu also offers Chrome-like page items.
+                let page_entries = self.page_menu.clone();
+                let page_item = id.clone();
+                let page_sink = self.sink.clone();
                 builder = builder.with_native_context_menu_handler(move |controller, args| {
                     let admitted = super::page_open::filter_windows_context_menu(
                         &menu_permit,
@@ -1668,6 +1672,34 @@ impl EngineHost {
                                 );
                             }),
                         );
+                        if !crate::overlay_plan::is_glance_page(page_item.get()) {
+                            let entries = page_entries.borrow().clone();
+                            let owner = controller.clone();
+                            let (permit, presented) =
+                                (menu_permit.clone(), menu_presentation.clone());
+                            let (emit_permit, emit_sink, item) =
+                                (menu_permit.clone(), page_sink.clone(), page_item.clone());
+                            super::page_open::add_page_items(
+                                controller,
+                                args,
+                                &menu_navigation,
+                                &entries,
+                                Rc::new(move || {
+                                    super::page_open::windows_context_foreground(
+                                        &permit, &presented, &owner,
+                                    )
+                                }),
+                                Rc::new(move |command| {
+                                    emit_permit.emit(
+                                        &emit_sink,
+                                        EngineEvent::ShortcutPressed {
+                                            item: item.get(),
+                                            command,
+                                        },
+                                    );
+                                }),
+                            );
+                        }
                     }
                     admitted
                 });
@@ -1769,6 +1801,11 @@ impl EngineHost {
             let media_item = id.clone();
             let media_permit = event_permit.clone();
             let media_sink = self.sink.clone();
+            let page_menu_item = id.clone();
+            let page_menu_forward_item = id.clone();
+            let page_menu_permit = event_permit.clone();
+            let page_menu_sink = self.sink.clone();
+            let page_menu_navigation = navigation.clone();
             let profile = partition.profile();
             builder = builder
                 // Link preview is a native WebKit UI/network surface outside
@@ -1855,6 +1892,29 @@ impl EngineHost {
                         },
                     )
                 })
+                .with_context_menu_handler(super::page_open::page_menu_handler(
+                    self.page_menu.clone(),
+                    page_menu_navigation,
+                    move || {
+                        let id = page_menu_forward_item.get();
+                        super::try_with(move |host| {
+                            use wry::WebViewExtMacOS;
+                            host.views
+                                .get(&id)
+                                .is_some_and(|view| unsafe { view.view.webview().canGoForward() })
+                        })
+                        .unwrap_or(false)
+                    },
+                    Rc::new(move |command| {
+                        page_menu_permit.emit(
+                            &page_menu_sink,
+                            EngineEvent::ShortcutPressed {
+                                item: page_menu_item.get(),
+                                command,
+                            },
+                        );
+                    }),
+                ))
                 .with_on_web_content_process_terminate_handler(move || {
                     if let Some(broker) = crash_upload_broker.upgrade() {
                         broker.cancel();

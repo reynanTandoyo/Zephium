@@ -92,4 +92,35 @@ describe("authoritative sidebar model", () => {
       sidebarDisplayUnits("today", tree.today, { members: ["a", "b"] }).map((unit) => unit.kind),
     ).toEqual(["tab"]);
   });
+
+  it("draws a split inside a group as one row at the group's depth", () => {
+    const nodes: SidebarNodeView[] = [
+      tabNode("a"),
+      { id: "G", parent_id: null, section: "today", kind: { type: "folder", name: "Research" } },
+      tabNode("b", "today", "G"),
+      tabNode("c", "today", "G"),
+    ];
+    const tree = sidebarTree(nodes, [tab("a"), tab("b"), tab("c")]);
+    const units = sidebarDisplayUnits("today", tree.today, { members: ["b", "c"] });
+
+    expect(units.map((unit) => unit.kind)).toEqual(["tab", "folder", "split"]);
+    const split = units[2];
+    expect(split?.kind === "split" ? split.depth : null).toBe(1);
+    expect(split?.kind === "split" ? split.tabs.map((entry) => entry.tab.id) : []).toEqual([
+      "b",
+      "c",
+    ]);
+  });
+
+  it("keeps a split whose member sits outside the group as independent rows", () => {
+    const nodes: SidebarNodeView[] = [
+      { id: "G", parent_id: null, section: "today", kind: { type: "folder", name: "Research" } },
+      tabNode("b", "today", "G"),
+      tabNode("c"),
+    ];
+    const tree = sidebarTree(nodes, [tab("b"), tab("c")]);
+    expect(
+      sidebarDisplayUnits("today", tree.today, { members: ["b", "c"] }).map((unit) => unit.kind),
+    ).toEqual(["folder", "tab", "tab"]);
+  });
 });

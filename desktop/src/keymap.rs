@@ -9,13 +9,14 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::RwLock;
 use zephium_core::accelerator::{Accelerator, AcceleratorError, Platform};
 use zephium_core::commands::{self, Group, KeymapError, ResolvedCommand};
-use zephium_core::ports::engine::Shortcut;
+use zephium_core::ports::engine::{PageMenuEntry, Shortcut};
 
 const SETTING: &str = "keymap";
 const FEATURES: [&str; 5] = ["ai", "work", "notes", "tasks", "time"];
 const MAX_ACCELERATOR_BYTES: usize = 64;
 
 type EngineTable = Box<dyn Fn(Vec<Shortcut>) + Send + Sync>;
+type PageMenu = Box<dyn Fn(Vec<PageMenuEntry>) + Send + Sync>;
 
 #[derive(Default)]
 pub(crate) struct Keymap {
@@ -28,6 +29,7 @@ pub(crate) struct Keymap {
     /// aside so the keys reach the recorder instead of running commands.
     recording: AtomicBool,
     engine: OnceLock<EngineTable>,
+    page_menu: OnceLock<PageMenu>,
     /// Read by the GTK key handlers of the main and launcher windows.
     #[cfg(target_os = "linux")]
     window_table: Arc<RwLock<Vec<Shortcut>>>,
@@ -81,6 +83,23 @@ impl Keymap {
     pub(crate) fn attach_engine(&self, apply: EngineTable) {
         apply(self.engine_table());
         let _ = self.engine.set(apply);
+    }
+
+    /// Fork (T-985): pushes the current page right-click menu items to the
+    /// engine immediately and keeps them updated on keymap or language changes.
+    pub(crate) fn attach_page_menu(&self, apply: PageMenu) {
+        apply(self.page_menu_entries());
+        let _ = self.page_menu.set(apply);
+    }
+
+    pub(crate) fn refresh_page_menu(&self) {
+        if let Some(apply) = self.page_menu.get() {
+            apply(self.page_menu_entries());
+        }
+    }
+
+    fn page_menu_entries(&self) -> Vec<PageMenuEntry> {
+        crate::page_menu::entries(&self.resolved(), |id| self.offers(id))
     }
 
     /// Commands a page-level key table may fire. The launcher is global and
@@ -150,6 +169,7 @@ impl Keymap {
                 })
                 .collect();
         }
+        self.refresh_page_menu();
     }
 
     #[cfg(target_os = "macos")]

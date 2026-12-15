@@ -13,9 +13,9 @@ import {
   FolderMinusIcon,
   LayoutTwoColumnIcon,
   Link01Icon,
+  Moon02Icon,
   MoveToIcon,
   PinIcon,
-  PanelRightIcon,
   PinOffIcon,
   VideoOffIcon,
   VolumeHighIcon,
@@ -127,9 +127,12 @@ export function tabMenuEntries(
   spaces: readonly SpaceView[],
   activeSpaceId: string | null,
   isPrivate: boolean,
-  /** Fork (T-957): whether this platform can stand a site in the tool column (Windows). */
-  sidePanels = true,
   tabGroups: TabMenuGroups = { groupable: false, groups: [], current: null },
+  /**
+   * Fork (T-1042): whether 'Put tab to sleep' may be offered. `null` hides the
+   * item, as when Sleeping tabs is off.
+   */
+  sleep: boolean | null = null,
 ): MenuEntry[] {
   if (ctx.media_only) {
     const entries: MenuEntry[] = [];
@@ -195,14 +198,6 @@ export function tabMenuEntries(
     disabled: !ctx.can_split,
   });
 
-  // Fork (T-957): the tab's site becomes a side panel in the tool column.
-  entries.push({
-    kind: "item",
-    id: "pinPanel",
-    label: m.web_panel_pin(),
-    icon: PanelRightIcon,
-    disabled: !ctx.page || isPrivate || !sidePanels,
-  });
   entries.push(...groupEntries(tabGroups));
 
   if (!isPrivate) {
@@ -236,6 +231,17 @@ export function tabMenuEntries(
       id: "stopCapture",
       label: stopCaptureLabel(ctx),
       icon: VideoOffIcon,
+    });
+  }
+
+  // Fork (T-1042): sends a background tab to sleep now; the shell checks again.
+  if (sleep !== null) {
+    entries.push({
+      kind: "item",
+      id: "sleep",
+      label: m.tab_sleep_now(),
+      icon: Moon02Icon,
+      disabled: !sleep,
     });
   }
 

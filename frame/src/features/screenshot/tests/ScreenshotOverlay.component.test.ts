@@ -8,6 +8,14 @@ import { createScreenshotStore } from "../index";
 const TINY_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
+function makeSamplePngBase64(): string {
+  const c = document.createElement("canvas");
+  c.width = 200;
+  c.height = 100;
+  c.getContext("2d")!.fillRect(0, 0, 200, 100);
+  return c.toDataURL("image/png").split(",")[1]!;
+}
+
 describe("ScreenshotOverlay", () => {
   it("renders chooser and dispatches selected capture mode", async () => {
     const store = createScreenshotStore();
@@ -53,5 +61,148 @@ describe("ScreenshotOverlay", () => {
     // Escape closes the overlay.
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(store.phase()).toBe("idle");
+  });
+
+  it("the toolbar is one strip of named icon buttons", async () => {
+    const store = createScreenshotStore();
+    store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
+    const screen = await render(ScreenshotOverlay, {
+      props: { store, onCapture: vi.fn(), onSave: vi.fn().mockResolvedValue("saved") },
+    });
+
+    const toolbar = screen.getByRole("toolbar").element();
+    expect(toolbar).toBeTruthy();
+
+    const expectedNames = [
+      "Arrow",
+      "Rectangle",
+      "Text",
+      "Highlighter",
+      "Red",
+      "Blue",
+      "Orange",
+      "Green",
+      "Black",
+      "Undo",
+      "Redo",
+      "Copy",
+      "Save…",
+      "Close",
+    ];
+    for (const name of expectedNames) {
+      const btn = screen.getByRole("button", { name, exact: true }).element();
+      expect(toolbar.contains(btn)).toBe(true);
+      expect(btn.textContent?.trim()).toBe("");
+    }
+
+    const undoBtn = screen.getByRole("button", { name: "Undo", exact: true })
+      .element() as HTMLButtonElement;
+    const redoBtn = screen.getByRole("button", { name: "Redo", exact: true })
+      .element() as HTMLButtonElement;
+    expect(undoBtn.disabled).toBe(true);
+    expect(redoBtn.disabled).toBe(true);
+  });
+
+  it("choosing a tool or colour changes only its look", async () => {
+    const store = createScreenshotStore();
+    store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
+    const screen = await render(ScreenshotOverlay, {
+      props: { store, onCapture: vi.fn(), onSave: vi.fn().mockResolvedValue("saved") },
+    });
+
+    const strip = screen.getByRole("toolbar").element();
+    const before = strip.getBoundingClientRect();
+
+    const arrowBtn = screen.getByRole("button", { name: "Arrow", exact: true });
+    const rectBtn = screen.getByRole("button", { name: "Rectangle", exact: true });
+    const blueBtn = screen.getByRole("button", { name: "Blue", exact: true });
+
+    await rectBtn.click();
+    expect(rectBtn.element().getAttribute("aria-pressed")).toBe("true");
+    expect(arrowBtn.element().getAttribute("aria-pressed")).not.toBe("true");
+
+    await blueBtn.click();
+    expect(blueBtn.element().getAttribute("aria-pressed")).toBe("true");
+
+    const after = strip.getBoundingClientRect();
+    expect(after.top).toBe(before.top);
+    expect(after.left).toBe(before.left);
+    expect(after.width).toBe(before.width);
+    expect(after.height).toBe(before.height);
+  });
+
+  it("undo and redo follow the drawn text", async () => {
+    const store = createScreenshotStore();
+    store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
+    const screen = await render(ScreenshotOverlay, {
+      props: { store, onCapture: vi.fn(), onSave: vi.fn().mockResolvedValue("saved") },
+    });
+
+    const canvas = screen.container.querySelector("canvas") as HTMLCanvasElement;
+    expect(canvas).toBeTruthy();
+    await vi.waitFor(() => {
+      expect(canvas.width).toBe(200);
+      expect(canvas.height).toBe(100);
+    });
+
+    await screen.getByRole("button", { name: "Text", exact: true }).click();
+    const rect = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        button: 0,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+        bubbles: true,
+      }),
+    );
+
+    const input = screen.getByPlaceholder("Type annotation text, Enter to place");
+    await input.fill("Hi");
+    input.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+    const undoBtn = screen.getByRole("button", { name: "Undo", exact: true })
+      .element() as HTMLButtonElement;
+    const redoBtn = screen.getByRole("button", { name: "Redo", exact: true })
+      .element() as HTMLButtonElement;
+
+    await vi.waitFor(() => {
+      expect(undoBtn.disabled).toBe(false);
+      expect(redoBtn.disabled).toBe(true);
+    });
+
+    await screen.getByRole("button", { name: "Undo", exact: true }).click();
+    await vi.waitFor(() => {
+      expect(undoBtn.disabled).toBe(true);
+      expect(redoBtn.disabled).toBe(false);
+    });
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "y", ctrlKey: true }));
+    await vi.waitFor(() => {
+      expect(undoBtn.disabled).toBe(false);
+      expect(redoBtn.disabled).toBe(true);
+    });
+  });
+
+  it("the band keeps its size from region to editor", async () => {
+    const store = createScreenshotStore();
+    const png = makeSamplePngBase64();
+    store.onCaptured({ mode: "region", png_base64: png, error: null });
+    const screen = await render(ScreenshotOverlay, {
+      props: { store, onCapture: vi.fn(), onSave: vi.fn().mockResolvedValue("saved") },
+    });
+
+    const regionBand = screen.container.querySelector(".toolbar") as HTMLElement;
+    expect(regionBand).toBeTruthy();
+    const before = regionBand.getBoundingClientRect();
+
+    store.applyRegionCrop(`data:image/png;base64,${png}`);
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector('[data-testid="screenshot-editor"]')).toBeTruthy();
+    });
+
+    const editorBand = screen.container.querySelector(".toolbar") as HTMLElement;
+    const after = editorBand.getBoundingClientRect();
+    expect(after.height).toBe(before.height);
+    expect(after.top).toBe(before.top);
   });
 });

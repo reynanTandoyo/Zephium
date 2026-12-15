@@ -887,6 +887,29 @@ pub fn runs_as(id: &str) -> &str {
     get(id).and_then(|c| c.alternate_of).unwrap_or(id)
 }
 
+/// Fork (T-985): the page commands a page's right-click menu offers, one
+/// slice per group shown between separators. Group 0 (Forward) is added only
+/// where the engine's own menu has no Forward; group 3 stands just before
+/// Inspect.
+pub const PAGE_MENU_GROUPS: &[&[&str]] = &[
+    &["nav.forward"],
+    &["page.save", "page.print"],
+    &[
+        "page.reader",
+        "page.translate",
+        "page.screenshot",
+        "page.qr",
+    ],
+    &["page.viewSource"],
+];
+
+/// The index into `PAGE_MENU_GROUPS` of the group that holds `id`, if any.
+pub fn page_menu_group(id: &str) -> Option<usize> {
+    PAGE_MENU_GROUPS
+        .iter()
+        .position(|group| group.contains(&id))
+}
+
 /// Applies keymap overrides onto the defaults. An override with an empty
 /// string removes the shortcut; unknown ids, fixed commands and overrides
 /// that no longer validate fall back to the default.
@@ -1002,6 +1025,41 @@ mod tests {
         for c in REGISTRY {
             assert!(seen.insert(c.id), "duplicate command id {}", c.id);
         }
+    }
+
+    #[test]
+    fn page_menu_commands_are_registered_and_classified() {
+        for group in PAGE_MENU_GROUPS {
+            for id in *group {
+                assert!(get(id).is_some(), "page menu command {id} is registered");
+                assert!(
+                    classify_command(id).is_some(),
+                    "page menu command {id} is classified"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn page_menu_ids_are_unique_and_exclude_inspect() {
+        let mut seen = std::collections::HashSet::new();
+        for group in PAGE_MENU_GROUPS {
+            for id in *group {
+                assert!(seen.insert(*id), "duplicate page menu id {id}");
+                assert!(
+                    *id != "page.devtools" && *id != "page.devtools.alt",
+                    "{id} belongs to Inspect, not the page items"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn page_menu_group_finds_each_id() {
+        assert_eq!(page_menu_group("page.save"), Some(1));
+        assert_eq!(page_menu_group("nav.forward"), Some(0));
+        assert_eq!(page_menu_group("page.devtools"), None);
+        assert_eq!(page_menu_group(""), None);
     }
 
     #[test]

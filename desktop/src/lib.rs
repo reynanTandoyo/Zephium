@@ -131,6 +131,7 @@ mod oauth_builtin;
 mod onboarding_host;
 mod overlay;
 mod page_assist;
+mod page_menu;
 mod page_source;
 mod page_translate;
 #[cfg(target_os = "macos")]
@@ -2244,9 +2245,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             work_pane_set_rect,
             work_pane_hide,
             glance_action,
-            web_panel_show,
-            web_panel_set_rect,
-            web_panel_hide,
             tabs_split,
             tabs_unsplit,
             tabs_leave_split,
@@ -3959,54 +3957,6 @@ fn glance_action(
     shell.dispatch(Command::GlanceAction { action, generation });
 }
 
-/// Fork (T-957): shows a pinned site as the tool column's web panel. The rect
-/// is the column slot the frame measured.
-#[tauri::command]
-#[specta::specta]
-fn web_panel_show(
-    caller: WebviewWindow,
-    shell: State<'_, Handle>,
-    url: String,
-    rect: zephium_ipc::WorkPaneRect,
-) {
-    if !authorize(&caller, CallerPolicy::Main, "web_panel_show") {
-        return;
-    }
-    let Some(rect) = work_pane_rect(rect) else {
-        return;
-    };
-    if !trusted_web_url(&url) {
-        return;
-    }
-    shell.dispatch(Command::WebPanelShow { url, rect });
-}
-
-#[tauri::command]
-#[specta::specta]
-fn web_panel_set_rect(
-    caller: WebviewWindow,
-    shell: State<'_, Handle>,
-    rect: zephium_ipc::WorkPaneRect,
-    generation: u32,
-) {
-    if !authorize(&caller, CallerPolicy::Main, "web_panel_set_rect") {
-        return;
-    }
-    let Some(rect) = work_pane_rect(rect) else {
-        return;
-    };
-    shell.dispatch(Command::WebPanelSetRect { rect, generation });
-}
-
-#[tauri::command]
-#[specta::specta]
-fn web_panel_hide(caller: WebviewWindow, shell: State<'_, Handle>) {
-    if !authorize(&caller, CallerPolicy::Main, "web_panel_hide") {
-        return;
-    }
-    shell.dispatch(Command::WebPanelHide);
-}
-
 #[tauri::command]
 #[specta::specta]
 fn tabs_split(
@@ -4984,6 +4934,7 @@ fn execute_tab_menu_action(
         "bookmark" => dispatch_operation(app, &shell, tab_action(TabAction::Bookmark)),
         "closeOthers" => dispatch_operation(app, &shell, tab_action(TabAction::CloseOthers)),
         "closeBelow" => dispatch_operation(app, &shell, tab_action(TabAction::CloseBelow)),
+        "sleep" => dispatch_operation(app, &shell, tab_action(TabAction::Sleep)),
         "keep" => dispatch_operation(app, &shell, keep(true)),
         "keepAlive" | "unkeepAlive" => dispatch_operation(
             app,
@@ -7354,7 +7305,7 @@ const BOOKMARK_MENU_ACTION_IDS: [&str; 6] = [
     "bookmarkmenu.removeFolder",
 ];
 
-const TAB_MENU_ACTION_IDS: [&str; 16] = [
+const TAB_MENU_ACTION_IDS: [&str; 17] = [
     "tabmenu.reload",
     "tabmenu.duplicate",
     "tabmenu.copyLink",
@@ -7371,6 +7322,7 @@ const TAB_MENU_ACTION_IDS: [&str; 16] = [
     "tabmenu.clearSiteData",
     "tabmenu.keepAlive",
     "tabmenu.unkeepAlive",
+    "tabmenu.sleep", // Fork (T-983): frame menu only; the native tab menu does not show it.
 ];
 const TAB_MENU_CLEAR_SITE_DATA: usize = 13;
 const TAB_MENU_KEEP_ALIVE: usize = 14;
@@ -8335,6 +8287,9 @@ fn finish_browser_setup(
     let keys_engine = engine.clone();
     app.state::<keymap::Keymap>()
         .attach_engine(Box::new(move |table| keys_engine.set_shortcuts(table)));
+    let menu_engine = engine.clone();
+    app.state::<keymap::Keymap>()
+        .attach_page_menu(Box::new(move |entries| menu_engine.set_page_menu(entries)));
     #[cfg(target_os = "macos")]
     let _ = std::thread::Builder::new()
         .name("webkit-private-api".into())
@@ -8512,6 +8467,9 @@ fn finish_browser_setup(
                 }
                 if let Some(keymap) = emit_handle.try_state::<keymap::Keymap>() {
                     let language = key == "ui.language" && menu_text::set_language(Some(value));
+                    if language {
+                        keymap.refresh_page_menu();
+                    }
                     if keymap.follow_preference(key, value) || language {
                         keymap.rebuild_menu_bar(&emit_handle);
                     }
@@ -9309,6 +9267,8 @@ pub fn run() {
     // Fork (T-812): why a web PDF did or did not reach Zephium's reader.
     #[cfg(target_os = "windows")]
     zephium_engine::set_pdf_diagnostics(write_diagnostic);
+    // Fork (T-995): the engine's closed facts reach the diagnostics log on every platform.
+    zephium_engine::set_engine_diagnostics(write_diagnostic);
     APP_STARTED.get_or_init(std::time::Instant::now);
     let context = tauri::generate_context!();
     focus_alerts::claim_identity(&context.config().identifier);
@@ -10499,9 +10459,11 @@ mod tests {
                 "tabmenu.stopCapture",
                 "tabmenu.clearSiteData",
                 "tabmenu.keepAlive",
-                "tabmenu.unkeepAlive"
+                "tabmenu.unkeepAlive",
+                "tabmenu.sleep"
             ]
         );
+        assert_eq!(super::TAB_MENU_ACTION_IDS[16], "tabmenu.sleep");
         assert_eq!(
             super::TAB_MENU_ACTION_IDS[super::TAB_MENU_KEEP_ALIVE],
             "tabmenu.keepAlive"

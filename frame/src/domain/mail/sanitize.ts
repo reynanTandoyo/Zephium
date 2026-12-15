@@ -125,7 +125,7 @@ type SanitizedMail = {
   remoteImages: number;
   /** Of those, how many are shown from the fetched `remoteImages` map. */
   remoteLoaded: number;
-  /** `https:` image addresses the backend may be asked to fetch, in order, without repeats. */
+  /** http: and https: image addresses as the message wrote them, which the backend may be asked to fetch (always over https), in order, without repeats. */
   remoteUrls: string[];
   /** Images removed because they could not be shown safely. */
   droppedImages: number;
@@ -395,8 +395,9 @@ export function sanitizeMailHtml(input: string, options: SanitizeOptions = {}): 
       remoteImages += 1;
       kind = "remote";
       const target = safeLinkTarget(src);
-      // Only an `https:` address can be fetched; the answer is re-checked as a raster `data:` URL.
-      if (target !== null && schemeOf(target) === "https") {
+      // An http: or https: address is asked for as the message wrote it; the backend fetches an http: one only at its https: form (as browsers upgrade mixed content), and the answer is re-checked as a raster data: URL.
+      const targetScheme = target === null ? null : schemeOf(target);
+      if (target !== null && (targetScheme === "http" || targetScheme === "https")) {
         // At most what the backend accepts; a Set keeps the check constant time.
         if (!remoteSeen.has(target) && remoteUrls.length < MAX_REMOTE_IMAGES) {
           remoteSeen.add(target);

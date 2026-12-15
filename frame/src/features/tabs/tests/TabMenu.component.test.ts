@@ -24,25 +24,31 @@ beforeEach(() => {
 
 afterEach(() => tabs.dispose());
 
-async function seed(tab: ReturnType<typeof tabFixture>) {
+type Tab = ReturnType<typeof tabFixture>;
+
+/** Seeds the open tabs with `active` in front (the first tab when not given). */
+async function seed(tabList: Tab[], active = tabList[0].id) {
   await tabs.init();
   emitNativeEvent("itemsChanged", {
     projection_revision: revision(1),
     profile: { id: "p", name: "Personal", kind: "default" },
     spaces: [spaceFixture("home", "Home")],
     active_space_id: "home",
-    nodes: [
-      { id: tab.id, parent_id: null, section: "today", kind: { type: "tab", tab_id: tab.id } },
-    ],
-    tabs: [tab],
-    active: tab.id,
+    nodes: tabList.map((tab) => ({
+      id: tab.id,
+      parent_id: null,
+      section: "today",
+      kind: { type: "tab", tab_id: tab.id },
+    })),
+    tabs: tabList,
+    active,
     split_group: null,
   });
 }
 
 test("openTabMenu opens the shared DOM menu with quick actions and runs tabMenuRun", async () => {
   const tab = tabFixture({ title: "Docs", url: "https://example.com" });
-  await seed(tab);
+  await seed([tab]);
   const screen = await render(TabMenu);
 
   tabs.openTabMenu(tab.id, 120, 80);
@@ -60,7 +66,7 @@ test("openTabMenu opens the shared DOM menu with quick actions and runs tabMenuR
 
 test("Escape closes the open tab menu", async () => {
   const tab = tabFixture({ title: "Docs", url: "https://example.com" });
-  await seed(tab);
+  await seed([tab]);
   const screen = await render(TabMenu);
 
   tabs.openTabMenu(tab.id, 120, 80);
@@ -69,4 +75,54 @@ test("Escape closes the open tab menu", async () => {
 
   await userEvent.keyboard("{Escape}");
   await expect.element(menu).not.toBeInTheDocument();
+});
+
+test("a background tab offers Put tab to sleep and runs it", async () => {
+  const front = tabFixture({ id: "front", title: "Front", url: "https://front.example/" });
+  const hidden = tabFixture({ id: "hidden", title: "Hidden", url: "https://hidden.example/" });
+  await seed([front, hidden], front.id);
+  const screen = await render(TabMenu);
+
+  tabs.openTabMenu(hidden.id, 120, 80);
+
+  const sleep = screen.getByRole("menuitem", { name: "Put tab to sleep", exact: true });
+  await expect.element(sleep).toBeVisible();
+  await expect.element(sleep).not.toHaveAttribute("aria-disabled", "true");
+
+  await userEvent.click(sleep);
+
+  expect(native.tabMenuRun).toHaveBeenCalledExactlyOnceWith(hidden.id, "sleep", null);
+});
+
+test("the tab in front offers Put tab to sleep disabled", async () => {
+  const front = tabFixture({ id: "front", title: "Front", url: "https://front.example/" });
+  const hidden = tabFixture({ id: "hidden", title: "Hidden", url: "https://hidden.example/" });
+  await seed([front, hidden], front.id);
+  const screen = await render(TabMenu);
+
+  tabs.openTabMenu(front.id, 120, 80);
+
+  const sleep = screen.getByRole("menuitem", { name: "Put tab to sleep", exact: true });
+  await expect.element(sleep).toHaveAttribute("aria-disabled", "true");
+
+  // A disabled item must not select, even when a click reaches it.
+  (sleep.element() as HTMLElement).click();
+  expect(native.tabMenuRun).not.toHaveBeenCalled();
+});
+
+test("a frozen tab offers Put tab to sleep disabled", async () => {
+  const front = tabFixture({ id: "front", title: "Front", url: "https://front.example/" });
+  const frozen = tabFixture({
+    id: "frozen",
+    title: "Frozen",
+    url: "https://frozen.example/",
+    availability: { state: "frozen" },
+  });
+  await seed([front, frozen], front.id);
+  const screen = await render(TabMenu);
+
+  tabs.openTabMenu(frozen.id, 120, 80);
+
+  const sleep = screen.getByRole("menuitem", { name: "Put tab to sleep", exact: true });
+  await expect.element(sleep).toHaveAttribute("aria-disabled", "true");
 });

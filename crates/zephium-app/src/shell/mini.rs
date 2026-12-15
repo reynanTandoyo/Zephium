@@ -92,8 +92,8 @@ impl Shell {
             .map(|(window, _)| *window)
     }
 
-    /// Pages shown outside the split tree: a mini window's, and (fork T-948,
-    /// T-957) a Glance's and a web panel's.
+    /// Pages shown outside the split tree: a mini window's, and (fork T-948)
+    /// a Glance's.
     pub(super) fn mini_pages(&self) -> impl Iterator<Item = ItemId> + '_ {
         self.mini
             .windows

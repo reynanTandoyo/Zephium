@@ -173,11 +173,17 @@ impl Shell {
                         OperationReason::InvalidInput,
                     );
                 }
+                // Fork (T-967): the split partner follows.
+                self.keep_split_together(id);
                 return mutation_result(self.commit(Vec::new()));
             }
         }
         if !self.items.move_tab_to_root(id, placement, before) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        if !essential {
+            // Fork (T-967): the split partner follows.
+            self.keep_split_together(id);
         }
         mutation_result(self.commit(Vec::new()))
     }
@@ -195,6 +201,7 @@ impl Shell {
             TabAction::Bookmark => self.operation_bookmark_page(Some(id)),
             TabAction::CloseOthers => self.operation_close_around(id, false),
             TabAction::CloseBelow => self.operation_close_around(id, true),
+            TabAction::Sleep => self.operation_sleep_tab(id),
         }
     }
 

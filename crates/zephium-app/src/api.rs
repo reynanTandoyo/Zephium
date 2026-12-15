@@ -268,6 +268,8 @@ pub enum TabAction {
     CloseOthers,
     /// Closes the open tabs listed after this one.
     CloseBelow,
+    /// Fork (T-983): puts a background tab to sleep now, as the sleep timer would later.
+    Sleep,
 }
 
 /// Space mutations from chrome, menus and keys. The shell checks each
@@ -703,19 +705,6 @@ pub enum Command {
     GlanceEscape {
         tab: ItemId,
     },
-    /// Fork (T-957): shows a pinned web panel in the tool column. `rect` is
-    /// window-local, as the frame measured the column's slot.
-    WebPanelShow {
-        url: String,
-        rect: Rect,
-    },
-    /// Replaceable geometry fact carrying the generation it measured.
-    WebPanelSetRect {
-        rect: Rect,
-        generation: u32,
-    },
-    /// Closes the panel's page; the pin itself is the frame's to keep.
-    WebPanelHide,
     BrowserChromeRestored {
         revision: u64,
         applied: bool,
