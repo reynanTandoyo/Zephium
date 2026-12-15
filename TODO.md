@@ -18218,6 +18218,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: reynan likes the page screenshot feature but finds the toolbar ugly (pill text buttons Arrow/Rectangle/Text/Highlighter, loose colour dots, text Undo/Copy/Save/Close). Wanted: one compact toolbar with icon buttons (with tooltips) grouped as tools | colours | undo/redo | copy, save, close; clear selected state; follow DEC-022/fork-ui-rules and semantic tokens. Owner: frame/src/features/screenshot/components/ScreenshotOverlay.svelte
 - note (2026-12-15, reynan-claude): added
 
+### T-985 · Page right-click menu: add Chrome-like page items wired to existing commands
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature
+- why: reynan compared Chrome's page menu with Zephium's (Back, Refresh, extensions, Inspect) and asked to add nice ones. Add, grouped with separators and shortcuts like Chrome: Forward; Save as... (page.save, Ctrl+S); Print... (page.print, Ctrl+P); Open in reading mode (page.reader); Translate page (page.translate); Take screenshot (page.screenshot); Create QR code for this page (page.qr); View page source (page.html, Ctrl+U); keep extension items and Inspect last. Left out on purpose: Cast, Google Lens, Send to your device (no Google services/sync). Owner: engine WebView2 ContextMenuRequested (crates/zephium-engine/src/host/page_open.rs, construction.rs); macOS menu too
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
