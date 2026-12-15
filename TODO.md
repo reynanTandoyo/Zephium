@@ -18202,6 +18202,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P2 · difficulty: 2 · type: bug
 - why: fork.sqlite holds 18 untitled events; in the Outlook 'Feiertage in Deutschland' calendar they are stored exception copies (RECURRENCE-ID ...T000000Z, DTSTART in UTC, empty SUMMARY) of the yearly holiday series. Zephium shows each as its own timed event (UTC midnight = 01:00) instead of folding it into the series with the series title and all-day date. Read-only calendar, so it cannot be deleted. Check the Outlook/Graph calendar sync and the occurrence expansion
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): reynan also saw it on 31 Dec 2026 (next to Silvester) and 1 Jan 2027 (next to Neujahrstag); same stored exception copies (RECURRENCE-ID 20261231T000000Z, 20270101T000000Z).
 
 ## Done
 
