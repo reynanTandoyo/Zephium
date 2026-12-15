@@ -18371,10 +18371,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1026-claude): done — Mail backend: fetch_address upgrades a plain http: image address to https: before check_url and fetch_one uses it; the RemoteImage keeps the address as written; check_url still refuses http; tests added (upgrade, unsafe http forms refused after upgrade, fetch_address checks, unreferenced http not fetched) and the parity fixture key renamed to fetchable with an http case. rustfmt --check on remote_images.rs passed; clippy was started but stopped before it finished, so not verified. verify deferred to phase run test (TEST).
 
 ### T-1027 · Mail frame sanitiser: list http:// images as loadable addresses
-- status: claimed
+- status: done
 - owner: phase-T-1027-claude
-- claimed: 2026-12-15T23:50+01:00
-- session: a0b8b34c-d78d-4064-aee2-372b3f2fe846
 - priority: P2 · difficulty: 1 · type: bug · area: frame
 - milestone: T-981
 - why: FND-196: sanitize.ts writeImage (~line 399) puts only https targets into remoteUrls, so a message with only http images has an empty list and ReadingPane hides Load images. The backend now fetches http addresses at their https form (sibling task a), so the frame must ask for them as written.
@@ -18391,7 +18389,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Do not change any other test; `other image sources never load` must still pass (protocol-relative `//x.example` has no scheme and stays unlisted).
 - accept: remoteUrls lists http and https image addresses as written (deduplicated, capped at 24); unsafe http addresses are counted but not listed; a fetched http address is shown only as a data: URL; the parity fixture test passes with the `fetchable` key.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mail/tests/sanitize.test.ts; pnpm --dir frame exec eslint src/domain/mail/sanitize.ts src/domain/mail/tests/sanitize.test.ts; pnpm --dir frame exec prettier --check src/domain/mail/sanitize.ts src/domain/mail/tests/sanitize.test.ts src/domain/mail/tests/image-url-parity.json
+- verified: 2026-12-16
+- commit: 0c4d3b2bb
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-16, phase-T-1027-claude): done — sanitize.ts writeImage lists http: and https: image addresses as written (remoteUrls, doc comment updated) and fetches only when the backend answered; test 'only https images...' replaced by 'an http image is asked for as written...', new test for unsafe http addresses, parity case renamed to fetchable. Static checks passed: prettier --check and eslint exit 0 on both files; vitest deferred to phase run test (TEST). Dependency: the fixture key rename is on T-1026 (reynanTandoyo/t-1026, cd686e165), not in this branch, so the parity test needs T-1026 merged before TEST.
 
 ### T-1028 · Mail messages: three reasons why remote images stay blocked (13 languages)
 - status: done
@@ -18516,10 +18518,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1031-claude): done — Added crates/zephium-calendar/src/fold.rs (fold_instances: folds stored series instances into their master as overrides, inheriting title/place/people/link/reminders and all-day form; untouched events borrowed; refusal cases left as they are), wired mod fold in lib.rs and tests/mod.rs, and added tests/fold.rs with the 12 briefed tests. Verify deferred to phase run test (TEST); not run in CODE. Note for TEST: fold_instances has no non-test caller until T-1032, so clippy -D warnings on the lib target may flag dead_code unless T-1032 is in the same batch; no lint was suppressed.
 
 ### T-1032 · Calendar: list, search and remind from folded series (no '(No title)' copies)
-- status: claimed
+- status: done
 - owner: phase-T-1032-claude
-- claimed: 2026-12-15T23:50+01:00
-- session: 6e8bdb27-37ff-41bf-982f-c1f10d51d9e3
 - priority: P2 · difficulty: 1 · type: bug · area: calendar
 - milestone: T-982
 - why: FND-197: CalendarService::events (service.rs line 676), search (line 733) and reminders (line 803) expand every cached resource on its own, so a Graph master and its separately stored occurrence are both listed. Feeding them through fold::fold_instances (task a) per calendar removes the untitled duplicates.
@@ -18536,8 +18536,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Existing tests in tests/oauth.rs and tests/service.rs must pass unchanged (graph_occurrences_are_changed_one_by_one_or_as_their_series has no master, so nothing folds there).
 - accept: events(), search() and reminders() list a Graph holiday series once per day with its title and all-day form when the master and a sparse occurrence are both cached; an occurrence without a cached master is still listed; all zephium-calendar tests pass.
 - verify: cargo test -p zephium-calendar --locked; cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 13fea367f
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): crates/zephium-calendar/src/service.rs; crates/zephium-calendar/src/fold.rs; crates/zephium-calendar/src/tests/oauth.rs; crates/zephium-calendar/src/provider/graph.rs
+- note (2026-12-15, phase-T-1032-claude): forced done without verify
+- note (2026-12-15, phase-T-1032-claude): done — events, search and reminders now read the folded series (crate::fold::fold_instances per calendar; stored resources unchanged); events doc comment notes the folding; tests a_graph_holiday_series_lists_each_day_once_with_its_title and a_graph_occurrence_without_its_series_is_still_listed added in tests/oauth.rs. Branch lacked the T-1031 commit 571968ae3, so it was fast-forwarded in first (fold.rs, lib.rs, tests/fold.rs, tests/mod.rs). Static checks only: cargo fmt --all -- --check passed, cargo clippy -p zephium-calendar --all-targets --locked -D warnings passed (exit 0). Verify deferred to phase run test (TEST).
 
 ### T-1033 · Live check: Outlook holidays show once, with names, on the installed Zephium Custom
 - status: open
@@ -18572,9 +18576,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): split into T-1039, T-1040, T-1041, T-1042, T-1043
 
 ### T-1039 · Shell: TabAction::Sleep puts a background tab to sleep now (zephium-app)
-- status: claimed
+- status: done
 - owner: phase-T-1039-antigravity
-- claimed: 2026-12-15T23:52+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: app
 - milestone: T-983
 - why: reynan asked to force a site to sleep from the tab menu (T-983). Today sleep only follows the idle timer (DORMANT_GRACE / performance.after) in crates/zephium-app/src/shell/view_lifecycle.rs. A per-tab 'sleep now' set that counts as idle and not warm reuses the whole existing path (dormant set -> engine suspend, frozen projection DEC-080, discard on macOS) instead of a parallel one. The explicit request bypasses the idle timer, the warm set and the notification-permission gate; it still honours: Sleeping tabs switched off, shown pages (active, visible split panes, mini, work pane = `discard_protected_leaves`), loading/no page, sound/capture/PiP (`keeps_running`) and the person's kept-awake choices (`chosen_kept_awake`).
@@ -18602,7 +18605,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   17. Test `an_unknown_or_out_of_scope_tab_is_refused`: `sleep(ItemId::generate())` -> Rejected (operation_tab_action's scope check).
 - accept: A TabAction::Sleep on a hidden web tab puts it in the engine's dormant set at once (Windows: projected frozen/dimmed), a repeat is a NoOp, activation wakes it, and the active tab, shown split panes, pages with sound/capture, kept-awake sites and 'Sleeping tabs' off are refused, each with one 'sleep: manual outcome=...' diagnostics line. Existing view_lifecycle tests still pass.
 - verify: cargo test -p zephium-app --locked sleep_now; cargo test -p zephium-app --locked view_lifecycle; cargo test -p zephium-app --locked keep_alive; cargo clippy -p zephium-app --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 3dc166cd8
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-16, phase-T-1039-antigravity): forced done without verify
+- note (2026-12-16, phase-T-1039-antigravity): done — Added TabAction::Sleep, ResidencyState::sleep_now lifecycle integration, operation_sleep_tab in shell/sleep_now.rs, and 5 unit tests in shell/tests/sleep_now.rs; clippy and fmt clean; verify deferred to phase run test (TEST)
 
 ### T-1040 · Desktop: accept the 'sleep' tab-menu action and dispatch TabAction::Sleep
 - status: open
@@ -18625,10 +18632,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): desktop/src/lib.rs (TAB_MENU_ACTION_IDS ~7306,execute_tab_menu_action ~4887,tab_menu_run ~6144,test tab_menu_exposes_only_actions_the_shell_can_execute ~10430); crates/zephium-app/src/api.rs
 
 ### T-1041 · Messages: 'Put tab to sleep' and 'Put selected tabs to sleep' in all 13 locales
-- status: claimed
-- owner: phase-T-1041-claude
-- claimed: 2026-12-15T23:51+01:00
-- session: 8606b81a-9ce2-43ea-a1f9-1e2f3fc36275
+- status: open
+- owner: —
 - priority: P2 · difficulty: 1 · type: chore · area: frame
 - milestone: T-983
 - why: The frame menu and the selection bar need two new message keys. Message catalogs are frame/messages/*.json; frame/src/shared/i18n is generated (git-ignored) by `pnpm --dir frame run i18n`. Fork labels in the tab menu use sentence case ('Add tab to new group'). Wording follows each locale's existing 'pref_performance_sleep'.
@@ -18643,7 +18648,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run `pnpm --dir frame run i18n` so `m.tab_sleep_now()` and `m.tab_selection_sleep()` exist in the generated output (do not commit or hand-edit frame/src/shared/i18n).
 - accept: All 13 catalogs parse as JSON and contain both keys right after tab_selection_unmute; the i18n compile succeeds.
 - verify: node -e "const fs=require('fs');for(const f of fs.readdirSync('frame/messages'))JSON.parse(fs.readFileSync('frame/messages/'+f,'utf8'))"; pnpm --dir frame run i18n
+- attempts: 2
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-16, phase-T-1041-claude): verify failed — timed out after 300 seconds
+- note (2026-12-16, phase-T-1041-claude): stuck — Code committed at 183b2dac5 (13 locale files, +2 keys each). todo done refused: its verify timed out after 300 seconds (CODE phase, verify deferred to phase run test). Not closed with --no-verify; needs a decision from the coordinator or a rerun of todo done.
+- note (2026-12-16, phase-T-1041-claude): unblocked — Merged fix/batch25; retrying todo done
 
 ### T-1042 · Tab menu: 'Put tab to sleep' item with a frame-side availability check
 - status: open
@@ -18824,8 +18833,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-996-claude): done — Added PAGE_MENU_GROUPS and page_menu_group() (commands.rs); PageMenuEntry struct and Engine::set_page_menu default no-op (ports/engine.rs); three page_menu tests (commands.rs). Verify deferred to phase run test (TEST).
 
 ### T-997 · Page menu engine: keep the page items and plan where they go
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-997-antigravity
+- claimed: 2026-12-15T23:56+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: engine
 - milestone: T-985
 - why: Both the Windows and macOS menus need the same ordering rules; putting them in one pure planner keeps them testable on this Windows host.
@@ -18895,8 +18905,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): vendor/wry/src/lib.rs; vendor/wry/src/wkwebview/class/wry_web_view.rs; crates/zephium-engine/src/host/webext.rs; crates/zephium-engine/src/host/construction.rs; crates/zephium-engine/src/host/page_menu.rs; crates/zephium-core/src/accelerator.rs
 
 ### T-1000 · Page menu desktop: send labels and shortcuts to the engine and keep them current
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1000-antigravity
+- claimed: 2026-12-16T00:00+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: desktop
 - milestone: T-985
 - why: Labels already exist in all 13 catalogs as native_* keys (en.json: native_save_page_as_more, native_print_more, native_reader_view, native_translate_page, native_screenshot_more, native_show_qr_code, native_view_page_source, native_forward) and are looked up by English title with menu_text::label (desktop/src/menu_text.rs). Shortcuts come from keymap.resolved() (desktop/src/keymap.rs:75); the engine key table is pushed by Keymap::attach_engine (keymap.rs:81) and refresh_tables (keymap.rs:115); language changes are handled at desktop/src/lib.rs:8462-8466.
