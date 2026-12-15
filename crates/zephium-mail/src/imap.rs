@@ -121,6 +121,23 @@ pub fn uid_set(uids: &[u32]) -> Result<String> {
         .join(","))
 }
 
+/// The most `UID SEARCH` rounds one header page makes while it widens the
+/// window over a sparsely numbered folder (T-972).
+const MAX_PAGE_SEARCH_ROUNDS: u32 = 10;
+
+/// Picks the page out of the sorted UIDs `found` in the window `low..=top` and
+/// the cursor for the next one: the newest `limit` UIDs, oldest first, and
+/// `Some(oldest UID of the page)` while older messages may remain (more were
+/// found than taken, or the window did not reach UID 1). An empty find in a
+/// window that stops above UID 1 keeps paging from `low`.
+fn plan_page(found: &[u32], limit: u32, low: u32) -> (Vec<u32>, Option<u32>) {
+    let take = found.len().min(limit as usize);
+    let page = found[found.len() - take..].to_vec();
+    let more = found.len() > take || low > 1;
+    let cursor = page.first().copied().unwrap_or(low);
+    (page, more.then_some(cursor))
+}
+
 fn folder_name_ok(path: &str) -> bool {
     !path.is_empty() && path.len() <= MAX_FOLDER_NAME_BYTES && !path.chars().any(char::is_control)
 }
@@ -892,6 +909,16 @@ impl ImapSession {
 
     /// One page of headers, newest first. `before_uid` is exclusive; pass the
     /// previous page's `next_before` to continue.
+    ///
+    /// The page is made of the real UIDs below `before_uid`, not of a fixed
+    /// UID window (T-972): servers such as Outlook number messages sparsely,
+    /// so `limit` consecutive UIDs may hold one message. A `UID SEARCH` finds
+    /// the UIDs in a window that starts at `limit` wide and grows eightfold per
+    /// round (at most [`MAX_PAGE_SEARCH_ROUNDS`] rounds) until `limit` of them
+    /// are found or UID 1 is reached; the newest `limit` are fetched by UID.
+    /// `next_before` is the oldest UID of the page while older messages may
+    /// remain, or `None` at the end of the folder. A page can be empty with a
+    /// cursor when a very wide gap held nothing; the caller asks again.
     pub async fn headers(
         &mut self,
         folder: &str,
@@ -907,13 +934,13 @@ impl ImapSession {
         };
         let select_started = std::time::Instant::now();
         let mailbox = self.select(folder, false).await?;
-        let select_ms = u64::try_from(select_started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let limit = limit.clamp(1, MAX_PAGE);
         let ceiling = mailbox
             .uid_next
             .map_or(u32::MAX, |next| next.saturating_sub(1));
         let top = before_uid.map_or(ceiling, |before| before.saturating_sub(1).min(ceiling));
         if mailbox.exists == 0 || top == 0 {
+            let select_ms = u64::try_from(select_started.elapsed().as_millis()).unwrap_or(u64::MAX);
             self.last_timings = Timings {
                 connect_ms,
                 select_ms,
@@ -927,10 +954,39 @@ impl ImapSession {
                 total: mailbox.exists,
             });
         }
-        let low = top.saturating_sub(limit - 1).max(1);
+        // The searches count toward the select phase: they only locate UIDs.
+        let mut span = limit;
+        let mut low = top;
+        let mut found: Vec<u32> = Vec::new();
+        for _ in 0..MAX_PAGE_SEARCH_ROUNDS {
+            low = top.saturating_sub(span - 1).max(1);
+            found = self.search_uids(&format!("UID {low}:{top}")).await?;
+            // A server that answers outside the asked range is not trusted.
+            found.retain(|uid| (low..=top).contains(uid));
+            if found.len() >= limit as usize || low == 1 {
+                break;
+            }
+            span = span.saturating_mul(8);
+        }
+        let select_ms = u64::try_from(select_started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let (page, next_before) = plan_page(&found, limit, low);
+        let (Some(&page_min), Some(&page_max)) = (page.first(), page.last()) else {
+            self.last_timings = Timings {
+                connect_ms,
+                select_ms,
+                fetch_ms: 0,
+                reused,
+            };
+            return Ok(HeaderPage {
+                messages: Vec::new(),
+                next_before,
+                uid_validity: mailbox.uid_validity,
+                total: mailbox.exists,
+            });
+        };
         let fetch_started = std::time::Instant::now();
         let messages = self
-            .fetch_headers(&format!("{low}:{top}"), low, top)
+            .fetch_headers(&uid_set(&page)?, page_min, page_max)
             .await?;
         let fetch_ms = u64::try_from(fetch_started.elapsed().as_millis()).unwrap_or(u64::MAX);
         self.last_timings = Timings {
@@ -941,7 +997,7 @@ impl ImapSession {
         };
         Ok(HeaderPage {
             messages,
-            next_before: (low > 1).then_some(low),
+            next_before,
             uid_validity: mailbox.uid_validity,
             total: mailbox.exists,
         })
@@ -1975,6 +2031,291 @@ mod tests {
             uid_set(&vec![1; MAX_UIDS_PER_COMMAND + 1]),
             Err(MailError::InvalidInput)
         );
+    }
+
+    #[test]
+    fn a_page_is_the_newest_real_uids_with_a_cursor_while_older_ones_may_remain() {
+        // Sparse UIDs (T-972): five messages across a wide window fill a page.
+        let sparse = [1, 1_000, 2_000, 3_000, 4_000];
+        assert_eq!(
+            plan_page(&sparse, 3, 1),
+            (vec![2_000, 3_000, 4_000], Some(2_000))
+        );
+        // The window reached UID 1 and everything found fits: the end.
+        assert_eq!(plan_page(&sparse, 5, 1), (sparse.to_vec(), None));
+        assert_eq!(plan_page(&sparse, 200, 1), (sparse.to_vec(), None));
+        // A full page from a window that stops above UID 1 may have older mail.
+        assert_eq!(
+            plan_page(&[951, 960, 970], 3, 951),
+            (vec![951, 960, 970], Some(951))
+        );
+        // A short page from such a window keeps paging from its oldest UID.
+        assert_eq!(plan_page(&[960, 970], 3, 951), (vec![960, 970], Some(960)));
+        // Nothing found: done at UID 1, otherwise continue below the window.
+        assert_eq!(plan_page(&[], 50, 1), (Vec::new(), None));
+        assert_eq!(plan_page(&[], 50, 777), (Vec::new(), Some(777)));
+        // A dense folder behaves as the fixed window did.
+        let dense: Vec<u32> = (951..=1_000).collect();
+        let (page, next) = plan_page(&dense, 50, 951);
+        assert_eq!(page, dense);
+        assert_eq!(next, Some(951));
+        // The page never exceeds the limit and is always fetchable.
+        let many: Vec<u32> = (1..=450).collect();
+        let (page, next) = plan_page(&many, MAX_PAGE, 1);
+        assert_eq!(page.len(), MAX_PAGE as usize);
+        assert_eq!(page.last(), Some(&450));
+        assert_eq!(next, Some(251));
+        assert!(uid_set(&page).is_ok());
+    }
+
+    struct LoopbackConnector;
+    impl Connector for LoopbackConnector {
+        fn connect<'a>(
+            &'a self,
+            endpoint: &'a Endpoint,
+        ) -> crate::BoxFuture<'a, Result<BoxStream>> {
+            Box::pin(async move {
+                let stream =
+                    tokio::net::TcpStream::connect((endpoint.host.as_str(), endpoint.port))
+                        .await
+                        .map_err(|_| MailError::Offline)?;
+                Ok(Box::new(stream) as BoxStream)
+            })
+        }
+    }
+
+    /// A one-connection fake IMAP server whose folder holds `uids`. It answers
+    /// `UID SEARCH UID a:b` with the UIDs in that range (or `NO` when
+    /// `reject_search`) and `UID FETCH` with one header row per named UID, and
+    /// logs every command it sees.
+    async fn serve_folder(
+        uids: Vec<u32>,
+        reject_search: bool,
+    ) -> (
+        u16,
+        std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        use std::sync::{Arc, Mutex};
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let log = Arc::new(Mutex::new(Vec::<String>::new()));
+        let commands_log = Arc::clone(&log);
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read_half, mut write_half) = stream.into_split();
+            let mut reader = BufReader::new(read_half);
+            write_half
+                .write_all(b"* OK [CAPABILITY IMAP4rev1 AUTH=PLAIN] Ready\r\n")
+                .await
+                .unwrap();
+            let uid_next = uids.iter().max().map_or(1, |max| max + 1);
+            let mut line = String::new();
+            while reader.read_line(&mut line).await.unwrap() > 0 {
+                let trimmed = line.trim().to_string();
+                commands_log.lock().unwrap().push(trimmed.clone());
+                let tag = trimmed
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("A0")
+                    .to_string();
+                let upper = trimmed.to_ascii_uppercase();
+                let answer: Vec<u8> = if upper.contains(" CAPABILITY") {
+                    format!("* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n{tag} OK Capability\r\n")
+                        .into_bytes()
+                } else if upper.contains(" LOGIN ") {
+                    format!("{tag} OK Logged in\r\n").into_bytes()
+                } else if upper.contains(" SELECT ") || upper.contains(" EXAMINE ") {
+                    format!(
+                        "* {} EXISTS\r\n* FLAGS (\\Seen)\r\n* OK [UIDVALIDITY 1] UIDs valid\r\n\
+                         * OK [UIDNEXT {uid_next}] Predicted\r\n{tag} OK [READ-ONLY] Selected\r\n",
+                        uids.len()
+                    )
+                    .into_bytes()
+                } else if upper.contains(" UID SEARCH UID ") {
+                    if reject_search {
+                        format!("{tag} NO Search refused\r\n").into_bytes()
+                    } else {
+                        let range = upper.rsplit("UID ").next().unwrap_or("").to_string();
+                        let (low, high) = range.split_once(':').unwrap();
+                        let (low, high): (u32, u32) = (low.parse().unwrap(), high.parse().unwrap());
+                        let hits: Vec<String> = uids
+                            .iter()
+                            .filter(|uid| (low..=high).contains(uid))
+                            .map(u32::to_string)
+                            .collect();
+                        if hits.is_empty() {
+                            format!("* SEARCH\r\n{tag} OK Search done\r\n").into_bytes()
+                        } else {
+                            format!("* SEARCH {}\r\n{tag} OK Search done\r\n", hits.join(" "))
+                                .into_bytes()
+                        }
+                    }
+                } else if upper.contains(" UID FETCH ") {
+                    let set = trimmed.split_whitespace().nth(3).unwrap_or("");
+                    let mut out = Vec::new();
+                    for (index, uid) in set
+                        .split(',')
+                        .filter_map(|u| u.parse::<u32>().ok())
+                        .enumerate()
+                    {
+                        let header = format!("From: a@example.com\r\nSubject: Mail {uid}\r\n\r\n");
+                        out.extend_from_slice(
+                            format!(
+                                "* {} FETCH (UID {uid} FLAGS (\\Seen) RFC822.SIZE 10 BODY[HEADER.FIELDS (FROM SUBJECT)] {{{}}}\r\n",
+                                index + 1,
+                                header.len()
+                            )
+                            .as_bytes(),
+                        );
+                        out.extend_from_slice(header.as_bytes());
+                        out.extend_from_slice(b")\r\n");
+                    }
+                    out.extend_from_slice(format!("{tag} OK Fetch done\r\n").as_bytes());
+                    out
+                } else if upper.contains(" LOGOUT") {
+                    write_half
+                        .write_all(format!("* BYE\r\n{tag} OK Logout\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                    break;
+                } else {
+                    format!("{tag} BAD Unexpected\r\n").into_bytes()
+                };
+                write_half.write_all(&answer).await.unwrap();
+                line.clear();
+            }
+        });
+        (port, log, server)
+    }
+
+    async fn connect_to(port: u16) -> ImapSession {
+        let endpoint = Endpoint {
+            host: "127.0.0.1".to_string(),
+            port,
+            security: Security::Tls,
+        };
+        ImapSession::connect(
+            &LoopbackConnector,
+            &endpoint,
+            "alice",
+            &Credential::Password(zeroize::Zeroizing::new("secret".to_string())),
+        )
+        .await
+        .unwrap()
+    }
+
+    fn uids_of(page: &HeaderPage) -> Vec<u32> {
+        page.messages.iter().map(|message| message.uid).collect()
+    }
+
+    #[tokio::test]
+    async fn headers_page_a_sparse_folder_by_real_uids() {
+        // Outlook-like: thousands between neighbours, 25 messages in all.
+        let uids: Vec<u32> = std::iter::once(1)
+            .chain((1..25).map(|n| n * 1_000))
+            .collect();
+        let (port, log, server) = serve_folder(uids.clone(), false).await;
+        let mut session = connect_to(port).await;
+
+        let first = session.headers("INBOX", None, 10).await.unwrap();
+        assert_eq!(first.total, 25);
+        let expected: Vec<u32> = (15..25).rev().map(|n| n * 1_000).collect();
+        assert_eq!(uids_of(&first), expected);
+        assert_eq!(first.next_before, Some(15_000));
+
+        let second = session
+            .headers("INBOX", first.next_before, 10)
+            .await
+            .unwrap();
+        let expected: Vec<u32> = (5..15).rev().map(|n| n * 1_000).collect();
+        assert_eq!(uids_of(&second), expected);
+        assert_eq!(second.next_before, Some(5_000));
+
+        // The last page is short and ends the folder.
+        let third = session
+            .headers("INBOX", second.next_before, 10)
+            .await
+            .unwrap();
+        let mut expected: Vec<u32> = (1..5).rev().map(|n| n * 1_000).collect();
+        expected.push(1);
+        assert_eq!(uids_of(&third), expected);
+        assert_eq!(third.next_before, None);
+
+        session.logout().await;
+        server.await.unwrap();
+        // Only the real UIDs are fetched, never a UID range.
+        let log = log.lock().unwrap();
+        let sets: Vec<&str> = log
+            .iter()
+            .filter(|c| c.contains(" UID FETCH "))
+            .filter_map(|c| c.split_whitespace().nth(3))
+            .collect();
+        assert_eq!(sets.len(), 3);
+        assert!(sets.iter().all(|set| !set.contains(':')));
+    }
+
+    #[tokio::test]
+    async fn headers_page_a_dense_folder_with_one_search() {
+        let uids: Vec<u32> = (1..=120).collect();
+        let (port, log, server) = serve_folder(uids, false).await;
+        let mut session = connect_to(port).await;
+
+        let first = session.headers("INBOX", None, 50).await.unwrap();
+        assert_eq!(uids_of(&first), (71..=120).rev().collect::<Vec<u32>>());
+        assert_eq!(first.next_before, Some(71));
+        let second = session
+            .headers("INBOX", first.next_before, 50)
+            .await
+            .unwrap();
+        assert_eq!(uids_of(&second), (21..=70).rev().collect::<Vec<u32>>());
+        assert_eq!(second.next_before, Some(21));
+        let last = session
+            .headers("INBOX", second.next_before, 50)
+            .await
+            .unwrap();
+        assert_eq!(uids_of(&last), (1..=20).rev().collect::<Vec<u32>>());
+        assert_eq!(last.next_before, None);
+
+        session.logout().await;
+        server.await.unwrap();
+        // A dense folder needs one search per page: no widening.
+        let searches = log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c.to_ascii_uppercase().contains("UID SEARCH"))
+            .count();
+        assert_eq!(searches, 3);
+    }
+
+    #[tokio::test]
+    async fn headers_of_an_empty_folder_end_without_a_search() {
+        let (port, log, server) = serve_folder(Vec::new(), false).await;
+        let mut session = connect_to(port).await;
+        let page = session.headers("INBOX", None, 50).await.unwrap();
+        assert!(page.messages.is_empty());
+        assert_eq!(page.next_before, None);
+        session.logout().await;
+        server.await.unwrap();
+        assert!(!log
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c.to_ascii_uppercase().contains("UID SEARCH")));
+    }
+
+    #[tokio::test]
+    async fn a_refused_search_is_an_error_not_an_empty_page() {
+        let (port, _log, server) = serve_folder(vec![5, 9, 30], true).await;
+        let mut session = connect_to(port).await;
+        let result = session.headers("INBOX", None, 50).await;
+        assert_eq!(result.err(), Some(MailError::ServerRejected));
+        session.logout().await;
+        server.await.unwrap();
     }
 
     #[test]
