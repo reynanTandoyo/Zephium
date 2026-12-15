@@ -578,6 +578,18 @@ pub enum StoreButtonState {
 
 pub const MAX_STORE_BUTTON_LABEL_CHARS: usize = 200;
 
+/// One item the page right-click menu adds (Fork, T-985).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageMenuEntry {
+    /// One id of `commands::PAGE_MENU_GROUPS`.
+    pub command: String,
+    /// The menu text in the interface language.
+    pub label: String,
+    /// The canonical resolved accelerator text (as in
+    /// `commands::ResolvedCommand::accelerator`), or None when unbound.
+    pub accelerator: Option<String>,
+}
+
 /// A resolved keyboard shortcut for platforms where the engine must
 /// intercept keys natively (WebView2 AcceleratorKeyPressed).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1204,6 +1216,8 @@ pub trait Engine {
         content: UserContent,
     ) -> NativeDispatch;
     fn set_shortcuts(&self, shortcuts: Vec<Shortcut>);
+    /// Fork (T-985): the page items the page right-click menu adds, in group order. Replaces the earlier list.
+    fn set_page_menu(&self, _entries: Vec<PageMenuEntry>) {}
     /// The proxy views created from now on go through, or none for the
     /// system's. Views already open keep what they were made with.
     fn set_proxy(&self, _proxy: Option<crate::proxy::ProxyServer>) {}
