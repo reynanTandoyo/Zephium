@@ -215,6 +215,21 @@ impl HttpClient for ReqwestHttp {
                 .send()
                 .await
                 .map_err(|error| {
+                    // T-971: "offline" alone does not say whether the request
+                    // never left or the provider failed; name the stage.
+                    let stage = if error.is_timeout() {
+                        "timeout"
+                    } else if error.is_connect() {
+                        "connect"
+                    } else if error.is_request() {
+                        "request"
+                    } else {
+                        "other"
+                    };
+                    let cause = innermost_cause(&error);
+                    write_diagnostic(format_args!(
+                        "oauth: token_post failed stage={stage} cause={cause}"
+                    ));
                     if error.is_timeout() {
                         OAuthError::Timeout
                     } else {
@@ -222,8 +237,14 @@ impl HttpClient for ReqwestHttp {
                     }
                 })?;
             let status = response.status().as_u16();
+            if status == 429 || status >= 500 {
+                write_diagnostic(format_args!("oauth: token_post provider_status={status}"));
+            }
             let mut body = Vec::new();
-            while let Some(chunk) = response.chunk().await.map_err(|_| OAuthError::Offline)? {
+            while let Some(chunk) = response.chunk().await.map_err(|_| {
+                write_diagnostic(format_args!("oauth: token_post failed stage=body"));
+                OAuthError::Offline
+            })? {
                 if body.len() + chunk.len() > MAX_BODY_BYTES {
                     return Err(OAuthError::Protocol);
                 }
@@ -232,6 +253,27 @@ impl HttpClient for ReqwestHttp {
             Ok(HttpResponse { status, body })
         })
     }
+}
+
+/// The deepest source of a failed token request, for the diagnostic log
+/// (T-971): an I/O kind, or the lowest layer's own words (TLS, DNS, TCP).
+/// reqwest's own message names the URL, so only causes below it are read,
+/// and any that mention a scheme or a host are left out.
+fn innermost_cause(error: &reqwest::Error) -> String {
+    use std::error::Error as _;
+    let mut cause = String::from("none");
+    let mut source = error.source();
+    while let Some(current) = source {
+        let text = match current.downcast_ref::<std::io::Error>() {
+            Some(io) if io.get_ref().is_none() => format!("io:{:?}", io.kind()),
+            _ => current.to_string(),
+        };
+        if !text.contains("://") && !text.contains("login.") && !text.contains(".com") {
+            cause = text.chars().take(160).collect();
+        }
+        source = current.source();
+    }
+    cause.replace(['\r', '\n'], " ")
 }
 
 /// Opens the consent page in the system's default browser, or falls back to a
@@ -820,6 +862,26 @@ pub(crate) async fn oauth_sign_out(caller: WebviewWindow, account: String) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_token_request_names_its_cause_without_the_address() {
+        // A closed local port: the request never leaves (T-971).
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let error = tauri::async_runtime::block_on(async move {
+            reqwest::Client::new()
+                .post(format!("http://127.0.0.1:{port}/token"))
+                .send()
+                .await
+                .unwrap_err()
+        });
+        assert!(error.is_connect());
+        let cause = innermost_cause(&error);
+        assert_ne!(cause, "none");
+        assert!(!cause.contains("127.0.0.1"), "{cause}");
+        assert!(!cause.contains("/token"), "{cause}");
+    }
 
     fn grant(lifetime: u64) -> Grant {
         grant_for(lifetime, vec![Purpose::Mail])
