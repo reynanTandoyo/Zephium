@@ -18180,6 +18180,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: In the Tools menu a pinned side panel whose icon is not cached shows a grey dot; reynan asked what those rows are
 - note (2026-12-15, reynan-claude): added
 
+### T-980 · Remove side web panels (pinned websites in the Tools/profile menu, Pin to side panel)
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-15T22:05+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P2 · difficulty: 2 · type: chore
+- why: reynan does not want extra website bookmarks in the profile menu; drops T-957 from DEC-097, Glance stays
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
