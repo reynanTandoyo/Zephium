@@ -18245,7 +18245,61 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P1 · difficulty: 5 · type: feature
+- milestone: T-989
 - why: reynan wants AI/LLM agents (Claude Code, Claude Desktop, Antigravity...) to use Zephium. Build on the existing local server boundary (crates/zephium-mcp/src/local_server.rs, T-632: loopback only, per-session token, Host/Origin checks, one profile, refused with a private window in front, category-only audit) and the one-declaration tool layer with risk classes (docs/fork-ai-agent.md section 4). Stages: 1 read (tabs, page text, mail list/read/search, calendar read); 2 organise (mark read, label, archive, move, create/change events) allowed per area; 3 outward (send mail, reply to invitations, submit forms) always asks the person with a preview; 4 browse/act in a visible agent tab; 5 Work later. Settings > AI: off by default, connect an app (shows its config snippet), rights per area, activity log, Stop all. Mail/page text returned as untrusted data. Native Windows and macOS. Big: plan as a milestone before coding
+- note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Stage 0 of milestone T-989: write the detailed plan (tool list per area, risk class of each tool, approval flow, settings screen, activity log, Stop all, how each AI app connects) and show it to reynan before any code.
+
+### T-989 · Milestone: Zephium as MCP server for outside AI agents
+- status: open
+- owner: —
+- type: milestone
+- goal: Outside AI agents (Claude Code, Claude Desktop, Antigravity...) can safely read, sort and send mail, manage the calendar and browse through Zephium; anything outward asks the person first
+- note (2026-12-15, reynan-claude): added
+
+### T-990 · MCP server stage 1: settings, connecting an AI app, and read-only tools
+- status: open
+- owner: —
+- priority: P1 · difficulty: 4 · type: feature
+- milestone: T-989
+- why: Settings > AI: off by default, connect an app with its own key (shows the config snippet for Claude Code / Claude Desktop / Antigravity), rights per area (Mail, Calendar, Browse), activity log, Stop all; refused with a private window in front. Read tools: list/search/read mail, read calendar events, list tabs, read page text. Mail and page text returned as untrusted data. Builds on crates/zephium-mcp/src/local_server.rs (T-632)
+- depends: T-988
+- note (2026-12-15, reynan-claude): added
+
+### T-991 · MCP server stage 2: sort mail and change the calendar
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature
+- milestone: T-989
+- why: Tools: mark read/unread, flag, label, archive, move, delete to Trash; create, move and change own calendar events. Allowed per area once the person grants it; every action in the activity log; undo where the app has undo
+- depends: T-990
+- note (2026-12-15, reynan-claude): added
+
+### T-992 · MCP server stage 3: send mail and answer invitations, always with the person's approval
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature
+- milestone: T-989
+- why: Tools: draft, reply, forward, send; accept/decline invitations. Every outward step shows a preview in Zephium and waits for the person's yes; refused if nobody answers; drafts stay as drafts
+- depends: T-991
+- note (2026-12-15, reynan-claude): added
+
+### T-993 · MCP server stage 4: browse and act in a visible agent tab
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature
+- milestone: T-989
+- why: Tools: open URL, click, type, scroll, read the result, in a tab the person can see and stop. Form submits, purchases and sign-ins ask first; never enters passwords or 2FA; no private windows
+- depends: T-992
+- note (2026-12-15, reynan-claude): added
+
+### T-994 · MCP server stage 5: outside agents can start and follow Work
+- status: open
+- owner: —
+- priority: P3 · difficulty: 4 · type: feature
+- milestone: T-989
+- why: Later, once the Work feature is ready: start a Work task, follow its progress, answer its questions, with the same approval rules
+- depends: T-993
 - note (2026-12-15, reynan-claude): added
 
 ## Done
