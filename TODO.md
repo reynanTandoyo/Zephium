@@ -18460,7 +18460,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1029-antigravity): done — Updated ReadingPane.svelte imageNotice and notice markup for encrypted, never, and unfetchable image-blocking reasons, and updated/added component tests in ReadingPane.component.test.ts; eslint and prettier passed; verify deferred to phase run test (TEST)
 
 ### T-1030 · Live check: http mail images load on the installed Zephium Custom
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · type: test · area: mail
 - milestone: T-981
@@ -18480,6 +18480,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The Outlet46 newsletter shows a Load images button and, after clicking, its images (fully, or partly with the 'Some images were left out' notice); an https newsletter still loads; no setting left changed.
 - verify: Manual on the installed Zephium Custom (Windows 11); macOS not checkable on this host.
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-16, reynan-claude): blocked — Live check: needs the installed batch-25 build; done by the orchestrator in LIVE_TEST
 
 ### T-982 · Calendar: Outlook holiday calendar shows extra '(No title)' events next to the real holidays (e.g. 6 Jan 01:00-01:00 next to Heilige Drei Koenige)
 - status: open
@@ -18548,7 +18549,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1032-claude): done — events, search and reminders now read the folded series (crate::fold::fold_instances per calendar; stored resources unchanged); events doc comment notes the folding; tests a_graph_holiday_series_lists_each_day_once_with_its_title and a_graph_occurrence_without_its_series_is_still_listed added in tests/oauth.rs. Branch lacked the T-1031 commit 571968ae3, so it was fast-forwarded in first (fold.rs, lib.rs, tests/fold.rs, tests/mod.rs). Static checks only: cargo fmt --all -- --check passed, cargo clippy -p zephium-calendar --all-targets --locked -D warnings passed (exit 0). Verify deferred to phase run test (TEST).
 
 ### T-1033 · Live check: Outlook holidays show once, with names, on the installed Zephium Custom
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · type: test · area: calendar
 - milestone: T-982
@@ -18569,6 +18570,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: No '(No title)' events beside Outlook holidays on 24-26 Dec 2026, 31 Dec 2026, 1 Jan 2027, 6 Jan 2027 and 1 May 2027; each holiday appears once, all-day, with its name; calendar visibility restored.
 - verify: Manual on the installed Zephium Custom (Windows 11); macOS not checkable on this host.
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-16, reynan-claude): blocked — Live check: needs the installed batch-25 build; done by the orchestrator in LIVE_TEST
 
 ### T-983 · Tab menu: add 'Put tab to sleep' to send a background tab to sleep at once
 - status: open
@@ -18921,9 +18923,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-998-antigravity): done — Added host/page_open/page_menu_windows.rs (add_page_items and source-text test), exported it in host/page_open.rs, and wired it in host/construction.rs (skipping glance pages, emitting EngineEvent::ShortcutPressed); verify deferred to phase run test (TEST)
 
 ### T-999 · Page menu macOS: add the page items to the WebKit right-click menu
-- status: claimed
+- status: done
 - owner: phase-T-999-antigravity
-- claimed: 2026-12-16T00:24+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: engine
 - milestone: T-985
 - why: macOS pages use WebKit's default menu with no handler today. vendor/wry offers WebViewBuilderExtMacos::with_context_menu_handler (vendor/wry/src/lib.rs:2157-2167, 2251-2261; called from wry_web_view.rs menuForEvent) which gets WebKit's default NSMenu and may return a changed one. NSMenu target/action precedent: host/webext.rs:950-1040 (ExtensionMenuTarget).
@@ -18940,8 +18941,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. This host cannot build macOS: keep AppKit code minimal and follow the existing objc2 patterns exactly. Record in the todo note that macOS compile and behaviour are untested.
 - accept: Pure helpers tested on Windows; the macOS handler code follows the existing objc2 patterns and is wired into the macOS builder; Windows build and tests unaffected; macOS recorded as untested.
 - verify: cargo test -p zephium-engine --locked page_menu; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 963d4c0a8
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): vendor/wry/src/lib.rs; vendor/wry/src/wkwebview/class/wry_web_view.rs; crates/zephium-engine/src/host/webext.rs; crates/zephium-engine/src/host/construction.rs; crates/zephium-engine/src/host/page_menu.rs; crates/zephium-core/src/accelerator.rs
+- note (2026-12-16, phase-T-999-antigravity): forced done without verify
+- note (2026-12-16, phase-T-999-antigravity): done — Added host/page_open/page_menu_macos.rs (native_name, plain_page, PageMenuTarget, page_menu_handler, and unit tests), exported it in host/page_open.rs, and wired with_context_menu_handler in host/construction.rs; macOS compile and behaviour are untested on this Windows host; verify deferred to phase run test (TEST)
 
 ### T-1000 · Page menu desktop: send labels and shortcuts to the engine and keep them current
 - status: done
@@ -18967,7 +18972,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1000-antigravity): done — Added desktop/src/page_menu.rs with entries() and 3 page_menu tests; added Keymap::attach_page_menu and refresh_page_menu in desktop/src/keymap.rs; wired set_page_menu and ui.language refresh in desktop/src/lib.rs; verify deferred to phase run test (TEST)
 
 ### T-1001 · Live check: page right-click menu on the installed Zephium Custom
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · type: test · area: engine
 - milestone: T-985
@@ -18988,6 +18993,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Every check above passes on Windows, or each failure is written down with its cause and a follow-up todo; macOS recorded as untested.
 - verify: pnpm build:custom; manual live checklist above on the installed Zephium Custom
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-16, reynan-claude): blocked — Live check: needs the installed batch-25 build; done by the orchestrator in LIVE_TEST
 
 ### T-986 · Download booster: Zephium's own multi-connection downloads (like IDM, built in)
 - status: open
