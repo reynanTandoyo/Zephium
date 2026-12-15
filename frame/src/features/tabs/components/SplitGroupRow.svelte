@@ -8,6 +8,7 @@
     selectedIds = [],
     splitting,
     closable = true,
+    inGroup = false,
     motionKey,
     class: className = "",
     onSelect,
@@ -23,6 +24,8 @@
     selectedIds?: readonly string[];
     splitting: boolean;
     closable?: boolean;
+    /** Inside a tab group: the panes start clear of the group's edge. */
+    inGroup?: boolean;
     motionKey?: string;
     class?: string;
     onSelect: (id: string, event: MouseEvent) => void;
@@ -40,17 +43,24 @@
 <!--
   One split group reads as a single object: the members share an enclosure and
   a hairline seam, so the pairing is visible without a badge or a label.
+  Fork (T-967): the row is not overflow-hidden, so a group's edge can hang over
+  the gap below it; the inner list clips the panes instead.
 -->
 <li
   data-motion-key={motionKey}
   class={[
-    "overflow-hidden rounded-row transition-[box-shadow] duration-[var(--motion-fast)]",
+    "relative rounded-row transition-[box-shadow] duration-[var(--motion-fast)]",
     className,
   ]}
   class:bg-fill={!holdsActive}
   class:shadow-raised={holdsActive}
+  class:ps-3={inGroup}
 >
-  <ul class="grid grid-cols-2" role="list" aria-label="Split group">
+  <ul
+    class="grid grid-cols-2 overflow-hidden rounded-row"
+    role="list"
+    aria-label="Split group"
+  >
     {#each tabs as tab, index (tab.id)}
       <TabRow
         {tab}
