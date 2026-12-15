@@ -18736,6 +18736,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: zephium_engine::set_engine_diagnostics exists on all platforms; desktop installs write_diagnostic into it at startup; crate::diagnostics::note compiles and its test passes; no other behaviour changes.
 - verify: cargo test -p zephium-engine --locked diagnostics; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Correction (2026-12-15 planner): crates/zephium-engine/src/diagnostics.rs already exists upstream; extend it instead of creating it.
 
 ### T-996 · Page menu core: the list of page commands and an engine setter
 - status: open
@@ -18764,7 +18765,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: Both the Windows and macOS menus need the same ordering rules; putting them in one pure planner keeps them testable on this Windows host.
 - summary: The engine stores the page items it was given and works out, without touching any window, the exact order of the menu: navigation, save/print, page tools, extensions, then View Page Source and Inspect.
 - depends: T-996, T-995
-- files: crates/zephium-engine/src/host/page_menu.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/lib.rs
+- files: crates/zephium-engine/src/host/page_menu.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/lib.rs,crates/zephium-engine/src/host/dispatch.rs
 - read: crates/zephium-engine/src/lib.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/host/scripts.rs,crates/zephium-engine/src/host/page_open.rs,crates/zephium-core/src/accelerator.rs,crates/zephium-core/src/commands.rs
 - steps:
   1. In crates/zephium-engine/src/host/mod.rs add `mod page_menu;` beside the other host modules, and a field `page_menu: std::rc::Rc<std::cell::RefCell<Vec<zephium_core::ports::engine::PageMenuEntry>>>` on EngineHost next to `shortcuts` (mod.rs:700); initialise it with `Default::default()` wherever EngineHost is constructed (grep `shortcuts:` in host/ to find the initialiser).
@@ -18778,6 +18779,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: EngineHost keeps admitted page entries; Engine::set_page_menu reaches it on the engine thread; plan_page_menu and windows_label pass all tests; no menu behaviour changes yet.
 - verify: cargo test -p zephium-engine --locked page_menu; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Correction (2026-12-15 planner): the engine host initialiser is in crates/zephium-engine/src/host/dispatch.rs (~line 507), so that file is touched too. Do T-997 and T-998 in one worker or back to back: the planner code stays unused until T-998 wires it, and clippy -D warnings refuses dead code (no lint suppression).
 
 ### T-998 · Page menu Windows: add the page items to the WebView2 right-click menu
 - status: open
