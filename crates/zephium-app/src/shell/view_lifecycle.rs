@@ -284,7 +284,7 @@ impl NotificationSleepState {
 }
 
 pub(super) struct ResidencyState {
-    sleeping: bool,
+    pub(super) sleeping: bool,
     notifications: NotificationSleepState,
     exceptions: Vec<String>,
     /// Fork: hosts of the Essentials kept running (`essentials.keep_alive`),
@@ -332,6 +332,8 @@ pub(super) struct ResidencyState {
     pub(super) freeze_shows_asleep: bool,
     /// The pages shown frozen in the last projection of each.
     pub(super) frozen: std::collections::HashSet<ItemId>,
+    /// Fork (T-983): tabs the person put to sleep from the tab menu; they count as idle and outside the warm set until shown, closed or refused.
+    pub(super) sleep_now: std::collections::HashSet<ItemId>,
 }
 
 impl Default for ResidencyState {
@@ -376,6 +378,7 @@ impl Default for ResidencyState {
             spare_activity: None,
             freeze_shows_asleep: cfg!(target_os = "windows"),
             frozen: std::collections::HashSet::new(),
+            sleep_now: std::collections::HashSet::new(),
         }
     }
 }
@@ -498,6 +501,9 @@ impl Shell {
                 .is_none_or(|asked| request < *asked)
         {
             return;
+        }
+        if self.residency.sleep_now.remove(&id) {
+            crate::diagnostic!("sleep: manual outcome=engine_refused");
         }
         self.residency.suspend_refused.insert(id);
         self.maintain_views();
@@ -690,7 +696,7 @@ impl Shell {
 
     /// Fork (T-785): the person's choices that keep a page awake: a
     /// kept-running Essential or an always-awake site.
-    fn chosen_kept_awake(&self, id: ItemId) -> bool {
+    pub(super) fn chosen_kept_awake(&self, id: ItemId) -> bool {
         self.keep_alive_essential(id)
             || self
                 .items
@@ -944,6 +950,9 @@ impl Shell {
         self.residency
             .page_bytes
             .retain(|id, _| self.items.tab(*id).is_some_and(TabState::has_view));
+        self.residency
+            .sleep_now
+            .retain(|id| self.items.tab(*id).is_some_and(TabState::has_view));
         self.last_visits
             .retain(|id, _| self.items.tab(*id).is_some());
         self.residency.discard_protected_until.retain(|id, until| {
@@ -1279,7 +1288,12 @@ impl Shell {
     /// OS killing renderers outright, may still discard. A page that keeps
     /// running is not asked: the probe would refuse it, and over and over.
     fn wants_discard(&self, id: ItemId, live_count: usize, warm: &Warmth) -> bool {
-        if self.site_kept_awake(id, false) || self.keeps_running(id) {
+        let kept_awake = if self.residency.sleep_now.contains(&id) {
+            self.chosen_kept_awake(id)
+        } else {
+            self.site_kept_awake(id, false)
+        };
+        if kept_awake || self.keeps_running(id) {
             return false;
         }
         if self.discard_is_urgent(live_count) {
@@ -1303,7 +1317,7 @@ impl Shell {
             .items
             .view_ids()
             .into_iter()
-            .filter(|id| !protected.contains(id))
+            .filter(|id| !protected.contains(id) && !self.residency.sleep_now.contains(id))
             .collect();
         hidden.sort_by_key(|id| std::cmp::Reverse((self.last_view_activity(*id).copied(), *id)));
         Warmth {
@@ -1533,6 +1547,9 @@ impl Shell {
     }
 
     fn idle_for(&self, id: ItemId, min: std::time::Duration) -> bool {
+        if self.residency.sleep_now.contains(&id) {
+            return true;
+        }
         // A fresh background page has never been focused. Its actual view
         // residency starts the grace, without making it recently selected.
         // Recreating a view also starts a fresh grace for that document.
@@ -1578,7 +1595,8 @@ impl Shell {
     /// Whether a live page could be asked to sleep, idle time aside.
     fn may_sleep(&self, id: ItemId, shown: &std::collections::HashSet<ItemId>) -> bool {
         self.sleep_allowed(id, shown)
-            && !self.notification_kept_awake(id, self.residency.dormant_sent.contains(&id))
+            && (self.residency.sleep_now.contains(&id)
+                || !self.notification_kept_awake(id, self.residency.dormant_sent.contains(&id)))
             && !self.residency.discard_probes.contains_key(&id)
     }
 
@@ -1615,6 +1633,7 @@ impl Shell {
         self.residency.resident_since.remove(&id);
         self.residency.inactive_since.remove(&id);
         self.residency.suspend_refused.remove(&id);
+        self.residency.sleep_now.remove(&id);
         self.forget_view_protection(id);
     }
 
@@ -1768,6 +1787,7 @@ impl Shell {
     }
 
     pub(super) fn touch(&mut self, id: ItemId) {
+        self.residency.sleep_now.remove(&id);
         self.cancel_discard_probe(id);
         self.residency
             .last_focus

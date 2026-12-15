@@ -219,6 +219,8 @@ impl AgentLifecycleOwner {
 mod browser_pages;
 mod groups;
 mod kept_sites;
+// Fork (T-983): put a tab to sleep from its menu.
+mod sleep_now;
 mod spaces;
 mod work_pane;
 // Fork (T-948, T-957): Glance and web panels, pages over the window.
