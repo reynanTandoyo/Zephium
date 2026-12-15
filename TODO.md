@@ -18232,6 +18232,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: reynan wants IDM-like fast downloads for every user without IDM installed; copying AB Download Manager was rejected (Kotlin/JVM, separate app). Native Rust in the existing downloads owner (crates/zephium-engine/src/host/downloads, Downloads panel): take over a started download with the page's cookies; split the file into parallel HTTP Range parts; pause/resume that survives restart and dropped connections, automatic retries; optional speed limit and 'download later'; fall back to the normal download when the server refuses ranges or needs POST/one-time links; one diagnostics line per outcome (no URLs). No video grabbing. Probe first (LES-019): ranged parallel fetch of a large public file vs WebView2 speed. Both Windows and macOS
 - note (2026-12-15, reynan-claude): added
 
+### T-987 · Save video: download button on videos that a page loads as one plain file (mp4/webm), via the download booster
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature
+- why: reynan agreed to the middle ground instead of IDM-style 'grab any video'. Show a small Save video button on a <video> whose source is one ordinary https file (mp4/webm, not blob:/MediaSource, not HLS/DASH, not DRM/EME); save it with the booster (T-986) using the page's cookies. No button on streamed or copy-protected video (YouTube, Twitch, Vimeo, Reddit, Facebook, Instagram, Netflix, Disney+, Spotify). Treat page data as untrusted; log outcome only, never URLs
+- depends: T-986
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
