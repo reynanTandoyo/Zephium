@@ -168,12 +168,17 @@ test("a row pins its extension to the address field, up to three", async () => {
   // The three pinned ones are in the sidebar, so only "a" is left to pin, and the sidebar is full.
   await expect.element(screen.getByRole("button", { name: "Pin to sidebar" })).toBeDisabled();
   expect(screen.container.querySelectorAll("button.pin")).toHaveLength(1);
+});
 
+test("with room in the sidebar, a row pins its extension", async () => {
+  native.actions = [action("a"), action("b"), action("c"), action("d")];
   native.pinned = ["b", "c"];
-  const room = await render(ExtensionsSection);
-  const pin = room.getByRole("button", { name: "Pin to sidebar" }).first();
-  await expect.element(pin).toBeEnabled();
-  await pin.click();
+  const screen = await render(ExtensionsSection);
+  const pins = screen.getByRole("button", { name: "Pin to sidebar" });
+  // "a" and "d" are not pinned; both rows can pin.
+  expect(screen.container.querySelectorAll("button.pin")).toHaveLength(2);
+  await expect.element(pins.first()).toBeEnabled();
+  await pins.first().click();
   expect(native.setPinned).toHaveBeenCalledExactlyOnceWith("ext-a", true);
 });
 

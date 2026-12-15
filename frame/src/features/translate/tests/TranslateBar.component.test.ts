@@ -118,7 +118,10 @@ test("the same-language notice offers the target language, and choosing one tran
 });
 
 test("a notice no other language can resolve has no language select", async () => {
-  mocks.pageTranslateRun.mockResolvedValueOnce({ ...sameLanguage, outcome: "nothing_to_translate" });
+  mocks.pageTranslateRun.mockResolvedValueOnce({
+    ...sameLanguage,
+    outcome: "nothing_to_translate",
+  });
   const screen = await render(TranslateBar);
   await translatePage("t1", "en", "https://a.test/");
   await expect.element(screen.getByRole("button", { name: "Close" })).toBeVisible();

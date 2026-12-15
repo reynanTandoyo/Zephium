@@ -23,6 +23,7 @@
     dayOfMonth,
     dayTitle,
     eventWhen,
+    inkFor,
     safeColor,
     timeLabel,
     titleWithKind,
@@ -199,6 +200,7 @@
             style:grid-column="{segment.column + 1} / span {segment.span}"
             style:grid-row={segment.lane + 2}
             style:--event-color={safeColor(event.occurrence.color)}
+            style:--event-ink-auto={inkFor(event.occurrence.color)}
             style:transform={dragged ? `translate(${moving!.x}px, ${moving!.y}px)` : undefined}
             aria-label="{titleWithKind(
               event.occurrence.summary || m.calendar_untitled(),
@@ -324,15 +326,15 @@
     cursor: pointer;
   }
 
-  /* Solid calendar colour (like Google Calendar): the text is near-white on dark
-     colours and near-black on light ones, chosen from the colour's lightness. */
   /* Fork (T-977): an event that has ended fades, as in Google Calendar. */
   .bar[data-past]:not([data-selected], [data-dragging]) {
     opacity: 0.6;
   }
 
+  /* Solid calendar colour (like Google Calendar): the text is near-white on dark
+     colours and near-black on light ones (inkFor, from the colour's luminance). */
   .bar {
-    --ink-auto: var(--color-text);
+    --ink-auto: var(--event-ink-auto, var(--color-text));
     --event-ink: var(--ink-auto);
 
     z-index: 1;
@@ -352,12 +354,6 @@
     white-space: nowrap;
     cursor: pointer;
     touch-action: none;
-  }
-
-  @supports (color: oklch(from red l c h)) {
-    .bar {
-      --ink-auto: oklch(from var(--event-color) calc(0.98 - 0.8 * clamp(0, (l - 0.68) * 1000, 1)) 0 0);
-    }
   }
 
   /* Timed events are a dot and plain text on the day, not a filled bar. */

@@ -40,6 +40,7 @@
     eventWhen,
     hourLabel,
     kindText,
+    inkFor,
     safeColor,
     timeLabel,
     titleWithKind,
@@ -504,6 +505,7 @@
             style:grid-column="{segment.column + 1} / span {segment.span}"
             style:grid-row={segment.lane + 1}
             style:--event-color={safeColor(event.occurrence.color)}
+            style:--event-ink-auto={inkFor(event.occurrence.color)}
             aria-label={label(event)}
             use:contextMenuTrigger={(e) => oncontext?.({ kind: "event", event }, e)}
             onpointerdown={(pointer) => bannerDown(pointer, event)}
@@ -684,6 +686,7 @@
                 style:inset-inline-start="{(segment.column / segment.columns) * 100}%"
                 style:inline-size="{(1 / segment.columns) * 100}%"
                 style:--event-color={safeColor(event.occurrence.color)}
+                style:--event-ink-auto={inkFor(event.occurrence.color)}
                 style:transform={dragged ? `translate(${moving!.x}px, ${moving!.y}px)` : undefined}
                 aria-label={label(event)}
                 use:contextMenuTrigger={(e) => oncontext?.({ kind: "event", event }, e)}
@@ -791,17 +794,10 @@
   }
 
   /* Solid calendar colour (like Google Calendar): the text is near-white on dark
-     colours and near-black on light ones, chosen from the colour's lightness. */
+     colours and near-black on light ones (inkFor, from the colour's luminance). */
   .chip,
   .event {
-    --event-ink: var(--color-text);
-  }
-
-  @supports (color: oklch(from red l c h)) {
-    .chip,
-    .event {
-      --event-ink: oklch(from var(--event-color) calc(0.98 - 0.8 * clamp(0, (l - 0.68) * 1000, 1)) 0 0);
-    }
+    --event-ink: var(--event-ink-auto, var(--color-text));
   }
 
   .chip {
@@ -1006,11 +1002,11 @@
      The all-day one sits at the top of its day column, sticky while the hours
      scroll, so no banner row has to appear and nothing below it moves. */
   .placeholder {
+    --event-ink: var(--color-text);
+
     z-index: 2;
     box-sizing: border-box;
     overflow: hidden;
-    --event-ink: var(--color-text);
-
     border: 1px dashed var(--event-color);
     border-inline-start: 3px solid var(--event-color);
     border-radius: var(--radius-inset);

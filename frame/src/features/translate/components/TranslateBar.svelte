@@ -74,7 +74,7 @@
   const retargetable = (outcome: string) =>
     outcome === "same_language" || outcome === "failed" || outcome === "page_changed";
 
-  const settingsFix =(outcome: string) => outcome === "no_model" || outcome === "model_error";
+  const settingsFix = (outcome: string) => outcome === "no_model" || outcome === "model_error";
 </script>
 
 {#if tab && view}

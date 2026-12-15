@@ -3,7 +3,7 @@ import type { CalendarFault, CalendarView, PlacedEvent } from "$domain/calendar"
 import { addDays, dayNumber } from "$domain/calendar";
 import { dateLocale, formatHour, timeOptions } from "$domain/time";
 
-export { safeColor } from "$domain/calendar";
+export { inkFor, safeColor } from "$domain/calendar";
 
 /** Dates with words follow the date format's order (T-738): `9 December`
  *  rather than `December 9` in English when the day comes first. */

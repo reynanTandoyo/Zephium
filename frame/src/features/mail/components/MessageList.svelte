@@ -718,7 +718,7 @@
     overflow: hidden;
     color: color-mix(in srgb, var(--color-text) 90%, var(--color-surface));
     font-size: var(--text-body);
-    font-weight: 600;
+    font-weight: 550;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -846,7 +846,7 @@
     overflow: hidden;
     color: color-mix(in srgb, var(--color-text) 90%, var(--color-surface));
     font-size: var(--text-label);
-    font-weight: 600;
+    font-weight: 550;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -908,7 +908,7 @@
     overflow: hidden;
     color: color-mix(in srgb, var(--color-text) 85%, var(--color-surface));
     font-size: var(--text-label);
-    font-weight: 500;
+    font-weight: 450;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -920,7 +920,7 @@
 
   .unread .subject {
     color: var(--color-text);
-    font-weight: 600;
+    font-weight: 700;
   }
 
   .snippet {
