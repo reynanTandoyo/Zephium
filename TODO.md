@@ -18188,6 +18188,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P2 · difficulty: 2 · type: chore
 - why: reynan does not want extra website bookmarks in the profile menu; drops T-957 from DEC-097, Glance stays
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-15, reynan-claude): Code merged on branch fix/remove-web-panels (worker commit bdb993607, merge ef844ea43): frame, zephium-app, zephium-ipc, desktop, messages, bindings regenerated. Worker ran only the bindings generator, svelte-check (0 errors) and cargo fmt. Still to run with the next batch: cargo test/clippy -p zephium-app -p zephium-ipc -p zephium-desktop, frame check, component tests of dock/sidebar/tabs/glance/split/work, then installer + live check. T-979 becomes obsolete when this ships.
 
 ### T-981 · Mail: images in a message whose picture addresses are plain http:// can never be loaded - no Load images button, only 'Remote images are blocked.'
 - status: open
