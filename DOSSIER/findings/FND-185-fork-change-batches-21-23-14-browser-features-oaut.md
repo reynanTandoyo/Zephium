@@ -11,6 +11,7 @@
 - topic: upstream-sync
 - history: 2026-12-14T23:26:30+01:00 reynan via reynan-claude: created
 - history: 2026-12-14T23:26:30+01:00 reynan via reynan-claude: approved
+- history: 2026-12-15T01:35:24+01:00 reynan via reynan-claude: changed — section Observation
 
 ## Observation
 
@@ -29,3 +30,4 @@ Batches 21-23 (branch fix/batch21, 2026-12-14) add 14 browser features and the b
 - Shared upstream files touched by several features: desktop/src/lib.rs (mods, page.* allow-list, chrome menu items), core commands.rs, app lib.rs/api.rs/projections.rs/shell mod.rs, ipc lib.rs, engine lib.rs/host mod.rs, frame Shell.svelte, AddressField.svelte, chrome-menu.ts, ChromeMenu.svelte, ToolShelf.svelte, dock-tools.ts, settings catalog/pages, architecture.config.js, bundle-budgets.json.
 - Startup budget: TranslateBar, ScreenshotOverlay, GlanceBar and the tab-group menu (LazyContextMenu) load on demand so the browser stays at 23 startup requests; browser startup JS budget raised 606375 -> 635616 bytes for the always-visible tab groups, address-bar buttons, menu items and messages.
 - Merge notes: TabMenu.svelte and tab-menu.ts carry both the side-panel/reading-list entries and the group entries; frame/messages/*.json conflicts keep both key sets.
+- Batch 21-23 QA fixes (2026-12-15): Reader cover (core item.rs TabState.reader + page_covered, items.rs set_reader_cover, app api.rs/shell mod.rs Command::ReaderCover, shell pdf_documents.rs reader_cover, desktop reader.rs page_reader_cover + lib.rs registration); screenshot holds the chrome modal (frame domain/surface chrome-modal.ts chromeModalSettled + index.ts export, Shell.svelte requestScreenshot); overlay pages revealed (engine windows stage.rs placement_may_reveal + overlay diagnostics, windows pdf_documents.rs note shared); Glance Escape (engine overlay_plan.rs is_glance_page, windows mod.rs GLANCE_ESCAPE accelerator, engine lib.rs export, desktop lib.rs ShortcutPressed branch, app api.rs/shell mod.rs/glance.rs Command::GlanceEscape); link hints Ctrl+Shift+A on Windows (core commands.rs); six native_* menu labels in all 13 frame/messages locales.

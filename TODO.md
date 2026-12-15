@@ -17997,6 +17997,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - goal: T-949 tab groups, T-950 user scripts, T-948 Glance, T-957 web panels, T-958 gestures and link hints, T-959 page translation: each starts with a 10-minute probe on the real engine (LES-019); code, checks, one build, one live QA pass.
 - note (2026-12-14, reynan-claude): added
 
+### T-966 · Split sidebar row: pane names clipped (e.g. 'mple Domai')
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · area: frame
+- note (2026-12-15, reynan-claude): added
+
+### T-967 · Grouping one member of a split breaks the split row while the panes stay split
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · area: frame
+- note (2026-12-15, reynan-claude): added
+
+### T-968 · Address bar host truncated when the Reader and Translate buttons show
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · area: frame
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
