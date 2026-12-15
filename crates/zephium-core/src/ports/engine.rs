@@ -696,7 +696,7 @@ pub enum StageMotion {
 }
 
 /// Fork (T-948, T-957): pages that stand over the window at a rect of their
-/// own, outside the split tree: a Glance preview and a pinned web panel.
+/// own, outside the split tree: a Glance preview.
 /// Each leaf is rounded and raised above its sibling pages. `scrim` dims the
 /// split pages beneath while a Glance is open; it never takes input.
 #[derive(Clone, Copy, Debug, PartialEq)]

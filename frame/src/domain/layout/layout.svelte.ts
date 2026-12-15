@@ -1,10 +1,5 @@
 import { createLifecycle } from "$shared/lib/lifecycle";
-import type {
-  DividerView,
-  GlanceLayout,
-  WebPanelLayout,
-  WorkPaneLayout,
-} from "$shared/ipc/bindings";
+import type { DividerView, GlanceLayout, WorkPaneLayout } from "$shared/ipc/bindings";
 import { commands } from "$shared/ipc/bindings";
 import { events } from "$shared/ipc/native-events";
 
@@ -68,15 +63,12 @@ function glanceBar(glance: GlanceLayout | null | undefined): GlanceBar | null {
 let dividerState = $state.raw<DividerView[]>([]);
 let workPaneState = $state.raw<WorkPaneHole | null>(null);
 let glanceState = $state.raw<GlanceBar | null>(null);
-let webPanelState = $state.raw<WebPanelLayout | null>(null);
 
 export const dividers = () => dividerState;
 /** The applied native hole of the Work browser pane, or null while no pane is shown. */
 export const workPane = () => workPaneState;
 /** The Glance preview's toolbar, or null while no Glance stands over the page. */
 export const glance = () => glanceState;
-/** The web panel shown in the tool column, or null while none is. */
-export const webPanel = () => webPanelState;
 
 const lifecycle = createLifecycle();
 let initialized = false;
@@ -89,7 +81,6 @@ async function initialize(generation: number) {
     dividerState = event.payload.dividers;
     workPaneState = hole(event.payload.work_pane);
     glanceState = glanceBar(event.payload.glance);
-    webPanelState = event.payload.web_panel ?? null;
   });
 
   if (!lifecycle.isCurrent(generation)) {
@@ -129,7 +120,6 @@ export function dispose() {
   unlisten = null;
   workPaneState = null;
   glanceState = null;
-  webPanelState = null;
 }
 
 export const grab = (x: number, y: number) => void commands.dividerGrab(x, y);

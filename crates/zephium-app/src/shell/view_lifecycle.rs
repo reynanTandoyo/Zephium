@@ -899,7 +899,6 @@ impl Shell {
         }
         self.prune_work_pane();
         self.prune_glance();
-        self.prune_web_panel();
         self.residency
             .capacity_blocked
             .retain(|id, _| self.items.tab(*id).is_some_and(|tab| !tab.has_view()));

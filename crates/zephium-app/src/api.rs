@@ -703,19 +703,6 @@ pub enum Command {
     GlanceEscape {
         tab: ItemId,
     },
-    /// Fork (T-957): shows a pinned web panel in the tool column. `rect` is
-    /// window-local, as the frame measured the column's slot.
-    WebPanelShow {
-        url: String,
-        rect: Rect,
-    },
-    /// Replaceable geometry fact carrying the generation it measured.
-    WebPanelSetRect {
-        rect: Rect,
-        generation: u32,
-    },
-    /// Closes the panel's page; the pin itself is the frame's to keep.
-    WebPanelHide,
     BrowserChromeRestored {
         revision: u64,
         applied: bool,

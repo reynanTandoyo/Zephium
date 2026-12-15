@@ -10,11 +10,7 @@
   // Ask also over Settings): the same panel as in Browse, laid over the start edge
   // of the stage. It is a layer, so the page beneath never moves or resizes
   // (DEC-022), and opening the tool never leaves the view (DEC-074).
-  // A web panel (T-957) stands in the tool column itself, never as a sheet.
-  const kind = $derived.by(() => {
-    const active = toolHost.overPage() ? toolHost.activeTool() : null;
-    return active === "web" ? null : active;
-  });
+  const kind = $derived(toolHost.overPage() ? toolHost.activeTool() : null);
   const shown = $derived(kind !== null);
 
   // Whatever held focus when the panel was asked for gets it back on close.
