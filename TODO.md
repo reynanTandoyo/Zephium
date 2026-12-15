@@ -18189,6 +18189,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: reynan does not want extra website bookmarks in the profile menu; drops T-957 from DEC-097, Glance stays
 - note (2026-12-15, reynan-claude): added
 
+### T-981 · Mail: images in a message whose picture addresses are plain http:// can never be loaded - no Load images button, only 'Remote images are blocked.'
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug
+- why: reynan could not see or unblock the images of an Outlet46 newsletter. Zephium fetches mail images only over https, and the Load images button shows only when at least one https image exists (ReadingPane canLoadImages, sanitize.ts writeImage, remote_images.rs check_url). Options: try the https form of http images (as Chrome does), and/or explain in the notice why they cannot load
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
