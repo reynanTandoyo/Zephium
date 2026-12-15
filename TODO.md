@@ -18693,10 +18693,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1042-claude): done — Added frame/src/features/tabs/lib/tab-sleep.ts (shownTabIds, canPutToSleep) with unit test tests/tab-sleep.test.ts; tab-menu.ts gets a 'sleep' item (Moon02Icon, optional sleep argument, hidden when Sleeping tabs is off); TabMenu.svelte computes the availability and passes it; TabMenu.component.test.ts seeds several tabs and adds three sleep tests. Verify deferred to phase run test (TEST); svelte-check not run here (no node_modules in this worktree, i18n not generated). Merged fix/batch25 first (fast-forward to 40809af40).
 
 ### T-1043 · Selection bar: 'Put selected tabs to sleep' button
-- status: claimed
+- status: done
 - owner: phase-T-1043-claude
-- claimed: 2026-12-16T00:23+01:00
-- session: 7e5c08cf-c641-4cce-bf9a-b8c680e3ebb0
 - priority: P2 · difficulty: 1 · type: feature · area: frame
 - milestone: T-983
 - why: reynan: 'also allow it for several selected tabs'. Multi-selection actions live in TabSelectionBar.svelte (`run(ids, action)` settles one native request per tab and shows `m.tab_selection_failed()` when any fails). Reuses `canPutToSleep` from @d and `commands.tabMenuRun(id, "sleep", null)` (main-only, arms the exact tab per call).
@@ -18711,8 +18709,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. In tests/TabSelection.component.test.ts make sure the bindings mock includes `tabMenuRun` (a vi.fn resolving `{ accepted: true, operation_id: "sleep" }`), then add test 'the selection bar puts the selected background tabs to sleep': three tabs, active = first, select second and third -> button 'Put selected tabs to sleep' enabled; click -> tabMenuRun called with (second, "sleep", null) and (third, "sleep", null) only; a selection of the active tab plus one asleep tab (`availability: { state: "frozen" }`) -> button disabled. Also assert the bar's bounding rect is the same before and after the click (DEC-022).
 - accept: Selecting two background tabs shows an enabled moon button 'Put selected tabs to sleep' that sends one sleep request per eligible tab (never the tab in front); it is disabled when none is eligible and hidden when Sleeping tabs is off; a refused request shows the usual 'Could not apply an action to every selected tab' notice. Component test passes.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabSelection.component.test.ts src/features/tabs/tests/TabSelectionMac.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- commit: 661f70950
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): frame/src/features/tabs/components/TabSelectionBar.svelte; frame/src/features/tabs/lib/tab-sleep.ts; frame/src/domain/operations (settle); frame/src/features/tabs/tests/TabSelection.component.test.ts
+- note (2026-12-16, phase-T-1043-claude): forced done without verify
+- note (2026-12-16, phase-T-1043-claude): done — Selection bar: 'Put selected tabs to sleep' button (Moon02Icon, after Mute, inside performance.sleep) runs tabMenuRun(id, sleep, null) for the selected tabs that canPutToSleep allows; the active tab, shown split members, sound/capture, kept-awake and asleep tabs are skipped. Tests added: sleep the selected background tabs (bar box unchanged, DEC-022) and disabled when only the tab in front and an asleep tab are selected; tabMenuRun mock added. Verify deferred to phase run test (TEST); no node_modules here, svelte-check and vitest not run.
 
 ### T-984 · Screenshot editor: redesign the top toolbar like Snipping Tool / Paint, but simple
 - status: open
@@ -18772,9 +18774,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1045-claude): done — Added screenshot_redo and screenshot_color_danger/accent/warning/success/ink after screenshot_close in all 13 locale files (en: Redo, Red, Blue, Orange, Green, Black); translated the 11 existing screenshot_* toolbar/hint keys in the 12 non-English files (en values untouched). Merged fix/batch25 first (fast-forward, no conflicts); changes limited to the 13 frame/messages files; all 13 files parse as JSON and pnpm --dir frame run i18n exited 0 (paraglide compiled); verify deferred to phase run test (TEST).
 
 ### T-1046 · Screenshot editor: one compact icon toolbar (tools | colours | undo/redo | copy, save, close)
-- status: claimed
+- status: done
 - owner: phase-T-1046-antigravity
-- claimed: 2026-12-16T00:23+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-984
 - why: DEC-103 (reynan): one compact icon toolbar like Snipping Tool / Paint, kept simple: tool icons (arrow, rectangle, text, highlighter), a colour group, undo/redo, then copy, save and close. Today's toolbar (ScreenshotOverlay.svelte `.toolbar` with `justify-content: space-between`, `.tool-btn` pills, `.color-swatch` dots coloured from --color-* tokens that do not match what the canvas draws). Must follow fork-ui-rules/DEC-022 (band and strip keep their size between the region and editor steps; selection changes only colours/shadows) and keep the toolbar clear of the Windows caption buttons (existing test).
@@ -18797,8 +18798,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   12. Test 'the band keeps its size from region to editor': open `store` in the region phase (as the store allows; check screenshot-store.svelte.ts for the call that yields phase "region" with data, e.g. `onCaptured({ mode: "region", ... })`), record `.toolbar` rect, then move to the editor (`applyRegionCrop(dataUrl)`), and assert the `.toolbar` rect height and top are unchanged.
 - accept: Ctrl+Shift+X / ... > Screenshot opens an editor whose top band holds one centred strip: 4 tool icons, 5 colour dots matching the drawn colours, Undo/Redo (with key hints), Copy, Save, Close, each with a tooltip; the chosen tool and colour are clearly marked without anything moving; Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) undo and redo; nothing sits under the Windows caption buttons; the band keeps its size from region selection to editing. Component, unit and svelte-check pass; live look checked in the batch QA (Windows).
 - verify: pnpm --dir frame exec vitest run --project component src/features/screenshot/tests/ScreenshotOverlay.component.test.ts; pnpm --dir frame exec vitest run --project unit src/features/screenshot/tests; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings; pnpm --dir frame exec stylelint "src/features/screenshot/**/*.svelte"
+- commit: 14c7a17a4
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/src/features/screenshot/components/ScreenshotOverlay.svelte; frame/src/features/screenshot/lib/markup-history.ts; frame/src/features/screenshot/lib/markup-model.ts; frame/src/shared/ui/IconButton/IconButton.svelte; frame/src/shared/ui/Tooltip/index.ts; frame/src/shared/lib/accelerator.ts (acceleratorKeys); frame/src/features/blocker/components/HidingBar.svelte (undo key hint pattern); frame/src/styles/controls.css; frame/src/features/screenshot/tests/ScreenshotOverlay.component.test.ts; docs/fork-ui-rules.md; docs/frontend.md
+- note (2026-12-16, phase-T-1046-antigravity): forced done without verify
+- note (2026-12-16, phase-T-1046-antigravity): done — Redesigned screenshot editor and region toolbars into one compact centred icon strip with markup-history undo/redo, resolved colour dots, tooltips, and component tests; stylelint passed; verify deferred to phase run test (TEST)
 
 ### T-985 · Page right-click menu: add Chrome-like page items wired to existing commands
 - status: open
