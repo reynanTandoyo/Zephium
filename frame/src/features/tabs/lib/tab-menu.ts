@@ -13,6 +13,7 @@ import {
   FolderMinusIcon,
   LayoutTwoColumnIcon,
   Link01Icon,
+  Moon02Icon,
   MoveToIcon,
   PinIcon,
   PinOffIcon,
@@ -127,6 +128,11 @@ export function tabMenuEntries(
   activeSpaceId: string | null,
   isPrivate: boolean,
   tabGroups: TabMenuGroups = { groupable: false, groups: [], current: null },
+  /**
+   * Fork (T-1042): whether 'Put tab to sleep' may be offered. `null` hides the
+   * item, as when Sleeping tabs is off.
+   */
+  sleep: boolean | null = null,
 ): MenuEntry[] {
   if (ctx.media_only) {
     const entries: MenuEntry[] = [];
@@ -225,6 +231,17 @@ export function tabMenuEntries(
       id: "stopCapture",
       label: stopCaptureLabel(ctx),
       icon: VideoOffIcon,
+    });
+  }
+
+  // Fork (T-1042): sends a background tab to sleep now; the shell checks again.
+  if (sleep !== null) {
+    entries.push({
+      kind: "item",
+      id: "sleep",
+      label: m.tab_sleep_now(),
+      icon: Moon02Icon,
+      disabled: !sleep,
     });
   }
 
