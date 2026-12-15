@@ -22,6 +22,10 @@ pub(super) use windows_save::ResourceSave;
 mod page_menu_windows;
 #[cfg(target_os = "windows")]
 pub(super) use page_menu_windows::add_page_items;
+#[cfg(any(target_os = "macos", test))]
+mod page_menu_macos;
+#[cfg(target_os = "macos")]
+pub(super) use page_menu_macos::page_menu_handler;
 
 impl EngineHost {
     #[cfg(target_os = "windows")]

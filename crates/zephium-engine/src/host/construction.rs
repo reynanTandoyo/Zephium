@@ -1801,6 +1801,11 @@ impl EngineHost {
             let media_item = id.clone();
             let media_permit = event_permit.clone();
             let media_sink = self.sink.clone();
+            let page_menu_item = id.clone();
+            let page_menu_forward_item = id.clone();
+            let page_menu_permit = event_permit.clone();
+            let page_menu_sink = self.sink.clone();
+            let page_menu_navigation = navigation.clone();
             let profile = partition.profile();
             builder = builder
                 // Link preview is a native WebKit UI/network surface outside
@@ -1887,6 +1892,29 @@ impl EngineHost {
                         },
                     )
                 })
+                .with_context_menu_handler(super::page_open::page_menu_handler(
+                    self.page_menu.clone(),
+                    page_menu_navigation,
+                    move || {
+                        let id = page_menu_forward_item.get();
+                        super::try_with(move |host| {
+                            use wry::WebViewExtMacOS;
+                            host.views
+                                .get(&id)
+                                .is_some_and(|view| unsafe { view.view.webview().canGoForward() })
+                        })
+                        .unwrap_or(false)
+                    },
+                    Rc::new(move |command| {
+                        page_menu_permit.emit(
+                            &page_menu_sink,
+                            EngineEvent::ShortcutPressed {
+                                item: page_menu_item.get(),
+                                command,
+                            },
+                        );
+                    }),
+                ))
                 .with_on_web_content_process_terminate_handler(move || {
                     if let Some(broker) = crash_upload_broker.upgrade() {
                         broker.cancel();
