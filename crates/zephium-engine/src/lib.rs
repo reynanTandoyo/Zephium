@@ -4899,7 +4899,15 @@ mod tests {
             ),
             NativeDispatch::Rejected
         );
-        assert_eq!(engine.capture(id), NativeDispatch::Unsupported);
+        // Fork (T-951): Windows captures the visible page, so erasure refuses it.
+        assert_eq!(
+            engine.capture(id),
+            if cfg!(target_os = "windows") {
+                NativeDispatch::Rejected
+            } else {
+                NativeDispatch::Unsupported
+            }
+        );
         assert_eq!(engine.extract_html(id), NativeDispatch::Rejected);
         assert_eq!(engine.discover_favicon(id), NativeDispatch::Rejected);
         assert_eq!(

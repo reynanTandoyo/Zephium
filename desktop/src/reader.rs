@@ -137,9 +137,18 @@ pub(crate) fn page_reader_cover(
     if !authorize(&caller, CallerPolicy::Main, "page_reader_cover") {
         return rejected_operation();
     }
-    dispatch_with_id(caller.app_handle(), &shell, &tab, |tab| {
-        Command::ReaderCover { tab, covered }
-    })
+    // A plain command, not a tracked operation: the actor admits only its
+    // listed operations, and refused every cover sent as one.
+    let Some(tab) = bounded(&tab, MAX_ITEM_ID_BYTES)
+        .then(|| ItemId::parse(&tab))
+        .flatten()
+    else {
+        return rejected_operation();
+    };
+    zephium_ipc::OperationAdmission {
+        operation_id: None,
+        accepted: shell.dispatch(Command::ReaderCover { tab, covered }),
+    }
 }
 
 /// Extracts readable article content from `tab` using the engine's isolated
@@ -160,8 +169,14 @@ pub(crate) async fn page_reader_extract(caller: WebviewWindow, tab: String) -> R
             crate::write_diagnostic(format_args!("reader: extract_invalid_tab"));
             return empty_article(tab);
         };
-        let Some((epoch, title, url)) = page_assist::tab_epoch_and_meta(&tab) else {
+        let Some((_, title, url)) = page_assist::tab_epoch_and_meta(&tab) else {
             crate::write_diagnostic(format_args!("reader: extract_unknown_tab"));
+            return empty_article(tab);
+        };
+        // The engine binds a read to its own committed document epoch; the
+        // tab list's counter only matched it by chance.
+        let Some(epoch) = zephium_engine::page_reader::committed_epoch(item) else {
+            crate::write_diagnostic(format_args!("reader: extract_not_committed"));
             return empty_article(tab);
         };
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -170,8 +185,10 @@ pub(crate) async fn page_reader_extract(caller: WebviewWindow, tab: String) -> R
         });
         let read = match tokio::time::timeout(std::time::Duration::from_secs(6), rx).await {
             Ok(Ok(Ok(read))) => read,
-            Ok(Ok(Err(_))) => {
-                crate::write_diagnostic(format_args!("reader: extract_engine_err"));
+            Ok(Ok(Err(failure))) => {
+                crate::write_diagnostic(format_args!(
+                    "reader: extract_engine_err kind={failure:?}"
+                ));
                 return empty_article(tab);
             }
             Ok(Err(_)) | Err(_) => {

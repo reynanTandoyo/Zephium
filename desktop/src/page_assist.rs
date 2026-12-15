@@ -349,8 +349,10 @@ mod product {
     /// bank, payment, health or government site.
     fn reader_switch(on: bool) {
         let Some(engine) = ENGINE.get() else {
+            crate::write_diagnostic(format_args!("reader: switch on={on} engine=missing"));
             return;
         };
+        crate::write_diagnostic(format_args!("reader: switch on={on}"));
         engine.set_page_reader(on.then(|| zephium_engine::page_reader::PageReaderPolicy {
             sensitive: Arc::new(|url: &str| {
                 zephium_app::work_sites::site_of(url)

@@ -48,6 +48,15 @@ fn policy() -> Option<PageReaderPolicy> {
         .clone()
 }
 
+/// Notes why a read of `id` did not start (one closed line, no address).
+fn refused(id: ItemId, failure: PageReadFailure, reason: &str) -> PageReadFailure {
+    crate::page_reader::note(format_args!(
+        "page_read refused tab={id} reason={reason} switched={}",
+        enabled()
+    ));
+    failure
+}
+
 /// Whether the reader is switched on.
 pub(super) fn enabled() -> bool {
     policy().is_some()
@@ -317,16 +326,17 @@ impl EngineHost {
 
     /// The committed address of `id`'s document at `epoch`.
     fn reader_target(&self, id: ItemId, epoch: u64) -> Result<String, PageReadFailure> {
-        let view = self.views.get(&id).ok_or(PageReadFailure::PageChanged)?;
-        let (committed, url) = view
-            .navigation
-            .committed_snapshot()
-            .ok_or(PageReadFailure::NotReady)?;
+        let Some(view) = self.views.get(&id) else {
+            return Err(refused(id, PageReadFailure::PageChanged, "no-view"));
+        };
+        let Some((committed, url)) = view.navigation.committed_snapshot() else {
+            return Err(refused(id, PageReadFailure::NotReady, "not-committed"));
+        };
         if committed.presentation_id().into_raw() != epoch {
-            return Err(PageReadFailure::PageChanged);
+            return Err(refused(id, PageReadFailure::PageChanged, "epoch"));
         }
         if !admits(&url) {
-            return Err(PageReadFailure::Unavailable);
+            return Err(refused(id, PageReadFailure::Unavailable, "not-admitted"));
         }
         Ok(url)
     }
@@ -343,7 +353,7 @@ impl EngineHost {
             }
         });
         if let (false, Some(done)) = (found, done) {
-            done(Err(PageReadFailure::Unavailable));
+            done(Err(refused(id, PageReadFailure::Unavailable, "no-reader")));
         }
     }
 
