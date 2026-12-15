@@ -1,6 +1,30 @@
 <script lang="ts">
+  import {
+    ArrowUpRight01Icon,
+    Cancel01Icon,
+    Copy01Icon,
+    Download04Icon,
+    HighlighterIcon,
+    Redo02Icon,
+    SquareIcon,
+    TextIcon,
+    Undo02Icon,
+  } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import type { ScreenshotModeView, ScreenshotSaveOutcomeView } from "$shared/ipc/bindings";
+  import { acceleratorKeys } from "$shared/lib/accelerator";
+  import { IS_MAC } from "$shared/platform";
+  import IconButton from "$shared/ui/IconButton";
+  import { tooltip } from "$shared/ui/Tooltip";
+  import {
+    canRedo,
+    canUndo,
+    emptyHistory,
+    pushShape,
+    redoShape,
+    undoShape,
+    type MarkupHistory,
+  } from "../lib/markup-history";
   import {
     MARKUP_COLOR_TOKENS,
     cropImageToDataUrl,
@@ -15,6 +39,26 @@
     type Point,
   } from "../lib/markup-model";
   import type { ScreenshotStore } from "../lib/screenshot-store.svelte";
+
+  const TOOLS = [
+    { id: "arrow", icon: ArrowUpRight01Icon, label: m.screenshot_tool_arrow },
+    { id: "rect", icon: SquareIcon, label: m.screenshot_tool_rect },
+    { id: "text", icon: TextIcon, label: m.screenshot_tool_text },
+    { id: "highlighter", icon: HighlighterIcon, label: m.screenshot_tool_highlighter },
+  ] as const;
+
+  const COLOR_LABELS: Record<MarkupColorToken, () => string> = {
+    danger: m.screenshot_color_danger,
+    accent: m.screenshot_color_accent,
+    warning: m.screenshot_color_warning,
+    success: m.screenshot_color_success,
+    ink: m.screenshot_color_ink,
+  };
+
+  const undoKeys = acceleratorKeys("CmdOrCtrl+Z", IS_MAC).join(IS_MAC ? "" : "+");
+  const redoKeys = acceleratorKeys(IS_MAC ? "CmdOrCtrl+Shift+Z" : "CmdOrCtrl+Y", IS_MAC).join(
+    IS_MAC ? "" : "+",
+  );
 
   type Props = {
     store: ScreenshotStore;
@@ -32,7 +76,8 @@
 
   let activeTool = $state<MarkupTool>("arrow");
   let activeColor = $state<MarkupColorToken>("danger");
-  let shapes = $state<MarkupShape[]>([]);
+  let history = $state<MarkupHistory>(emptyHistory());
+  const shapes = $derived(history.shapes);
   let draftShape = $state<MarkupShape | null>(null);
   let textDraft = $state<{ x: number; y: number; value: string } | null>(null);
   let saving = $state(false);
@@ -47,7 +92,7 @@
 
   $effect(() => {
     if (phase !== "editor") {
-      shapes = [];
+      history = emptyHistory();
       draftShape = null;
       textDraft = null;
     }
@@ -100,21 +145,27 @@
       } else {
         store.close();
       }
-    } else if (
-      phase === "editor" &&
-      (event.ctrlKey || event.metaKey) &&
-      event.key.toLowerCase() === "z" &&
-      !textDraft
-    ) {
-      event.preventDefault();
-      undo();
+    } else if (phase === "editor" && !textDraft && (event.ctrlKey || event.metaKey)) {
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) {
+        event.preventDefault();
+        undo();
+      } else if (
+        (key === "z" && event.shiftKey) ||
+        (key === "y" && event.ctrlKey && !event.shiftKey)
+      ) {
+        event.preventDefault();
+        redo();
+      }
     }
   }
 
   function undo() {
-    if (shapes.length > 0) {
-      shapes = shapes.slice(0, -1);
-    }
+    history = undoShape(history);
+  }
+
+  function redo() {
+    history = redoShape(history);
   }
 
   function canvasPoint(event: PointerEvent): Point | null {
@@ -175,7 +226,7 @@
   function onCanvasPointerUp(event: PointerEvent) {
     if (!draftShape) return;
     canvasEl?.releasePointerCapture(event.pointerId);
-    shapes = [...shapes, draftShape];
+    history = pushShape(history, draftShape);
     draftShape = null;
   }
 
@@ -183,17 +234,14 @@
     if (!textDraft) return;
     const trimmed = textDraft.value.trim();
     if (trimmed) {
-      shapes = [
-        ...shapes,
-        {
-          kind: "text",
-          x: textDraft.x,
-          y: textDraft.y,
-          text: trimmed,
-          color: activeColor,
-          fontSize: 22,
-        },
-      ];
+      history = pushShape(history, {
+        kind: "text",
+        x: textDraft.x,
+        y: textDraft.y,
+        text: trimmed,
+        color: activeColor,
+        fontSize: 22,
+      });
     }
     textDraft = null;
   }
@@ -310,10 +358,17 @@
     {:else if phase === "region" && dataUrl}
       <div class="editor-shell">
         <div class="toolbar">
-          <span class="toolbar-hint">{m.screenshot_region_hint()}</span>
-          <button type="button" class="tool-btn ghost" onclick={() => store.close()}>
-            {m.screenshot_close()}
-          </button>
+          <div class="toolbar-strip" role="toolbar" aria-label={m.screenshot_title()}>
+            <span class="toolbar-hint">{m.screenshot_region_hint()}</span>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <IconButton
+              icon={Cancel01Icon}
+              label={m.screenshot_close()}
+              size={18}
+              buttonSize={32}
+              onclick={() => store.close()}
+            />
+          </div>
         </div>
         <div
           class="region-stage"
@@ -345,67 +400,88 @@
     {:else if phase === "editor" && dataUrl}
       <div class="editor-shell" data-testid="screenshot-editor">
         <div class="toolbar">
-          <div class="toolbar-group" role="group" aria-label={m.screenshot_tools()}>
-            <button
-              type="button"
-              class="tool-btn"
-              aria-pressed={activeTool === "arrow"}
-              onclick={() => (activeTool = "arrow")}
-            >
-              {m.screenshot_tool_arrow()}
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              aria-pressed={activeTool === "rect"}
-              onclick={() => (activeTool = "rect")}
-            >
-              {m.screenshot_tool_rect()}
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              aria-pressed={activeTool === "text"}
-              onclick={() => (activeTool = "text")}
-            >
-              {m.screenshot_tool_text()}
-            </button>
-            <button
-              type="button"
-              class="tool-btn"
-              aria-pressed={activeTool === "highlighter"}
-              onclick={() => (activeTool = "highlighter")}
-            >
-              {m.screenshot_tool_highlighter()}
-            </button>
-          </div>
+          <div class="toolbar-strip" role="toolbar" aria-label={m.screenshot_title()}>
+            <div class="toolbar-group" role="group" aria-label={m.screenshot_tools()}>
+              {#each TOOLS as tool (tool.id)}
+                <IconButton
+                  icon={tool.icon}
+                  label={tool.label()}
+                  size={18}
+                  buttonSize={32}
+                  active={activeTool === tool.id}
+                  onclick={() => (activeTool = tool.id)}
+                />
+              {/each}
+            </div>
 
-          <div class="toolbar-group" role="group" aria-label={m.screenshot_colors()}>
-            {#each MARKUP_COLOR_TOKENS as token (token)}
-              <button
-                type="button"
-                class="color-swatch"
-                data-token={token}
-                aria-label={token}
-                aria-pressed={activeColor === token}
-                onclick={() => (activeColor = token)}
-              ></button>
-            {/each}
-          </div>
+            <span class="toolbar-divider" aria-hidden="true"></span>
 
-          <div class="toolbar-group">
-            <button type="button" class="tool-btn" disabled={shapes.length === 0} onclick={undo}>
-              {m.screenshot_undo()}
-            </button>
-            <button type="button" class="tool-btn" disabled={copying} onclick={copyToClipboard}>
-              {m.screenshot_copy()}
-            </button>
-            <button type="button" class="tool-btn primary" disabled={saving} onclick={saveImage}>
-              {m.screenshot_save()}
-            </button>
-            <button type="button" class="tool-btn ghost" onclick={() => store.close()}>
-              {m.screenshot_close()}
-            </button>
+            <div class="toolbar-group" role="group" aria-label={m.screenshot_colors()}>
+              {#each MARKUP_COLOR_TOKENS as token (token)}
+                <button
+                  type="button"
+                  class="color-swatch"
+                  data-token={token}
+                  aria-label={COLOR_LABELS[token]()}
+                  aria-pressed={activeColor === token}
+                  use:tooltip={{ label: COLOR_LABELS[token]() }}
+                  onclick={() => (activeColor = token)}
+                >
+                  <span class="swatch-dot" style:background={resolveColor(token)}></span>
+                </button>
+              {/each}
+            </div>
+
+            <span class="toolbar-divider" aria-hidden="true"></span>
+
+            <div class="toolbar-group">
+              <IconButton
+                icon={Undo02Icon}
+                label={m.screenshot_undo()}
+                keys={undoKeys}
+                size={18}
+                buttonSize={32}
+                disabled={!canUndo(history)}
+                onclick={undo}
+              />
+              <IconButton
+                icon={Redo02Icon}
+                label={m.screenshot_redo()}
+                keys={redoKeys}
+                size={18}
+                buttonSize={32}
+                disabled={!canRedo(history)}
+                onclick={redo}
+              />
+            </div>
+
+            <span class="toolbar-divider" aria-hidden="true"></span>
+
+            <div class="toolbar-group">
+              <IconButton
+                icon={Copy01Icon}
+                label={m.screenshot_copy()}
+                size={18}
+                buttonSize={32}
+                pending={copying}
+                onclick={copyToClipboard}
+              />
+              <IconButton
+                icon={Download04Icon}
+                label={m.screenshot_save()}
+                size={18}
+                buttonSize={32}
+                pending={saving}
+                onclick={saveImage}
+              />
+              <IconButton
+                icon={Cancel01Icon}
+                label={m.screenshot_close()}
+                size={18}
+                buttonSize={32}
+                onclick={() => store.close()}
+              />
+            </div>
           </div>
         </div>
 
@@ -494,25 +570,44 @@
 
   .toolbar {
     display: flex;
-    flex-wrap: wrap;
+    flex: none;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 16px;
-    background: var(--color-surface, canvas);
-    border-bottom: 1px solid var(--color-border, currentcolor);
-    flex-shrink: 0;
+    justify-content: center;
+    block-size: 52px;
+    padding-inline: 16px;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .toolbar-strip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    block-size: 40px;
+    padding-inline: 4px;
+    border-radius: var(--radius-control);
+    background: var(--color-control);
+    box-shadow: var(--shadow-tile);
   }
 
   .toolbar-group {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 2px;
+  }
+
+  .toolbar-divider {
+    inline-size: 1px;
+    block-size: 20px;
+    background: var(--color-border);
+    flex: none;
   }
 
   .toolbar-hint {
+    padding-inline: 8px;
     font-size: 13px;
-    color: var(--color-ink-muted, canvastext);
+    color: var(--color-muted);
+    white-space: nowrap;
   }
 
   .tool-btn {
@@ -520,57 +615,53 @@
     border-radius: var(--radius-row);
     border: 1px solid var(--color-border, currentcolor);
     background: var(--color-surface, canvas);
-    color: var(--color-ink, canvastext);
+    color: var(--color-text, canvastext);
     font-size: 12px;
     cursor: pointer;
-  }
-
-  .tool-btn[aria-pressed="true"],
-  .tool-btn.primary {
-    background: var(--color-accent, highlight);
-    border-color: var(--color-accent, highlight);
-    color: var(--color-on-accent, highlighttext);
   }
 
   .tool-btn.ghost {
     background: transparent;
   }
 
-  .tool-btn:disabled {
-    opacity: 0.45;
-    cursor: default;
-  }
-
   .color-swatch {
-    width: 20px;
-    height: 20px;
-    border-radius: 999px;
-    border: 2px solid transparent;
+    display: grid;
+    place-items: center;
+    inline-size: 32px;
+    block-size: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control-compact);
+    background: transparent;
     cursor: pointer;
   }
 
-  .color-swatch[aria-pressed="true"] {
-    border-color: var(--color-ink, canvastext);
+  .color-swatch:hover {
+    background: var(--color-fill-hover);
   }
 
-  .color-swatch[data-token="danger"] {
-    background: var(--color-danger, mark);
+  .color-swatch:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
   }
 
-  .color-swatch[data-token="accent"] {
-    background: var(--color-accent, highlight);
+  .swatch-dot {
+    inline-size: 16px;
+    block-size: 16px;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 25%, transparent);
   }
 
-  .color-swatch[data-token="warning"] {
-    background: var(--color-warning, mark);
+  .color-swatch[aria-pressed="true"] .swatch-dot {
+    box-shadow:
+      0 0 0 2px var(--color-control),
+      0 0 0 4px var(--color-text);
   }
 
-  .color-swatch[data-token="success"] {
-    background: var(--color-success, highlight);
-  }
-
-  .color-swatch[data-token="ink"] {
-    background: var(--color-ink, canvastext);
+  @media (forced-colors: active) {
+    .color-swatch[aria-pressed="true"] {
+      outline: 2px solid Highlight;
+    }
   }
 
   .region-stage,
