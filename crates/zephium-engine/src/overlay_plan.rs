@@ -43,6 +43,17 @@ pub(crate) fn get(window: WindowId) -> OverlayPlan {
         .unwrap_or_default()
 }
 
+/// Whether `item` is the Glance page of some window: the shell lists the
+/// Glance last, over a web panel, and dims the pages only while one shows.
+#[cfg(target_os = "windows")]
+pub(crate) fn is_glance_page(item: zephium_core::ids::ItemId) -> bool {
+    plans()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .values()
+        .any(|plan| plan.scrim && plan.leaves.last().is_some_and(|leaf| leaf.item == item))
+}
+
 pub(crate) fn forget(window: WindowId) {
     plans()
         .lock()

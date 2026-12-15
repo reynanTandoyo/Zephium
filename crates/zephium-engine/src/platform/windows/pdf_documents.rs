@@ -41,7 +41,9 @@ pub fn set_pdf_diagnostics(sink: fn(std::fmt::Arguments<'_>)) {
     let _ = DIAGNOSTICS.set(sink);
 }
 
-fn note(fact: std::fmt::Arguments<'_>) {
+/// Fork (T-948, T-957): the stage's overlay pages write their closed facts
+/// through the same sink, which is the native host's diagnostic log.
+pub(super) fn note(fact: std::fmt::Arguments<'_>) {
     if let Some(sink) = DIAGNOSTICS.get() {
         sink(fact);
     }

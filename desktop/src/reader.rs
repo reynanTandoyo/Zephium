@@ -123,6 +123,25 @@ pub(crate) fn extract_article(
     }
 }
 
+/// The Reader view opened over the page of `tab` (it is in front) or closed:
+/// Rust lays the page's native view out of the way meanwhile, as it does for
+/// the PDF reader, so the view the chrome draws is what shows.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn page_reader_cover(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    tab: String,
+    covered: bool,
+) -> zephium_ipc::OperationAdmission {
+    if !authorize(&caller, CallerPolicy::Main, "page_reader_cover") {
+        return rejected_operation();
+    }
+    dispatch_with_id(caller.app_handle(), &shell, &tab, |tab| {
+        Command::ReaderCover { tab, covered }
+    })
+}
+
 /// Extracts readable article content from `tab` using the engine's isolated
 /// `page_read` pipeline.
 #[tauri::command]
@@ -194,7 +213,7 @@ mod tests {
     #[test]
     fn extracts_main_content_and_skips_chrome_and_controls() {
         let long_para = "This is a substantive paragraph with enough words to represent real article prose that a person wants to read cleanly without distractions or navigation clutter around it.";
-        let long_para_two = "Here is a second paragraph continuing the article with additional context, analysis, and clear sentences so that the word count easily crosses the readability threshold.";
+        let long_para_two = "Here is a second paragraph continuing the article with additional context, analysis, and clear sentences so that the word count of the whole article easily crosses the readability threshold set for reader view.";
         let passages = vec![
             passage(1, PageRole::Heading(1), "Site Nav", 2),
             passage(2, PageRole::Button, "Subscribe", 0),

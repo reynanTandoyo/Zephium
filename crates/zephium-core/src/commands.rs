@@ -402,7 +402,7 @@ pub const REGISTRY: &[CommandSpec] = &[
     command(
         "page.linkHints",
         "Show Link Hints",
-        split("CmdOrCtrl+Alt+F", "Ctrl+Shift+E"),
+        split("CmdOrCtrl+Alt+F", "Ctrl+Shift+A"),
         Group::Edit,
     ),
     command(

@@ -1177,10 +1177,10 @@ mod tests {
         ] {
             assert!(KEYS.contains(&key));
         }
-        for value in ["never", "12h", "1d", "7d"] {
+        for value in ["never", "12h", "1d", "3d", "7d", "30d"] {
             assert!(value_allowed("tabs.archive", value));
         }
-        for value in ["", "0", "30d", "12 hours", "Never"] {
+        for value in ["", "0", "2d", "90d", "12 hours", "Never"] {
             assert!(!value_allowed("tabs.archive", value), "{value:?}");
         }
         for value in ["new-tab", "end", "after-current", "mini"] {

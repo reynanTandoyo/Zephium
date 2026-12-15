@@ -2289,6 +2289,10 @@ pub fn bridge_caption_keys(controller: &ICoreWebView2Controller) -> windows_core
     unsafe { controller.add_AcceleratorKeyPressed(&handler, &mut token) }
 }
 
+/// Fork (T-948): the command a Glance page reports when Escape is pressed in
+/// it. It is no keymap command; the host routes it to the shell.
+pub const GLANCE_ESCAPE: &str = "glance.escape";
+
 pub fn install_accelerators(
     view: &wry::WebView,
     shortcuts: Arc<std::sync::RwLock<Vec<Shortcut>>>,
@@ -2325,6 +2329,19 @@ pub fn install_accelerators(
                 .is_some_and(|core| fullscreen::exit_core(&core))
         {
             return Ok(());
+        }
+        // Fork (T-948): Escape in a Glance page closes the Glance, as it does
+        // from the Glance toolbar.
+        if key == u32::from(VK_ESCAPE.0) && !ctrl && !shift && !alt {
+            let page = item();
+            if crate::overlay_plan::is_glance_page(page) {
+                unsafe { args.SetHandled(true)? };
+                sink(EngineEvent::ShortcutPressed {
+                    item: page,
+                    command: GLANCE_ESCAPE.to_owned(),
+                });
+                return Ok(());
+            }
         }
         let hit = {
             let shortcuts = shortcuts

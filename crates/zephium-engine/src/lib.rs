@@ -67,6 +67,9 @@ pub use platform::windows::{gesture_pointer_moved, record_gesture_button, set_ge
 // Fork (T-812): where the PDF observer's facts go.
 #[cfg(target_os = "windows")]
 pub use platform::windows::set_pdf_diagnostics;
+// Fork (T-948): what a Glance page reports when Escape is pressed in it.
+#[cfg(target_os = "windows")]
+pub use platform::windows::GLANCE_ESCAPE;
 #[cfg(all(feature = "agentic-browser", any(target_os = "windows", test)))]
 mod work_site_session;
 #[cfg(any(target_os = "macos", target_os = "windows"))]

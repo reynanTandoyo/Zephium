@@ -2197,6 +2197,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             boost::site_boost_get,
             boost::site_boost_set,
             reader::page_reader_extract,
+            reader::page_reader_cover,
             page_translate::page_translate_run,
             page_translate::page_translate_show,
             page_translate::page_translate_close,
@@ -8232,6 +8233,14 @@ fn finish_browser_setup(
             }
             use zephium_core::ports::engine::EngineEvent;
             if let EngineEvent::ShortcutPressed { item, command } = &event {
+                // Fork (T-948): Escape in a Glance page closes the Glance.
+                #[cfg(target_os = "windows")]
+                if command == zephium_engine::GLANCE_ESCAPE {
+                    if let Some(shell) = sink_slot.get() {
+                        shell.dispatch(Command::GlanceEscape { tab: *item });
+                    }
+                    return;
+                }
                 if mini::route_page_key(&sink_app, &item.to_string(), command).is_none() {
                     let _ = execute_command(&sink_app, command);
                 }

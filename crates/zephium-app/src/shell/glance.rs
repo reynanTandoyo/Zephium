@@ -191,6 +191,20 @@ impl Shell {
         }
     }
 
+    /// Escape pressed in a page: the Glance closes when it is that page's.
+    pub(super) fn escape_glance(&mut self, tab: ItemId) {
+        if self
+            .overlay
+            .glance
+            .as_ref()
+            .is_some_and(|glance| glance.tab == tab)
+        {
+            let _ = self.close_glance("escape");
+        } else {
+            crate::diagnostic!("glance: escape ignored reason=not_glance");
+        }
+    }
+
     /// Ends the Glance and its page, and gives the stage back.
     pub(super) fn close_glance(&mut self, reason: &str) -> OperationDisposition {
         let Some(glance) = self.overlay.glance.take() else {

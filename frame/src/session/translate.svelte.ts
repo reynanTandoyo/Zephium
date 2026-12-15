@@ -47,6 +47,9 @@ export async function translatePage(
   url: string | null = null,
 ): Promise<PageTranslateOutcomeV1 | null> {
   if (!tab) return null;
+  // One pass per page at a time: a second request while one runs would only
+  // be refused as busy and take the bar away from the pass that is working.
+  if (views[tab]?.phase === "working") return null;
   lastTarget = target;
   const serial = bump(tab);
   set(tab, { phase: "working", target, url });

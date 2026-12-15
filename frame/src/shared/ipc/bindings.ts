@@ -693,6 +693,12 @@ export const commands = {
 	 */
 	pageReaderExtract: (tab: string) => __TAURI_INVOKE<ReaderArticleV1>("page_reader_extract", { tab }),
 	/**
+	 *  The Reader view opened over the page of `tab` (it is in front) or closed:
+	 *  Rust lays the page's native view out of the way meanwhile, as it does for
+	 *  the PDF reader, so the view the chrome draws is what shows.
+	 */
+	pageReaderCover: (tab: string, covered: boolean) => __TAURI_INVOKE<OperationAdmission>("page_reader_cover", { tab, covered }),
+	/**
 	 *  Translates the visible text of `tab` into `target` (a language tag from
 	 *  Zephium's list), writing the translation into the page in place.
 	 */

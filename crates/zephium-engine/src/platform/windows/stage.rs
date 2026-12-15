@@ -1744,14 +1744,19 @@ fn placement_may_reveal(state: &Rc<RefCell<State>>, placement: &NativePlacement)
     placement.show
         && placement.presentation_permit.load(Ordering::Acquire)
         && state.try_borrow().is_ok_and(|state| {
+            // Fork (T-948, T-957): a Glance or web panel page stands outside
+            // the split tree and shows whether or not the split region does,
+            // as `sync` decided when it placed the page.
+            let overlay = state.overlays.iter().any(|leaf| leaf.item == placement.id);
             state.revision == placement.revision
-                && !state.hidden
+                && (!state.hidden || overlay)
                 && state.visible.contains(&placement.id)
                 && state.ready.contains(&placement.id)
-                && state
-                    .tree
-                    .as_ref()
-                    .is_some_and(|tree| tree.contains(placement.id))
+                && (overlay
+                    || state
+                        .tree
+                        .as_ref()
+                        .is_some_and(|tree| tree.contains(placement.id)))
                 && state.views.get(&placement.id).is_some_and(|view| {
                     view.serial == placement.serial
                         && Arc::ptr_eq(&view.presentation_permit, &placement.presentation_permit)
@@ -1900,6 +1905,7 @@ fn sync(state: &Rc<RefCell<State>>) {
             ))
         })
         .collect::<HashMap<_, _>>();
+    note_overlay_outcomes(&state.borrow(), &overlays, &overlay_rects, &ready, &visible);
     let mut parent_screen = POINT { x: 0, y: 0 };
     let parent_screen_origin = unsafe { ClientToScreen(parent, &mut parent_screen) }
         .as_bool()
@@ -2018,6 +2024,53 @@ fn sync(state: &Rc<RefCell<State>>) {
         }
         schedule_sync(state);
     }
+}
+
+/// Fork (T-948, T-957): one diagnostic line each time what an overlay page
+/// waits on changes (its native view, readiness, visibility, geometry,
+/// presentation permit, and whether it is on screen), so one live try shows
+/// where a Glance or web panel stays hidden. Ids and sizes only, never a URL.
+fn note_overlay_outcomes(
+    state: &State,
+    overlays: &[zephium_core::ports::engine::OverlayLeaf],
+    rects: &HashMap<ItemId, (i32, i32, i32, i32)>,
+    ready: &HashSet<ItemId>,
+    visible: &HashSet<ItemId>,
+) {
+    /// The facts last written for each overlay page, and its native rect.
+    type Noted = HashMap<ItemId, (u8, Option<(i32, i32, i32, i32)>)>;
+    thread_local! {
+        static SEEN: RefCell<Noted> = RefCell::new(HashMap::new());
+    }
+    SEEN.with(|seen| {
+        let mut seen = seen.borrow_mut();
+        seen.retain(|id, _| overlays.iter().any(|leaf| leaf.item == *id));
+        for leaf in overlays {
+            let id = leaf.item;
+            let view = state.views.get(&id);
+            let facts = [
+                view.is_some(),
+                ready.contains(&id),
+                visible.contains(&id),
+                rects.contains_key(&id),
+                view.is_some_and(|view| view.presentation_permit.load(Ordering::Acquire)),
+                view.is_some_and(|view| view.applied.get().window_visible == Some(true)),
+            ];
+            let bits = facts
+                .iter()
+                .enumerate()
+                .fold(0u8, |bits, (at, fact)| bits | (u8::from(*fact) << at));
+            let rect = rects.get(&id).copied();
+            if seen.insert(id, (bits, rect)) == Some((bits, rect)) {
+                continue;
+            }
+            let (x, y, width, height) = rect.unwrap_or_default();
+            super::pdf_documents::note(format_args!(
+                "overlay: page item={id} attached={} ready={} visible={} rect={} permit={} shown={} at={x},{y} size={width}x{height}",
+                facts[0], facts[1], facts[2], facts[3], facts[4], facts[5]
+            ));
+        }
+    });
 }
 
 /// Fork (T-948): dims the split pages beneath a Glance, by composition above

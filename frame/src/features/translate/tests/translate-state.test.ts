@@ -77,6 +77,17 @@ describe("translate state", () => {
     expect(translateState.view("t1")).toBeNull();
   });
 
+  it("lets a running pass finish instead of starting a second one", async () => {
+    let finish!: (value: unknown) => void;
+    mocks.pageTranslateRun.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const pending = translatePage("t1", "en", "https://a.test/");
+    expect(await translateActiveTab("t1", "https://a.test/")).toBeNull();
+    expect(mocks.pageTranslateRun).toHaveBeenCalledTimes(1);
+    finish(translated());
+    expect(await pending).toBe("translated");
+    expect(translateState.view("t1")).toMatchObject({ phase: "translated", source: "de" });
+  });
+
   it("switches to the original and back, and restores on close", async () => {
     mocks.pageTranslateRun.mockResolvedValue(translated());
     mocks.pageTranslateShow.mockResolvedValue(true);

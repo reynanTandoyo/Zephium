@@ -1071,6 +1071,7 @@ impl Shell {
             Command::OpenPdf { name, bytes } => {
                 let _ = self.open_pdf_tab(name, bytes);
             }
+            Command::ReaderCover { tab, covered } => self.reader_cover(tab, covered),
             Command::SplitWith { other, axis } => {
                 let _ = self.operation_split(other, axis);
             }
@@ -1341,6 +1342,7 @@ impl Shell {
             Command::GlanceAction { action, generation } => {
                 let _ = self.operation_glance_action(action, generation);
             }
+            Command::GlanceEscape { tab } => self.escape_glance(tab),
             Command::WebPanelShow { url, rect } => {
                 let _ = self.operation_web_panel_show(&url, rect);
             }

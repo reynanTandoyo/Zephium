@@ -230,3 +230,50 @@ fn a_pdf_from_this_computer_opens_in_a_reader_tab_that_is_never_saved() {
     let _ = shell.handle_operation(Command::Close(tab));
     assert!(document_of(&mut shell, tab).is_none());
 }
+
+#[test]
+fn the_reader_view_lays_the_page_aside_until_it_closes_or_the_document_leaves() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let id = active_id(&screen);
+    // A tab with no page has nothing to cover.
+    shell.handle(Command::ReaderCover {
+        tab: id,
+        covered: true,
+    });
+    navigate_and_commit(&mut shell, id, "https://news.example/story");
+    assert_eq!(engine.last_layout(), [id.to_string()]);
+
+    shell.handle(Command::ReaderCover {
+        tab: id,
+        covered: true,
+    });
+    assert!(
+        engine.last_layout().is_empty(),
+        "the view keeps its history off the stage"
+    );
+    // A fragment is the same document; closing the reader brings it back.
+    commit_url(&mut shell, id, "https://news.example/story#comments");
+    assert!(engine.last_layout().is_empty());
+    shell.handle(Command::ReaderCover {
+        tab: id,
+        covered: false,
+    });
+    assert_eq!(engine.last_layout(), [id.to_string()]);
+
+    // Another document uncovers the view by itself.
+    shell.handle(Command::ReaderCover {
+        tab: id,
+        covered: true,
+    });
+    assert!(engine.last_layout().is_empty());
+    commit_url(&mut shell, id, "https://news.example/next");
+    assert_eq!(engine.last_layout(), [id.to_string()]);
+
+    // Only the tab in front may be covered.
+    shell.handle(Command::ReaderCover {
+        tab: ItemId::generate(),
+        covered: true,
+    });
+    assert_eq!(engine.last_layout(), [id.to_string()]);
+}

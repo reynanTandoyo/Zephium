@@ -189,6 +189,26 @@ impl Shell {
         }
     }
 
+    /// Fork (T-947): the Reader view covers the page of the tab in front, or
+    /// lets any tab's page back. Only the tab in front may be covered.
+    pub(super) fn reader_cover(&mut self, id: ItemId, covered: bool) {
+        let in_front = self
+            .windows
+            .focused()
+            .and_then(|window| window.active)
+            .is_some_and(|active| active == id);
+        if covered && !in_front {
+            crate::diagnostic!("reader: cover outcome=refused reason=not_in_front");
+            return;
+        }
+        if !self.items.set_reader_cover(id, covered) {
+            crate::diagnostic!("reader: cover outcome=unchanged covered={covered}");
+            return;
+        }
+        crate::diagnostic!("reader: cover outcome=applied covered={covered}");
+        let _ = self.relayout();
+    }
+
     /// The tab in front shows Zephium's reader: a PDF tab, or a web tab the
     /// reader covers.
     pub(super) fn pdf_reader_in_front(&self) -> bool {

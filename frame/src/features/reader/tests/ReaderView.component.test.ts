@@ -5,11 +5,13 @@ import { closeReader, openReader, readerState } from "$session/reader.svelte";
 
 const mocks = vi.hoisted(() => ({
   pageReaderExtract: vi.fn(),
+  pageReaderCover: vi.fn(),
 }));
 
 vi.mock("$shared/ipc/bindings", () => ({
   commands: {
     pageReaderExtract: mocks.pageReaderExtract,
+    pageReaderCover: mocks.pageReaderCover,
   },
 }));
 
@@ -22,6 +24,8 @@ describe("ReaderView", () => {
   beforeEach(() => {
     closeReader();
     mocks.pageReaderExtract.mockReset();
+    mocks.pageReaderCover.mockReset();
+    mocks.pageReaderCover.mockResolvedValue({ status: "admitted" });
     speak.mockReset();
     pause.mockReset();
     resume.mockReset();
@@ -67,6 +71,8 @@ describe("ReaderView", () => {
     const opened = await openReader("tab-42");
     expect(opened).toBe(true);
     expect(readerState.isOpenFor("tab-42")).toBe(true);
+    // The page's native view steps aside so the reader is what shows.
+    expect(mocks.pageReaderCover).toHaveBeenLastCalledWith("tab-42", true);
 
     const screen = await render(ReaderView);
 
@@ -92,5 +98,35 @@ describe("ReaderView", () => {
 
     await screen.getByRole("button", { name: /Back to page/i }).click();
     expect(readerState.tabId()).toBeNull();
+  });
+});
+
+describe("Reader cover", () => {
+  beforeEach(() => {
+    closeReader();
+    mocks.pageReaderExtract.mockReset();
+    mocks.pageReaderCover.mockReset();
+    mocks.pageReaderCover.mockResolvedValue({ status: "admitted" });
+    mocks.pageReaderExtract.mockResolvedValue({
+      tab: "a",
+      title: "",
+      site: null,
+      url: null,
+      word_count: 0,
+      readable: false,
+      blocks: [],
+    });
+  });
+
+  it("gives the page back when the reader closes or moves to another tab", async () => {
+    await openReader("a");
+    await openReader("b");
+    expect(mocks.pageReaderCover.mock.calls).toEqual([
+      ["a", true],
+      ["a", false],
+      ["b", true],
+    ]);
+    closeReader();
+    expect(mocks.pageReaderCover).toHaveBeenLastCalledWith("b", false);
   });
 });

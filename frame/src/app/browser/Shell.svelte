@@ -52,7 +52,7 @@
   import { events } from "$shared/ipc/native-events";
   import { handleNativeSection } from "$features/settings";
   import * as m from "$shared/i18n/messages";
-  import { surface as browserPage } from "$domain/surface";
+  import { chromeModalSettled, surface as browserPage } from "$domain/surface";
   import { loadToolSlot } from "$features/tools";
   // Fork (T-948, T-957): a pinned site in the tool column, and the Glance toolbar.
   import { loadWebPanelSlot } from "$features/web-panels";
@@ -428,7 +428,8 @@
         : mode === "region"
           ? "page.screenshot.region"
           : "page.screenshot.visible";
-    void commands.runCommand(id);
+    // The chooser held the page off the screen; capture once it is back.
+    void chromeModalSettled().then(() => commands.runCommand(id));
   }
   $effect(() => {
     const command = ui.uiCommand();

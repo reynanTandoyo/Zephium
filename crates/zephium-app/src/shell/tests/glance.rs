@@ -155,6 +155,25 @@ fn closing_ends_the_page_and_gives_the_stage_back() {
 }
 
 #[test]
+fn escape_in_the_glance_page_closes_it_and_escape_elsewhere_does_not() {
+    let (mut shell, engine, _screen, _layouts, first) = with_page();
+    shell.on_glance_requested(first, "https://example.org/article");
+    let tab = shell.overlay.glance.as_ref().unwrap().tab;
+
+    shell.handle(Command::GlanceEscape { tab: first });
+    assert!(
+        shell.overlay.glance.is_some(),
+        "Escape in the page beneath leaves the Glance open"
+    );
+
+    shell.handle(Command::GlanceEscape { tab });
+    assert!(shell.overlay.glance.is_none());
+    assert!(shell.items.tab(tab).is_none(), "closing destroys the item");
+    assert_eq!(last_plan(&engine), OverlayPlan::default());
+    assert_eq!(shell.windows.focused().unwrap().active, Some(first));
+}
+
+#[test]
 fn a_button_drawn_for_an_earlier_glance_is_ignored() {
     let (mut shell, _engine, _screen, _layouts, first) = with_page();
     shell.on_glance_requested(first, "https://example.org/one");

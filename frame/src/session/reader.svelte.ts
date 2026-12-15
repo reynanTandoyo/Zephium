@@ -66,6 +66,15 @@ let article = $state<ReaderArticleV1 | null>(null);
 let error = $state<string | null>(null);
 let prefs = $state<ReaderPrefs>(loadPrefs());
 let requestSeq = 0;
+/** The document the reader was opened on, learnt from the tab's address. */
+let openedDocument: string | null = null;
+
+const documentOf = (url: string | null | undefined) => (url ? (url.split("#")[0] ?? null) : null);
+
+/** Asks Rust to keep the page's native view out of (or back in) the layout. */
+function cover(tabId: string, covered: boolean): void {
+  void commands.pageReaderCover(tabId, covered).catch(() => {});
+}
 
 /**
  * Opens Reader view for `tabId` and extracts its article via the engine's
@@ -74,7 +83,11 @@ let requestSeq = 0;
 export async function openReader(tabId: string | null | undefined): Promise<boolean> {
   if (!tabId) return false;
   const seq = ++requestSeq;
+  if (activeTabId !== null && activeTabId !== tabId) cover(activeTabId, false);
   activeTabId = tabId;
+  openedDocument = null;
+  // Rust lays the page's native view aside so this view is what shows.
+  cover(tabId, true);
   loading = true;
   error = null;
   article = null;
@@ -94,10 +107,25 @@ export async function openReader(tabId: string | null | undefined): Promise<bool
 
 export function closeReader(): void {
   requestSeq++;
+  if (activeTabId !== null) cover(activeTabId, false);
   activeTabId = null;
+  openedDocument = null;
   loading = false;
   article = null;
   error = null;
+}
+
+/**
+ * The reader shows the document it was opened on: when its tab goes to
+ * another one (a link, Back, the address bar), the reader closes and the page
+ * shows again. A fragment or a reload is the same document.
+ */
+export function followReaderTab(tabId: string | null | undefined, url: string | null | undefined) {
+  if (!tabId || tabId !== activeTabId) return;
+  const current = documentOf(url);
+  if (current === null) return;
+  if (openedDocument === null) openedDocument = current;
+  else if (current !== openedDocument) closeReader();
 }
 
 export function updateReaderPrefs(patch: Partial<ReaderPrefs>): void {

@@ -448,6 +448,12 @@ pub enum Command {
         name: String,
         bytes: zephium_core::pdf::PdfBytes,
     },
+    /// Fork (T-947): Zephium's Reader view opened over (or left) the page of
+    /// the tab in front, whose native view steps out of the layout meanwhile.
+    ReaderCover {
+        tab: ItemId,
+        covered: bool,
+    },
     /// What the Back and Forward buttons of a tab can reach, for their menu.
     HistoryList {
         id: ItemId,
@@ -691,6 +697,11 @@ pub enum Command {
     GlanceAction {
         action: GlanceAction,
         generation: u32,
+    },
+    /// Fork (T-948): Escape was pressed in a page; it closes the Glance when
+    /// that page is the Glance's.
+    GlanceEscape {
+        tab: ItemId,
     },
     /// Fork (T-957): shows a pinned web panel in the tool column. `rect` is
     /// window-local, as the frame measured the column's slot.

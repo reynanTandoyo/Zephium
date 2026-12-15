@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
+  import { tabs } from "$domain/tabs";
   import { ArrowLeft01Icon, PauseIcon, PlayIcon, StopIcon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
@@ -7,6 +8,7 @@
   import IconButton from "$shared/ui/IconButton";
   import {
     closeReader,
+    followReaderTab,
     readerState,
     updateReaderPrefs,
     type ReaderFont,
@@ -19,6 +21,13 @@
   let loading = $derived(readerState.loading());
   let error = $derived(readerState.error());
   let prefs = $derived(readerState.prefs());
+
+  // When the reader's tab goes to another document, the reader closes.
+  $effect(() => {
+    const tab = tabs.activeId();
+    const url = tabs.activeTab()?.url;
+    untrack(() => followReaderTab(tab, url));
+  });
 
   const FONTS: { id: ReaderFont; label: () => string }[] = [
     { id: "sans", label: () => m.boost_font_sans() },
