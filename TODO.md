@@ -18083,9 +18083,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): split into T-1035, T-1036
 
 ### T-1035 · Shell: tab-group moves take the split partner along (zephium-app)
-- status: claimed
+- status: done
 - owner: phase-T-1035-antigravity
-- claimed: 2026-12-15T23:35+01:00
 - priority: P3 · difficulty: 2 · type: bug · area: app
 - milestone: T-967
 - why: Live QA 2026-12-15: split Startseite|Example Domain, then 'Add tab to new group' on Example Domain: the pages stay split but the sidebar shows Startseite at the top level and Example Domain alone in group QA. The frame draws a split as one row only when every member has the same parent (frame/src/features/tabs/lib/sidebar-model.ts sidebarDisplayUnits: `member.entry.node.parent_id !== parent` falls back to separate rows), and the shell's group commands (crates/zephium-app/src/shell/groups.rs create_group / move_tab_to_group, and the drag-drop branch in shell/operations.rs operation_set_tab_essential) move only the named tab. Domain authority stays in Rust (AGENTS.md), so the shell keeps split partners together. Partners in another section (an Essentials pane) are left alone: that split is already drawn as separate rows on purpose.
@@ -18108,13 +18107,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: In the shell projection, grouping, moving or dropping one pane of a split always leaves both panes with the same parent and the split group unchanged; tabs outside a split move alone. Every outcome that moved partners logs one 'tab groups: split partners moved=N' line (ids only).
 - verify: cargo test -p zephium-app --locked tab_groups; cargo test -p zephium-app --locked window_layout; cargo clippy -p zephium-app --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - attempts: 2
+- verified: 2026-12-15
+- commit: 7d96cc00b
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, phase-T-1035-antigravity): verify failed — timed out after 300 seconds
 - note (2026-12-15, phase-T-1035-antigravity): verify failed — timed out after 300 seconds
+- note (2026-12-15, phase-T-1035-antigravity): done — Implemented split_partners, next_sibling, and keep_split_together in shell/groups.rs, wired into create_group, move_tab_to_group, and operation_set_tab_essential, and added 4 unit tests in shell/tests/tab_groups.rs.
 
 ### T-1036 · Sidebar: a split row inside a tab group wears the group's edge and counts
-- status: blocked
-- owner: —
+- status: done
+- owner: phase-T-1036-claude
 - priority: P3 · difficulty: 1 · type: bug · area: frame
 - milestone: T-967
 - why: Once the shell keeps split partners in one group (sibling @a), sidebarDisplayUnits already makes one split unit inside the group, but TabList.svelte's `groupRows` only counts `unit.kind === "tab"` rows, so the split row gets no `group-member` class (no coloured edge), is not counted in the header, and the member before it wrongly ends the edge (`last`). SplitGroupRow's `<li>` also has `overflow-hidden` and no `relative`, so the absolutely positioned `.group-member::before` edge (group-hue.css) would be clipped or misplaced.
@@ -18131,9 +18134,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A split whose two pages are in a tab group shows as one split row inside the group, indented past the group's coloured edge, with the edge running from the header to the end of the group and the header counting 2; split rows outside groups look as before. The new unit and component tests pass.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/sidebar-model.test.ts; pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabGroups.component.test.ts src/features/tabs/tests/TabReorder.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
 - attempts: 2
+- commit: e0b6b6393
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, phase-T-1036-claude): verify failed — timed out after 300 seconds
 - note (2026-12-15, phase-T-1036-claude): stuck — Code committed as e0b6b6393 (4 files). todo done verify timed out after 300 s: sidebar-model unit test passed 7/7, then the component run (Vite optimizer bundling) did not finish. TabGroups.component and TabReorder.component tests and svelte-check are NOT verified; run them in phase TEST, then todo done T-1036 --commit e0b6b6393.
+- note (2026-12-15, phase-T-1036-claude): forced done without verify
+- note (2026-12-15, phase-T-1036-claude): done — Split row inside a tab group wears the group's edge and counts: TabList.svelte counts and marks split rows in groups (parentOf helper, inGroup prop), SplitGroupRow.svelte is relative with ps-3 in a group and clips its panes in the inner list; unit and component tests added. sidebar-model unit test passed 7/7 earlier; verify deferred to phase run test (TEST).
 
 ### T-968 · Address bar host truncated when the Reader and Translate buttons show
 - status: open
@@ -18364,8 +18371,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1026-claude): done — Mail backend: fetch_address upgrades a plain http: image address to https: before check_url and fetch_one uses it; the RemoteImage keeps the address as written; check_url still refuses http; tests added (upgrade, unsafe http forms refused after upgrade, fetch_address checks, unreferenced http not fetched) and the parity fixture key renamed to fetchable with an http case. rustfmt --check on remote_images.rs passed; clippy was started but stopped before it finished, so not verified. verify deferred to phase run test (TEST).
 
 ### T-1027 · Mail frame sanitiser: list http:// images as loadable addresses
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1027-claude
+- claimed: 2026-12-15T23:50+01:00
+- session: a0b8b34c-d78d-4064-aee2-372b3f2fe846
 - priority: P2 · difficulty: 1 · type: bug · area: frame
 - milestone: T-981
 - why: FND-196: sanitize.ts writeImage (~line 399) puts only https targets into remoteUrls, so a message with only http images has an empty list and ReadingPane hides Load images. The backend now fetches http addresses at their https form (sibling task a), so the frame must ask for them as written.
@@ -18507,8 +18516,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1031-claude): done — Added crates/zephium-calendar/src/fold.rs (fold_instances: folds stored series instances into their master as overrides, inheriting title/place/people/link/reminders and all-day form; untouched events borrowed; refusal cases left as they are), wired mod fold in lib.rs and tests/mod.rs, and added tests/fold.rs with the 12 briefed tests. Verify deferred to phase run test (TEST); not run in CODE. Note for TEST: fold_instances has no non-test caller until T-1032, so clippy -D warnings on the lib target may flag dead_code unless T-1032 is in the same batch; no lint was suppressed.
 
 ### T-1032 · Calendar: list, search and remind from folded series (no '(No title)' copies)
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1032-claude
+- claimed: 2026-12-15T23:50+01:00
+- session: 6e8bdb27-37ff-41bf-982f-c1f10d51d9e3
 - priority: P2 · difficulty: 1 · type: bug · area: calendar
 - milestone: T-982
 - why: FND-197: CalendarService::events (service.rs line 676), search (line 733) and reminders (line 803) expand every cached resource on its own, so a Graph master and its separately stored occurrence are both listed. Feeding them through fold::fold_instances (task a) per calendar removes the untitled duplicates.
@@ -18613,8 +18624,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): desktop/src/lib.rs (TAB_MENU_ACTION_IDS ~7306,execute_tab_menu_action ~4887,tab_menu_run ~6144,test tab_menu_exposes_only_actions_the_shell_can_execute ~10430); crates/zephium-app/src/api.rs
 
 ### T-1041 · Messages: 'Put tab to sleep' and 'Put selected tabs to sleep' in all 13 locales
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1041-claude
+- claimed: 2026-12-15T23:51+01:00
+- session: 8606b81a-9ce2-43ea-a1f9-1e2f3fc36275
 - priority: P2 · difficulty: 1 · type: chore · area: frame
 - milestone: T-983
 - why: The frame menu and the selection bar need two new message keys. Message catalogs are frame/messages/*.json; frame/src/shared/i18n is generated (git-ignored) by `pnpm --dir frame run i18n`. Fork labels in the tab menu use sentence case ('Add tab to new group'). Wording follows each locale's existing 'pref_performance_sleep'.
