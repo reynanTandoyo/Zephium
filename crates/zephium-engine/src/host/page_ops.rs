@@ -226,6 +226,46 @@ impl EngineHost {
         let _ = view;
     }
 
+    /// Captures the visible viewport of `id` as a bounded PNG and emits
+    /// `EngineEvent::Captured`.
+    #[cfg(target_os = "windows")]
+    pub(crate) fn capture(&self, id: ItemId) {
+        let Some(view) = self.views.get(&id) else {
+            return;
+        };
+        let sink = self.sink.clone();
+        let permit = view.event_permit.clone();
+        crate::platform::windows::screenshot::capture_visible(view, id, move |png| {
+            permit.emit(
+                &sink,
+                EngineEvent::Captured {
+                    id,
+                    png: png.unwrap_or_default(),
+                },
+            );
+        });
+    }
+
+    /// Captures the full scrollable page of `id` as a bounded PNG via CDP and
+    /// emits `EngineEvent::Captured`.
+    #[cfg(target_os = "windows")]
+    pub(crate) fn capture_full_page(&self, id: ItemId) {
+        let Some(view) = self.views.get(&id) else {
+            return;
+        };
+        let sink = self.sink.clone();
+        let permit = view.event_permit.clone();
+        crate::platform::windows::screenshot::capture_full_page(view, id, move |png| {
+            permit.emit(
+                &sink,
+                EngineEvent::Captured {
+                    id,
+                    png: png.unwrap_or_default(),
+                },
+            );
+        });
+    }
+
     /// Run-owned agent pages are never in `views`, so they never get the
     /// panel.
     #[cfg(target_os = "macos")]

@@ -191,6 +191,11 @@ struct State {
     covers: HashMap<ItemId, (HWND, u64)>,
     /// The page shown fullscreen: square corners, above everything else.
     fullscreen: Option<ItemId>,
+    /// Fork (T-948, T-957): pages standing over the window at rects of their
+    /// own, outside `tree`, rounded and raised above their siblings; and
+    /// whether the split pages beneath are dimmed behind them.
+    overlays: Vec<zephium_core::ports::engine::OverlayLeaf>,
+    scrim: bool,
     /// The chrome's host window, once a hidden sidebar's card has needed it.
     chrome: Option<HWND>,
     /// Where the hidden sidebar's card stands over the page, while the
@@ -508,6 +513,8 @@ impl Stage {
             caption_moving,
             covers: HashMap::new(),
             fullscreen: None,
+            overlays: Vec::new(),
+            scrim: false,
             chrome: None,
             card: None,
             menus: Vec::new(),
@@ -534,12 +541,34 @@ impl Stage {
         }
     }
 
+    /// The tree alone, with no overlay pages (the host always lays out with
+    /// `apply_overlaid`); kept for the stage's own tests.
+    #[cfg(test)]
     pub fn apply(
         &self,
         region: Option<Rect>,
         tree: Option<Pane>,
         visible: &[ItemId],
         active: Option<ItemId>,
+    ) -> bool {
+        self.apply_overlaid(
+            region,
+            tree,
+            visible,
+            active,
+            &zephium_core::ports::engine::OverlayPlan::default(),
+        )
+    }
+
+    /// `apply` with the pages that stand over the window outside the tree
+    /// (fork T-948, T-957): they show whatever the region.
+    pub fn apply_overlaid(
+        &self,
+        region: Option<Rect>,
+        tree: Option<Pane>,
+        visible: &[ItemId],
+        active: Option<ItemId>,
+        overlays: &zephium_core::ports::engine::OverlayPlan,
     ) -> bool {
         let (hide_now, cancelled_focus) = {
             let Ok(mut s) = self.state.try_borrow_mut() else {
@@ -596,11 +625,26 @@ impl Stage {
                 }
                 _ => None,
             };
-            let next_visible = if region.is_some() {
+            let mut next_visible = if region.is_some() {
                 visible.iter().copied().collect::<HashSet<_>>()
             } else {
                 HashSet::new()
             };
+            // Overlay pages show whether or not the split region does.
+            next_visible.extend(overlays.leaves.iter().map(|leaf| leaf.item));
+            // Leaves are listed bottom to top. A changed stack is raised
+            // again in that order, so the last one stands over the rest.
+            if s.overlays.iter().map(|leaf| leaf.item).ne(overlays.items()) {
+                for leaf in &overlays.leaves {
+                    if let Some(view) = s.views.get(&leaf.item) {
+                        let mut applied = view.applied.get();
+                        applied.raised = None;
+                        view.applied.set(applied);
+                    }
+                }
+            }
+            s.overlays = overlays.leaves.clone();
+            s.scrim = overlays.scrim;
             let hide_now = s
                 .visible
                 .difference(&next_visible)
@@ -714,9 +758,10 @@ impl Stage {
     /// The stage retains that desired tree so creation can attach and schedule
     /// the missing child at the already-authoritative geometry.
     pub fn contains_item(&self, id: ItemId) -> bool {
-        self.state
-            .try_borrow()
-            .is_ok_and(|state| state.tree.as_ref().is_some_and(|tree| tree.contains(id)))
+        self.state.try_borrow().is_ok_and(|state| {
+            state.tree.as_ref().is_some_and(|tree| tree.contains(id))
+                || state.overlays.iter().any(|leaf| leaf.item == id)
+        })
     }
 
     pub fn insert_view(
@@ -803,6 +848,7 @@ impl Stage {
                 }
             }
             super::sidebar_card::forget(container);
+            super::glance_scrim::forget(container);
         }
         if let Some((cover, _)) = cover {
             let _ = unsafe { DestroyWindow(cover) };
@@ -1400,7 +1446,8 @@ struct NativePlacement {
     rect: Option<PhysicalRect>,
     show: bool,
     radius: i32,
-    fullscreen: bool,
+    /// Raised above every sibling: the fullscreen page and overlay pages.
+    raised: bool,
     screen_origin: Option<(i32, i32)>,
     applied: AppliedPlacement,
     delta: PlacementDelta,
@@ -1697,14 +1744,19 @@ fn placement_may_reveal(state: &Rc<RefCell<State>>, placement: &NativePlacement)
     placement.show
         && placement.presentation_permit.load(Ordering::Acquire)
         && state.try_borrow().is_ok_and(|state| {
+            // Fork (T-948, T-957): a Glance or web panel page stands outside
+            // the split tree and shows whether or not the split region does,
+            // as `sync` decided when it placed the page.
+            let overlay = state.overlays.iter().any(|leaf| leaf.item == placement.id);
             state.revision == placement.revision
-                && !state.hidden
+                && (!state.hidden || overlay)
                 && state.visible.contains(&placement.id)
                 && state.ready.contains(&placement.id)
-                && state
-                    .tree
-                    .as_ref()
-                    .is_some_and(|tree| tree.contains(placement.id))
+                && (overlay
+                    || state
+                        .tree
+                        .as_ref()
+                        .is_some_and(|tree| tree.contains(placement.id)))
                 && state.views.get(&placement.id).is_some_and(|view| {
                     view.serial == placement.serial
                         && Arc::ptr_eq(&view.presentation_permit, &placement.presentation_permit)
@@ -1731,6 +1783,7 @@ fn sync(state: &Rc<RefCell<State>>) {
         caption_offset,
         caption_moving,
         cut,
+        overlays,
     ) = {
         let Ok(mut state) = state.try_borrow_mut() else {
             return;
@@ -1815,6 +1868,7 @@ fn sync(state: &Rc<RefCell<State>>) {
             },
             state.caption_moving && state.fullscreen.is_none(),
             cut,
+            state.overlays.clone(),
         )
     };
     let sliding = caption_moving || offset != 0.0 || preview.is_some_and(|(_, _, moving)| moving);
@@ -1838,6 +1892,20 @@ fn sync(state: &Rc<RefCell<State>>) {
                 .then_some((id, (x.round() as i32, y.round() as i32, width, height)))
         })
         .collect::<HashMap<_, _>>();
+    // Fork (T-948, T-957): overlay pages are placed in window coordinates,
+    // whatever the split region and any journey it is on.
+    let overlay_rects = overlays
+        .iter()
+        .filter_map(|leaf| {
+            let (width, height) = rounded_native_size(leaf.rect.width, leaf.rect.height, scale)?;
+            let (x, y) = (leaf.rect.x * scale, leaf.rect.y * scale);
+            (x.is_finite() && y.is_finite()).then_some((
+                leaf.item,
+                (x.round() as i32, y.round() as i32, width, height),
+            ))
+        })
+        .collect::<HashMap<_, _>>();
+    note_overlay_outcomes(&state.borrow(), &overlays, &overlay_rects, &ready, &visible);
     let mut parent_screen = POINT { x: 0, y: 0 };
     let parent_screen_origin = unsafe { ClientToScreen(parent, &mut parent_screen) }
         .as_bool()
@@ -1849,8 +1917,13 @@ fn sync(state: &Rc<RefCell<State>>) {
             .into_iter()
             .filter_map(|id| {
                 let view = state.views.get(&id)?;
-                let rect = pane_rects.get(&id).copied();
-                let show = !hidden
+                let overlay =
+                    overlay_rects.contains_key(&id) || overlays.iter().any(|leaf| leaf.item == id);
+                let rect = overlay_rects
+                    .get(&id)
+                    .or_else(|| pane_rects.get(&id))
+                    .copied();
+                let show = (!hidden || overlay)
                     && ready.contains(&id)
                     && visible.contains(&id)
                     && rect.is_some()
@@ -1858,14 +1931,9 @@ fn sync(state: &Rc<RefCell<State>>) {
                 let applied = view.applied.get();
                 let fullscreen = fullscreen == Some(id);
                 let radius = if fullscreen { 0 } else { radius };
-                let mut delta = placement_delta(
-                    applied,
-                    show,
-                    rect,
-                    radius,
-                    fullscreen,
-                    parent_screen_origin,
-                );
+                let raised = fullscreen || overlay;
+                let mut delta =
+                    placement_delta(applied, show, rect, radius, raised, parent_screen_origin);
                 // WebView2 is told where it sits once the journey is over,
                 // not on every step of it.
                 if sliding {
@@ -1884,7 +1952,7 @@ fn sync(state: &Rc<RefCell<State>>) {
                     rect,
                     show,
                     radius,
-                    fullscreen,
+                    raised,
                     screen_origin: parent_screen_origin,
                     applied,
                     delta,
@@ -1893,6 +1961,15 @@ fn sync(state: &Rc<RefCell<State>>) {
             })
             .collect::<Vec<_>>()
     };
+    let mut placements = placements;
+    // Overlay pages are placed last, bottom to top, so the stack they raise
+    // is the order the shell listed.
+    placements.sort_by_key(|placement| {
+        overlays
+            .iter()
+            .position(|leaf| leaf.item == placement.id)
+            .map_or(0, |index| index + 1)
+    });
 
     // Hide first so a replacement pane can never reveal the old tab's last
     // frame. `apply` normally did this synchronously; this also retries any
@@ -1926,6 +2003,7 @@ fn sync(state: &Rc<RefCell<State>>) {
         }
     }
     settle_card(state);
+    settle_scrim(state);
     let transition = state.borrow().fullscreen_transition.clone();
     if let Some(transition) = transition {
         transition.raise();
@@ -1945,6 +2023,81 @@ fn sync(state: &Rc<RefCell<State>>) {
             current.dirty.extend(visible);
         }
         schedule_sync(state);
+    }
+}
+
+/// Fork (T-948, T-957): one diagnostic line each time what an overlay page
+/// waits on changes (its native view, readiness, visibility, geometry,
+/// presentation permit, and whether it is on screen), so one live try shows
+/// where a Glance or web panel stays hidden. Ids and sizes only, never a URL.
+fn note_overlay_outcomes(
+    state: &State,
+    overlays: &[zephium_core::ports::engine::OverlayLeaf],
+    rects: &HashMap<ItemId, (i32, i32, i32, i32)>,
+    ready: &HashSet<ItemId>,
+    visible: &HashSet<ItemId>,
+) {
+    /// The facts last written for each overlay page, and its native rect.
+    type Noted = HashMap<ItemId, (u8, Option<(i32, i32, i32, i32)>)>;
+    thread_local! {
+        static SEEN: RefCell<Noted> = RefCell::new(HashMap::new());
+    }
+    SEEN.with(|seen| {
+        let mut seen = seen.borrow_mut();
+        seen.retain(|id, _| overlays.iter().any(|leaf| leaf.item == *id));
+        for leaf in overlays {
+            let id = leaf.item;
+            let view = state.views.get(&id);
+            let facts = [
+                view.is_some(),
+                ready.contains(&id),
+                visible.contains(&id),
+                rects.contains_key(&id),
+                view.is_some_and(|view| view.presentation_permit.load(Ordering::Acquire)),
+                view.is_some_and(|view| view.applied.get().window_visible == Some(true)),
+            ];
+            let bits = facts
+                .iter()
+                .enumerate()
+                .fold(0u8, |bits, (at, fact)| bits | (u8::from(*fact) << at));
+            let rect = rects.get(&id).copied();
+            if seen.insert(id, (bits, rect)) == Some((bits, rect)) {
+                continue;
+            }
+            let (x, y, width, height) = rect.unwrap_or_default();
+            super::pdf_documents::note(format_args!(
+                "overlay: page item={id} attached={} ready={} visible={} rect={} permit={} shown={} at={x},{y} size={width}x{height}",
+                facts[0], facts[1], facts[2], facts[3], facts[4], facts[5]
+            ));
+        }
+    });
+}
+
+/// Fork (T-948): dims the split pages beneath a Glance, by composition above
+/// their WebView2 like the sidebar card's shadow, and takes the dim off when
+/// no Glance is up. The overlay pages themselves are never dimmed.
+fn settle_scrim(state: &Rc<RefCell<State>>) {
+    let (dim, parent, pages) = {
+        let Ok(state) = state.try_borrow() else {
+            return;
+        };
+        let overlay = |id: &ItemId| state.overlays.iter().any(|leaf| leaf.item == *id);
+        let pages: Vec<HWND> = state
+            .views
+            .iter()
+            .filter(|(id, view)| !overlay(id) && view.applied.get().window_visible == Some(true))
+            .map(|(_, view)| view.container)
+            .collect();
+        (
+            state.scrim && state.fullscreen.is_none() && !state.overlays.is_empty(),
+            state.parent,
+            pages,
+        )
+    };
+    if dim {
+        super::glance_scrim::cast(&pages, dark_theme(parent));
+    } else {
+        super::glance_scrim::lift();
     }
 }
 
@@ -2291,7 +2444,7 @@ fn apply_native_placement(state: &Rc<RefCell<State>>, placement: &NativePlacemen
         }
     }
     if placement.delta.raise {
-        if !placement.fullscreen {
+        if !placement.raised {
             applied.raised = Some(false);
         } else if unsafe {
             SetWindowPos(
@@ -2837,6 +2990,40 @@ mod tests {
             Some((0, 0)),
         );
         assert!(leaving.rounded && leaving.raise && leaving.container_rect);
+    }
+
+    #[test]
+    fn an_overlay_page_is_raised_once_and_keeps_its_corners() {
+        // Fork (T-948, T-957): a Glance or web panel stands above its sibling
+        // pages, rounded as they are, and is raised again only when asked to.
+        let rect = Some((300, 120, 960, 640));
+        let first = placement_delta(AppliedPlacement::default(), true, rect, 16, true, None);
+        assert!(first.raise && first.rounded && first.container_rect);
+        let placed = AppliedPlacement {
+            window_visible: Some(true),
+            controller_visible: Some(true),
+            container_rect: rect,
+            controller_size: Some((960, 640)),
+            rounded: Some((960, 640, 16)),
+            notified_screen_origin: None,
+            raised: Some(true),
+        };
+        assert!(placement_delta(placed, true, rect, 16, true, None).is_empty());
+        // A new stack order asks for the raise again, nothing else.
+        let reordered = AppliedPlacement {
+            raised: None,
+            ..placed
+        };
+        assert_eq!(
+            placement_delta(reordered, true, rect, 16, true, None),
+            PlacementDelta {
+                raise: true,
+                ..PlacementDelta::default()
+            }
+        );
+        // Closed, it is only hidden: no geometry is applied to a hidden page.
+        let hiding = placement_delta(placed, false, rect, 16, true, None);
+        assert!(hiding.window_visibility && !hiding.container_rect && !hiding.raise);
     }
 
     #[test]

@@ -680,6 +680,33 @@ export const commands = {
 	pageStyleToggleFor: (profile: string, site: string, style: string, enabled: boolean) => __TAURI_INVOKE<PageStylesAllV1>("page_style_toggle_for", { profile, site, style, enabled }),
 	/**  Deletes one of a site's styles from Settings. */
 	pageStyleRemoveFor: (profile: string, site: string, style: string) => __TAURI_INVOKE<PageStylesAllV1>("page_style_remove_for", { profile, site, style }),
+	/**  Reads the current per-site boost state for `tab`. */
+	siteBoostGet: (tab: string) => __TAURI_INVOKE<SiteBoostV1>("site_boost_get", { tab }),
+	/**
+	 *  Updates (or resets when `force_dark == false && font == Default`) the
+	 *  per-site boost for `tab`.
+	 */
+	siteBoostSet: (tab: string, forceDark: boolean, font: SiteBoostFontV1) => __TAURI_INVOKE<SiteBoostV1>("site_boost_set", { tab, forceDark, font }),
+	/**
+	 *  Extracts readable article content from `tab` using the engine's isolated
+	 *  `page_read` pipeline.
+	 */
+	pageReaderExtract: (tab: string) => __TAURI_INVOKE<ReaderArticleV1>("page_reader_extract", { tab }),
+	/**
+	 *  The Reader view opened over the page of `tab` (it is in front) or closed:
+	 *  Rust lays the page's native view out of the way meanwhile, as it does for
+	 *  the PDF reader, so the view the chrome draws is what shows.
+	 */
+	pageReaderCover: (tab: string, covered: boolean) => __TAURI_INVOKE<OperationAdmission>("page_reader_cover", { tab, covered }),
+	/**
+	 *  Translates the visible text of `tab` into `target` (a language tag from
+	 *  Zephium's list), writing the translation into the page in place.
+	 */
+	pageTranslateRun: (tab: string, target: string) => __TAURI_INVOKE<PageTranslateV1>("page_translate_run", { tab, target }),
+	/**  Shows the translation (`translated`) or the original text of `tab`. */
+	pageTranslateShow: (tab: string, translated: boolean) => __TAURI_INVOKE<boolean>("page_translate_show", { tab, translated }),
+	/**  Restores the original text of `tab` and forgets the translation. */
+	pageTranslateClose: (tab: string) => __TAURI_INVOKE<boolean>("page_translate_close", { tab }),
 	workSites: (expectedProfile: string) => __TAURI_INVOKE<WorkSiteAccessResponseV1>("work_sites", { expectedProfile }),
 	workSetSite: (expectedProfile: string, change: WorkSiteChangeV1) => __TAURI_INVOKE<WorkSiteAccessResponseV1>("work_set_site", { expectedProfile, change }),
 	workScreenshotSites: (expectedProfile: string) => __TAURI_INVOKE<WorkScreenshotSitesResponseV1>("work_screenshot_sites", { expectedProfile }),
@@ -770,6 +797,18 @@ export const commands = {
 	workPaneShow: (target: WorkPaneTarget, rect: WorkPaneRect) => __TAURI_INVOKE<OperationAdmission>("work_pane_show", { target, rect }),
 	workPaneSetRect: (rect: WorkPaneRect, generation: number) => __TAURI_INVOKE<void>("work_pane_set_rect", { rect, generation }),
 	workPaneHide: () => __TAURI_INVOKE<OperationAdmission>("work_pane_hide"),
+	/**
+	 *  Fork (T-948): the Glance toolbar's choice. The generation names the Glance
+	 *  the button was drawn for; the shell ignores a press for an earlier one.
+	 */
+	glanceAction: (action: GlanceActionV1, generation: number) => __TAURI_INVOKE<void>("glance_action", { action, generation }),
+	/**
+	 *  Fork (T-957): shows a pinned site as the tool column's web panel. The rect
+	 *  is the column slot the frame measured.
+	 */
+	webPanelShow: (url: string, rect: WorkPaneRect) => __TAURI_INVOKE<void>("web_panel_show", { url, rect }),
+	webPanelSetRect: (rect: WorkPaneRect, generation: number) => __TAURI_INVOKE<void>("web_panel_set_rect", { rect, generation }),
+	webPanelHide: () => __TAURI_INVOKE<void>("web_panel_hide"),
 	tabsSplit: (other: string) => __TAURI_INVOKE<OperationAdmission>("tabs_split", { other }),
 	tabsUnsplit: () => __TAURI_INVOKE<OperationAdmission>("tabs_unsplit"),
 	tabsLeaveSplit: (id: string) => __TAURI_INVOKE<OperationAdmission>("tabs_leave_split", { id }),
@@ -963,6 +1002,18 @@ export const commands = {
 	text: string,
 	truncated: boolean,
 } | null>("pdf_extract_text", { documentId }),
+	/**  The user scripts of `profile`. */
+	userscriptsList: (profile: string) => __TAURI_INVOKE<UserscriptsV1>("userscripts_list", { profile }),
+	/**  The source of one script, for the editor. */
+	userscriptsSource: (profile: string, id: string) => __TAURI_INVOKE<string | null>("userscripts_source", { profile, id }),
+	/**  Adds a script from pasted source, or replaces `id`'s source. */
+	userscriptsSave: (profile: string, id: string | null, source: string) => __TAURI_INVOKE<UserscriptsV1>("userscripts_save", { profile, id, source }),
+	/**  Adds a script from a `.user.js` file the person picks. */
+	userscriptsImport: (profile: string) => __TAURI_INVOKE<UserscriptsV1>("userscripts_import", { profile }),
+	/**  Turns a script on or off. */
+	userscriptsEnable: (profile: string, id: string, enabled: boolean) => __TAURI_INVOKE<UserscriptsV1>("userscripts_enable", { profile, id, enabled }),
+	/**  Deletes a script. */
+	userscriptsDelete: (profile: string, id: string) => __TAURI_INVOKE<UserscriptsV1>("userscripts_delete", { profile, id }),
 	resourcesSample: () => __TAURI_INVOKE<ResourcesResponse>("resources_sample"),
 	/**
 	 *  Ends the measuring: the sampler is dropped, which closes its counter
@@ -996,6 +1047,7 @@ export const commands = {
 	spacesMoveTab: (tab: string, space: string) => __TAURI_INVOKE<OperationAdmission>("spaces_move_tab", { tab, space }),
 	/**  The switcher at rail width, where the column has no room for its own. */
 	spacesMenuPopup: (x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("spaces_menu_popup", { x, y }),
+	tabGroupsRun: (request: TabGroupInputV1) => __TAURI_INVOKE<OperationAdmission>("tab_groups_run", { request }),
 	operationStatus: (operationId: string) => __TAURI_INVOKE<OperationStatus>("operation_status", { operationId }),
 	operationsReconcile: () => __TAURI_INVOKE<OperationDisposition[]>("operations_reconcile"),
 	operationAcknowledge: (operationId: string) => __TAURI_INVOKE<boolean>("operation_acknowledge", { operationId }),
@@ -1214,6 +1266,8 @@ export const commands = {
 	haptic: (kind: HapticKind) => __TAURI_INVOKE<void>("haptic", { kind }),
 	/**  The Bookmarks panel's reads and writes, scoped to the focused profile. */
 	bookmarkCall: (expectedProfile: string, call: BookmarkCall) => __TAURI_INVOKE<BookmarkResponse>("bookmark_call", { expectedProfile, call }),
+	archiveCall: (expectedProfile: string, call: ArchiveCall) => __TAURI_INVOKE<ArchiveResponse>("archive_call", { expectedProfile, call }),
+	readingListCall: (expectedProfile: string, call: ReadingListCall) => __TAURI_INVOKE<ReadingListResponse>("reading_list_call", { expectedProfile, call }),
 	timeCall: (expectedProfile: string, call: TimeCall) => __TAURI_INVOKE<TimeResponse>("time_call", { expectedProfile, call }),
 	zoomCall: (expectedProfile: string, call: ZoomCall) => __TAURI_INVOKE<ZoomResponse>("zoom_call", { expectedProfile, call }),
 	focusControl: (control: FocusControl) => __TAURI_INVOKE<OperationAdmission>("focus_control", { control }),
@@ -1232,6 +1286,7 @@ export const commands = {
 	/**  Opens the system setting a source needs (Safari: Full Disk Access). */
 	importOpenPermission: (source: string) => __TAURI_INVOKE<boolean>("import_open_permission", { source }),
 	exportBrowserData: (kind: ExportKindView) => __TAURI_INVOKE<ExportOutcomeView>("export_browser_data", { kind }),
+	saveScreenshot: (pngBase64: string) => __TAURI_INVOKE<ScreenshotSaveOutcomeView>("save_screenshot", { pngBase64 }),
 	historyMenuPopup: (id: string, forward: boolean, x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("history_menu_popup", { id, forward, x, y }),
 	pageSource: (id: string) => __TAURI_INVOKE<{
 	url: string,
@@ -1311,6 +1366,7 @@ export const events = {
 	pagePermissionPromptChanged: makeEvent<PagePermissionPromptChanged>("page-permission-prompt-changed"),
 	resourceChanged: makeEvent<ResourceChanged>("resource-changed"),
 	runtimeStatusChanged: makeEvent<RuntimeStatusChanged>("runtime-status-changed"),
+	screenshotCaptured: makeEvent<ScreenshotCaptured>("screenshot-captured"),
 	searchChanged: makeEvent<SearchChanged>("search-changed"),
 	tabChanged: makeEvent<TabChanged>("tab-changed"),
 	uiCommand: makeEvent<UiCommand>("ui-command"),
@@ -1348,6 +1404,24 @@ export type AboutInfo = {
  */
 export type AccessResult = {
 	savedForChoice: boolean,
+};
+
+/**  One request from the History surface's Archived tabs section. */
+export type ArchiveCall = { kind: "list"; query: string; limit: number } | { kind: "restore"; id: string } | { kind: "remove"; id: string } | { kind: "clear" };
+
+export type ArchiveError = "invalid" | "capacity" | "not_found" | "unavailable";
+
+export type ArchiveResponse = { kind: "list"; items: ArchivedTabView[] } | { kind: "restored" } | { kind: "removed" } | { kind: "cleared" } | { kind: "error"; error: ArchiveError };
+
+/**  One archived tab row sent to the frame. */
+export type ArchivedTabView = {
+	id: string,
+	space: string,
+	url: string,
+	title: string,
+	/**  Unix timestamp in milliseconds, as a decimal string. */
+	archived_at: string,
+	icon: IconRef | null,
 };
 
 /**  What Settings shows next to the sandbox switch. */
@@ -2480,6 +2554,25 @@ export type Freshness =
 /**  The stored copy is newer; the invitation is outdated. */
 "older";
 
+/**  What the Glance toolbar can ask for. */
+export type GlanceActionV1 = "close" | "open_as_tab" | "open_in_split";
+
+/**
+ *  Fork (T-948): the Glance preview standing over the page. The page itself
+ *  is native; the chrome draws only its toolbar, in the cut-out `toolbar`
+ *  (window logical coordinates). `generation` names this Glance, so a late
+ *  button press from an earlier one is ignored.
+ */
+export type GlanceLayout = {
+	tab: string,
+	/**  The previewed page's title and host, shown as text only. */
+	title: string,
+	host: string,
+	toolbar: WorkPaneRect,
+	loading: boolean,
+	generation: number,
+};
+
 export type HapticKind = "align" | "level";
 
 /**
@@ -2663,6 +2756,8 @@ export type LayoutChanged = LayoutState;
 export type LayoutState = {
 	dividers: DividerView[],
 	work_pane: WorkPaneLayout | null,
+	glance: GlanceLayout | null,
+	web_panel: WebPanelLayout | null,
 };
 
 export type LoginItemStatus = {
@@ -4330,6 +4425,50 @@ export type PageStylesV1 = {
 	styles: PageStyleV1[],
 };
 
+/**  How one translation pass ended. Closed; never page or provider text. */
+export type PageTranslateOutcomeV1 =
+/**  The page is translated; `partial` says whether some text was left. */
+"translated" |
+/**  The page declares the target language already. */
+"same_language" |
+/**  No visible text worth translating. */
+"nothing_to_translate" |
+/**  AI is switched off. */
+"ai_off" |
+/**  No model is configured for Ask Zephium. */
+"no_model" |
+/**  A private window: nothing is sent to a model. */
+"private" |
+/**  An internal, viewer or other non-web page. */
+"not_web" |
+/**  A bank, payment, health or government site. */
+"sensitive" |
+/**  The page is still loading. */
+"loading" |
+/**  A pass is already running on this tab. */
+"busy" |
+/**  The tab navigated or closed. */
+"page_changed" |
+/**  The model call failed (key, credit, network, limits). */
+"model_error" |
+/**  The language is not one Zephium offers. */
+"invalid_language" |
+/**  Anything else; the page is back to its original text. */
+"failed";
+
+/**  The result of one translation pass, for the translate bar. */
+export type PageTranslateV1 = {
+	tab: string,
+	outcome: PageTranslateOutcomeV1,
+	/**  The page's declared language, a lowercase primary subtag, when it has one. */
+	source_lang: string | null,
+	target_lang: string,
+	/**  Text nodes translated. */
+	segments: number,
+	/**  Some text stayed original: a failed batch or more text than one pass takes. */
+	partial: boolean,
+};
+
 export type PanelIntent =
 /**  The hidden renderer has settled its asynchronous work. */
 { type: "idle"; revision: string } | { type: "search" } | { type: "dismiss" } |
@@ -4487,6 +4626,43 @@ export type ProtectionSummaryView = {
 	recent_items: BlockedItemView[],
 	paused: boolean,
 };
+
+export type ReaderArticleV1 = {
+	tab: string,
+	title: string,
+	site: string | null,
+	url: string | null,
+	word_count: number,
+	blocks: ReaderBlockV1[],
+	readable: boolean,
+};
+
+export type ReaderBlockKindV1 = "heading" | "paragraph" | "list_item" | "quote";
+
+export type ReaderBlockV1 = {
+	kind: ReaderBlockKindV1,
+	level: number,
+	text: string,
+};
+
+/**  One request from the Reading List tool or page/tab menus. */
+export type ReadingListCall = { kind: "list" } | { kind: "add"; url: string; title: string } | { kind: "mark_read"; id: string; read: boolean } | { kind: "remove"; id: string };
+
+export type ReadingListError = "invalid" | "capacity" | "not_found" | "unavailable";
+
+/**  One reading list entry sent to the frame. */
+export type ReadingListItemView = {
+	id: string,
+	url: string,
+	title: string,
+	/**  Unix timestamp in milliseconds, as a decimal string. */
+	added_at: string,
+	/**  Unix timestamp in milliseconds when marked read, or `None` if unread. */
+	read_at: string | null,
+	icon: IconRef | null,
+};
+
+export type ReadingListResponse = { kind: "list"; items: ReadingListItemView[] } | { kind: "added"; item: ReadingListItemView } | { kind: "marked" } | { kind: "removed" } | { kind: "error"; error: ReadingListError };
 
 /**  Why a recorded shortcut was not taken. */
 export type Rejection = "invalid" |
@@ -4647,7 +4823,7 @@ export type ResourceError = "invalid" | "not_found" | "conflict" | "capacity" | 
 export type ResourceGroupKind =
 /**  Zephium's own process. */
 "app" |
-/**  The window's own web views: sidebar, Mail, Calendar. */
+/**  The window's own web views: sidebar, Mail, Calendar, Ask and tools. */
 "interface" |
 /**  The web engine's browser processes. */
 "browser" | "gpu" | "utility" |
@@ -4850,6 +5026,23 @@ export type RuntimeStatus = {
 
 export type RuntimeStatusChanged = RuntimeStatus;
 
+export type ScreenshotCaptured = ScreenshotCapturedView;
+
+/**  Result of a native page screenshot capture delivered to the frame. */
+export type ScreenshotCapturedView = {
+	mode: ScreenshotModeView,
+	/**  Base64-encoded PNG bytes when capture succeeded. */
+	png_base64: string | null,
+	/**  Short machine-readable reason when capture failed (never a URL). */
+	error: string | null,
+};
+
+/**  Which kind of screenshot the user asked for. */
+export type ScreenshotModeView = "visible" | "full" | "region";
+
+/**  Outcome of saving a screenshot through the native save dialog. */
+export type ScreenshotSaveOutcomeView = "saved" | "cancelled" | "failed";
+
 export type SearchAction = { type: "OpenNote"; id: string } | { type: "ActivateTab"; id: string } | { type: "OpenUrl"; url: string } | { type: "RunCommand"; id: string };
 
 export type SearchChanged = SearchResults;
@@ -4959,6 +5152,14 @@ export type SidebarSectionView = "favorites" | "pinned" | "today";
 export type SignInCredentials = {
 	username: string,
 	password: string,
+};
+
+export type SiteBoostFontV1 = "default" | "sans" | "serif" | "mono" | "dyslexia";
+
+export type SiteBoostV1 = {
+	site: string | null,
+	force_dark: boolean,
+	font: SiteBoostFontV1,
 };
 
 /**  A site the profile holds data for. */
@@ -5151,6 +5352,16 @@ export type TabFailureReason = "offline" | "host_not_found" | "unreachable" | "t
 "restart_required" |
 /**  The filter lists refused the page; `blocked` says why. */
 "blocked" | "other";
+
+export type TabGroupInputV1 =
+/**  A group of these open tabs (one tab: "add tab to new group"). */
+{ type: "create"; tabs: string[]; name: string } | { type: "rename"; group: string; name: string } |
+/**  Dissolves the group; its tabs stay. */
+{ type: "ungroup"; group: string } |
+/**  Closes the group and its tabs. */
+{ type: "close"; group: string } |
+/**  Into `group`, or out of its group when `group` is `None`. */
+{ type: "move"; tab: string; group: string | null; before: string | null };
 
 /**
  *  What the tab menu can offer for the tab it opens on, as the sidebar sees
@@ -5392,7 +5603,9 @@ previous: TimeBucketView; sites: SiteTimeView[] } | { kind: "focus_days"; days: 
 
 export type ToolKind = "notes" | "tasks" | "ai" | "history" | "downloads" | "bookmarks" | "time" |
 /**  Fork (T-837): Zephium's own CPU, memory and GPU use. */
-"resources";
+"resources" |
+/**  Fork (T-953): reading list (save for later). */
+"reading_list";
 
 export type TriggerChange = { type: "applied"; trigger: LauncherTrigger } | { type: "rejected"; reason: Rejection; trigger: LauncherTrigger };
 
@@ -5414,6 +5627,39 @@ export type UpdateStatus = UpdateStatus_Serialize | UpdateStatus_Deserialize;
 export type UpdateStatus_Deserialize = ({ state: "unavailable" }) & { retry_reason?: never; version?: never } | ({ state: "idle" }) & { retry_reason?: never; version?: never } | ({ state: "checking" }) & { retry_reason?: never; version?: never } | ({ state: "upToDate" }) & { retry_reason?: never; version?: never } | ({ state: "downloading" }) & { retry_reason?: never; version?: never } | { state: "ready"; version: string; retry_reason: UpdateRetryReason | null } | ({ state: "manualInstall"; version: string }) & { retry_reason?: never } | ({ state: "installing" }) & { retry_reason?: never; version?: never } | ({ state: "failed" }) & { retry_reason?: never; version?: never };
 
 export type UpdateStatus_Serialize = ({ state: "unavailable" }) & { retry_reason?: never; version?: never } | ({ state: "idle" }) & { retry_reason?: never; version?: never } | ({ state: "checking" }) & { retry_reason?: never; version?: never } | ({ state: "upToDate" }) & { retry_reason?: never; version?: never } | ({ state: "downloading" }) & { retry_reason?: never; version?: never } | { state: "ready"; version: string; retry_reason?: UpdateRetryReason | null } | ({ state: "manualInstall"; version: string }) & { retry_reason?: never } | ({ state: "installing" }) & { retry_reason?: never; version?: never } | ({ state: "failed" }) & { retry_reason?: never; version?: never };
+
+/**  Why a change did not happen. */
+export type UserscriptProblemV1 =
+/**  The pick was cancelled; nothing is wrong. */
+"cancelled" |
+/**  The store could not be reached or refused. */
+"unavailable" |
+/**  Another change got in first; the list is current, try again. */
+"busy" | "too_many" | "too_large" | "not_text" | "missing_header" | "missing_footer" | "missing_name" | "missing_matches" | "invalid_matches" |
+/**  Some other metadata line is not valid. */
+"invalid_metadata";
+
+export type UserscriptViewV1 = {
+	id: string,
+	name: string,
+	description: string | null,
+	version: string | null,
+	enabled: boolean,
+	/**  The canonical `@match` patterns, includes only. */
+	matches: string[],
+	/**  Runs as soon as the document exists instead of once it is parsed. */
+	at_start: boolean,
+	/**  False when no pattern can match a web page, so the script never runs. */
+	runs: boolean,
+	/**  `@grant` names Zephium does not provide. */
+	unsupported_grants: string[],
+	bytes: number | null,
+};
+
+export type UserscriptsV1 = {
+	scripts: UserscriptViewV1[],
+	problem: UserscriptProblemV1 | null,
+};
 
 /**  A take moved on. `text` is set once, when it is done. */
 export type VoiceChanged = {
@@ -5547,6 +5793,18 @@ export type WebExtensionView = {
 	held_update: string | null,
 	sideloaded: boolean,
 	pinned: boolean,
+};
+
+/**
+ *  Fork (T-957): the web panel shown in the tool column. The page is native
+ *  and stands over the rect the frame measured; `generation` names this
+ *  showing, so a late rect from an earlier one is ignored.
+ */
+export type WebPanelLayout = {
+	tab: string,
+	title: string,
+	presented: boolean,
+	generation: number,
 };
 
 /**

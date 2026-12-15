@@ -56,6 +56,7 @@ export const architecture = {
                       "history",
                       "downloads",
                       "bookmarks",
+                      "reading-list",
                       "time",
                       "resources",
                       "assist",
@@ -101,10 +102,18 @@ export const architecture = {
             from: { element: { type: "features", captured: { module: "mail" } } },
             allow: { to: { element: { type: "features", captured: { module: "pdf" } } } },
           },
-          // Page styles are listed and removed where the other per-site choices are.
+          // Page styles, and user scripts (T-950), are listed and removed where the
+          // other per-site choices are.
           {
             from: { element: { type: "features", captured: { module: "settings" } } },
-            allow: { to: { element: { type: "features", captured: { module: "assist" } } } },
+            allow: {
+              to: {
+                element: {
+                  type: "features",
+                  captured: { module: ["assist", "userscripts"] },
+                },
+              },
+            },
           },
           // The sidebar assistant's composer borrows Work's model chip and dictation.
           {

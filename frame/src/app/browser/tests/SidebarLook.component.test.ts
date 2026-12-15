@@ -78,6 +78,7 @@ test("the rail at rest", async () => {
     "History",
     "Downloads",
     "Bookmarks",
+    "Reading list",
     "Settings",
   ]);
   expect(items.every((item) => item.textContent?.trim() === "")).toBe(true);

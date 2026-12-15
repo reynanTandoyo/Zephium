@@ -14,6 +14,9 @@ use crate::navigation;
 use crate::ports::engine::NavigationRequestId;
 use crate::spaces::RemovedProfileSpaces;
 
+mod groups;
+pub use groups::{group_name, MAX_GROUP_NAME_CHARS};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
     CreateView {
@@ -295,6 +298,22 @@ impl Items {
         self.tab_mut(id).is_some_and(|tab| tab.pdf.take().is_some())
     }
 
+    /// Fork (T-947): Zephium's Reader view covers (or stops covering) the
+    /// page of a live web tab. Returns whether the cover changed.
+    pub fn set_reader_cover(&mut self, id: ItemId, covered: bool) -> bool {
+        let Some(tab) = self.tab_mut(id) else {
+            return false;
+        };
+        if covered && (tab.content != TabContent::Web || !tab.view || tab.url.is_none()) {
+            return false;
+        }
+        if tab.reader == covered {
+            return false;
+        }
+        tab.reader = covered;
+        true
+    }
+
     /// Inserts a transient extension-owned tab marker. The extension broker
     /// must bind a native guest separately; this does not create a webview.
     pub fn insert_extension_tab(&mut self, id: ItemId, placement: Placement) -> bool {
@@ -363,6 +382,10 @@ impl Items {
             item.parent = None;
             item.placement = placement;
         }
+        // Fork (T-949): a group this leaves empty dissolves.
+        if let Some(parent) = parent {
+            self.dissolve_if_empty(parent);
+        }
         true
     }
 
@@ -370,7 +393,8 @@ impl Items {
         let Some(item) = self.items.get(&id) else {
             return Vec::new();
         };
-        match item.parent {
+        let parent = item.parent;
+        match parent {
             Some(parent) => {
                 if let Some(list) = self.children.get_mut(&parent) {
                     list.retain(|x| *x != id);
@@ -393,6 +417,10 @@ impl Items {
                     effects.push(Effect::Close { id: next });
                 }
             }
+        }
+        // Fork (T-949): a group this leaves empty dissolves.
+        if let Some(parent) = parent {
+            self.dissolve_if_empty(parent);
         }
         effects
     }
@@ -804,6 +832,15 @@ impl Items {
                 .is_some_and(|cover| !crate::item::same_document(&cover.url, &url))
             {
                 tab.pdf = None;
+            }
+            // Fork (T-947): the Reader view showed the document that left; a
+            // reload or a fragment keeps it.
+            if tab
+                .url
+                .as_ref()
+                .is_none_or(|previous| !crate::item::same_document(previous, &url))
+            {
+                tab.reader = false;
             }
             tab.url = Some(url);
             tab.page_request = None;

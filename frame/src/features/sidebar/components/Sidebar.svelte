@@ -34,7 +34,7 @@
     dock,
   }: {
     settingsNavigation: Snippet;
-    toolPanel: Snippet<[tools.ToolKind]>;
+    toolPanel: Snippet<[tools.ActiveTool]>;
     browserBody: Snippet<[boolean]>;
     dock: Snippet<[boolean]>;
   } = $props();
@@ -60,7 +60,8 @@
       if (tool === "ai" || (tool !== null && tools.overPage())) tools.followPage(sheetPage);
       else if (mode && tool !== null) {
         tools.close();
-        if (settledInMode && work)
+        // A pinned site (fork T-957) is a native page: Work has no place for it.
+        if (settledInMode && work && tool !== "web")
           window.dispatchEvent(new CustomEvent("zephium:work-tool", { detail: tool }));
       }
       settledInMode = mode;

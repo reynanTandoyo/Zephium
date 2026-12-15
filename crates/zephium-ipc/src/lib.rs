@@ -5,13 +5,17 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+mod archive;
 mod media_devices;
 pub mod page_assist;
+mod reading_list;
 mod time;
 pub mod work;
 mod zoom;
 
+pub use archive::*;
 pub use media_devices::*;
+pub use reading_list::*;
 pub use time::*;
 pub use zoom::*;
 
@@ -716,6 +720,8 @@ pub enum ToolKind {
     Time,
     /// Fork (T-837): Zephium's own CPU, memory and GPU use.
     Resources,
+    /// Fork (T-953): reading list (save for later).
+    ReadingList,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -1126,6 +1132,34 @@ pub struct FindResultView {
     pub active: Option<u32>,
 }
 
+/// Which kind of screenshot the user asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenshotModeView {
+    Visible,
+    Full,
+    Region,
+}
+
+/// Result of a native page screenshot capture delivered to the frame.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct ScreenshotCapturedView {
+    pub mode: ScreenshotModeView,
+    /// Base64-encoded PNG bytes when capture succeeded.
+    pub png_base64: Option<String>,
+    /// Short machine-readable reason when capture failed (never a URL).
+    pub error: Option<String>,
+}
+
+/// Outcome of saving a screenshot through the native save dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenshotSaveOutcomeView {
+    Saved,
+    Cancelled,
+    Failed,
+}
+
 /// Bookmark ids are store row ids; they cross as decimal strings, like
 /// history ids, so JavaScript never parses a Rust i64.
 pub fn bookmark_id(id: &str) -> Option<i64> {
@@ -1389,10 +1423,47 @@ pub struct MiniClosedView {
     pub reveal_main: bool,
 }
 
+/// Fork (T-948): the Glance preview standing over the page. The page itself
+/// is native; the chrome draws only its toolbar, in the cut-out `toolbar`
+/// (window logical coordinates). `generation` names this Glance, so a late
+/// button press from an earlier one is ignored.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
+pub struct GlanceLayout {
+    pub tab: String,
+    /// The previewed page's title and host, shown as text only.
+    pub title: String,
+    pub host: String,
+    pub toolbar: WorkPaneRect,
+    pub loading: bool,
+    pub generation: u32,
+}
+
+/// What the Glance toolbar can ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum GlanceActionV1 {
+    Close,
+    OpenAsTab,
+    OpenInSplit,
+}
+
+/// Fork (T-957): the web panel shown in the tool column. The page is native
+/// and stands over the rect the frame measured; `generation` names this
+/// showing, so a late rect from an earlier one is ignored.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
+pub struct WebPanelLayout {
+    pub tab: String,
+    pub title: String,
+    pub presented: bool,
+    pub generation: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 pub struct LayoutState {
     pub dividers: Vec<DividerView>,
     pub work_pane: Option<WorkPaneLayout>,
+    pub glance: Option<GlanceLayout>,
+    pub web_panel: Option<WebPanelLayout>,
 }
 
 /// Immediate result returned by a privileged IPC command. `accepted` with an
@@ -1919,6 +1990,7 @@ pub enum Projection {
     WebExtensionStoreClick(WebExtensionStoreClickView),
     UiCommand(String),
     FindResult(FindResultView),
+    ScreenshotCaptured(ScreenshotCapturedView),
     Search(SearchResults),
     OpenNote {
         profile: String,

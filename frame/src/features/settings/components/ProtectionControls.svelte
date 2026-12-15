@@ -91,6 +91,7 @@
   <PreferenceSwitch id="blocker.list.malware" preference="blocker.list.malware" />
   <PreferenceSwitch id="blocker.list.adguard_extra" preference="blocker.list.adguard_extra" />
   <PreferenceSwitch id="blocker.list.ublock_extra" preference="blocker.list.ublock_extra" />
+  <PreferenceSwitch id="privacy.strip-tracking" preference="privacy.strip-tracking" />
 </SettingsGroup>
 
 <ProtectionView />

@@ -2,12 +2,15 @@
 //! to [`OAuthError`] without the server's text.
 
 use std::fmt;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
-use crate::error::{OAuthError, Result};
+use crate::error::{
+    OAuthError, ProviderErrorDetail, ProviderErrorKeyword, Result, MAX_PROVIDER_ERROR_CODES,
+};
 use crate::http::{HttpResponse, MAX_BODY_BYTES};
 
 /// Lifetime assumed when the server names none.
@@ -42,6 +45,51 @@ struct Raw {
     token_type: Option<String>,
     expires_in: Option<serde_json::Value>,
     error: Option<String>,
+    error_codes: Option<Vec<serde_json::Value>>,
+}
+
+static LAST_PROVIDER_ERROR: Mutex<Option<ProviderErrorDetail>> = Mutex::new(None);
+
+fn store_provider_error(detail: Option<ProviderErrorDetail>) {
+    if let Ok(mut slot) = LAST_PROVIDER_ERROR.lock() {
+        *slot = detail;
+    }
+}
+
+/// Takes the sanitized provider error detail recorded by the most recent
+/// refused token response, if any.
+pub fn take_last_provider_error() -> Option<ProviderErrorDetail> {
+    LAST_PROVIDER_ERROR
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take())
+}
+
+fn parse_error_codes(raw: Option<&[serde_json::Value]>) -> ([u64; MAX_PROVIDER_ERROR_CODES], u8) {
+    let mut codes = [0u64; MAX_PROVIDER_ERROR_CODES];
+    let mut len = 0usize;
+    let Some(values) = raw else {
+        return (codes, 0);
+    };
+    for value in values {
+        if len >= MAX_PROVIDER_ERROR_CODES {
+            break;
+        }
+        let parsed = match value {
+            serde_json::Value::Number(number) => number.as_u64(),
+            serde_json::Value::String(text)
+                if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) =>
+            {
+                text.parse::<u64>().ok()
+            }
+            _ => None,
+        };
+        if let Some(code) = parsed {
+            codes[len] = code;
+            len += 1;
+        }
+    }
+    (codes, len as u8)
 }
 
 fn token_ok(token: &str) -> bool {
@@ -67,6 +115,7 @@ fn lifetime(value: Option<&serde_json::Value>) -> Duration {
 /// ([`OAuthError::SignInRequired`]); other 4xx answers are
 /// [`OAuthError::Rejected`]; 5xx and 429 are [`OAuthError::Offline`].
 pub fn parse_response(response: &HttpResponse) -> Result<TokenSet> {
+    store_provider_error(None);
     if response.body.len() > MAX_BODY_BYTES {
         return Err(OAuthError::Protocol);
     }
@@ -81,6 +130,18 @@ pub fn parse_response(response: &HttpResponse) -> Result<TokenSet> {
         }
     })?;
     if response.status != 200 || raw.error.is_some() {
+        let (codes, codes_len) = parse_error_codes(raw.error_codes.as_deref());
+        if raw.error.is_some() || codes_len > 0 {
+            let keyword = raw
+                .error
+                .as_deref()
+                .map_or(ProviderErrorKeyword::Other, ProviderErrorKeyword::from_wire);
+            store_provider_error(Some(ProviderErrorDetail {
+                keyword,
+                codes,
+                codes_len,
+            }));
+        }
         return Err(match raw.error.as_deref() {
             Some("invalid_grant") => OAuthError::SignInRequired,
             _ => OAuthError::Rejected,
@@ -198,5 +259,31 @@ mod tests {
             body: vec![b' '; MAX_BODY_BYTES + 1],
         };
         assert_eq!(parse_response(&huge).unwrap_err(), OAuthError::Protocol);
+    }
+
+    #[test]
+    fn provider_error_detail_keeps_allowlisted_keyword_and_numeric_codes_only() {
+        let refused = response(
+            400,
+            r#"{"error":"invalid_scope","error_codes":[70011,"50076","AADSTS999",-1,"secret",12345,67890,99999],"error_description":"SECRET_DESC"}"#,
+        );
+        assert_eq!(parse_response(&refused).unwrap_err(), OAuthError::Rejected);
+        let detail = take_last_provider_error().expect("detail recorded");
+        assert_eq!(detail.keyword, ProviderErrorKeyword::InvalidScope);
+        assert_eq!(detail.keyword.as_str(), "invalid_scope");
+        assert_eq!(detail.codes(), &[70011, 50076, 12345, 67890]);
+        assert!(!format!("{detail:?}").contains("SECRET_DESC"));
+
+        let unknown = response(
+            400,
+            r#"{"error":"custom_server_leak","error_description":"SECRET_DESC"}"#,
+        );
+        assert_eq!(parse_response(&unknown).unwrap_err(), OAuthError::Rejected);
+        let detail = take_last_provider_error().expect("detail recorded");
+        assert_eq!(detail.keyword, ProviderErrorKeyword::Other);
+        assert_eq!(detail.keyword.as_str(), "other");
+        assert!(detail.codes().is_empty());
+        assert!(!format!("{detail:?}").contains("custom_server_leak"));
+        assert!(!format!("{detail:?}").contains("SECRET_DESC"));
     }
 }

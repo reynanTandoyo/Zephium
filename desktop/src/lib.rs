@@ -66,6 +66,7 @@ pub use work::{
 };
 
 mod about;
+mod archive_commands;
 #[cfg(feature = "adblock-qa")]
 mod blocker_bench;
 mod blocker_service;
@@ -83,6 +84,8 @@ mod external_links;
 #[cfg(feature = "work-product")]
 mod favicon_probe;
 mod focus_alerts;
+mod reading_list_commands;
+mod screenshot;
 // Fork (T-817): toast clicks from the Windows notification center.
 mod haptics;
 mod help;
@@ -101,6 +104,7 @@ mod assist_tools;
 mod assist_v2;
 mod calendar;
 // Fork (T-795): what the tab menu says about the camera and microphone.
+mod boost;
 mod capture_menu;
 mod frame_print;
 #[cfg(target_os = "linux")]
@@ -128,6 +132,7 @@ mod onboarding_host;
 mod overlay;
 mod page_assist;
 mod page_source;
+mod page_translate;
 #[cfg(target_os = "macos")]
 mod panel;
 mod pdf;
@@ -137,6 +142,7 @@ mod private_window;
 #[cfg(target_os = "windows")]
 mod privileged_runtime_windows;
 mod profiles;
+mod reader;
 mod recently_closed;
 mod relaunch;
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
@@ -153,11 +159,14 @@ mod startup_recovery;
 mod startup_styles;
 mod swipe;
 mod system_time;
+mod tab_groups;
 mod tab_previews;
 mod tab_switcher;
 #[cfg(all(target_os = "windows", feature = "work-product"))]
 mod taskbar_badge;
 mod updates;
+// Fork (T-950): per-site user scripts.
+mod userscripts;
 mod voice;
 mod webext;
 #[cfg(any(
@@ -1836,11 +1845,15 @@ struct SearchChanged(zephium_ipc::SearchResults);
 struct FindChanged(zephium_ipc::FindResultView);
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
+struct ScreenshotCaptured(zephium_ipc::ScreenshotCapturedView);
+
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
 struct MediaPlayerChanged(Option<zephium_ipc::MediaPlayerView>);
 
 const EVENT_MEDIA_PLAYER: &str = "zephium:media-player";
 
 const EVENT_FIND: &str = "zephium:find";
+const EVENT_SCREENSHOT: &str = "zephium:screenshot";
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
 struct LayoutChanged(zephium_ipc::LayoutState);
@@ -2181,6 +2194,13 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_assist::page_styles_all,
             page_assist::page_style_toggle_for,
             page_assist::page_style_remove_for,
+            boost::site_boost_get,
+            boost::site_boost_set,
+            reader::page_reader_extract,
+            reader::page_reader_cover,
+            page_translate::page_translate_run,
+            page_translate::page_translate_show,
+            page_translate::page_translate_close,
             work_sites::work_sites,
             work_sites::work_set_site,
             work_sites::work_screenshot_sites,
@@ -2223,6 +2243,10 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             work_pane_show,
             work_pane_set_rect,
             work_pane_hide,
+            glance_action,
+            web_panel_show,
+            web_panel_set_rect,
+            web_panel_hide,
             tabs_split,
             tabs_unsplit,
             tabs_leave_split,
@@ -2274,6 +2298,12 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             pdf::pdf_save_as,
             pdf::pdf_close,
             pdf::pdf_extract_text,
+            userscripts::userscripts_list,
+            userscripts::userscripts_source,
+            userscripts::userscripts_save,
+            userscripts::userscripts_import,
+            userscripts::userscripts_enable,
+            userscripts::userscripts_delete,
             resources::resources_sample,
             resources::resources_stop,
             profiles_delete,
@@ -2291,6 +2321,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             spaces::spaces_step,
             spaces::spaces_move_tab,
             spaces::spaces_menu_popup,
+            tab_groups::tab_groups_run,
             operation_status,
             operations_reconcile,
             operation_acknowledge,
@@ -2363,6 +2394,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             login_item::login_item_open_settings,
             haptics::haptic,
             bookmark_call,
+            archive_commands::archive_call,
+            reading_list_commands::reading_list_call,
             time_call,
             zoom_call,
             focus_control,
@@ -2372,6 +2405,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             browser_import::import_cancel,
             browser_import::import_open_permission,
             data_export::export_browser_data,
+            screenshot::save_screenshot,
             history_menu::history_menu_popup,
             page_source::page_source,
             resource_close_ready,
@@ -2422,6 +2456,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             PagePermissionPromptChanged,
             UiCommand,
             FindChanged,
+            ScreenshotCaptured,
             MediaPlayerChanged,
             SearchChanged,
             LayoutChanged,
@@ -3903,6 +3938,75 @@ fn work_pane_hide(
     dispatch_operation(caller.app_handle(), &shell, Command::WorkPaneHide)
 }
 
+/// Fork (T-948): the Glance toolbar's choice. The generation names the Glance
+/// the button was drawn for; the shell ignores a press for an earlier one.
+#[tauri::command]
+#[specta::specta]
+fn glance_action(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    action: zephium_ipc::GlanceActionV1,
+    generation: u32,
+) {
+    if !authorize(&caller, CallerPolicy::Main, "glance_action") {
+        return;
+    }
+    let action = match action {
+        zephium_ipc::GlanceActionV1::Close => zephium_app::GlanceAction::Close,
+        zephium_ipc::GlanceActionV1::OpenAsTab => zephium_app::GlanceAction::OpenAsTab,
+        zephium_ipc::GlanceActionV1::OpenInSplit => zephium_app::GlanceAction::OpenInSplit,
+    };
+    shell.dispatch(Command::GlanceAction { action, generation });
+}
+
+/// Fork (T-957): shows a pinned site as the tool column's web panel. The rect
+/// is the column slot the frame measured.
+#[tauri::command]
+#[specta::specta]
+fn web_panel_show(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    url: String,
+    rect: zephium_ipc::WorkPaneRect,
+) {
+    if !authorize(&caller, CallerPolicy::Main, "web_panel_show") {
+        return;
+    }
+    let Some(rect) = work_pane_rect(rect) else {
+        return;
+    };
+    if !trusted_web_url(&url) {
+        return;
+    }
+    shell.dispatch(Command::WebPanelShow { url, rect });
+}
+
+#[tauri::command]
+#[specta::specta]
+fn web_panel_set_rect(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    rect: zephium_ipc::WorkPaneRect,
+    generation: u32,
+) {
+    if !authorize(&caller, CallerPolicy::Main, "web_panel_set_rect") {
+        return;
+    }
+    let Some(rect) = work_pane_rect(rect) else {
+        return;
+    };
+    shell.dispatch(Command::WebPanelSetRect { rect, generation });
+}
+
+#[tauri::command]
+#[specta::specta]
+fn web_panel_hide(caller: WebviewWindow, shell: State<'_, Handle>) {
+    if !authorize(&caller, CallerPolicy::Main, "web_panel_hide") {
+        return;
+    }
+    shell.dispatch(Command::WebPanelHide);
+}
+
 #[tauri::command]
 #[specta::specta]
 fn tabs_split(
@@ -4698,7 +4802,16 @@ fn execute_command_or(
     // authoritative URL of the page it shows.
     if matches!(
         id,
-        "note.new" | "page.copyLink" | "find.show" | "find.next" | "find.previous" | "work.dictate"
+        "note.new"
+            | "page.copyLink"
+            | "page.qr"
+            | "page.reader"
+            | "page.translate"
+            | "page.screenshot"
+            | "find.show"
+            | "find.next"
+            | "find.previous"
+            | "work.dictate"
     ) {
         return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
             accepted_ui_operation()
@@ -7043,7 +7156,8 @@ fn build_menu(
         .select_all_with_text(menu_text::label("Select All"))
         .separator()
         .item(&find)
-        .item(&item("page.copyLink")?);
+        .item(&item("page.copyLink")?)
+        .item(&item("page.linkHints")?);
     #[cfg(target_os = "macos")]
     let edit = edit.separator().item(&item("page.autofillPassword")?);
     let edit = edit.build()?;
@@ -7417,6 +7531,12 @@ fn build_chrome_menu(
     let first = PredefinedMenuItem::separator(handle)?;
     let bookmark = item("bookmark.add", page)?;
     let copy_link = item("page.copyLink", page)?;
+    let qr_code = item("page.qr", page)?;
+    let reader_view = item("page.reader", page)?;
+    let translate_page = item("page.translate", page)?;
+    let screenshot_visible = item("page.screenshot.visible", page)?;
+    let screenshot_region = item("page.screenshot.region", page)?;
+    let screenshot_full = item("page.screenshot.full", page)?;
     let second = PredefinedMenuItem::separator(handle)?;
     let split = item("split.choose", can_split)?;
     let compact = item(SIDEBAR_COMPACT_COMMAND, true)?;
@@ -7431,6 +7551,12 @@ fn build_chrome_menu(
         &first,
         &bookmark,
         &copy_link,
+        &qr_code,
+        &reader_view,
+        &translate_page,
+        &screenshot_visible,
+        &screenshot_region,
+        &screenshot_full,
         &second,
         &split,
         &compact,
@@ -8107,6 +8233,14 @@ fn finish_browser_setup(
             }
             use zephium_core::ports::engine::EngineEvent;
             if let EngineEvent::ShortcutPressed { item, command } = &event {
+                // Fork (T-948): Escape in a Glance page closes the Glance.
+                #[cfg(target_os = "windows")]
+                if command == zephium_engine::GLANCE_ESCAPE {
+                    if let Some(shell) = sink_slot.get() {
+                        shell.dispatch(Command::GlanceEscape { tab: *item });
+                    }
+                    return;
+                }
                 if mini::route_page_key(&sink_app, &item.to_string(), command).is_none() {
                     let _ = execute_command(&sink_app, command);
                 }
@@ -8289,6 +8423,7 @@ fn finish_browser_setup(
             blocker_bench::items(&state);
             spaces::follow(&emit_handle, &state);
             page_assist::observe_items(&state);
+            userscripts::observe_items(&state);
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_ITEMS, &state)
         }
         Projection::Tab(tab) => {
@@ -8344,6 +8479,9 @@ fn finish_browser_setup(
         ),
         Projection::FindResult(result) => {
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_FIND, &result)
+        }
+        Projection::ScreenshotCaptured(capture) => {
+            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_SCREENSHOT, &capture)
         }
         Projection::UiCommand(id) => {
             if id.starts_with("preference.search.") {
@@ -8664,6 +8802,7 @@ fn finish_browser_setup(
     #[cfg(feature = "work-product")]
     assist_sandbox::install(&data_dir, store.clone());
     resources::install(app, engine.clone());
+    userscripts::install(engine.clone());
     mini::install(
         app,
         engine.clone(),

@@ -158,6 +158,10 @@ pub struct TabState {
     /// and its history stay, out of the layout, until another document
     /// commits. Boxed: most tabs have none, and a tab stays small.
     pub pdf: Option<Box<PdfCover>>,
+    /// Fork (T-947): Zephium's Reader view shows in place of the page. Runtime
+    /// only: the view stays, out of the layout, until the reader closes or
+    /// another document commits.
+    pub reader: bool,
     // Distinct from `url`: a restored/hibernated tab has a url but no live view.
     pub(crate) view: bool,
 }
@@ -239,6 +243,7 @@ impl TabState {
             capture: None,
             audio: crate::audio::TabAudio::default(),
             pdf: None,
+            reader: false,
             view: false,
         }
     }
@@ -269,10 +274,10 @@ impl TabState {
         self.view && !self.page_covered()
     }
 
-    /// Chrome draws something in place of the live view: a failure, or
-    /// Zephium's PDF reader (fork, T-812).
+    /// Chrome draws something in place of the live view: a failure,
+    /// Zephium's PDF reader (fork, T-812) or its Reader view (fork, T-947).
     pub fn page_covered(&self) -> bool {
-        self.failure_covers_page() || self.pdf.is_some()
+        self.failure_covers_page() || self.pdf.is_some() || self.reader
     }
 
     pub fn failure_covers_page(&self) -> bool {

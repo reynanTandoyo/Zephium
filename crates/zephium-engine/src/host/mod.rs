@@ -52,6 +52,7 @@ mod navigation;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod page_open;
 mod page_ops;
+// Fork (T-959): page translation scripts.
 #[cfg(target_os = "macos")]
 mod page_permissions;
 #[cfg(all(
@@ -59,6 +60,8 @@ mod page_permissions;
     any(target_os = "macos", target_os = "windows")
 ))]
 pub(crate) mod page_reader;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod page_translate;
 mod permits;
 mod popup_sites;
 // Fork (T-837): process owners for the Resources tool.
@@ -72,12 +75,17 @@ mod scriptlets;
 #[cfg(target_os = "windows")]
 #[path = "scriptlets_windows.rs"]
 mod scriptlets;
+// Fork (T-958): keyboard link hints.
+mod link_hints;
 mod scripts;
 mod site_permissions;
+// Fork (T-950): per-site user scripts.
 mod stages;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod store_button;
 mod style_worker;
+#[cfg(target_os = "windows")]
+mod userscripts_windows;
 #[cfg(target_os = "macos")]
 mod webext;
 #[cfg(target_os = "macos")]

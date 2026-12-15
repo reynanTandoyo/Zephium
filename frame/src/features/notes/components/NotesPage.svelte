@@ -111,6 +111,7 @@
                   kind: "item" as const,
                   id: "delete",
                   label: m.note_delete(),
+                  disabled: session?.trashPending(note.id),
                   icon: Delete02Icon,
                   danger: true,
                   hint: shortcutHint("CmdOrCtrl+Backspace"),

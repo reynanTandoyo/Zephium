@@ -39,3 +39,21 @@ it("sends nothing when a dialog closes before its report lands and nothing chang
   await settle();
   expect(native.modal.mock.calls).toEqual([[true], [false]]);
 });
+
+it("tells a waiting capture when the page is back on the screen", async () => {
+  const { chromeModalSettled } = await import("../chrome-modal");
+  native.modal.mockClear();
+  const release = holdChromeModal();
+  await settle();
+  native.pending.shift()?.();
+  await settle();
+  release();
+  let back = false;
+  void chromeModalSettled().then(() => (back = true));
+  await settle();
+  expect(native.modal.mock.calls).toEqual([[true], [false]]);
+  expect(back).toBe(false);
+  native.pending.shift()?.();
+  await settle();
+  expect(back).toBe(true);
+});

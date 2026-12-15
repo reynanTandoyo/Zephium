@@ -54,7 +54,9 @@ pub(super) enum ArchiveAfter {
     Never,
     HalfDay,
     Day,
+    ThreeDays,
     Week,
+    Month,
 }
 
 impl ArchiveAfter {
@@ -64,7 +66,9 @@ impl ArchiveAfter {
             Self::Never => None,
             Self::HalfDay => Some(12 * HOUR),
             Self::Day => Some(24 * HOUR),
+            Self::ThreeDays => Some(3 * 24 * HOUR),
             Self::Week => Some(7 * 24 * HOUR),
+            Self::Month => Some(30 * 24 * HOUR),
         }
     }
 }
@@ -185,7 +189,9 @@ impl TabPreferences {
             ("tabs.archive", "never") => self.archive_after = ArchiveAfter::Never,
             ("tabs.archive", "12h") => self.archive_after = ArchiveAfter::HalfDay,
             ("tabs.archive", "1d") => self.archive_after = ArchiveAfter::Day,
+            ("tabs.archive", "3d") => self.archive_after = ArchiveAfter::ThreeDays,
             ("tabs.archive", "7d") => self.archive_after = ArchiveAfter::Week,
+            ("tabs.archive", "30d") => self.archive_after = ArchiveAfter::Month,
             _ => {}
         }
     }
@@ -1017,6 +1023,16 @@ impl Shell {
     /// source, routed through the same navigation policy. The split group
     /// survives: the new tab shows alone, the group stays a tab away.
     pub(super) fn open_linked_tab(&mut self, source: ItemId, url: &str) {
+        // Fork (T-948, T-957): a page in a Glance or web panel that asks for a
+        // new window opens it as a tab of the space in front.
+        if self.overlay_page(source) {
+            if let Some((profile, space)) =
+                self.windows.focused().map(|win| (win.profile, win.space))
+            {
+                let _ = self.open_page_tab(profile, space, None, url, true);
+            }
+            return;
+        }
         if self.mini_window_of(source).is_some() {
             if !self.open_linked_mini(source, url) {
                 self.open_mini_link_as_tab(source, url);

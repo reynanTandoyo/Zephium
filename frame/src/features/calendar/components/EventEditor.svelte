@@ -542,6 +542,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
+
     /* The title row carries no rule: the base layer draws every border solid. */
     border: none;
     min-block-size: 28px;

@@ -216,6 +216,7 @@ impl EngineHost {
         region: Option<Rect>,
         active: Option<ItemId>,
         motion: Option<StageMotion>,
+        overlays: zephium_core::ports::engine::OverlayPlan,
     ) -> bool {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         let shown = match region {
@@ -228,7 +229,7 @@ impl EngineHost {
         if released(&self.window_parents, window) {
             return true;
         }
-        let applied = self.apply_content(window, tree, region, active, motion);
+        let applied = self.apply_content(window, tree, region, active, motion, overlays);
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         self.fullscreen_layout_applied(window, &shown);
         applied
@@ -242,6 +243,8 @@ impl EngineHost {
         region: Option<Rect>,
         _active: Option<ItemId>,
         motion: Option<StageMotion>,
+        // Fork (T-948, T-957): macOS stands no page over the others.
+        _overlays: zephium_core::ports::engine::OverlayPlan,
     ) -> bool {
         let Some(stage) = self.ensure_stage(window) else {
             return false;
@@ -418,22 +421,37 @@ impl EngineHost {
         region: Option<Rect>,
         active: Option<ItemId>,
         _motion: Option<StageMotion>,
+        // Fork (T-948, T-957): only the Windows stage stands pages over the
+        // others; Linux keeps its tree alone.
+        overlays: zephium_core::ports::engine::OverlayPlan,
     ) -> bool {
         let Some(stage) = self.ensure_stage(window) else {
             return false;
         };
+        #[cfg(not(target_os = "windows"))]
+        let _ = &overlays;
         let tabs = match region {
             Some(_) => tree.as_ref().map(Pane::tabs).unwrap_or_default(),
             None => Vec::new(),
         };
         #[cfg(target_os = "windows")]
+        let overlay_items = overlays.items();
+        #[cfg(target_os = "windows")]
         for (id, view) in &self.views {
-            if stage.has_view(*id) || tabs.contains(id) {
-                view.download_surface_intent
-                    .store(region.is_some() && tabs.contains(id), Ordering::Release);
+            if stage.has_view(*id) || tabs.contains(id) || overlay_items.contains(id) {
+                view.download_surface_intent.store(
+                    (region.is_some() && tabs.contains(id)) || overlay_items.contains(id),
+                    Ordering::Release,
+                );
             }
         }
-        for id in &tabs {
+        // The pages that stand over the window are inserted and made ready
+        // exactly as the tree's leaves are.
+        #[cfg(target_os = "windows")]
+        let placed: Vec<ItemId> = tabs.iter().chain(overlay_items.iter()).copied().collect();
+        #[cfg(not(target_os = "windows"))]
+        let placed = tabs.clone();
+        for id in &placed {
             let Some(view) = self.views.get(id) else {
                 // The outer lifecycle gate distinguishes an inactive item
                 // from a live reservation whose native construction has not
@@ -483,7 +501,7 @@ impl EngineHost {
             stage.hint_motion(motion);
         }
         #[cfg(target_os = "windows")]
-        if !stage.apply(region, tree, &tabs, active) {
+        if !stage.apply_overlaid(region, tree, &tabs, active, &overlays) {
             return false;
         }
         #[cfg(all(unix, not(target_os = "macos")))]

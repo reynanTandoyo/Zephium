@@ -898,6 +898,8 @@ impl Shell {
             return false;
         }
         self.prune_work_pane();
+        self.prune_glance();
+        self.prune_web_panel();
         self.residency
             .capacity_blocked
             .retain(|id, _| self.items.tab(*id).is_some_and(|tab| !tab.has_view()));
@@ -1682,8 +1684,10 @@ impl Shell {
         // the replacement generation.
         let active = self.windows.focused().and_then(|window| window.active);
         // A mini window shows its page whatever the main window shows.
-        let visible =
-            active == Some(id) || self.work_pane_shows(id) || self.mini_window_of(id).is_some();
+        let visible = active == Some(id)
+            || self.work_pane_shows(id)
+            || self.mini_window_of(id).is_some()
+            || self.overlay_page(id);
         self.retire_crashed_view(id, visible);
         self.items.set_loading(id, false);
         let recent = self

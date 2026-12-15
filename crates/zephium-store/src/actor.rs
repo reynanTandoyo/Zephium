@@ -12,6 +12,8 @@ mod assist_meta;
 mod calendar;
 mod mail;
 // Fork (T-787): device choices per site.
+mod archived_tabs;
+mod reading_list;
 mod site_media_devices;
 mod work_document;
 
@@ -1697,6 +1699,72 @@ impl Store for SqliteStore {
         devices: zephium_core::media_devices::SiteMediaDevices,
     ) -> bool {
         self.ask_set_media_device_site(profile, origin, devices)
+    }
+
+    fn add_archived_tab(
+        &self,
+        profile: ProfileId,
+        space: zephium_core::ids::SpaceId,
+        url: String,
+        title: String,
+        archived_at: i64,
+    ) -> Option<i64> {
+        self.ask_add_archived_tab(profile, space, url, title, archived_at)
+    }
+
+    fn list_archived_tabs(
+        &self,
+        profile: ProfileId,
+        query: String,
+        limit: u16,
+    ) -> Option<Vec<zephium_core::archive::ArchivedTabRecord>> {
+        self.ask_list_archived_tabs(profile, query, limit)
+    }
+
+    fn get_archived_tab(
+        &self,
+        profile: ProfileId,
+        id: i64,
+    ) -> Option<zephium_core::archive::ArchivedTabRecord> {
+        self.ask_get_archived_tab(profile, id)
+    }
+
+    fn remove_archived_tab(&self, profile: ProfileId, id: i64) -> Option<bool> {
+        self.ask_remove_archived_tab(profile, id)
+    }
+
+    fn clear_archived_tabs(&self, profile: ProfileId) -> Option<bool> {
+        self.ask_clear_archived_tabs(profile)
+    }
+
+    fn list_reading_list(
+        &self,
+        profile: ProfileId,
+    ) -> Option<Vec<zephium_core::reading_list::ReadingListItem>> {
+        self.ask_list_reading_list(profile)
+    }
+
+    fn add_reading_list_item(
+        &self,
+        profile: ProfileId,
+        url: String,
+        title: String,
+        added_at: i64,
+    ) -> Option<zephium_core::reading_list::ReadingListItem> {
+        self.ask_add_reading_list_item(profile, url, title, added_at)
+    }
+
+    fn mark_reading_list_item(
+        &self,
+        profile: ProfileId,
+        id: i64,
+        read_at: Option<i64>,
+    ) -> Option<bool> {
+        self.ask_mark_reading_list_item(profile, id, read_at)
+    }
+
+    fn remove_reading_list_item(&self, profile: ProfileId, id: i64) -> Option<bool> {
+        self.ask_remove_reading_list_item(profile, id)
     }
 
     fn popup_sites(

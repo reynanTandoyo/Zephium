@@ -197,7 +197,8 @@ export function tabMenuContext(id: string, mediaOnly = false): TabMenuContext {
   const tabOf = (node: ItemsState["nodes"][number]) =>
     node.kind.type === "tab" ? node.kind.tab_id : null;
   const open = state.nodes
-    .filter((node) => node.section === "today" && node.parent_id === null)
+    // Fork (T-949): the tabs of a group are open tabs too.
+    .filter((node) => node.section === "today")
     .map(tabOf)
     .filter((candidate) => candidate !== null);
   const at = open.indexOf(id);

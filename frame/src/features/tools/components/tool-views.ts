@@ -7,6 +7,7 @@ import {
   HistoryIcon,
   Download01Icon,
   Bookmark02Icon,
+  BookOpen01Icon,
   BubbleChatIcon,
   ComputerActivityIcon,
 } from "@hugeicons/core-free-icons";
@@ -67,5 +68,13 @@ export const tools = {
     empty: m.tool_resources_empty,
     icon: ComputerActivityIcon,
     load: () => import("./previews/ResourcesView.svelte"),
+  },
+  // Fork (T-953): Reading list (save for later).
+  reading_list: {
+    title: m.reading_list_title,
+    description: m.reading_list_empty_help,
+    empty: m.reading_list_empty,
+    icon: BookOpen01Icon,
+    load: () => import("./previews/ReadingListView.svelte"),
   },
 } satisfies Record<ToolKind, unknown>;

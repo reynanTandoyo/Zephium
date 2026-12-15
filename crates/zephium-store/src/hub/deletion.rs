@@ -381,6 +381,10 @@ impl Hub {
         self.purge_profile_sessions(profile);
         // Fork (T-787): so are the profile's device choices.
         self.purge_profile_media_devices(profile);
+        // Fork (T-954): and its archived tabs.
+        self.purge_profile_archived_tabs(profile);
+        // Fork (T-953): and its reading list.
+        self.purge_profile_reading_list(profile);
         let prior_completion = deletion
             .local_unlink_process
             .is_some_and(|generation| generation != self.deletion_process_generation);

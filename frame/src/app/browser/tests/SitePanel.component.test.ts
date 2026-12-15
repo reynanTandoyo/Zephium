@@ -111,14 +111,19 @@ async function shell(over: Parameters<typeof tabFixture>[0] = {}) {
 const before = (a: Element, b: Element) =>
   Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-test("the address field has one control, at its end, and no zoom badge", async () => {
+test("the address field has the site control and the page actions after the text, and no zoom badge", async () => {
   const screen = await shell({ zoom: 125 });
   const field = screen.container.querySelector<HTMLElement>(".address-field")!;
   const input = field.querySelector("input")!;
   const glyph = screen.getByRole("button", { name: "Site information" }).element();
   expect(field.contains(glyph)).toBe(true);
   expect(before(input, glyph)).toBe(true);
-  expect(field.querySelectorAll("button")).toHaveLength(1);
+  // Fork (T-947, T-959): Reader view and Translate join the site control.
+  const buttons = [...field.querySelectorAll("button")];
+  expect(buttons.map((button) => button.getAttribute("aria-label") ?? button.title).sort()).toEqual(
+    ["Reader view", "Site information", "Translate page"].sort(),
+  );
+  for (const button of buttons) expect(before(input, button)).toBe(true);
   await expect.element(screen.getByRole("button", { name: /Page zoom/u })).not.toBeInTheDocument();
 });
 

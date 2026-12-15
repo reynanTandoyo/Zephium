@@ -29,6 +29,8 @@ mod resources;
 mod session;
 mod settings;
 // Fork (T-787): device choices per site.
+mod archived_tabs;
+mod reading_list;
 mod site_media_devices;
 mod time;
 pub(crate) use time::{TimeBatchId, MAX_TIME_BATCH_RECEIPTS};

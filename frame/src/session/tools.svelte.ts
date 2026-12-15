@@ -2,10 +2,20 @@ import { surface as browser } from "$domain/surface";
 import { setPanelExtent } from "./sidebar-mode.svelte";
 import { events } from "$shared/ipc/native-events";
 export type ToolKind =
-  "notes" | "tasks" | "ai" | "time" | "resources" | "history" | "downloads" | "bookmarks";
-let tool = $state<ToolKind | null>(null);
+  | "notes"
+  | "tasks"
+  | "ai"
+  | "time"
+  | "resources"
+  | "history"
+  | "downloads"
+  | "bookmarks"
+  | "reading_list";
+/** Fork (T-957): a pinned site shown natively in the tool column is a tool of its own kind. */
+export type ActiveTool = ToolKind | "web";
+let tool = $state<ActiveTool | null>(null);
 /** The assistant's conversation breathes wider than a list. */
-const extentOf = (kind: ToolKind) => (kind === "ai" ? 372 : 336);
+const extentOf = (kind: ActiveTool) => (kind === "ai" ? 372 : 336);
 /** A tool drawn as a sheet over a mode page (Ask also over Settings), not in the tool column (T-298, T-741). */
 let over = $state(false);
 let queued = $state<ToolKind | null>(null);
@@ -30,7 +40,7 @@ const asksOver = (page: ReturnType<typeof browser.currentPage>) =>
  * Every other tool lies over a mode page too, so opening it never leaves Mail,
  * Calendar or Work (DEC-074). Work's own Tasks panel stays how Tasks opens there.
  */
-const liesOver = (kind: ToolKind, page: ReturnType<typeof browser.currentPage>) =>
+const liesOver = (kind: ActiveTool, page: ReturnType<typeof browser.currentPage>) =>
   kind === "ai"
     ? asksOver(page)
     : browser.isModePage(page) && !(page === "work" && kind === "tasks");
@@ -40,11 +50,16 @@ const liesOver = (kind: ToolKind, page: ReturnType<typeof browser.currentPage>) 
  */
 export function followPage(onSheetPage: boolean) {
   if (tool === null || over === onSheetPage) return;
+  // A pinned site is a native page: it cannot lie over a mode page as a sheet.
+  if (tool === "web" && onSheetPage) {
+    close();
+    return;
+  }
   over = onSheetPage;
   setPanelExtent(onSheetPage ? 0 : extentOf(tool));
 }
 /** Puts a tool where `page` asks for it: a sheet over a mode, else the column panel. */
-function place(kind: ToolKind, page: ReturnType<typeof browser.currentPage>) {
+function place(kind: ActiveTool, page: ReturnType<typeof browser.currentPage>) {
   if (liesOver(kind, page)) {
     queued = null;
     tool = kind;
@@ -56,6 +71,17 @@ function place(kind: ToolKind, page: ReturnType<typeof browser.currentPage>) {
   tool = kind;
   over = false;
   setPanelExtent(extentOf(kind));
+}
+/**
+ * Opens the column for a pinned site. A native page cannot lie over a mode
+ * page or Settings as a sheet, so it opens only beside Browse; `false` says
+ * it did not.
+ */
+export function openWeb(): boolean {
+  landing++;
+  if (browser.currentPage() !== null) return false;
+  place("web", null);
+  return true;
 }
 export function open(kind: ToolKind) {
   landing++;
@@ -91,9 +117,17 @@ async function initialize(owner: number) {
     const kind = payload.slice(5);
     if (
       payload.startsWith("tool.") &&
-      ["notes", "tasks", "ai", "time", "resources", "history", "downloads", "bookmarks"].includes(
-        kind,
-      )
+      [
+        "notes",
+        "tasks",
+        "ai",
+        "time",
+        "resources",
+        "history",
+        "downloads",
+        "bookmarks",
+        "reading_list",
+      ].includes(kind)
     ) {
       // A tool's own shortcut closes it again.
       if (tool === kind && (browser.currentPage() === null || over)) close();

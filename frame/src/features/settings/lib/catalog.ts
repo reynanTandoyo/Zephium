@@ -363,6 +363,12 @@ export const fields = {
     description: m.pref_tabs_automatic_pip_help,
     initial: false,
   },
+  "tabs.mouse-gestures": {
+    section: "tabs",
+    label: m.pref_tabs_mouse_gestures,
+    description: m.pref_tabs_mouse_gestures_help,
+    initial: false,
+  },
   "tabs.external": {
     section: "tabs",
     label: m.tabs_external,
@@ -394,7 +400,9 @@ export const fields = {
       { value: "never", label: m.pref_tabs_archive_option_0 },
       { value: "12h", label: m.pref_tabs_archive_option_1 },
       { value: "1d", label: m.pref_tabs_archive_option_2 },
+      { value: "3d", label: m.pref_tabs_archive_option_3d },
       { value: "7d", label: m.pref_tabs_archive_option_3 },
+      { value: "30d", label: m.pref_tabs_archive_option_30d },
     ],
   },
   "search.provider": {
@@ -438,6 +446,12 @@ export const fields = {
     section: "privacy",
     label: m.pref_privacy_blocking,
     description: m.pref_privacy_blocking_help,
+    initial: true,
+  },
+  "privacy.strip-tracking": {
+    section: "privacy",
+    label: m.privacy_strip_tracking,
+    description: m.privacy_strip_tracking_help,
     initial: true,
   },
   "privacy.camera": {
@@ -495,6 +509,12 @@ export const fields = {
     section: "privacy",
     label: m.pref_privacy_clear,
     description: m.pref_privacy_clear_help,
+    initial: "",
+  },
+  "privacy.clear-on-quit": {
+    section: "privacy",
+    label: m.privacy_clear_on_quit,
+    description: m.privacy_clear_on_quit_help,
     initial: "",
   },
   "privacy.site-data": {

@@ -5,6 +5,7 @@ import {
   Download01Icon,
   HistoryIcon,
   Bookmark02Icon,
+  BookOpen01Icon,
   Note01Icon,
   BubbleChatIcon,
   ComputerActivityIcon,
@@ -25,6 +26,7 @@ const PRESENTATION: Record<ToolKind, { icon: IconSvgElement; label: () => string
   history: { icon: HistoryIcon, label: m.menu_history },
   downloads: { icon: Download01Icon, label: m.menu_downloads },
   bookmarks: { icon: Bookmark02Icon, label: m.tool_bookmarks },
+  reading_list: { icon: BookOpen01Icon, label: m.reading_list_title },
 };
 
 export const toolPresentation = (kind: ToolKind) => PRESENTATION[kind];
@@ -43,4 +45,5 @@ export const RECORD_TOOLS = [
   "history",
   "downloads",
   "bookmarks",
+  "reading_list",
 ] as const satisfies readonly ToolKind[];

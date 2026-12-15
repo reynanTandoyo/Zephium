@@ -695,6 +695,48 @@ pub enum StageMotion {
     Arrive,
 }
 
+/// Fork (T-948, T-957): pages that stand over the window at a rect of their
+/// own, outside the split tree: a Glance preview and a pinned web panel.
+/// Each leaf is rounded and raised above its sibling pages. `scrim` dims the
+/// split pages beneath while a Glance is open; it never takes input.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverlayLeaf {
+    pub item: ItemId,
+    pub rect: Rect,
+}
+
+/// The overlay leaves of one window, applied with its next content layout.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OverlayPlan {
+    pub leaves: Vec<OverlayLeaf>,
+    pub scrim: bool,
+}
+
+/// The most overlay leaves one window shows at once: a Glance and a panel.
+pub const MAX_OVERLAY_LEAVES: usize = 2;
+
+impl OverlayPlan {
+    /// The plan an engine accepts: bounded, finite, and without an item
+    /// twice. Anything else is refused whole rather than trimmed.
+    pub fn admitted(&self) -> bool {
+        self.leaves.len() <= MAX_OVERLAY_LEAVES
+            && self.leaves.iter().enumerate().all(|(index, leaf)| {
+                [leaf.rect.x, leaf.rect.y, leaf.rect.width, leaf.rect.height]
+                    .iter()
+                    .all(|value| value.is_finite())
+                    && leaf.rect.width > 0.0
+                    && leaf.rect.height > 0.0
+                    && self.leaves[..index]
+                        .iter()
+                        .all(|earlier| earlier.item != leaf.item)
+            })
+    }
+
+    pub fn items(&self) -> Vec<ItemId> {
+        self.leaves.iter().map(|leaf| leaf.item).collect()
+    }
+}
+
 /// A tab dragged over a pane's edge, shown before it is dropped: the pane's
 /// page slides aside by `shift` without being resized and the tint marks where
 /// the new pane will stand. Rects are relative to the content region; nothing
@@ -885,6 +927,10 @@ pub trait Engine {
     /// `profile`; an empty sheet removes it. The CSS must come from the
     /// page-assist validator, never from a page or a model directly.
     fn set_page_style(&self, _profile: ProfileId, _site: String, _css: Arc<str>) {}
+    /// Fork (T-950): sets the page programs of a profile's enabled user
+    /// scripts, one per script, replacing the earlier ones; empty removes
+    /// them. Only documents created afterwards run them.
+    fn set_user_scripts(&self, _profile: ProfileId, _programs: Vec<Arc<str>>) {}
     /// Clears or lists the website data of one persistent profile's engine
     /// store. Only trusted Shell admission supplies the partition; a private
     /// partition, another profile's or Work's own store is never reachable
@@ -975,6 +1021,17 @@ pub trait Engine {
         active: Option<ItemId>,
     ) -> NativeDispatch;
     fn set_drop_indicator(&self, window: WindowId, preview: Option<DropPreview>) -> NativeDispatch;
+    /// Fork (T-948, T-957): the pages that stand over `window` outside its
+    /// split tree. Kept by the engine and applied with the window's next
+    /// `set_content`, so the shell calls this just before laying out. A
+    /// platform that cannot stand a page over the others refuses it.
+    fn set_overlays(&self, _window: WindowId, _plan: OverlayPlan) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
+    /// Whether `set_overlays` can stand pages over the window.
+    fn hosts_overlays(&self) -> bool {
+        false
+    }
     /// Whether a window other than the main one can host a page in its own
     /// native window, as a mini window does.
     fn hosts_mini_windows(&self) -> bool {
@@ -1053,6 +1110,10 @@ pub trait Engine {
     fn show_store_button(&self, _id: ItemId, _button: StoreButton) {}
     /// Result arrives as `EngineEvent::Captured`.
     fn capture(&self, id: ItemId) -> NativeDispatch;
+    /// Full-page capture (beyond viewport). Result arrives as `EngineEvent::Captured`.
+    fn capture_full_page(&self, _id: ItemId) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
     /// Result arrives as `EngineEvent::HtmlExtracted`.
     fn extract_html(&self, id: ItemId) -> NativeDispatch;
     /// Saves the page in front through the engine's own Save As: the web
@@ -1113,6 +1174,12 @@ pub trait Engine {
     /// None clears the profile; this never closes an active page.
     fn forget_discarded_state(&self, _profile: ProfileId, _item: Option<ItemId>) {}
     fn print(&self, id: ItemId) -> NativeDispatch;
+    /// Fork (T-958): puts letter labels on the links and buttons in view of
+    /// the page; typing them clicks one, Escape ends it. Browser chrome never
+    /// gets hints.
+    fn link_hints(&self, _id: ItemId) -> NativeDispatch {
+        NativeDispatch::Unsupported
+    }
     /// Opens the page's own inspector. Browser chrome is never inspectable.
     fn open_devtools(&self, _id: ItemId) -> NativeDispatch {
         NativeDispatch::Rejected
@@ -1998,6 +2065,12 @@ pub enum EngineEvent {
     },
     LinkedDownloadStarted {
         id: ItemId,
+    },
+    /// Fork (T-948): the person chose "Open in Glance" on a link in this
+    /// page's own context menu. Only an ordinary web address is carried.
+    GlanceRequested {
+        id: ItemId,
+        url: String,
     },
     NewWindowRequested {
         id: ItemId,

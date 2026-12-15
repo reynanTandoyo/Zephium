@@ -34,6 +34,7 @@ pub const KEYS: &[&str] = &[
     "tabs.new-position",
     "tabs.after-close",
     "tabs.switch-to-open",
+    "tabs.mouse-gestures",
     "tabs.automatic-pip",
     "tabs.startup",
     "tabs.startup-pages",
@@ -72,6 +73,8 @@ pub const KEYS: &[&str] = &[
     "work.favourite-models",
     "zoom.default",
     "privacy.smartscreen",
+    "privacy.strip-tracking",
+    "privacy.clear-on-quit",
     "mail.notifications",
     "assist.keep_attachments",
     "assist.permission_mode",
@@ -128,6 +131,12 @@ pub const KEYS: &[&str] = &[
 /// SmartScreen ships on. Only an explicit persisted false disables the
 /// Windows controller requirement; malformed or missing settings keep it on.
 pub fn smartscreen_required(value: Option<&str>) -> bool {
+    value != Some("false")
+}
+
+/// Fork (T-955): stripping tracking parameters ships on. Only an explicit
+/// persisted false disables it.
+pub fn strip_tracking_enabled(value: Option<&str>) -> bool {
     value != Some("false")
 }
 
@@ -446,7 +455,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
             matches!(value, "new-tab" | "end" | "after-current" | "mini")
         }
         // How long a Today tab may sit unused before it closes into History.
-        "tabs.archive" => matches!(value, "never" | "12h" | "1d" | "7d"),
+        "tabs.archive" => matches!(value, "never" | "12h" | "1d" | "3d" | "7d" | "30d"),
         "tabs.close-button" => matches!(value, "hover" | "always"),
         "tabs.after-close" => matches!(value, "next" | "previous" | "recent"),
         // A new tab in front at launch; everything restored stays in the sidebar.
@@ -547,11 +556,13 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "ui.contrast"
         | "search.history"
         | "tabs.switch-to-open"
+        | "tabs.mouse-gestures"
         | "tabs.automatic-pip"
         | "time.track"
         | "performance.sleep"
         | "updates.auto-check"
         | "privacy.smartscreen"
+        | "privacy.strip-tracking"
         | "mail.notifications"
         | "assist.keep_attachments"
         | "assist.auto_compact"
@@ -616,6 +627,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         }
         // The person's own meeting room (T-729): empty, or an https address.
         "calendar.meeting_url" => value.is_empty() || meeting_room(value).is_some(),
+        // Fork (T-956): per-profile clear-on-quit JSON rules, empty when off.
+        "privacy.clear-on-quit" => crate::clear_on_quit::clear_on_quit_allowed(value),
         // An IANA zone id (shape only; the calendar resolves it and falls back
         // to the machine's zone when it is unknown) or empty for the machine's.
         "calendar.time_zone" | "calendar.secondary_time_zone" => {
@@ -1050,7 +1063,12 @@ mod tests {
         assert!(value_allowed("ui.text-size", "large"));
         assert!(value_allowed("ui.tab-layout", "horizontal"));
         assert!(value_allowed("onboarding", "done"));
-        for key in ["ai.enabled", "work.enabled", "work.screenshots"] {
+        for key in [
+            "ai.enabled",
+            "work.enabled",
+            "work.screenshots",
+            "tabs.mouse-gestures",
+        ] {
             assert!(KEYS.contains(&key));
             assert!(value_allowed(key, "true"));
             assert!(value_allowed(key, "false"));
@@ -1159,10 +1177,10 @@ mod tests {
         ] {
             assert!(KEYS.contains(&key));
         }
-        for value in ["never", "12h", "1d", "7d"] {
+        for value in ["never", "12h", "1d", "3d", "7d", "30d"] {
             assert!(value_allowed("tabs.archive", value));
         }
-        for value in ["", "0", "30d", "12 hours", "Never"] {
+        for value in ["", "0", "2d", "90d", "12 hours", "Never"] {
             assert!(!value_allowed("tabs.archive", value), "{value:?}");
         }
         for value in ["new-tab", "end", "after-current", "mini"] {

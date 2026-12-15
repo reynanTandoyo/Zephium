@@ -4,7 +4,13 @@
   import { taskSession } from "$domain/resources";
   import { surface as browser } from "$domain/surface";
   import { tabs } from "$domain/tabs";
-  import { loadTasks, setTaskPageView, type TaskScope } from "$features/tasks";
+  import {
+    loadTasks,
+    rememberTaskScope,
+    rememberedTaskScope,
+    setTaskPageView,
+    type TaskScope,
+  } from "$features/tasks";
   import LazyView from "$shared/ui/LazyView";
   import Icon from "$shared/ui/Icon";
   import Menu, { type MenuEntry } from "$shared/ui/Menu";
@@ -43,7 +49,7 @@
 
   const SCOPES = ["inbox", "today", "upcoming", "all", "completed"];
   let scope = $derived(
-    SCOPES.includes(props.state.filter) ? (props.state.filter as TaskScope) : "today",
+    SCOPES.includes(props.state.filter) ? (props.state.filter as TaskScope) : rememberedTaskScope(),
   );
 
   const SCOPE_LABEL: Record<TaskScope, () => string> = {
@@ -120,6 +126,7 @@
       triggerClass="task-scope"
       onselect={(id) => {
         if (session.trash) session.showTrash(false);
+        if (SCOPES.includes(id)) rememberTaskScope(id as TaskScope);
         props.edit({ filter: id });
       }}
     >
@@ -141,6 +148,10 @@
         query={props.state.query}
         composing={props.state.composing}
         oncomposed={() => props.edit({ composing: false })}
+        onshowall={() => {
+          rememberTaskScope("all");
+          props.edit({ filter: "all" });
+        }}
       />{/snippet}</LazyView
   >
 </ToolFrame>

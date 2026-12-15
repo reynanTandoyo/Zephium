@@ -1,6 +1,7 @@
 //! Authoritative browser-shell state machine and effect coordination.
 
 mod archive;
+mod archive_ipc;
 mod audio;
 mod blocked;
 mod blocker;
@@ -10,6 +11,7 @@ mod bookmarks;
 mod bootstrap;
 mod browsing_data;
 mod certificates;
+mod clear_on_quit;
 mod effects;
 mod engine_events;
 mod extension_actions;
@@ -30,6 +32,7 @@ mod media;
 mod menu_float;
 mod mini;
 mod network;
+mod reading_list;
 pub use mini::{
     admitted_mini_size, MAX_MINI_WINDOWS, MINI_PAGE_INSET, MINI_TOOLBAR_HEIGHT,
     MINI_WINDOW_MIN_SIZE, MINI_WINDOW_SIZE,
@@ -214,9 +217,14 @@ impl AgentLifecycleOwner {
 }
 
 mod browser_pages;
+mod groups;
 mod kept_sites;
 mod spaces;
 mod work_pane;
+// Fork (T-948, T-957): Glance and web panels, pages over the window.
+mod glance;
+mod overlay_layout;
+mod web_panels;
 
 /// Pages a run may queue for a seat in its page group at once.
 #[cfg(feature = "work-execution")]
@@ -269,6 +277,8 @@ pub struct Shell {
     favicons: FaviconState,
     history: history::HistoryState,
     bookmarks: bookmarks::BookmarkState,
+    archive: archive_ipc::ArchiveState,
+    reading_list: reading_list::ReadingListState,
     extension_data: extension_data::ExtensionDataState,
     history_lists: history_list::HistoryListState,
     sources: page_source::SourceState,
@@ -341,6 +351,7 @@ pub struct Shell {
     browser_page_projected: Option<(WindowId, Option<crate::BrowserPage>)>,
     browser_return_revision: u64,
     browser_after_return: Option<Box<Command>>,
+    pending_screenshot: std::collections::HashMap<ItemId, zephium_ipc::ScreenshotModeView>,
     browser_return_ready: bool,
     /// Set while the window lays out for a return that a queued command is about to change.
     browser_return_hidden: bool,
@@ -349,6 +360,8 @@ pub struct Shell {
     browser_return: Option<browser_pages::PendingBrowserReturn>,
     work_pane: Option<work_pane::WorkPane>,
     work_pane_generation: u32,
+    /// Fork (T-948, T-957): the Glance and the web panel standing over the window.
+    overlay: overlay_layout::OverlayState,
     runtime_restart_required: bool,
     /// Profiles whose browser engine only a restart can trust again.
     restart_profiles: std::collections::HashSet<ProfileId>,
@@ -549,6 +562,16 @@ impl Shell {
             chrome,
             emit,
         } = ports;
+        zephium_core::tracking::set_strip_tracking_enabled(
+            zephium_core::preferences::strip_tracking_enabled(
+                store.app_setting("privacy.strip-tracking").as_deref(),
+            ),
+        );
+        zephium_core::gestures::set_mouse_gestures_enabled(
+            zephium_core::gestures::mouse_gestures_value(
+                store.app_setting("tabs.mouse-gestures").as_deref(),
+            ),
+        );
         Self {
             profiles: Profiles::default(),
             spaces: Spaces::default(),
@@ -560,6 +583,8 @@ impl Shell {
             favicons: FaviconState::default(),
             history: history::HistoryState::default(),
             bookmarks: bookmarks::BookmarkState::default(),
+            archive: archive_ipc::ArchiveState::default(),
+            reading_list: reading_list::ReadingListState::default(),
             extension_data: Default::default(),
             history_lists: history_list::HistoryListState::default(),
             sources: page_source::SourceState::default(),
@@ -613,12 +638,14 @@ impl Shell {
             browser_page_projected: None,
             browser_return_revision: 0,
             browser_after_return: None,
+            pending_screenshot: std::collections::HashMap::new(),
             browser_return_ready: false,
             browser_return_hidden: false,
             chrome_modal: false,
             browser_return: None,
             work_pane: None,
             work_pane_generation: 0,
+            overlay: overlay_layout::OverlayState::default(),
             runtime_restart_required: false,
             restart_profiles: std::collections::HashSet::new(),
             session_set_aside: false,
@@ -1044,6 +1071,7 @@ impl Shell {
             Command::OpenPdf { name, bytes } => {
                 let _ = self.open_pdf_tab(name, bytes);
             }
+            Command::ReaderCover { tab, covered } => self.reader_cover(tab, covered),
             Command::SplitWith { other, axis } => {
                 let _ = self.operation_split(other, axis);
             }
@@ -1230,6 +1258,16 @@ impl Shell {
                 call,
                 done,
             } => self.bookmark_call(expected_profile, *call, done),
+            Command::ArchiveCall {
+                expected_profile,
+                call,
+                done,
+            } => self.archive_call(expected_profile, *call, done),
+            Command::ReadingListCall {
+                expected_profile,
+                call,
+                done,
+            } => self.reading_list_call(expected_profile, *call, done),
             Command::ImportDestination { done } => done.finish(self.import_destination()),
             Command::Import {
                 destination,
@@ -1300,6 +1338,19 @@ impl Shell {
             }
             Command::WorkPaneHide => {
                 let _ = self.operation_work_pane_hide();
+            }
+            Command::GlanceAction { action, generation } => {
+                let _ = self.operation_glance_action(action, generation);
+            }
+            Command::GlanceEscape { tab } => self.escape_glance(tab),
+            Command::WebPanelShow { url, rect } => {
+                let _ = self.operation_web_panel_show(&url, rect);
+            }
+            Command::WebPanelSetRect { rect, generation } => {
+                self.web_panel_set_rect(rect, generation);
+            }
+            Command::WebPanelHide => {
+                let _ = self.operation_web_panel_hide();
             }
             Command::ResourceCall {
                 expected_profile,
@@ -2045,6 +2096,14 @@ impl Shell {
                 terminal_clean = false;
             }
         }
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.run_clear_on_quit_until(storage_deadline);
+        }))
+        .is_err()
+        {
+            crate::diagnostic!("shutdown: clear-on-quit panicked");
+            terminal_clean = false;
+        }
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.persist())).is_err() {
             crate::diagnostic!("shutdown: final session snapshot panicked");
             terminal_clean = false;
@@ -2390,6 +2449,16 @@ impl Shell {
                 profile,
                 reply,
             } => self.on_bookmarks_read(token, profile, reply),
+            StoreReadResult::Archive {
+                token,
+                profile,
+                reply,
+            } => self.on_archive_read(token, profile, reply),
+            StoreReadResult::ReadingList {
+                token,
+                profile,
+                reply,
+            } => self.on_reading_list_read(token, profile, reply),
             StoreReadResult::Imported { token, added } => self.on_import_read(token, added),
             StoreReadResult::Exported { token, text } => self.on_export_read(token, text),
             StoreReadResult::ExtensionData { token, reply } => {

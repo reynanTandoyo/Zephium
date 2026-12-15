@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { Add01Icon, CookieIcon, MinusSignIcon, ZoomInAreaIcon } from "@hugeicons/core-free-icons";
+  import {
+    Add01Icon,
+    CookieIcon,
+    MinusSignIcon,
+    QrCodeIcon,
+    ZoomInAreaIcon,
+  } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import { clearRequest, pageSite } from "$domain/site-data";
   import { commands } from "$shared/ipc/bindings";
@@ -8,6 +14,8 @@
   import IconButton from "$shared/ui/IconButton";
   import type { Component } from "svelte";
   import type { SitePage } from "../lib/address-model";
+  import { qrRequest } from "../lib/qr-request.svelte";
+  import SiteBoost from "./SiteBoost.svelte";
   import SiteMediaDevices from "./SiteMediaDevices.svelte";
   import SitePermissions from "./SitePermissions.svelte";
 
@@ -78,6 +86,22 @@
 
   {#if site && !page.privateWindow && Manager}
     <Manager host={site.host} />
+  {/if}
+
+  {#if site && !page.privateWindow}
+    <SiteBoost {open} zoom={page.zoom} standardZoom={page.standardZoom} />
+  {/if}
+
+  {#if site}
+    <button
+      type="button"
+      class="ui-menu-item row"
+      data-dismiss
+      onclick={() => qrRequest.open(page.url)}
+    >
+      <span class="ui-menu-icon" aria-hidden="true"><Icon icon={QrCodeIcon} size={16} /></span>
+      <span class="label">{m.native_show_qr_code()}</span>
+    </button>
   {/if}
 
   {#if !page.privateWindow}

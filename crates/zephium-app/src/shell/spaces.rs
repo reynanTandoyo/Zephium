@@ -168,10 +168,17 @@ impl Shell {
         if !self.bootstrapped {
             return rejected(OperationReason::NoFocusedWindow);
         }
+        // Fork (T-949): groups also work in a private window, which has no
+        // space scope of its own.
+        let command = match command {
+            SpaceCommand::Group(group) => return self.operation_group(group),
+            command => command,
+        };
         let Some((profile, current)) = self.space_scope() else {
             return rejected(OperationReason::InvalidScope);
         };
         match command {
+            SpaceCommand::Group(_) => unchanged(),
             SpaceCommand::Create { name, look } => self.create_space(profile, &name, look),
             SpaceCommand::Update { id, name, look } => {
                 if !self.owned_space(profile, id) {
@@ -268,7 +275,7 @@ impl Shell {
 
     /// Shows `space` in the focused window. Work stays on its canvas, which
     /// follows the space, and any other browser page steps back to browsing first.
-    fn switch_space(&mut self, space: SpaceId) -> OperationDisposition {
+    pub(super) fn switch_space(&mut self, space: SpaceId) -> OperationDisposition {
         match self.active_browser_page() {
             Some(page) if page.is_mode() => {}
             Some(_) if !self.browser_return_ready => {

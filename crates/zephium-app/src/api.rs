@@ -239,6 +239,18 @@ pub struct TabMetadata {
     pub url: Option<String>,
 }
 
+/// Fork (T-948): what the Glance toolbar asks of the preview.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlanceAction {
+    /// Ends the preview and its page.
+    Close,
+    /// Keeps the previewed page as a tab next to the one it came from and
+    /// brings it to the front.
+    OpenAsTab,
+    /// Keeps it beside the page it came from, as a split.
+    OpenInSplit,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum WorkPaneTarget {
     Tab(ItemId),
@@ -285,6 +297,35 @@ pub enum SpaceCommand {
     },
     /// Moves the tab in front, for the menu bar.
     MoveActive(zephium_core::ids::SpaceId),
+    /// Fork (T-949): tab groups of the focused space's open tabs.
+    Group(GroupCommand),
+}
+
+/// Fork (T-949): what the sidebar and the tab menu do to tab groups. A group
+/// is a named folder of open tabs; its colour and fold are the frame's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GroupCommand {
+    /// Makes a group of these open tabs, where the first stood. One tab is
+    /// "add tab to new group".
+    Create {
+        tabs: Vec<ItemId>,
+        name: String,
+    },
+    Rename {
+        group: ItemId,
+        name: String,
+    },
+    /// Dissolves the group; its tabs stay, in its place.
+    Ungroup(ItemId),
+    /// Closes the group and every tab in it.
+    Close(ItemId),
+    /// Moves a tab into `group` (before `before`, a member), or out of its
+    /// group when `group` is `None` (before `before`, a top-level item).
+    MoveTab {
+        tab: ItemId,
+        group: Option<ItemId>,
+        before: Option<ItemId>,
+    },
 }
 
 /// Something the toolbar of a mini window asks of its page.
@@ -378,6 +419,18 @@ pub enum Command {
         call: Box<zephium_ipc::BookmarkCall>,
         done: BookmarkCompletion,
     },
+    /// Fork (T-954): searchable auto-archived tabs calls.
+    ArchiveCall {
+        expected_profile: ProfileId,
+        call: Box<zephium_ipc::ArchiveCall>,
+        done: ArchiveCompletion,
+    },
+    /// Fork (T-953): reading list calls.
+    ReadingListCall {
+        expected_profile: ProfileId,
+        call: Box<zephium_ipc::ReadingListCall>,
+        done: ReadingListCompletion,
+    },
     /// The document a source tab shows, for the page that renders it.
     PageSource {
         id: ItemId,
@@ -394,6 +447,12 @@ pub enum Command {
     OpenPdf {
         name: String,
         bytes: zephium_core::pdf::PdfBytes,
+    },
+    /// Fork (T-947): Zephium's Reader view opened over (or left) the page of
+    /// the tab in front, whose native view steps out of the layout meanwhile.
+    ReaderCover {
+        tab: ItemId,
+        covered: bool,
     },
     /// What the Back and Forward buttons of a tab can reach, for their menu.
     HistoryList {
@@ -633,6 +692,30 @@ pub enum Command {
     },
     /// Hides the pane; its tab keeps every page state.
     WorkPaneHide,
+    /// Fork (T-948): the Glance toolbar's choice, carrying the generation of
+    /// the Glance it was drawn for.
+    GlanceAction {
+        action: GlanceAction,
+        generation: u32,
+    },
+    /// Fork (T-948): Escape was pressed in a page; it closes the Glance when
+    /// that page is the Glance's.
+    GlanceEscape {
+        tab: ItemId,
+    },
+    /// Fork (T-957): shows a pinned web panel in the tool column. `rect` is
+    /// window-local, as the frame measured the column's slot.
+    WebPanelShow {
+        url: String,
+        rect: Rect,
+    },
+    /// Replaceable geometry fact carrying the generation it measured.
+    WebPanelSetRect {
+        rect: Rect,
+        generation: u32,
+    },
+    /// Closes the panel's page; the pin itself is the frame's to keep.
+    WebPanelHide,
     BrowserChromeRestored {
         revision: u64,
         applied: bool,
@@ -1286,6 +1369,44 @@ impl BookmarkCompletion {
         }
     }
 }
+
+/// Fork (T-954): completion for `Command::ArchiveCall`.
+#[derive(Clone)]
+pub struct ArchiveCompletion(Completion<zephium_ipc::ArchiveResponse>);
+impl ArchiveCompletion {
+    pub fn new(done: impl FnOnce(zephium_ipc::ArchiveResponse) + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Some(Box::new(done)))))
+    }
+    pub fn finish(self, response: zephium_ipc::ArchiveResponse) {
+        let done = self
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        if let Some(done) = done {
+            done(response);
+        }
+    }
+}
+
+/// Fork (T-953): completion for `Command::ReadingListCall`.
+#[derive(Clone)]
+pub struct ReadingListCompletion(Completion<zephium_ipc::ReadingListResponse>);
+impl ReadingListCompletion {
+    pub fn new(done: impl FnOnce(zephium_ipc::ReadingListResponse) + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Some(Box::new(done)))))
+    }
+    pub fn finish(self, response: zephium_ipc::ReadingListResponse) {
+        let done = self
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        if let Some(done) = done {
+            done(response);
+        }
+    }
+}
 /// Fork (T-812, T-815): a PDF kept for the tab whose reader shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PdfDocument {
@@ -1456,6 +1577,18 @@ impl fmt::Debug for ImportCompletion {
 impl fmt::Debug for BookmarkCompletion {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("BookmarkCompletion")
+    }
+}
+
+impl fmt::Debug for ArchiveCompletion {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ArchiveCompletion")
+    }
+}
+
+impl fmt::Debug for ReadingListCompletion {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ReadingListCompletion")
     }
 }
 impl fmt::Debug for BrowsingDataCompletion {

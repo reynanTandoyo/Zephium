@@ -31,6 +31,9 @@ mod content_filter;
 mod find;
 mod leftover_processes;
 pub(crate) mod middle_click;
+// Fork (T-958): mouse gestures from the raw-input sink.
+pub(crate) mod gesture_input;
+pub use gesture_input::{gesture_pointer_moved, record_gesture_button, set_gesture_handler};
 pub use leftover_processes::{
     browser_process_record, generation_report_lines, WindowsLeftoverProcesses,
 };
@@ -43,6 +46,7 @@ mod audio;
 pub use audio::{install_audio_observer, AudioObserver};
 mod automatic_pip;
 mod favicon;
+pub(crate) mod screenshot;
 pub use favicon::{install_favicon_observer, FaviconObserver};
 // Fork (T-812): web PDFs for Zephium's own reader.
 mod pdf_documents;
@@ -64,6 +68,7 @@ pub(crate) mod browse_reader;
 mod cookie_transfer;
 pub(crate) mod extension_navigation;
 pub(crate) mod extensions;
+mod glance_scrim;
 #[cfg(feature = "agentic-browser")]
 pub(crate) mod page_glow;
 mod page_layer;
@@ -567,7 +572,8 @@ impl SecurityPolicy {
         // LaunchingExternalUriScheme. Read the flag here; the navigation
         // stays cancelled.
         let top_request = request.clone();
-        let top = NavigationStartingEventHandler::create(Box::new(move |_, args| {
+        let last_tracking_rewrite = std::cell::RefCell::new(Option::<String>::None);
+        let top = NavigationStartingEventHandler::create(Box::new(move |webview, args| {
             let Some(args) = args else {
                 return Ok(());
             };
@@ -579,11 +585,36 @@ impl SecurityPolicy {
                 // An unreadable flag counts as no gesture.
                 let user_gesture =
                     args.IsUserInitiated(&mut user_gesture).is_ok() && user_gesture.as_bool();
+                let raw_uri = received.ok().and(uri);
                 if let Some((uri, user_gesture)) =
-                    app_links::top_level_app_link(received.ok().and(uri), user_gesture)
+                    app_links::top_level_app_link(raw_uri.clone(), user_gesture)
                 {
                     args.SetCancel(true)?;
                     top_request(&uri, user_gesture, ExternalUriSource::TopDocument);
+                    return Ok(());
+                }
+                // Fork (T-955): strip known tracking parameters on top-level
+                // user navigations once, guarded against rewrite loops.
+                if user_gesture && zephium_core::tracking::is_strip_tracking_enabled() {
+                    if let Some(raw) = raw_uri {
+                        let is_repeat = last_tracking_rewrite
+                            .borrow()
+                            .as_deref()
+                            .is_some_and(|prev| prev == raw);
+                        if is_repeat {
+                            *last_tracking_rewrite.borrow_mut() = None;
+                        } else if let Some((clean, count)) =
+                            zephium_core::tracking::strip_tracking_str(&raw)
+                        {
+                            if let Some(webview) = webview {
+                                args.SetCancel(true)?;
+                                *last_tracking_rewrite.borrow_mut() = Some(clean.clone());
+                                eprintln!("tracking: stripped n={count}");
+                                let clean_wide = windows_core::HSTRING::from(&clean);
+                                let _ = webview.Navigate(&clean_wide);
+                            }
+                        }
+                    }
                 }
             }
             Ok(())
@@ -2258,6 +2289,10 @@ pub fn bridge_caption_keys(controller: &ICoreWebView2Controller) -> windows_core
     unsafe { controller.add_AcceleratorKeyPressed(&handler, &mut token) }
 }
 
+/// Fork (T-948): the command a Glance page reports when Escape is pressed in
+/// it. It is no keymap command; the host routes it to the shell.
+pub const GLANCE_ESCAPE: &str = "glance.escape";
+
 pub fn install_accelerators(
     view: &wry::WebView,
     shortcuts: Arc<std::sync::RwLock<Vec<Shortcut>>>,
@@ -2294,6 +2329,19 @@ pub fn install_accelerators(
                 .is_some_and(|core| fullscreen::exit_core(&core))
         {
             return Ok(());
+        }
+        // Fork (T-948): Escape in a Glance page closes the Glance, as it does
+        // from the Glance toolbar.
+        if key == u32::from(VK_ESCAPE.0) && !ctrl && !shift && !alt {
+            let page = item();
+            if crate::overlay_plan::is_glance_page(page) {
+                unsafe { args.SetHandled(true)? };
+                sink(EngineEvent::ShortcutPressed {
+                    item: page,
+                    command: GLANCE_ESCAPE.to_owned(),
+                });
+                return Ok(());
+            }
         }
         let hit = {
             let shortcuts = shortcuts

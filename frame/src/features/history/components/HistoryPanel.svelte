@@ -7,6 +7,7 @@
   import Icon from "$shared/ui/Icon";
   import * as m from "$shared/i18n/messages";
   import { historySession } from "../lib/history-session.svelte";
+  import ArchivedTabs from "./ArchivedTabs.svelte";
   import ClosedTabs from "./ClosedTabs.svelte";
   import HistoryList from "./HistoryList.svelte";
 
@@ -45,7 +46,7 @@
 </script>
 
 {#if !query.trim()}
-  {#key profile}<ClosedTabs {profile} />{/key}
+  {#key profile}<ClosedTabs {profile} /><ArchivedTabs {profile} />{/key}
 {/if}
 {#if session.error}
   <EmptyState title={m.history_unavailable()} description={m.history_unavailable_help()}>

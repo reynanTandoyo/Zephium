@@ -1,12 +1,16 @@
 #![forbid(unsafe_code)]
 
 pub mod accelerator;
+/// Fork (T-954): auto-archived idle tabs.
+pub mod archive;
 /// Whether a tab is making sound, and whether the person muted it.
 pub mod audio;
 pub mod blocker;
 pub mod bookmarks;
 pub mod browsing_data;
 pub mod certificates;
+/// Fork (T-956): per-profile clear-on-quit configuration and validation.
+pub mod clear_on_quit;
 /// Fork (T-839): the person's own named colours.
 pub mod colours;
 pub mod commands;
@@ -43,6 +47,10 @@ pub mod spaces;
 pub mod split;
 /// Time on the web and focus sessions.
 pub mod time;
+/// Fork (T-955): strip known tracking query parameters from navigations.
+pub mod tracking;
+// Fork (T-958): mouse gestures.
+pub mod gestures;
 pub mod userscripts;
 pub mod webkitgtk;
 pub mod webview2;
@@ -53,6 +61,8 @@ pub mod zoom;
 
 /// Allowlisted application appearance preferences.
 pub mod preferences;
+/// Fork (T-953): reading list (save for later).
+pub mod reading_list;
 /// Fork (T-936): small UI choices remembered across restarts.
 pub mod remembered;
 /// Colour themes and the window ground native derives from them.

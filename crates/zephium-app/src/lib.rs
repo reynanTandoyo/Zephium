@@ -92,10 +92,10 @@ pub use api::AgentLifecycle;
 pub use api::{AppProxyAttachment, AppProxyReport};
 pub use api::{
     BrowserPage, ChromePresentation, ChromePresentationCallback, ChromePresentationDispatch,
-    Command, ContentPolicyStatusQueryOutcome, EmitFn, MiniAction, PagePermissionPromptDecision,
-    PageRequestDecision, PresentationChrome, SharedBlocker, SharedChrome, SharedEngine,
-    SharedStore, ShellTerminalFailure, ShellTerminalFailureCallback, ShutdownOutcome, TabMetadata,
-    WorkPaneTarget,
+    Command, ContentPolicyStatusQueryOutcome, EmitFn, GlanceAction, MiniAction,
+    PagePermissionPromptDecision, PageRequestDecision, PresentationChrome, SharedBlocker,
+    SharedChrome, SharedEngine, SharedStore, ShellTerminalFailure, ShellTerminalFailureCallback,
+    ShutdownOutcome, TabMetadata, WorkPaneTarget,
 };
 pub use lookup::{NoteMatch, TaskMatch};
 pub use media_cover::{MediaCoverFetcher, MediaCoverFetcherAttachment, MediaCoverRequest};
@@ -154,9 +154,10 @@ mod work_synthesis;
 #[cfg(any(feature = "work-execution", feature = "work-runtime"))]
 pub mod work_trace;
 pub use api::{
-    BookmarkCompletion, BrowsingDataCompletion, ExportCompletion, FaviconPageSource, FaviconProbe,
-    FaviconProber, FaviconProberAttachment, HistoryCompletion, HistoryListCompletion,
-    ImportCompletion, ImportDestination, ImportDestinationCompletion, NoteCompletion,
-    NotesAttachment, PageSource, PdfCompletion, PdfDocument, ResourceCompletion, SourceCompletion,
-    SpaceCommand, TabAction, TabCompletion, TimeCompletion, ZoomCompletion,
+    ArchiveCompletion, BookmarkCompletion, BrowsingDataCompletion, ExportCompletion,
+    FaviconPageSource, FaviconProbe, FaviconProber, FaviconProberAttachment, GroupCommand,
+    HistoryCompletion, HistoryListCompletion, ImportCompletion, ImportDestination,
+    ImportDestinationCompletion, NoteCompletion, NotesAttachment, PageSource, PdfCompletion,
+    PdfDocument, ReadingListCompletion, ResourceCompletion, SourceCompletion, SpaceCommand,
+    TabAction, TabCompletion, TimeCompletion, ZoomCompletion,
 };

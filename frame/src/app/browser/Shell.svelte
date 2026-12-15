@@ -13,7 +13,14 @@
   import RenderBoundary from "$shared/ui/RenderBoundary";
   import { loadClearSiteData, loadSettings } from "$features/settings";
   import { EssentialTile } from "$features/essentials";
-  import { AddressField, SiteDetails, SiteHead, findInPage } from "$features/address";
+  import {
+    AddressField,
+    SiteDetails,
+    SiteHead,
+    findInPage,
+    loadPageQrDialog,
+    qrRequest,
+  } from "$features/address";
   import { SidebarPagePermission } from "$features/permissions";
   import { Dock } from "$features/dock";
   import { DownloadPulse, DownloadStatus } from "$features/downloads";
@@ -23,6 +30,9 @@
   import { EssentialsRail } from "$features/essentials";
   import { chooseFromButtonMenu, ExtensionsSection, PinnedExtensions } from "$features/extensions";
   import { loadWebExtensionManager, StoreInstallRail } from "$features/webext";
+  import { createScreenshotStore, loadScreenshotOverlay } from "$features/screenshot";
+  import { events as screenshotNativeEvents } from "$shared/ipc/native-events";
+  import type { ScreenshotModeView } from "$shared/ipc/bindings";
   import { sidebarTree } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
   import { TabList, loadTabMenu } from "$features/tabs";
@@ -42,14 +52,22 @@
   import { events } from "$shared/ipc/native-events";
   import { handleNativeSection } from "$features/settings";
   import * as m from "$shared/i18n/messages";
-  import { surface as browserPage } from "$domain/surface";
+  import { chromeModalSettled, surface as browserPage } from "$domain/surface";
   import { loadToolSlot } from "$features/tools";
+  // Fork (T-948, T-957): a pinned site in the tool column, and the Glance toolbar.
+  import { loadWebPanelSlot } from "$features/web-panels";
+  import { webPanels } from "$domain/web-panels";
+  import * as webPanel from "$session/web-panel.svelte";
+  import { loadGlanceBar } from "$features/glance";
+  import { layout } from "$domain/layout";
   import * as toolHost from "$session/tools.svelte";
   import * as notices from "$session/notice.svelte";
   import { SettingsNavigation } from "$features/settings";
   import { loadLibraryPage } from "$features/library";
   import { loadHistoryPage } from "$features/history";
   import { loadSourcePage } from "$features/source";
+  import { loadReaderView, openReader, readerState } from "$features/reader";
+  import { loadTranslateBar, translateActiveTab, translateState } from "$features/translate";
   import { bookmarkReveal } from "$features/bookmarks";
   import { loadTasksPage } from "$features/tasks";
   import { loadAssistPage } from "$features/assist";
@@ -358,9 +376,14 @@
   // Loaded when a command first asks to clear a site's data, then kept: the
   // dialog closes itself, and a native modal must never be removed while open.
   let ClearSiteData = $state.raw<Component | null>(null);
+  let PageQrDialog = $state.raw<Component | null>(null);
   $effect(() => {
     if (clearRequest.pending() && !untrack(() => ClearSiteData))
       void loadClearSiteData().then((module) => (ClearSiteData = module.default));
+  });
+  $effect(() => {
+    if (qrRequest.current() && !untrack(() => PageQrDialog))
+      void loadPageQrDialog().then((module) => (PageQrDialog = module.default));
   });
 
   // Open Location (⌘L, Alt+D) in a full-window mode has no address field to
@@ -374,6 +397,40 @@
   }
 
   let handledCommand = 0;
+  const screenshot = createScreenshotStore();
+
+  $effect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void screenshotNativeEvents.screenshot
+      .listen((event) => {
+        if (!active) return;
+        screenshot.onCaptured(event.payload);
+        if (event.payload.error) {
+          notices.show(m.screenshot_capture_failed());
+        }
+      })
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  });
+
+  function requestScreenshot(mode: ScreenshotModeView) {
+    screenshot.beginCapture(mode);
+    const id =
+      mode === "full"
+        ? "page.screenshot.full"
+        : mode === "region"
+          ? "page.screenshot.region"
+          : "page.screenshot.visible";
+    // The chooser held the page off the screen; capture once it is back.
+    void chromeModalSettled().then(() => commands.runCommand(id));
+  }
   $effect(() => {
     const command = ui.uiCommand();
     if (command.seq === 0 || command.seq === handledCommand) return;
@@ -383,6 +440,11 @@
       if (command.id === "url.focus" && inMode) void returnForAddress().catch(() => {});
       if (command.id === "tab.copyLink") void tabs.copyMenuTargetLink().then(linkCopied);
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
+      if (command.id === "page.qr") qrRequest.open(tabs.activeTab()?.url);
+      if (command.id === "page.reader") void openReader(tabs.activeId());
+      if (command.id === "page.translate")
+        void translateActiveTab(tabs.activeId(), tabs.activeTab()?.url ?? null);
+      if (command.id === "page.screenshot") screenshot.openChooser();
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
       // The PDF reader finds in its own text (T-814).
@@ -579,6 +641,8 @@
                 <!-- A mode floats its page over the whole window, sidebar included. -->
                 {#if !inMode}<SidebarPagePermission />{/if}
                 <HidingBar />
+                {#if translateState.view(tabs.activeId())}{#await loadTranslateBar() then { default: TranslateBar }}<TranslateBar
+                    />{/await}{/if}
                 {#if splitting}<div class="flex shrink-0 items-center gap-1 px-3 py-1">
                     <p class="flex-1 text-[12px] text-accent" aria-live="polite">
                       {m.choose_split()}
@@ -670,17 +734,31 @@
               </p>{/if}
           {/snippet}
         </Dock>{/if}{/snippet}{#snippet settingsNavigation()}<SettingsNavigation
-      />{/snippet}{#snippet toolPanel(kind)}<LazyView
-        loader={loadToolSlot}
-        loadingLabel={m.surface_loading()}
-        failureLabel={m.surface_render_failed()}
-        retryLabel={m.surface_retry()}
-        >{#snippet children(View)}<View
-            tool={kind}
-            profile={tabs.profile()?.id ?? "unbound"}
-            onclose={toolHost.close}
-          />{/snippet}</LazyView
-      >{/snippet}</Sidebar
+      />{/snippet}{#snippet toolPanel(kind)}{#if kind === "web"}<LazyView
+          loader={loadWebPanelSlot}
+          loadingLabel={m.surface_loading()}
+          failureLabel={m.surface_render_failed()}
+          retryLabel={m.surface_retry()}
+          >{#snippet children(View)}<View
+              url={webPanel.activeUrl() ?? ""}
+              profile={tabs.profile()?.id ?? "unbound"}
+              onclose={webPanel.close}
+              onunpin={(url: string) => {
+                webPanels.unpin(tabs.profile()?.id ?? "unbound", url);
+                webPanel.close();
+              }}
+            />{/snippet}</LazyView
+        >{:else}<LazyView
+          loader={loadToolSlot}
+          loadingLabel={m.surface_loading()}
+          failureLabel={m.surface_render_failed()}
+          retryLabel={m.surface_retry()}
+          >{#snippet children(View)}<View
+              tool={kind}
+              profile={tabs.profile()?.id ?? "unbound"}
+              onclose={toolHost.close}
+            />{/snippet}</LazyView
+        >{/if}{/snippet}</Sidebar
   >
   <div class="stage-column">
     {#if browserPage.navigationFailed()}<div class="navigation-error" role="alert">
@@ -724,6 +802,18 @@
               retryLabel={m.surface_retry()}
               >{#snippet children(View)}<View tab={failedTab} {failure} />{/snippet}</LazyView
             >{/if}
+        </div>
+      </main>
+    {:else if readerState.isOpenFor(tabs.activeId()) && browserPage.currentPage() === null}
+      <!-- Fork (T-947): Zephium-owned reader view in the same content pane. -->
+      <main class="min-w-0 flex-1 ps-2">
+        <div class="content-pane h-full w-full overflow-hidden">
+          <LazyView
+            loader={loadReaderView}
+            loadingLabel={m.surface_loading()}
+            failureLabel={m.surface_render_failed()}
+            retryLabel={m.surface_retry()}>{#snippet children(View)}<View />{/snippet}</LazyView
+          >
         </div>
       </main>
     {:else if pdfCovered(tabs.activeTab())}
@@ -919,7 +1009,19 @@
     <AskSheet />
   </div>
 </div>
+{#if layout.glance()}{#await loadGlanceBar() then { default: GlanceBar }}<GlanceBar />{/await}{/if}
 {#if ClearSiteData}<ClearSiteData />{/if}
+{#if PageQrDialog}<PageQrDialog />{/if}
+{#if screenshot.phase() !== "idle"}
+  {#await loadScreenshotOverlay() then { default: ScreenshotOverlay }}
+    <ScreenshotOverlay
+      store={screenshot}
+      onCapture={requestScreenshot}
+      onSave={(pngDataUrl) => commands.saveScreenshot(pngDataUrl)}
+      onNotice={(msg) => notices.show(msg)}
+    />
+  {/await}
+{/if}
 {#if tabs.tabMenuRequest()}
   {#await loadTabMenu() then { default: TabMenu }}
     <TabMenu />

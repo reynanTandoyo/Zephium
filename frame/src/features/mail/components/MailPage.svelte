@@ -100,10 +100,12 @@
   // profile there is nothing to key a kept store by, so the page owns its own.
   // Mail's settings live in Settings > Mail, reached from the profile menu
   // (T-335, T-526); this page shows the mail itself or the account setup.
+  const activeProfile = $derived(profile ?? tabs.profile()?.id ?? null);
   const profileId = untrack(() => profile ?? tabs.profile()?.id ?? null);
   const store = profileId === null ? new MailStore() : keptMailStore(profileId);
   let searchField = $state<HTMLInputElement | undefined>();
   let list = $state<ReturnType<typeof MessageList> | undefined>();
+  let reading = $state<ReturnType<typeof ReadingPane> | undefined>();
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   // The search filter (T-746): a button inside the right end of the search
   // bar and the panel it opens under the bar.
@@ -327,15 +329,16 @@
     store.view = "mail";
   }
 
-  function openThread(thread: MailThread) {
-    const row = thread.latest;
+  function openThread(thread: MailThread, selectedRow?: MailRow) {
+    const row = selectedRow ?? thread.latest;
     // A draft opens to be written on, saved again or sent (T-743).
     if (store.isDrafts(row.account, row.folder)) {
       void store.resumeDraft(row);
       return;
     }
-    void store.openRow(row);
+    if (store.open?.row.key !== row.key) void store.openRow(row);
     store.closeCompose();
+    if (selectedRow) reading?.scrollToMessage(row.key);
   }
 
   /** Opens the neighbour of the open conversation, or the first one. */
@@ -502,10 +505,11 @@
 
   /** Adds a task to the Tasks inbox named after one message (T-713). */
   async function createTask(target: MailRow) {
-    if (!profile) return;
+    const idProfile = activeProfile;
+    if (!idProfile) return;
     const title = (target.message.subject || m.mail_no_subject()).trim();
     const { taskSession } = await import("$domain/resources");
-    const id = await taskSession(profile, "mail")
+    const id = await taskSession(idProfile, "mail")
       .create({ title, inbox: true })
       .catch(() => null);
     flashNotice(id ? m.mail_task_added({ title }) : m.mail_task_failed());
@@ -1099,7 +1103,7 @@
             onmenu={menuAction}
             onsavesearch={(anchor) => (searchAsk = { anchor, error: "" })}
             aiRows={aiUsable}
-            taskRows={Boolean(profile)}
+            taskRows={Boolean(activeProfile)}
           />
         {/if}
         {#if searchAsk}
@@ -1376,7 +1380,7 @@
             onpopout={() => void popOutCompose()}
           />
         {:else}
-          <ReadingPane {store} onpopout={() => void popOutMessage()} />
+          <ReadingPane {store} bind:this={reading} onpopout={() => void popOutMessage()} />
         {/if}
       </div>
     </div>

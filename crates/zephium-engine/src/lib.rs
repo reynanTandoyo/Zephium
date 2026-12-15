@@ -33,10 +33,12 @@ mod layout_queue;
 mod motion_curve;
 mod navigation_epoch;
 mod network;
+mod overlay_plan;
 #[cfg(any(target_os = "windows", test))]
 mod replay_witness;
 #[cfg(any(target_os = "windows", test))]
 mod reputation;
+pub mod screenshot;
 #[cfg(target_os = "windows")]
 pub use reputation::{
     configure as configure_windows_reputation_checking,
@@ -48,6 +50,8 @@ pub use reputation::{
 pub mod page_reader;
 #[cfg(all(target_os = "macos", feature = "blocker-bench"))]
 pub use platform::macos::qa_capture::capture_window_png;
+// Fork (T-959): in-place page translation scripts.
+pub mod page_translate;
 mod pane_geometry;
 mod platform;
 // Fork (T-837): Zephium's own CPU, memory and GPU use.
@@ -57,9 +61,15 @@ pub use platform::windows::{
     bridge_caption_keys, forget_window_caption_offset, record_middle_click,
     set_window_caption_offset, watch_middle_clicks,
 };
+// Fork (T-958): mouse gestures from the desktop's raw-input sink.
+#[cfg(target_os = "windows")]
+pub use platform::windows::{gesture_pointer_moved, record_gesture_button, set_gesture_handler};
 // Fork (T-812): where the PDF observer's facts go.
 #[cfg(target_os = "windows")]
 pub use platform::windows::set_pdf_diagnostics;
+// Fork (T-948): what a Glance page reports when Escape is pressed in it.
+#[cfg(target_os = "windows")]
+pub use platform::windows::GLANCE_ESCAPE;
 #[cfg(all(feature = "agentic-browser", any(target_os = "windows", test)))]
 mod work_site_session;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -622,8 +632,9 @@ use zephium_core::ids::{ItemId, ProfileId, WindowId};
 use zephium_core::permissions::{PagePermissionRequestId, PagePermissionRequestSettlement};
 use zephium_core::ports::engine::{
     ContentScope, DiscardProbeId, Engine, EngineEvent, HistoryRequestId, NativeDispatch,
-    NavigationPresentationId, NavigationRequestId, Partition, ProfileDataErasureOutcome, Shortcut,
-    StageMotion, UserContent, UserContentGeneration, ZoomRequestId,
+    NavigationPresentationId, NavigationRequestId, OverlayPlan, Partition,
+    ProfileDataErasureOutcome, Shortcut, StageMotion, UserContent, UserContentGeneration,
+    ZoomRequestId,
 };
 use zephium_core::runtime_security::RuntimeSecurityAdvisories;
 use zephium_core::split::Pane;
@@ -1219,6 +1230,7 @@ impl RetirementGate {
             | event @ EngineEvent::NativeTabOpened { id, .. }
             | event @ EngineEvent::LinkedDownloadStarted { id }
             | event @ EngineEvent::NewWindowRequested { id, .. }
+            | event @ EngineEvent::GlanceRequested { id, .. }
             | event @ EngineEvent::DownloadRequested { id, .. }
             | event @ EngineEvent::Captured { id, .. }
             | event @ EngineEvent::HtmlExtracted { id, .. }
@@ -1408,6 +1420,7 @@ fn dispatch_layout_turn(
                         update.region,
                         update.active,
                         hint,
+                        update.overlays,
                     );
                     #[cfg(any(target_os = "macos", target_os = "windows"))]
                     if let Some(id) = update.focus.filter(|_| applied) {
@@ -1754,6 +1767,8 @@ struct PendingLayout {
     tab_preview: TabPreviewSlot,
     /// A page that takes the keyboard once this layout has placed it.
     focus: Option<ItemId>,
+    /// Fork (T-948, T-957): pages standing over the window outside `tree`.
+    overlays: OverlayPlan,
 }
 
 /// Install on the main thread at startup. macOS and Windows attach child
@@ -1999,6 +2014,31 @@ impl WebviewEngine {
         {
             let _ = (tab, epoch);
             done(Err(page_reader::PageReadFailure::Unavailable));
+        }
+    }
+
+    /// Runs one closed page-translation step on `tab`'s committed document
+    /// (fork T-959). `expect` binds it to the document a collect answered
+    /// for. `done` runs once on the main thread with the hostile raw answer,
+    /// or is dropped unrun when the engine is gone.
+    pub fn page_translate(
+        &self,
+        tab: ItemId,
+        expect: Option<u64>,
+        op: page_translate::PageTranslateOp,
+        done: impl FnOnce(
+                Result<page_translate::PageTranslateAnswer, page_translate::PageTranslateFailure>,
+            ) + Send
+            + 'static,
+    ) {
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        let _ = self.run(move || {
+            host::try_with(move |host| host.page_translate(tab, expect, op, Box::new(done)));
+        });
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            let _ = (tab, expect, op);
+            done(Err(page_translate::PageTranslateFailure::Unavailable));
         }
     }
 
@@ -2626,6 +2666,15 @@ impl Engine for WebviewEngine {
         let _ = self.run(move || {
             let _ = host::try_with(move |host| host.set_page_style(profile, site, css));
         });
+    }
+    // Fork (T-950): per-site user scripts; Windows only for now.
+    fn set_user_scripts(&self, profile: ProfileId, programs: Vec<Arc<str>>) {
+        #[cfg(target_os = "windows")]
+        let _ = self.run(move || {
+            let _ = host::try_with(move |host| host.set_user_scripts(profile, programs));
+        });
+        #[cfg(not(target_os = "windows"))]
+        let _ = (profile, programs);
     }
     fn browsing_data_call(
         &self,
@@ -3346,12 +3395,16 @@ impl Engine for WebviewEngine {
     ) -> NativeDispatch {
         // Hiding content is cleanup and remains available. Any operation that
         // could show views must prove every leaf is a currently active item.
-        let visible_ids = if region.is_some() {
+        let mut visible_ids = if region.is_some() {
             tree.as_ref().map(Pane::tabs).unwrap_or_default()
         } else {
             Vec::new()
         };
         let active = active.filter(|id| visible_ids.contains(id));
+        // Fork (T-948, T-957): overlay pages are shown whatever the region,
+        // so they too must be live items.
+        let overlays = overlay_plan::get(window);
+        visible_ids.extend(overlays.items());
         let (item_tokens, already_terminal) = {
             let retirement = lock_retirement_gate(&self.retirement);
             (
@@ -3378,6 +3431,7 @@ impl Engine for WebviewEngine {
             item_tokens,
             tab_preview: self.tab_preview.clone(),
             focus: None,
+            overlays,
         };
         match self
             .layout_updates
@@ -3421,6 +3475,23 @@ impl Engine for WebviewEngine {
         cfg!(any(target_os = "macos", target_os = "windows"))
     }
 
+    fn hosts_overlays(&self) -> bool {
+        cfg!(target_os = "windows")
+    }
+
+    fn set_overlays(&self, window: WindowId, plan: OverlayPlan) -> NativeDispatch {
+        if !self.hosts_overlays() {
+            return NativeDispatch::Unsupported;
+        }
+        // Kept here and applied by the layout the shell asks for next, so a
+        // plan and its tree always land in one native pass.
+        if overlay_plan::set(window, plan) {
+            NativeDispatch::Scheduled
+        } else {
+            NativeDispatch::Rejected
+        }
+    }
+
     fn focus_page(&self, id: ItemId) -> NativeDispatch {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
@@ -3462,6 +3533,7 @@ impl Engine for WebviewEngine {
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .remove(&window);
             self.layout_updates.forget(window);
+            overlay_plan::forget(window);
             NativeDispatch::from_scheduled(self.run(move || {
                 // Refused only once the host is sealed or gone, when every
                 // native window and page is being torn down with it.
@@ -3655,8 +3727,28 @@ impl Engine for WebviewEngine {
         self.run_for_active_item(id, move |h| h.find(id, request))
     }
 
-    fn capture(&self, _id: ItemId) -> NativeDispatch {
-        NativeDispatch::Unsupported
+    fn capture(&self, id: ItemId) -> NativeDispatch {
+        #[cfg(target_os = "windows")]
+        {
+            self.run_for_active_item(id, move |h| h.capture(id))
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = id;
+            NativeDispatch::Unsupported
+        }
+    }
+
+    fn capture_full_page(&self, id: ItemId) -> NativeDispatch {
+        #[cfg(target_os = "windows")]
+        {
+            self.run_for_active_item(id, move |h| h.capture_full_page(id))
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = id;
+            NativeDispatch::Unsupported
+        }
     }
 
     fn show_store_button(&self, id: ItemId, button: zephium_core::ports::engine::StoreButton) {
@@ -3866,6 +3958,11 @@ impl Engine for WebviewEngine {
 
     fn open_devtools(&self, id: ItemId) -> NativeDispatch {
         self.run_for_active_item(id, move |h| h.open_devtools(id))
+    }
+
+    // Fork (T-958): link hints on the page.
+    fn link_hints(&self, id: ItemId) -> NativeDispatch {
+        self.run_for_active_item(id, move |h| h.link_hints(id))
     }
 
     fn open_external_app(&self, url: &str) -> NativeDispatch {
@@ -4232,6 +4329,7 @@ mod tests {
             item_tokens: Vec::new(),
             tab_preview: preview.clone(),
             focus: None,
+            overlays: OverlayPlan::default(),
         };
         let shown = || Some(Rect::new(0., 0., 800., 600.));
         let focus_page = |updates: &layout_queue::LatestLayouts<PendingLayout>| {
@@ -4280,6 +4378,7 @@ mod tests {
             item_tokens: Vec::new(),
             tab_preview: preview.clone(),
             focus: None,
+            overlays: OverlayPlan::default(),
         };
         let outgoing = ItemId::from(1);
         let incoming = ItemId::from(2);
@@ -4800,7 +4899,15 @@ mod tests {
             ),
             NativeDispatch::Rejected
         );
-        assert_eq!(engine.capture(id), NativeDispatch::Unsupported);
+        // Fork (T-951): Windows captures the visible page, so erasure refuses it.
+        assert_eq!(
+            engine.capture(id),
+            if cfg!(target_os = "windows") {
+                NativeDispatch::Rejected
+            } else {
+                NativeDispatch::Unsupported
+            }
+        );
         assert_eq!(engine.extract_html(id), NativeDispatch::Rejected);
         assert_eq!(engine.discover_favicon(id), NativeDispatch::Rejected);
         assert_eq!(

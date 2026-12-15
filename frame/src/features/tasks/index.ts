@@ -10,4 +10,8 @@ export const loadTasksPage = () => import("./components/TasksPage.svelte");
 export const loadCapture = () => import("./lib/capture");
 export type { TaskScope } from "./lib/task-sections";
 
-export { setPageView as setTaskPageView } from "./lib/page-view.svelte";
+export {
+  rememberTaskScope,
+  rememberedTaskScope,
+  setPageView as setTaskPageView,
+} from "./lib/page-view.svelte";

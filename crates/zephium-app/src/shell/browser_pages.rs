@@ -107,12 +107,8 @@ impl Shell {
         }
         let existing = [SpaceSection::Pinned, SpaceSection::Today]
             .into_iter()
-            .flat_map(|section| {
-                self.items
-                    .roots(Placement::Space { space, section })
-                    .iter()
-                    .copied()
-            })
+            // Fork (T-949): a page inside a tab group is still its tab.
+            .flat_map(|section| self.items.today_order(Placement::Space { space, section }))
             .find(|id| {
                 self.items.tab(*id).is_some_and(|tab| {
                     tab.content == zephium_core::item::TabContent::BrowserOwned(page)
@@ -229,13 +225,10 @@ impl Shell {
                             [SpaceSection::Today, SpaceSection::Pinned]
                                 .into_iter()
                                 .flat_map(|section| {
-                                    self.items
-                                        .roots(Placement::Space {
-                                            space: window.space,
-                                            section,
-                                        })
-                                        .iter()
-                                        .copied()
+                                    self.items.today_order(Placement::Space {
+                                        space: window.space,
+                                        section,
+                                    })
                                 })
                                 .find(|id| {
                                     self.items.tab(*id).is_some_and(|tab| {

@@ -320,6 +320,10 @@ pub(crate) struct FakeEngine {
     calls: Mutex<Vec<String>>,
     chrome_raises: Mutex<Vec<ChromeRaise>>,
     menu_floats: Mutex<Vec<(WindowId, Vec<Rect>)>>,
+    /// Fork (T-948, T-957): the overlay plans handed over, and an engine
+    /// that cannot stand pages over the others (macOS).
+    overlay_plans: Mutex<Vec<(WindowId, zephium_core::ports::engine::OverlayPlan)>>,
+    overlays_unsupported: std::sync::atomic::AtomicBool,
     proxies: Mutex<Vec<Option<String>>>,
     previews: Mutex<Vec<Option<zephium_core::ports::engine::DropPreview>>>,
     extension_browser_surfaces: Mutex<Vec<ExtensionBrowserSurface>>,
@@ -958,6 +962,19 @@ impl Engine for FakeEngine {
     fn hosts_mini_windows(&self) -> bool {
         self.hosts_mini_windows
             .load(std::sync::atomic::Ordering::Acquire)
+    }
+    fn hosts_overlays(&self) -> bool {
+        !self
+            .overlays_unsupported
+            .load(std::sync::atomic::Ordering::Acquire)
+    }
+    fn set_overlays(
+        &self,
+        window: WindowId,
+        plan: zephium_core::ports::engine::OverlayPlan,
+    ) -> NativeDispatch {
+        self.overlay_plans.lock().unwrap().push((window, plan));
+        NativeDispatch::Scheduled
     }
     fn release_window(&self, window: WindowId) -> NativeDispatch {
         self.log(format!("release@{window}"));
@@ -2448,6 +2465,7 @@ fn apply_projection(view: &mut ItemsState, p: Projection) {
         Projection::PanelOwner(_) | Projection::TabSwitcher { .. } => {}
         Projection::UiCommand(_) => {}
         Projection::FindResult(_) => {}
+        Projection::ScreenshotCaptured(_) => {}
         Projection::Search(_) => {}
         Projection::Layout(_) => {}
         Projection::HostFullscreen(_) => {}
@@ -2836,6 +2854,9 @@ mod time;
 mod view_lifecycle;
 mod window_layout;
 mod work_pane;
+// Fork (T-948, T-957).
+mod glance;
+mod web_panels;
 mod zoom;
 
 mod blocker_sites;
@@ -2854,3 +2875,7 @@ mod extension_page_marks;
 // Fork (T-796): closing a popout opened as a tab returns to its opener.
 #[cfg(target_os = "windows")]
 mod extension_popouts;
+// Fork (T-955, T-956): tracking parameter stripping and clear-on-quit.
+mod privacy_fork;
+// Fork (T-949): tab groups.
+mod tab_groups;
