@@ -713,3 +713,7 @@
 {"time":"2026-12-15T01:35:11+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-190","event":"created","detail":"approved"}
 {"time":"2026-12-15T01:35:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-023","event":"created","detail":"draft"}
 {"time":"2026-12-15T01:35:24+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-185","event":"changed","detail":"section Observation"}
+{"time":"2026-12-15T01:35:59+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-024","event":"created","detail":"draft"}
+{"time":"2026-12-15T02:12:29+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-191","event":"created","detail":"approved"}
+{"time":"2026-12-15T02:12:31+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-192","event":"created","detail":"approved"}
+{"time":"2026-12-15T02:13:44+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-185","event":"changed","detail":"section Observation"}
