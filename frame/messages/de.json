@@ -607,6 +607,8 @@
   "pref_performance_after": "Inaktive Tabs schlafen legen nach",
   "pref_performance_after_help": "Deine neuesten Tabs bleiben bereit. Tabs mit Medienwiedergabe oder ungespeicherten Eingaben schlafen nie.",
   "pref_performance_after_help_windows": "Deine neuesten Tabs bleiben bereit. Tabs mit Medienwiedergabe oder aktiver Kamera bzw. aktivem Mikrofon schlafen nie. Tabs mit ungespeicherten Eingaben werden eingefroren statt neu geladen, sodass die Eingaben erhalten bleiben.",
+  "tab_sleep_now": "Tab schlafen legen",
+  "tab_selection_sleep": "Ausgewählte Tabs schlafen legen",
   "pref_performance_after_option_0": "5 Minuten",
   "pref_performance_after_option_1": "15 Minuten",
   "pref_performance_after_option_2": "30 Minuten",

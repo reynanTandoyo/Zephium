@@ -607,6 +607,8 @@
   "pref_performance_after": "Colocar abas inativas em repouso após",
   "pref_performance_after_help": "Suas abas mais recentes continuam prontas. Abas que reproduzem mídia ou têm entradas não salvas nunca entram em repouso.",
   "pref_performance_after_help_windows": "Suas abas mais recentes continuam prontas. Abas que reproduzem mídia ou usam a câmera ou o microfone nunca entram em repouso. Abas com entradas não salvas são congeladas em vez de recarregadas, então as mantêm.",
+  "tab_sleep_now": "Colocar aba em repouso",
+  "tab_selection_sleep": "Colocar abas selecionadas em repouso",
   "pref_performance_after_option_0": "5 minutos",
   "pref_performance_after_option_1": "15 minutos",
   "pref_performance_after_option_2": "30 minutos",

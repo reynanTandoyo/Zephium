@@ -607,6 +607,8 @@
   "pref_performance_after": "Etkin olmayan sekmeleri şu süreden sonra uyut",
   "pref_performance_after_help": "En son sekmeleriniz hazır kalır. Medya oynatan veya kaydedilmemiş girişi olan sekmeler hiçbir zaman uyumaz.",
   "pref_performance_after_help_windows": "En son sekmeleriniz hazır kalır. Medya oynatan veya kamera ya da mikrofon kullanan sekmeler hiçbir zaman uyumaz. Kaydedilmemiş girişi olan sekmeler yeniden yüklenmek yerine dondurulur, böylece giriş korunur.",
+  "tab_sleep_now": "Sekmeyi uyut",
+  "tab_selection_sleep": "Seçili sekmeleri uyut",
   "pref_performance_after_option_0": "5 dakika",
   "pref_performance_after_option_1": "15 dakika",
   "pref_performance_after_option_2": "30 dakika",

@@ -607,6 +607,8 @@
   "pref_performance_after": "Mettre en veille les onglets inactifs après",
   "pref_performance_after_help": "Vos onglets les plus récents restent prêts. Les onglets qui lisent un média ou contiennent une saisie non enregistrée ne passent jamais en veille.",
   "pref_performance_after_help_windows": "Vos onglets les plus récents restent prêts. Les onglets qui lisent un média ou utilisent la caméra ou le micro ne passent jamais en veille. Les onglets contenant une saisie non enregistrée sont figés au lieu d'être rechargés, et la conservent.",
+  "tab_sleep_now": "Mettre l’onglet en veille",
+  "tab_selection_sleep": "Mettre les onglets sélectionnés en veille",
   "pref_performance_after_option_0": "5 minutes",
   "pref_performance_after_option_1": "15 minutes",
   "pref_performance_after_option_2": "30 minutes",
