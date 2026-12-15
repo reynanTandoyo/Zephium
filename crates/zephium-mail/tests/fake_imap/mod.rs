@@ -469,7 +469,10 @@ async fn serve(
                 s.silent_on.is_some_and(|v| v == verb)
                     || (s.silent_search
                         && verb == "UID"
-                        && rest.to_ascii_uppercase().contains(" SEARCH ")),
+                        && rest.to_ascii_uppercase().contains(" SEARCH ")
+                        // A UID-range lookup (list paging, T-972) is cheap even
+                        // on a server whose text search is slow.
+                        && !rest.to_ascii_uppercase().contains(" SEARCH UID ")),
                 s.refuse_verb.is_some_and(|v| v == verb),
             )
         };
@@ -810,6 +813,20 @@ async fn serve(
                             .filter(|m| match criteria.as_str() {
                                 "ALL" => true,
                                 "UNSEEN" => !m.flags.iter().any(|x| x == "\\Seen"),
+                                // T-972: list paging asks which UIDs of a range exist.
+                                c if c.starts_with("UID ") => {
+                                    let range = c["UID ".len()..].trim();
+                                    let (low, high) = range.split_once(':').map_or_else(
+                                        || {
+                                            let n = range.parse().unwrap_or(0);
+                                            (n, n)
+                                        },
+                                        |(a, b)| {
+                                            (a.parse().unwrap_or(1), b.parse().unwrap_or(u32::MAX))
+                                        },
+                                    );
+                                    (low.min(high)..=low.max(high)).contains(&m.uid)
+                                }
                                 c if c.starts_with("DRAFT ") => {
                                     m.flags.iter().any(|x| x == "\\Draft")
                                         && String::from_utf8_lossy(&m.raw)

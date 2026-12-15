@@ -1238,7 +1238,9 @@ fn server_searches(rig: &Rig) -> usize {
     rig.server
         .log()
         .iter()
-        .filter(|line| line.starts_with("UID SEARCH"))
+        // Text searches only: list paging's UID-range lookups (T-972) are
+        // not the person's search.
+        .filter(|line| line.starts_with("UID SEARCH") && !line.starts_with("UID SEARCH UID "))
         .count()
 }
 
