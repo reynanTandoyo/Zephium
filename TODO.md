@@ -18196,6 +18196,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: reynan could not see or unblock the images of an Outlet46 newsletter. Zephium fetches mail images only over https, and the Load images button shows only when at least one https image exists (ReadingPane canLoadImages, sanitize.ts writeImage, remote_images.rs check_url). Options: try the https form of http images (as Chrome does), and/or explain in the notice why they cannot load
 - note (2026-12-15, reynan-claude): added
 
+### T-982 · Calendar: Outlook holiday calendar shows extra '(No title)' events next to the real holidays (e.g. 6 Jan 01:00-01:00 next to Heilige Drei Koenige)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug
+- why: fork.sqlite holds 18 untitled events; in the Outlook 'Feiertage in Deutschland' calendar they are stored exception copies (RECURRENCE-ID ...T000000Z, DTSTART in UTC, empty SUMMARY) of the yearly holiday series. Zephium shows each as its own timed event (UTC midnight = 01:00) instead of folding it into the series with the series title and all-day date. Read-only calendar, so it cannot be deleted. Check the Outlook/Graph calendar sync and the occurrence expansion
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
