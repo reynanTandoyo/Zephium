@@ -492,6 +492,7 @@
           <button
             type="button"
             class="chip"
+            data-past={event.end <= now || undefined}
             data-selected={selected === event.id || undefined}
             data-movable={canMove(event) || undefined}
             data-dragging={bannerMoving?.id === event.id || undefined}
@@ -672,6 +673,7 @@
                 type="button"
                 class="event"
                 data-kind={event.occurrence.kind ?? undefined}
+                data-past={event.end <= now || undefined}
                 data-selected={selected === event.id || undefined}
                 data-dragging={dragged || undefined}
                 data-movable={canMove(event) || undefined}
@@ -956,6 +958,12 @@
     text-align: start;
     cursor: pointer;
     touch-action: none;
+  }
+
+  /* Fork (T-977): an event that has ended fades, as in Google Calendar. */
+  .event[data-past]:not([data-selected], [data-dragging]),
+  .chip[data-past]:not([data-selected], [data-dragging]) {
+    opacity: 0.6;
   }
 
   .event[data-movable] {
