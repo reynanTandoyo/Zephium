@@ -18,6 +18,10 @@ pub(super) use glance_menu::add_open_in_glance;
 mod windows_save;
 #[cfg(target_os = "windows")]
 pub(super) use windows_save::ResourceSave;
+#[cfg(target_os = "windows")]
+mod page_menu_windows;
+#[cfg(target_os = "windows")]
+pub(super) use page_menu_windows::add_page_items;
 
 impl EngineHost {
     #[cfg(target_os = "windows")]
