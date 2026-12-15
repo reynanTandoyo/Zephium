@@ -18225,6 +18225,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: reynan compared Chrome's page menu with Zephium's (Back, Refresh, extensions, Inspect) and asked to add nice ones. Add, grouped with separators and shortcuts like Chrome: Forward; Save as... (page.save, Ctrl+S); Print... (page.print, Ctrl+P); Open in reading mode (page.reader); Translate page (page.translate); Take screenshot (page.screenshot); Create QR code for this page (page.qr); View page source (page.html, Ctrl+U); keep extension items and Inspect last. Left out on purpose: Cast, Google Lens, Send to your device (no Google services/sync). Owner: engine WebView2 ContextMenuRequested (crates/zephium-engine/src/host/page_open.rs, construction.rs); macOS menu too
 - note (2026-12-15, reynan-claude): added
 
+### T-986 · Download booster: Zephium's own multi-connection downloads (like IDM, built in)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature
+- why: reynan wants IDM-like fast downloads for every user without IDM installed; copying AB Download Manager was rejected (Kotlin/JVM, separate app). Native Rust in the existing downloads owner (crates/zephium-engine/src/host/downloads, Downloads panel): take over a started download with the page's cookies; split the file into parallel HTTP Range parts; pause/resume that survives restart and dropped connections, automatic retries; optional speed limit and 'download later'; fall back to the normal download when the server refuses ranges or needs POST/one-time links; one diagnostics line per outcome (no URLs). No video grabbing. Probe first (LES-019): ranged parallel fetch of a large public file vs WebView2 speed. Both Windows and macOS
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
