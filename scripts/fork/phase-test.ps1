@@ -1,6 +1,6 @@
 # Fork-owned (phase test_cmd). Runs only the checks for what the branch changed
 # against the target branch (DEC-068): changed crates get fmt, clippy and
-# cargo test; changed frame modules get `frame check` plus the component tests
+# cargo test; changed frame modules get `frame check` plus the unit and component tests
 # of those modules and of the modules that import them. Every step runs, every
 # failure is listed at the end, and the exit code is 1 if any step failed.
 # A step that already passed on the same inputs is skipped (DEC-068 rule 3):
@@ -80,11 +80,16 @@ foreach ($module in @($modules)) {
   }
 }
 $componentDirs = New-Object System.Collections.Generic.SortedSet[string]
+$unitDirs = New-Object System.Collections.Generic.SortedSet[string]
 foreach ($module in (@($modules) + @($importers))) {
   $dir = "frame/src/$module"
-  if ((Test-Path $dir -PathType Container) -and
-      (Get-ChildItem $dir -Recurse -File -Filter *.component.test.ts | Select-Object -First 1)) {
+  if (-not (Test-Path $dir -PathType Container)) { continue }
+  $tests = @(Get-ChildItem $dir -Recurse -File -Filter *.test.ts)
+  if ($tests | Where-Object { $_.Name -like '*.component.test.ts' } | Select-Object -First 1) {
     [void]$componentDirs.Add("src/$module")
+  }
+  if ($tests | Where-Object { $_.Name -notlike '*.component.test.ts' } | Select-Object -First 1) {
+    [void]$unitDirs.Add("src/$module")
   }
 }
 
@@ -102,6 +107,9 @@ if ($crates.Contains("zephium-desktop")) {
   Add-Step "bindings-drift" "git diff --exit-code -- frame/src/shared/ipc/bindings.ts frame/src/shared/ipc/work-constants.ts"
 }
 if ($frameChanged) { Add-Step "frame-check" "pnpm --dir frame run check" }
+if ($unitDirs.Count -gt 0) {
+  Add-Step "frame-unit" ("pnpm --dir frame exec vitest run --project unit " + ($unitDirs -join " "))
+}
 if ($componentDirs.Count -gt 0) {
   Add-Step "frame-component" ("pnpm --dir frame exec vitest run --project component " + ($componentDirs -join " "))
 }
