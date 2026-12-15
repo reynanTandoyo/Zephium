@@ -18173,6 +18173,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): PLAN: ExtensionActions.svelte: render rows only for extensions not pinned; keep the keyboard-shortcut path working for pinned ones (find the pinned sidebar button via data-pinned-extension instead of the hidden row; enabled check from the action). ManageExtensions ('Extensions >') stays as is for pin/unpin/manage; right-click on a pinned sidebar icon keeps Unpin. Upstream file: minimal edit, update the fork-change finding. Tests: component test hides pinned rows and the shortcut still invokes a pinned extension.
 - note (2026-12-15, reynan-claude): done — Site menu lists only unpinned extensions (DEC-099); shortcut falls back to pinned icon. ExtensionsSection tests pass. Live: site menu shows Manage extensions, no Bitwarden/NordVPN rows.
 
+### T-979 · Pinned side-panel rows show the site's own icon instead of a grey dot
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug
+- why: In the Tools menu a pinned side panel whose icon is not cached shows a grey dot; reynan asked what those rows are
+- note (2026-12-15, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
