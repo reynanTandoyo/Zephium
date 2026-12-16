@@ -8,6 +8,7 @@ pub const SRC_BOOTSTRAP_CSS: &str = include_str!("../../frame/src/styles/axes/bo
 pub const PANEL_HTML: &str = include_str!("../../frame/panel.html");
 pub const MINI_HTML: &str = include_str!("../../frame/mini.html");
 pub const MAIL_WINDOW_HTML: &str = include_str!("../../frame/mail-window.html");
+pub const FLOAT_HTML: &str = include_str!("../../frame/float.html");
 pub const INDEX_HTML: &str = include_str!("../../frame/browser.html");
 pub const ONBOARDING_HTML: &str = include_str!("../../frame/onboarding.html");
 pub const SRC_APP_APP_SVELTE: &str = include_str!("../../frame/src/app/browser/BrowserApp.svelte");

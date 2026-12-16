@@ -10636,6 +10636,7 @@ mod tests {
             crate::frame_sources::PANEL_HTML,
             crate::frame_sources::MINI_HTML,
             crate::frame_sources::MAIL_WINDOW_HTML,
+            crate::frame_sources::FLOAT_HTML,
             crate::frame_sources::ONBOARDING_HTML,
         ] {
             assert!(
@@ -10648,6 +10649,7 @@ mod tests {
             include_str!("../../frame/src/styles/panel.css"),
             include_str!("../../frame/src/styles/mini.css"),
             include_str!("../../frame/src/styles/mail-window.css"),
+            include_str!("../../frame/src/styles/float.css"),
         ] {
             assert!(css.starts_with("@import \"./axes/bootstrap.css\";"));
         }
