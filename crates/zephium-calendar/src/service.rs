@@ -751,11 +751,19 @@ impl CalendarService {
                 let expansion =
                     recur::expand_within(event, from, to, MAX_OCCURRENCES_PER_EVENT, &mut walk);
                 truncated |= expansion.truncated;
+                // A folded override can come after the series' own dates in
+                // the expansion, so pick by time, not by position.
                 let next = expansion
                     .occurrences
                     .iter()
-                    .find(|occurrence| occurrence.start.to_utc() >= now);
-                let chosen = next.or_else(|| expansion.occurrences.last());
+                    .filter(|occurrence| occurrence.start.to_utc() >= now)
+                    .min_by_key(|occurrence| occurrence.start.to_utc());
+                let chosen = next.or_else(|| {
+                    expansion
+                        .occurrences
+                        .iter()
+                        .max_by_key(|occurrence| occurrence.start.to_utc())
+                });
                 let Some(occurrence) = chosen else {
                     continue;
                 };

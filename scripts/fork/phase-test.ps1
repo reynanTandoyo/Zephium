@@ -98,8 +98,12 @@ $steps = [System.Collections.Generic.List[object]]::new()
 function Add-Step([string]$name, [string]$command) { $steps.Add([pscustomobject]@{ Name = $name; Command = $command }) }
 
 if ($rustChanged) { Add-Step "fmt" "cargo fmt --all -- --check" }
+# CI runs clippy on the whole workspace, so a crate is linted with the features
+# other workspace members turn on for it; without them shared code looks unused.
+$workspaceFeatures = @{ "zephium-engine" = "agentic-browser" }
 foreach ($crate in $crates) {
-  Add-Step "clippy:$crate" "cargo clippy -p $crate --all-targets --locked -- -D warnings"
+  $features = if ($workspaceFeatures.ContainsKey($crate)) { " --features $($workspaceFeatures[$crate])" } else { "" }
+  Add-Step "clippy:$crate" "cargo clippy -p $crate$features --all-targets --locked -- -D warnings"
   Add-Step "test:$crate" "cargo test -p $crate --locked"
 }
 if ($crates.Contains("zephium-desktop")) {

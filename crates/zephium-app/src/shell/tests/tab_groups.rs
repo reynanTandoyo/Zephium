@@ -456,6 +456,9 @@ fn the_tabs_of_a_group_are_open_tabs_for_the_window() {
 
 fn split_pair(shell: &mut Shell, screen: &Screen) -> [ItemId; 4] {
     let [first, second, third, fourth] = four(shell, screen);
+    // Only pages can share a split; a blank new tab cannot.
+    navigate_and_commit(shell, second, "example.com");
+    navigate_and_commit(shell, third, "github.com");
     shell.handle(Command::Activate(second));
     shell.handle(Command::SplitWith {
         other: third,

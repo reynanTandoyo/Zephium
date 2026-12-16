@@ -26,11 +26,15 @@ afterEach(() => tabs.dispose());
 
 type Tab = ReturnType<typeof tabFixture>;
 
+let seeded = 0;
+
 /** Seeds the open tabs with `active` in front (the first tab when not given). */
-async function seed(tabList: Tab[], active = tabList[0].id) {
+async function seed(tabList: Tab[], active = tabList[0]!.id) {
   await tabs.init();
+  // A newer revision each time: the store ignores a projection it has seen.
+  seeded += 1;
   emitNativeEvent("itemsChanged", {
-    projection_revision: revision(1),
+    projection_revision: revision(seeded),
     profile: { id: "p", name: "Personal", kind: "default" },
     spaces: [spaceFixture("home", "Home")],
     active_space_id: "home",

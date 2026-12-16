@@ -393,7 +393,9 @@ test("with Reader and Translate showing, the host gets the whole free width", as
 test("a page without Reader/Translate keeps the centring padding", async () => {
   const blank = await pageWithout({ url: null });
   const input = blank.container.querySelector<HTMLInputElement>("[data-zephium-address]")!;
-  expect(getComputedStyle(input).paddingLeft).toBe("20px");
+  // A blank tab starts out editing its address; at rest it centres again.
+  input.blur();
+  await expect.poll(() => getComputedStyle(input).paddingLeft).toBe("20px");
 });
 
 // DEC-022: the field's box stays put when Reader and Translate appear.
@@ -402,7 +404,15 @@ test("the field keeps its box when Reader/Translate appear", async () => {
     const rect = element.getBoundingClientRect();
     return [rect.x, rect.y, rect.width, rect.height];
   };
-  const blank = await pageWithout({ url: null });
+  const { screen: blank, input } = await field({ plainTrailing: true });
+  emitNativeEvent("tabChanged", {
+    ...tabs.activeTab()!,
+    projection_revision: stamp(),
+    url: null,
+  });
+  await expect.poll(() => input.value).toBe("");
+  input.blur();
+  await expect.poll(() => getComputedStyle(input).paddingLeft).toBe("20px");
   const before = box(blank.container.querySelector(".address-field")!);
 
   emitNativeEvent("tabChanged", {

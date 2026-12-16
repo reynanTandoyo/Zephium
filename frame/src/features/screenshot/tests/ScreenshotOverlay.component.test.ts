@@ -95,9 +95,11 @@ describe("ScreenshotOverlay", () => {
       expect(btn.textContent?.trim()).toBe("");
     }
 
-    const undoBtn = screen.getByRole("button", { name: "Undo", exact: true })
+    const undoBtn = screen
+      .getByRole("button", { name: "Undo", exact: true })
       .element() as HTMLButtonElement;
-    const redoBtn = screen.getByRole("button", { name: "Redo", exact: true })
+    const redoBtn = screen
+      .getByRole("button", { name: "Redo", exact: true })
       .element() as HTMLButtonElement;
     expect(undoBtn.disabled).toBe(true);
     expect(redoBtn.disabled).toBe(true);
@@ -156,13 +158,15 @@ describe("ScreenshotOverlay", () => {
       }),
     );
 
-    const input = screen.getByPlaceholder("Type annotation text, Enter to place");
+    const input = screen.getByPlaceholder("Type annotation and press Enter");
     await input.fill("Hi");
     input.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 
-    const undoBtn = screen.getByRole("button", { name: "Undo", exact: true })
+    const undoBtn = screen
+      .getByRole("button", { name: "Undo", exact: true })
       .element() as HTMLButtonElement;
-    const redoBtn = screen.getByRole("button", { name: "Redo", exact: true })
+    const redoBtn = screen
+      .getByRole("button", { name: "Redo", exact: true })
       .element() as HTMLButtonElement;
 
     await vi.waitFor(() => {

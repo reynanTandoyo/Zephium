@@ -2,11 +2,11 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 
-const native = vi.hoisted(() => ({ chromeModal: vi.fn(async () => {}) }));
-vi.mock("$shared/ipc/bindings", async () => {
-  const { mockBindings } = await import("$shared/testing/bindings");
-  return mockBindings({ chromeModal: native.chromeModal });
+const modal = vi.hoisted(() => {
+  const release = vi.fn();
+  return { release, hold: vi.fn(() => release) };
 });
+vi.mock("$domain/surface", () => ({ holdChromeModal: modal.hold }));
 
 import PageQrDialog from "../components/PageQrDialog.svelte";
 import { qrRequest } from "../lib/qr-request.svelte";
@@ -33,11 +33,14 @@ test("renders SVG QR code and host for an https page and ignores internal pages"
 test("the page leaves the screen while the QR popover is open", async () => {
   await render(PageQrDialog);
 
+  modal.hold.mockClear();
+  modal.release.mockClear();
   expect(qrRequest.open("https://example.com/hello")).toBe(true);
-  await expect.poll(() => native.chromeModal.mock.calls.at(-1)?.[0]).toBe(true);
+  await expect.poll(() => modal.hold.mock.calls.length).toBe(1);
+  expect(modal.release).not.toHaveBeenCalled();
 
   qrRequest.close();
-  await expect.poll(() => native.chromeModal.mock.calls.at(-1)?.[0]).toBe(false);
+  await expect.poll(() => modal.release.mock.calls.length).toBe(1);
 });
 
 test("the close button sits inside the card, also with a long title", async () => {

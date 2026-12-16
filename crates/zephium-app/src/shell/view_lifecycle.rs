@@ -1189,7 +1189,9 @@ impl Shell {
     fn frozen_asleep(&self, id: ItemId, warm: &Warmth) -> bool {
         self.residency.freeze_shows_asleep
             && self.residency.sleeping
-            && !warm.warm.contains(&id)
+            // Fork (T-983): a tab put to sleep from its menu shows asleep
+            // even while it is still one of the warm recent tabs.
+            && (!warm.warm.contains(&id) || self.residency.sleep_now.contains(&id))
             && !self.residency.suspend_refused.contains(&id)
             && (self.residency.dormant_sent.contains(&id)
                 || self.residency.discard_probes.contains_key(&id))
