@@ -83,6 +83,7 @@ mod edge_reach;
 mod external_links;
 #[cfg(feature = "work-product")]
 mod favicon_probe;
+mod float_card;
 mod focus_alerts;
 mod reading_list_commands;
 mod screenshot;
@@ -2977,6 +2978,13 @@ enum CallerPolicy {
     MainOrMail,
     /// The main window, the launcher or a mail window: opening a link in a tab.
     BothOrMail,
+    /// The float card window (T-1114); the command acts on that window alone.
+    // T-1118 adds the commands that use these two and removes the allow.
+    #[cfg_attr(not(test), allow(dead_code))]
+    Float,
+    /// The main window or the float card window: the card's own commands.
+    #[cfg_attr(not(test), allow(dead_code))]
+    MainOrFloat,
 }
 
 // `WebviewWindow` is injected from Tauri's invoke message (and omitted by
@@ -2998,6 +3006,8 @@ fn caller_allowed(policy: CallerPolicy, label: &str) -> bool {
             matches!(label, MAIN_LABEL | overlay::PANEL_LABEL)
                 || mail_window::window_of(label).is_some()
         }
+        CallerPolicy::Float => label == float_card::FLOAT_LABEL,
+        CallerPolicy::MainOrFloat => matches!(label, MAIN_LABEL | float_card::FLOAT_LABEL),
     }
 }
 
@@ -12240,6 +12250,42 @@ mod tests {
         ] {
             assert!(!super::caller_allowed(MainOrMail, forged), "{forged}");
             assert!(!super::caller_allowed(MailWindow, forged), "{forged}");
+        }
+    }
+
+    #[test]
+    fn the_float_window_reaches_its_own_commands_and_nothing_else() {
+        use super::CallerPolicy::{
+            AnyChrome, Both, BothOrMail, Float, MailWindow, Main, MainOrFloat, MainOrMail, Mini,
+            Panel,
+        };
+        let float = super::float_card::FLOAT_LABEL;
+        assert_eq!(float, "float");
+        assert!(super::caller_allowed(Float, float));
+        assert!(super::caller_allowed(MainOrFloat, float));
+        for policy in [
+            Main, Panel, Both, Mini, AnyChrome, MailWindow, MainOrMail, BothOrMail,
+        ] {
+            assert!(!super::caller_allowed(policy, float), "{policy:?}");
+        }
+
+        assert!(super::caller_allowed(MainOrFloat, "main"));
+        assert!(!super::caller_allowed(Float, "main"));
+        for label in ["panel", "mini-1", "mailwin-1", "content", ""] {
+            assert!(!super::caller_allowed(Float, label), "{label}");
+            assert!(!super::caller_allowed(MainOrFloat, label), "{label}");
+        }
+        for forged in [
+            "Float",
+            "FLOAT",
+            "float ",
+            " float",
+            "float-1",
+            "floa",
+            "mainfloat",
+        ] {
+            assert!(!super::caller_allowed(Float, forged), "{forged}");
+            assert!(!super::caller_allowed(MainOrFloat, forged), "{forged}");
         }
     }
 
