@@ -186,7 +186,10 @@ function Test-UnchangedSincePass($step) {
     if ($outside.Count -gt 0) { continue }
     $touched = Get-Modules $since
     if (@($touched | Where-Object { $_ -match '^shared/(ipc|i18n)$' }).Count -gt 0) { continue }
-    $affected = @($touched) + @(Get-Importers $touched)
+    # Test files only affect their own module; code also affects its importers.
+    $code = @($since | Where-Object { $_ -notmatch '/tests/' })
+    $users = if ($code.Count -gt 0) { Get-Importers (Get-Modules $code) } else { @() }
+    $affected = @($touched) + @($users)
     if ($affected -notcontains $dir) { return $sha }
   }
   return $null
