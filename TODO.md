@@ -20795,11 +20795,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): added
 
 ### T-1101 · Messages: translate the remaining English screenshot texts in the 12 other languages
-- status: open
+- status: dropped
 - owner: —
 - priority: P3 · difficulty: 1
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): Found in batch 25 TEST: de/ja/fr etc. still carry English for screenshot_title, screenshot_visible, screenshot_region, screenshot_full, screenshot_capturing, screenshot_text_placeholder, screenshot_copied, screenshot_copy_failed, screenshot_saved, screenshot_save_failed, screenshot_capture_failed (and a few tool names per language). Files: frame/messages/*.json (12 non-English). Keep keys; translate values only; run pnpm --dir frame run i18n.
+- note (2026-12-16, reynan-claude): dropped — Merged into T-1109 (screenshot messages, all 13 languages)
 
 ### T-1102 · Frame tests: fix component failures already present on main (ViewsAndMenusSweep, Settings unhandled rejections, flaky SemanticMedia)
 - status: open
@@ -20813,19 +20814,202 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-1103 · Page right-click menu: shortcuts of Zephium's items show a tab arrow glued to the name ('Save Page As...⇥Ctrl+S') instead of right-aligned like Refresh Ctrl+R
 - status: open
 - owner: —
-- priority: P2 · difficulty: 2
+- priority: P1 · difficulty: 1 · type: bug · area: engine
+- milestone: T-1106
+- why: reynan 2026-12-16: 'ctrl S, ctrl shift X are part of the name?'. page_menu.rs windows_label joins label and shortcut with SHORTCUT_SEPARATOR '\t'; WebView2 custom items (ICoreWebView2Environment9::CreateContextMenuItem(label, icon, kind)) have no shortcut column and ShortcutKeyDescription is read-only, so the tab is drawn as a glyph glued to the name. Only WebView2's own items (Back, Refresh, Inspect) can show a right-aligned shortcut.
+- summary: On Windows, Zephium's own page right-click items show just their name (Save Page As..., Print..., Screenshot...), without the shortcut glued to it; macOS keeps its native shortcuts.
+- files: crates/zephium-engine/src/host/page_menu.rs,crates/zephium-engine/src/host/page_open/page_menu_windows.rs
+- steps:
+  1. page_menu.rs: Windows labels carry no shortcut: SHORTCUT_SEPARATOR becomes None for Windows (or windows_label ignores the accelerator), keeping the && escaping of ampersands; add a doc comment naming the WebView2 limit.
+  2. Leave the macOS path (keyEquivalent) unchanged.
+  3. Update the tests: windows_label("Save & Go", Some("Ctrl+S")) == "Save && Go"; no label contains a tab.
+  4. Keep one diagnostics line per outcome unchanged (no URLs).
+- accept: Windows page menu items read 'Save Page As...', 'Print...', 'Screenshot' etc. with no tab glyph or shortcut text; engine tests, clippy and fmt pass; checked live in T-1113.
+- verify: cargo test -p zephium-engine --locked page_menu; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-16, reynan-claude): added
 
 ### T-1104 · QR card opened from the page right-click menu blanks the page and hides the address field and tab list (Site information keeps them)
 - status: open
 - owner: —
-- priority: P2 · difficulty: 2
+- priority: P1 · difficulty: 2 · type: bug · area: frame
+- milestone: T-1106
+- why: reynan 2026-12-16: 'right click -> show QR code, just make the website vanishes and why is the QR code at top left?'. Shell.svelte page.qr calls qrRequest.open(), which shows PageQrDialog: a showModal dialog that calls holdChromeModal() (the native page leaves the screen) and sits in the top-left corner (no margin:auto).
+- summary: Show QR Code from the page right-click menu opens the QR inside the Site information card in the sidebar, so the page stays visible; only when there is no sidebar does a centred card appear.
+- depends: T-1105,T-1112
+- files: frame/src/app/browser/Shell.svelte,frame/src/features/sidebar/components/UtilityTray.svelte,frame/src/features/address/lib/qr-request.svelte.ts,frame/src/features/address/components/SiteDetailsBody.svelte,frame/src/features/address/components/PageQrDialog.svelte,frame/src/app/browser/tests/SitePanel.component.test.ts,frame/src/features/address/tests/PageQrDialog.component.test.ts
+- read: frame/src/features/address/components/PageQrDialog.svelte,frame/src/domain/surface/chrome-modal.ts,docs/fork-ui-rules.md
+- steps:
+  1. qr-request: add a view request, e.g. qrRequest.openInline(url) that SiteDetailsBody watches to start in the inline QR view (from T-1105).
+  2. UtilityTray: expose a way to open it from outside (prop or small store) without moving anything else (DEC-022).
+  3. Shell.svelte page.qr: when the address field with its UtilityTray is shown (not a mode page, sidebar not hidden), open the tray and show the inline QR view; otherwise fall back to PageQrDialog.
+  4. PageQrDialog fallback: centred (margin: auto; inset: 0) instead of top-left.
+  5. Tests: page.qr with the sidebar shown opens the tray with the QR svg inside and calls no chromeModal(true); with no address field it opens the dialog centred.
+- accept: Right-click > Show QR Code keeps the page and sidebar visible and shows the QR in the Site information card; the fallback card is centred; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/SitePanel.component.test.ts src/features/address/tests/PageQrDialog.component.test.ts src/features/address/tests/SiteDetails.component.test.ts src/features/sidebar; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
 - note (2026-12-16, reynan-claude): added
+- note (2026-12-16, reynan-claude): Uses PageQrCard.svelte, which T-1105 creates.
 
 ### T-1105 · Site information card: 'Show QR Code' closes the card but no QR card opens
 - status: open
 - owner: —
-- priority: P1 · difficulty: 2
+- priority: P1 · difficulty: 2 · type: bug · area: frame
+- milestone: T-1106
+- why: Live 2026-12-16 (ef0bc3d9): Site information > Show QR Code closes the card (data-dismiss) and no QR card appears. reynan wants the QR card to keep the page visible; the Site information card already sits in the sidebar beside the page, so the QR is shown there instead of in a full-window dialog that hides the page.
+- summary: Site information > Show QR Code shows the QR code right inside the Site information card, with a Back button, and the web page stays visible.
+- files: frame/src/features/address/components/SiteDetailsBody.svelte,frame/src/features/address/components/PageQrCard.svelte,frame/src/features/address/components/PageQrDialog.svelte,frame/src/features/address/tests/SiteDetails.component.test.ts,frame/src/features/address/tests/PageQrDialog.component.test.ts
+- read: frame/src/features/address/lib/qr-request.svelte.ts,frame/src/shared/lib/qr/index.ts,frame/src/features/sidebar/components/UtilityTray.svelte,frame/src/app/browser/Shell.svelte,docs/fork-ui-rules.md
+- steps:
+  1. First reproduce in SiteDetails.component.test.ts (click Show QR Code with PageQrDialog mounted) and note in the task why nothing opened today.
+  2. Extract the card body of PageQrDialog (title, QR svg, link text, Copy link) into PageQrCard.svelte (props: url, onclose); PageQrDialog renders PageQrCard inside its dialog.
+  3. SiteDetailsBody: Show QR Code no longer has data-dismiss; it switches the card body to an inline QR view (PageQrCard for page.url with a Back button that returns to the normal Site information body). The card keeps its width; the height change is the only change (DEC-022: container stays, only the inside changes).
+  4. No holdChromeModal for the inline view: the page stays on screen.
+  5. Tests: clicking Show QR Code shows the QR svg and Copy link inside the Site information card, the card stays open, Back returns to the normal body; PageQrDialog tests still pass with the extracted card.
+- accept: Site information > Show QR Code shows the QR inside the card beside the visible page; Back returns; Copy link works; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/SiteDetails.component.test.ts src/features/address/tests/PageQrDialog.component.test.ts src/app/browser/tests/SitePanel.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1106 · Screenshot editor tools, one-step screenshot, page-menu labels and QR card (reynan's review of batch 25)
+- status: open
+- owner: —
+- priority: P1 · type: milestone
+- goal: The screenshot editor names every tool on hover and offers real choices (arrow style, shape, pen, thickness, highlighter width and strength, working text); Screenshot from the page menu or Ctrl+Shift+X starts selecting at once; Zephium's page-menu items show no shortcut glued to their names on Windows; the QR card keeps the page visible and is not stuck in a corner; Site information > Show QR Code opens it.
+- why: reynan's review 2026-12-16 of build ef0bc3d9: 'the tools are shit' (no hover names, arrow and rectangle have no styles, T does nothing, highlighter has no width/intensity), 'right click -> screen shot -> then I need to click a button again?', 'ctrl S, ctrl shift X are part of the name?', 'show QR code just makes the website vanish and the QR code is at top left'.
+- summary: Fix everything reynan disliked in the batch-25 live review of the screenshot editor, the page right-click menu and the QR card.
+- note (2026-12-16, reynan-claude): added
+
+### T-1107 · Tooltips show above the screenshot editor and other full-window layers (shared tooltip in the top layer)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: frame
+- milestone: T-1106
+- why: reynan 2026-12-16: hovering the screenshot editor's tools shows no name ('when my mouse hover, there is no info like pen tool, shape, highlight'). Cause: the shared tooltip popup (frame/src/shared/ui/Tooltip/tooltip.ts ensurePopup) is a position:fixed div with zIndex 100 appended to body, while the screenshot overlay is z-index 900, and showModal() dialogs sit in the browser top layer, so the tooltip is drawn underneath both.
+- summary: Make the shared hover tooltip appear on top of the screenshot editor (and modal dialogs), so every tool shows its name on hover.
+- files: frame/src/shared/ui/Tooltip/tooltip.ts,frame/src/shared/ui/Tooltip/tests/Tooltip.component.test.ts
+- read: frame/src/shared/ui/IconButton/IconButton.svelte,frame/src/features/screenshot/components/ScreenshotOverlay.svelte,docs/frontend.md
+- steps:
+  1. In ensurePopup make the popup a manual popover: el.setAttribute('popover','manual'); keep position:fixed and the inline look; reset the UA popover styles you depend on (margin:0, inset:auto, overflow:visible, border/padding as today).
+  2. Where the tooltip is shown call el.showPopover() (guard with typeof el.showPopover === 'function' and el.matches(':popover-open')), and hidePopover() where it hides, so it is in the top layer above z-index overlays and modal dialogs; keep the hidden/display handling consistent.
+  3. Keep the existing position maths (GAP, MARGIN, MAX_WIDTH) unchanged.
+  4. Test: render a fixed full-window element with z-index 900 holding a button with use:tooltip; hover it; after the delay the tooltip is visible and document.elementFromPoint at the tooltip's centre returns the tooltip (or a child), not the overlay. Keep all existing Tooltip tests passing.
+- accept: Hovering any screenshot editor button shows its name above the editor; tooltips still work everywhere else; Tooltip component tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/shared/ui/Tooltip/tests/Tooltip.component.test.ts src/features/screenshot/tests/ScreenshotOverlay.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1108 · Screenshot markup model: pen, ellipse, arrow head styles, thickness, highlighter strength and text sizes
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: frame
+- milestone: T-1106
+- why: reynan 2026-12-16: 'the first tool is just an arrow and I cant change the style', 'the second tool is just a rectangle, I cant change the shape', 'highlight has no setting like the width or intensity'. markup-model.ts hardcodes one arrow style, one rectangle, highlighter alpha 0.35, and the overlay hardcodes widths 4/4/18.
+- summary: Teach the drawing code new shapes and styles: free pen lines, ellipses, plain lines and double arrows, three thicknesses, highlighter width and strength, and text sizes.
+- files: frame/src/features/screenshot/lib/markup-model.ts,frame/src/features/screenshot/tests/markup-model.test.ts
+- read: frame/src/features/screenshot/components/ScreenshotOverlay.svelte,frame/src/features/screenshot/lib/markup-history.ts
+- steps:
+  1. MarkupTool becomes 'pen' | 'arrow' | 'shape' | 'highlighter' | 'text'. Add types ArrowHead = 'end' | 'both' | 'none' and ShapeForm = 'rect' | 'ellipse'.
+  2. MarkupShape: arrow gains head: ArrowHead (missing = 'end'); add { kind: 'ellipse'; x; y; width; height; color; strokeWidth }; add { kind: 'pen'; points: Point[]; color; width }; highlighter gains opacity: number (missing = 0.35). Keep rect and text as they are.
+  3. Export option tables used by the toolbar: STROKE_WIDTHS = { thin: 2, medium: 4, thick: 8 }, HIGHLIGHTER_WIDTHS = { thin: 12, medium: 20, thick: 32 }, HIGHLIGHTER_STRENGTHS = { light: 0.2, medium: 0.35, strong: 0.55 }, TEXT_SIZES = { small: 18, medium: 28, large: 40 }, and a helper scaleForImage(imageWidth) that returns imageWidth / 1280 clamped to [1, 3], so sizes look the same on large screenshots.
+  4. drawShape: arrow draws the head at 'to' for 'end', at both ends for 'both', none for 'none'; ellipse via ctx.ellipse on the box centre with half sizes (abs values, skip if both < 1); pen like highlighter but globalAlpha 1, round caps and joins; highlighter uses shape.opacity ?? 0.35.
+  5. Unit tests with a mock 2D context (record calls): double arrow draws two heads, 'none' draws none, ellipse calls ellipse with centre and radii for a dragged-backwards box, pen draws an opaque polyline, highlighter uses the given opacity, scaleForImage clamps.
+- accept: Model and drawing support every new option; unit tests pass; svelte-check passes.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/screenshot/tests/markup-model.test.ts src/features/screenshot/tests/markup-history.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1109 · Messages: names for the new screenshot tools and options, and translate every screenshot text (13 languages)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: frame
+- milestone: T-1106
+- why: The tool options and the one-step screenshot bar need new labels; also folds in T-1101 (screenshot texts still English in the 12 other languages).
+- summary: Add the words for the new screenshot tools and settings in all 13 languages, and translate the screenshot texts that are still English.
+- files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
+- read: frame/project.inlang/settings.json
+- steps:
+  1. Add keys (English shown): screenshot_tool_pen 'Pen', screenshot_tool_shape 'Shape', screenshot_arrow_end 'Arrow', screenshot_arrow_both 'Double arrow', screenshot_arrow_none 'Line', screenshot_shape_rect 'Rectangle', screenshot_shape_ellipse 'Ellipse', screenshot_thickness 'Thickness', screenshot_size_thin 'Thin', screenshot_size_medium 'Medium', screenshot_size_thick 'Thick', screenshot_strength 'Strength', screenshot_strength_light 'Light', screenshot_strength_medium 'Medium', screenshot_strength_strong 'Strong', screenshot_text_size 'Text size', screenshot_text_small 'Small', screenshot_text_medium 'Medium', screenshot_text_large 'Large', screenshot_tool_options 'Options for {tool}', screenshot_use_visible 'Whole visible page', screenshot_use_full 'Full page', screenshot_region_hint_drag 'Drag to select an area, or pick one:'.
+  2. Translate each new key into the 12 other languages with natural UI wording.
+  3. Translate the values that are still English in the 12 other languages (T-1101): screenshot_title, screenshot_visible, screenshot_region, screenshot_full, screenshot_capturing, screenshot_text_placeholder, screenshot_copied, screenshot_copy_failed, screenshot_saved, screenshot_save_failed, screenshot_capture_failed and any screenshot_tool_* / screenshot_color_* still English. Keep keys and placeholders.
+  4. Run pnpm --dir frame run i18n (never edit the generated output by hand).
+- accept: All 13 catalogs have every screenshot key, none of the 12 non-English catalogs carries an English screenshot value, i18n builds.
+- verify: pnpm --dir frame run i18n; pnpm --dir frame exec vitest run --project unit src/shared/i18n
+- note (2026-12-16, reynan-claude): added
+
+### T-1110 · Screenshot editor: Pen and Shape tools, and a settings flyout per tool (arrow style, shape, thickness, highlighter width and strength)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: frame
+- milestone: T-1106
+- why: reynan 2026-12-16 'the tools are shit': no pen, arrow and rectangle have no styles, highlighter has no width or intensity. Snipping Tool pattern: clicking the active tool again (or its small chevron) opens a flyout with that tool's settings. DEC-103 (one compact icon strip) and DEC-022 (nothing moves when a control appears) still hold.
+- summary: Give the screenshot editor a Pen tool and a Shape tool, and let each tool open a small settings panel under its button for style, shape, thickness and strength, without the toolbar moving.
+- depends: T-1108,T-1109
+- files: frame/src/features/screenshot/components/ScreenshotOverlay.svelte,frame/src/features/screenshot/components/ToolOptions.svelte,frame/src/features/screenshot/tests/ScreenshotOverlay.component.test.ts
+- read: frame/src/features/screenshot/lib/markup-model.ts,frame/src/shared/ui/IconButton/IconButton.svelte,frame/src/shared/ui/Tooltip/tooltip.ts,docs/fork-ui-rules.md,docs/frontend.md
+- steps:
+  1. TOOLS (in this order): pen (PenTool01Icon), arrow (ArrowUpRight01Icon; icon follows the chosen head: ArrowLeftRightIcon for both, MinusSignIcon for none), shape (SquareIcon, or CircleIcon when ellipse is chosen), highlighter (HighlighterIcon), text (TextIcon). Labels from the new messages.
+  2. Per-tool settings in component state, kept for the session: pen {width}, arrow {head, width}, shape {form, width}, highlighter {width, strength}, text {size}. Defaults: medium everything, head 'end', form 'rect'.
+  3. New ToolOptions.svelte: a small floating panel (popover='manual', anchored under the active tool's button, so it floats over the image and moves nothing) with rows of IconButtons/segmented buttons: arrow -> Arrow / Double arrow / Line + Thin/Medium/Thick; shape -> Rectangle / Ellipse + thickness; pen -> thickness; highlighter -> Thin/Medium/Thick + Light/Medium/Strong; text -> Small/Medium/Large. Each choice has a tooltip and aria-pressed; a small preview dot/line shows the current width.
+  4. Clicking a tool selects it; clicking the already-selected tool, or pressing Enter/ArrowDown on it, toggles its flyout; the flyout closes on Escape, outside click, or starting to draw. Add a 10px chevron mark inside the tool button (no width change) to hint the settings.
+  5. Drawing uses the settings scaled by scaleForImage(image width): pen -> 'pen' shape; arrow -> head + width; shape -> 'rect' or 'ellipse' (drag box, normalised); highlighter -> width + opacity.
+  6. Tests: tools named Pen, Arrow, Shape, Highlighter, Text exist; clicking Arrow twice opens a flyout with Double arrow; choosing it changes the Arrow button's icon and draws a shape with head 'both' (check via history/undo enabled and a spy on drawShape or the canvas pixels); choosing Ellipse in Shape draws an ellipse; the toolbar strip rect is unchanged when the flyout opens (DEC-022); Escape closes the flyout without closing the editor.
+- accept: Pen, Arrow (arrow/double/line), Shape (rectangle/ellipse), Highlighter (3 widths, 3 strengths) and Text each have hover names and a settings flyout that moves nothing; drawings follow the chosen settings; component tests and svelte-check pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/screenshot/tests/ScreenshotOverlay.component.test.ts; pnpm --dir frame exec vitest run --project unit src/features/screenshot/tests; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings; pnpm --dir frame exec stylelint "src/features/screenshot/**/*.svelte"
+- note (2026-12-16, reynan-claude): added
+
+### T-1111 · Screenshot editor: the Text tool types where you click (focused box at the click point, Enter or click away to place, Escape to cancel)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: frame
+- milestone: T-1106
+- why: reynan 2026-12-16: 'the T doesnt do anything'. onCanvasPointerDown only sets textDraft; the input then appears in .text-input-bar at the bottom of the screen, unfocused, and its onblur commits (drops) the empty draft, so clicking the image seems to do nothing and typing goes nowhere.
+- summary: Make the Text tool work: click on the screenshot, type right there, press Enter to place the text.
+- depends: T-1108,T-1110
+- files: frame/src/features/screenshot/components/ScreenshotOverlay.svelte,frame/src/features/screenshot/tests/ScreenshotOverlay.component.test.ts
+- read: frame/src/features/screenshot/lib/markup-model.ts
+- steps:
+  1. Render the text input absolutely positioned over the canvas at the click point (convert canvas coordinates back to CSS pixels with the canvas rect / scale), styled with the chosen colour and the text size (scaled to screen), transparent background with a thin dashed outline, auto-growing width.
+  2. Focus it right after it renders (await tick(); input.focus()), and call event.preventDefault() in the pointerdown so the canvas click does not steal focus.
+  3. Enter or blur with text -> push a 'text' shape with the chosen size; blur or Enter with empty text -> drop silently; Escape -> cancel only the draft (keep the editor open, stopPropagation). Clicking the canvas again while a draft has text commits it and starts a new one at the new point.
+  4. Remove .text-input-bar and its CSS.
+  5. Tests: choose Text, pointerdown on the canvas -> a focused textbox exists near the click point; type 'Hi', Enter -> Undo enabled; Escape on a new draft closes the draft but the editor stays.
+- accept: Text tool: click on the image, a focused box appears at that spot, typing shows the text in the chosen colour and size, Enter or clicking away places it, Escape cancels; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/screenshot/tests/ScreenshotOverlay.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings; pnpm --dir frame exec stylelint "src/features/screenshot/**/*.svelte"
+- note (2026-12-16, reynan-claude): added
+
+### T-1112 · Screenshot in one step: page menu Screenshot and Ctrl+Shift+X go straight to area selection, with Whole visible page and Full page in the selection bar
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: frame
+- milestone: T-1106
+- why: reynan 2026-12-16: 'right click -> screen shot -> then I need to click a button again?'. Shell.svelte handles page.screenshot with screenshot.openChooser(), which shows a card with three buttons before anything is captured.
+- summary: Taking a screenshot starts selecting an area immediately (like the Windows Snipping Tool); the bar at the top offers Whole visible page and Full page for the other two kinds, so no extra click is needed.
+- depends: T-1109,T-1111
+- files: frame/src/app/browser/Shell.svelte,frame/src/features/screenshot/lib/screenshot-store.svelte.ts,frame/src/features/screenshot/components/ScreenshotOverlay.svelte,frame/src/features/screenshot/tests/ScreenshotOverlay.component.test.ts,frame/src/features/screenshot/tests/screenshot-store.test.ts
+- read: frame/src/features/screenshot/index.ts,crates/zephium-core/src/commands.rs,desktop/src/lib.rs
+- steps:
+  1. Shell.svelte: command page.screenshot calls requestScreenshot('region') instead of screenshot.openChooser().
+  2. Store: remove the 'chooser' phase and openChooser (and their tests); add a way for the overlay to ask for another mode, e.g. store.requestMode(mode) that calls a handler the Shell registers with store.onModeRequest(fn) (Shell passes requestScreenshot), so the feature does not import app code.
+  3. Region step bar (same band and strip size as the editor, DEC-022): hint text screenshot_region_hint_drag, then buttons 'Whole visible page' (applyRegionCrop(dataUrl) with the uncropped image -> editor) and 'Full page' (store.requestMode('full')), then Close. Escape still closes.
+  4. Remove chooser markup and CSS from ScreenshotOverlay.svelte.
+  5. Tests: store goes idle -> capturing -> region with no chooser; Whole visible page goes to the editor with the full image; Full page calls the registered handler with 'full'; band height unchanged between region and editor.
+- accept: Right-click > Screenshot or Ctrl+Shift+X immediately shows the page ready for area selection; Whole visible page and Full page are one click away in the top bar; no chooser card exists; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/screenshot/tests/ScreenshotOverlay.component.test.ts src/app/browser/tests/Shell.component.test.ts; pnpm --dir frame exec vitest run --project unit src/features/screenshot/tests; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1113 · Live check: screenshot tools, one-step screenshot, page-menu labels and QR card on the installed Zephium Custom
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: qa
+- milestone: T-1106
+- why: Batch 26 acceptance on Windows 11 (macOS cannot be checked here).
+- summary: Try every fix of this batch by hand in the installed app and show reynan.
+- depends: T-1103,T-1104,T-1105,T-1107,T-1108,T-1109,T-1110,T-1111,T-1112
+- files: TODO.md
+- steps:
+  1. Right-click a page: Zephium items have no tab glyph or shortcut glued to their names.
+  2. Right-click > Screenshot: area selection starts at once; Whole visible page and Full page buttons work; Ctrl+Shift+X does the same.
+  3. Editor: every tool and option shows its name on hover; Pen, Arrow (arrow/double/line), Shape (rectangle/ellipse), Highlighter (widths, strengths) draw as chosen; Text types where clicked; nothing in the toolbar moves.
+  4. Right-click > Show QR Code: page and sidebar stay, QR shows in the Site information card; Site information > Show QR Code does the same; Back and Copy link work.
+  5. Log has no new errors.
+- accept: All five checks pass on Windows; reynan has seen the tools.
+- verify: pwsh -NoProfile -File scripts/fork/phase-live-check.ps1
 - note (2026-12-16, reynan-claude): added
 
 ## Done
