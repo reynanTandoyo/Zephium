@@ -18228,15 +18228,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1038-antigravity): done — Held chrome modal while PageQrDialog is open, switched header to grid with ellipsized h2 and border-box sizing, and added component tests for chromeModal and close button containment; verify deferred to phase run test (TEST)
 
 ### T-970 · Mouse gestures: forgive hand wobble so down-then-right closes the tab
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-16T21:16+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: modes
 - summary: reynan (2026-12-15): left, right and up work, down-then-right did not. The recogniser needed a perfect L; a sideways twitch made extra legs. Legs under 40 px now count as wobble, and every drag logs its outcome.
 - files: crates/zephium-core/src/gestures.rs, crates/zephium-engine/src/platform/windows/gesture_input.rs
+- commit: 31e61e5f0
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): In build 31e61e5f0 (installed 09:13, not merged). Waiting for reynan to try down-then-right; log lines 'gestures: recognised ...' or 'gestures: none shape=...' show the result.
+- note (2026-12-16, reynan-claude): forced done outside files: desktop/src/oauth.rs
+- note (2026-12-16, reynan-claude): done — reynan live 2026-12-16 on build ef0bc3d9: back x2, forward x2, new tab and down-then-right close tab all recognised (log 'gestures: recognised close-tab'); two drags read as plain 'down' (right leg under the 40 px wobble limit). reynan: feels ok. The fix commit also holds an unrelated oauth logging change (desktop/src/oauth.rs).
 
 ### T-971 · OAuth: log why a token request was offline
 - status: done
