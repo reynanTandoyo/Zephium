@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.3.0 -->
+<!-- todo-tool: 1.6.0 -->
 # TODO
 
 Shared task list for this fork (`reynanTandoyo/Zephium`). People and agents
@@ -18066,6 +18066,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: With two tabs in split view, the split row shows each pane's name from its first letter with the end faded; the pane in front does not scroll by itself; hovering a pane scrolls its full name; normal (non-split) active rows still scroll a long title. The new and existing marquee tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabRowMarquee.component.test.ts src/features/tabs/tests/TabRow.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
 - attempts: 2
+- verified: 2026-12-16
 - commit: 01cfd480c
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18134,6 +18135,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A split whose two pages are in a tab group shows as one split row inside the group, indented past the group's coloured edge, with the edge running from the header to the end of the group and the header counting 2; split rows outside groups look as before. The new unit and component tests pass.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/sidebar-model.test.ts; pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabGroups.component.test.ts src/features/tabs/tests/TabReorder.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
 - attempts: 2
+- verified: 2026-12-16
 - commit: e0b6b6393
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18171,6 +18173,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   9. Add test 'the field keeps its box when Reader/Translate appear' (DEC-022): record `getBoundingClientRect()` of `.address-field` with a blank tab, emit a web article tab, and assert the rectangle is identical.
 - accept: At the default sidebar width, de.wikipedia.org (Reader + Translate + tray) reads whole in the address field, hovering it shows the full host, the field's box does not change when the buttons appear, and pages without those buttons keep the centred host. New tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/AddressField.component.test.ts src/features/address/tests/AddressFind.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- verified: 2026-12-16
 - commit: d5374bac0
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18204,6 +18207,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Opening ... > Show QR Code shows the whole popover over a blank stage (page held off screen while it is open, back when closed); the close button is fully inside the card with its padding, in English, German and Russian. Component tests pass. Live check on the installed build in the batch QA pass (Windows); macOS not checkable here.
 - verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/PageQrDialog.component.test.ts; pnpm --dir frame exec vitest run --project unit src/domain/surface/tests/chrome-modal.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
 - attempts: 1
+- verified: 2026-12-16
 - commit: dfa5fe86c
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18364,6 +18368,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. In test `the_scanner_agrees_with_the_frames_sanitiser_on_shared_fixtures`: read `case["fetchable"]` instead of `case["https"]`, and filter with `url.starts_with("https://") || url.starts_with("http://")`; change its doc comment to say both scanners must find the same fetchable `http:`/`https:` image addresses. (The frame test reading the same fixture is updated by the sibling frame task.)
 - accept: An http:// image the message references is fetched only at its https:// form and returned under its original http:// address; non-default ports, credentials, private hosts, other schemes, overlong or control-character addresses and unreferenced addresses stay refused without any fetch; check_url still refuses http; the parity fixture uses the key `fetchable`.
 - verify: cargo test -p zephium-mail --locked remote_images; cargo clippy -p zephium-mail --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-16
 - commit: cd686e165
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18423,6 +18428,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All 13 catalogs are valid JSON and contain mail_images_unfetchable, mail_images_never and mail_images_encrypted with the texts above; no other key changed; i18n compiles.
 - verify: node -e "const fs=require('fs');for(const l of ['de','en','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){const m=JSON.parse(fs.readFileSync('frame/messages/'+l+'.json','utf8'));for(const k of ['mail_images_unfetchable','mail_images_never','mail_images_encrypted'])if(!m[k])throw new Error(l+' '+k)}console.log('ok')"; pnpm --dir frame run i18n; pnpm --dir frame exec prettier --check messages
 - attempts: 1
+- verified: 2026-12-16
 - commit: 4ec162658
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18453,6 +18459,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. If the m.mail_images_* functions are missing, run `pnpm --dir frame run i18n` first (the messages come from sibling task c).
 - accept: Ask policy with fetchable images: 'Remote images are blocked.' + Load images (http images included, asked for as written). Only unsafe addresses: unfetchable text, no button, no fetch. Never: settings text, no button. Encrypted: encrypted text, no button. Partial/shown/failed unchanged; the notice keeps its place (ReadingPaneConversation test still passes).
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/ReadingPane.component.test.ts src/features/mail/tests/ReadingPaneConversation.component.test.ts; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/features/mail/components/ReadingPane.svelte src/features/mail/tests/ReadingPane.component.test.ts; pnpm --dir frame exec prettier --check src/features/mail/components/ReadingPane.svelte src/features/mail/tests/ReadingPane.component.test.ts
+- verified: 2026-12-16
 - commit: b20d10255
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18516,6 +18523,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   12. Refusal tests: `a_lone_instance_without_its_master_stays_as_it_is` (fold of [sparse] -> 1 `Cow::Borrowed`, empty summary, recurrence_id is_some); `a_master_of_another_uid_is_not_used` (master uid A, sparse uid B -> 2 borrowed, master overrides empty); `a_single_event_with_the_same_uid_is_not_a_master` (the master text without the RRULE line -> 2 borrowed); `an_instance_already_overridden_in_its_master_is_dropped` (one resource text with the master VEVENT plus a second VEVENT `RECURRENCE-ID;VALUE=DATE:20270106`, `DTSTART;VALUE=DATE:20270106`, `DTEND;VALUE=DATE:20270107`, `SUMMARY:Dreikönigstag`, parsed with parse_calendar so the override sits in master.overrides, plus the sparse instance -> 1 event whose overrides.len() == 1 and overrides[0].summary == "Dreikönigstag"); `overrides_beyond_the_cap_leave_the_instance_alone` (clone the master and push MAX_LIST overrides, each a clone of the sparse instance with `recurrence_id = Some(EventTime::utc(utc("2030-01-06T00:00:00Z") + jiff::SignedDuration::from_hours(24 * n)))` for n in 0..MAX_LIST as i64, then fold [&big, &sparse] -> len 2 and out[1].recurrence_id.is_some()); `fold_keeps_order_and_borrows_untouched_events` ([plain single event of another UID, master, sparse] -> len 2, out[0] Borrowed, out[1] Owned).
 - accept: fold_instances folds lone instances into the same-UID recurring master of the same input, inherits missing title/notes/place/people/link/reminders and the all-day form, drops duplicates, keeps unrelated events borrowed and unchanged, respects MAX_LIST; all new tests pass with the exact stored Graph shapes.
 - verify: cargo test -p zephium-calendar --locked fold; cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-16
 - commit: 571968ae3
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18541,6 +18549,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Existing tests in tests/oauth.rs and tests/service.rs must pass unchanged (graph_occurrences_are_changed_one_by_one_or_as_their_series has no master, so nothing folds there).
 - accept: events(), search() and reminders() list a Graph holiday series once per day with its title and all-day form when the master and a sparse occurrence are both cached; an occurrence without a cached master is still listed; all zephium-calendar tests pass.
 - verify: cargo test -p zephium-calendar --locked; cargo clippy -p zephium-calendar --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-16
 - commit: 13fea367f
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18611,6 +18620,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   17. Test `an_unknown_or_out_of_scope_tab_is_refused`: `sleep(ItemId::generate())` -> Rejected (operation_tab_action's scope check).
 - accept: A TabAction::Sleep on a hidden web tab puts it in the engine's dormant set at once (Windows: projected frozen/dimmed), a repeat is a NoOp, activation wakes it, and the active tab, shown split panes, pages with sound/capture, kept-awake sites and 'Sleeping tabs' off are refused, each with one 'sleep: manual outcome=...' diagnostics line. Existing view_lifecycle tests still pass.
 - verify: cargo test -p zephium-app --locked sleep_now; cargo test -p zephium-app --locked view_lifecycle; cargo test -p zephium-app --locked keep_alive; cargo clippy -p zephium-app --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-16
 - commit: 3dc166cd8
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18634,6 +18644,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Do not change `build_tab_menu` (the native popup menu is not used by the frame).
 - accept: `tab_menu_run(id, "sleep", null)` is admitted for a known tab and dispatches `Command::TabAction { id, action: TabAction::Sleep }`; unknown actions are still refused; desktop tests and clippy pass.
 - verify: cargo test -p zephium-desktop --locked tab_menu; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-16
 - commit: d382e20e3
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18659,6 +18670,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All 13 catalogs parse as JSON and contain both keys right after tab_selection_unmute; the i18n compile succeeds.
 - verify: node -e "const fs=require('fs');for(const f of fs.readdirSync('frame/messages'))JSON.parse(fs.readFileSync('frame/messages/'+f,'utf8'))"; pnpm --dir frame run i18n
 - attempts: 2
+- verified: 2026-12-16
 - commit: c45979215
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18687,6 +18699,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. In tests/TabMenu.component.test.ts extend `seed` to accept several tabs and an active id (or add `seedTwo`), then add tests: 'a background tab offers Put tab to sleep and runs it': two tabs, menu on the hidden one -> menuitem named 'Put tab to sleep' enabled; click -> `native.tabMenuRun` called once with `(hidden.id, "sleep", null)`; 'the tab in front offers it disabled': menu on the active tab -> the item has `aria-disabled="true"` (or is disabled, as the shared Menu renders disabled items) and clicking does not call tabMenuRun; 'a frozen tab offers it disabled': hidden tab with `availability: { state: "frozen" }`.
 - accept: Right-click on a tab not in front shows 'Put tab to sleep' (moon icon) after Mute; it is disabled for the tab in front, shown split panes, asleep/loading/blank tabs, tabs with sound or camera/microphone and kept-running Essentials, and absent when Sleeping tabs is off; choosing it calls tabMenuRun(id, 'sleep'). Unit and component tests pass.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/tab-sleep.test.ts; pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabMenu.component.test.ts src/features/tabs/tests/TabGroups.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- verified: 2026-12-16
 - commit: 251d1cf1f
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18711,6 +18724,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. In tests/TabSelection.component.test.ts make sure the bindings mock includes `tabMenuRun` (a vi.fn resolving `{ accepted: true, operation_id: "sleep" }`), then add test 'the selection bar puts the selected background tabs to sleep': three tabs, active = first, select second and third -> button 'Put selected tabs to sleep' enabled; click -> tabMenuRun called with (second, "sleep", null) and (third, "sleep", null) only; a selection of the active tab plus one asleep tab (`availability: { state: "frozen" }`) -> button disabled. Also assert the bar's bounding rect is the same before and after the click (DEC-022).
 - accept: Selecting two background tabs shows an enabled moon button 'Put selected tabs to sleep' that sends one sleep request per eligible tab (never the tab in front); it is disabled when none is eligible and hidden when Sleeping tabs is off; a refused request shows the usual 'Could not apply an action to every selected tab' notice. Component test passes.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabSelection.component.test.ts src/features/tabs/tests/TabSelectionMac.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- verified: 2026-12-16
 - commit: 661f70950
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18744,6 +18758,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: markup-history.ts exists with the six exports; its unit tests pass; nothing else changed.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/screenshot/tests/markup-history.test.ts src/features/screenshot/tests/markup-model.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
 - attempts: 1
+- verified: 2026-12-16
 - commit: e62635943
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18768,6 +18783,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run `pnpm --dir frame run i18n` (generated output is git-ignored; never hand-edit frame/src/shared/i18n).
 - accept: All 13 catalogs parse, contain the six new keys after screenshot_close, and the toolbar keys are translated in the 12 non-English catalogs; the i18n compile succeeds.
 - verify: node -e "const fs=require('fs');for(const f of fs.readdirSync('frame/messages'))JSON.parse(fs.readFileSync('frame/messages/'+f,'utf8'))"; pnpm --dir frame run i18n
+- verified: 2026-12-16
 - commit: c3f9a9d8a
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18800,6 +18816,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   12. Test 'the band keeps its size from region to editor': open `store` in the region phase (as the store allows; check screenshot-store.svelte.ts for the call that yields phase "region" with data, e.g. `onCaptured({ mode: "region", ... })`), record `.toolbar` rect, then move to the editor (`applyRegionCrop(dataUrl)`), and assert the `.toolbar` rect height and top are unchanged.
 - accept: Ctrl+Shift+X / ... > Screenshot opens an editor whose top band holds one centred strip: 4 tool icons, 5 colour dots matching the drawn colours, Undo/Redo (with key hints), Copy, Save, Close, each with a tooltip; the chosen tool and colour are clearly marked without anything moving; Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) undo and redo; nothing sits under the Windows caption buttons; the band keeps its size from region selection to editing. Component, unit and svelte-check pass; live look checked in the batch QA (Windows).
 - verify: pnpm --dir frame exec vitest run --project component src/features/screenshot/tests/ScreenshotOverlay.component.test.ts; pnpm --dir frame exec vitest run --project unit src/features/screenshot/tests; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings; pnpm --dir frame exec stylelint "src/features/screenshot/**/*.svelte"
+- verified: 2026-12-16
 - commit: 14c7a17a4
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18833,6 +18850,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Do not change any existing eprintln! call in other files.
 - accept: zephium_engine::set_engine_diagnostics exists on all platforms; desktop installs write_diagnostic into it at startup; crate::diagnostics::note compiles and its test passes; no other behaviour changes.
 - verify: cargo test -p zephium-engine --locked diagnostics; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-16
 - commit: 8ee8e1bb0
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18857,6 +18875,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests in the existing `#[cfg(test)]` module of commands.rs: (1) every id in PAGE_MENU_GROUPS has `get(id).is_some()` and `classify_command(id).is_some()`; (2) no id appears twice; (3) none of them is page.devtools or page.devtools.alt; (4) page_menu_group("page.save") == Some(1), page_menu_group("nav.forward") == Some(0), page_menu_group("page.devtools") == None, page_menu_group("") == None.
 - accept: PAGE_MENU_GROUPS, page_menu_group, PageMenuEntry and Engine::set_page_menu exist; the new tests pass; nothing else in the workspace needs a change to compile.
 - verify: cargo test -p zephium-core --locked page_menu; cargo clippy -p zephium-core --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-16
 - commit: c38ff8d58
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18885,6 +18904,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: EngineHost keeps admitted page entries; Engine::set_page_menu reaches it on the engine thread; plan_page_menu and windows_label pass all tests; no menu behaviour changes yet.
 - verify: cargo test -p zephium-engine --locked page_menu; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - attempts: 1
+- verified: 2026-12-16
 - commit: 8a7a0b357
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18915,6 +18935,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   9. Add a source-text test in page_menu_windows.rs (cfg(test)): include_str! construction.rs and assert that the text of the with_native_context_menu_handler closure contains filter_windows_context_menu before add_page_items, and that it emits EngineEvent::ShortcutPressed. Keep page_open.rs's existing test native_windows_context_menu_keeps_file_actions_but_denies_unbrokered_surfaces unchanged (print and savePageAs stay denied: our items replace them).
 - accept: On Windows the plain-page menu gets the custom items in plan order, separators between groups, Forward disabled when there is no forward history, nothing added for links, selections, editable fields, media or Glance pages; choosing an item emits ShortcutPressed with the chosen command; every outcome writes one diagnostics line without a URL; all engine tests pass.
 - verify: cargo test -p zephium-engine --locked page_menu; cargo test -p zephium-engine --locked native_windows_context_menu; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-16
 - commit: cefcf2497
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18941,6 +18962,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. This host cannot build macOS: keep AppKit code minimal and follow the existing objc2 patterns exactly. Record in the todo note that macOS compile and behaviour are untested.
 - accept: Pure helpers tested on Windows; the macOS handler code follows the existing objc2 patterns and is wired into the macOS builder; Windows build and tests unaffected; macOS recorded as untested.
 - verify: cargo test -p zephium-engine --locked page_menu; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-16
 - commit: 963d4c0a8
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -18965,6 +18987,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests in page_menu.rs (names contain page_menu): with zephium_core::commands::resolve(&HashMap::new()) and offers = |_| true, entries() returns 8 entries in PAGE_MENU_GROUPS order, labels equal the English titles ("Save Page As…", "Print…", "View Page Source"), and page.save, page.print and page.viewSource have Some accelerator; with offers = |id| id != "page.reader" the reader entry is gone; with an override map {"page.print": ""} the print entry has accelerator None.
 - accept: At startup and after a language, shortcut or feature change the engine receives the current translated page items with the person's shortcuts; tests pass.
 - verify: cargo test -p zephium-desktop --locked page_menu; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-16
 - commit: d0deb1111
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20726,11 +20749,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, reynan-claude): Found in batch 25 TEST: de/ja/fr etc. still carry English for screenshot_title, screenshot_visible, screenshot_region, screenshot_full, screenshot_capturing, screenshot_text_placeholder, screenshot_copied, screenshot_copy_failed, screenshot_saved, screenshot_save_failed, screenshot_capture_failed (and a few tool names per language). Files: frame/messages/*.json (12 non-English). Keep keys; translate values only; run pnpm --dir frame run i18n.
 
 ### T-1102 · Frame tests: fix component failures already present on main (ViewsAndMenusSweep, Settings unhandled rejections, flaky SemanticMedia)
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-16T18:07+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): Seen in batch 25 TEST and reproduced on origin/main 9a00591f3 (separate worktree, same Windows host): (1) src/app/browser/tests/ViewsAndMenusSweep.component.test.ts: 'browser chrome buttons, AI panel menus...' waits for '[aria-label="Zephium AI"], .assist-panel, [data-tool="ai"]' (the panel is now named Ask Zephium) and on main also 'all mode views ... open cleanly'; another app/browser test logs 'Unmocked native command: siteBoostGet' (SiteBoost inside SiteDetailsBody). (2) src/features/settings: all 337 tests pass but Vitest catches 48 unhandled rejections 'Cannot read properties of null (reading status)' from MailAddressBook.load via callNative (a mock answers null), first seen in InterfaceScale 'every Settings page holds at every interface size'. (3) src/features/work/tests/SemanticMedia.component.test.ts 'a larger observed image is sanitized...' passes alone and on main, fails some full runs (timing). Fix the mocks/selectors; do not loosen assertions.
+- note (2026-12-16, reynan-claude): SemanticMedia 'a larger observed image is sanitized...' fails only under the full Work folder load: first the result poll timed out (now 10 s), then the page's media fetch hit its built-in 1500 ms abort (q max 1500, semantic-record-media-v1.js) and answered unavailable. Passes alone 3/3 and in 2 of 4 folder runs. Not loosened; needs a test that does not depend on machine load (e.g. a smaller source image or running the file outside the parallel pool).
 
 ## Done
 
