@@ -1,4 +1,12 @@
-export type MarkupTool = "arrow" | "rect" | "text" | "highlighter";
+/**
+ * "rect" is transitional: ScreenshotOverlay.svelte still uses it as a tool id until T-1110
+ * replaces it with "shape". Remove it in T-1110.
+ */
+export type MarkupTool = "pen" | "arrow" | "shape" | "highlighter" | "text" | "rect";
+
+export type ArrowHead = "end" | "both" | "none";
+
+export type ShapeForm = "rect" | "ellipse";
 
 export type MarkupColorToken = "danger" | "accent" | "warning" | "success" | "ink";
 
@@ -21,7 +29,15 @@ const TOKEN_CSS_VAR: Record<MarkupColorToken, { cssVar: string; fallback: string
 export type Point = { x: number; y: number };
 
 export type MarkupShape =
-  | { kind: "arrow"; from: Point; to: Point; color: MarkupColorToken; width: number }
+  | {
+      kind: "arrow";
+      from: Point;
+      to: Point;
+      color: MarkupColorToken;
+      width: number;
+      /** Missing means "end": a head at `to` only. */
+      head?: ArrowHead;
+    }
   | {
       kind: "rect";
       x: number;
@@ -31,8 +47,48 @@ export type MarkupShape =
       color: MarkupColorToken;
       strokeWidth: number;
     }
-  | { kind: "highlighter"; points: Point[]; color: MarkupColorToken; width: number }
+  | {
+      kind: "ellipse";
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      color: MarkupColorToken;
+      strokeWidth: number;
+    }
+  | { kind: "pen"; points: Point[]; color: MarkupColorToken; width: number }
+  | {
+      kind: "highlighter";
+      points: Point[];
+      color: MarkupColorToken;
+      width: number;
+      /** Missing means 0.35. */
+      opacity?: number;
+    }
   | { kind: "text"; x: number; y: number; text: string; color: MarkupColorToken; fontSize: number };
+
+/** Stroke widths for pen, arrow and rectangle/ellipse outlines, in image pixels. */
+export const STROKE_WIDTHS = { thin: 2, medium: 4, thick: 8 };
+
+/** Highlighter brush widths, in image pixels. */
+export const HIGHLIGHTER_WIDTHS = { thin: 12, medium: 20, thick: 32 };
+
+/** Highlighter opacities. */
+export const HIGHLIGHTER_STRENGTHS = { light: 0.2, medium: 0.35, strong: 0.55 };
+
+/** Text sizes, in image pixels. */
+export const TEXT_SIZES = { small: 18, medium: 28, large: 40 };
+
+const REFERENCE_IMAGE_WIDTH = 1280;
+
+/**
+ * Scale factor for markup sizes, so they look the same on large screenshots.
+ * imageWidth / 1280, clamped to [1, 3]. Non-finite input gives 1.
+ */
+export function scaleForImage(imageWidth: number): number {
+  if (!Number.isFinite(imageWidth)) return 1;
+  return Math.min(3, Math.max(1, imageWidth / REFERENCE_IMAGE_WIDTH));
+}
 
 export type CropBox = { x: number; y: number; width: number; height: number };
 
@@ -63,6 +119,54 @@ export function resolveTokenColor(token: MarkupColorToken, el?: Element | null):
   return entry.fallback;
 }
 
+/**
+ * Draws an arrow head with its tip at `tip`. `angle` is the direction of travel into the tip,
+ * and the wings point back along it.
+ */
+function drawArrowHead(
+  ctx: CanvasRenderingContext2D,
+  tip: Point,
+  angle: number,
+  headLen: number,
+): void {
+  ctx.beginPath();
+  ctx.moveTo(tip.x, tip.y);
+  ctx.lineTo(
+    tip.x - headLen * Math.cos(angle - Math.PI / 6),
+    tip.y - headLen * Math.sin(angle - Math.PI / 6),
+  );
+  ctx.lineTo(
+    tip.x - headLen * Math.cos(angle + Math.PI / 6),
+    tip.y - headLen * Math.sin(angle + Math.PI / 6),
+  );
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** Strokes an open polyline with round caps and joins. Needs at least two points. */
+function strokePolyline(
+  ctx: CanvasRenderingContext2D,
+  points: readonly Point[],
+  color: string,
+  width: number,
+  alpha: number,
+): void {
+  const first = points[0];
+  if (!first || points.length < 2) return;
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(first.x, first.y);
+  for (let i = 1; i < points.length; i += 1) {
+    const pt = points[i];
+    if (pt) ctx.lineTo(pt.x, pt.y);
+  }
+  ctx.stroke();
+}
+
 export function drawShape(
   ctx: CanvasRenderingContext2D,
   shape: MarkupShape,
@@ -75,6 +179,16 @@ export function drawShape(
     ctx.lineWidth = shape.strokeWidth;
     ctx.lineJoin = "round";
     ctx.strokeRect(shape.x, shape.y, shape.width, shape.height);
+  } else if (shape.kind === "ellipse") {
+    const rx = Math.abs(shape.width) / 2;
+    const ry = Math.abs(shape.height) / 2;
+    if (rx >= 1 || ry >= 1) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = shape.strokeWidth;
+      ctx.beginPath();
+      ctx.ellipse(shape.x + shape.width / 2, shape.y + shape.height / 2, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   } else if (shape.kind === "arrow") {
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
@@ -85,36 +199,19 @@ export function drawShape(
     ctx.lineTo(shape.to.x, shape.to.y);
     ctx.stroke();
 
+    const head = shape.head ?? "end";
     const angle = Math.atan2(shape.to.y - shape.from.y, shape.to.x - shape.from.x);
     const headLen = Math.max(12, shape.width * 4);
-    ctx.beginPath();
-    ctx.moveTo(shape.to.x, shape.to.y);
-    ctx.lineTo(
-      shape.to.x - headLen * Math.cos(angle - Math.PI / 6),
-      shape.to.y - headLen * Math.sin(angle - Math.PI / 6),
-    );
-    ctx.lineTo(
-      shape.to.x - headLen * Math.cos(angle + Math.PI / 6),
-      shape.to.y - headLen * Math.sin(angle + Math.PI / 6),
-    );
-    ctx.closePath();
-    ctx.fill();
-  } else if (shape.kind === "highlighter") {
-    const first = shape.points[0];
-    if (first && shape.points.length >= 2) {
-      ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.35;
-      ctx.lineWidth = shape.width;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.beginPath();
-      ctx.moveTo(first.x, first.y);
-      for (let i = 1; i < shape.points.length; i += 1) {
-        const pt = shape.points[i];
-        if (pt) ctx.lineTo(pt.x, pt.y);
-      }
-      ctx.stroke();
+    if (head === "end" || head === "both") {
+      drawArrowHead(ctx, shape.to, angle, headLen);
     }
+    if (head === "both") {
+      drawArrowHead(ctx, shape.from, angle + Math.PI, headLen);
+    }
+  } else if (shape.kind === "pen") {
+    strokePolyline(ctx, shape.points, color, shape.width, 1);
+  } else if (shape.kind === "highlighter") {
+    strokePolyline(ctx, shape.points, color, shape.width, shape.opacity ?? 0.35);
   } else if (shape.kind === "text") {
     const trimmed = shape.text.trim();
     if (trimmed) {
