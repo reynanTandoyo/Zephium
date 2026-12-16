@@ -91,9 +91,14 @@ Update `desktop/src/frame_sources.rs` in the same change whenever a source ancho
 moves. `shared/ui/FavIcon` paints only Rust's bounded `rgba32:` raster payload to
 its fixed canvas; do not substitute image URLs, protocols or privileged decoders.
 
-Browser, panel and onboarding have separate entries. The launcher panel is
+Browser, panel, onboarding and float have separate entries. The launcher panel is
 search-only and uses `panelReady()`, never `uiReady()`. Keep editor/tool views out
 of its graph. Onboarding is built separately and must not enter the browser graph.
+The float entry (`frame/float.html`) renders only the card Rust asks for, currently
+the QR code, in the small native window described in
+[architecture](architecture.md#3-native-window-and-process-model). It measures its
+card and reports the size; Rust places the window. Keep it out of the browser graph
+as well.
 Theme/material subscriptions precede startup queries; settle style/layout before
 announcing readiness. Keep bootstrap canvas colors aligned with tokens and avoid
 inline style blocks in privileged HTML. Hidden views may suspend animation frames,

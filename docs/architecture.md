@@ -92,6 +92,18 @@ WebView2 controller is reparented to the mini window's HWND, the window draws
 no frame, and its toolbar joins the launcher's privileged WebView2 browser
 instead of starting another.
 
+**Float window.** A float card (first: the QR code) shows in one reused
+privileged window, `float`, that `desktop/src/float_card.rs` builds hidden on
+first use and places over the visible page. Only the main window may open it
+(`float_card_open`). The float page measures its card and answers with
+`float_card_layout`; only that answer places and shows the window, so the card
+never appears at a guessed size. Escape, losing focus, the main window moving or
+minimising, a tab switch, a browser dialog or another card closes it: the window
+hides and the page drops its content. macOS places the window through
+`desktop/src/float_card/macos.rs`. Web pages are native views above the frame,
+so the frame cannot draw a card over one; a card that floats over the page needs
+a native window of its own.
+
 ## 4. State, commands, and IPC
 
 The typical path is:
