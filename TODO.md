@@ -20725,6 +20725,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): Found in batch 25 TEST: de/ja/fr etc. still carry English for screenshot_title, screenshot_visible, screenshot_region, screenshot_full, screenshot_capturing, screenshot_text_placeholder, screenshot_copied, screenshot_copy_failed, screenshot_saved, screenshot_save_failed, screenshot_capture_failed (and a few tool names per language). Files: frame/messages/*.json (12 non-English). Keep keys; translate values only; run pnpm --dir frame run i18n.
 
+### T-1102 · Frame tests: fix component failures already present on main (ViewsAndMenusSweep, Settings unhandled rejections, flaky SemanticMedia)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2
+- note (2026-12-16, reynan-claude): added
+- note (2026-12-16, reynan-claude): Seen in batch 25 TEST and reproduced on origin/main 9a00591f3 (separate worktree, same Windows host): (1) src/app/browser/tests/ViewsAndMenusSweep.component.test.ts: 'browser chrome buttons, AI panel menus...' waits for '[aria-label="Zephium AI"], .assist-panel, [data-tool="ai"]' (the panel is now named Ask Zephium) and on main also 'all mode views ... open cleanly'; another app/browser test logs 'Unmocked native command: siteBoostGet' (SiteBoost inside SiteDetailsBody). (2) src/features/settings: all 337 tests pass but Vitest catches 48 unhandled rejections 'Cannot read properties of null (reading status)' from MailAddressBook.load via callNative (a mock answers null), first seen in InterfaceScale 'every Settings page holds at every interface size'. (3) src/features/work/tests/SemanticMedia.component.test.ts 'a larger observed image is sanitized...' passes alone and on main, fails some full runs (timing). Fix the mocks/selectors; do not loosen assertions.
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
